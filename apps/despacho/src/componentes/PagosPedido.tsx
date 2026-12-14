@@ -92,6 +92,7 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
           {unir}
           <p className="cob-acciones">
             {gestiona && <Link className="boton secundario boton-chico" href={`/cobranzas/pedido/${pedido}`}>Dividir o corregir cuotas</Link>}
+            <Link className="boton secundario boton-chico" href={`/cobranzas/facturas/pedido/${pedido}`}>Facturas del pedido</Link>
             <Link href={`/cobranzas?cliente=${cliente}`}>Ver estado de cuenta del cliente</Link>
           </p>
         </>
