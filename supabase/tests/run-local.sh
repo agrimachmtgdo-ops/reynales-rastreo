@@ -88,6 +88,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # ERP · E2a (libro de tesorería): depende de E1; al final, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280202000100_erp_e2a_libro.sql ]] && continue
+  # ERP · E2b (módulos al libro): depende de E2a; al final, con su prueba y la ida y vuelta de su reversión.
+  [[ "$f" == *20280203000100_erp_e2b_modulos.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2515,6 +2517,17 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280202000100_erp_e2a_libro.sql 2>/dev/nul
 "${PSQL[@]}" -d "$DB" -f revertir/20280202000100_erp_e2a_libro.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.tesoreria_operaciones') is null and to_regclass('public.tesoreria_movimientos') is null and not exists (select 1 from pg_policies where schemaname = 'storage' and policyname like 'tesoreria_archivo%') and not exists (select 1 from public.configuracion where clave in ('tesoreria_limites', 'tesoreria_propietarios')) and not exists (select 1 from information_schema.columns where table_name = 'conceptos_financieros' and column_name = 'clave_sistema') and to_regprocedure('public.tesoreria_saldos()') is null" | grep -qx t || { echo "FALLÓ: la reversión de E2a no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280202000100_erp_e2a_libro.sql
+# ERP · E2b: Cobranzas, Acopio y Estiba llegan solos al libro.
+echo "→ ERP · E2b módulos al libro"
+"${PSQL[@]}" -d "$DB" -f migrations/20280203000100_erp_e2b_modulos.sql
+"${PSQL[@]}" -d "$DB" -f tests/486_erp_e2b_modulos.sql
+echo "→ ida y vuelta de la reversión de E2b (se detiene si un módulo ya llegó al libro)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('pago_modulo', gen_random_uuid(), 'prueba')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280203000100_erp_e2b_modulos.sql 2>/dev/null; then echo "FALLÓ: la reversión de E2b debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.tesoreria_bitacora where entidad = 'pago_modulo'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280203000100_erp_e2b_modulos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name in ('pagos_acopio', 'pagos_estiba', 'anticipos_estiba') and column_name = 'cuenta_id') and to_regprocedure('public.tesoreria_pagos_sin_cuenta()') is null and not exists (select 1 from pg_trigger where tgname in ('abono_libro', 'pago_acopio_libro', 'tesoreria_origen_modulo')) and (select count(*) from public.conceptos_financieros where clave_sistema is not null) = 4" | grep -qx t || { echo "FALLÓ: la reversión de E2b no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280203000100_erp_e2b_modulos.sql
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"

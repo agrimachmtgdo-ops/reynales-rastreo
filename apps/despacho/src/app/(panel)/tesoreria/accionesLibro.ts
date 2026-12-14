@@ -17,7 +17,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración del libro de tesorería (20280202000100_erp_e2a_libro.sql).';
+    return 'Falta aplicar en Supabase la migración de tesorería (20280202000100_erp_e2a_libro.sql o 20280203000100_erp_e2b_modulos.sql).';
   }
   return error.message;
 }
@@ -139,4 +139,18 @@ export async function guardarLimites(_: Resultado | null, f: FormData): Promise<
   return rpc('guardar_limites_tesoreria', {
     p_datos: { una_aprobacion: uno, dos_aprobaciones: dos, propietario: pro, propietarios },
   }, 'Límites guardados.');
+}
+
+/** E2b · Tesorería elige la cuenta o caja de un pago de módulo que se guardó sin ella. */
+export async function asignarCuentaPago(tipo: string, id: string, _prev: Resultado | null, f: FormData): Promise<Resultado> {
+  const cuenta = texto(f, 'cuenta_id');
+  if (!cuenta) return { ok: false, mensaje: 'Elija la cuenta o caja.' };
+  return rpc('asignar_cuenta_pago_tesoreria', { p_tipo: tipo, p_id: id, p_cuenta: cuenta }, 'Cuenta asignada: el pago ya está en el libro.');
+}
+
+/** E2b · Tesorería corrige concepto y centro de un movimiento pendiente (también los que llegan de los módulos). */
+export async function reclasificarMovimiento(movimiento: string, _prev: Resultado | null, f: FormData): Promise<Resultado> {
+  const concepto = texto(f, 'concepto_id');
+  if (!concepto) return { ok: false, mensaje: 'Elija el concepto.' };
+  return rpc('reclasificar_movimiento_tesoreria', { p_movimiento: movimiento, p_concepto: concepto, p_centro: texto(f, 'centro_id') }, 'Concepto y centro cambiados.');
 }

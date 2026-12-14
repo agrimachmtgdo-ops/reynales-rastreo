@@ -10698,3 +10698,20 @@ a.tb-dia:hover { background: #f8faf8; }
 .teso-archivo::file-selector-button { margin-right: 10px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--verde-oscuro); background: var(--verde-suave); border: 1px solid var(--verde-oscuro); border-radius: 8px; cursor: pointer; }
 .teso-aviso-inicio h2 { margin: 0 0 8px; }
 .teso-aviso-inicio p { margin: 0 0 8px; }
+
+/* E2b · «Sale de (cuenta o caja)» en Acopio y Estiba */
+.campo-cuenta-pago { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 2px solid var(--ambar-borde); border-radius: 10px; background: var(--ambar-suave); }
+.campo-cuenta-pago label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.campo-cuenta-pago select { width: 100%; }
+.campo-cuenta-pago small { color: var(--tinta); font-size: 13px; line-height: 1.4; }
+
+/* ERP · E2b · origen de cada hecho en Por revisar (Tesorería, Cobranzas, Acopio, Estiba) */
+.teso-origen { display: inline-block; white-space: nowrap; }
+.teso-origen-manual { background: #f1efe9; color: #4a4a4a; }
+.teso-origen-cobranzas { background: #e6f4ec; color: #00632a; }
+.teso-origen-acopio { background: #fbf3d6; color: #6b5100; }
+.teso-origen-estiba { background: #efe7df; color: #5A371B; }
+.teso-reclasificar { margin-top: 8px; }
+.teso-reclasificar > summary { cursor: pointer; color: var(--gris); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
+.teso-reclasificar .teso-form { margin-top: 8px; }
+.teso-reclasificar select { max-width: 280px; }

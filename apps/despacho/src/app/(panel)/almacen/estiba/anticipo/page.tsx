@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { datosCuentaPago } from '@/lib/cuentasPagoServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { anticiposVigentes, bs, estadoAnticipo, estadoDe, lunesDe, sumarDias, TEXTO_MEDIO, textoSemana, type DisponibleAnticipo, type TipoCuadrilla } from '@/lib/estiba';
@@ -78,6 +79,7 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
   const disp = dispData as DisponibleAnticipo;
   const anticipos = anticiposVigentes(fila?.anticipos);
   const ciSugerido = (ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null;
+  const pagoCuenta = await datosCuentaPago(supabase, hoy);
   return (
     <section className="pagina-almacen pagina-pago-estiba">
       {encabezado}
@@ -90,7 +92,8 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
         </header>
         <div className="cuerpo-pago-estiba">
           <FormularioPagoEstiba semana={semana} cuadrilla={c.id} total={0} jefe={c.jefe} ciSugerido={ciSugerido} hoy={hoy} fechaMax={sumarDias(semana, 6)}
-            destino="/almacen/estiba/anticipo/recibo?id={id}" registrar={registrarAnticipoEstiba.bind(null, c.id)} anticipo={disp} />
+            destino="/almacen/estiba/anticipo/recibo?id={id}" registrar={registrarAnticipoEstiba.bind(null, c.id)} anticipo={disp}
+            cuentasPago={pagoCuenta.cuentasPago} inicioLibro={pagoCuenta.inicioLibro} />
           <aside className="resumen-pago-estiba" aria-label="Resumen de la semana">
             <span className="titulo-resumen">Semana del {textoSemana(semana)}</span>
             <dl>

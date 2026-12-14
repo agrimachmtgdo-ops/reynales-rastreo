@@ -286,3 +286,20 @@ export function periodoLibro(hoy: string, corte: string | null, desde?: string |
   const d = desde ?? (inicio && porMes < inicio ? inicio : porMes);
   return { inicio, abierto, desde: d, hasta: h };
 }
+
+/** E2b · Cuenta o caja que un módulo (Acopio, Estiba) puede elegir para pagar. */
+export interface CuentaPago { id: string; nombre: string; moneda: Moneda; clase: 'banco' | 'caja'; ultimos4: string | null }
+
+/** Efectivo sale de una caja; transferencia, QR, depósito o cheque, de un banco. Siempre en la moneda del pago. */
+export function cuentasDelMedio(cuentas: CuentaPago[], moneda: Moneda, medio: string): CuentaPago[] {
+  const clase = medio === 'efectivo' ? 'caja' : 'banco';
+  return cuentas.filter((c) => c.moneda === moneda && c.clase === clase);
+}
+
+export const nombreCuentaPago = (c: CuentaPago) =>
+  `${c.nombre} · ${c.moneda === 'USD' ? 'USD' : 'Bs'}${c.ultimos4 ? ` ••••${c.ultimos4}` : ''}`;
+
+/** Ruta de origen de cada módulo, para enlazar desde el libro y la bandeja. */
+export const VER_EN_MODULO: Record<string, string> = {
+  acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas',
+};
