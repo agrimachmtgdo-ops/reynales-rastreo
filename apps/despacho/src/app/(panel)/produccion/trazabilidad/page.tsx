@@ -32,28 +32,37 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
   const codigo = (sp.codigo ?? '').trim().toUpperCase().slice(0, 40);
   let loteId = sp.lote && /^[0-9a-f-]{36}$/i.test(sp.lote) ? sp.lote : null;
   let opciones: { id: string; codigo: string; producto: { nombre: string } | null }[] = [];
+  let exacto = true;
   if (!loteId && codigo) {
-    const { data } = await supabase.from('lotes_producidos').select('id, codigo, producto:productos(nombre)').ilike('codigo', codigo.replace(/[%_]/g, '')).limit(20);
+    const limpio = codigo.replace(/[%_]/g, '');
+    const { data } = await supabase.from('lotes_producidos').select('id, codigo, producto:productos(nombre)').ilike('codigo', limpio).limit(20);
     opciones = (data ?? []) as unknown as typeof opciones;
-    if (opciones.length === 1) loteId = opciones[0]!.id;
+    // Obs. 51: si no hay uno con ese código exacto, se ofrecen los que lo contienen («261213» encuentra HIS-261213-01 y -02).
+    if (!opciones.length && limpio.length >= 3) {
+      const { data: parecidos } = await supabase.from('lotes_producidos').select('id, codigo, producto:productos(nombre)')
+        .ilike('codigo', `%${limpio}%`).order('fecha_produccion', { ascending: false }).limit(20);
+      opciones = (parecidos ?? []) as unknown as typeof opciones;
+      exacto = false;
+    }
+    if (opciones.length === 1 && exacto) loteId = opciones[0]!.id;
   }
   const { data, error } = loteId ? await supabase.rpc('trazabilidad_lote', { p_lote: loteId }) : { data: null, error: null };
   const tz = data as Trazabilidad | null;
   return (
     <section className="rp-pagina">
       <div className="rp-cabecera">
-        <h1>Trazabilidad de un lote</h1>
+        <h1 style={{ fontSize: 22, lineHeight: "28px" }}>Trazabilidad de un lote</h1>
         <p className="rp-bajada">Para un retiro de producto: de qué se hizo el lote (hasta la recepción y el proveedor) y a quién llegó (lotes hechos con él, cargas y clientes).</p>
       </div>
       <form method="get" className="cd-elegir">
-        <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. SG-0112-01" /></label>
+        <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. HIS-261213-01 o parte del código" /></label>
         <button className="boton secundario" type="submit">Buscar</button>
       </form>
       {codigo && !loteId && (opciones.length === 0
         ? <p className="vacio-catalogo">No hay un lote con el código {codigo}.</p>
         : (
           <div>
-            <p>Hay {opciones.length} lotes con el código {codigo}. Elija uno:</p>
+            <p>{exacto ? `Hay ${opciones.length} lotes con el código ${codigo}. Elija uno:` : `No hay un lote con el código exacto ${codigo}. Lotes que lo contienen:`}</p>
             <ul>{opciones.map((o) => <li key={o.id}><Link href={`/produccion/trazabilidad?lote=${o.id}`}>{o.codigo} · {o.producto?.nombre ?? 'sin producto'}</Link></li>)}</ul>
           </div>
         ))}

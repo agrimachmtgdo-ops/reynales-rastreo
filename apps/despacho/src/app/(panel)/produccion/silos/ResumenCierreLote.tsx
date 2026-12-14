@@ -10,16 +10,22 @@ const fecha = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: 'num
  * E2: vista previa del cierre de lote del silo elegido en el select «cierre-silo» (diseño D2): lo recibido desde el
  * último cierre, la salida registrada y lo que el sistema todavía tiene; eso es la merma no registrada.
  */
-export default function ResumenCierreLote({ silos }: { silos: { id: string; codigo: string; resumen: DesdeCierre; estimado?: EstimadoReal | null }[] }) {
-  const [id, setId] = useState(silos[0]?.id ?? '');
+export default function ResumenCierreLote({ silos, siloId }: {
+  silos: { id: string; codigo: string; resumen: DesdeCierre; estimado?: EstimadoReal | null }[];
+  /** Obs. 47 · silo fijo (cierre desde su fila); sin él, sigue al select «cierre-silo». */
+  siloId?: string;
+}) {
+  const [elegido, setId] = useState(silos[0]?.id ?? '');
+  const id = siloId ?? elegido;
   useEffect(() => {
+    if (siloId) return;
     const sel = document.getElementById('cierre-silo') as HTMLSelectElement | null;
     if (!sel) return;
     const cambiar = () => setId(sel.value);
     cambiar();
     sel.addEventListener('change', cambiar);
     return () => sel.removeEventListener('change', cambiar);
-  }, []);
+  }, [siloId]);
   const s = silos.find((x) => x.id === id);
   if (!s) return null;
   const r = s.resumen;

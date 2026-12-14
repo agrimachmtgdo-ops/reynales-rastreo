@@ -154,3 +154,53 @@ function leerKgTabla(t: string): number | null {
   if (/^\d+\.\d{1,2}$/.test(v)) return Number(v);
   return null;
 }
+
+/* ── Obs. 45, 46 y 47 (registro guiado del 13/12/2026): tabla compacta del conteo, agrupada, con semáforo al escribir. ── */
+
+export type GrupoSilo = 'harina' | 'soya' | 'galpones' | 'otros';
+export const GRUPOS_SILO: { id: GrupoSilo; texto: string }[] = [
+  { id: 'harina', texto: 'Harina integral' },
+  { id: 'soya', texto: 'Soya en grano' },
+  { id: 'galpones', texto: 'Galpones y descarte' },
+  { id: 'otros', texto: 'Otros' },
+];
+
+/**
+ * Grupo del silo en la tabla del conteo: los silos de producto (de una línea) son harina; los almacenes, galpones
+ * y el descarte van juntos; la soya en grano aparte; lo demás en «Otros».
+ */
+export function grupoSilo(s: Pick<SiloConteo, 'codigo' | 'nombre' | 'tipo' | 'producto'>, deProducto = false): GrupoSilo {
+  const t = [s.codigo, s.nombre, s.producto].filter(Boolean).join(' ').toLowerCase();
+  if (deProducto || /harina|integral/.test(t)) return 'harina';
+  if (s.tipo === 'almacen' || /galp[oó]n|descarte/.test(t)) return 'galpones';
+  if (/soya|soja/.test(t)) return 'soya';
+  return 'otros';
+}
+
+/** Semáforo mientras se escribe: dentro de la tolerancia (verde) o fuera (rojo, producción aprueba el ajuste). */
+export function semaforoConteo(sistemaKg: number, contadoKg: number | null, toleranciaPct = 0.5): 'dentro' | 'fuera' | null {
+  if (contadoKg == null || !Number.isFinite(contadoKg) || contadoKg < 0) return null;
+  if (sistemaKg <= 0) return contadoKg === 0 ? 'dentro' : 'fuera';
+  return dentroDeTolerancia(sistemaKg, contadoKg, toleranciaPct) ? 'dentro' : 'fuera';
+}
+
+/** Cuántos silos quedan dentro, fuera y sin contar (lo escrito ahora manda sobre lo guardado). */
+export function resumenConteo(filas: { estado: EstadoConteo | 'sin_contar'; semaforo: 'dentro' | 'fuera' | null }[]): { dentro: number; fuera: number; sinContar: number } {
+  let dentro = 0; let fuera = 0; let sinContar = 0;
+  for (const f of filas) {
+    if (f.semaforo === 'dentro') dentro += 1;
+    else if (f.semaforo === 'fuera') fuera += 1;
+    else if (f.estado === 'sin_contar' || f.estado === 'recontar') sinContar += 1;
+    else if (f.estado === 'por_aprobar') fuera += 1;
+    else dentro += 1;
+  }
+  return { dentro, fuera, sinContar };
+}
+
+/** Cerrar lote solo desde la fila de un silo contado en 0 esta semana (obs. 47). */
+export function puedeCerrarLote(s: Pick<SiloConteo, 'conteo' | 'desde_cierre' | 'ultimo_cierre'>): boolean {
+  const c = s.conteo;
+  if (!s.desde_cierre || !c || c.estado === 'recontar' || Number(c.kg_contado) !== 0) return false;
+  // Ya cerrado después de ese conteo: no se cierra dos veces.
+  return !(s.ultimo_cierre && new Date(s.ultimo_cierre.hasta).getTime() >= new Date(c.contado_en).getTime());
+}

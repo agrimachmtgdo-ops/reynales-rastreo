@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { alturaTexto, kgPorAltura, leerAltura, pctConSigno, diferenciaPct, type FilaAltura } from '@/lib/conteoSilos';
 
 const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
@@ -8,16 +8,20 @@ const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
  * E2 (diseño D2 «Medir silo»): altura medida → kg según la tabla del silo, con la interpolación a la vista
  * y la diferencia frente al sistema. «Solo anotar» viene marcado: la medida por altura es aproximada.
  */
-export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaAntes, anotarAntes, sinAnotar = false }: {
+export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaAntes, anotarAntes, sinAnotar = false, onKg }: {
   siloId: string; codigo: string; tabla: FilaAltura[]; sistemaKg: number; alturaAntes?: number | null; anotarAntes?: boolean;
   /** E4 · corte quincenal: la medida siempre cuenta (sin «Solo anotar»). */
   sinAnotar?: boolean;
+  /** Obs. 45 · avisa los kg que da la altura (null si no hay medida válida), para el semáforo de la fila. */
+  onKg?: (kg: number | null) => void;
 }) {
   const [texto, setTexto] = useState('');
   const altura = leerAltura(texto);
   const r = kgPorAltura(tabla, altura);
   const maximo = tabla.length ? Math.max(...tabla.map((f) => Number(f.altura_m))) : 0;
   const dif = r ? diferenciaPct(sistemaKg, r.kg) : null;
+  const kgMedido = r?.kg ?? null;
+  useEffect(() => { onKg?.(kgMedido); }, [kgMedido, onKg]);
   return (
     <div className="st-medida">
       <label><span className="solo-lector">Altura medida de {codigo} en metros</span>

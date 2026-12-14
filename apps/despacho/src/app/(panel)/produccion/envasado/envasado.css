@@ -1,0 +1,102 @@
+/* Producción › Envasado (obs. 44, 48, 49, 57). Diseño Subframe «Envasar desde silo»: dos columnas en la computadora,
+   una columna y botón fijo abajo en el celular. Clases «ev-». */
+
+.ev-pagina { display: flex; flex-direction: column; gap: 16px; font-size: 13px; line-height: 18px; color: var(--tinta); }
+.ev-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.ev-cabecera h1 { margin: 2px 0 4px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.ev-volver { font-size: 12px; line-height: 16px; color: var(--gris); text-decoration: none; }
+.ev-volver:hover { color: var(--verde-oscuro); text-decoration: underline; }
+.ev-bajada { margin: 0; max-width: 72ch; color: var(--gris); }
+.ev-boton-chico { min-height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+
+.ev-form { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.ev-columna, .ev-lateral { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ev-lateral { position: sticky; top: 16px; }
+
+.ev-tarjeta { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1); }
+.ev-titulo { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 700; }
+.ev-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--verde-suave); color: var(--verde-oscuro); font-size: 12px; }
+.ev-sobretitulo { margin: 0; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.ev-ayuda { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--gris); margin: 0; }
+.ev-ayuda.ev-mal { color: var(--rojo); font-weight: 600; }
+.ev-codigo { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+
+.ev-silos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ev-silo { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; text-align: left; font: inherit; color: inherit;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; cursor: pointer; }
+.ev-silo:hover:not(:disabled) { border-color: var(--verde-borde); }
+.ev-silo.activo { border: 2px solid var(--verde); padding: 9px 11px; background: var(--verde-suave); }
+.ev-silo:disabled { cursor: default; opacity: .55; }
+.ev-silo-cod { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--gris); }
+.ev-silo strong { font-size: 15px; line-height: 20px; }
+.ev-silo-lote { font-size: 12px; line-height: 16px; color: var(--gris); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; max-width: 100%; }
+
+.ev-grupo { display: flex; flex-direction: column; gap: 6px; }
+.ev-etiqueta { font-weight: 600; }
+.ev-alternar { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: #f3efe8; border-radius: 8px; align-self: flex-start; }
+.ev-alternar button { min-height: 28px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--gris); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.ev-alternar button.activo { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 2px rgba(43, 29, 16, .12); }
+
+.ev-campos3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ev-campos3 label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; min-width: 0; }
+.ev-campos3 input { min-height: 32px; padding: 4px 10px; font: inherit; font-weight: 400; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; background: var(--superficie); }
+.ev-campos3 input[aria-invalid='true'] { border-color: var(--rojo); }
+.ev-solo-lectura { background: #f7f4ef !important; color: var(--gris); }
+.ev-linea-lote { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--verde-suave); color: var(--tinta); font-size: 12px; line-height: 16px; }
+.ev-linea-lote strong { color: var(--verde-oscuro); }
+
+.ev-sale { display: flex; flex-direction: column; gap: 2px; }
+.ev-sale > span:first-child { color: var(--gris); }
+.ev-sale strong { font-size: 22px; line-height: 28px; }
+.ev-barra { height: 8px; border-radius: 4px; background: #efe9df; overflow: hidden; }
+.ev-barra span { display: block; height: 100%; background: var(--verde); border-radius: 4px; transition: width .2s; }
+.ev-barra-sobre span { background: var(--ambar); }
+.ev-barra-excede span { background: var(--rojo); }
+.ev-saldos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.ev-saldos div { display: flex; flex-direction: column; }
+.ev-saldos dt { font-size: 12px; line-height: 16px; color: var(--gris); }
+.ev-saldos dd { margin: 0; font-weight: 700; }
+.ev-saldos div + div { text-align: right; }
+.ev-fifo { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borde); }
+.ev-fifo li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #f0ebe2; }
+.ev-nota-tope { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; background: #f7f4ef; color: var(--gris); }
+.ev-nota-sobre { background: var(--ambar-suave); color: var(--ambar); }
+.ev-nota-excede { background: var(--rojo-suave); color: var(--rojo); font-weight: 600; }
+
+.ev-firmar .pl-firma { grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; margin: 0; }
+.ev-firmar .pl-firma label { gap: 4px; font-size: 13px; }
+.ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 32px; font-size: 13px; padding: 4px 10px; border-width: 1px; border-radius: 8px; }
+.ev-boton { width: 100%; min-height: 36px; font-size: 13px; font-weight: 700; }
+
+.ev-recientes ul { list-style: none; margin: 0; padding: 0; }
+.ev-recientes li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid #f0ebe2; }
+.ev-recientes li:first-child { border-top: 0; }
+.ev-recientes li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-recientes li > div span { color: var(--gris); font-size: 12px; line-height: 16px; }
+.ev-recientes time { color: var(--gris); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ev-recientes li.anulado strong { text-decoration: line-through; color: var(--gris); }
+.ev-anulado { color: var(--rojo) !important; }
+.ev-anular summary { cursor: pointer; color: var(--gris); font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .ev-silos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ev-form { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+
+/* Celular: una columna, tarjetas y el botón principal fijo abajo (sobre la barra inferior del panel). */
+@media (max-width: 767px) {
+  .ev-cabecera { flex-direction: column; gap: 8px; }
+  .ev-cabecera h1 { font-size: 18px; line-height: 24px; }
+  .ev-form { grid-template-columns: 1fr; }
+  .ev-pagina { padding-bottom: 76px; }
+  .ev-alternar button { min-height: 40px; }
+  .ev-lateral { position: static; }
+  .ev-silos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ev-campos3 { grid-template-columns: 1fr; }
+  .ev-campos3 input, .ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 44px; font-size: 16px; }
+  .ev-firmar .pl-firma { grid-template-columns: 1fr 120px; }
+  .ev-accion { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100;
+    padding: 10px 16px; background: rgba(255, 255, 255, .97); border-top: 1px solid var(--borde); box-shadow: 0 -2px 8px rgba(43, 29, 16, .06); }
+  .ev-boton { min-height: 48px; font-size: 15px; }
+  .ev-recientes li { grid-template-columns: 1fr; gap: 4px; }
+}
