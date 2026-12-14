@@ -105,6 +105,7 @@ for f in migrations/*.sql; do
   # Finanzas · F1 (tercero obligatorio y libro de partidas): después de E6b, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280225000100_fin_f1_partidas.sql ]] && continue
   [[ "$f" == *20280225000200_fin_f1_consultas.sql ]] && continue
+  [[ "$f" == *20280226000100_fin_f2_compras.sql ]] && continue
   [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
   [[ "$f" == *20280222000100_certificado_opcional.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
@@ -2669,6 +2670,18 @@ echo "→ ida y vuelta de la reversión de las consultas de F1"
 "${PSQL[@]}" -d "$DB" -f revertir/20280225000200_fin_f1_consultas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fin_terceros_saldos(text,text)') is null and to_regprocedure('public.fin_estado_cuenta(uuid,date,date)') is null and to_regprocedure('public.fin_antiguedad(text)') is null and to_regprocedure('public.fin_tercero_roles(uuid)') is null" | grep -qx t || { echo "FALLÓ: la reversión de las consultas de F1 no las quitó"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280225000200_fin_f1_consultas.sql >/dev/null
+
+# Finanzas · F2: orden de compra → recepción → factura con cotejo de tres vías; recibido sin facturar.
+echo "→ Finanzas · F2 compras con orden de compra"
+"${PSQL[@]}" -d "$DB" -f migrations/20280226000100_fin_f2_compras.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/510_fin_f2_compras.sql
+echo "→ ida y vuelta de la reversión de F2 (se detiene si ya hay órdenes de compra)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.ordenes_compra (numero, tercero_id, categoria, fecha, moneda, concepto_id, total, equivalente_bs, firmas_requeridas, estado) select 'OC-PRUEBA', (select id from public.terceros where sistema is null limit 1), 'otro', current_date, 'BOB', (select id from public.conceptos_financieros where tipo = 'egreso' limit 1), 1, 1, 0, 'aprobada'" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280226000100_fin_f2_compras.sql 2>/dev/null; then echo "FALLÓ: la reversión de F2 debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.ordenes_compra where numero = 'OC-PRUEBA'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280226000100_fin_f2_compras.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.ordenes_compra') is null and to_regprocedure('public.registrar_factura_oc(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'cxp_documentos' and column_name in ('orden_id', 'cotejo'))" | grep -qx t || { echo "FALLÓ: la reversión de F2 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280226000100_fin_f2_compras.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
