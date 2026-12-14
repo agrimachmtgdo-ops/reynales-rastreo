@@ -1,0 +1,102 @@
+// Pruebas de aceptación de la revisión del plan de producción (H1 a H14): cada una afirma el comportamiento
+// correcto. Todas fallaban con el plan anterior. Fase 1: H1 a H9, H13 y H14. Fase 2: H10 a H12.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { calcularPlan, capacidadProducto, toneladasLibres, repartirSinFecha, sumarDias } from '../src/lib/planProduccion.ts';
+import { pideMasDeLoLibre, textoLibres, type LibresProducto } from '../src/lib/libres.ts';
+
+const HOY = '2026-12-13';
+const P = (o: Record<string, unknown> = {}) => ({ producto_id: 'h', nombre: 'H', capacidadKg: 50_000, diasLiberacion: 1, seguridadKg: 29_000, ...o }) as any;
+const sinParadas = new Set<string>();
+
+test('H1 · un pedido grande justo después de los 14 días se anticipa con la capacidad ociosa de los 14 días', () => {
+  // 600 t el día 16 con 50 t/día: hacen falta 12 días de producción; los 14 días diarios tienen 700 t ociosas.
+  const pl = calcularPlan(P(), { liberadoKg: 29_000, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 600_000, fecha: sumarDias(HOY, 16) }], HOY, sinParadas);
+  const enDias = pl.producirKg;
+  const sem1 = pl.semanas[0]!.producirKg;
+  assert.ok(enDias + sem1 >= 600_000 - 1, `producido antes del día 16 = ${enDias / 1000} t (días) + ${sem1 / 1000} t (semana 1, que no alcanza)`);
+});
+
+test('H2 · la vista semanal respeta los días hasta liberar', () => {
+  // lib = 3; pedido el primer día del tramo semanal: hay que producirlo a más tardar el día 11 (tramo diario).
+  const pl = calcularPlan(P({ diasLiberacion: 3 }), { liberadoKg: 29_000, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 100_000, fecha: sumarDias(HOY, 14) }], HOY, sinParadas);
+  assert.equal(pl.semanas[0]!.producirKg, 0, `la semana 1 sugiere ${pl.semanas[0]!.producirKg / 1000} t que se liberan tarde; los 14 días sugieren ${pl.producirKg / 1000} t`);
+});
+
+test('H3 · el plan avisa cuando una semana posterior no alcanza (tarde)', () => {
+  // 900 t el día 14 con 50 t/día y la semana del día 14 parada: en los días 0 a 13 caben 700 t; con 29 t liberadas faltan 171 t.
+  const par = new Set(Array.from({ length: 7 }, (_, i) => sumarDias(HOY, 14 + i)));
+  const pl = calcularPlan(P(), { liberadoKg: 29_000, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 900_000, fecha: sumarDias(HOY, 14) }], HOY, par);
+  assert.ok(Math.abs(pl.tardeKg - 171_000) < 1, `tardeKg = ${pl.tardeKg}`);
+  assert.equal(pl.tardeDesde, sumarDias(HOY, 14));
+  // y si alcanza produciendo antes (600 t), no hay atraso: el plan adelanta la producción a los 14 días.
+  const ok = calcularPlan(P(), { liberadoKg: 29_000, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 600_000, fecha: sumarDias(HOY, 14) }], HOY, par);
+  assert.equal(ok.tardeKg, 0);
+});
+
+test('H4 · sin capacidad (null) y una semana entera de paradas no produce NaN', () => {
+  const par = new Set(Array.from({ length: 7 }, (_, i) => sumarDias(HOY, 14 + i)));
+  const pl = calcularPlan(P({ capacidadKg: null }), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 100_000, fecha: sumarDias(HOY, 16) }], HOY, par);
+  assert.ok(pl.semanas.every((s) => Number.isFinite(s.producirKg)), JSON.stringify(pl.semanas.map((s) => s.producirKg)));
+});
+
+test('H5 · libres a 30 días no promete lo que hace falta para pedidos posteriores al día 30', () => {
+  const pl = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 2_500_000, fecha: sumarDias(HOY, 38) }], HOY, sinParadas);
+  const l = toneladasLibres(pl, 30);
+  assert.equal(l.libresKg, 0, `libres = ${l.libresKg! / 1000} t, pero a capacidad el día 38 faltan ${-pl.aCapacidad![38]!.stockKg / 1000} t`);
+});
+
+test('H6 · libres a 30 días es 0 si hay faltante dentro del plazo', () => {
+  const pl = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 400_000, fecha: sumarDias(HOY, 2) }], HOY, sinParadas);
+  const l = toneladasLibres(pl, 30);
+  assert.equal(l.libresKg, 0, `libres = ${l.libresKg! / 1000} t con ${pl.tardeKg / 1000} t que no llegan a tiempo el ${sumarDias(HOY, 2)}`);
+});
+
+test('H7 · libres a 30 días no cuenta lo en proceso que se libera después del día 30', () => {
+  const pl = calcularPlan(P({ diasLiberacion: 30 }), { liberadoKg: 0, enProcesoKg: 200_000 }, [], HOY, sinParadas);
+  const l = toneladasLibres(pl, 30);
+  assert.equal(l.libresKg, 0, `libres = ${l.libresKg! / 1000} t; stock a capacidad el día 29 = ${l.serie[29]!.stockKg}`);
+});
+
+test('H8 · con diasLiberacion > 14 el en proceso se libera el mismo día en el plan y en la serie a capacidad', () => {
+  const pl = calcularPlan(P({ diasLiberacion: 20 }), { liberadoKg: 0, enProcesoKg: 100_000 }, [], HOY, sinParadas);
+  assert.equal(pl.horizonte[19]!.stockKg < 100_000, pl.aCapacidad![19]!.stockKg < 100_000, 'día 19: ninguno lo cuenta todavía');
+  assert.ok(pl.horizonte[19]!.stockKg < 100_000 && pl.aCapacidad![19]!.stockKg < 100_000);
+  assert.ok(pl.horizonte[20]!.stockKg >= 100_000 && pl.aCapacidad![20]!.stockKg >= 100_000, 'día 20: los dos lo liberan');
+});
+
+test('H9 · envío sin fecha con entrega_hasta vencida cuenta como atrasado', () => {
+  const pl = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 100_000, fecha: null, hasta: '2026-12-01' }], HOY, sinParadas);
+  assert.equal(pl.atrasadoKg, 100_000, `atrasado = ${pl.atrasadoKg}, sinFecha = ${pl.sinFechaKg} (la tarjeta dice «sin fecha», no «atrasadas»)`);
+});
+
+test('H13 · capacidad 0 no significa «sin límite»', () => {
+  const pl = calcularPlan(P({ capacidadKg: 0 }), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 500_000, fecha: sumarDias(HOY, 2) }], HOY, sinParadas);
+  assert.equal(pl.producirKg, 0, `sugiere ${pl.producirKg / 1000} t`);
+});
+
+test('H14 · repartirSinFecha: el lunes de hoy cuenta si hoy es lunes', () => {
+  assert.equal(repartirSinFecha(10_000, '2026-12-14', null)[0]!.fecha, '2026-12-14');
+});
+
+test('capacidad: la menor entre catálogo y líneas, la medida antes que la nominal', () => {
+  const l = (nominal: number | null, medida: number | null) => ({ linea_id: 'x', linea: 'L', producto_id: 'p', horas_dia: 24, nominal_kg_dia: nominal, medida_kg_dia: medida });
+  assert.deepEqual(capacidadProducto(50_000, [l(33_600, null)]), { kg: 33_600, fuente: 'líneas (nominal)' });
+  assert.deepEqual(capacidadProducto(30_000, [l(48_000, null)]), { kg: 30_000, fuente: 'catálogo' });
+  assert.deepEqual(capacidadProducto(50_000, [l(33_600, 31_000)]), { kg: 31_000, fuente: 'líneas medidas' });
+  assert.deepEqual(capacidadProducto(null, [l(33_600, null), l(10_000, null)]), { kg: 43_600, fuente: 'líneas (nominal)' });
+  assert.deepEqual(capacidadProducto(20_000, []), { kg: 20_000, fuente: 'catálogo' });
+  assert.deepEqual(capacidadProducto(null, []), { kg: null, fuente: 'sin capacidad cargada' });
+  assert.deepEqual(capacidadProducto(0, [l(33_600, null)]), { kg: 0, fuente: 'catálogo' });
+});
+
+test('cotizador: avisa si la fecha de despacho llega antes de poder entregar', () => {
+  const serie = Array.from({ length: 40 }, (_, i) => ({ fecha: sumarDias(HOY, i), stockKg: i < 10 ? 0 : 200_000 }));
+  const l: LibresProducto = { libresKg: 170_000, faltaDesde: null, conAtraso: false, seguridadKg: 30_000, serie, producto_id: 'h', nombre: 'H', sinMedir: false };
+  assert.equal(pideMasDeLoLibre(l, 100_000), false);
+  assert.equal(pideMasDeLoLibre(l, 100_000, sumarDias(HOY, 5)), true);
+  assert.equal(pideMasDeLoLibre(l, 100_000, sumarDias(HOY, 12)), false);
+  assert.equal(pideMasDeLoLibre(l, 180_000, sumarDias(HOY, 30)), true);
+  assert.match(textoLibres(l, 100_000, sumarDias(HOY, 5)), /no llega para el 18\/12/);
+  assert.match(textoLibres({ ...l, libresKg: 0, conAtraso: true }, 0), /salen tarde/);
+});
