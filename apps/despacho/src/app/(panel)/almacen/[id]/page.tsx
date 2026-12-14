@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
+import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { notFound } from 'next/navigation';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -74,10 +75,13 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const lotes = (lotesData ?? []) as unknown as LoteCamion[];
   // Prioridad del pedido (si la migración aún no está, la consulta falla y no se muestra).
   const { data: prioData } = await supabase.from('misiones')
-    .select('envio:programa_envios(pedido:pedidos(prioridad, prioridad_motivo))').eq('id', c.mision_id).maybeSingle();
+    .select('envio:programa_envios(pedido_id, pedido:pedidos(prioridad, prioridad_motivo))').eq('id', c.mision_id).maybeSingle();
   type Envuelto<T> = T | T[] | null | undefined;
   const primero = <T,>(v: Envuelto<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
-  const prioridadPedido = primero(primero((prioData as { envio?: Envuelto<{ pedido: Envuelto<{ prioridad: string | null; prioridad_motivo: string | null }> }> } | null)?.envio)?.pedido);
+  const envioPedido = primero((prioData as { envio?: Envuelto<{ pedido_id: string | null; pedido: Envuelto<{ prioridad: string | null; prioridad_motivo: string | null }> }> } | null)?.envio);
+  const prioridadPedido = primero(envioPedido?.pedido);
+  // Cobro del pedido sin montos (Cobranzas K3): semáforo y aviso de anticipado sin pago; no bloquea la carga.
+  const pagoPedido = envioPedido?.pedido_id ? (await leerPagosPedidos(supabase, [envioPedido.pedido_id])).get(envioPedido.pedido_id) : undefined;
   const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
   const sacos: SacosCamion | null = enSacos.length
     ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
@@ -198,6 +202,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     ...peso.avisos,
     ...(sacos && c.sacos_contados != null && sacos.esperados !== c.sacos_contados ? [`Se contaron ${c.sacos_contados.toLocaleString('es-BO')} sacos y los lotes suman ${sacos.esperados.toLocaleString('es-BO')}`] : []),
     ...(cerrada && !c.cuadrilla ? ['Carga cerrada sin cuadrilla de estiba'] : []),
+    ...(pagoPedido?.anticipadoSinPago ? [AVISO_ANTICIPADO] : []),
   ];
   const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
   const accionCierre = enFabrica && !cerrada && puedeCerrar;
@@ -215,7 +220,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
           <p className="ruta-ficha">
             <strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'} → {c.mision?.destino?.nombre ?? '—'}</strong>
             <span className={`etiqueta carga-${estado}`}>{TEXTO_ESTADO_CARGA[estado]}</span>
-            <ChipPrioridad prioridad={prioridadPedido?.prioridad} titulo={prioridadPedido?.prioridad_motivo} />
+            <ChipPrioridad prioridad={prioridadPedido?.prioridad} titulo={prioridadPedido?.prioridad_motivo} /> <ChipPagoPedido pago={pagoPedido} />
             {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
           </p>
           <p className="detalle-cabecera-ficha">

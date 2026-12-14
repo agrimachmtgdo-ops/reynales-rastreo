@@ -10762,3 +10762,7 @@ a.tb-dia:hover { background: #f8faf8; }
   .teso-arqueo { grid-template-columns: 1fr; }
   .teso-billetes-fila { grid-template-columns: 1fr 7rem 1fr; }
 }
+
+/* Cobranzas K3: cobro del pedido en Almacén y Misiones, sin montos (aprobado 2026-12-13). */
+.lista-almacen .semaforo-pago, .por-llegar-datos .semaforo-pago, .ruta-ficha .semaforo-pago { font-size: 12px; padding: 2px 8px; vertical-align: middle; }
+.aviso-anticipado { display: block; margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: #fdecea; border-left: 4px solid #b3261e; color: #7a1a14; font-size: 14px; font-weight: 600; }

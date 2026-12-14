@@ -1,3 +1,4 @@
+import ChipPagoPedido, { AVISO_ANTICIPADO, type PagoPedido } from './ChipPagoPedido';
 import Link from 'next/link';
 import ChipPrioridad from './ChipPrioridad';
 import { TEXTO_ESTADO_CARGA, type CierreCarga, type EstadoCarga } from '@/lib/inspeccion';
@@ -67,7 +68,7 @@ export interface EsperaCamion { hora: string; registrada: boolean; amarilla: num
 export interface CargaCamion { producto: string | null; sacos: number | null; faltanDocs: string[]; tolerancia: number }
 
 /** Tarjeta de un camión en fábrica: estado, tiempo en planta, los cuatro pasos de la carga y el siguiente paso. */
-export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera, carga, prioridad }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion; carga?: CargaCamion; prioridad?: { prioridad: string | null; motivo: string | null } }) {
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera, carga, prioridad, pago }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion; carga?: CargaCamion; prioridad?: { prioridad: string | null; motivo: string | null }; pago?: PagoPedido }) {
   const { pasos, siguiente } = pasosCarga(c, estado, cierre, aprobada);
   const chofer = c.conductor?.nombre;
   const transportista = c.transportista?.razon_social;
@@ -94,6 +95,7 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
         <span className="detalle">
           <strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.mision?.codigo}
           {prioridad && <> <ChipPrioridad prioridad={prioridad.prioridad} titulo={prioridad.motivo} /></>}
+          {pago && pago.semaforo !== 'sin_cuotas' && <> <ChipPagoPedido pago={pago} /></>}
           {carga?.producto && <> · {carga.producto}</>}
         </span>
         <span className="detalle">
@@ -101,6 +103,7 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
             ? <>Chofer y transportista: {chofer}</>
             : <>Chofer: {chofer ?? 'sin asignar'}{transportista && <> · Transportista: {transportista}</>}</>}
         </span>
+        {pago?.anticipadoSinPago && <span className="aviso-anticipado" role="note">{AVISO_ANTICIPADO}</span>}
         {cierre?.identidad_coincide === false && (
           <span className="falta-salir">En puerta: no coinciden la placa o el chofer{cierre.identidad_nota ? ` (${cierre.identidad_nota})` : ''}</span>
         )}
