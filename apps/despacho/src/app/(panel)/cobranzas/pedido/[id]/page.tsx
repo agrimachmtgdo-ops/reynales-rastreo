@@ -36,7 +36,7 @@ export default async function PaginaCuotasPedido({ params }: { params: Promise<{
   const cuotas = leerCuotas(cq).filter((q) => q.origen === 'pedido');
   const ids = cuotas.map((q) => q.id);
   const { data: aj } = ids.length
-    ? await supabase.from('cxc_ajustes').select('cuota_id, tipo, monto, estado').in('cuota_id', ids).in('estado', ['aprobado', 'propuesto'])
+    ? await supabase.from('cxc_ajustes').select('cuota_id, tipo, monto, estado').in('cuota_id', ids).in('estado', ['aprobado', 'propuesto']).is('documento_id', null)
     : { data: [] };
   const ajustesPorNumero = new Map<number, number>();
   for (const j of (aj ?? []) as { cuota_id: string; tipo: string; monto: number }[]) {

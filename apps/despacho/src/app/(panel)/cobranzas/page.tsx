@@ -79,7 +79,8 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const declarados = todo.abonos.filter((b) => b.estado === 'declarado').length;
   // R4 · el comercial ve los abonos que Tesorería rechazó (no están en el banco) para revisarlos con el cliente.
   const rechazados = permisos.gestionaCobranzas ? [] : todo.abonos.filter((b) => b.estado === 'rechazado');
-  const ajustesPendientes = todo.ajustes.filter((j) => j.estado === 'propuesto');
+  // E4a · las notas de crédito con documento se aprueban en Facturas (libro de ventas), no aquí.
+  const ajustesPendientes = todo.ajustes.filter((j) => j.estado === 'propuesto' && !j.documento_id);
   const etiquetaAbono = (b: AbonoCxc) => {
     const c = b.cuenta_id ? cuentas.get(b.cuenta_id) : null;
     return ['Abono', c ? `${c.banco} cta. …${c.ultimos4}` : b.medio, b.numero_operacion ? `op. ${b.numero_operacion}` : null].filter(Boolean).join(' · ');
@@ -107,6 +108,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
         <Link href="/cobranzas" aria-current={ver === 'inicio' ? 'page' : undefined}>Inicio</Link>
         <Link href="/cobranzas?ver=clientes" aria-current={ver === 'clientes' || ver === 'estados' ? 'page' : undefined}>Clientes</Link>
         <Link href="/cobranzas?ver=abonos" aria-current={ver === 'abonos' ? 'page' : undefined}>Abonos{declarados > 0 && <span className="conteo-pestana" aria-label={`${declarados} por confirmar`}>{declarados}</span>}</Link>
+        <Link href="/cobranzas/facturas">Facturas</Link>
         {permisos.gestionaCobranzas && <Link href="/cobranzas?ver=cierre" aria-current={ver === 'cierre' ? 'page' : undefined}>Cierre de mes</Link>}
       </nav>
       {rechazados.length > 0 && ver !== 'cierre' && (

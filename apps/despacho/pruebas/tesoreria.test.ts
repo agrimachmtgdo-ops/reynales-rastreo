@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, periodoLibro, resumenLibro, sumarDias, cuentasDelMedio, nombreCuentaPago, type CuentaPago,
+  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, periodoLibro, resumenLibro, sumarDias, cuentasDelMedio, nombreCuentaPago, type CuentaPago, totalContado, resultadoArqueo, cuadreConciliacion,
   textoAprobaciones, textoCuentas, textoFaltan, totalEnBs, totalesPorMoneda, vistaValida, type FilaLibro,
 } from '../src/lib/tesoreria.ts';
 
@@ -133,4 +133,33 @@ test('cuentas del medio: efectivo solo cajas, lo demás solo bancos, misma moned
   assert.deepEqual(cuentasDelMedio(cs, 'USD', 'transferencia').map((c) => c.id), ['u']);
   assert.deepEqual(cuentasDelMedio(cs, 'USD', 'efectivo'), []);
   assert.equal(nombreCuentaPago(cs[0]), 'Banco Unión · Bs ••••5997');
+});
+
+test('arqueo: billete × cantidad + monedas; cantidades vacías o con decimales no cuentan', () => {
+  assert.equal(totalContado({ 200: '60', 100: '40', 50: '20', 20: '10', 10: '4' }, '10,00'), 17250);
+  assert.equal(totalContado({ 200: '', 100: '1.5', 50: 'x' }, null), 0);
+  assert.equal(totalContado({ 20: 3 }, 0.5), 60.5);
+});
+
+test('arqueo: faltante, sobrante o cuadra', () => {
+  assert.deepEqual(resultadoArqueo(17250, 17300), { diferencia: -50, texto: 'Faltante' });
+  assert.deepEqual(resultadoArqueo(17310, 17300), { diferencia: 10, texto: 'Sobrante' });
+  assert.equal(resultadoArqueo(100.001, 100).texto, 'Cuadra');
+});
+
+test('conciliación: libro + no debitado + partidas = extracto', () => {
+  const lineas = [
+    { id: 'a', direccion: 'entra' as const, monto: 72500 },
+    { id: 'b', direccion: 'sale' as const, monto: 4320 },
+    { id: 'c', direccion: 'sale' as const, monto: 20000 },
+  ];
+  const partidas = [{ direccion: 'sale' as const, monto: 500 }, { direccion: 'entra' as const, monto: 3000 }];
+  const r = cuadreConciliacion(98180, lineas, new Set(['a', 'b']), partidas, 120680);
+  assert.equal(r.libroNoBanco, 20000);
+  assert.equal(r.bancoNoLibro, 2500);
+  assert.equal(r.debeDecir, 120680);
+  assert.equal(r.cuadra, true);
+  const sin = cuadreConciliacion(98180, lineas, new Set(['a', 'b']), partidas, 120000);
+  assert.equal(sin.diferencia, -680);
+  assert.equal(cuadreConciliacion(98180, lineas, new Set(), [], null).diferencia, null);
 });

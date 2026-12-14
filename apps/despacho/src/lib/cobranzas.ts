@@ -34,6 +34,8 @@ export interface AplicacionCxc { id?: string; abono_id: string; cuota_id: string
 export interface AjusteCxc {
   id: string; cliente_id: string; cuota_id: string; tipo: 'credito' | 'debito'; monto: number; motivo: string;
   estado: 'propuesto' | 'aprobado' | 'rechazado'; propuesto_en: string; resuelto_en: string | null;
+  /** E4a · nota de crédito (documento) que originó el ajuste; se aprueba en Facturas. */
+  documento_id?: string | null;
 }
 
 export const TERMINOS: Record<string, string> = {
