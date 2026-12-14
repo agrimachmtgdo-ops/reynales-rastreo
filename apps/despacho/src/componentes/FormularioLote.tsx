@@ -86,10 +86,10 @@ export default function FormularioLote({
   const siguiente = esInicial
     ? 'Entra liberado: ya se puede cargar.'
     : producto?.control_rojo_fenol
-      ? 'Siguiente: prueba de rojo fenol cada 2 h y certificado del laboratorio para liberar.'
+      ? 'Siguiente: prueba de rojo fenol cada 2 h y informe del laboratorio para liberar.'
       : producto?.control_fisico
-        ? 'Siguiente: control físico con foto y certificado del laboratorio para liberar.'
-        : 'Siguiente: certificado del laboratorio para liberar.';
+        ? 'Siguiente: control físico y informe del laboratorio para liberar.'
+        : 'Siguiente: informe del laboratorio para liberar.';
 
   return (
     <FormularioAccion accion={registrar} boton="Guardar lote" clase="form-lote-v2">
