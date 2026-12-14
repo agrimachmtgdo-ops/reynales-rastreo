@@ -31,8 +31,8 @@ export interface DuracionTurno {
   abierto_tarde_min: number | null; apertura_fuera_horario: boolean;
 }
 
-/** Tolerancia del horómetro frente al tiempo del turno (control «horometro_dentro_turno», 10 min por defecto). */
-export const TOLERANCIA_HOROMETRO_MIN = 10;
+/** Tolerancia del horómetro frente al tiempo del turno (control «horometro_dentro_turno», 30 min por defecto). */
+export const TOLERANCIA_HOROMETRO_MIN = 30;
 
 /** Horas máximas que puede marcar un horómetro: desde la apertura (o la marcha) hasta ahora, más la tolerancia. */
 export function maxHorasHorometro(desdeIso: string, hastaMs: number, toleranciaMin = TOLERANCIA_HOROMETRO_MIN): number {

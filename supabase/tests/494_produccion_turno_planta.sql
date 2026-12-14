@@ -20,8 +20,8 @@ create function pg_temp.hm(p timestamptz) returns text language sql as $$ select
 grant execute on function pg_temp.hm(timestamptz) to authenticated;
 
 -- 0. Controles: los dos que solo impiden datos imposibles nacen encendidos; la etapa obligatoria, apagada.
-select pg_temp.verificar((select activo and valor = 10 from public.controles_produccion where clave = 'horometro_dentro_turno'), 'horómetro dentro del turno: encendido, 10 min');
-select pg_temp.verificar((select activo from public.controles_produccion where clave = 'paradas_desde_apertura'), 'paradas desde la apertura: encendido');
+select pg_temp.verificar((select activo and valor = 30 from public.controles_produccion where clave = 'horometro_dentro_turno'), 'horómetro dentro del turno: encendido, 30 min');
+select pg_temp.verificar((select not activo from public.controles_produccion where clave = 'paradas_desde_apertura'), 'paradas desde la apertura: apagado');
 select pg_temp.verificar((select not activo from public.controles_produccion where clave = 'merma_etapa_obligatoria'), 'merma con etapa obligatoria: apagado');
 
 insert into auth.users (email) values ('adm489@reynales.test') returning id as adm \gset
@@ -56,9 +56,29 @@ select pg_temp.verificar(:'d'::jsonb ->> 'origen' = 'apertura' and (:'d'::jsonb 
 select pg_temp.verificar((public.horas_equipos_turno(:'t') ->> 'turno_h')::numeric between 0.33 and 0.37,
   'las horas de los equipos cuentan desde la apertura (0,35 h), no desde las 00:00');
 
+-- 1b. Un turno anterior a la migración (duracion_unica = false) conserva la cuenta por plantilla.
+update public.turnos_planta set duracion_unica = false where id = :'t';
+select pg_temp.verificar(public.duracion_turno_interna(:'t') ->> 'origen' = 'plantilla'
+  and (public.duracion_turno_interna(:'t') ->> 'desde')::timestamptz = (:'fecha'::date + time '00:00') at time zone 'America/La_Paz',
+  'un turno anterior a la duración única sigue contando desde el inicio de su plantilla');
+update public.turnos_planta set duracion_unica = true where id = :'t';
+
 -- 2. Parada que empieza antes de abrir: se recorta a la apertura. Una que terminó antes de abrir, se rechaza.
+--    El control nace apagado; con el turno abierto tarde en el sistema (sin hora de marcha) no se toca la parada.
+update public.controles_produccion set activo = true where clave = 'paradas_desde_apertura';
 insert into public.motivos_planta (tipo, nombre, orden, lineas, categoria) values ('parada', 'Espera 489', 489, array[:'lin'::uuid], 'operacion') returning id as mpar \gset
 select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+select public.registrar_evento_turno(:'t', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
+  'motivo_id', :'mpar', 'parada_tipo', 'externa',
+  'inicio', pg_temp.hm(:'abre'::timestamptz - interval '50 minutes'), 'fin', pg_temp.hm(:'abre'::timestamptz - interval '30 minutes'))) as p0 \gset
+reset role;
+select pg_temp.verificar((select parada_inicio = date_trunc('minute', :'abre'::timestamptz - interval '50 minutes')
+                            from public.eventos_turno where id = (:'p0'::jsonb ->> 'evento_id')::uuid),
+  'turno abierto tarde (plantilla 00:00): la parada anterior a la apertura se acepta tal cual');
+update public.eventos_turno set anulado_en = now(), motivo_anulacion = 'prueba 494' where id = (:'p0'::jsonb ->> 'evento_id')::uuid;
+-- Plantilla que empieza a la hora de apertura: el turno se abrió a tiempo y la regla se aplica.
+update public.turnos_planta set hora_inicio = (:'abre'::timestamptz at time zone 'America/La_Paz')::time where id = :'t';
 set role authenticated;
 select public.registrar_evento_turno(:'t', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
   'motivo_id', :'mpar',
@@ -72,6 +92,8 @@ reset role;
 select pg_temp.verificar((select parada_inicio = date_trunc('minute', :'abre'::timestamptz) and minutos between 3 and 4
                             from public.eventos_turno where id = (:'p1'::jsonb ->> 'evento_id')::uuid),
   'la parada de 15 min que empezó 12 min antes de abrir queda desde la apertura (3 min)');
+update public.controles_produccion set activo = false where clave = 'paradas_desde_apertura';
+update public.turnos_planta set hora_inicio = '00:00' where id = :'t';
 
 -- 3. Merma: sin etapa toma la del motivo (si es de la línea); con el control encendido, sin etapa se rechaza.
 insert into public.motivos_planta (tipo, nombre, destino, orden, lineas, etapa_id)
@@ -99,7 +121,7 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.cerrar_turno(%L,
 select pg_temp.verificar(pg_temp.error_de(format('select public.cerrar_turno(%L, %L, %L, null, %L::jsonb)', :'t', :'jefe', '4891',
   jsonb_build_array(jsonb_build_object('equipo_id', :'e1', 'horometro', 1250.5, 'horometro_apertura', 1250.0),
                     jsonb_build_object('equipo_id', :'e2', 'horometro', 980.2, 'horometro_apertura', 980.0))))
-  is null, 'dentro de la tolerancia (0,5 h en 21 min + 10 min) sí cierra');
+  is null, 'dentro de la tolerancia (0,5 h en 21 min + 30 min) sí cierra');
 reset role;
 
 -- 5. Turno cerrado: la duración termina en el cierre, no en el fin de la plantilla; la energía sale del horómetro.

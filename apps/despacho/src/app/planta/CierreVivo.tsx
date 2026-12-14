@@ -106,13 +106,13 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 return (
                   <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
                     <strong role="cell">{e.nombre}</strong>
-                    <span role="cell">
+                    <span role="cell" data-etiqueta="Al abrir">
                       <input name={`horometro_ab_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Al abrir" aria-label={`${e.nombre}: horómetro al abrir`}
                         className={e.apertura != null && apertura[e.id] === undefined ? 'pt-previo' : undefined}
                         value={apertura[e.id] ?? (e.apertura != null ? lecturaT(e.apertura) : '')}
                         onChange={(ev) => setApertura({ ...apertura, [e.id]: ev.target.value })} />
                     </span>
-                    <span role="cell">
+                    <span role="cell" data-etiqueta="Al cerrar">
                       <input name={`horometro_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Al cerrar" aria-label={`${e.nombre}: horómetro al cerrar`}
                         aria-invalid={mal || undefined} value={cierre[e.id] ?? ''} onChange={(ev) => setCierre({ ...cierre, [e.id]: ev.target.value })} />
                     </span>

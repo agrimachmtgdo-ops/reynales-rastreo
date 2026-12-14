@@ -6,10 +6,12 @@
 --     cerrado el turno, hasta el fin de la plantilla (obs. 19, 22, 24, 26, 31, 40).
 --  2. horas_equipos_turno usa esa duración: horario, marcha, estimado a silo y energía salen de la misma cuenta.
 --  3. Horómetro imposible (obs. 27): al cerrar, ninguna extrusora puede marcar más horas que el tiempo desde la
---     apertura + 10 min. Control «horometro_dentro_turno» ENCENDIDO (es un dato imposible, no frena la planta).
+--     apertura + 30 min. Control «horometro_dentro_turno» ENCENDIDO (es un dato imposible; si la línea corrió antes de abrir,
+--     se anota la hora de marcha). Los turnos anteriores a esta migración conservan la cuenta por plantilla (duracion_unica).
 --  4. fijar_marcha_turno: vacío = desde la apertura (antes: desde el inicio de la plantilla).
 --  5. Paradas (obs. 14): una parada que empieza antes de la apertura se recorta a la apertura; una que terminó
---     antes de abrir no corresponde al turno y se rechaza. Control «paradas_desde_apertura» ENCENDIDO.
+--     antes de abrir no corresponde al turno y se rechaza. Control «paradas_desde_apertura» APAGADO (revisión de
+--     especialistas: en Yacuiba los turnos se abren a menudo horas después de arrancar la línea).
 --  6. Merma (obs. 10, 12): motivos por línea (motivos_planta.lineas; vacío = todas), etapa tomada del motivo si
 --     no se indica; etapa obligatoria con el control «merma_etapa_obligatoria» (APAGADO; la pantalla ya la pide).
 --  7. Humedad (obs. 1, 6, 38): rango esperado por etapa (etapas_planta.humedad_min / humedad_max) y etapas que
@@ -19,6 +21,14 @@
 -- Sin reversión automática de los datos de catálogo (puntos 6 y 7): son configuración y se cambian en Catálogos.
 
 -- 1. Duración del turno ---------------------------------------------------------------------------
+-- Los turnos ya registrados conservan la cuenta anterior (plantilla), para que sus cifras de energía, OEE,
+-- costo y estimado no cambien con esta migración ni se aparten de lo asentado en stock. Solo los turnos
+-- abiertos desde aquí usan la duración única.
+alter table public.turnos_planta add column if not exists duracion_unica boolean not null default false;
+alter table public.turnos_planta alter column duracion_unica set default true;
+comment on column public.turnos_planta.duracion_unica is
+  'true: la duración cuenta desde la apertura real (migración 20280216000100). false: turno anterior, cuenta con el horario de la plantilla.';
+
 CREATE OR REPLACE FUNCTION public.duracion_turno_interna(p_turno uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -40,14 +50,21 @@ begin
              at time zone 'America/La_Paz';
   v_fin_h := coalesce(public.fin_turno_planta(t), v_ini_h + interval '12 hours');
   v_tardio := coalesce(t.registro_tardio, false);
-  if t.marcha_desde is not null then
+  if not coalesce(t.duracion_unica, false) then
+    -- Turno anterior a la duración única: la misma cuenta que usaba horas_equipos_turno.
+    v_desde := v_ini_h; v_origen := 'plantilla';
+    if t.marcha_desde is not null then v_desde := least(greatest(v_ini_h, t.marcha_desde), v_fin_h); v_origen := 'marcha'; end if;
+    v_hasta := case when t.estado = 'abierto' and now() < v_fin_h then greatest(now(), v_desde) else v_fin_h end;
+  elsif t.marcha_desde is not null then
     v_desde := t.marcha_desde; v_origen := 'marcha';
   elsif v_tardio then
     v_desde := v_ini_h; v_origen := 'plantilla';
   else
     v_desde := t.abierto_en; v_origen := 'apertura';
   end if;
-  if v_tardio then
+  if not coalesce(t.duracion_unica, false) then
+    null;
+  elsif v_tardio then
     -- Turno cargado después de los hechos: la línea corrió el horario de la plantilla.
     v_hasta := case when t.estado = 'abierto' then least(now(), v_fin_h) else v_fin_h end;
   else
@@ -139,11 +156,11 @@ revoke execute on function public.horas_equipos_turno(uuid) from public, anon, a
 -- Controles nuevos (el umbral del horómetro, en minutos, se cambia en Producción → Controles).
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos, activo, valor, unidad) values
  ('horometro_dentro_turno', 'Horómetro dentro del turno',
-  'Al cerrar, ninguna extrusora puede marcar más horas que el tiempo desde la apertura (o desde la hora en que corrió la línea) más estos minutos. Es un dato imposible: nace encendido.',
-  3, 'obs. 27 del registro guiado', true, 10, 'min'),
+  'Al cerrar, ninguna extrusora puede marcar más horas que el tiempo desde la apertura (o desde la hora en que corrió la línea) más estos minutos (30: cubre horómetros que marcan sin decimales). Es un dato imposible: nace encendido. Si la línea corrió antes de abrir el turno en el sistema, se anota «¿Desde qué hora corrió la línea?».',
+  3, 'obs. 27 del registro guiado', true, 30, 'min'),
  ('paradas_desde_apertura', 'Paradas dentro del turno',
-  'Una parada que empieza antes de la apertura del turno se cuenta desde la apertura; una que terminó antes de abrir no corresponde al turno y se rechaza.',
-  3, 'obs. 14 del registro guiado', true, null, null),
+  'Una parada que empieza antes de la apertura del turno se cuenta desde la apertura; una que terminó antes de abrir no corresponde al turno y se rechaza. Nace apagado: en Yacuiba los turnos se abren a menudo horas después de arrancar la línea (y la línea de leche no anota la hora de marcha); encenderlo cuando la apertura se haga al empezar.',
+  3, 'obs. 14 del registro guiado', false, null, null),
  ('merma_etapa_obligatoria', 'Merma con etapa',
   'Toda merma del turno lleva la etapa donde salió (si el motivo tiene una por defecto, se toma esa). Apagado: la etapa sigue pedida en la pantalla, pero la base acepta mermas sin etapa (por ejemplo las guardadas sin señal).',
   3, 'obs. 12 del registro guiado', false, null, null)
@@ -198,7 +215,7 @@ begin
   if v_real then
     d := public.duracion_turno_interna(p_turno);
     v_dur := (d ->> 'horas')::numeric;
-    v_tol := coalesce(public.control_valor('horometro_dentro_turno', 10), 10) / 60.0;
+    v_tol := coalesce(public.control_valor('horometro_dentro_turno', 30), 30) / 60.0;
   else
     v_dur := extract(epoch from public.fin_turno_planta(t)
                - (t.fecha + coalesce(t.hora_inicio, (select hora_inicio from public.turnos_plantilla where id = t.turno_id)))
@@ -297,11 +314,15 @@ CREATE OR REPLACE FUNCTION public.trg_parada_en_turno()
 AS $function$
 declare
   v_desde timestamptz;
+  d jsonb;
   hm constant text := 'HH24:MI';
 begin
   if new.tipo <> 'parada' or new.parada_inicio is null or new.anulado_en is not null then return new; end if;
   if not public.control_activo('paradas_desde_apertura') then return new; end if;
-  v_desde := date_trunc('minute', (public.duracion_turno_interna(new.turno_id) ->> 'desde')::timestamptz);
+  d := public.duracion_turno_interna(new.turno_id);
+  -- Turno abierto tarde en el sistema y sin hora de marcha: la línea pudo correr antes; no se toca la parada.
+  if d ->> 'origen' = 'apertura' and coalesce((d ->> 'abierto_tarde_min')::numeric, 0) > 30 then return new; end if;
+  v_desde := date_trunc('minute', (d ->> 'desde')::timestamptz);
   if new.parada_inicio >= v_desde then return new; end if;
   if new.parada_fin is not null and new.parada_fin <= v_desde then
     raise exception 'La parada de % a % terminó antes de que se abriera el turno (%): no corresponde a este turno.',

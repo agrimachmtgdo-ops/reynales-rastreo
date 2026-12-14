@@ -118,16 +118,26 @@
   .pt-cierre-form > .pt-boton-cerrar { width: 100%; }
 }
 
-/* Celular: una columna y el botón principal fijo abajo. */
+/* El panel pasa a celular en 900 px (barra inferior fija de 64 px): los botones fijos van encima de ella. */
+@media (max-width: 900px) {
+  .pt-pie-movil { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100; padding: 8px 0; background: var(--fondo, #f6f4ef); }
+  .pt .tn-cerrar-movil { width: 100%; min-height: 44px; }
+  .pt .tn-form .pl-teclado > .pl-boton-grande { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1100; min-height: 44px; }
+  .pt-cierre-form > .pt-boton-cerrar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1100; min-height: 48px; }
+  .tn-turno.con-form .pt-pie-movil { display: none; }
+  .pt .tn-tipos > .t4-tipos-mas { grid-column: span 2; }
+  .pt .tn-tipos > .t4-tipos-mas > summary { width: 100%; }
+}
+
+/* Celular: una columna, controles de 40 px o más y campos de 16 px (el iPhone no acerca la pantalla al tocarlos). */
 @media (max-width: 767px) {
+  .pt .boton, .pt .tn-tipo, .pl-chips button, .pt .tn-tipos > .t4-tipos-mas > summary { min-height: 40px; }
+  .pt input, .pt select, .pt textarea, .pt-fila input, .pt-seccion input, .pt-seccion select { min-height: 44px; font-size: 16px; }
+  .pt-fila > span[data-etiqueta]::before { content: attr(data-etiqueta); display: block; font-size: 12px; color: var(--gris); }
   .pt h1 { font-size: 18px; line-height: 24px; }
   .pt .tn-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pt-pie-movil { position: sticky; bottom: 0; z-index: 20; padding: 8px 0; background: var(--fondo, #f6f4ef); }
-  .pt .tn-cerrar-movil { width: 100%; min-height: 44px; }
-  .pt .tn-form .pl-teclado > .pl-boton-grande { position: sticky; bottom: 8px; z-index: 5; min-height: 44px; }
   .pt-fila { grid-template-columns: 1fr 1fr; }
   .pt-fila-cabeza { display: none; }
   .pt-fila > strong:first-child { grid-column: 1 / -1; }
   .pt-seccion .pl-en-proceso { grid-template-columns: 1fr 1fr; }
-  .pt-cierre-form > .pt-boton-cerrar { position: sticky; bottom: 8px; z-index: 10; min-height: 48px; }
 }

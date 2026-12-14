@@ -14,11 +14,12 @@ test('horaLaPaz: UTC−4', () => {
   assert.equal(horaLaPaz(null), '');
 });
 
-test('horómetro: máximo = tiempo desde la apertura + 10 min; 1,0 h en 21 min es imposible', () => {
+test('horómetro: máximo = tiempo desde la apertura + 30 min; 1,0 h en 21 min es imposible', () => {
   const max = maxHorasHorometro(abre, cierra);
-  assert.equal(max, 0.52);
+  assert.equal(max, 0.85);
   assert.equal(horometroImposible(1.0, max), true);
-  assert.equal(horometroImposible(0.7, max), true);
+  assert.equal(horometroImposible(0.7, max), false);
+  assert.equal(horometroImposible(0.7, maxHorasHorometro(abre, cierra, 10)), true);
   assert.equal(horometroImposible(0.3, max), false);
   assert.equal(horometroImposible(null, max), false);
   assert.equal(maxHorasHorometro(abre, cierra, 0), 0.35);
