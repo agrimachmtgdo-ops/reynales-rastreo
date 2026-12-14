@@ -204,3 +204,93 @@
   .rv-lista .t4-panel { overflow-x: auto; }
 }
 summary:focus-visible { outline: 3px solid var(--foco, #1d6b3a); outline-offset: 2px; }
+
+/*
+ * Parte de turno impreso (diseño Subframe «Parte del turno - impresión A4 (hoja 1)», 14-dic-2026). En pantalla no se ve;
+ * al imprimir reemplaza a la ficha: una hoja A4 sin márgenes del navegador (así no salen la URL ni la fecha de Chrome).
+ */
+.pti-hoja { display: none; }
+@page parte-turno { size: A4; margin: 0; }
+@media print {
+  .rv-pagina > :not(.pti-hoja) { display: none !important; }
+  /* Toda la página en la hoja con nombre (igual que la proforma): si algo queda fuera, el cambio de página forzaba una hoja en blanco. */
+  html:has(.pti-hoja), body:has(.pti-hoja) { page: parte-turno; background: #fff !important; }
+  .contenido:has(.pti-hoja), .panel-cuerpo:has(.pti-hoja) { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .rv-pagina { display: block; }
+  .pti-hoja {
+    page: parte-turno; display: flex; flex-direction: column; gap: 11px; padding: 11mm 12mm 9mm;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+    font-size: 11px; line-height: 14px; color: #171717; background: #fff;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+}
+.pti-hoja small { font-size: 9px; line-height: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #737373; }
+.pti-hoja strong { font-weight: 700; }
+.pti-cabeza { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #e2a900; }
+.pti-marca { display: flex; align-items: center; gap: 10px; }
+.pti-marca img { width: 36px; height: 36px; object-fit: contain; }
+.pti-marca div, .pti-estado { display: flex; flex-direction: column; gap: 1px; }
+.pti-marca small { color: #5a371b; }
+.pti-marca strong { font-size: 17px; line-height: 22px; }
+.pti-estado { align-items: flex-end; }
+.pti-estado small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 10px; }
+.pti-sello { display: inline-block; padding: 2px 8px; border: 1px solid #a3a3a3; border-radius: 4px; background: #f5f5f5; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.pti-sello.verde { border-color: #00963f; background: #ecf8f1; color: #00612a; }
+.pti-sello.oro, .pti-sello.ambar { border-color: #e2a900; background: #fdf7e3; color: #9c7400; }
+.pti-sello.rojo { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
+
+.pti-franja, .pti-cifras, .pti-oee { display: grid; border: 1px solid #d4d4d4; border-radius: 4px; }
+.pti-franja { grid-template-columns: 1fr 1.25fr 1.35fr 1fr; }
+.pti-cifras { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pti-oee { grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: center; }
+.pti-franja > div, .pti-cifras > div, .pti-oee > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 10px; border-left: 1px solid #d4d4d4; }
+.pti-franja > div:first-child, .pti-cifras > div:first-child, .pti-oee > div:first-child { border-left: 0; }
+.pti-franja strong { font-size: 11.5px; }
+.pti-cifras strong { font-size: 16px; line-height: 21px; font-variant-numeric: tabular-nums; }
+.pti-cifras span { font-size: 9.5px; line-height: 12px; color: #737373; }
+.pti-oee strong { font-size: 12px; white-space: nowrap; }
+.pti-oee > div { padding: 6px 4px !important; }
+.pti-hoja .verde { color: #00612a; }
+.pti-hoja .rojo { color: #b91c1c; }
+.pti-hoja .ambar { color: #9c7400; }
+
+.pti-seccion { display: flex; flex-direction: column; gap: 5px; min-width: 0; break-inside: avoid; }
+.pti-seccion h2 { margin: 0; font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #00612a; }
+.pti-titulo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pti-nota { margin: 0; font-size: 9.5px; line-height: 12px; color: #737373; }
+
+.pti-ecuacion { display: flex; align-items: stretch; border: 1px solid #d4d4d4; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.pti-ecuacion > div { flex: 1; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; }
+.pti-ecuacion > div strong { font-size: 14px; line-height: 18px; }
+.pti-ecuacion > div span { font-size: 9.5px; color: #737373; }
+.pti-ecuacion > b { display: flex; align-items: center; padding: 0 2px; font-size: 18px; color: #a3a3a3; }
+.pti-dif.ambar { background: #fdf7e3; }
+.pti-dif.rojo { background: #fef2f2; }
+.pti-dif.verde { background: #ecf8f1; }
+.pti-dif.ambar *, .pti-dif.rojo *, .pti-dif.verde * { color: inherit !important; }
+
+.pti-dos { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.pti-dos.sin-lado { grid-template-columns: minmax(0, 1fr); }
+.pti-tabla { display: flex; flex-direction: column; border: 1px solid #d4d4d4; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.pti-tabla > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px; border-top: 1px solid #e5e5e5; }
+.pti-tabla > div:first-child { border-top: 0; }
+.pti-tabla > div > span:last-child { white-space: nowrap; text-align: right; }
+.pti-grupo { font-weight: 700; background: #f5f5f5; border-top-color: #d4d4d4 !important; }
+.pti-grupo.verde { background: #ecf8f1; }
+.pti-grupo.rojo { background: #fef2f2; }
+.pti-vacio { color: #737373; font-style: italic; }
+.pti-total { font-weight: 700; border-top-color: #d4d4d4 !important; padding-top: 5px !important; padding-bottom: 5px !important; }
+.pti-equipos > div { display: grid !important; grid-template-columns: 1.7fr .9fr 1fr 1fr .9fr; gap: 6px !important; }
+.pti-equipos strong { white-space: nowrap; }
+.pti-equipos > div > span:last-child { text-align: left; }
+.pti-cab { background: #f5f5f5; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #737373; }
+.pti-seccion .pti-oee { margin-top: 0; }
+.pti-obs { justify-content: flex-start !important; }
+.pti-obs > small { flex: none; width: 90px; padding-top: 1px; }
+.pti-obs > span { white-space: normal !important; text-align: left !important; }
+
+.pti-firmas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pti-firmas > div { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 6px; border: 1px solid #d4d4d4; border-radius: 4px; }
+.pti-firmas span { font-size: 9.5px; color: #737373; }
+.pti-firmas i { display: block; height: 1px; margin-top: 30px; background: #737373; }
+.pti-pie { display: flex; justify-content: space-between; gap: 12px; padding-top: 6px; border-top: 1px solid #d4d4d4; font-size: 9px; color: #737373; }
