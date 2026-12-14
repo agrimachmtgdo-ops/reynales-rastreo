@@ -10614,6 +10614,7 @@ a.tb-dia:hover { background: #f8faf8; }
 .teso-origen-acopio { background: #fbf3d6; color: #6b5100; }
 .teso-origen-estiba { background: #efe7df; color: #5A371B; }
 .teso-origen-cxp { background: #e8eef7; color: #1f3f6b; }
+.teso-origen-fondos { background: #f3ecf8; color: #5b2f7a; }
 .teso-reclasificar { margin-top: 8px; }
 .teso-reclasificar > summary { cursor: pointer; color: var(--gris); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
 .teso-reclasificar .teso-form { margin-top: 8px; }
@@ -10802,3 +10803,11 @@ a.tb-dia:hover { background: #f8faf8; }
   .anticipo-cabeza { flex-direction: column; }
   .anticipo-cifras { align-items: flex-start; }
 }
+
+/* ERP · E6b · fondos por rendir y caja chica (diseños «E6 fondos por rendir» y «E6 caja chica de fondo fijo») */
+.anticipo-movs li.fondo-observado { background: #fdf1f1; border-radius: 6px; padding: 4px 6px; }
+.fondo-cuadre { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--verde-suave); font-size: 15px; }
+.fondo-cuadre strong { font-size: 17px; }
+.fondo-adjuntar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fondo-adjuntar .teso-archivo { max-width: 220px; }
+.fondo-form-gasto { display: flex; flex-direction: column; gap: 10px; }

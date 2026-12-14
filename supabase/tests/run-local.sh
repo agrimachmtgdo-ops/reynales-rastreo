@@ -100,6 +100,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280207000100_erp_e5a_cxp.sql ]] && continue
   [[ "$f" == *20280208000100_erp_e5b_pagos_cxp.sql ]] && continue
   [[ "$f" == *20280209000100_erp_e6a_anticipos.sql ]] && continue
+  # ERP · E6b (fondos por rendir y caja chica): después de E6a, con su prueba y la ida y vuelta de su reversión.
+  [[ "$f" == *20280220000100_erp_e6b_fondos_caja_chica.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2624,6 +2626,18 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280209000100_erp_e6a_anticipos.sql 2>/dev
 "${PSQL[@]}" -d "$DB" -f revertir/20280209000100_erp_e6a_anticipos.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxp_anticipos') is null and to_regprocedure('public.registrar_anticipo_cxp(jsonb)') is null and to_regprocedure('public.anticipos_unificados()') is null and position('cxp_anticipo' in pg_get_functiondef('public.cxp_pagado_cuota(uuid)'::regprocedure)) = 0 and position('cxp_aplicaciones' in pg_get_functiondef('public.cxp_pagado_cuota(uuid)'::regprocedure)) > 0 and position('/tesoreria/anticipos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) = 0 and position('/tesoreria/pagar/pagos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) > 0 and not exists (select 1 from public.conceptos_financieros where clave_sistema in ('anticipo_proveedor', 'devolucion_anticipo'))" | grep -qx t || { echo "FALLÓ: la reversión de E6a no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280209000100_erp_e6a_anticipos.sql
+# ERP · E6b: fondos por rendir (rendición por comprobante, devolución, reintegro, atraso) y caja chica de fondo fijo.
+echo "→ ERP · E6b fondos por rendir y caja chica"
+"${PSQL[@]}" -d "$DB" -f migrations/20280220000100_erp_e6b_fondos_caja_chica.sql
+"${PSQL[@]}" -d "$DB" -f tests/502_erp_e6b_fondos_caja_chica.sql
+"${PSQL[@]}" -d "$DB" -f tests/500_erp_e6a_anticipos.sql
+echo "→ ida y vuelta de la reversión de E6b (se detiene si ya hay fondos o gastos)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('fondo', gen_random_uuid(), 'prueba')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280220000100_erp_e6b_fondos_caja_chica.sql 2>/dev/null; then echo "FALLÓ: la reversión de E6b debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.tesoreria_bitacora where entidad = 'fondo'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280220000100_erp_e6b_fondos_caja_chica.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.fondos_rendir') is null and to_regclass('public.caja_chica_gastos') is null and to_regprocedure('public.registrar_gasto_caja(jsonb)') is null and to_regprocedure('public.tesoreria_transferencia_modulo(text,text,uuid,uuid,date,numeric,text,text,uuid)') is null and position('/tesoreria/fondos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) = 0 and position('/tesoreria/anticipos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) > 0 and position('fondos' in pg_get_functiondef('public.trg_tesoreria_origen_modulo()'::regprocedure)) = 0 and not exists (select 1 from public.conceptos_financieros where clave_sistema in ('fondo_por_rendir', 'devolucion_fondo')) and not exists (select 1 from public.configuracion where clave = 'tesoreria_caja_chica')" | grep -qx t || { echo "FALLÓ: la reversión de E6b no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280220000100_erp_e6b_fondos_caja_chica.sql
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
