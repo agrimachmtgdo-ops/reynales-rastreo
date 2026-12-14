@@ -1,31 +1,48 @@
 /**
- * Plan de producción (P1). Funciones puras, sin base de datos.
+ * Plan de producción (P1, revisado en la fase 1 del plan). Funciones puras, sin base de datos.
  *
- * Para cada producto base que se planifica proyecta el stock liberado día por día (14 días) y luego por
- * semana (8 semanas) contra los envíos del Programa, y sugiere cuánto producir y cuándo:
- * - Lo atrasado (fecha de carga ya pasada) cuenta hoy.
- * - Los envíos sin fecha se reparten por igual en los lunes que quedan hasta la fecha límite del pedido.
- * - Lo producido se libera `diasLiberacion` días después; lo que está en producción o análisis se libera igual.
- * - Se produce lo más tarde posible para llegar a tiempo, sin pasar la capacidad diaria y sin producir
- *   en las paradas de planta. Si ya no se llega a tiempo, se produce lo antes posible.
+ * Para cada producto base que se planifica proyecta el stock liberado día por día en todo el horizonte
+ * (14 días + 8 semanas) contra la demanda, y sugiere cuánto producir y cuándo:
+ * - Lo atrasado (fecha de carga ya pasada, o plazo de entrega vencido sin fecha) cuenta hoy.
+ * - Los envíos sin fecha y las toneladas de pedidos sin programar NO se reparten en lunes inventados: cuentan
+ *   en su fecha límite (entrega hasta) y quedan marcados como «sin fecha» para que comercial les ponga fecha.
+ * - Lo producido se libera `diasLiberacion` días después; lo que está en producción o análisis se libera
+ *   en la fecha que le toca por su día de producción (o, sin fecha, a los `diasLiberacion` días).
+ * - Se produce lo más tarde posible para llegar a tiempo, sin pasar la capacidad diaria y sin producir en
+ *   las paradas, mirando TODO el horizonte: un pedido grande de la semana 3 adelanta producción a la semana 1.
+ *   Si ya no se llega a tiempo, se produce lo antes posible y queda como «tarde».
+ * - Capacidad null = sin límite; capacidad 0 = no se produce.
  */
 
 export interface ParametrosProducto {
   producto_id: string;
   nombre: string;
-  /** kg por día; null = sin límite. */
+  /** kg por día; null = sin límite; 0 = no se produce. */
   capacidadKg: number | null;
   diasLiberacion: number;
   seguridadKg: number;
+  /** De dónde sale la capacidad (para mostrarlo): «línea medida», «líneas (nominal)», «catálogo». */
+  capacidadFuente?: string | null;
 }
 
-export interface DemandaPlan { producto_id: string; kg: number; fecha: string | null; hasta?: string | null }
+export interface DemandaPlan {
+  producto_id: string; kg: number; fecha: string | null; hasta?: string | null;
+  /** envio = envío del Programa; pedido = toneladas del pedido todavía sin programar en envíos. */
+  origen?: 'envio' | 'pedido';
+}
+
+export interface ExistenciasPlan {
+  liberadoKg: number;
+  enProcesoKg: number;
+  /** Lo en proceso con la fecha en que se libera (día de producción + días hasta liberar). */
+  enProceso?: { kg: number; liberaEn: string | null }[];
+}
 
 export interface DiaPlan {
   fecha: string;
   parada: boolean;
   pedidoKg: number;
-  /** Parte de pedidoKg que viene de envíos sin fecha (repartidos). */
+  /** Parte de pedidoKg que viene de envíos sin fecha o pedidos sin programar (en su fecha límite). */
   sinFechaKg: number;
   producirKg: number;
   liberaKg: number;
@@ -35,13 +52,13 @@ export interface DiaPlan {
   stockSinPlanKg: number;
 }
 
-export interface SemanaPlan { desde: string; hasta: string; pedidoKg: number; producirKg: number }
+export interface SemanaPlan { desde: string; hasta: string; pedidoKg: number; producirKg: number; parada?: number }
 
 /** Un día de la serie «a capacidad»: produciendo a capacidad todos los días sin parada (Etapa 3). */
 export interface DiaCapacidad {
   fecha: string;
   parada: boolean;
-  /** Pedido del día (incluye lo atrasado hoy y lo sin fecha repartido). */
+  /** Pedido del día (incluye lo atrasado hoy y lo sin fecha en su fecha límite). */
   pedidoKg: number;
   /** Stock liberado al cierre del día produciendo a capacidad desde hoy. */
   stockKg: number;
@@ -52,9 +69,14 @@ export interface PlanProducto {
   liberadoKg: number;
   enProcesoKg: number;
   atrasadoKg: number;
+  /** Envíos sin fecha y pedidos sin programar (total, también los que caen fuera del horizonte). */
   sinFechaKg: number;
   sinFechaHasta: string | null;
-  /** Pedidos dentro de los días del plan (incluye lo atrasado y lo sin fecha repartido). */
+  /** Parte de sinFechaKg sin plazo de entrega: no entra al cálculo (no hay fecha que respetar). */
+  sinFechaSinPlazoKg: number;
+  /** Toneladas de pedidos confirmados que todavía no tienen envíos en el Programa. */
+  sinProgramarKg: number;
+  /** Pedidos dentro de los días del plan (incluye lo atrasado y lo sin fecha que vence en esos días). */
   pedidosKg: number;
   producirKg: number;
   /** Último día con producción sugerida dentro de los días del plan. */
@@ -63,12 +85,43 @@ export interface PlanProducto {
   diasPlanta: number | null;
   /** Primer día en que, sin producir, el stock no alcanza para los pedidos. */
   quiebre: { fecha: string; faltaKg: number } | null;
-  /** Hay días con stock negativo aun con el plan (ya no se llega a tiempo). */
+  /** Mayor faltante (kg) con el plan en todo el horizonte: lo que ya no se llega a producir a tiempo. */
   tardeKg: number;
+  /** Primer día con faltante aun con el plan (null si se llega a todo). */
+  tardeDesde: string | null;
   dias: DiaPlan[];
+  /** Todos los días del horizonte (los `dias` primeros son los mismos de `dias`). */
+  horizonte: DiaPlan[];
   semanas: SemanaPlan[];
-  /** Serie diaria «a capacidad» de todo el horizonte (días + semanas); null sin capacidad cargada. */
+  /** Serie diaria «a capacidad» de todo el horizonte; null sin límite de capacidad. */
   aCapacidad: DiaCapacidad[] | null;
+}
+
+/** Capacidad diaria de una línea según sus turnos: nominal (kg/h × factor × horas) y medida (kg/h medidos × horas). */
+export interface LineaPlan {
+  linea_id: string;
+  linea: string;
+  producto_id: string;
+  horas_dia: number;
+  nominal_kg_dia: number | null;
+  medida_kg_dia: number | null;
+}
+
+/**
+ * Capacidad diaria de un producto: la menor entre la del catálogo y la de sus líneas (medida si la línea ya
+ * está medida; si no, la nominal). Así la planta no promete más de lo que dicen las líneas, y si Producción
+ * cargó en el catálogo una capacidad menor (p. ej. por materia prima o personal), manda esa.
+ */
+export function capacidadProducto(catalogoKg: number | null, lineas: LineaPlan[]): { kg: number | null; fuente: string } {
+  const porLinea = lineas.map((l) => (l.medida_kg_dia != null ? { kg: Number(l.medida_kg_dia), medida: true }
+    : l.nominal_kg_dia != null ? { kg: Number(l.nominal_kg_dia), medida: false } : null)).filter((x) => x != null);
+  const lineaKg = porLinea.length ? porLinea.reduce((t, x) => t + x.kg, 0) : null;
+  const fuenteLinea = porLinea.length && porLinea.every((x) => x.medida) ? 'líneas medidas'
+    : porLinea.some((x) => x.medida) ? 'líneas (medida y nominal)' : 'líneas (nominal)';
+  if (catalogoKg == null && lineaKg == null) return { kg: null, fuente: 'sin capacidad cargada' };
+  if (lineaKg == null) return { kg: catalogoKg, fuente: 'catálogo' };
+  if (catalogoKg == null) return { kg: lineaKg, fuente: fuenteLinea };
+  return catalogoKg <= lineaKg ? { kg: catalogoKg, fuente: 'catálogo' } : { kg: lineaKg, fuente: fuenteLinea };
 }
 
 export function sumarDias(fecha: string, n: number): string {
@@ -77,16 +130,22 @@ export function sumarDias(fecha: string, n: number): string {
   return f.toISOString().slice(0, 10);
 }
 
+/** Días entre dos fechas (b − a). */
+export const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+
 /** 0 = domingo … 6 = sábado. */
 export const diaSemana = (fecha: string) => new Date(`${fecha}T12:00:00Z`).getUTCDay();
 
-/** Reparte un envío sin fecha en los lunes posteriores a hoy hasta `hasta` (o en `semanasSinLimite` lunes). */
+/**
+ * Reparte kg en los lunes desde hoy (incluido si hoy es lunes) hasta `hasta` (o en `semanasSinLimite` lunes).
+ * Ya no la usa el plan (los envíos sin fecha van a su fecha límite); queda para quien quiera ver un reparto.
+ */
 export function repartirSinFecha(kg: number, hoy: string, hasta: string | null, semanasSinLimite = 8): { fecha: string; kg: number }[] {
-  let lunes = sumarDias(hoy, ((8 - diaSemana(hoy)) % 7) || 7);
+  let lunes = sumarDias(hoy, (8 - diaSemana(hoy)) % 7);
   const fin = hasta ?? sumarDias(lunes, (semanasSinLimite - 1) * 7);
   const fechas: string[] = [];
   while (lunes <= fin) { fechas.push(lunes); lunes = sumarDias(lunes, 7); }
-  if (fechas.length === 0) return [{ fecha: hoy, kg }];
+  if (fechas.length === 0) return [{ fecha: hasta && hasta >= hoy ? hasta : hoy, kg }];
   return fechas.map((fecha) => ({ fecha, kg: kg / fechas.length }));
 }
 
@@ -94,48 +153,59 @@ const EPS = 0.5;
 
 export function calcularPlan(
   producto: ParametrosProducto,
-  existencias: { liberadoKg: number; enProcesoKg: number },
+  existencias: ExistenciasPlan,
   demanda: DemandaPlan[],
   hoy: string,
   paradas: Set<string>,
   dias = 14,
   semanas = 8,
 ): PlanProducto {
-  const totalDias = dias + semanas * 7;
-  const fechas = Array.from({ length: totalDias }, (_, i) => sumarDias(hoy, i));
-  const pedido = new Array<number>(totalDias).fill(0);
-  const sinFecha = new Array<number>(totalDias).fill(0);
+  const T = dias + semanas * 7;
+  const fechas = Array.from({ length: T }, (_, i) => sumarDias(hoy, i));
+  const pedido = new Array<number>(T).fill(0);
+  const sinFecha = new Array<number>(T).fill(0);
   let atrasadoKg = 0;
   let sinFechaKg = 0;
+  let sinFechaSinPlazoKg = 0;
+  let sinProgramarKg = 0;
   let sinFechaHasta: string | null = null;
-  const indice = (fecha: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000);
+  const indice = (fecha: string) => diasEntre(hoy, fecha);
 
   for (const d of demanda) {
     if (d.producto_id !== producto.producto_id || !(d.kg > 0)) continue;
+    if (d.origen === 'pedido') sinProgramarKg += d.kg;
     if (d.fecha == null) {
+      const hasta = d.hasta ?? null;
+      if (hasta && hasta < hoy) { atrasadoKg += d.kg; pedido[0]! += d.kg; continue; }
       sinFechaKg += d.kg;
-      if (d.hasta && (!sinFechaHasta || d.hasta > sinFechaHasta)) sinFechaHasta = d.hasta;
-      for (const parte of repartirSinFecha(d.kg, hoy, d.hasta ?? null)) {
-        const i = indice(parte.fecha);
-        if (i >= 0 && i < totalDias) { pedido[i]! += parte.kg; sinFecha[i]! += parte.kg; }
-      }
+      if (!hasta) { sinFechaSinPlazoKg += d.kg; continue; }
+      if (!sinFechaHasta || hasta > sinFechaHasta) sinFechaHasta = hasta;
+      const i = indice(hasta);
+      if (i < T) { pedido[i]! += d.kg; sinFecha[i]! += d.kg; }
       continue;
     }
     const i = indice(d.fecha);
-    if (i < 0) { atrasadoKg += d.kg; pedido[0]! += d.kg; } else if (i < totalDias) pedido[i]! += d.kg;
+    if (i < 0) { atrasadoKg += d.kg; pedido[0]! += d.kg; } else if (i < T) pedido[i]! += d.kg;
   }
 
   const lib = Math.max(0, Math.round(producto.diasLiberacion));
-  const cap = producto.capacidadKg && producto.capacidadKg > 0 ? producto.capacidadKg : Infinity;
+  const cap = producto.capacidadKg == null ? Infinity : Math.max(0, Number(producto.capacidadKg) || 0);
   const seg = Math.max(0, producto.seguridadKg);
-  const parada = fechas.slice(0, dias).map((f) => paradas.has(f));
-  const producir = new Array<number>(dias).fill(0);
-  const libera = new Array<number>(dias + lib + 1).fill(0);
-  const liberaSinPlan = new Array<number>(dias + lib + 1).fill(0);
-  if (existencias.enProcesoKg > 0) {
-    libera[Math.min(lib, dias)]! += existencias.enProcesoKg;
-    liberaSinPlan[Math.min(lib, dias)]! += existencias.enProcesoKg;
+  const parada = fechas.map((f) => paradas.has(f));
+
+  // Liberación de lo en proceso: por lote, en su fecha; vencida = mañana (o hoy si se libera el mismo día).
+  const n = T + lib + 1;
+  const enProceso = new Array<number>(n).fill(0);
+  const lotes = existencias.enProceso ?? (existencias.enProcesoKg > 0 ? [{ kg: existencias.enProcesoKg, liberaEn: null }] : []);
+  for (const l of lotes) {
+    if (!(l.kg > 0)) continue;
+    const i = l.liberaEn ? Math.max(indice(l.liberaEn), Math.min(1, lib)) : lib;
+    enProceso[Math.min(i, n - 1)]! += l.kg;
   }
+  const enProcesoKg = lotes.reduce((t, l) => t + Math.max(0, l.kg), 0);
+
+  const producir = new Array<number>(T).fill(0);
+  const libera = [...enProceso];
 
   const stockAl = (t: number, rel: number[]) => {
     let s = existencias.liberadoKg;
@@ -143,7 +213,7 @@ export function calcularPlan(
     return s;
   };
   const programar = (p: number, falta: number) => {
-    if (p < 0 || p >= dias || parada[p]) return 0;
+    if (p < 0 || p >= T || parada[p]) return 0;
     const q = Math.min(falta, cap - producir[p]!);
     if (q <= EPS) return 0;
     producir[p]! += q;
@@ -151,42 +221,36 @@ export function calcularPlan(
     return q;
   };
 
-  for (let t = 0; t < dias; t++) {
+  for (let t = 0; t < T; t++) {
     let porLlegar = 0;
-    for (let i = t + 1; i < libera.length; i++) porLlegar += libera[i]!;
+    for (let i = t + 1; i < n; i++) porLlegar += libera[i]!;
     let falta = seg - (stockAl(t, libera) + porLlegar);
     if (falta <= EPS) continue;
-    for (let p = Math.min(t - lib, dias - 1); p >= 0 && falta > EPS; p--) falta -= programar(p, falta);
-    for (let p = Math.max(0, t - lib + 1); p < dias && falta > EPS; p++) falta -= programar(p, falta);
+    for (let p = Math.min(t - lib, T - 1); p >= 0 && falta > EPS; p--) falta -= programar(p, falta);
+    for (let p = Math.max(0, t - lib + 1); p < T && falta > EPS; p++) falta -= programar(p, falta);
   }
 
-  const diasPlan: DiaPlan[] = [];
+  const horizonte: DiaPlan[] = [];
   let quiebre: PlanProducto['quiebre'] = null;
   let tardeKg = 0;
-  for (let t = 0; t < dias; t++) {
+  let tardeDesde: string | null = null;
+  for (let t = 0; t < T; t++) {
     const stockKg = stockAl(t, libera);
-    const stockSinPlanKg = stockAl(t, liberaSinPlan);
+    const stockSinPlanKg = stockAl(t, enProceso);
     if (!quiebre && stockSinPlanKg < -EPS) quiebre = { fecha: fechas[t]!, faltaKg: -stockSinPlanKg };
-    if (stockKg < -EPS) tardeKg = Math.max(tardeKg, -stockKg);
-    diasPlan.push({
+    if (stockKg < -EPS) { tardeKg = Math.max(tardeKg, -stockKg); tardeDesde ??= fechas[t]!; }
+    horizonte.push({
       fecha: fechas[t]!, parada: parada[t]!, pedidoKg: pedido[t]!, sinFechaKg: sinFecha[t]!,
       producirKg: producir[t]!, liberaKg: libera[t]!, stockKg, stockSinPlanKg,
     });
   }
 
-  // Después de los días del plan: por semana, reponiendo hasta el stock de seguridad.
-  let stock = stockAl(dias - 1, libera);
-  for (let i = dias; i < libera.length; i++) stock += libera[i]!;
   const listaSemanas: SemanaPlan[] = [];
   for (let k = 0; k < semanas; k++) {
     const desde = dias + k * 7;
-    let pedidoKg = 0;
-    let trabajo = 0;
-    for (let i = desde; i < desde + 7; i++) { pedidoKg += pedido[i]!; if (!paradas.has(fechas[i]!)) trabajo++; }
-    stock -= pedidoKg;
-    const producirKg = stock < seg ? Math.min(seg - stock, cap * trabajo) : 0;
-    stock += producirKg;
-    listaSemanas.push({ desde: fechas[desde]!, hasta: fechas[desde + 6]!, pedidoKg, producirKg });
+    let pedidoKg = 0, producirKg = 0, paradasSemana = 0;
+    for (let i = desde; i < desde + 7; i++) { pedidoKg += pedido[i]!; producirKg += producir[i]!; if (parada[i]) paradasSemana++; }
+    listaSemanas.push({ desde: fechas[desde]!, hasta: fechas[desde + 6]!, pedidoKg, producirKg, parada: paradasSemana });
   }
 
   // Serie «a capacidad» (Etapa 3): se produce a capacidad cada día sin parada y se libera `lib` días después.
@@ -194,33 +258,35 @@ export function calcularPlan(
   if (Number.isFinite(cap)) {
     aCapacidad = [];
     let stockCap = existencias.liberadoKg;
-    for (let t = 0; t < totalDias; t++) {
-      if (t === lib) stockCap += existencias.enProcesoKg;
+    for (let t = 0; t < T; t++) {
+      stockCap += enProceso[t]!;
       const p = t - lib;
-      if (p >= 0 && !paradas.has(fechas[p]!)) stockCap += cap;
+      if (p >= 0 && !parada[p]) stockCap += cap;
       stockCap -= pedido[t]!;
-      aCapacidad.push({ fecha: fechas[t]!, parada: paradas.has(fechas[t]!), pedidoKg: pedido[t]!, stockKg: stockCap });
+      aCapacidad.push({ fecha: fechas[t]!, parada: parada[t]!, pedidoKg: pedido[t]!, stockKg: stockCap });
     }
-    if (lib >= totalDias) for (const d of aCapacidad) d.stockKg += existencias.enProcesoKg;
   }
 
-  const producirKg = producir.reduce((a, b) => a + b, 0);
-  const ultimo = producir.map((q, i) => (q > EPS ? i : -1)).filter((i) => i >= 0).pop();
+  const dias14 = horizonte.slice(0, dias);
+  const producirKg = producir.slice(0, dias).reduce((a, b) => a + b, 0);
+  const ultimo = producir.slice(0, dias).map((q, i) => (q > EPS ? i : -1)).filter((i) => i >= 0).pop();
   return {
-    producto, liberadoKg: existencias.liberadoKg, enProcesoKg: existencias.enProcesoKg, atrasadoKg, sinFechaKg, sinFechaHasta,
+    producto, liberadoKg: existencias.liberadoKg, enProcesoKg, atrasadoKg, sinFechaKg, sinFechaHasta, sinFechaSinPlazoKg, sinProgramarKg,
     pedidosKg: pedido.slice(0, dias).reduce((a, b) => a + b, 0),
     producirKg, producirHasta: ultimo == null ? null : fechas[ultimo]!,
-    diasPlanta: Number.isFinite(cap) ? producirKg / cap : null,
-    quiebre, tardeKg, dias: diasPlan, semanas: listaSemanas, aCapacidad,
+    diasPlanta: Number.isFinite(cap) && cap > 0 ? producirKg / cap : null,
+    quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad,
   };
 }
 
 /** Lo que se ve de las toneladas libres; se puede pasar al navegador (sin funciones). */
 export interface ResumenLibres {
-  /** null: el producto no tiene capacidad cargada. */
+  /** null: el producto no tiene capacidad cargada (sin límite). */
   libresKg: number | null;
-  /** Primer día en que, aun produciendo a capacidad, el stock baja del stock de seguridad. */
+  /** Primer día del horizonte en que, aun produciendo a capacidad, el stock baja del stock de seguridad. */
   faltaDesde: string | null;
+  /** Hay pedidos que ni a capacidad llegan a tiempo dentro del plazo: no se ofrece nada libre. */
+  conAtraso?: boolean;
   seguridadKg: number;
   /** Stock proyectado a capacidad, día por día (todo el horizonte del plan). */
   serie: { fecha: string; stockKg: number }[];
@@ -240,27 +306,29 @@ export function entregaDesde(r: Pick<ResumenLibres, 'serie' | 'seguridadKg'>, kg
 }
 
 /**
- * Etapa 3 · Toneladas libres a `dias` días = stock liberado + en análisis + producción posible hasta el día `dias`
- * (capacidad × días sin parada cuya producción se libera dentro del plazo) − pedido hasta el día `dias` (con lo
- * atrasado y lo sin fecha repartido) − stock de seguridad; mínimo 0. Sin capacidad cargada, null.
+ * Toneladas libres para vender con entrega dentro de `dias` días (ATP): lo que se puede prometer sin dejar
+ * sin producto a ningún pedido ya tomado, en ningún día del horizonte.
+ * - Se proyecta el stock produciendo a capacidad (serie aCapacidad).
+ * - Libres = el peor saldo desde el día `dias` hasta el fin del horizonte, menos el stock de seguridad (mín. 0):
+ *   un pedido nuevo con entrega en el plazo baja el stock desde su entrega en adelante, así que no puede pasar
+ *   el peor saldo de lo que viene después (aunque ese pedido posterior caiga fuera de los 30 días).
+ * - Si dentro del plazo hay días con faltante aun a capacidad (pedidos que salen tarde), libres = 0.
+ * - `topeKg` (opcional): tope por materia prima disponible convertida a producto.
+ * Sin límite de capacidad: null.
  */
-export function toneladasLibres(plan: PlanProducto, dias = 30): ResumenLibres & { entregaDesde: (kg: number) => string | null } {
+export function toneladasLibres(plan: PlanProducto, dias = 30, topeKg: number | null = null): ResumenLibres & { entregaDesde: (kg: number) => string | null } {
   const seguridadKg = Math.max(0, plan.producto.seguridadKg);
   const serieCap = plan.aCapacidad;
-  const cap = plan.producto.capacidadKg;
-  if (!serieCap || !cap || !(cap > 0)) return { libresKg: null, faltaDesde: null, seguridadKg, serie: [], entregaDesde: () => null };
-  const h = Math.min(Math.max(0, Math.round(dias)), serieCap.length);
-  const lib = Math.max(0, Math.round(plan.producto.diasLiberacion));
-  let trabajo = 0;
-  let pedidoKg = 0;
-  for (let i = 0; i < h; i++) {
-    pedidoKg += serieCap[i]!.pedidoKg;
-    if (i + lib < h && !serieCap[i]!.parada) trabajo++;
-  }
-  const libresKg = Math.max(0, plan.liberadoKg + plan.enProcesoKg + cap * trabajo - pedidoKg - seguridadKg);
-  const falta = serieCap.slice(0, h).find((d) => d.stockKg + EPS < seguridadKg);
+  if (!serieCap || serieCap.length === 0) return { libresKg: null, faltaDesde: null, seguridadKg, serie: [], entregaDesde: () => null };
+  const h = Math.min(Math.max(1, Math.round(dias)), serieCap.length);
+  const conAtraso = serieCap.slice(0, h).some((d) => d.stockKg < -EPS);
+  let peor = Infinity;
+  for (let i = h - 1; i < serieCap.length; i++) peor = Math.min(peor, serieCap[i]!.stockKg);
+  let libresKg = conAtraso ? 0 : Math.max(0, peor - seguridadKg);
+  if (topeKg != null && Number.isFinite(topeKg)) libresKg = Math.min(libresKg, Math.max(0, topeKg));
+  const falta = serieCap.find((d) => d.stockKg + EPS < seguridadKg);
   const serie = serieCap.map((d) => ({ fecha: d.fecha, stockKg: d.stockKg }));
-  const resumen: ResumenLibres = { libresKg, faltaDesde: falta?.fecha ?? null, seguridadKg, serie };
+  const resumen: ResumenLibres = { libresKg, faltaDesde: falta?.fecha ?? null, conAtraso, seguridadKg, serie };
   return { ...resumen, entregaDesde: (kg: number) => entregaDesde(resumen, kg) };
 }
 

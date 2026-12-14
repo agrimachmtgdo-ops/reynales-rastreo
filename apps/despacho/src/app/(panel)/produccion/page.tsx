@@ -15,6 +15,14 @@ export const dynamic = 'force-dynamic';
 const DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const t = (kg: number) => `${Math.round(kg / 1000).toLocaleString('es-BO')} t`;
 const diasTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} ${n === 1 ? 'día' : 'días'}`;
+/** «33,6 t/día (líneas medidas)», «No se produce (capacidad 0)» o «Sin límite de capacidad». */
+const capTexto = (p: PlanProducto, conFuente = true) => {
+  const c = p.producto.capacidadKg;
+  if (c == null) return 'Sin límite de capacidad';
+  if (c <= 0) return 'No se produce (capacidad 0)';
+  const kg = `${(c / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t/día`;
+  return conFuente && p.producto.capacidadFuente ? `${kg} (${p.producto.capacidadFuente})` : kg;
+};
 
 /** Plan de producción (P1): stock liberado proyectado contra el Programa y producción sugerida. */
 export default async function PaginaPlanProduccion({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
@@ -38,7 +46,7 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
         <div className="titulo-plan">
           <span className="miga-plan">Planta › Plan de producción</span>
           <h1>Plan de producción</h1>
-          <p>Hoy {diaHoy} {fechaCorta(hoy)} · Stock liberado frente a los envíos del Programa · Las variantes suman a su producto base</p>
+          <p>Hoy {diaHoy} {fechaCorta(hoy)} · Stock liberado frente a los envíos del Programa y los pedidos sin programar · Las variantes suman a su producto base</p>
         </div>
         <div className="acciones-plan no-imprimir">
           <nav className="vista-plan" aria-label="Vista del plan">
@@ -65,6 +73,22 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
             </span>
           </div>
           {!semanal && <a className="boton" href={`#plan-${urgentes[0]!.producto.producto_id}`}>Ver producción sugerida</a>}
+        </div>
+      )}
+
+      {planes.some((p) => p.sinFechaKg > 0 || p.sinProgramarKg > 0) && (
+        <div className="aviso-plan" role="status">
+          <span className="icono-aviso-plan" aria-hidden="true">!</span>
+          <div>
+            <strong>Hay pedidos sin fecha de carga. El plan los cuenta en su fecha límite de entrega.</strong>
+            <span>
+              {planes.filter((p) => p.sinFechaKg > 0 || p.sinProgramarKg > 0).map((p) => [
+                `${p.producto.nombre}: ${t(p.sinFechaKg)} sin fecha de carga${p.sinFechaHasta ? ` (la última vence el ${fechaCorta(p.sinFechaHasta)})` : ''}`,
+                p.sinProgramarKg > 0 ? `${t(p.sinProgramarKg)} de pedidos confirmados todavía sin envíos en el Programa` : '',
+                p.sinFechaSinPlazoKg > 0 ? `${t(p.sinFechaSinPlazoKg)} sin ningún plazo (no entran al cálculo)` : '',
+              ].filter(Boolean).join(', ')).join('. ')}. Ponga la fecha de carga en el Programa para que el plan sea exacto.
+            </span>
+          </div>
         </div>
       )}
 
@@ -118,11 +142,11 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
           {planes.map((p) => (
             <dl key={p.producto.producto_id}>
               <dt>{p.producto.nombre}</dt>
-              <dd>{p.producto.capacidadKg ? `${t(p.producto.capacidadKg)}/día` : 'Sin límite de capacidad'} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}</dd>
+              <dd>{capTexto(p)} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}</dd>
             </dl>
           ))}
           <dl><dt>Días de trabajo</dt><dd>Todos, menos las paradas marcadas</dd></dl>
-          <p className="nota-parametros">Los valores se cambian por producto en Catálogos → Productos.</p>
+          <p className="nota-parametros">La capacidad es la menor entre la del producto y la de sus líneas (kg/h × factor × horas de los turnos; la medida si la línea ya está medida). Los valores se cambian en Catálogos → Productos y Líneas.</p>
           {permisos.esAdmin && <Link href="/catalogos?pestana=productos">Editar en Productos ›</Link>}
         </div>
       </div>
@@ -150,13 +174,13 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
         <div>
           <span>Pedidos 14 días</span><strong>{t(p.pedidosKg)}</strong>
           <small className={p.atrasadoKg > 0 ? 'nota-roja' : undefined}>
-            {p.atrasadoKg > 0 ? `${t(p.atrasadoKg)} atrasadas` : p.sinFechaKg > 0 ? `${t(p.sinFechaKg)} sin fecha en total` : 'Al día'}
+            {p.atrasadoKg > 0 ? `${t(p.atrasadoKg)} atrasadas` : p.sinFechaKg > 0 ? `${t(p.sinFechaKg)} sin fecha de carga` : 'Al día'}
           </small>
         </div>
         <div><span>Producir</span><strong className="cifra-verde">{t(p.producirKg)}</strong><small>{p.producirHasta ? `hasta el ${fechaCorta(p.producirHasta)}` : 'Nada por ahora'}</small></div>
         <div>
           <span>Uso de planta</span><strong>{p.diasPlanta == null ? '—' : diasTexto(Math.round(p.diasPlanta * 10) / 10)}</strong>
-          <small>{p.producto.capacidadKg ? `a ${t(p.producto.capacidadKg)}/día` : 'Sin capacidad cargada'}</small>
+          <small>{p.producto.capacidadKg != null && p.producto.capacidadKg > 0 ? `a ${capTexto(p)}` : capTexto(p)}</small>
         </div>
       </div>
       {libres && (
@@ -169,7 +193,8 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           <div className="detalle-libres-plan">
             <small>
               {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · ${textoEntrega(libres, 0)}`}
-              {libres.faltaDesde ? ` · aun a capacidad falta desde el ${fechaCorta(libres.faltaDesde)}` : ''}
+              {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad, no hay nada libre'
+                : libres.faltaDesde ? ` · aun a capacidad baja del stock de seguridad desde el ${fechaCorta(libres.faltaDesde)}` : ''}
             </small>
             {lineas.map((l) => (
               <small key={l.linea_id}>{lineas.length > 1 ? `${l.linea}: ` : ''}{textoCapacidad(l)}{lineas.length > 1 && !l.medida ? ' · sin medir' : ''}</small>
@@ -177,7 +202,11 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           </div>
         </div>
       )}
-      {p.tardeKg > 0 && <p className="tarde-plan">Aun produciendo hoy no se llega a tiempo: faltan hasta {t(p.tardeKg)} algunos días. Revise el Programa con comercial.</p>}
+      {p.tardeKg > 0 && (
+        <p className="tarde-plan">
+          Aun produciendo a capacidad no se llega a tiempo: desde el {fechaCorta(p.tardeDesde!)} faltan hasta {t(p.tardeKg)}. Revise el Programa con comercial.
+        </p>
+      )}
     </div>
   );
 }
@@ -187,14 +216,14 @@ function TablaDias({ plan: p }: { plan: PlanProducto }) {
   const hayLibera = p.dias.some((d) => d.liberaKg > 0);
   const filas: { titulo: string; detalle: string; celdas: { texto: string; clase?: string }[] }[] = [
     {
-      titulo: 'Pedidos', detalle: p.dias.some((d) => d.sinFechaKg > 0) ? '* incluye envíos sin fecha' : 'Envíos del Programa',
+      titulo: 'Pedidos', detalle: p.dias.some((d) => d.sinFechaKg > 0) ? '* sin fecha de carga, en su plazo' : 'Envíos del Programa',
       celdas: p.dias.map((d, i) => ({
         texto: d.pedidoKg > 0 ? `${celdaT(d.pedidoKg)}${d.sinFechaKg > 0 ? '*' : ''}` : '–',
         clase: d.pedidoKg > 0 ? (i === 0 && p.atrasadoKg > 0 ? 'celda-pp falta' : 'celda-pp fuerte') : 'celda-pp vacia',
       })),
     },
     {
-      titulo: 'Producir (sugerido)', detalle: p.producto.capacidadKg ? `Hasta ${t(p.producto.capacidadKg)}/día` : 'Sin límite de capacidad',
+      titulo: 'Producir (sugerido)', detalle: p.producto.capacidadKg != null && p.producto.capacidadKg > 0 ? `Hasta ${capTexto(p, false)}` : capTexto(p),
       celdas: p.dias.map((d) => (d.parada ? { texto: 'Parada', clase: 'celda-pp parada' } : d.producirKg > 0 ? { texto: celdaT(d.producirKg), clase: 'celda-pp producir' } : { texto: '–', clase: 'celda-pp vacia' })),
     },
     ...(hayLibera ? [{
@@ -217,8 +246,8 @@ function TablaDias({ plan: p }: { plan: PlanProducto }) {
           <h2>{p.producto.nombre} · próximos {p.dias.length} días</h2>
           <p>
             Se libera {diasTexto(p.producto.diasLiberacion)} después de producir · Stock de seguridad {t(seg)}
-            {p.producto.capacidadKg ? ` · Capacidad ${t(p.producto.capacidadKg)}/día` : ''}
-            {p.sinFechaKg > 0 ? ` · ${t(p.sinFechaKg)} sin fecha, repartidas por semana${p.sinFechaHasta ? ` hasta el ${fechaCorta(p.sinFechaHasta)}` : ''}` : ''}
+            {` · Capacidad ${capTexto(p)}`}
+            {p.sinFechaKg > 0 ? ` · ${t(p.sinFechaKg)} sin fecha de carga, contadas en su fecha límite de entrega` : ''}
           </p>
         </div>
         <div className="leyenda-plan" aria-hidden="true">
@@ -273,7 +302,7 @@ function TablaSemanas({ planes }: { planes: PlanProducto[] }) {
     <div className="semanas-plan">
       <div className="cabeza-semanas">
         <h2>Después: próximas {semanas.length} semanas</h2>
-        <span>Toneladas a producir por semana (pedidos entre paréntesis)</span>
+        <span>Toneladas a producir por semana (pedidos entre paréntesis). Mira todo el horizonte: si una semana no alcanza, adelanta producción.</span>
       </div>
       <div className="desliza-plan">
         <table className="tabla-plan tabla-semanas">
@@ -289,6 +318,7 @@ function TablaSemanas({ planes }: { planes: PlanProducto[] }) {
                     {s.producirKg > 0 || s.pedidoKg > 0
                       ? <><b>{celdaT(s.producirKg)}</b><small>({celdaT(s.pedidoKg)})</small></>
                       : <span className="celda-pp vacia">–</span>}
+                    {(s.parada ?? 0) > 0 && <small>{s.parada} {s.parada === 1 ? 'parada' : 'paradas'}</small>}
                   </td>
                 ))}
               </tr>

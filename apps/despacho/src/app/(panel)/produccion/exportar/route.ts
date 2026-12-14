@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const t = (kg: number) => Math.round(kg / 100) / 10;
 
-/** Plan de producción en Excel: hoja de 14 días (una fila por producto y día) y hoja de 8 semanas. */
+/** Plan de producción en Excel: 14 días, horizonte completo (70 días), 8 semanas y resumen. */
 export async function GET() {
   const { hoy, planes, paradas, error } = await cargarPlan();
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
@@ -17,11 +17,20 @@ export async function GET() {
     {
       nombre: 'Próximos 14 días',
       titulo,
-      encabezado: ['Producto', 'Día', 'Fecha', 'Parada', 'Pedidos (t)', 'De envíos sin fecha (t)', 'Producir sugerido (t)', 'Se libera (t)', 'Stock con el plan (t)', 'Stock sin producir (t)'],
+      encabezado: ['Producto', 'Día', 'Fecha', 'Parada', 'Pedidos (t)', 'Sin fecha de carga, en su plazo (t)', 'Producir sugerido (t)', 'Se libera (t)', 'Stock con el plan (t)', 'Stock sin producir (t)'],
       anchos: [22, 8, 12, 10, 12, 14, 14, 12, 14, 14],
       filas: planes.flatMap((p) => p.dias.map((d) => [
         p.producto.nombre, nombreDia(d.fecha), formatoFecha(d.fecha), d.parada ? 'Sí' : '',
         t(d.pedidoKg), t(d.sinFechaKg), t(d.producirKg), t(d.liberaKg), t(d.stockKg), t(d.stockSinPlanKg),
+      ])),
+    },
+    {
+      nombre: 'Horizonte completo',
+      titulo,
+      encabezado: ['Producto', 'Fecha', 'Parada', 'Pedidos (t)', 'Producir sugerido (t)', 'Se libera (t)', 'Stock con el plan (t)'],
+      anchos: [22, 12, 10, 12, 14, 12, 14],
+      filas: planes.flatMap((p) => p.horizonte.map((d) => [
+        p.producto.nombre, formatoFecha(d.fecha), d.parada ? 'Sí' : '', t(d.pedidoKg), t(d.producirKg), t(d.liberaKg), t(d.stockKg),
       ])),
     },
     {
@@ -34,13 +43,14 @@ export async function GET() {
     {
       nombre: 'Resumen',
       titulo,
-      encabezado: ['Producto', 'Liberado hoy (t)', 'En proceso (t)', 'Atrasado (t)', 'Sin fecha (t)', 'Pedidos 14 días (t)', 'Producir (t)', 'Quiebre', 'Capacidad (t/día)', 'Días hasta liberar', 'Stock de seguridad (t)'],
-      anchos: [22, 12, 12, 12, 12, 14, 12, 12, 14, 12, 14],
+      encabezado: ['Producto', 'Liberado hoy (t)', 'En proceso (t)', 'Atrasado (t)', 'Sin fecha de carga (t)', 'Pedidos sin programar (t)', 'Pedidos 14 días (t)', 'Producir (t)', 'Quiebre', 'Faltante aun a capacidad', 'Capacidad (t/día)', 'Origen de la capacidad', 'Días hasta liberar', 'Stock de seguridad (t)'],
+      anchos: [22, 12, 12, 12, 12, 14, 14, 12, 18, 20, 14, 20, 12, 14],
       filas: [
         ...planes.map((p) => [
-          p.producto.nombre, t(p.liberadoKg), t(p.enProcesoKg), t(p.atrasadoKg), t(p.sinFechaKg), t(p.pedidosKg), t(p.producirKg),
+          p.producto.nombre, t(p.liberadoKg), t(p.enProcesoKg), t(p.atrasadoKg), t(p.sinFechaKg), t(p.sinProgramarKg), t(p.pedidosKg), t(p.producirKg),
           p.quiebre ? `${fechaCorta(p.quiebre.fecha)} (faltan ${t(p.quiebre.faltaKg)} t)` : '',
-          p.producto.capacidadKg ? t(p.producto.capacidadKg) : 'Sin límite', p.producto.diasLiberacion, t(p.producto.seguridadKg),
+          p.tardeDesde ? `${fechaCorta(p.tardeDesde)} (hasta ${t(p.tardeKg)} t)` : '',
+          p.producto.capacidadKg == null ? 'Sin límite' : t(p.producto.capacidadKg), p.producto.capacidadFuente ?? '', p.producto.diasLiberacion, t(p.producto.seguridadKg),
         ]),
         ...paradas.map((pa) => [`Parada: ${pa.motivo}`, formatoFecha(pa.fecha)]),
       ],

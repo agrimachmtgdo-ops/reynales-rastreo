@@ -45,14 +45,36 @@ export function textoEntrega(l: LibresProducto, kg: number): string | null {
   return desde ? `entrega desde ${fechaCorta(desde)}` : `sin fecha de entrega en ${l.serie.length} días`;
 }
 
-/** «Libres a 30 días: 120 t · entrega desde 05/12» (la fecha, para `kg`). */
-export function textoLibres(l: LibresProducto, kg: number): string {
+/**
+ * «Libres a 30 días: 120 t · entrega desde 05/12» (la fecha, para `kg`). Si hay pedidos que ni a capacidad
+ * salen a tiempo, lo dice; si el stock baja del de seguridad más adelante, dice desde cuándo. Con `hasta`
+ * (fecha límite de despacho de la cotización) dice si llega.
+ */
+export function textoLibres(l: LibresProducto, kg: number, hasta?: string | null): string {
   if (l.libresKg == null) return `Libres a ${DIAS_LIBRES} días: sin capacidad cargada`;
-  return `Libres a ${DIAS_LIBRES} días: ${toneladasTexto(l.libresKg)} · ${textoEntrega(l, kg)}`;
+  const partes = [`Libres a ${DIAS_LIBRES} días: ${toneladasTexto(l.libresKg)}`];
+  if (l.conAtraso) partes.push('hay pedidos que salen tarde aun a capacidad');
+  const entrega = textoEntrega(l, kg);
+  if (entrega) partes.push(entrega);
+  if (hasta) {
+    const desde = entregaDesde(l, kg);
+    partes.push(desde && desde <= hasta ? `llega para el ${fechaCorta(hasta)}` : `no llega para el ${fechaCorta(hasta)}`);
+  }
+  if (l.faltaDesde && !l.conAtraso) partes.push(`stock bajo el de seguridad desde ${fechaCorta(l.faltaDesde)}`);
+  return partes.join(' · ');
 }
 
-/** true si `kg` pasa lo libre a 30 días (solo avisa; no bloquea). */
-export const pideMasDeLoLibre = (l: LibresProducto | undefined, kg: number) => !!l && l.libresKg != null && kg > l.libresKg + 0.5;
+/**
+ * true si `kg` pasa lo libre a 30 días o, con `hasta`, si a capacidad no se llega a entregar `kg` para esa
+ * fecha (solo avisa; no bloquea).
+ */
+export function pideMasDeLoLibre(l: LibresProducto | undefined, kg: number, hasta?: string | null): boolean {
+  if (!l || l.libresKg == null || !(kg > 0)) return false;
+  if (kg > l.libresKg + 0.5) return true;
+  if (!hasta) return false;
+  const desde = entregaDesde(l, kg);
+  return !desde || desde > hasta;
+}
 
 /** «Capacidad cargada 2.500 kg/h · medida 2.286 kg/h (10 turnos)» o, en líneas estimadas, «… (corte 1–15 dic)». */
 export function textoCapacidad(c: CapacidadLinea): string {

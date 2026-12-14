@@ -682,8 +682,8 @@ export default function FormularioCotizacion({
                     const pideKg = calc.reduce((t, x, j) => t + (libres[lineas[j]!.producto_id]?.producto_id === lib.producto_id ? x.ton * 1000 : 0), 0);
                     return (
                       <>
-                        <span className="libres-cot">{textoLibres(lib, pideKg)}{lib.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}</span>
-                        {pideMasDeLoLibre(lib, pideKg) && <p className="aviso-libres" role="status">Pide más de lo libre a 30 días; la gerencia decide.</p>}
+                        <span className="libres-cot">{textoLibres(lib, pideKg, d.despacho_hasta || null)}{lib.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}</span>
+                        {pideMasDeLoLibre(lib, pideKg, d.despacho_hasta || null) && <p className="aviso-libres" role="status">Pide más de lo libre a 30 días o no llega para la fecha de despacho; la gerencia decide.</p>}
                       </>
                     );
                   })()}
