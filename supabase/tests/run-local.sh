@@ -110,6 +110,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280215000100_plan_produccion_f3.sql ]] && continue
   # Registro del turno en planta (encargo A): redefine funciones de la fase 1-3; va después de ellas, con su prueba.
   [[ "$f" == *20280216000100_produccion_turno_planta.sql ]] && continue
+  [[ "$f" == *20280217000100_produccion_turno_aprobacion.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2650,6 +2651,12 @@ echo "→ Producción · Registro del turno en planta: duración desde la apertu
 "${PSQL[@]}" -d "$DB" -f migrations/20280216000100_produccion_turno_planta.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280216000100_produccion_turno_planta.sql
 "${PSQL[@]}" -d "$DB" -f tests/494_produccion_turno_planta.sql
+echo "→ Producción · revisión y aprobación del turno: una sola duración y alertas rojas que bloquean"
+"${PSQL[@]}" -d "$DB" -f migrations/20280217000100_produccion_turno_aprobacion.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280217000100_produccion_turno_aprobacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.alertas_rojas_turno_interna(uuid)') is null and to_regprocedure('public.num_es(numeric,text)') is null and not exists (select 1 from pg_trigger where tgname = 'turnos_planta_sin_alertas_rojas') and position('periodo_turno_real' in pg_get_functiondef('public.oee_turnos(uuid[])'::regprocedure)) = 0 and position('horas_horometro' in pg_get_functiondef('public.datos_costo_turnos(uuid[])'::regprocedure)) = 0 and position('alertas_rojas' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave in ('aprobar_horometro_imposible', 'aprobar_oee_imposible', 'aprobar_balance_fuera', 'aprobacion_propia_sin_rojas'))" | grep -qx t || { echo "FALLÓ: la reversión de la revisión del turno no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280217000100_produccion_turno_aprobacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/497_produccion_turno_aprobacion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

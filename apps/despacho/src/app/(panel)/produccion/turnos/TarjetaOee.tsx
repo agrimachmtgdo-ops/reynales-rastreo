@@ -1,31 +1,46 @@
 import { claseOee, duracionTexto, pctOee, type Oee } from '@/lib/oee';
-import { horaBolivia } from '@/lib/turnos';
+import { oeeImposible } from '@/lib/revisionTurno';
 
 const kg = (n: number | null | undefined) => `${Math.round(Number(n ?? 0)).toLocaleString('es-BO')} kg`;
 
-/** T2c: OEE del turno (diseño «Turnos T2c - paradas con hora y OEE»): disponibilidad × desempeño × calidad. */
-export default function TarjetaOee({ o, desde, hasta }: { o: Oee; desde?: string | null; hasta?: string | null }) {
+/**
+ * OEE del turno: disponibilidad × desempeño × calidad, con la misma duración del resto de la pantalla (obs. 37).
+ * Si algún factor pasa de 100 % el OEE no se muestra: queda como alerta roja. La fórmula nombra lo que de verdad usa
+ * (al silo en harina, envasado en soya).
+ */
+export default function TarjetaOee({ o, horario, alSilo = false }: { o: Oee & { imposible?: boolean }; horario: string; alSilo?: boolean }) {
+  const imposible = oeeImposible(o);
+  const salida = alSilo ? 'kg al silo' : 'kg envasados';
+  const factores = [
+    { nombre: 'Disponibilidad', v: o.disponibilidad_pct, detalle: `${duracionTexto(o.marcha_min)} en marcha de ${duracionTexto(o.planificado_min)}` },
+    { nombre: 'Desempeño', v: o.desempeno_pct, detalle: o.con_capacidad ? `${kg(o.envasado_kg)} de ${kg(o.posible_kg)} posibles` : 'Falta la capacidad de la línea' },
+    { nombre: 'Calidad', v: o.calidad_pct, detalle: Number(o.no_conforme_kg) > 0 ? `${kg(o.no_conforme_kg)} a descarte o reproceso` : 'Sin descarte ni reproceso' },
+  ];
   return (
-    <div className="tarjeta oee-tarjeta">
-      <div className="oee-cabeza">
-        <h2>OEE del turno</h2>
-        <small>Turno real {desde ? horaBolivia(desde) : ''} – {hasta ? horaBolivia(hasta) : 'ahora'} · {duracionTexto(o.real_min)}</small>
+    <div className="rv-tarjeta rv-oee">
+      <div className="rv-tarjeta-cabeza">
+        <h3>OEE del turno</h3>
+        <span className={`rv-insignia ${imposible ? 'rojo' : o.oee == null ? 'gris' : claseOee(o.oee) || 'gris'}`}>
+          {imposible ? 'No se calcula' : o.oee == null ? 'Sin desempeño' : pctOee(o.oee)}
+        </span>
       </div>
-      <div className="oee-cifras">
-        <div><small>Disponibilidad</small><strong>{pctOee(o.disponibilidad_pct)}</strong>
-          <span>{duracionTexto(o.marcha_min)} de {duracionTexto(o.planificado_min)} en marcha</span></div>
-        <div><small>Desempeño</small><strong>{pctOee(o.desempeno_pct)}</strong>
-          <span>{o.con_capacidad ? `${kg(o.envasado_kg)} de ${kg(o.posible_kg)} posibles` : 'Falta la capacidad de la línea (Catálogos → Planta)'}</span></div>
-        <div><small>Calidad</small><strong>{pctOee(o.calidad_pct)}</strong>
-          <span>{Number(o.no_conforme_kg) > 0 ? `${kg(o.no_conforme_kg)} a descarte o reproceso` : 'Sin mermas a descarte ni reproceso'}</span></div>
-        <div className={`oee-total ${claseOee(o.oee)}`}><small>OEE</small><strong>{pctOee(o.oee)}</strong>
-          <span>{o.oee == null ? 'Sin desempeño no se calcula' : `${pctOee(o.disponibilidad_pct).replace(' %', '')} × ${pctOee(o.desempeno_pct).replace(' %', '')} × ${pctOee(o.calidad_pct).replace(' %', '')}`}</span></div>
+      <p className="rv-nota">Turno {horario} · {duracionTexto(o.real_min)}{o.parada_abierta || o.en_curso ? ' · calculado hasta ahora' : ''}</p>
+      <div className="rv-oee-factores">
+        {factores.map((f) => (
+          <div key={f.nombre} className={f.v != null && Number(f.v) > 100.05 ? 'rojo' : undefined}>
+            <small>{f.nombre}</small><strong>{pctOee(f.v)}</strong><span>{f.detalle}</span>
+          </div>
+        ))}
       </div>
-      <p className="ayuda">
-        Paradas: {duracionTexto(o.no_planificada_min)} no planificadas · {duracionTexto(o.externa_min)} externas · {duracionTexto(o.planificada_min)} planificadas (no restan).
-        Tiempo planificado = turno real menos paradas planificadas. Desempeño = kg envasados ÷ (capacidad{o.capacidad_kg_h ? ` ${Number(o.capacidad_kg_h).toLocaleString('es-BO')} kg/h` : ''} × horas en marcha).
-        {o.parada_abierta || o.en_curso ? ' Con el turno o una parada en curso, el OEE se calcula hasta ahora.' : ''}
-      </p>
+      {imposible && (
+        <p className="rv-alerta-linea rojo">Un factor pasa de 100 %, y eso no es posible: el OEE no se muestra hasta corregir el horómetro, las paradas o la capacidad.</p>
+      )}
+      <details className="rv-ayuda">
+        <summary>Cómo se calcula</summary>
+        <p>Tiempo planificado = turno menos paradas planificadas. Disponibilidad = en marcha ÷ planificado. Desempeño = {salida} ÷ (capacidad
+          {o.capacidad_kg_h ? ` ${Number(o.capacidad_kg_h).toLocaleString('es-BO')} kg/h` : ''} × horas en marcha). Calidad = ({salida} − descarte y reproceso) ÷ {salida}.
+          Paradas dentro del turno: {duracionTexto(o.no_planificada_min)} no planificadas · {duracionTexto(o.externa_min)} externas · {duracionTexto(o.planificada_min)} planificadas.</p>
+      </details>
     </div>
   );
 }

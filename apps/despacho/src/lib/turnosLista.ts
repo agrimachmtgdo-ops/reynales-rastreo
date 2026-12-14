@@ -5,6 +5,7 @@ import {
   CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, toleranciaTurno, turnoEstimado, esEstadoLista, estadoLista, limitesTurno, mermaPct, hisExtPct, presentacionesTurno, resumenEventos,
   type EstadoLista, type LimitesTurno, type Presentacion, type ResumenTurno, type TurnoPlanta,
 } from '@/lib/turnos';
+import { paradasEnTurno, periodoTurno } from '@/lib/revisionTurno';
 
 /**
  * Lista de turnos v3 (diseño «Turnos - v3 lista con filtros» y documento de reglas, Producción – Turnos).
@@ -89,7 +90,7 @@ export const POR_PAGINA = 25;
 type EventoLista = {
   turno_id: string; tipo: string; kg: number | null; unidades: number | null; presentacion: Presentacion | null; clase: string | null;
   minutos: number | null; estimada: boolean; destino: string | null; anulado_en: string | null; parada_inicio: string | null;
-  producto_id: string | null; detalle: { codigo?: string; producto?: string }[] | null;
+  parada_fin: string | null; producto_id: string | null; detalle: { codigo?: string; producto?: string }[] | null;
 };
 
 /** Carga los turnos del filtro, con sus cifras, los conteos por estado y los límites de configuración. */
@@ -128,7 +129,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     const grupo = ids.slice(i, i + 100);
     for (let desde = 0; ; desde += 1000) {
       const { data, error } = await supabase.from('eventos_turno')
-        .select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en, parada_inicio, producto_id, detalle')
+        .select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en, parada_inicio, parada_fin, producto_id, detalle')
         .in('turno_id', grupo).order('id').range(desde, desde + 999);
       if (error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: error.message };
       eventos.push(...((data ?? []) as unknown as EventoLista[]));
@@ -144,6 +145,8 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     const r = resumenEventos(ev as never);
     const estado = estadoLista(t, ahora);
     const abierto = estado === 'abierto' || estado === 'vencido';
+    // Encargo B (obs. 33): en un turno cerrado, las paradas cuentan solo dentro del turno (apertura a cierre).
+    if (!abierto && t.cerrado_en) r.paradaMin = paradasEnTurno(ev, periodoTurno(t as TurnoPlanta & { marcha_desde?: string | null })).minutos;
     const tolPct = toleranciaTurno(t, limites);
     const d = diferenciaTurno(r, tolPct, turnoEstimado(t));
     const envasados = ev.filter((e) => e.tipo === 'envasado');
