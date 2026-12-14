@@ -25,10 +25,10 @@ interface SinCuenta { tipo: 'acopio' | 'estiba_pago' | 'estiba_anticipo' | 'cobr
 interface Concepto { id: string; codigo: string; nombre: string; tipo: 'ingreso' | 'egreso' | 'neutro'; pide_centro: boolean }
 interface Centro { id: string; codigo: string; nombre: string }
 
-const NOMBRE_ORIGEN: Record<string, string> = { manual: 'Tesorería', cobranzas: 'Cobranzas', acopio: 'Acopio', estiba: 'Estiba', cxp: 'Por pagar' };
-const ORIGENES_FILTRO = ['todos', 'manual', 'cobranzas', 'acopio', 'estiba', 'cxp'] as const;
+const NOMBRE_ORIGEN: Record<string, string> = { manual: 'Tesorería', cobranzas: 'Cobranzas', acopio: 'Acopio', estiba: 'Estiba', cxp: 'Por pagar', fondos: 'Fondos y caja chica' };
+const ORIGENES_FILTRO = ['todos', 'manual', 'cobranzas', 'acopio', 'estiba', 'cxp', 'fondos'] as const;
 const NOMBRE_SIN_CUENTA: Record<SinCuenta['tipo'], string> = { acopio: 'Acopio', estiba_pago: 'Estiba · pago', estiba_anticipo: 'Estiba · anticipo', cobranzas: 'Cobranzas' };
-const esModulo = (o: string | undefined) => o === 'cobranzas' || o === 'acopio' || o === 'estiba' || o === 'cxp';
+const esModulo = (o: string | undefined) => o === 'cobranzas' || o === 'acopio' || o === 'estiba' || o === 'cxp' || o === 'fondos';
 
 /** ERP · E2a · Por revisar y fondos en tránsito (diseño «Tesorería - E2 por revisar y fondos en tránsito»). */
 export default async function PaginaRevisar({ searchParams }: { searchParams: Promise<{ origen?: string }> }) {

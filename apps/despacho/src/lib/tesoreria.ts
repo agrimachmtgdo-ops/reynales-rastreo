@@ -144,12 +144,14 @@ export function leerMonto(texto: string | null | undefined): number | null {
 // ---------------------------------------------------------------------------
 
 /** Pestañas de Tesorería: el libro y lo pendiente tienen página propia; el resto va con ?ver=. */
-export type PestanaTesoreria = 'libro' | 'revisar' | 'pagar' | 'anticipos' | 'arqueo' | 'conciliar' | VistaTesoreria;
+export type PestanaTesoreria = 'libro' | 'revisar' | 'pagar' | 'anticipos' | 'fondos' | 'caja-chica' | 'arqueo' | 'conciliar' | VistaTesoreria;
 export const PESTANAS: { clave: PestanaTesoreria; texto: string; href: string }[] = [
   { clave: 'libro', texto: 'Libro', href: '/tesoreria/libro' },
   { clave: 'revisar', texto: 'Por revisar', href: '/tesoreria/revisar' },
   { clave: 'pagar', texto: 'Por pagar', href: '/tesoreria/pagar' },
   { clave: 'anticipos', texto: 'Anticipos', href: '/tesoreria/anticipos' },
+  { clave: 'fondos', texto: 'Fondos por rendir', href: '/tesoreria/fondos' },
+  { clave: 'caja-chica', texto: 'Caja chica', href: '/tesoreria/caja-chica' },
   { clave: 'arqueo', texto: 'Arqueo de caja', href: '/tesoreria/arqueo' },
   { clave: 'conciliar', texto: 'Conciliación', href: '/tesoreria/conciliar' },
   ...VISTAS.map((v) => ({ clave: v.clave, texto: v.texto, href: `/tesoreria?ver=${v.clave}` })),
@@ -160,7 +162,7 @@ export const ESTADO_OPERACION: Record<EstadoOperacion, string> = {
   por_aprobar: 'Por aprobar', por_revisar: 'Por revisar', confirmado: 'Confirmado', rechazado: 'Devuelto', anulado: 'Anulado',
 };
 export const ORIGEN_OPERACION: Record<string, string> = {
-  manual: 'Manual', cobranzas: 'Cobranzas', acopio: 'Acopio', estiba: 'Estiba', fletes: 'Fletes', cxp: 'Cuentas por pagar',
+  manual: 'Manual', cobranzas: 'Cobranzas', acopio: 'Acopio', estiba: 'Estiba', fletes: 'Fletes', cxp: 'Cuentas por pagar', fondos: 'Fondos y caja chica',
 };
 
 export interface FilaLibro {
@@ -305,7 +307,7 @@ export const nombreCuentaPago = (c: CuentaPago) =>
 
 /** Ruta de origen de cada módulo, para enlazar desde el libro y la bandeja. */
 export const VER_EN_MODULO: Record<string, string> = {
-  acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas', cxp: 'Ver el pago o anticipo',
+  acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas', cxp: 'Ver el pago o anticipo', fondos: 'Ver el fondo o la caja chica',
 };
 
 /** E3 · Billetes que se cuentan en un arqueo (las monedas se anotan como un total). */
