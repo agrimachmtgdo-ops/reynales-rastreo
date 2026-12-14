@@ -43,7 +43,7 @@ export default async function PaginaConteoSilos() {
   };
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return <section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).' : error.message}</div></section>;
+    return <section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section>;
   }
   const c = data as ConteoSemana;
   // Obs. 46 · silos de producto (harina integral): estimado al llenar y envasado real, en su propia fila.

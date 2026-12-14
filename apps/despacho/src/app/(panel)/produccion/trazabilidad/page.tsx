@@ -51,11 +51,11 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
   return (
     <section className="rp-pagina">
       <div className="rp-cabecera">
-        <h1>Trazabilidad de un lote</h1>
+        <h1 style={{ fontSize: 22, lineHeight: "28px" }}>Trazabilidad de un lote</h1>
         <p className="rp-bajada">Para un retiro de producto: de qué se hizo el lote (hasta la recepción y el proveedor) y a quién llegó (lotes hechos con él, cargas y clientes).</p>
       </div>
       <form method="get" className="cd-elegir">
-        <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. HIS-261213-01 o parte del código" autoFocus={!tz} /></label>
+        <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. HIS-261213-01 o parte del código" /></label>
         <button className="boton secundario" type="submit">Buscar</button>
       </form>
       {codigo && !loteId && (opciones.length === 0

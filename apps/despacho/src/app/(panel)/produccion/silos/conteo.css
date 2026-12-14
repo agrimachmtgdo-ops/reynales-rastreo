@@ -104,7 +104,10 @@
 /* Celular: cada silo es una tarjeta de dos líneas; la firma va al final y una barra fija recuerda lo que falta. */
 @media (max-width: 767px) {
   .cn-titulo h1 { font-size: 18px; line-height: 24px; }
-  .cn-reja { grid-template-columns: 1fr; padding-bottom: 76px; }
+  .cn-reja { grid-template-columns: 1fr; }
+  .cn-pagina { padding-bottom: 76px; }
+  .cn-menu > summary, .cn-tabla summary { min-height: 40px; min-width: 40px; }
+  .cn-pagina input, .cn-pagina select { min-height: 44px; font-size: 16px; }
   .cn-lateral { position: static; }
   .cn-tabla, .cn-tabla tbody { display: block; }
   .cn-tabla colgroup, .cn-tabla thead { display: none; }

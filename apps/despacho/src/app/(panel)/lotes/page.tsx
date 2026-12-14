@@ -224,7 +224,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
 
       <PestanasLotes activa="inventario" />
 
-      {error && <div className="mensaje-error">No se pudo leer el inventario: {error.message}</div>}
+      {error && <div className="mensaje-error">No se pudo leer el inventario. Vuelva a intentar en un momento.</div>}
 
       <nav className="li-tarjetas" aria-label="Resumen del inventario: toque para filtrar">
         {tarjetas.map((t) => {

@@ -29,7 +29,7 @@
 .ev-silo:disabled { cursor: default; opacity: .55; }
 .ev-silo-cod { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--gris); }
 .ev-silo strong { font-size: 15px; line-height: 20px; }
-.ev-silo-lote { font-size: 12px; line-height: 16px; color: var(--gris); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ev-silo-lote { font-size: 12px; line-height: 16px; color: var(--gris); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; max-width: 100%; }
 
 .ev-grupo { display: flex; flex-direction: column; gap: 6px; }
 .ev-etiqueta { font-weight: 600; }
@@ -87,7 +87,9 @@
 @media (max-width: 767px) {
   .ev-cabecera { flex-direction: column; gap: 8px; }
   .ev-cabecera h1 { font-size: 18px; line-height: 24px; }
-  .ev-form { grid-template-columns: 1fr; padding-bottom: 72px; }
+  .ev-form { grid-template-columns: 1fr; }
+  .ev-pagina { padding-bottom: 76px; }
+  .ev-alternar button { min-height: 40px; }
   .ev-lateral { position: static; }
   .ev-silos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ev-campos3 { grid-template-columns: 1fr; }

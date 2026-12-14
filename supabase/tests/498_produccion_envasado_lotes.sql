@@ -22,13 +22,13 @@ insert into auth.users (email) values ('tab488@reynales.test') returning id as t
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{planta}' where id = :'tab';
 
--- 1. Interruptores: el tope nace encendido (2 %), el código PT apagado.
-select pg_temp.verificar((select activo and valor = 2 and unidad = '%' from public.controles_produccion where clave = 'envasado_tope_silo'),
-  'el tope del envasado desde silo nace encendido con 2 %');
+-- 1. Interruptores: el tope nace apagado (2 %, revisión de especialistas), el código PT apagado.
+select pg_temp.verificar((select not activo and valor = 2 and unidad = '%' from public.controles_produccion where clave = 'envasado_tope_silo'),
+  'el tope del envasado desde silo nace apagado con 2 %');
 select pg_temp.verificar((select not activo from public.controles_produccion where clave = 'envasado_codigo_pt'),
   'el código PT nace apagado');
-select pg_temp.verificar((select count(*) = 1 from public.controles_produccion_historial where clave = 'envasado_tope_silo' and activo),
-  'el encendido del tope queda en el historial');
+select pg_temp.verificar((select count(*) = 1 from public.controles_produccion_historial where clave = 'envasado_tope_silo' and not activo),
+  'el estado inicial del tope queda en el historial');
 
 -- Datos: línea de harina estimada, silo EX con un lote a granel de 1.190 kg (como HIS-261213-01).
 select (now() at time zone 'America/La_Paz')::date - 1 as ayer \gset
@@ -44,6 +44,7 @@ insert into public.movimientos_lote (lote_id, tipo, kg) values (:'lg', 'producci
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select public.guardar_jefe_turno(null, 'Jefe 488', '488123', true) as jefe \gset
+select public.fijar_control_produccion('envasado_tope_silo', true, 'Prueba 498: encender') as _f \gset
 reset role;
 
 -- 2. Tope: 50 sacos (2.500 kg) con 1.190 kg en el silo se rechazan; 24 sacos (1.200 kg, dentro del 2 %) no.
@@ -129,7 +130,7 @@ select pg_temp.verificar((:'v5'::jsonb ->> 'ajuste_kg')::numeric > 0, 'con el to
 -- Se deja todo como estaba.
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.fijar_control_produccion('envasado_tope_silo', true, 'Fin de la prueba') as _f \gset
+select public.fijar_control_produccion('envasado_tope_silo', false, 'Fin de la prueba') as _f \gset
 select public.fijar_control_produccion('envasado_codigo_pt', false, 'Fin de la prueba') as _f \gset
 reset role;
 select set_config('request.jwt.claims', '', false) \gset

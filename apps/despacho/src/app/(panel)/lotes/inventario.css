@@ -50,7 +50,7 @@
 
 .li-tabla-caja { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1); overflow-x: auto; }
 .li-tabla { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
-.li-c-lote { width: 160px; } .li-c-estado { width: 120px; } .li-c-pres { width: 160px; } .li-c-vence { width: 90px; } .li-c-saldo { width: 120px; }
+.li-c-lote { width: 190px; } .li-c-estado { width: 120px; } .li-c-pres { width: 160px; } .li-c-vence { width: 90px; } .li-c-saldo { width: 120px; }
 .li-tabla th, .li-tabla td { padding: 7px 10px; text-align: left; vertical-align: top; border-top: 1px solid #f0ebe2; }
 .li-tabla thead th { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--gris); background: #faf8f4; border-top: 0; white-space: nowrap; }
 .li-tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -64,7 +64,7 @@
 a.li-codigo:hover { text-decoration: underline; }
 .li-origen .li-codigo { font-weight: 600; }
 .li-lote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.li-hijo .li-lote { padding-left: 22px; }
+.li-hijo .li-lote { padding-left: 12px; }
 .li-sangria { margin-right: 4px; color: var(--gris); }
 .li-etiqueta { display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 700; white-space: nowrap; }
 .li-etiqueta.gris { background: #eceff0; color: #5a5a5a; }
@@ -88,6 +88,8 @@ a.li-codigo:hover { text-decoration: underline; }
   .li-tarjeta:nth-child(4) { grid-column: span 2; }
   .li-cifra { font-size: 16px; line-height: 22px; }
   .li-buscador input { min-height: 40px; font-size: 16px; }
+  .li-productos a { min-height: 40px; display: inline-flex; align-items: center; }
+  .li-estado small { display: block; }
   .li-productos { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
   .li-cobertura li { grid-template-columns: 1fr; gap: 2px; }
   .li-tabla-caja { background: none; border: 0; box-shadow: none; overflow: visible; }
@@ -97,7 +99,7 @@ a.li-codigo:hover { text-decoration: underline; }
   .li-tabla tbody { margin-bottom: 12px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
   .li-grupo { display: flex; justify-content: space-between; gap: 8px; background: var(--verde-suave); }
   .li-grupo th, .li-grupo td { display: block; border: 0; }
-  .li-tabla tr:not(.li-grupo) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 2px; padding: 8px 12px; border-top: 1px solid #f0ebe2; }
+  .li-tabla tr:not(.li-grupo) { display: grid; grid-template-columns: minmax(0, auto) auto minmax(64px, 1fr); align-items: baseline; column-gap: 8px; row-gap: 2px; padding: 8px 12px; border-top: 1px solid #f0ebe2; }
   .li-tabla tr:not(.li-grupo) td { padding: 0; border: 0; }
   .li-lote { grid-column: 1; grid-row: 1; }
   .li-estado { grid-column: 2; grid-row: 1; }

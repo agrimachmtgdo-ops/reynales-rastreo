@@ -18,7 +18,7 @@ interface Envasado {
 
 const NINGUNO = ['00000000-0000-0000-0000-000000000000'];
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
-const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' });
+const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' });
 
 /**
  * Obs. 44 · Pantalla «Envasado» (Producción › Envasado; en la tableta de planta, /planta/envasar-silo).

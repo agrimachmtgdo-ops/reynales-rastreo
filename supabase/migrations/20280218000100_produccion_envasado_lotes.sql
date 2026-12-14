@@ -1,8 +1,9 @@
 -- Producción · Envasado desde silo, conteo de silos y lotes (observaciones 44 a 60 del registro guiado del 13/12/2026).
 --
 -- Qué cambia:
---   1. Tope del envasado desde silo (obs. 48), interruptor «envasado_tope_silo», NACE ENCENDIDO porque solo impide un
---      dato imposible: no se envasa más que el saldo a granel del silo + la tolerancia (valor, 2 %). Para pasar de ahí
+--   1. Tope del envasado desde silo (obs. 48), interruptor «envasado_tope_silo», NACE APAGADO tras la revisión de
+--      especialistas (el 2 % sobre el saldo frena los últimos sacos cuando la harina real supera al estimado, el conteo
+--      semanal no se puede rehacer y un conteo por aprobar más su ajuste del envasado suman dos veces). Encendido: no se envasa más que el saldo a granel del silo + la tolerancia (valor, 2 %). Para pasar de ahí
 --      hace falta un conteo firmado de ese silo, posterior al último envasado y de las últimas 48 h, que muestre al
 --      menos lo que se envasa. Con el interruptor apagado se vuelve al comportamiento anterior (ajuste al lote).
 --   2. Código propio del lote de sacos (obs. 49), interruptor «envasado_codigo_pt», NACE APAGADO (cambia los códigos
@@ -18,14 +19,14 @@
 -- 1 y 2. Interruptores ---------------------------------------------------------------------------
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos, activo, valor, unidad) values
  ('envasado_tope_silo', 'Envasado desde silo con tope',
-  'No se envasa desde un silo más que su saldo a granel más esta tolerancia. Para pasar de ahí, primero un conteo firmado del silo que muestre esos kilos.',
-  3, 'obs. 48', true, 2, '%'),
+  'No se envasa desde un silo más que su saldo a granel más esta tolerancia. Para pasar de ahí, primero un conteo firmado del silo que muestre esos kilos. Nace apagado: revisar antes la tolerancia y el conteo semanal.',
+  3, 'obs. 48', false, 2, '%'),
  ('envasado_codigo_pt', 'Código PT para los sacos envasados desde silo',
   'Cada envasado desde silo crea su propio lote de sacos con el código PT- y el del lote de silo de origen (PT-HIS-261213-01, -2, -3). Cambia los códigos que ve despacho.',
   3, 'obs. 49', false, null, null)
 on conflict (clave) do nothing;
 insert into public.controles_produccion_historial (clave, activo, valor, motivo)
-select 'envasado_tope_silo', true, 2, 'Nace encendido: impide envasar más harina de la que tiene el silo (dato imposible).'
+select 'envasado_tope_silo', false, 2, 'Nace apagado (revisión de especialistas): el 2 % sobre el saldo frenaría los últimos sacos de cada silo.'
  where not exists (select 1 from public.controles_produccion_historial where clave = 'envasado_tope_silo');
 
 -- 3 y 4. Columnas ----------------------------------------------------------------------------------
