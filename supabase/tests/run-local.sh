@@ -104,6 +104,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280220000100_erp_e6b_fondos_caja_chica.sql ]] && continue
   # Finanzas · F1 (tercero obligatorio y libro de partidas): después de E6b, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280221000100_fin_f1_partidas.sql ]] && continue
+  [[ "$f" == *20280221000200_fin_f1_consultas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2657,6 +2658,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql 2>/dev/n
 "${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.partidas') is null and to_regprocedure('public.fin_resincronizar()') is null and not exists (select 1 from pg_attribute where attrelid = 'public.clientes'::regclass and attname = 'tercero_id' and attnotnull) and not exists (select 1 from pg_attribute where attrelid = 'public.terceros'::regclass and attname = 'sistema' and not attisdropped) and position('cxp_documentos' in pg_get_functiondef('public.unir_terceros(uuid,uuid,text)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname = 'fin_sinc')" | grep -qx t || { echo "FALLÓ: la reversión de F1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280221000100_fin_f1_partidas.sql >/dev/null
+
+# Finanzas · F1 (B): consultas de Posición y Terceros (saldos, estado de cuenta, antigüedad).
+echo "→ Finanzas · F1 consultas de Posición y Terceros"
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000200_fin_f1_consultas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/504_fin_f1_consultas.sql
+echo "→ ida y vuelta de la reversión de las consultas de F1"
+"${PSQL[@]}" -d "$DB" -f revertir/20280221000200_fin_f1_consultas.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fin_terceros_saldos(text,text)') is null and to_regprocedure('public.fin_estado_cuenta(uuid,date,date)') is null and to_regprocedure('public.fin_antiguedad(text)') is null and to_regprocedure('public.fin_tercero_roles(uuid)') is null" | grep -qx t || { echo "FALLÓ: la reversión de las consultas de F1 no las quitó"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000200_fin_f1_consultas.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
