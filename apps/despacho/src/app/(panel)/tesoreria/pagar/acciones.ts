@@ -124,3 +124,40 @@ export async function guardarRetencionCxp(tipo: 'bienes' | 'servicios', _: Resul
     p_datos: { tipo, validada: f.get('validada') === 'on', iue: num('iue'), it: num('it'), nota: texto(f, 'nota') },
   }, 'Retención guardada.');
 }
+
+// --- E5b · pagar lo elegido y anular un pago --------------------------------
+export interface DatosPagoCxp {
+  clave: string; cuenta_id: string; medio: string; fecha: string; referencia: string | null; nota: string | null;
+  comprobante_ruta: string | null; cuotas: { cuota_id: string; monto: number }[];
+}
+
+export async function pagarCuotasCxp(datos: DatosPagoCxp): Promise<{ ok: true; mensaje: string } | { ok: false; mensaje: string }> {
+  if (datos.comprobante_ruta && !/^cxp\/\d{4}\/[0-9a-f-]{36}\.(pdf|jpg|jpeg|png|webp)$/i.test(datos.comprobante_ruta)) {
+    return { ok: false, mensaje: 'El comprobante no es válido. Vuelva a adjuntarlo.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('pagar_cuotas_cxp', { p_datos: datos });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+      return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de pagos (20280208000100_erp_e5b_pagos_cxp.sql).' };
+    }
+    return { ok: false, mensaje: error.message };
+  }
+  const pagos = (data ?? []) as { numero: string; tercero: string; operacion_id: string | null }[];
+  refrescar();
+  revalidatePath('/tesoreria/pagar/pagos');
+  revalidatePath('/tesoreria/revisar');
+  const sinLibro = pagos.some((p) => !p.operacion_id);
+  return {
+    ok: true,
+    mensaje: `${pagos.length === 1 ? 'Se registró el pago' : `Se registraron ${pagos.length} pagos`} (${pagos.map((p) => p.numero).join(', ')}). `
+      + (sinLibro ? 'Con fecha hasta el corte: rebaja la deuda pero no entra al libro.' : 'Quedan «Por revisar» en el libro: otra persona los confirma al verlos en el banco o la caja.'),
+  };
+}
+
+export async function anularPagoCxp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const r = await rpc('anular_pago_cxp', { p_id: id, p_motivo: texto(f, 'motivo') ?? '' }, 'Pago anulado: la deuda vuelve y el libro se corrige solo.');
+  revalidatePath('/tesoreria/pagar/pagos');
+  revalidatePath('/tesoreria/libro');
+  return r;
+}

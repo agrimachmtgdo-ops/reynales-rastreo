@@ -149,3 +149,45 @@ export function antiguedadPorTercero(cuotas: CuotaSaldo[], hoy: string): Antigue
   }
   return [...por.values()].sort((a, b) => b.vencido - a.vencido || b.total - a.total || a.tercero.localeCompare(b.tercero));
 }
+
+// --- E5b · Propuesta de pagos y pago agrupado ------------------------------
+export type MedioPago = 'transferencia' | 'cheque' | 'efectivo' | 'qr' | 'deposito';
+export const MEDIO_PAGO_CXP: Record<MedioPago, string> = {
+  transferencia: 'Transferencia', cheque: 'Cheque', deposito: 'Depósito', qr: 'QR', efectivo: 'Efectivo',
+};
+
+export interface Elegida { cuota: CuotaSaldo; monto: number }
+
+/** Cuotas que se pueden proponer: aprobadas (ya lo son en cxp_cuotas_saldo), sin disputa; las vencidas y de prioridad alta primero. */
+export function propuestaOrdenada(cuotas: CuotaSaldo[], hasta: string | null): CuotaSaldo[] {
+  const peso: Record<Prioridad, number> = { alta: 0, normal: 1, baja: 2 };
+  return cuotas
+    .filter((c) => !c.en_disputa && (!hasta || c.vence_el <= hasta))
+    .sort((a, b) => a.vence_el.localeCompare(b.vence_el) || peso[a.prioridad] - peso[b.prioridad] || a.tercero.localeCompare(b.tercero));
+}
+
+/** Un pago por tercero (la retención aparte): así queda en el libro. */
+export function pagosPorTercero(elegidas: Elegida[]): { clave: string; tercero: string; destino: 'proveedor' | 'retencion'; monto: number; documentos: string[] }[] {
+  const por = new Map<string, { clave: string; tercero: string; destino: 'proveedor' | 'retencion'; monto: number; documentos: string[] }>();
+  for (const e of elegidas) {
+    const k = `${e.cuota.tercero_id}|${e.cuota.destino}`;
+    const g = por.get(k) ?? { clave: k, tercero: e.cuota.tercero, destino: e.cuota.destino, monto: 0, documentos: [] };
+    g.monto = r2(g.monto + e.monto);
+    if (!g.documentos.includes(e.cuota.documento)) g.documentos.push(e.cuota.documento);
+    por.set(k, g);
+  }
+  return [...por.values()].sort((a, b) => a.tercero.localeCompare(b.tercero));
+}
+
+/** Problemas que impiden pagar lo elegido con esa cuenta y medio (la base vuelve a revisarlo). */
+export function problemasPago(elegidas: Elegida[], cuenta: { moneda: Moneda; clase: 'banco' | 'caja' } | null, medio: MedioPago): string[] {
+  const p: string[] = [];
+  if (!elegidas.length) p.push('Elija al menos una cuota.');
+  if (!cuenta) { p.push('Elija la cuenta o caja de salida.'); return p; }
+  if (elegidas.some((e) => e.cuota.moneda !== cuenta.moneda)) p.push('Hay cuotas en otra moneda que la cuenta elegida: pague cada moneda por separado.');
+  if (medio === 'efectivo' && cuenta.clase !== 'caja') p.push('El efectivo sale de una caja.');
+  if (medio !== 'efectivo' && cuenta.clase !== 'banco') p.push('Transferencia, cheque, depósito o QR salen de un banco.');
+  if (medio === 'efectivo' && elegidas.some((e) => e.cuota.requiere_bancarizar)) p.push('Hay documentos que se pagan por banco (bancarización): no en efectivo.');
+  if (elegidas.some((e) => !(e.monto > 0) || e.monto > e.cuota.saldo + 0.001)) p.push('Revise los montos: cada uno entre 0 y lo que queda de la cuota.');
+  return p;
+}

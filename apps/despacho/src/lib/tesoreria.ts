@@ -304,7 +304,7 @@ export const nombreCuentaPago = (c: CuentaPago) =>
 
 /** Ruta de origen de cada módulo, para enlazar desde el libro y la bandeja. */
 export const VER_EN_MODULO: Record<string, string> = {
-  acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas',
+  acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas', cxp: 'Ver en Por pagar',
 };
 
 /** E3 · Billetes que se cuentan en un arqueo (las monedas se anotan como un total). */

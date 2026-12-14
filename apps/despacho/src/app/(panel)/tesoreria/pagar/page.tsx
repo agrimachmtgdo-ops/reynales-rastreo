@@ -57,7 +57,7 @@ export default async function PaginaPorPagar() {
           <h1>Por pagar</h1>
           <p className="ayuda">A quién debemos, cuándo vence y qué espera aprobación. El maní y la estiba siguen en sus módulos.</p>
         </div>
-        <div className="botones"><Link className="boton" href="/tesoreria/pagar/nuevo">Registrar documento</Link></div>
+        <div className="botones"><Link className="boton secundario" href="/tesoreria/pagar/pagos">Propuesta de pagos</Link><Link className="boton" href="/tesoreria/pagar/nuevo">Registrar documento</Link></div>
       </div>
       <PestanasTesoreria activa="pagar" conteos={{ revisar: pend.count ?? 0, pagar: porAprobar.length }} />
 
