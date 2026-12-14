@@ -31,6 +31,7 @@ export const PESTANAS_FINANZAS = [
   { clave: 'terceros', texto: 'Terceros', href: '/finanzas/terceros' },
   { clave: 'ventas', texto: 'Ventas', href: '/finanzas/ventas' },
   { clave: 'compras', texto: 'Compras', href: '/finanzas/compras' },
+  { clave: 'pagos', texto: 'Pagos', href: '/finanzas/pagos' },
 ] as const;
 export type PestanaFinanzas = (typeof PESTANAS_FINANZAS)[number]['clave'];
 

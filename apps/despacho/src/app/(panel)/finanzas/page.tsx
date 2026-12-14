@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { monto } from '@/lib/tesoreria';
+import { fechaCorta, monto } from '@/lib/tesoreria';
 import {
   TRAMOS, leerAntiguedad, leerSaldos, tablaAntiguedad, totalesPorMoneda, vencidoBs, type FilaAntiguedad, type Moneda,
 } from '@/lib/finanzas';
 import { leerSinFacturar, sinFacturarPorMoneda } from '@/lib/compras';
 import { leerPorFacturar, totalesVentas } from '@/lib/ventas-libro';
+import { ESTADO_PROPUESTA, VIA_PAGO, leerPagosSemana, semanaDe, type EstadoPropuesta } from '@/lib/pagos';
+import { hoyLaPaz } from '@/lib/cotizaciones';
 import PestanasFinanzas from './Pestanas';
 
 export const dynamic = 'force-dynamic';
@@ -49,7 +51,8 @@ export default async function PaginaPosicion() {
   if (!permisos.gestionaTesoreria) {
     return <section className="tarjeta"><h1>Finanzas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
   }
-  const [sal, cob, pag, caj, ctas, err, rsf, vpf] = await Promise.all([
+  const { domingo } = semanaDe(hoyLaPaz());
+  const [sal, cob, pag, caj, ctas, err, rsf, vpf, sem, prp] = await Promise.all([
     supabase.rpc('fin_terceros_saldos', { p_rol: null, p_moneda: null }),
     supabase.rpc('fin_antiguedad', { p_lado: 'cobrar' }),
     supabase.rpc('fin_antiguedad', { p_lado: 'pagar' }),
@@ -58,6 +61,8 @@ export default async function PaginaPosicion() {
     supabase.from('fin_sinc_errores').select('id', { count: 'exact', head: true }),
     supabase.rpc('fin_recibido_sin_facturar'),
     supabase.rpc('fin_ventas_por_facturar'),
+    supabase.rpc('fin_pagos_semana', { p_hasta: domingo }),
+    supabase.rpc('fin_propuestas', { p_estado: null }),
   ]);
   if (sal.error) {
     return <section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1 (20280225000100 y 20280225000200).</div></section>;
@@ -80,6 +85,10 @@ export default async function PaginaPosicion() {
   const sinFactura = rsf.error ? [] : sinFacturarPorMoneda(leerSinFacturar(rsf.data));
   // F3: lo despachado que todavía no se facturó (aún no es deuda del cliente).
   const ventasSinFactura = vpf.error ? [] : totalesVentas(leerPorFacturar(vpf.data)).filter((t) => t.despachado > 0);
+  // F4 (Posición v2): lo que vence hasta el domingo, por dónde se paga, frente a lo que hay en caja y bancos.
+  const semana = sem.error ? null : leerPagosSemana(sem.data);
+  const propuestasAbiertas = prp.error ? [] : ((prp.data ?? []) as { id: string; numero: string; estado: EstadoPropuesta; total_bs: number; firmas: number; firmas_requeridas: number }[])
+    .filter((p) => p.estado === 'por_firmar' || p.estado === 'firmada');
 
   return (
     <div className="pagina-pedidos pagina-tesoreria">
@@ -115,6 +124,37 @@ export default async function PaginaPosicion() {
       </section>
       {(vencidoBs(cobrar) > 0 || vencidoBs(pagar) > 0) && (
         <p className="ayuda">Vencido en total, en Bs: nos deben {monto(vencidoBs(cobrar), 'BOB')} y debemos {monto(vencidoBs(pagar), 'BOB')}.</p>
+      )}
+
+      {semana && (
+        <section className="tarjeta teso-tabla-tarjeta" aria-label="Pagos de esta semana">
+          <div className="teso-tabla-cabeza">
+            <h2>Pagos de esta semana · vence hasta el {fechaCorta(domingo)}</h2>
+            <Link className="boton secundario" href="/finanzas/pagos">Propuesta de pagos</Link>
+          </div>
+          {semana.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No vence nada por pagar esta semana.</p> : (
+            <div className="tabla-desplazable">
+              <table className="teso-tabla">
+                <thead><tr><th>Por dónde se paga</th><th className="num">Vence esta semana</th><th className="num">Ya vencido</th><th className="num">Hay en caja y bancos</th></tr></thead>
+                <tbody>
+                  {semana.map((f) => (
+                    <tr key={`${f.via}-${f.moneda}`}>
+                      <td>{VIA_PAGO[f.via]}</td>
+                      <td className="num">{monto(f.monto, f.moneda)}</td>
+                      <td className={f.vencido > 0 ? 'num cxp-vencido' : 'num'}>{monto(f.vencido, f.moneda)}</td>
+                      <td className="num ayuda">{(() => { const d = dinero.find((x) => x.moneda === f.moneda); return d ? monto(d.total, f.moneda) : '—'; })()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {propuestasAbiertas.length > 0 && (
+            <p className="ayuda" style={{ padding: '8px 20px 16px' }}>
+              {propuestasAbiertas.map((p, i) => <span key={p.id}>{i ? ' · ' : ''}<Link href={`/finanzas/pagos/${p.id}`}>{p.numero}</Link> {ESTADO_PROPUESTA[p.estado].toLowerCase()} ({monto(Number(p.total_bs), 'BOB')}{p.estado === 'por_firmar' ? `, firmas ${p.firmas} de ${p.firmas_requeridas}` : ''})</span>)}
+            </p>
+          )}
+        </section>
       )}
 
       <TablaAntiguedad titulo="Por cobrar" filas={cobrar} vacio="Nadie nos debe." />
