@@ -1,3 +1,4 @@
+import ChipPagoPedido, { leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
@@ -126,6 +127,9 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   const prioridades = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[])
     .map((x) => [x.id, { prioridad: x.prioridad, motivo: x.prioridad_motivo }]));
   const prioridadDe = (c: FilaFabrica) => { const id = pedidoDe(c); return id ? prioridades.get(id) : undefined; };
+  // Cobro del pedido sin montos: semáforo y aviso de anticipado sin pago (Cobranzas K3, aprobado 2026-12-13; no bloquea).
+  const pagos = await leerPagosPedidos(supabase, idsPedido);
+  const pagoDe = (c: FilaFabrica) => { const id = pedidoDe(c); return id ? pagos.get(id) : undefined; };
   const porLlegarHoy = sinLlegar.filter((c) => { const d = diaEsperado(c); return !d || d <= hoy; })
     .sort(porPrioridad((c) => prioridadDe(c)?.prioridad, (a, b) => (presentacionDe(a) ?? '9').localeCompare(presentacionDe(b) ?? '9')));
   const proximos = sinLlegar.length - porLlegarHoy.length;
@@ -222,7 +226,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                 <li key={c.id}>
                   <span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span>
                   <span className="por-llegar-datos">
-                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> <ChipPrioridad prioridad={prioridadDe(c)?.prioridad} titulo={prioridadDe(c)?.motivo} /> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
+                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> <ChipPrioridad prioridad={prioridadDe(c)?.prioridad} titulo={prioridadDe(c)?.motivo} /> <ChipPagoPedido pago={pagoDe(c)} /> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
                     <span className="por-llegar-hora">
                       {p ? <>Presentación {diaBo(p) === hoy ? horaBo(p) : `${diaBo(p).slice(8)}/${diaBo(p).slice(5, 7)} ${horaBo(p)}`}</> : 'Sin hora de presentación'}
                       {retraso > 0 && <strong className="retraso"> · {formatoEspera(retraso)} de retraso</strong>}
@@ -294,7 +298,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
             const estado = estadoDe(c.id);
             return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
               aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')}
-              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} />;
+              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} pago={pagoDe(c)} />;
           })}
         </ul>
       )}

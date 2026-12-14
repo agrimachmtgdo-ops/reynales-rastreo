@@ -84,6 +84,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
   # Cobranzas K1: redefine funciones de R2 (que se aplican más abajo); va al final, con su prueba.
   [[ "$f" == *20280101000100_cobranzas_k1.sql ]] && continue
+  [[ "$f" == *20280102000100_cobranzas_k3.sql ]] && continue
   # ERP · E1 (una sola empresa: plantas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # ERP · E2a (libro de tesorería): depende de E1; al final, con su prueba y la ida y vuelta de su reversión.
@@ -2495,6 +2496,14 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.armar_cuotas_con_saldo(uuid,uuid,jsonb)') is null and to_regprocedure('public.cxc_saldo_inicial_suelto(uuid)') is null and position('cxc_saldo_inicial_suelto' in pg_get_functiondef('public.cxc_cuadrar_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró R2"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280101000100_cobranzas_k1.sql
+echo "→ Cobranzas K3 · semáforo para Almacén y alarmas de cobranza"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure))" > /tmp/k3_fuentes_antes
+"${PSQL[@]}" -d "$DB" -f migrations/20280102000100_cobranzas_k3.sql
+"${PSQL[@]}" -d "$DB" -f tests/487_cobranzas_k3.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280102000100_cobranzas_k3.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure))" | diff -q - /tmp/k3_fuentes_antes >/dev/null || { echo "FALLÓ: la reversión de K3 no restauró alarmas_fuentes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_alarmas_fuentes()') is null and to_regprocedure('public.pagos_pedidos_almacen(uuid[])') is null and not exists (select 1 from public.alarma_tipos where tipo like 'cxc\\_%') and not exists (select 1 from public.alarmas where tipo like 'cxc\\_%')" | grep -qx t || { echo "FALLÓ: la reversión de K3 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280102000100_cobranzas_k3.sql
 # ERP · E1 (una sola empresa): plantas, centros de costo, conceptos, terceros, cuentas y cajas, saldos de apertura.
 echo "→ ERP · E1 base de tesorería"
 "${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
