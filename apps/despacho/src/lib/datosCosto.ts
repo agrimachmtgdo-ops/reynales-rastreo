@@ -20,6 +20,12 @@ export interface DatosCosto {
   kwh: number | null;
   kg_h_efectivo: number | null;
   rendimiento_pct: number | null;
+  /** Encargo B (migración 20280217000100): horas reales del turno (apertura a cierre), horas de horómetro y la salida
+   * que cuenta (al silo en harina, envasado en soya). Sin la migración no vienen. */
+  horas_turno?: number;
+  horas_horometro?: number | null;
+  horometro?: { equipo: string; horas: number }[];
+  salida_kg?: number;
   lote?: { codigo: string; estado: string; producto: string | null; envasado_kg: number; bolsas: number; liberado_kg: number };
 }
 
@@ -44,13 +50,16 @@ export function csvDatosCosto(d: DatosCosto, titulo: string): string {
     ['Harina liberada', num(d.lote ? d.lote.liberado_kg : d.liberado_kg), 'kg', d.lote ? `Lote ${d.lote.codigo} (${d.lote.estado})` : 'Envasado en lotes liberados por calidad'],
     ['Energía', num(d.kwh), 'kWh', d.kwh == null ? 'Sin lecturas completas de apertura y cierre' : 'Lectura de cierre − lectura de apertura'],
     ['Bolsas', num(d.lote ? d.lote.bolsas : d.bolsas), 'unidades', d.lote ? `Lote ${d.lote.codigo}` : 'Envasado del turno'],
-    ['Horas programadas', num(d.horas_programadas), 'h', ''],
-    ['Paradas', num(d.minutos_parada), 'min', `${d.paradas} parada${d.paradas === 1 ? '' : 's'}`],
-    ['Horas efectivas', num(d.horas_efectivas), 'h', 'Programadas − paradas'],
+    ['Horas programadas', num(d.horas_programadas), 'h', d.horas_turno != null ? 'Horario de la plantilla (referencia)' : ''],
+    ...(d.horas_turno != null ? [['Horas del turno', num(d.horas_turno), 'h', 'Apertura (o «la línea corrió desde») a cierre']] : []),
+    ...(d.horas_horometro != null ? [['Horas de horómetro', num(d.horas_horometro), 'h', (d.horometro ?? []).map((x) => `${x.equipo} ${num(x.horas)} h`).join(' · ')]] : []),
+    ['Paradas', num(d.minutos_parada), 'min', `${d.paradas} parada${d.paradas === 1 ? '' : 's'}${d.horas_turno != null ? ' · solo lo que cae dentro del turno' : ''}`],
+    ['Horas efectivas', num(d.horas_efectivas), 'h', d.horas_turno != null ? 'Horas del turno − paradas' : 'Programadas − paradas'],
     ['Envasado total', num(d.envasado_kg), 'kg', ''],
+    ...(d.salida_kg != null ? [['Salida del turno', num(d.salida_kg), 'kg', 'Al silo en harina; envasado en las demás líneas']] : []),
     ['Mermas (sin reproceso)', num(d.merma_kg), 'kg', ''],
-    ['Kg por hora efectiva', num(d.kg_h_efectivo), 'kg/h', 'Envasado ÷ horas efectivas'],
-    ['Rendimiento', num(d.rendimiento_pct), '%', 'Envasado ÷ consumo'],
+    ['Kg por hora efectiva', num(d.kg_h_efectivo), 'kg/h', d.salida_kg != null ? 'Salida ÷ horas efectivas' : 'Envasado ÷ horas efectivas'],
+    ['Rendimiento', num(d.rendimiento_pct), '%', d.salida_kg != null ? 'Salida ÷ consumo' : 'Envasado ÷ consumo'],
     [],
     ['Consumo por silo', '', '', ''],
     ...d.consumo.map((c) => [`${c.silo ?? 'Sin silo'} · ${c.material}`, num(c.kg), 'kg', c.clase ?? '']),

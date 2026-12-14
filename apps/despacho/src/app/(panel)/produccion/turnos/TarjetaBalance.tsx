@@ -7,8 +7,12 @@ const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
  * T0 («Turnos T0 - ficha del turno»): sin consumos, una sola frase y sin tabla; turno en curso, sin
  * colores de semáforo («se juzga al cerrar»); base seca sin humedad, «Incompleto» en gris, nunca rojo.
  */
-export default function TarjetaBalance({ b, referencia, enCurso = false, eventos, sinTolerancia }: {
+export default function TarjetaBalance({ b, referencia, enCurso = false, eventos, sinTolerancia, salidaSilo, soloTabla = false }: {
   b: Balance; referencia?: string;
+  /** Encargo B (obs. 38): en harina la salida del turno es el silo de producto; se agrega su fila a la tabla. */
+  salidaSilo?: { kg: number; silo: string | null } | null;
+  /** Encargo B (obs. 41): en «Revisar turno» el resumen va en la tarjeta «Balance del turno»; aquí solo la tabla y los avisos. */
+  soloTabla?: boolean;
   /** Turnos v4: en la ficha del turno no se muestra la tolerancia del producto (vale la de Configuración); este texto la reemplaza. */
   sinTolerancia?: string;
   /** El turno sigue abierto: se muestra lo que va, sin juzgar. */
@@ -38,6 +42,13 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
   const sem = enCurso ? { texto: 'En curso', clase: 'gris' } : SEMAFORO[b.semaforo];
   const obs = textoObservacion(b);
   const filas = filasBalance(b);
+  if (salidaSilo && salidaSilo.kg > 0) {
+    filas.push({ clave: 's-silo', titulo: `Salida · harina al silo${salidaSilo.silo ? ` ${salidaSilo.silo}` : ''}`, medicion: 'Estimado',
+      detalle: 'Por horas de extrusora', kg: `− ${n0(salidaSilo.kg)}`, humedad: b.base_seca ? '—' : '', ms: b.base_seca ? '—' : '' });
+  }
+  // Columnas de humedad y materia seca solo si alguna fila tiene el dato (obs. 38).
+  const conDato = (v: string) => v !== '' && v !== '—';
+  const columnasMs = b.base_seca && filas.some((f) => conDato(f.humedad) || conDato(f.ms));
   const kgDif = b.diferencia_kg == null ? '—' : n0(Number(b.diferencia_kg));
   const juzga = !enCurso && b.semaforo !== 'incompleto' && b.semaforo !== 'sin_datos' && b.semaforo !== 'error_datos' && b.semaforo !== 'estimado';
   // T1a: el balance de un turno es informativo (el aceite y la harina en proceso pasan de un turno a otro).
@@ -46,7 +57,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
 
   return (
     <div className="bl-balance">
-      <div className={`bl-resumen bl-${sem.clase}`}>
+      {!soloTabla && <div className={`bl-resumen bl-${sem.clase}`}>
         <span className="bl-icono" aria-hidden="true">{enCurso ? '…' : b.semaforo === 'verde' ? '✓' : b.semaforo === 'incompleto' ? '?' : b.semaforo === 'sin_datos' || b.semaforo === 'estimado' ? '–' : '!'}</span>
         <div className="bl-resumen-texto">
           {enCurso ? (<>
@@ -80,9 +91,9 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
           <strong>{juzga ? pct(b.rendimiento_pct, 1) : '—'}</strong>
           <small>{enCurso ? 'al cerrar' : !juzga ? ' ' : b.transferido_pct != null ? `+ ${pct(b.transferido_pct, 1)} a harina` : b.entradas.aditivos_kg > 0 ? `solo sobre soya ${pct(b.rendimiento_soya_pct, 1)}` : ' '}</small>
         </div>
-      </div>
+      </div>}
 
-      {!enCurso && cifrasRendimiento(b) && (
+      {!enCurso && !salidaSilo && !soloTabla && cifrasRendimiento(b) && (
         <div className="bl-rendimientos">
           {cifrasRendimiento(b)!.map((c) => (
             <div key={c.clave} className="tarjeta"><small>{c.titulo}</small><strong>{juzga || c.clave !== 'ms' ? c.valor : '—'}</strong><span>{c.detalle}</span></div>
@@ -93,14 +104,14 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
       <div className="tarjeta bl-tabla-tarjeta">
         <div className="bl-tabla-cabeza"><h2>Balance por punto de control{informativo && !enCurso && <span className="bl-obs">Informativo</span>}</h2><small>{b.base_seca ? 'Pesado · Estimado · Calculado en materia seca' : 'Base húmeda: kg tal como se pesan'}</small></div>
         <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas bl-tabla">
-          <thead><tr><th>Punto de control</th><th>Medición</th><th className="num">Kg</th>{b.base_seca && <><th className="num">Humedad</th><th className="num">Materia seca</th></>}</tr></thead>
+          <thead><tr><th>Punto de control</th><th>Medición</th><th className="num">Kg</th>{columnasMs && <><th className="num">Humedad</th><th className="num">Materia seca</th></>}</tr></thead>
           <tbody>
             {filas.map((f) => (
               <tr key={f.clave} className={f.total ? 'bl-total' : f.aviso ? 'bl-aviso' : f.informativa ? 'bl-informativa' : undefined}>
                 <td><strong>{f.titulo}</strong>{f.detalle && <small>{f.detalle}</small>}</td>
                 <td data-etiqueta="Medición" className={f.medicion === 'Estimado' || f.medicion === 'Nominal' ? 'oro' : f.medicion === 'Calculado' ? 'verde' : undefined}>{f.medicion}</td>
                 <td data-etiqueta="Kg" className="num">{f.kg}</td>
-                {b.base_seca && <><td data-etiqueta="Humedad" className="num">{f.humedad}</td><td data-etiqueta="Materia seca" className="num">{f.ms}</td></>}
+                {columnasMs && <><td data-etiqueta="Humedad" className="num">{f.humedad}</td><td data-etiqueta="Materia seca" className="num">{f.ms}</td></>}
               </tr>
             ))}
             <tr className={`bl-diferencia bl-${sem.clase}`}>
@@ -108,7 +119,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
               <td />
               <td data-etiqueta="Kg" className="num"><strong>{kgDif}</strong>
                 {b.diferencia_pct != null && <small>{pct(b.diferencia_pct)} de lo que entró</small>}</td>
-              {b.base_seca && <><td />
+              {columnasMs && <><td />
                 <td data-etiqueta="Materia seca" className="num"><strong>{b.diferencia_ms_kg == null ? '—' : n0(Number(b.diferencia_ms_kg))}</strong>
                   {b.diferencia_ms_pct != null && <small>{pct(b.diferencia_ms_pct)} MS</small>}</td></>}
             </tr>

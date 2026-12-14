@@ -2,12 +2,12 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import FormularioAccion from '@/componentes/FormularioAccion';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { agruparPorLinea, nombreConLinea } from '@/lib/turnosLinea';
-import { ESTADOS_LISTA, fechaLarga, horaBolivia, horarioTurnoTexto, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
+import { ESTADOS_LISTA, fechaLarga, horaBolivia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
 import { POR_PAGINA, cargarTurnos, leerFiltros, materiaPrimaKg, minutosTexto, toneladas, totalesTurnos, urlTurnos, type FilaTurno, type FiltrosTurnos } from '@/lib/turnosLista';
-import { aprobarTurno } from '@/app/planta/acciones';
+import { horarioReal, horometroImposible, periodoTurno, producidoTurno, rendimientoPorLinea, usaDuracionUnica } from '@/lib/revisionTurno';
+import './revision.css';
 import LineasAhora from '@/app/planta/LineasAhora';
 import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
 import { cierraPorDia, cierreAtrasado, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
@@ -115,17 +115,30 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
       .in('linea_id', lineasPorDia.map((l) => l.id)).in('fecha', dias.map((d) => d.fecha)).neq('estado', 'anulado')
     : { data: [] };
   const cierres = (cierresData ?? []) as unknown as CierreFila[];
+  // Encargo B (obs. 27, 31): horómetro mayor que el turno = dato imposible, en rojo en la fila (no se aprueba).
+  const cerradosPagina = lista.pagina.filter((x) => x.t.cerrado_en).map((x) => x.t.id);
+  const { data: lectData } = cerradosPagina.length
+    ? await supabase.from('lecturas_horometro_turno').select('turno_id, apertura, cierre, equipo:equipos_planta(nombre)').in('turno_id', cerradosPagina)
+    : { data: [] };
+  const lecturas = (lectData ?? []) as unknown as { turno_id: string; apertura: number | null; cierre: number | null; equipo: { nombre: string } | null }[];
+  const horometroRojo = new Set(lista.pagina.filter((x) => x.t.cerrado_en && usaDuracionUnica(x.t as typeof x.t & { duracion_unica?: boolean | null }) && horometroImposible(
+    lecturas.filter((l) => l.turno_id === x.t.id).map((l) => ({ nombre: l.equipo?.nombre ?? '', apertura: l.apertura, cierre: l.cierre })),
+    periodoTurno(x.t as typeof x.t & { marcha_desde?: string | null }).minutos).length > 0).map((x) => x.t.id));
+  const rojasPorRevisar = lista.pagina.filter((x) => horometroRojo.has(x.t.id) && x.estado === 'por_aprobar').length;
 
   // Indicadores del filtro (todas las páginas). El rendimiento solo cuenta turnos con materia prima anotada.
   const conMp = lista.filas.filter((x) => materiaPrimaKg(x.r) > 0);
   const mpKg = conMp.reduce((s, x) => s + materiaPrimaKg(x.r), 0);
-  const envConMp = conMp.reduce((s, x) => s + x.r.envasadoKg, 0);
-  const rendimiento = mpKg > 0 ? Math.round((envConMp / mpKg) * 1000) / 10 : null;
+  // Encargo B (obs. 30): lo producido (al silo en harina, envasado en soya) y el rendimiento de cada línea sobre lo suyo.
+  const esEstimada = (lid: string) => lineaDe(lid)?.registro_produccion === 'estimado';
+  const producidoKg = lista.filas.reduce((s, x) => s + producidoTurno(x.r, esEstimada(x.t.linea_id)).kg, 0);
+  const rendLineas = rendimientoPorLinea(lista.filas.map((x) => ({ lineaId: x.t.linea_id, nombre: lineaDe(x.t.linea_id)?.nombre ?? x.t.linea?.nombre ?? '',
+    estimado: esEstimada(x.t.linea_id), entraKg: materiaPrimaKg(x.r), producidoKg: producidoTurno(x.r, esEstimada(x.t.linea_id)).kg })));
   const mpPorLinea = lista.opciones.lineas.map((l) => ({ l, kg: conMp.filter((x) => x.t.linea_id === l.id).reduce((s, x) => s + materiaPrimaKg(x.r), 0) })).filter((x) => x.kg > 0);
   const pct1 = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('es-BO')} %`);
 
   return (
-    <section className="rp-pagina t4-pagina">
+    <section className="rp-pagina t4-pagina rv-lista">
       {cabecera}
 
       <div className="t4-indicadores" aria-label="Resumen del filtro">
@@ -134,21 +147,22 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           <span>{mpPorLinea.length ? mpPorLinea.map((x) => `${x.l.nombre} ${x.l.registro_produccion === 'estimado' ? '≈ ' : ''}${toneladas(x.kg)}`).join(' · ') : 'Sin consumos anotados'}</span>
         </div>
         <div className="t4-indicador">
-          <small>Envasado</small><strong>{toneladas(tot.envasadoKg)}</strong>
-          <span>{[unidadesTexto(tot), `${lista.total} turno${lista.total === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+          <small>Producido</small><strong>{toneladas(producidoKg)}</strong>
+          <span title="Rendimiento de cada línea sobre lo que produce: al silo en harina, envasado en soya">{rendLineas.length
+            ? rendLineas.map((x) => `${x.nombre} ${pct1(x.pct)} ${x.estimado ? 'al silo' : 'envasado'}`).join(' · ')
+            : [unidadesTexto(tot), `${lista.total} turno${lista.total === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
         </div>
         <div className="t4-indicador">
-          <small>Rendimiento</small><strong className="verde">{pct1(rendimiento)}</strong>
-          <span>Envasado sobre materia prima</span>
+          <small>Merma</small><strong>{pct1(tot.mermaPct)}</strong>
+          <span>Pérdida {kgTexto(tot.mermaKg)} de la materia prima</span>
         </div>
-        <div className="t4-indicador">
-          <small>Merma y HIS-EXT</small>
-          <strong><b className="rojo">{pct1(tot.mermaPct)}</b> <b className="oro">{pct1(tot.hisExtPct)}</b></strong>
-          <span>Pérdida {kgTexto(tot.mermaKg)} · HIS-EXT {kgTexto(tot.hisExtKg)}</span>
+        <div className="t4-indicador rv-neutro">
+          <small>HIS-EXT aprovechable</small><strong>{pct1(tot.hisExtPct)}</strong>
+          <span>{kgTexto(tot.hisExtKg)} al silo HIS · no es pérdida</span>
         </div>
         <Link href={urlTurnos(f, { estado: 'atender' })} className={`t4-indicador t4-atender${porAtender ? ' hay' : ''}`}>
           <small>Por atender</small><strong>{porAtender}</strong>
-          <span>{porAtender ? 'Abiertos, sin cerrar, por aprobar o en corrección' : 'Todo aprobado'}</span>
+          <span className={rojasPorRevisar ? 'rojo' : undefined}>{rojasPorRevisar ? `${rojasPorRevisar} con alerta en rojo` : porAtender ? 'Abiertos, sin cerrar, por aprobar o en corrección' : 'Todo aprobado'}</span>
         </Link>
       </div>
 
@@ -168,7 +182,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <div className="t4-tabla" role="table" aria-label="Turnos">
           <div className="t4-fila t4-encabezado" role="row">
             <span role="columnheader">Turno</span><span role="columnheader" className="num">Materia prima</span>
-            <span role="columnheader" className="num">Envasado</span><span role="columnheader" className="num">Merma</span>
+            <span role="columnheader" className="num">Producido</span><span role="columnheader" className="num">Merma</span>
             <span role="columnheader" className="num">HIS-EXT</span><span role="columnheader" className="num">Paradas</span>
             <span role="columnheader">Control</span><span role="columnheader">Estado</span>
           </div>
@@ -178,13 +192,13 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
               : 'Las líneas los abren arriba, en «Líneas ahora».'}</p>
           )}
           {dias.map((d) => {
-            const envKg = d.filas.reduce((s, x) => s + x.r.envasadoKg, 0);
+            const prodKg = d.filas.reduce((s, x) => s + producidoTurno(x.r, esEstimada(x.t.linea_id)).kg, 0);
             const lineasDia = [...new Set(d.filas.map((x) => x.t.linea_id))];
             return (
               <div key={d.fecha} role="rowgroup">
                 <div className="t4-dia" role="row">
                   <strong role="cell">{d.fecha === hoy ? 'Hoy · ' : ''}{fechaLarga(d.fecha)}</strong>
-                  <span role="cell">{d.filas.length} turno{d.filas.length === 1 ? '' : 's'} · {kgTexto(envKg)} envasados</span>
+                  <span role="cell">{d.filas.length} turno{d.filas.length === 1 ? '' : 's'} · {kgTexto(prodKg)} producidos</span>
                 </div>
                 {lineasDia.map((lid) => {
                   const ln = lineaDe(lid);
@@ -196,7 +210,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                     <div key={lid} role="presentation" className="t4-grupo" style={{ ['--t4-linea' as string]: color }}>
                       {porDia && ln && <FilaCierreDia linea={ln} fecha={d.fecha} permisos={permisos} cierre={cierre}
                         abiertos={filasLinea.some((x) => x.estado === 'abierto' || x.estado === 'vencido')} />}
-                      {filasLinea.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} linea={ln}
+                      {filasLinea.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} linea={ln} horometroRojo={horometroRojo.has(x.t.id)}
                         cierreDia={porDia ? (cierre?.estado ?? 'falta') : null} />)}
                     </div>
                   );
@@ -216,6 +230,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
             <summary>¿Qué significa cada columna?</summary>
             <ul>
               <li><strong>Materia prima</strong>: lo que entró a la línea (soya, subproducto y aditivos). En Soya para leche es la salida del Cierre del día, repartida a los turnos según lo envasado. En líneas con producción estimada (≈) se calcula por receta al cerrar el turno.</li>
+              <li><strong>Producido</strong>: en harina, lo que entró al silo de producto (el envasado va después, en su pantalla); en soya, lo envasado. El rendimiento de cada línea es sobre lo producido.</li>
               <li><strong>Merma</strong> = pérdida (solo Descarte) y <strong>HIS-EXT</strong> = aprovechado al silo HIS, ambos en % de la materia prima. El reproceso no suma.</li>
               <li><strong>Control</strong>: cómo se controla el turno. «±%» = materia prima − (envasado + mermas), tolerancia de cada línea (Catálogos → Planta → Líneas). «Repartido del día» y «Medida de silo»: el día siempre cuadra y el control real es la medida del silo. «Estimado por horas»: horas de extrusora × capacidad.</li>
               <li>Paradas en ámbar desde {lista.limites.paradaAmbarMin} min; merma a revisar sobre {lista.limites.mermaAlertaPct.toLocaleString('es-BO')} %. El balance oficial es el del día.</li>
@@ -278,14 +293,16 @@ type Estado = { texto: string; clase: 'verde' | 'oro' | 'rojo' | 'gris' };
 const Pildora = ({ e }: { e: Estado }) => <span className={`t4-estado-pildora ${e.clase}`}><i aria-hidden="true" />{e.texto}</span>;
 
 /** Una fila de la lista (diseño «Turnos v4.1 - lista»): toda la fila abre la ficha; el botón aparece solo si hay algo que hacer. */
-function Fila({ x, permisos, tol, cierreDia, linea }: { x: FilaTurno; permisos: Permisos; tol: string; cierreDia: CierreDia['estado'] | 'falta' | null; linea: LineaCierre | undefined }) {
+function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false }: { x: FilaTurno; permisos: Permisos; tol: string; cierreDia: CierreDia['estado'] | 'falta' | null; linea: LineaCierre | undefined; horometroRojo?: boolean }) {
   const t = x.t;
   const abierto = x.estado === 'abierto' || x.estado === 'vencido';
   const destino = x.estado === 'abierto' && permisos.operaPlanta ? `/planta/${t.id}` : `/produccion/turnos/${t.id}`;
   const conMotivo = x.estado === 'aprobado' && !!t.motivo_aprobacion;
   const estimado = linea?.registro_produccion === 'estimado';
   const mp = materiaPrimaKg(x.r);
-  const horario = horarioTurnoTexto(t).replace(' a ', '–');
+  // Encargo B (obs. 28): horario real de apertura y cierre, no el de la plantilla.
+  const horario = horarioReal(t as typeof t & { marcha_desde?: string | null });
+  const producido = producidoTurno(x.r, estimado);
   const quien = [linea?.nombre ?? t.linea?.nombre, t.jefe_apertura?.nombre,
     x.estado === 'vencido' ? 'sin cerrar' : x.estado === 'por_aprobar' && t.cerrado_en ? `cerró ${horaBolivia(t.cerrado_en)}` : null].filter(Boolean).join(' · ');
   const porDiaPendiente = !!cierreDia && x.estado === 'por_aprobar';
@@ -302,7 +319,7 @@ function Fila({ x, permisos, tol, cierreDia, linea }: { x: FilaTurno; permisos: 
   return (
     <div className={`t4-fila t4-turno${x.estado === 'por_aprobar' && !porDiaPendiente ? ' por-aprobar' : ''}${x.estado === 'vencido' ? ' vencido' : ''}`} role="row">
       <span role="cell" data-etiqueta="Turno" className="t4-nombre">
-        <Link href={destino} className="t4-enlace-fila"><strong>{t.turno?.nombre?.split(' - ')[0]}{horario ? ` · ${horario}` : ''}</strong></Link>
+        <Link href={destino} className="t4-enlace-fila"><strong>{t.turno?.nombre?.split(' - ')[0]} · {horario}</strong></Link>
         <small className={x.estado === 'vencido' ? 'rojo' : undefined}>{quien}</small>
       </span>
       <span role="cell" data-etiqueta="Materia prima" className="num">
@@ -310,7 +327,9 @@ function Fila({ x, permisos, tol, cierreDia, linea }: { x: FilaTurno; permisos: 
           : mp > 0 ? <><span>{estimado ? '≈ ' : ''}{kgTexto(mp)}</span>{cierreDia ? <small className="oro">repartido</small> : estimado ? <small>por receta</small> : null}</>
             : <><span className="t4-nada">—</span>{abierto && <small>al cerrar</small>}</>}
       </span>
-      <span role="cell" data-etiqueta="Envasado" className="num"><strong>{kgTexto(x.r.envasadoKg)}</strong>{unidadesTexto(x.r) ? <small>{unidadesTexto(x.r)}</small> : null}</span>
+      <span role="cell" data-etiqueta="Producido" className="num">
+        {cero(producido.kg) ? <span className="t4-nada">—</span> : <strong className={horometroRojo ? 'rojo' : undefined}>{kgTexto(producido.kg)}</strong>}
+        <small>{producido.alSilo ? (x.r.envasadoKg ? `al silo · envasado ${kgTexto(x.r.envasadoKg)}` : 'al silo') : unidadesTexto(x.r) || 'envasado'}</small></span>
       <span role="cell" data-etiqueta="Merma" className="num">
         {cero(x.r.descarteKg) ? <span className="t4-nada">—</span> : <><span className={x.mermaAlta ? 'rojo' : undefined}>{kgTexto(x.r.descarteKg)}</span>
           {x.mermaAlta && <small className="rojo">{x.mermaPct?.toLocaleString('es-BO')} % · revisar</small>}</>}
@@ -324,6 +343,7 @@ function Fila({ x, permisos, tol, cierreDia, linea }: { x: FilaTurno; permisos: 
               : <span className={`t4-control ${x.fuera ? 'rojo' : 'verde'}`} title={x.fuera ? `Fuera de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %` : `Dentro de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %`}>{x.sinDatos ? 'Sin datos' : `${pctSigno(x.diferenciaPct)} diferencia`}</span>}
       </span>
       <span role="cell" data-etiqueta="Estado" className="t4-estado">
+        {horometroRojo && x.estado !== 'aprobado' && <Pildora e={{ texto: 'Horómetro mayor al turno', clase: 'rojo' }} />}
         {estado ? <Pildora e={estado} /> : <small>Se aprueba con el día</small>}
         <span className="t4-accion">
           {porDiaPendiente ? null : <Principal x={x} permisos={permisos} />}
@@ -373,14 +393,13 @@ function FilaCierreDia({ linea, fecha, cierre, abiertos, permisos }: {
   );
 }
 
-/** Botón de la fila solo cuando hay algo que hacer. Fuera de tolerancia se revisa en la ficha (allí se escribe el motivo). */
+/**
+ * Botón de la fila solo cuando hay algo que hacer. Encargo B (obs. 29): por aprobar, siempre «Revisar»; se aprueba
+ * dentro de la revisión, después de ver alertas y balance.
+ */
 function Principal({ x, permisos }: { x: FilaTurno; permisos: Permisos }) {
   const ficha = `/produccion/turnos/${x.t.id}`;
-  if (x.estado === 'por_aprobar' && permisos.apruebaTurnos) {
-    return x.fuera
-      ? <Link href={`${ficha}#aprobar`} className="boton secundario boton-chico t3-revisar">Revisar</Link>
-      : <FormularioAccion accion={aprobarTurno.bind(null, x.t.id)} boton="Aprobar" claseBoton="boton boton-chico">{null}</FormularioAccion>;
-  }
+  if (x.estado === 'por_aprobar' && permisos.apruebaTurnos) return <Link href={ficha} className="boton secundario boton-chico t3-revisar">Revisar ›</Link>;
   if (x.estado === 'vencido' && permisos.operaPlanta) return <Link href={`/planta/${x.t.id}/cerrar`} className="boton peligro boton-chico">Cerrar turno</Link>;
   if (x.estado === 'abierto' && permisos.operaPlanta) return <Link href={`/planta/${x.t.id}`} className="boton secundario boton-chico">Registrar</Link>;
   if (x.estado === 'en_correccion' && permisos.operaPlanta) return <Link href={`/planta/${x.t.id}`} className="boton secundario boton-chico">Corregir</Link>;
