@@ -284,6 +284,9 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           {p.extraPorLoteKg > 0 ? ` El lote mínimo agrega ${t(p.extraPorLoteKg)} al stock.` : ''}
         </p>
       )}
+      {p.loteMayorQueCapacidad && (
+        <p className="tarde-plan">El lote mínimo de este producto es más de lo que la planta produce en algunos días: esos días quedan por debajo del mínimo. Revise el lote mínimo.</p>
+      )}
       {p.tardeKg > 0 && (
         <p className="tarde-plan">
           Aun produciendo a capacidad no se llega a tiempo: desde el {fechaCorta(p.tardeDesde!)} faltan hasta {t(p.tardeKg)}. Revise el Programa con comercial.

@@ -106,6 +106,15 @@ test('cotizador: avisa si la fecha de despacho llega antes de poder entregar', (
   assert.match(textoLibres({ ...l, libresKg: 0, conAtraso: true }, 0), /salen tarde/);
 });
 
+test('Prueba de especialistas: si lo libre está topado por la materia prima, pedir más no da fecha de entrega', () => {
+  const serie = Array.from({ length: 40 }, (_, i) => ({ fecha: sumarDias(HOY, i), stockKg: 200_000 }));
+  const l: LibresProducto = { libresKg: 50_000, faltaDesde: null, conAtraso: false, seguridadKg: 0, serie, producto_id: 'h', nombre: 'H', sinMedir: false, limitaMateriaPrima: true };
+  assert.match(textoLibres(l, 80_000), /falta materia prima para esa cantidad/);
+  assert.match(textoLibres(l, 80_000, sumarDias(HOY, 20)), /no está listo para el despacho/);
+  assert.doesNotMatch(textoLibres(l, 40_000), /falta materia prima/);
+  assert.equal(pideMasDeLoLibre(l, 80_000), true);
+});
+
 
 test('H10 · la meta del turno no cambia porque el turno anterior ya registró producción', () => {
   const dem = [{ producto_id: 'h', kg: 100_000, fecha: sumarDias(HOY, 3) }];

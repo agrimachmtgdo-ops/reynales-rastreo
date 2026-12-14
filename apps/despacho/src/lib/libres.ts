@@ -41,9 +41,13 @@ export interface CapacidadLinea {
 const toneladasTexto = (kg: number) => `${Math.floor(kg / 1000 + 1e-9).toLocaleString('es-BO')} t`;
 const kgh = (x: number) => `${Math.round(x).toLocaleString('es-BO')} kg/h`;
 
+const faltaMateriaPrima = (l: LibresProducto, kg: number) => !!l.limitaMateriaPrima && l.libresKg != null && kg > l.libresKg + 0.5;
+
 /** «listo para cargar desde 05/12» para `kg` (sale de planta, no llega al cliente); null sin capacidad cargada. */
 export function textoEntrega(l: LibresProducto, kg: number): string | null {
   if (l.libresKg == null) return null;
+  // La fecha sale de la capacidad; si lo libre está topado por la materia prima, pasar ese tope no tiene fecha.
+  if (faltaMateriaPrima(l, kg)) return 'falta materia prima para esa cantidad';
   const desde = entregaDesde(l, kg);
   return desde ? `listo para cargar desde ${fechaCorta(desde)}` : `no alcanza en los próximos ${l.serie.length} días`;
 }
@@ -61,7 +65,7 @@ export function textoLibres(l: LibresProducto, kg: number, hasta?: string | null
   const entrega = textoEntrega(l, kg);
   if (entrega) partes.push(entrega);
   if (hasta) {
-    const desde = entregaDesde(l, kg);
+    const desde = faltaMateriaPrima(l, kg) ? null : entregaDesde(l, kg);
     partes.push(desde && desde <= hasta ? `listo para el despacho del ${fechaCorta(hasta)}` : `no está listo para el despacho del ${fechaCorta(hasta)}`);
   }
   if (l.faltaDesde && !l.conAtraso) partes.push(`compromete el stock de reserva desde ${fechaCorta(l.faltaDesde)}`);

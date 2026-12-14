@@ -69,6 +69,18 @@ export interface ResumenMP {
   lineasSinMP: string[];
   /** Tope de toneladas libres por materia prima, por producto base (kg); sin entrada = sin tope conocido. */
   topePorProducto: Record<string, number>;
+  /** Líneas cuyo rechazo va a una línea sin materia prima cargada: ese rechazo no se cuenta. */
+  rechazoSinDestino: string[];
+  /** Productos cuyo tope usa materia prima que otro producto también necesita (lo libre de uno baja lo del otro). */
+  topeCompartido: string[];
+}
+
+/** Rendimiento que usa el plan: con rechazo cargado, rendimiento + rechazo no pasan el 100 % de lo que entra. */
+function rendimientoEfectivo(l: LineaPlan): number | null {
+  const cargado = rendimientoLinea(l).pct;
+  const rechazoPct = Math.max(0, Number(l.rechazo_pct) || 0);
+  if (!(rechazoPct > 0)) return cargado;
+  return Math.max(1, Math.min(cargado ?? 100, 100 - rechazoPct));
 }
 
 /** Peso de cada línea de un producto para repartir lo que sugiere el plan (como al aprobarlo). */
@@ -106,7 +118,8 @@ export function coberturaMateriaPrima(args: {
     if (suyas.length === 0) continue;
     const w = pesos(suyas);
     suyas.forEach((l, i) => {
-      const rend = rendimientoLinea(l).pct;
+      // Rendimiento más rechazo no pasan el 100 %: sin rendimiento cargado, el rechazo sale de lo que entra.
+      const rend = rendimientoEfectivo(l);
       const consumo = new Array<number>(T).fill(0);
       plan.horizonte.forEach((d, t) => { consumo[t] = (d.producirKg * w[i]!) / ((rend ?? 100) / 100); });
       if (!l.materia_prima_id) { if (consumo.some((c) => c > EPS)) lineasSinMP.push(l.linea); return; }
@@ -118,10 +131,12 @@ export function coberturaMateriaPrima(args: {
   for (const u of usos) mpIds.add(baseDe(u.linea.materia_prima_id!));
   // El rechazo de una línea suma a la materia prima de la línea que lo aprovecha.
   const rechazo = new Map<string, number[]>();
+  const rechazoSinDestino: string[] = [];
   for (const u of usos) {
     const pct = Number(u.linea.rechazo_pct) || 0;
     const destino = u.linea.rechazo_a_linea_id ? lineaPorId.get(u.linea.rechazo_a_linea_id) : undefined;
-    if (!(pct > 0) || !destino?.materia_prima_id) continue;
+    if (!(pct > 0) || !u.linea.rechazo_a_linea_id) continue;
+    if (!destino?.materia_prima_id) { rechazoSinDestino.push(u.linea.linea); continue; }
     const mp = baseDe(destino.materia_prima_id);
     mpIds.add(mp);
     const r = rechazo.get(mp) ?? new Array<number>(T).fill(0);
@@ -168,13 +183,17 @@ export function coberturaMateriaPrima(args: {
   // Tope de libres: lo que sobra de producto terminado con el plan, más lo que se puede hacer con la materia prima que
   // sobra (el peor saldo desde el día del tope en adelante: producir más antes de esa fecha lo baja desde ahí).
   // La materia prima que comparten varios productos se reparte según lo que consume cada uno en esos días.
+  // Si con el plan falta materia prima algún día, el plan ya cuenta producto que no se va a poder hacer: ese faltante
+  // se descuenta del tope.
   const sobraMP = new Map<string, number>();
   const h = Math.min(Math.max(1, diasTope), T);
   for (const [mp, serie] of stockMP) {
-    let peor = Infinity;
+    let peor = Infinity, peorTodo = 0;
     for (let t = h - 1; t < T; t++) peor = Math.min(peor, serie[t]!);
-    sobraMP.set(mp, Number.isFinite(peor) ? Math.max(0, peor) : 0);
+    for (let t = 0; t < T; t++) peorTodo = Math.min(peorTodo, serie[t]!);
+    sobraMP.set(mp, (Number.isFinite(peor) ? Math.max(0, peor) : 0) + peorTodo);
   }
+  const topeCompartido: string[] = [];
   const consumoTope = (u: Uso) => u.consumo.slice(0, h).reduce((a, b) => a + b, 0);
   const topePorProducto: Record<string, number> = {};
   for (const plan of planes) {
@@ -185,21 +204,28 @@ export function coberturaMateriaPrima(args: {
     let peorStock = Infinity;
     for (let t = h - 1; t < plan.horizonte.length; t++) peorStock = Math.min(peorStock, plan.horizonte[t]!.stockKg);
     let tope = Number.isFinite(peorStock) ? Math.max(0, peorStock - seg) : 0;
+    // Rendimiento de cada materia prima: promedio de sus líneas pesado por capacidad (no el de la mejor línea).
     const porMP = new Map<string, number>();
-    for (const l of suyas) {
+    const pesoMP = new Map<string, number>();
+    const w = pesos(suyas);
+    suyas.forEach((l, i) => {
       const mp = baseDe(l.materia_prima_id!);
-      const rend = (rendimientoLinea(l).pct ?? 100) / 100;
-      porMP.set(mp, Math.max(porMP.get(mp) ?? 0, rend));
-    }
+      const rend = (rendimientoEfectivo(l) ?? 100) / 100;
+      porMP.set(mp, (porMP.get(mp) ?? 0) + rend * w[i]!);
+      pesoMP.set(mp, (pesoMP.get(mp) ?? 0) + w[i]!);
+    });
+    for (const [mp, x] of porMP) porMP.set(mp, x / (pesoMP.get(mp) || 1));
     for (const [mp, rend] of porMP) {
       const quienes = usos.filter((u) => baseDe(u.linea.materia_prima_id!) === mp);
       const productos = [...new Set(quienes.map((u) => u.producto))];
       const totalC = quienes.reduce((a, u) => a + consumoTope(u), 0);
       const mio = quienes.filter((u) => u.producto === id).reduce((a, u) => a + consumoTope(u), 0);
-      const parte = totalC > EPS ? mio / totalC : 1 / Math.max(1, productos.length);
+      // Sin consumo propio en esos días, el producto puede usar todo lo que sobra, compartido con los demás.
+      const parte = totalC > EPS && mio > EPS ? mio / totalC : 1;
+      if (productos.some((x) => x !== id)) topeCompartido.push(plan.producto.nombre);
       tope += (sobraMP.get(mp) ?? 0) * parte * rend;
     }
-    topePorProducto[id] = tope;
+    topePorProducto[id] = Math.max(0, tope);
   }
 
   const lineas: LineaMPResumen[] = args.lineas.map((l) => {
@@ -212,7 +238,7 @@ export function coberturaMateriaPrima(args: {
       rechazoALinea: l.rechazo_a_linea_id ? lineaPorId.get(l.rechazo_a_linea_id)?.linea ?? null : null,
     };
   });
-  return { materias, lineas, lineasSinMP, topePorProducto };
+  return { materias, lineas, lineasSinMP, topePorProducto, rechazoSinDestino, topeCompartido: [...new Set(topeCompartido)] };
 }
 
 export interface ClaseFila {
@@ -227,7 +253,9 @@ export interface ClaseFila {
   esperadoKg: number;
   /** Pedidos de esta clase en los próximos días (incluye lo atrasado). */
   pedidosKg: number;
-  /** Stock + esperado − pedidos. Negativo: la clase no alcanza aunque el producto base sí. */
+  /** Parte de los pedidos hechos al producto base (sin clase) que le toca a esta clase, por su participación. */
+  pedidosBaseKg: number;
+  /** Stock + esperado − pedidos − su parte de los pedidos sin clase. Negativo: la clase no alcanza. */
   saldoKg: number;
 }
 
@@ -277,10 +305,19 @@ export function planPorClase(args: {
       const participacion = total60 > EPS ? producido60Kg / total60 : null;
       const esperadoKg = participacion == null ? 0 : producirKg * participacion;
       const pedidosKg = args.demanda.filter((d) => d.producto_id === c.id && enPlazo(d)).reduce((a, d) => a + (Number(d.kg) || 0), 0);
-      return { productoId: c.id, nombre: c.nombre, liberadoKg, enProcesoKg, producido60Kg, participacion, esperadoKg, pedidosKg,
+      return { productoId: c.id, nombre: c.nombre, liberadoKg, enProcesoKg, producido60Kg, participacion, esperadoKg, pedidosKg, pedidosBaseKg: 0,
         saldoKg: liberadoKg + enProcesoKg + esperadoKg - pedidosKg };
     }).filter((f) => f.liberadoKg + f.enProcesoKg + f.producido60Kg + f.pedidosKg > EPS || (args.productos.find((p) => p.id === f.productoId)?.activo ?? true));
     const pedidosSinClaseKg = args.demanda.filter((d) => d.producto_id === base && !ids.has(d.producto_id) && enPlazo(d)).reduce((a, d) => a + (Number(d.kg) || 0), 0);
+    // Los pedidos al producto base también salen de alguna clase: se reparten por participación (sin historial, por
+    // partes iguales) y se descuentan, para que el saldo de cada clase no muestre libre lo ya comprometido.
+    if (pedidosSinClaseKg > EPS && filas.length > 0) {
+      const sumaPart = filas.reduce((a, f) => a + (f.participacion ?? 0), 0);
+      for (const f of filas) {
+        f.pedidosBaseKg = pedidosSinClaseKg * (sumaPart > EPS ? (f.participacion ?? 0) / sumaPart : 1 / filas.length);
+        f.saldoKg -= f.pedidosBaseKg;
+      }
+    }
     filas.sort((a, b) => a.nombre.localeCompare(b.nombre));
     salida.push({ productoId: base, nombre: plan.producto.nombre, producirKg, pedidosSinClaseKg, sinHistorial: total60 <= EPS, clases: filas });
   }

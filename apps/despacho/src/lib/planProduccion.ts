@@ -121,6 +121,8 @@ export interface PlanProducto {
   ritmoNiveladoKg: number | null;
   /** Kilos de más que pide el lote mínimo (días que se subieron al mínimo). */
   extraPorLoteKg: number;
+  /** Algún día con producción no llega al lote mínimo ni a capacidad: el mínimo cargado es más que lo que da la planta. */
+  loteMayorQueCapacidad: boolean;
 }
 
 /** Capacidad diaria de una línea según sus turnos: nominal (kg/h × factor × horas) y medida (kg/h medidos × horas). */
@@ -309,6 +311,7 @@ export function calcularPlan(
   const flexible = (p: number) => fijo[p] == null;
   let ritmoNiveladoKg: number | null = null;
   let extraPorLoteKg = 0;
+  let loteMayorQueCapacidad = false;
   const loteMin = Math.max(0, Number(producto.loteMinimoKg) || 0);
   if (producto.nivelado || loteMin > 0) {
     if (producto.nivelado) {
@@ -343,15 +346,27 @@ export function calcularPlan(
       }
     }
     if (loteMin > 0) {
+      // Hoy cuenta lo ya producido en el día (la capacidad de hoy ya lo descuenta).
+      const ya = (p: number) => (p === 0 ? hoyProducido : 0);
       for (let p = T - 1; p >= 0; p--) {
-        if (!flexible(p) || producir[p]! <= EPS || producir[p]! + EPS >= loteMin) continue;
+        if (!flexible(p) || producir[p]! <= EPS || producir[p]! + ya(p) + EPS >= loteMin) continue;
         let juntado = false;
         for (let d = p - 1; d >= 0; d--) {
           if (flexible(d) && producir[d]! > EPS && capDia[d]! - producir[d]! + EPS >= producir[p]!) {
             producir[d]! += producir[p]!; producir[p] = 0; juntado = true; break;
           }
         }
-        if (!juntado && capDia[p]! + EPS >= loteMin) { extraPorLoteKg += loteMin - producir[p]!; producir[p] = loteMin; }
+        if (juntado) continue;
+        if (capDia[p]! + ya(p) + EPS < loteMin) { loteMayorQueCapacidad = true; continue; }
+        // Antes de agregar kilos, se adelanta lo que los días siguientes hacen por encima del mínimo.
+        let falta = loteMin - producir[p]! - ya(p);
+        for (let d = p + 1; d < T && falta > EPS; d++) {
+          if (!flexible(d)) continue;
+          const q = Math.min(falta, producir[d]! - loteMin, capDia[p]! - producir[p]!);
+          if (q <= EPS) continue;
+          producir[d]! -= q; producir[p]! += q; falta -= q;
+        }
+        if (falta > EPS) { extraPorLoteKg += falta; producir[p]! += falta; }
       }
     }
     for (let i = 0; i < n; i++) libera[i] = enProceso[i]!;
@@ -405,7 +420,7 @@ export function calcularPlan(
     pedidosKg: pedido.slice(0, dias).reduce((a, b) => a + b, 0),
     producirKg, producirHasta: ultimo == null ? null : fechas[ultimo]!,
     diasPlanta: Number.isFinite(cap) && cap > 0 ? producirKg / cap : null, producidoHoyKg: hoyProducido,
-    quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad, ritmoNiveladoKg, extraPorLoteKg,
+    quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad, ritmoNiveladoKg, extraPorLoteKg, loteMayorQueCapacidad,
   };
 }
 

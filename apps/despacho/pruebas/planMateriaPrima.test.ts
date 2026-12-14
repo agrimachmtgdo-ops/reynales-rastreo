@@ -43,7 +43,10 @@ test('lote mínimo: el día chico se junta con uno anterior o sube al mínimo', 
   const conLote = calcularPlan({ ...base, loteMinimoKg: 15_000 }, { liberadoKg: 0, enProcesoKg: 0 }, demanda, HOY, new Set());
   const dias = conLote.horizonte.map((x) => x.producirKg).filter((x) => x > 0);
   assert.ok(dias.every((x) => x >= 15_000), `todos los días con producción llegan al mínimo: ${dias.join(', ')}`);
-  assert.equal(conLote.extraPorLoteKg, 5_000, 'el día de 10 t sube a 15 t (no hay día anterior con lugar)');
+  assert.equal(conLote.extraPorLoteKg, 0, 'el día de 10 t toma 5 t del día siguiente, que hacía 30 t: no agrega kilos');
+  assert.equal(suma(dias), 70_000);
+  const chico = calcularPlan({ ...base, loteMinimoKg: 15_000 }, { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 10_000, fecha: d(10) }], HOY, new Set());
+  assert.equal(chico.extraPorLoteKg, 5_000, 'sin otro día de donde tomar, sube al mínimo');
   const niv = calcularPlan({ ...base, nivelado: true, loteMinimoKg: 15_000 }, { liberadoKg: 0, enProcesoKg: 0 },
     [{ producto_id: 'h', kg: 50_000, fecha: d(10) }], HOY, new Set());
   const n = niv.horizonte.map((x) => x.producirKg).filter((x) => x > 0);
@@ -128,4 +131,69 @@ test('plan por clase: reparte lo sugerido según lo producido en 60 días y marc
   assert.equal(c1.participacion, 0.75);
   assert.equal(Math.round(c2.esperadoKg), Math.round(c.producirKg * 0.25));
   assert.ok(c2.saldoKg < 0, 'C-2: se piden 40 t y del grano sale una cuarta parte');
+  // Los 60 t pedidos sin clase también salen de alguna clase: 45 t de C-1 y 15 t de C-2.
+  assert.equal(c1.pedidosBaseKg, 45_000);
+  assert.equal(c2.pedidosBaseKg, 15_000);
+  assert.ok(Math.abs(c1.saldoKg - (c1.liberadoKg + c1.enProcesoKg + c1.esperadoKg - c1.pedidosKg - 45_000)) < 1);
+});
+
+test('Prueba de especialistas: lote mínimo cuenta lo producido hoy y avisa si pasa la capacidad', () => {
+  const demanda = [{ producto_id: 'h', kg: 5_000, fecha: d(1) }];
+  const conHoy = calcularPlan({ ...base, loteMinimoKg: 15_000 }, { liberadoKg: 0, enProcesoKg: 0, producidoHoyKg: 12_000 }, demanda, HOY, new Set());
+  assert.equal(conHoy.horizonte[0]!.producirKg, 5_000, '5 t más las 12 t de hoy pasan el mínimo');
+  assert.equal(conHoy.extraPorLoteKg, 0);
+  assert.equal(conHoy.loteMayorQueCapacidad, false);
+  const grande = calcularPlan({ ...base, loteMinimoKg: 40_000 }, { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 10_000, fecha: d(10) }], HOY, new Set());
+  assert.equal(grande.loteMayorQueCapacidad, true, 'un lote de 40 t no cabe en 30 t por día');
+  assert.equal(grande.extraPorLoteKg, 0, 'no inventa kilos que no se pueden hacer');
+});
+
+test('Prueba de especialistas: rechazo sin rendimiento no crea materia prima', () => {
+  const soya = { ...base, producto_id: 's', nombre: 'Soya' };
+  const planS = calcularPlan(soya, { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 's', kg: 27_000, fecha: d(2) }], HOY, new Set());
+  const planH = calcularPlan(base, { liberadoKg: 0, enProcesoKg: 0 }, [], HOY, new Set());
+  const r = coberturaMateriaPrima({
+    hoy: HOY, planes: [planS, planH],
+    lineas: [linea('s', 's', 'blanco', { rechazo_pct: 10, rechazo_a_linea_id: 'h' }), linea('h', 'h', 'industria')],
+    baseDe: (x) => x, nombreDe: (x) => x, materias: [{ producto_id: 'blanco', estado: 'liberado', kg: 100_000 }], arribos: [],
+  });
+  const blanco = r.materias.find((m) => m.productoId === 'blanco')!;
+  const industria = r.materias.find((m) => m.productoId === 'industria')!;
+  const consumo = suma(blanco.dias.map((x) => x.consumoKg));
+  const rechazo = suma(industria.dias.map((x) => x.rechazoKg));
+  // 27 t de producto con 90 % de rendimiento: entran 30 t, 3 t van de rechazo. Lo que sale no pasa lo que entra.
+  assert.equal(Math.round(consumo), 30_000);
+  assert.ok(27_000 + rechazo <= consumo + 1, `producto ${27_000} + rechazo ${rechazo} ≤ entrada ${consumo}`);
+  assert.deepEqual(r.rechazoSinDestino, []);
+  const sinDestino = coberturaMateriaPrima({
+    hoy: HOY, planes: [planS, planH],
+    lineas: [linea('s', 's', 'blanco', { rendimiento_plan_pct: 85, rechazo_pct: 10, rechazo_a_linea_id: 'h' }), linea('h', 'h', null)],
+    baseDe: (x) => x, nombreDe: (x) => x, materias: [{ producto_id: 'blanco', estado: 'liberado', kg: 100_000 }], arribos: [],
+  });
+  assert.deepEqual(sinDestino.rechazoSinDestino, ['Línea s'], 'avisa que ese rechazo no se cuenta');
+});
+
+test('Prueba de especialistas: materia prima compartida y faltante en el tope', () => {
+  const soya = { ...base, producto_id: 's', nombre: 'Soya' };
+  const planH = calcularPlan(base, { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 90_000, fecha: d(10) }], HOY, new Set());
+  const planS = calcularPlan(soya, { liberadoKg: 0, enProcesoKg: 0 }, [], HOY, new Set());
+  const r = coberturaMateriaPrima({
+    hoy: HOY, planes: [planH, planS],
+    lineas: [linea('h', 'h', 'grano', { rendimiento_plan_pct: 90 }), linea('s', 's', 'grano', { rendimiento_plan_pct: 90 })],
+    baseDe: (x) => x, nombreDe: (x) => x, materias: [{ producto_id: 'grano', estado: 'liberado', kg: 200_000 }], arribos: [],
+  });
+  // Sobran 100 t de grano. La soya no consume en esos días: antes su tope era 0; ahora puede usar todo lo que sobra.
+  assert.equal(Math.round(r.topePorProducto.s!), 90_000);
+  assert.ok(r.topeCompartido.includes('Soya') && r.topeCompartido.includes('Harina'));
+  // Falta grano los primeros días aunque después llega un arribo: el faltante baja el tope.
+  const falta = coberturaMateriaPrima({
+    hoy: HOY, planes: [planH], lineas: [linea('h', 'h', 'grano', { rendimiento_plan_pct: 90 })], baseDe: (x) => x, nombreDe: (x) => x,
+    materias: [{ producto_id: 'grano', estado: 'liberado', kg: 50_000 }], arribos: [{ id: '1', producto_id: 'grano', fecha: d(12), kg: 150_000 }],
+  });
+  const sinFalta = coberturaMateriaPrima({
+    hoy: HOY, planes: [planH], lineas: [linea('h', 'h', 'grano', { rendimiento_plan_pct: 90 })], baseDe: (x) => x, nombreDe: (x) => x,
+    materias: [{ producto_id: 'grano', estado: 'liberado', kg: 200_000 }], arribos: [],
+  });
+  assert.ok(falta.materias[0]!.faltaKg > 0);
+  assert.ok(falta.topePorProducto.h! < sinFalta.topePorProducto.h! - 1, `con faltante ${falta.topePorProducto.h} < ${sinFalta.topePorProducto.h}`);
 });

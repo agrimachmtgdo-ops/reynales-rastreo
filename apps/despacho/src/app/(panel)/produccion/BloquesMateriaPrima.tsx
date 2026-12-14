@@ -29,6 +29,12 @@ export function BloqueMateriaPrima({ hoy, mp, arribos, catalogo, lineas, editaPl
       {mp.lineasSinMP.length > 0 && mp.materias.length > 0 && (
         <p className="nota-roja">Sin materia prima cargada (no se controla): {mp.lineasSinMP.join(', ')}.</p>
       )}
+      {mp.rechazoSinDestino.length > 0 && (
+        <p className="nota-roja">El rechazo de {mp.rechazoSinDestino.join(', ')} va a una línea sin materia prima cargada: no se cuenta como entrada.</p>
+      )}
+      {mp.topeCompartido.length > 0 && (
+        <p className="nota-semanas">La materia prima de {mp.topeCompartido.join(', ')} la usa también otro producto: lo libre de uno baja lo libre del otro.</p>
+      )}
 
       {mp.materias.map((m) => (
         <div key={m.productoId} className="proyeccion-plan">
@@ -171,7 +177,7 @@ export function BloqueClases({ clases }: { clases: ClasesProducto[] }) {
               <h2>{c.nombre}</h2>
               <p>
                 Producir sugerido {t(c.producirKg)}
-                {c.pedidosSinClaseKg > 0 ? ` · ${t(c.pedidosSinClaseKg)} de pedidos sin clase (cualquiera sirve)` : ''}
+                {c.pedidosSinClaseKg > 0 ? ` · ${t(c.pedidosSinClaseKg)} de pedidos sin clase, repartidos entre las clases en el saldo` : ''}
                 {c.sinHistorial ? ' · Sin producción por clase en 60 días: no se puede repartir lo sugerido.' : ''}
               </p>
             </div>
@@ -179,7 +185,7 @@ export function BloqueClases({ clases }: { clases: ClasesProducto[] }) {
           <div className="desliza-plan">
             <table className="tabla-plan tabla-semanas">
               <thead>
-                <tr><th scope="col">Clase</th><th scope="col">Liberado</th><th scope="col">En proceso</th><th scope="col">Sale del grano</th><th scope="col">Esperado</th><th scope="col">Pedidos</th><th scope="col">Saldo</th></tr>
+                <tr><th scope="col">Clase</th><th scope="col">Liberado</th><th scope="col">En proceso</th><th scope="col">Sale del grano</th><th scope="col">Esperado</th><th scope="col">Pedidos</th><th scope="col">Sin clase</th><th scope="col">Saldo</th></tr>
               </thead>
               <tbody>
                 {c.clases.map((k) => (
@@ -190,6 +196,7 @@ export function BloqueClases({ clases }: { clases: ClasesProducto[] }) {
                     <td>{k.participacion == null ? '—' : pct(k.participacion * 100)}</td>
                     <td>{celdaT(k.esperadoKg, true)}</td>
                     <td>{celdaT(k.pedidosKg, true)}</td>
+                    <td>{celdaT(k.pedidosBaseKg, true)}</td>
                     <td><span className={`celda-pp ${k.saldoKg < -0.5 ? 'falta' : 'cubierto'}`}>{celdaT(k.saldoKg)}</span></td>
                   </tr>
                 ))}

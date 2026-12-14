@@ -99,10 +99,10 @@ export async function GET() {
     {
       nombre: 'Clases',
       titulo,
-      encabezado: ['Producto', 'Clase', 'Liberado (t)', 'En proceso (t)', 'Sale del grano (%)', 'Esperado 14 días (t)', 'Pedidos 14 días (t)', 'Saldo (t)'],
-      anchos: [22, 18, 12, 12, 12, 14, 14, 12],
+      encabezado: ['Producto', 'Clase', 'Liberado (t)', 'En proceso (t)', 'Sale del grano (%)', 'Esperado 14 días (t)', 'Pedidos 14 días (t)', 'Pedidos sin clase (t)', 'Saldo (t)'],
+      anchos: [22, 18, 12, 12, 12, 14, 14, 14, 12],
       filas: datos.clases.flatMap((c) => c.clases.map((k) => [c.nombre, k.nombre, t(k.liberadoKg), t(k.enProcesoKg),
-        k.participacion == null ? '' : Math.round(k.participacion * 1000) / 10, t(k.esperadoKg), t(k.pedidosKg), t(k.saldoKg)])),
+        k.participacion == null ? '' : Math.round(k.participacion * 1000) / 10, t(k.esperadoKg), t(k.pedidosKg), t(k.pedidosBaseKg), t(k.saldoKg)])),
     },
   ]);
   return new Response(new Uint8Array(libro), {

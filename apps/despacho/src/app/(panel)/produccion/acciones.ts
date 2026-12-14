@@ -141,7 +141,7 @@ export async function guardarModoPlan(productoId: string, _: Resultado | null, f
   const { error } = await supabase.rpc('guardar_modo_plan', {
     p_producto: productoId, p_nivelado: nivelado, p_lote_minimo_kg: lote == null ? null : Math.round(lote * 1000), p_motivo: motivo.slice(0, 300),
   });
-  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador cambian el modo del plan.' : error.message };
+  if (error) return { ok: false, mensaje: textoError(error, 'Solo producción, gerencia o el administrador cambian el modo del plan.') };
   revalidatePath('/produccion');
   return { ok: true, mensaje: `Modo guardado: ${nivelado ? 'plan nivelado' : 'lo más tarde posible'}. El cambio queda en el historial con su motivo.` };
 }
@@ -161,7 +161,7 @@ export async function guardarMateriaPrimaLinea(lineaId: string, _: Resultado | n
   const { error } = await supabase.rpc('guardar_materia_prima_linea', {
     p_linea: lineaId, p_materia_prima: mp, p_rendimiento_pct: rend, p_rechazo_pct: rechazo, p_rechazo_a_linea: destino,
   });
-  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador cambian la materia prima de una línea.' : error.message };
+  if (error) return { ok: false, mensaje: textoError(error, 'Solo producción, gerencia o el administrador cambian la materia prima de una línea.') };
   revalidatePath('/produccion');
   return { ok: true, mensaje: 'Materia prima de la línea guardada. El plan ya muestra cuántos días alcanza.' };
 }
@@ -182,7 +182,7 @@ export async function agregarArribo(_: Resultado | null, f: FormData): Promise<R
   const { error } = await supabase.from('arribos_mp_programados').insert({
     producto_id: producto, fecha, kg: Math.round(t * 1000), proveedor: proveedor ? proveedor.slice(0, 80) : null, nota: nota ? nota.slice(0, 300) : null,
   });
-  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador programan arribos.' : error.message };
+  if (error) return { ok: false, mensaje: textoError(error, 'Solo producción, gerencia o el administrador programan arribos.') };
   revalidatePath('/produccion');
   return { ok: true, mensaje: 'Arribo programado. El plan lo suma a la materia prima ese día.' };
 }
@@ -192,7 +192,7 @@ export async function cerrarArribo(id: string, estado: 'recibido' | 'cancelado',
   if (estado !== 'recibido' && estado !== 'cancelado') return { ok: false, mensaje: 'Estado no válido.' };
   const supabase = await crearClienteServidor();
   const { error, count } = await supabase.from('arribos_mp_programados').update({ estado }, { count: 'exact' }).eq('id', id).eq('estado', 'programado');
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: textoError(error, 'No tiene permiso para cambiar los arribos.') };
   if (!count) return { ok: false, mensaje: 'No tiene permiso o el arribo ya estaba cerrado.' };
   revalidatePath('/produccion');
   return { ok: true, mensaje: estado === 'recibido' ? 'Arribo marcado como recibido (la materia prima ya entra por recepción).' : 'Arribo cancelado.' };

@@ -64,6 +64,13 @@ begin
   if coalesce(p_rechazo_pct, 0) > 0 and p_rechazo_a_linea is null then
     raise exception 'Diga a qué línea va el rechazo.';
   end if;
+  -- Sin rendimiento, el rechazo sumaría kilos que no existen (100 % de producto más el rechazo).
+  if coalesce(p_rechazo_pct, 0) > 0 and coalesce(p_rendimiento_pct, 0) <= 0 then
+    raise exception 'Cargue el rendimiento de la línea antes del rechazo.';
+  end if;
+  if coalesce(p_rechazo_pct, 0) + coalesce(p_rendimiento_pct, 0) > 100 then
+    raise exception 'Rendimiento más rechazo no pueden pasar 100 %%.';
+  end if;
   update public.lineas_planta
      set materia_prima_id = p_materia_prima, rendimiento_plan_pct = p_rendimiento_pct,
          rechazo_pct = nullif(p_rechazo_pct, 0), rechazo_a_linea_id = case when coalesce(p_rechazo_pct, 0) > 0 then p_rechazo_a_linea end
