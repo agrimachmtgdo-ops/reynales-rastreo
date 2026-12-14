@@ -106,6 +106,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280225000100_fin_f1_partidas.sql ]] && continue
   [[ "$f" == *20280225000200_fin_f1_consultas.sql ]] && continue
   [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
+  [[ "$f" == *20280222000100_certificado_opcional.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2730,6 +2731,14 @@ echo "→ ida y vuelta de la reversión (fotos opcionales)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280221000100_analisis_fotos_opcionales.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('Saque la foto de la placa' in pg_get_functiondef('public.registrar_rojo_fenol(uuid,text,text[],text)'::regprocedure)) > 0 and position('Saque la foto de la muestra' in pg_get_functiondef('public.registrar_analisis(uuid,text,jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de fotos opcionales no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280221000100_analisis_fotos_opcionales.sql
+# Lotes · certificado del laboratorio: archivo opcional (sigue haciendo falta el informe para liberar).
+echo "→ Lotes · certificado del laboratorio opcional"
+"${PSQL[@]}" -d "$DB" -f migrations/20280222000100_certificado_opcional.sql
+"${PSQL[@]}" -d "$DB" -f tests/504_certificado_opcional.sql
+echo "→ ida y vuelta de la reversión (certificado opcional)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280222000100_certificado_opcional.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('Adjunte la foto o el PDF del certificado' in pg_get_functiondef('public.registrar_analisis(uuid,text,jsonb)'::regprocedure)) > 0 and position('Certificado del laboratorio (foto o PDF)' in pg_get_functiondef('public.requisitos_liberar(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión del certificado opcional no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280222000100_certificado_opcional.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

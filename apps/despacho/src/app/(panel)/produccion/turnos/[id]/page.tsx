@@ -1,4 +1,5 @@
 import { cierraPorDia, type LineaCierre } from '@/lib/cierreDia';
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -7,6 +8,8 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import AutoImprimir from './AutoImprimir';
+import ParteImpreso, { type DatosParte } from './ParteImpreso';
+import { empresaPublica } from '@/lib/empresa';
 import {
   CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, toleranciaTurno, turnoEstimado, mermaPct, pctSigno,
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
@@ -16,6 +19,7 @@ import { aprobarTurno, reabrirTurno, terminarCorreccion } from '@/app/planta/acc
 import type { Balance } from '@/lib/balance';
 import TarjetaBalance from '../TarjetaBalance';
 import TarjetaOee from '../TarjetaOee';
+import { pctOee } from '@/lib/oee';
 import type { Oee } from '@/lib/oee';
 import type { DatosCosto } from '@/lib/datosCosto';
 import type { EnergiaTurno, EstimadoTurno, SiloProducto } from '@/lib/estimado';
@@ -24,7 +28,7 @@ import TarjetaSilosProducto from './TarjetaSilosProducto';
 import RegistrosTurno from './RegistrosTurno';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
 import {
-  balanceSimple, decisionAprobar, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
+  balanceSimple, decisionAprobar, oeeImposible, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
   producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type DuracionBase, type Semaforo,
 } from '@/lib/revisionTurno';
 import '../revision.css';
@@ -291,6 +295,86 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     </div>
   ) : null;
 
+  // Parte impreso (diseño Subframe «Parte del turno - impresión A4 (hoja 1)», 14-dic-2026): una hoja A4 que solo
+  // aparece al imprimir; la pantalla no cambia. Ronald eligió solo la hoja 1 (sin el anexo de registros).
+  const { data: claims } = await supabase.auth.getClaims();
+  const imprime = claims?.claims?.sub ? (await supabase.from('usuarios').select('nombre').eq('id', claims.claims.sub).maybeSingle()).data?.nombre ?? null : null;
+  const ahora = new Date().toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const fechaCorta = `${t.fecha.slice(8, 10)}/${t.fecha.slice(5, 7)}/${t.fecha.slice(0, 4)}`;
+  const estadoImpreso = t.estado === 'aprobado' && conMotivo ? 'Aprobado con motivo' : est.texto;
+  const kgN = (n: number) => `${n0(n)} kg`;
+  const cifrasImpresas: { etiqueta: string; valor: string; detalle: string; clase?: string }[] = lineaEstimada ? [
+    { etiqueta: 'Al silo', valor: kgN(producido.kg), detalle: siloLlenado ? `Silo ${siloLlenado} · por horas` : 'Por horas de extrusora', clase: horometroRojo ? 'rojo' : 'verde' },
+    { etiqueta: 'Materia prima', valor: `≈ ${kgN(entraKg)}`, detalle: silosEntrada.length ? `Por receta · ${silosEntrada.length} silo${silosEntrada.length === 1 ? '' : 's'}` : 'Por receta' },
+    { etiqueta: 'Rendimiento', valor: pct1(rendimientoSilo), detalle: 'Al silo ÷ materia prima' },
+    { etiqueta: 'Merma', valor: kgN(r.descarteKg), detalle: merma != null ? `${pct1(merma)} de la materia prima` : 'Descarte', clase: mermaAlta ? 'rojo' : undefined },
+    { etiqueta: 'Paradas', valor: `${paradas.minutos} min`, detalle: paradas.cantidad === 0 ? 'Sin paradas' : `${paradas.cantidad} parada${paradas.cantidad === 1 ? '' : 's'}`, clase: paradas.minutos >= limites.paradaAmbarMin ? 'ambar' : undefined },
+  ] : [
+    { etiqueta: 'Envasado', valor: kgN(r.envasadoKg), detalle: unidadesTexto(r) || 'Sin envasado', clase: 'verde' },
+    { etiqueta: 'Materia prima', valor: kgN(entraKg), detalle: porDia ? 'Repartida del cierre del día' : silosEntrada.length ? `Silo ${silosEntrada.join(', ')}` : 'Sin consumos' },
+    { etiqueta: 'Merma', valor: kgN(r.descarteKg), detalle: merma != null ? `${pct1(merma)} de la materia prima` : 'Descarte', clase: mermaAlta ? 'rojo' : undefined },
+    { etiqueta: 'HIS-EXT', valor: kgN(r.hisExtKg), detalle: 'Aprovechable, no es pérdida' },
+    { etiqueta: 'Paradas', valor: `${paradas.minutos} min`, detalle: paradas.cantidad === 0 ? 'Sin paradas' : `${paradas.cantidad} parada${paradas.cantidad === 1 ? '' : 's'}`, clase: paradas.minutos >= limites.paradaAmbarMin ? 'ambar' : undefined },
+  ];
+  const seccionesImpresas = seccionesEntroSalio({ eventos, r, abierto: t.estado === 'abierto', porDia, estimado: lineaEstimada });
+  const difImpresa = diferenciaEs(r, lineaEstimada, t.estado === 'abierto', porDia, bal2.diferenciaKg, bal2.diferenciaPct);
+  const observaciones: { etiqueta: string; texto: string; clase?: string }[] = [
+    ...rojas.map((a) => ({ etiqueta: 'En rojo', texto: `${a.texto}${a.bloquea ? '' : ' (pide motivo)'}`, clase: 'rojo' })),
+    ...avisos.map((a) => ({ etiqueta: 'Aviso', texto: a.texto, clase: 'ambar' })),
+    ...(rendRevisar ? [{ etiqueta: 'Rendimiento', texto: `Rendimiento de ${rendimiento?.rendimiento_pct == null ? '—' : pct1(Number(rendimiento.rendimiento_pct))}: revisar consumo y mermas${rendimiento?.sin_merma ? ' (sin mermas registradas)' : ''}.`, clase: 'ambar' }] : []),
+    ...(vencido && venc.fin != null ? [{ etiqueta: 'Estado', texto: `Sin cerrar: terminó a las ${finTexto(venc.fin, t.fecha)}.`, clase: 'rojo' }] : []),
+    ...(correccion ? [{ etiqueta: 'Estado', texto: `En corrección hasta las ${horaBolivia(t.correccion_hasta)}${t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}.`, clase: 'ambar' }] : []),
+    ...(t.estado === 'cerrado' && porDia ? [{ etiqueta: 'Estado', texto: 'Se aprueba con el Cierre del día.' }] : []),
+    { etiqueta: 'Novedades', texto: t.novedades ?? 'Sin novedades.' },
+    { etiqueta: 'Aprobación', texto: t.aprobado_en ? `${conMotivo ? 'Aprobado con motivo' : 'Aprobado'} por ${t.aprobador?.nombre ?? 'Producción'} · ${horaConDia(t.aprobado_en, t.fecha)}${conMotivo ? ` · «${t.motivo_aprobacion}»` : ''}` : 'Pendiente' },
+  ];
+  const firmasImpresas = [
+    { titulo: 'Entregó (jefe de turno)', nombre: t.jefe_cierre?.nombre ?? t.jefe_apertura?.nombre ?? '—',
+      detalle: `Abrió ${horaConDia(t.abierto_en, t.fecha)}${t.cerrado_en ? ` · Cerró ${horaConDia(t.cerrado_en, t.fecha)}` : ' · sigue abierto'}` },
+    { titulo: 'Recibió (turno siguiente)', nombre: t.jefe_recibio?.nombre ?? 'Pendiente',
+      detalle: t.jefe_recibio ? (t.recibido_en ? horaConDia(t.recibido_en, t.fecha) : '') : 'Nombre y hora a mano' },
+    { titulo: 'Aprobó (producción)', nombre: t.aprobado_en ? t.aprobador?.nombre ?? 'Producción' : 'Pendiente',
+      detalle: t.aprobado_en ? `${horaConDia(t.aprobado_en, t.fecha)}${conMotivo ? ' · con motivo' : ''}` : 'Nombre y fecha a mano' },
+  ];
+  const empresa = await empresaPublica();
+  const datosParte: DatosParte = {
+    empresa: { nombre: empresa.nombre_corto, logo: empresa.logo_url },
+    estado: { texto: estadoImpreso, clase: t.estado === 'aprobado' ? 'verde' : est.clase },
+    linea: nombreLinea, fechaCorta, fechaLarga: fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase()),
+    turno: nombreTurno, horario: `${horario} (${duracion})`, jefe: t.jefe_apertura?.nombre ?? '—',
+    cifras: cifrasImpresas,
+    balance: porDia ? null : {
+      sello: cerrado ? { texto: `${SEMAFORO_TEXTO[bal2.semaforo]}${bal2.diferenciaPct != null ? ` · ${pctSigno(bal2.diferenciaPct)}` : ''}`, clase: bal2.semaforo } : null,
+      partes: [
+        { etiqueta: 'Entró', valor: n0(entraKg), detalle: 'Materia prima' },
+        { etiqueta: producido.alSilo ? 'Al silo' : 'Envasado', valor: n0(producido.kg + r.transferidoKg),
+          detalle: producido.alSilo ? siloLlenado ?? 'Silo de producto' : r.transferidoKg ? 'con lo pasado a silo' : 'Producto' },
+        { etiqueta: r.hisExtKg > 0 ? 'Merma y HIS-EXT' : 'Merma', valor: n0(mermaTotal), detalle: r.hisExtKg > 0 ? `HIS-EXT ${n0(r.hisExtKg)}` : 'Descarte' },
+      ],
+      diferencia: t.estado === 'abierto' ? { etiqueta: 'Diferencia', valor: '—', detalle: 'Al cerrar', clase: 'gris' }
+        : { etiqueta: 'Diferencia', valor: n0(bal2.diferenciaKg), detalle: pct1(bal2.diferenciaPct), clase: bal2.semaforo },
+      nota: `Verde hasta ±${tol} % (tolerancia de la línea), ámbar hasta ±${bal2.rojoDesdePct.toLocaleString('es-BO')} %, rojo por encima.${lineaEstimada ? ' En harina la salida del turno es el silo; el envasado se mide en su propia pantalla.' : ''}`,
+    },
+    secciones: seccionesImpresas.map((sec) => ({
+      titulo: sec.titulo, total: n0(sec.kg), clase: sec.clase, vacio: sec.vacio,
+      filas: sec.filas.map((f) => ({ clave: f.clave, texto: [f.titulo, f.detalle, f.n > 1 ? `${f.n} registros` : ''].filter(Boolean).join(' · '), kg: n0(f.kg) })),
+    })),
+    diferencia: difImpresa,
+    equipos: extrusoras.map((x) => {
+      const p = paradasDe(x.id);
+      const kwh = energiaDe(x.id);
+      return {
+        id: x.id, nombre: x.nombre, horasRojo: horometroRojo && horasRojas.has(x.nombre),
+        horas: x.horometro_h != null ? `${Number(x.horometro_h).toLocaleString('es-BO', { maximumFractionDigits: 1 })} h` : '—',
+        paradas: p.registrados ? `${p.dentro} min` : '—', kg: n0(Number(x.kg)),
+        kwh: kwh != null ? Number(kwh).toLocaleString('es-BO', { maximumFractionDigits: 0 }) : '—',
+      };
+    }),
+    oee: oee ? { oee: oeeImposible(oee) ? 'No se calcula' : pctOee(oee.oee), disponibilidad: pctOee(oee.disponibilidad_pct), desempeno: pctOee(oee.desempeno_pct), calidad: pctOee(oee.calidad_pct) } : null,
+    observaciones, firmas: firmasImpresas,
+    pie: `Impreso el ${ahora}${imprime ? ` por ${imprime}` : ''} · ${empresa.nombre_corto}`,
+  };
+
   return (
     <section className={`rp-pagina rv-pagina${decision.muestra ? ' con-decision' : ''}`}>
       <header className="rv-cabecera">
@@ -408,17 +492,20 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           </aside>
         </div>
       </div>
+      <ParteImpreso d={datosParte} />
     </section>
   );
 }
 
-/** «Qué entró y qué salió»: una tabla que explica el turno, sin los anulados; en harina, con la salida al silo (obs. 43). */
-function EntroSalio({ eventos, r, abierto, porDia, estimado, diferencia, diferenciaPct }: {
+type FilaEs = { clave: string; titulo: string; detalle: string; kg: number; n: number };
+interface SeccionEs { titulo: string; kg: number; clase?: string; filas: FilaEs[]; vacio?: string }
+
+/** Secciones de «Qué entró y qué salió» (sin anulados): las usan la pantalla y el parte impreso. */
+function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado }: {
   eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean;
-  diferencia: number; diferenciaPct: number | null;
-}) {
+}): SeccionEs[] {
   const vivos = eventos.filter((e) => !e.anulado_en);
-  type Fila = { clave: string; titulo: string; detalle: string; kg: number; n: number };
+  type Fila = FilaEs;
   const agrupar = (lista: EventoTurno[], clave: (e: EventoTurno) => string, titulo: (e: EventoTurno) => string, detalle: (e: EventoTurno) => string) => {
     const m = new Map<string, Fila>();
     for (const e of lista) {
@@ -445,28 +532,48 @@ function EntroSalio({ eventos, r, abierto, porDia, estimado, diferencia, diferen
   const mermas = (g: string) => agrupar(vivos.filter((e) => e.tipo === 'merma' && grupo(e) === g), (e) => `${e.motivo?.nombre}|${lotes(e)}`,
     (e) => e.motivo?.nombre ?? 'Merma', (e) => [e.silo?.codigo, lotes(e) ? `lote ${lotes(e)}` : null, e.estimada ? 'estimada' : null].filter(Boolean).join(' · '));
   const descarte = mermas('descarte'), his = mermas('his'), reproceso = mermas('reproceso');
-  const Seccion = ({ titulo, kg, clase, filas, vacio }: { titulo: string; kg: number; clase?: string; filas: Fila[]; vacio?: string }) => (
-    <>
-      <div className={`rv-es-grupo ${clase ?? ''}`}><span>{titulo}</span><span>{n0(kg)}</span></div>
-      {filas.map((f) => <div key={f.clave} className="rv-es-fila"><strong>{f.titulo}</strong><span>{f.detalle}{f.n > 1 ? ` · ${f.n} registros` : ''}</span><span>{n0(f.kg)}</span></div>)}
-      {filas.length === 0 && <div className="rv-es-fila rv-es-vacio"><span>{vacio ?? 'Nada registrado'}</span></div>}
-    </>
-  );
   const entra = r.soyaKg + r.subproductoKg + r.aditivosKg;
+  const secciones: (SeccionEs | false)[] = [
+    { titulo: `Entró${estimado ? ' · por receta' : porDia ? ' · repartido del cierre del día' : ''}`, kg: entra, filas: consumos,
+      vacio: abierto ? 'Se registra durante el turno' : porDia ? 'Llega con el Cierre del día' : estimado ? 'Se calcula al cerrar el turno' : 'Sin consumos registrados' },
+    estimado && { titulo: 'Al silo', kg: r.llenadoKg, clase: 'verde', filas: llenados, vacio: abierto ? 'Al cerrar el turno' : 'Sin llenado' },
+    (!estimado || r.envasadoKg > 0) && { titulo: `Envasado${unidadesTexto(r) ? ` · ${unidadesTexto(r)}` : ''}`, kg: r.envasadoKg, clase: 'verde', filas: envasados },
+    transferidos.length > 0 && { titulo: 'A silo (subproducto)', kg: r.transferidoKg, filas: transferidos },
+    { titulo: 'Merma (pérdida)', kg: r.descarteKg, clase: 'rojo', filas: descarte, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas' },
+    (!estimado || r.hisExtKg > 0) && { titulo: 'HIS-EXT (aprovechable)', kg: r.hisExtKg, filas: his, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin HIS-EXT' },
+    reproceso.length > 0 && { titulo: 'Reproceso (vuelve a la línea, no suma)', kg: r.reprocesoKg, filas: reproceso },
+  ];
+  return secciones.filter((x): x is SeccionEs => !!x);
+}
+
+/** Texto de la fórmula y valor de la diferencia, igual en pantalla y en el parte impreso. */
+function diferenciaEs(r: ReturnType<typeof resumenEventos>, estimado: boolean, abierto: boolean, porDia: boolean, diferencia: number, diferenciaPct: number | null) {
+  return {
+    formula: `Diferencia = entró − (${estimado ? 'al silo' : 'envasado'} + merma${r.hisExtKg ? ' + HIS-EXT' : ''}${r.transferidoKg ? ' + a silo' : ''})`,
+    valor: abierto ? 'Al cerrar' : porDia ? 'El día siempre cuadra' : `${n0(diferencia)} kg${diferenciaPct != null ? ` · ${pctSigno(diferenciaPct)}` : ''}`,
+  };
+}
+
+/** «Qué entró y qué salió»: una tabla que explica el turno, sin los anulados; en harina, con la salida al silo (obs. 43). */
+function EntroSalio({ eventos, r, abierto, porDia, estimado, diferencia, diferenciaPct }: {
+  eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean;
+  diferencia: number; diferenciaPct: number | null;
+}) {
+  const secciones = seccionesEntroSalio({ eventos, r, abierto, porDia, estimado });
+  const dif = diferenciaEs(r, estimado, abierto, porDia, diferencia, diferenciaPct);
   return (
     <div className="rv-tarjeta rv-entro-salio">
       <div className="rv-tarjeta-cabeza"><h3>Qué entró y qué salió</h3><span className="rv-nota">kg</span></div>
-      <Seccion titulo={`Entró${estimado ? ' · por receta' : porDia ? ' · repartido del cierre del día' : ''}`} kg={entra} filas={consumos}
-        vacio={abierto ? 'Se registra durante el turno' : porDia ? 'Llega con el Cierre del día' : estimado ? 'Se calcula al cerrar el turno' : 'Sin consumos registrados'} />
-      {estimado && <Seccion titulo="Al silo" kg={r.llenadoKg} clase="verde" filas={llenados} vacio={abierto ? 'Al cerrar el turno' : 'Sin llenado'} />}
-      {(!estimado || r.envasadoKg > 0) && <Seccion titulo={`Envasado${unidadesTexto(r) ? ` · ${unidadesTexto(r)}` : ''}`} kg={r.envasadoKg} clase="verde" filas={envasados} />}
-      {transferidos.length > 0 && <Seccion titulo="A silo (subproducto)" kg={r.transferidoKg} filas={transferidos} />}
-      <Seccion titulo="Merma (pérdida)" kg={r.descarteKg} clase="rojo" filas={descarte} vacio={porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas'} />
-      {(!estimado || r.hisExtKg > 0) && <Seccion titulo="HIS-EXT (aprovechable)" kg={r.hisExtKg} filas={his} vacio={porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin HIS-EXT'} />}
-      {reproceso.length > 0 && <Seccion titulo="Reproceso (vuelve a la línea, no suma)" kg={r.reprocesoKg} filas={reproceso} />}
+      {secciones.map((sec) => (
+        <Fragment key={sec.titulo}>
+          <div className={`rv-es-grupo ${sec.clase ?? ''}`}><span>{sec.titulo}</span><span>{n0(sec.kg)}</span></div>
+          {sec.filas.map((f) => <div key={f.clave} className="rv-es-fila"><strong>{f.titulo}</strong><span>{f.detalle}{f.n > 1 ? ` · ${f.n} registros` : ''}</span><span>{n0(f.kg)}</span></div>)}
+          {sec.filas.length === 0 && <div className="rv-es-fila rv-es-vacio"><span>{sec.vacio ?? 'Nada registrado'}</span></div>}
+        </Fragment>
+      ))}
       <div className="rv-es-total">
-        <span>Diferencia = entró − ({estimado ? 'al silo' : 'envasado'} + merma{r.hisExtKg ? ' + HIS-EXT' : ''}{r.transferidoKg ? ' + a silo' : ''})</span>
-        <span>{abierto ? 'Al cerrar' : porDia ? 'El día siempre cuadra' : `${n0(diferencia)} kg${diferenciaPct != null ? ` · ${pctSigno(diferenciaPct)}` : ''}`}</span>
+        <span>{dif.formula}</span>
+        <span>{dif.valor}</span>
       </div>
     </div>
   );
