@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { textoCausa, textoHoras } from '@/lib/bloqueos';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
@@ -598,6 +599,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     : { data: [] };
   const enviosConCupo = (conCupoData ?? []) as { envio_id: string; numero: number; toneladas: number; fecha_carga: string | null; entrega: string; necesarios: number; asignados: number; mision_id: string | null }[];
 
+  // Cobro del pedido sin montos (Cobranzas K3): semáforo y aviso de anticipado sin pago; no bloquea.
+  const pagoPedido = m.envio?.pedido_id ? (await leerPagosPedidos(supabase, [m.envio.pedido_id])).get(m.envio.pedido_id) : undefined;
+
   const tarjetaCamion = (a: AsignacionEnVivo, i: number, lista: AsignacionEnVivo[]) => {
     const min = minutosSinSenal(a.ultima_senal);
     const cerrada = a.etapa === 'entregado' || a.etapa === 'cancelado';
@@ -1033,11 +1037,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           </div>
         </div>
         <p>
-          <strong>{m.cliente?.razon_social}</strong> · {m.origen?.nombre} → {m.destino?.nombre} ({m.destino?.pais})
+          <strong>{m.cliente?.razon_social}</strong> <ChipPagoPedido pago={pagoPedido} /> · {m.origen?.nombre} → {m.destino?.nombre} ({m.destino?.pais})
           <br />
           Factura {m.factura ?? '—'} · Guía {m.guia ?? '—'} · DEX {m.dex ?? '—'} · {m.tipo_carga ?? ''}{' '}
           {m.tonelaje_objetivo ? `· ${m.tonelaje_objetivo} TN objetivo` : ''}
         </p>
+        {pagoPedido?.anticipadoSinPago && m.etapa !== 'entregado' && m.etapa !== 'cancelado' && <p className="aviso-anticipado" role="note">{AVISO_ANTICIPADO}</p>}
         {sugerirTransbordo && (
           <div className="aviso-transbordo no-imprimir" role="note">
             <div>
