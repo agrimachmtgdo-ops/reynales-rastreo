@@ -102,6 +102,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280209000100_erp_e6a_anticipos.sql ]] && continue
   # ERP · E6b (fondos por rendir y caja chica): después de E6a, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280220000100_erp_e6b_fondos_caja_chica.sql ]] && continue
+  # Finanzas · F1 (tercero obligatorio y libro de partidas): después de E6b, con su prueba y la ida y vuelta de su reversión.
+  [[ "$f" == *20280221000100_fin_f1_partidas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2638,6 +2640,23 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280220000100_erp_e6b_fondos_caja_chica.sq
 "${PSQL[@]}" -d "$DB" -f revertir/20280220000100_erp_e6b_fondos_caja_chica.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.fondos_rendir') is null and to_regclass('public.caja_chica_gastos') is null and to_regprocedure('public.registrar_gasto_caja(jsonb)') is null and to_regprocedure('public.tesoreria_transferencia_modulo(text,text,uuid,uuid,date,numeric,text,text,uuid)') is null and position('/tesoreria/fondos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) = 0 and position('/tesoreria/anticipos#' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) > 0 and position('fondos' in pg_get_functiondef('public.trg_tesoreria_origen_modulo()'::regprocedure)) = 0 and not exists (select 1 from public.conceptos_financieros where clave_sistema in ('fondo_por_rendir', 'devolucion_fondo')) and not exists (select 1 from public.configuracion where clave = 'tesoreria_caja_chica')" | grep -qx t || { echo "FALLÓ: la reversión de E6b no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280220000100_erp_e6b_fondos_caja_chica.sql
+# Finanzas · F1: tercero obligatorio y libro único de partidas (lo que nos deben y lo que debemos, por tercero).
+echo "→ Finanzas · F1 tercero único y libro de partidas"
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_fin_f1_partidas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/503_fin_f1_partidas.sql
+echo "→ los módulos siguen funcionando con el libro sincronizándose (sin errores de sincronización)"
+for t in 481_cobranzas_k1 495_erp_e4a_facturas 496_erp_e4b_credito_gestion 498_erp_e5a_cxp 499_erp_e5b_pagos_cxp 500_erp_e6a_anticipos 502_erp_e6b_fondos_caja_chica; do
+  "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" >/dev/null
+done
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) = 0 from public.fin_sinc_errores" | grep -qx t || { echo "FALLÓ: hubo errores de sincronización del libro"; "${PSQL[@]}" -d "$DB" -c "select * from public.fin_sinc_errores"; exit 1; }
+echo "→ ida y vuelta de la reversión de F1 (se detiene si ya hay partidas)"
+"${PSQL[@]}" -d "$DB" -tAc "select public.fin_resincronizar()" >/dev/null
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) > 0 from public.partidas" | grep -qx t || { echo "FALLÓ: la base de prueba debía tener partidas"; exit 1; }
+if "${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql 2>/dev/null; then echo "FALLÓ: la reversión de F1 debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "truncate public.compensacion_lineas, public.compensaciones, public.partidas, public.fin_sinc_errores" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.partidas') is null and to_regprocedure('public.fin_resincronizar()') is null and not exists (select 1 from pg_attribute where attrelid = 'public.clientes'::regclass and attname = 'tercero_id' and attnotnull) and not exists (select 1 from pg_attribute where attrelid = 'public.terceros'::regclass and attname = 'sistema' and not attisdropped) and position('cxp_documentos' in pg_get_functiondef('public.unir_terceros(uuid,uuid,text)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname = 'fin_sinc')" | grep -qx t || { echo "FALLÓ: la reversión de F1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_fin_f1_partidas.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
