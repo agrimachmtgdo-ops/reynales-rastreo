@@ -36,7 +36,7 @@ export default async function PaginaPropuesta({ params, searchParams }: {
     return <section className="tarjeta"><h1>Pagos</h1><p>Los pagos los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
   }
   const { data: p0, error: ep } = await supabase.from('propuestas_pago').select('*').eq('id', id).maybeSingle();
-  if (ep) return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280224000100_fin_f4_pagos.sql).</div></section>;
+  if (ep) return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).</div></section>;
   if (!p0) notFound();
   const p = { ...(p0 as Propuesta), total_bs: Number((p0 as Propuesta).total_bs) };
   const [lin, fir, cta, yo] = await Promise.all([

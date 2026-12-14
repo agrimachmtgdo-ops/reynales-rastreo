@@ -6,7 +6,7 @@ import { leerNumero } from '@/lib/compras';
 
 /**
  * Finanzas · F2 · acciones de compras. Las reglas (quién firma, tolerancias, cotejo) viven en la base:
- * 20280222000100_fin_f2_compras.sql. Aquí solo se arman los datos y se vuelve a la orden con el resultado.
+ * 20280226000100_fin_f2_compras.sql. Aquí solo se arman los datos y se vuelve a la orden con el resultado.
  */
 
 const texto = (f: FormData, k: string) => {
@@ -17,7 +17,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de compras (20280222000100_fin_f2_compras.sql).';
+    return 'Falta aplicar en Supabase la migración de compras (20280226000100_fin_f2_compras.sql).';
   }
   return error.message;
 }

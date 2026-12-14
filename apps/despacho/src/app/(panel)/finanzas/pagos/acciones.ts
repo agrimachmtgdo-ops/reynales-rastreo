@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 
 /**
  * Finanzas · F4 · acciones de la propuesta de pagos semanal. Las reglas (quién firma, cambio de cuenta, bancarización)
- * viven en la base: 20280224000100_fin_f4_pagos.sql. Aquí solo se arman los datos y se vuelve con el resultado.
+ * viven en la base: 20280228000100_fin_f4_pagos.sql. Aquí solo se arman los datos y se vuelve con el resultado.
  */
 
 const texto = (f: FormData, k: string) => {
@@ -16,7 +16,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de pagos (20280224000100_fin_f4_pagos.sql).';
+    return 'Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).';
   }
   return error.message;
 }

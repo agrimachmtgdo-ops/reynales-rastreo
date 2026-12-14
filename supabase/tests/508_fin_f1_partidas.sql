@@ -1,4 +1,4 @@
--- Finanzas · F1 (20280221000100): tercero obligatorio y libro único de partidas.
+-- Finanzas · F1 (20280225000100): tercero obligatorio y libro único de partidas.
 -- Cada origen crea exactamente una partida; anular el origen anula la partida; un pago parcial deja «parcial»;
 -- el saldo de un tercero es la suma de sus partidas abiertas; la diferencia de cambio va en su propia línea.
 -- Todo dentro de una transacción que se deshace.

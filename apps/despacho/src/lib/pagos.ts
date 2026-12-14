@@ -1,6 +1,6 @@
 /**
  * Finanzas · F4 · Propuesta de pagos semanal (replanteo aprobado 2026-12-14). Las reglas (firmas por el total,
- * cambio de cuenta que anula firmas, bancarización) viven en 20280224000100_fin_f4_pagos.sql; aquí solo se leen
+ * cambio de cuenta que anula firmas, bancarización) viven en 20280228000100_fin_f4_pagos.sql; aquí solo se leen
  * y suman las filas para las pantallas.
  */
 import type { Moneda } from './finanzas';

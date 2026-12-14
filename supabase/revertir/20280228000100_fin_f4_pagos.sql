@@ -1,4 +1,4 @@
--- Reversión de Finanzas · F4 (20280224000100): propuesta de pagos semanal y cuentas bancarias de terceros.
+-- Reversión de Finanzas · F4 (20280228000100): propuesta de pagos semanal y cuentas bancarias de terceros.
 -- Se detiene si ya hay propuestas o cuentas de terceros registradas (no se borran datos). Los pagos hechos desde una
 -- propuesta son pagos de Por pagar y quedan como están.
 do $$

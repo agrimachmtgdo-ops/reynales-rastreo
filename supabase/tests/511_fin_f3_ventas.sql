@@ -1,4 +1,4 @@
--- Finanzas · F3 (20280223000100): la deuda del cliente nace con la factura.
+-- Finanzas · F3 (20280227000100): la deuda del cliente nace con la factura.
 -- Cuota sin factura = venta por facturar (no suma en «nos deben»); lo cobrado antes de facturar y lo cobrado sin aplicar son
 -- anticipos del cliente («les debemos»); al facturar, la cuota pasa a deuda con la fecha de la factura y descuenta lo cobrado.
 -- Todo dentro de una transacción que se deshace.

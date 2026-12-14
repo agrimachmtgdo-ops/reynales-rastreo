@@ -36,7 +36,7 @@ export default async function PaginaOrden({ params, searchParams }: {
   }
   const { data: o, error: eo } = await supabase.from('ordenes_compra').select('*').eq('id', id).maybeSingle();
   if (eo) {
-    return <section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de compras (20280222000100_fin_f2_compras.sql).</div></section>;
+    return <section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de compras (20280226000100_fin_f2_compras.sql).</div></section>;
   }
   if (!o) notFound();
   const orden = o as Orden;

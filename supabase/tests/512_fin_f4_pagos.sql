@@ -1,4 +1,4 @@
--- Finanzas · F4 (20280224000100): propuesta de pagos semanal con firmas.
+-- Finanzas · F4 (20280228000100): propuesta de pagos semanal con firmas.
 -- Firma según el total (gerencia desde Bs 20.000, propietario desde Bs 100.000), facturas directas aprobadas por la
 -- firma, control de cambio de cuenta bancaria (anula firmas), bancarización, pago por Por pagar y anulación.
 -- Todo dentro de una transacción que se deshace.

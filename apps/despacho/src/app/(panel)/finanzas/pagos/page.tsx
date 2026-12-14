@@ -27,7 +27,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const hasta = sp.hasta && /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta) ? sp.hasta : domingo;
   const [pg, pr] = await Promise.all([supabase.rpc('fin_pagables', { p_hasta: hasta }), supabase.rpc('fin_propuestas', { p_estado: null })]);
   if (pg.error || pr.error) {
-    return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280224000100_fin_f4_pagos.sql).</div></section>;
+    return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).</div></section>;
   }
   const pagables = leerPagables(pg.data);
   const libres = pagables.filter((p) => !p.en_propuesta);

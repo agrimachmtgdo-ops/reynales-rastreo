@@ -1,49 +1,30 @@
--- Reversión de Finanzas F3 (20280223000100_fin_f3_ventas.sql): vuelve a la clasificación de F1 (toda cuota es deuda).
--- No toca Cobranzas. Quita las partidas de saldo a favor de clientes (se arman de nuevo solas si se vuelve a aplicar F3).
+-- =============================================================================
+-- Finanzas · F1 (PR B): consultas del libro de partidas para las pantallas Finanzas › Terceros y Finanzas › Posición.
+--
+--  * fin_terceros_saldos(rol, moneda): por tercero y moneda, lo que nos deben, lo que les debemos, el neto y lo vencido.
+--  * fin_estado_cuenta(tercero, desde, hasta): movimientos con saldo corrido por moneda (positivo = nos debe).
+--  * fin_antiguedad(lado): saldos por tramo de vencimiento (por vencer, 1-30, 31-60, 61-90, más de 90 días) en la
+--    moneda y en bolivianos al tipo de cambio de hoy.
+--  Son SECURITY INVOKER: cada persona ve lo que el libro le deja ver (RLS): administración, gerencia y tesorería; el
+--  dinero de estiba solo administración y gerencia. Logística y comercial no ven montos.
+--
+-- Reversión: supabase/revertir/20280225000200_fin_f1_consultas.sql (solo quita funciones).
+-- =============================================================================
 set search_path = public, extensions;
 
-drop function if exists public.fin_anticipos();
-drop function if exists public.fin_ventas_por_facturar();
-
-create or replace function public.fin_sinc_cxc_cuota(p_id uuid)
-returns uuid language plpgsql security definer
+-- Papeles de un tercero (cliente, proveedor, transportista, cuadrilla, impuestos).
+create or replace function public.fin_tercero_roles(p_tercero uuid)
+returns text[] language sql stable security definer
 set search_path = public as $$
-declare
-  q public.cxc_cuotas;
-  v_ter uuid;
-begin
-  select * into q from public.cxc_cuotas where id = p_id;
-  if q.id is null then
-    return public.fin_partida_guardar('cxc_cuotas', p_id, null, 'cobrar', 'otro', current_date, null, 'BOB', 0, null, null,
-                                      null, null, null, true);
-  end if;
-  select tercero_id into v_ter from public.clientes where id = q.cliente_id;
-  return public.fin_partida_guardar('cxc_cuotas', q.id, v_ter, 'cobrar',
-           case when q.origen = 'saldo_inicial' then 'saldo_inicial' else 'factura_venta' end,
-           coalesce(q.factura_fecha, q.creado_en::date), q.vence_el, q.moneda, q.monto,
-           coalesce(q.factura_numero, (select codigo from public.pedidos where id = q.pedido_id) || ' · cuota ' || q.numero),
-           'Venta' || coalesce(' ' || (select producto from public.pedidos where id = q.pedido_id), ''),
-           null, null, null, coalesce(q.anulada, false), q.creado_por);
-end $$;
-
-create or replace function public.fin_sinc_cxc_abono(p_id uuid)
-returns void language plpgsql security definer
-set search_path = public as $$
-declare
-  b public.cxc_abonos;
-  v_lineas jsonb;
-begin
-  select * into b from public.cxc_abonos where id = p_id;
-  if b.id is null then
-    perform public.fin_compensacion_guardar('cxc_abonos', p_id, 'cobro', current_date, 'BOB', null, null, '[]', true);
-    return;
-  end if;
-  select coalesce(jsonb_agg(jsonb_build_object('partida_id', public.fin_sinc_cxc_cuota(x.cuota_id), 'monto', x.monto)), '[]')
-    into v_lineas
-    from (select cuota_id, sum(monto) as monto from public.cxc_aplicaciones where abono_id = b.id group by cuota_id) x;
-  perform public.fin_compensacion_guardar('cxc_abonos', b.id, 'cobro', b.fecha_valor, b.moneda, b.tipo_cambio,
-            coalesce(b.numero_operacion, 'Cobro'), v_lineas, b.estado <> 'confirmado');
-end $$;
+  select array_remove(array[
+    case when exists (select 1 from public.clientes where tercero_id = p_tercero) then 'cliente' end,
+    case when exists (select 1 from public.proveedores where tercero_id = p_tercero)
+           or exists (select 1 from public.cxp_documentos where tercero_id = p_tercero) then 'proveedor' end,
+    case when exists (select 1 from public.transportistas where tercero_id = p_tercero) then 'transportista' end,
+    case when exists (select 1 from public.cuadrillas where tercero_id = p_tercero) then 'cuadrilla' end,
+    case when exists (select 1 from public.terceros where id = p_tercero and sistema = 'sin') then 'impuestos' end
+  ], null)
+$$;
 
 create or replace function public.fin_terceros_saldos(p_rol text default null, p_moneda text default null)
 returns table (tercero_id uuid, nombre text, documento text, roles text[], moneda text, nos_deben numeric, les_debemos numeric,
@@ -71,6 +52,9 @@ set search_path = public as $$
    order by greatest(coalesce(g.cobrar, 0), coalesce(g.pagar, 0)) desc, t.nombre
 $$;
 
+-- Estado de cuenta: una fila de saldo anterior por moneda y luego cada movimiento del período.
+-- debe = aumenta lo que el tercero nos debe (venta, anticipo entregado, pago que le hicimos);
+-- haber = lo baja (cobro, compra o servicio que le debemos). saldo > 0: nos debe; < 0: le debemos.
 create or replace function public.fin_estado_cuenta(p_tercero uuid, p_desde date, p_hasta date)
 returns table (moneda text, fecha date, tipo text, documento text, detalle text, debe numeric, haber numeric, saldo numeric,
                partida_id uuid, vence_el date)
@@ -115,6 +99,7 @@ set search_path = public as $$
    order by f.moneda, f.fecha, f.orden, f.en, f.documento
 $$;
 
+-- Antigüedad de saldos abiertos de un lado (cobrar o pagar).
 create or replace function public.fin_antiguedad(p_lado text)
 returns table (moneda text, tramo text, orden integer, saldo numeric, saldo_bs numeric, partidas integer)
 language sql stable security invoker
@@ -139,20 +124,8 @@ set search_path = public as $$
    order by p.moneda, 3
 $$;
 
-drop function if exists public.fin_partidas_abiertas();
-
--- Partidas que solo existen con F3: saldo a favor de clientes (sin líneas de compensación).
-delete from public.partidas p
- where p.origen_tabla = 'cxc_abonos' and p.clase = 'anticipo_cliente'
-   and not exists (select 1 from public.compensacion_lineas l where l.partida_id = p.id);
-update public.partidas set clase = 'factura_venta' where clase = 'venta_por_facturar';
-alter table public.partidas drop constraint partidas_clase_check,
-  add constraint partidas_clase_check check (clase in ('factura_venta', 'nota_credito_venta', 'anticipo_cliente', 'factura_proveedor',
-    'liquidacion_acopio', 'semana_estiba', 'flete', 'anticipo_proveedor', 'retencion', 'saldo_inicial', 'otro'));
-
-select public.fin_resincronizar();
-
-revoke all on function public.fin_sinc_cxc_cuota(uuid), public.fin_sinc_cxc_abono(uuid) from public, anon, authenticated;
+revoke all on function public.fin_tercero_roles(uuid) from public, anon;
+grant execute on function public.fin_tercero_roles(uuid) to authenticated;
 revoke execute on function public.fin_terceros_saldos(text, text), public.fin_estado_cuenta(uuid, date, date), public.fin_antiguedad(text)
   from public, anon;
 grant execute on function public.fin_terceros_saldos(text, text), public.fin_estado_cuenta(uuid, date, date), public.fin_antiguedad(text)

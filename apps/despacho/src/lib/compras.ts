@@ -1,6 +1,6 @@
 /**
  * Finanzas · F2 · Compras con orden de compra (replanteo aprobado 2026-12-14). Textos y cálculos puros.
- * Las reglas (firmas por monto, tolerancias, cotejo de tres vías) viven en 20280222000100_fin_f2_compras.sql.
+ * Las reglas (firmas por monto, tolerancias, cotejo de tres vías) viven en 20280226000100_fin_f2_compras.sql.
  */
 import type { Moneda } from './finanzas';
 

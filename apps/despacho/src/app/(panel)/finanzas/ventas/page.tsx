@@ -17,7 +17,7 @@ export default async function PaginaVentas() {
   }
   const [pf, ant] = await Promise.all([supabase.rpc('fin_ventas_por_facturar'), supabase.rpc('fin_anticipos')]);
   if (pf.error) {
-    return <section className="tarjeta"><h1>Ventas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de ventas de Finanzas (20280223000100_fin_f3_ventas.sql).</div></section>;
+    return <section className="tarjeta"><h1>Ventas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de ventas de Finanzas (20280227000100_fin_f3_ventas.sql).</div></section>;
   }
   const filas = leerPorFacturar(pf.data);
   const totales = totalesVentas(filas);
