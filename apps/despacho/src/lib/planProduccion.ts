@@ -23,6 +23,12 @@ export interface ParametrosProducto {
   seguridadKg: number;
   /** De dónde sale la capacidad (para mostrarlo): «línea medida», «líneas (nominal)», «catálogo». */
   capacidadFuente?: string | null;
+  /** Capacidad cargada en el producto (antes de compararla con sus líneas), para editarla. */
+  capacidadCatalogoKg?: number | null;
+  /** Capacidad distinta en algunos días (paradas de una línea o por horas): fecha → kg ese día. */
+  capacidadPorFecha?: Record<string, number>;
+  /** Producción fija (plan aprobado y congelado): fecha → kg. El cálculo no la mueve. */
+  fijo?: Record<string, number>;
 }
 
 export interface DemandaPlan {
@@ -36,6 +42,8 @@ export interface ExistenciasPlan {
   enProcesoKg: number;
   /** Lo en proceso con la fecha en que se libera (día de producción + días hasta liberar). */
   enProceso?: { kg: number; liberaEn: string | null }[];
+  /** Lo ya producido hoy (está dentro de enProceso): ocupa capacidad de hoy y cuenta para la meta del día. */
+  producidoHoyKg?: number;
 }
 
 export interface DiaPlan {
@@ -50,6 +58,10 @@ export interface DiaPlan {
   stockKg: number;
   /** Stock liberado al cierre del día si no se produce nada. */
   stockSinPlanKg: number;
+  /** Meta del día: lo que falta producir más lo ya producido hoy (solo cambia en el día 0). */
+  metaKg: number;
+  /** Producción fija del plan aprobado (congelada). */
+  congelado?: boolean;
 }
 
 export interface SemanaPlan { desde: string; hasta: string; pedidoKg: number; producirKg: number; parada?: number }
@@ -79,6 +91,8 @@ export interface PlanProducto {
   /** Pedidos dentro de los días del plan (incluye lo atrasado y lo sin fecha que vence en esos días). */
   pedidosKg: number;
   producirKg: number;
+  /** Ya producido hoy (dentro de enProcesoKg). */
+  producidoHoyKg: number;
   /** Último día con producción sugerida dentro de los días del plan. */
   producirHasta: string | null;
   /** Días de planta que ocupa lo sugerido (null si no hay capacidad cargada). */
@@ -128,6 +142,18 @@ export function sumarDias(fecha: string, n: number): string {
   const f = new Date(`${fecha}T12:00:00Z`);
   f.setUTCDate(f.getUTCDate() + n);
   return f.toISOString().slice(0, 10);
+}
+
+/** Hora en que empieza el día de planta (La Paz). */
+export const HORA_DIA_PLANTA = 3;
+
+/**
+ * Día de planta de un momento: empieza a las 03:00 de La Paz (UTC−4, sin horario de verano). El turno de la
+ * noche que pasa las 00:00 sigue siendo del día en que empezó. Igual que public.dia_planta().
+ */
+export function diaPlanta(momento: Date | string = new Date()): string {
+  const t = typeof momento === 'string' ? Date.parse(momento) : momento.getTime();
+  return new Date(t - (4 + HORA_DIA_PLANTA) * 3_600_000).toISOString().slice(0, 10);
 }
 
 /** Días entre dos fechas (b − a). */
@@ -192,6 +218,20 @@ export function calcularPlan(
   const cap = producto.capacidadKg == null ? Infinity : Math.max(0, Number(producto.capacidadKg) || 0);
   const seg = Math.max(0, producto.seguridadKg);
   const parada = fechas.map((f) => paradas.has(f));
+  const hoyProducido = Math.max(0, existencias.producidoHoyKg ?? 0);
+  // Capacidad de cada día: la del producto, la de ese día si hay paradas de línea o por horas, 0 en parada de planta;
+  // hoy, menos lo ya producido.
+  const capDia = fechas.map((f, i) => {
+    if (parada[i]) return 0;
+    const c = producto.capacidadPorFecha?.[f];
+    const base = c == null ? cap : Math.max(0, Math.min(cap, c));
+    return i === 0 ? Math.max(0, base - hoyProducido) : base;
+  });
+  const fijo = fechas.map((f, i) => {
+    const kg = producto.fijo?.[f];
+    if (kg == null) return null;
+    return i === 0 ? Math.max(0, kg - hoyProducido) : Math.max(0, kg);
+  });
 
   // Liberación de lo en proceso: por lote, en su fecha; vencida = mañana (o hoy si se libera el mismo día).
   const n = T + lib + 1;
@@ -206,6 +246,11 @@ export function calcularPlan(
 
   const producir = new Array<number>(T).fill(0);
   const libera = [...enProceso];
+  for (let p = 0; p < T; p++) {
+    if (fijo[p] == null) continue;
+    producir[p] = fijo[p]!;
+    libera[p + lib]! += fijo[p]!;
+  }
 
   const stockAl = (t: number, rel: number[]) => {
     let s = existencias.liberadoKg;
@@ -213,8 +258,8 @@ export function calcularPlan(
     return s;
   };
   const programar = (p: number, falta: number) => {
-    if (p < 0 || p >= T || parada[p]) return 0;
-    const q = Math.min(falta, cap - producir[p]!);
+    if (p < 0 || p >= T || fijo[p] != null) return 0;
+    const q = Math.min(falta, capDia[p]! - producir[p]!);
     if (q <= EPS) return 0;
     producir[p]! += q;
     libera[p + lib]! += q;
@@ -242,6 +287,7 @@ export function calcularPlan(
     horizonte.push({
       fecha: fechas[t]!, parada: parada[t]!, pedidoKg: pedido[t]!, sinFechaKg: sinFecha[t]!,
       producirKg: producir[t]!, liberaKg: libera[t]!, stockKg, stockSinPlanKg,
+      metaKg: producir[t]! + (t === 0 ? hoyProducido : 0), congelado: fijo[t] != null,
     });
   }
 
@@ -261,7 +307,7 @@ export function calcularPlan(
     for (let t = 0; t < T; t++) {
       stockCap += enProceso[t]!;
       const p = t - lib;
-      if (p >= 0 && !parada[p]) stockCap += cap;
+      if (p >= 0) stockCap += fijo[p] ?? capDia[p]!;
       stockCap -= pedido[t]!;
       aCapacidad.push({ fecha: fechas[t]!, parada: parada[t]!, pedidoKg: pedido[t]!, stockKg: stockCap });
     }
@@ -274,7 +320,7 @@ export function calcularPlan(
     producto, liberadoKg: existencias.liberadoKg, enProcesoKg, atrasadoKg, sinFechaKg, sinFechaHasta, sinFechaSinPlazoKg, sinProgramarKg,
     pedidosKg: pedido.slice(0, dias).reduce((a, b) => a + b, 0),
     producirKg, producirHasta: ultimo == null ? null : fechas[ultimo]!,
-    diasPlanta: Number.isFinite(cap) && cap > 0 ? producirKg / cap : null,
+    diasPlanta: Number.isFinite(cap) && cap > 0 ? producirKg / cap : null, producidoHoyKg: hoyProducido,
     quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad,
   };
 }

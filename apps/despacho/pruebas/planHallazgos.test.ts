@@ -1,8 +1,9 @@
 // Pruebas de aceptación de la revisión del plan de producción (H1 a H14): cada una afirma el comportamiento
-// correcto. Todas fallaban con el plan anterior. Fase 1: H1 a H9, H13 y H14. Fase 2: H10 a H12.
+// correcto. Todas fallaban con el plan anterior. Fase 1: H1 a H9, H13 y H14. Fase 2: H10 a H12 (meta del turno estable).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularPlan, capacidadProducto, toneladasLibres, repartirSinFecha, sumarDias } from '../src/lib/planProduccion.ts';
+import { calcularPlan, capacidadProducto, diaPlanta, toneladasLibres, repartirSinFecha, sumarDias } from '../src/lib/planProduccion.ts';
+import { metaTurno } from '../src/lib/turnosLinea.ts';
 import { pideMasDeLoLibre, textoLibres, type LibresProducto } from '../src/lib/libres.ts';
 
 const HOY = '2026-12-13';
@@ -99,4 +100,50 @@ test('cotizador: avisa si la fecha de despacho llega antes de poder entregar', (
   assert.equal(pideMasDeLoLibre(l, 180_000, sumarDias(HOY, 30)), true);
   assert.match(textoLibres(l, 100_000, sumarDias(HOY, 5)), /no llega para el 18\/12/);
   assert.match(textoLibres({ ...l, libresKg: 0, conAtraso: true }, 0), /salen tarde/);
+});
+
+
+test('H10 · la meta del turno no cambia porque el turno anterior ya registró producción', () => {
+  const dem = [{ producto_id: 'h', kg: 100_000, fecha: sumarDias(HOY, 3) }];
+  const turnos = [{ hora_inicio: '03:00', hora_fin: '15:00' }, { hora_inicio: '15:00', hora_fin: '03:00' }];
+  const antes = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, dem, HOY, sinParadas);
+  // El turno 1 registró 25 t (lote de hoy, en análisis): el plan de hoy baja, la meta del día no.
+  const despues = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 25_000, enProceso: [{ kg: 25_000, liberaEn: sumarDias(HOY, 1) }], producidoHoyKg: 25_000 },
+    dem, HOY, sinParadas);
+  assert.equal(despues.dias[0]!.metaKg, antes.dias[0]!.metaKg);
+  assert.equal(metaTurno(despues.dias[0]!.metaKg, turnos[1], turnos).kg, metaTurno(antes.dias[0]!.metaKg, turnos[1], turnos).kg);
+  assert.equal(despues.dias[0]!.producirKg, antes.dias[0]!.producirKg - 25_000);
+});
+
+test('H11 · con capacidad limitada, lo ya producido hoy no suma capacidad extra al día', () => {
+  const dem = [{ producto_id: 'h', kg: 600_000, fecha: sumarDias(HOY, 7) }];
+  const antes = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, dem, HOY, sinParadas);
+  const despues = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 25_000, enProceso: [{ kg: 25_000, liberaEn: sumarDias(HOY, 1) }], producidoHoyKg: 25_000 },
+    dem, HOY, sinParadas);
+  assert.equal(despues.dias[7]!.stockKg, antes.dias[7]!.stockKg);
+  assert.equal(despues.dias[0]!.producirKg, 25_000);
+});
+
+test('H12 · el día de planta empieza a las 03:00: el turno que pasa la medianoche conserva su día', () => {
+  assert.equal(diaPlanta('2026-12-14T05:00:00Z'), '2026-12-13'); // 01:00 en La Paz
+  assert.equal(diaPlanta('2026-12-14T06:59:00Z'), '2026-12-13'); // 02:59
+  assert.equal(diaPlanta('2026-12-14T07:00:00Z'), '2026-12-14'); // 03:00
+});
+
+test('plan aprobado congelado: el cálculo respeta lo fijo y no lo mueve', () => {
+  const dem = [{ producto_id: 'h', kg: 200_000, fecha: sumarDias(HOY, 6) }];
+  const fijo = { [HOY]: 10_000, [sumarDias(HOY, 1)]: 0, [sumarDias(HOY, 2)]: 0, [sumarDias(HOY, 3)]: 0 };
+  const pl = calcularPlan(P({ fijo }), { liberadoKg: 0, enProcesoKg: 0 }, dem, HOY, sinParadas);
+  assert.equal(pl.dias[0]!.producirKg, 10_000);
+  assert.ok(pl.dias.slice(1, 4).every((d) => d.producirKg === 0 && d.congelado));
+  // Lo que falta (200 + 29 − 10 = 219 t) se produce en los días libres 4 y 5, que no alcanzan (100 t): queda tarde.
+  assert.equal(pl.dias[4]!.producirKg + pl.dias[5]!.producirKg, 100_000);
+  assert.ok(pl.tardeKg > 0);
+});
+
+test('paradas de una línea o por horas bajan la capacidad de ese día', () => {
+  const dem = [{ producto_id: 'h', kg: 100_000, fecha: sumarDias(HOY, 3) }];
+  const pl = calcularPlan(P({ capacidadPorFecha: { [sumarDias(HOY, 2)]: 20_000 } }), { liberadoKg: 0, enProcesoKg: 0 }, dem, HOY, sinParadas);
+  assert.ok(pl.dias[2]!.producirKg <= 20_000);
+  assert.equal(pl.tardeKg, 0);
 });

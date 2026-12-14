@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { cierraPorDia, type RegistroConsumo } from '@/lib/cierreDia';
 import { notFound } from 'next/navigation';
 import type { crearClienteServidor } from '@/lib/supabase/server';
-import { cargarPlanPlanta } from '@/lib/planServidor';
+import { cargarPlanPlanta, metaAprobada } from '@/lib/planServidor';
 import {
   BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, horarioTurno, horarioTurnoTexto, kgTexto,
   leerPlazoRegistroH, limiteRegistros, plazoTurnoH, resumenEventos, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
@@ -54,11 +54,19 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   let metaKg = 0;
   const productoId = t.linea_producto?.producto_id;
   if (productoId) {
+    // Fase 2 del plan: la meta sale del plan aprobado (no cambia durante el día); sin plan aprobado, del plan calculado
+    // con lo que ya se produjo hoy sumado (la meta del día no baja porque el turno anterior registró producción).
     const plan = await cargarPlanPlanta(supabase);
     const p = plan.planes.find((x) => x.producto.producto_id === productoId);
-    const dia = p?.dias.find((d) => d.fecha === t.fecha);
-    metaKg = dia?.parada ? 0 : metaTurno(dia?.producirKg ?? 0, horarioTurno(t), turnosLinea).kg;
-    if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
+    const dia = p?.horizonte.find((d) => d.fecha === t.fecha);
+    const aprobada = metaAprobada(plan.aprobado, t.fecha, t.linea_id);
+    const paradaPlanta = plan.paradas.some((x) => x.fecha === t.fecha && !x.linea_id && x.horas == null);
+    const diaKg = aprobada ?? (dia?.parada ? 0 : dia?.metaKg ?? 0);
+    metaKg = paradaPlanta ? 0 : metaTurno(diaKg, horarioTurno(t), turnosLinea).kg;
+    if (p || aprobada != null) {
+      meta = paradaPlanta ? 'Día de parada'
+        : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t${aprobada != null ? ' (plan aprobado)' : ''}`;
+    }
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
     pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula };

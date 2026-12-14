@@ -74,7 +74,7 @@ reset role;
 create temp table dem as
   select (x ->> 'fecha')::date as fecha, (x ->> 'hasta')::date as hasta, x ->> 'origen' as origen, (x ->> 'kg')::numeric as kg
     from jsonb_array_elements((:'d')::jsonb -> 'demanda') x where x ->> 'producto_id' = :'prod';
-select pg_temp.verificar(((:'d')::jsonb ->> 'hoy')::date = :'hoy', 'el plan trae la fecha de hoy de Bolivia');
+select pg_temp.verificar(((:'d')::jsonb ->> 'hoy')::date in (date :'hoy', ((now() at time zone 'America/La_Paz') - interval '3 hours')::date), 'el plan trae la fecha de hoy de Bolivia (o el día de planta, desde la fase 2)');
 select pg_temp.verificar(exists (select 1 from dem where fecha = date :'hoy' + 3 and kg = 100000 and origen = 'envio'), 'cuenta el envío planificado');
 select pg_temp.verificar(exists (select 1 from dem where fecha is null and hasta = date :'hoy' + 20 and kg = 90000), 'envío sin fecha de carga: plazo = entrega vigente');
 select pg_temp.verificar(exists (select 1 from dem where fecha is null and hasta = date :'hoy' + 40 and kg = 80000 and origen = 'envio'), 'otro envío sin fecha de carga, con su propio plazo');
