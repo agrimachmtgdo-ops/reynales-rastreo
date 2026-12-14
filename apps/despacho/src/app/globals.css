@@ -10829,3 +10829,37 @@ a.tb-dia:hover { background: #f8faf8; }
 .credito-cuentas dd.gc-negativo { color: var(--rojo); }
 .credito-pedido.credito-pasa { border-left: 4px solid var(--rojo); }
 .credito-aviso { margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: var(--rojo-suave); border: 1px solid #f3c7c1; color: var(--tinta); }
+
+/* ERP · E5a · Por pagar (diseño «CxP - E5 …») */
+.cxp-tarjetas { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.cxp-grupo-tarjetas { display: contents; }
+.cxp-cifra { display: flex; flex-direction: column; gap: 4px; min-width: 170px; flex: 1; margin: 0; }
+.cxp-cifra strong { font-size: 22px; color: var(--tinta); }
+.cxp-cifra-rojo { border-left: 4px solid var(--rojo); }
+.cxp-cifra-rojo strong { color: var(--rojo); }
+.cxp-cifra-oro { border-left: 4px solid var(--dorado, #E2A900); }
+.cxp-vencido { color: var(--rojo); font-weight: 700; }
+.cxp-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cxp-lista li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.cxp-lista li p { margin: 4px 0 0; }
+.cxp-antiguedad th, .cxp-antiguedad td { white-space: nowrap; }
+.cxp-registrar { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.cxp-principal { display: flex; flex-direction: column; gap: 16px; }
+.cxp-lateral { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+.cxp-pie { grid-column: 1 / -1; }
+.cxp-pie .teso-pie { border-top: none; padding-top: 0; }
+.cxp-paso { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 999px; background: var(--verde-suave); color: var(--verde-oscuro); font-size: 15px; }
+.cxp-monto { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+.cxp-repartir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cxp-cuotas input, .cxp-cuotas select { min-height: 44px; width: 100%; }
+.cxp-cuadre { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cxp-niveles { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.cxp-niveles li.activo { font-weight: 700; color: var(--verde-oscuro); }
+.cxp-banco { border: 2px solid var(--ambar-borde); background: var(--ambar-suave); }
+.cxp-retenciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.cxp-retencion h3 { margin: 0 0 6px; font-size: 16px; }
+.cxp-check { flex-direction: row !important; align-items: center; gap: 8px; }
+@media (max-width: 900px) {
+  .cxp-registrar { grid-template-columns: 1fr; }
+  .cxp-lateral { position: static; }
+}
