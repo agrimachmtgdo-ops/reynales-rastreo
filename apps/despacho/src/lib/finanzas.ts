@@ -29,6 +29,7 @@ export const CLASE_PARTIDA: Record<string, string> = {
 export const PESTANAS_FINANZAS = [
   { clave: 'posicion', texto: 'Posición', href: '/finanzas' },
   { clave: 'terceros', texto: 'Terceros', href: '/finanzas/terceros' },
+  { clave: 'ventas', texto: 'Ventas', href: '/finanzas/ventas' },
   { clave: 'compras', texto: 'Compras', href: '/finanzas/compras' },
 ] as const;
 export type PestanaFinanzas = (typeof PESTANAS_FINANZAS)[number]['clave'];
