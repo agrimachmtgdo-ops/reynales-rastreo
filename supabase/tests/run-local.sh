@@ -106,6 +106,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280221000100_fin_f1_partidas.sql ]] && continue
   [[ "$f" == *20280221000200_fin_f1_consultas.sql ]] && continue
   [[ "$f" == *20280222000100_fin_f2_compras.sql ]] && continue
+  [[ "$f" == *20280223000100_fin_f3_ventas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2680,6 +2681,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280222000100_fin_f2_compras.sql 2>/dev/nu
 "${PSQL[@]}" -d "$DB" -f revertir/20280222000100_fin_f2_compras.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.ordenes_compra') is null and to_regprocedure('public.registrar_factura_oc(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'cxp_documentos' and column_name in ('orden_id', 'cotejo'))" | grep -qx t || { echo "FALLÓ: la reversión de F2 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280222000100_fin_f2_compras.sql >/dev/null
+echo "→ Finanzas F3: la deuda del cliente nace con la factura; anticipos de clientes en el libro"
+"${PSQL[@]}" -d "$DB" -f migrations/20280223000100_fin_f3_ventas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/506_fin_f3_ventas.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280223000100_fin_f3_ventas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fin_partidas_abiertas()') is null and to_regprocedure('public.fin_anticipos()') is null and not exists (select 1 from public.partidas where clase = 'venta_por_facturar') and position('venta_por_facturar' in pg_get_functiondef('public.fin_sinc_cxc_cuota(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de F3 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280223000100_fin_f3_ventas.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"

@@ -34,7 +34,7 @@ export default async function PaginaAnticipos() {
   const hoy = hoyLaPaz();
   const [lis, uni, cuo, ter, cen, ctas, lim, pend] = await Promise.all([
     supabase.rpc('cxp_anticipos_lista'),
-    supabase.rpc('anticipos_unificados'),
+    supabase.rpc('fin_anticipos'),
     supabase.rpc('cxp_cuotas_saldo', { p_fecha: hoy, p_tercero: null }),
     supabase.rpc('terceros_lista'),
     supabase.from('centros_costo').select('id, codigo, nombre').eq('activo', true).order('orden'),
@@ -46,7 +46,8 @@ export default async function PaginaAnticipos() {
     return <section className="tarjeta"><h1>Anticipos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de anticipos (20280209000100_erp_e6a_anticipos.sql).</div></section>;
   }
   const anticipos = leerAnticipos(lis.data);
-  const unificados = leerUnificados(uni.data);
+  // Finanzas F3: los anticipos de otros módulos se leen del libro único (fin_anticipos); si aún no está, de antes.
+  const unificados = leerUnificados(uni.error ? (await supabase.rpc('anticipos_unificados')).data : uni.data);
   const resumen = resumenAnticipos(unificados, anticipos);
   const cuotas = leerCuotasSaldo(cuo.data).filter((c) => c.saldo > 0 && c.destino === 'proveedor');
   const terceros = ((ter.data ?? []) as { id: string; nombre: string; activo?: boolean }[])

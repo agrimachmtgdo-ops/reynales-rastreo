@@ -6,6 +6,7 @@ import {
   TRAMOS, leerAntiguedad, leerSaldos, tablaAntiguedad, totalesPorMoneda, vencidoBs, type FilaAntiguedad, type Moneda,
 } from '@/lib/finanzas';
 import { leerSinFacturar, sinFacturarPorMoneda } from '@/lib/compras';
+import { leerPorFacturar, totalesVentas } from '@/lib/ventas-libro';
 import PestanasFinanzas from './Pestanas';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,7 @@ export default async function PaginaPosicion() {
   if (!permisos.gestionaTesoreria) {
     return <section className="tarjeta"><h1>Finanzas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
   }
-  const [sal, cob, pag, caj, ctas, err, rsf] = await Promise.all([
+  const [sal, cob, pag, caj, ctas, err, rsf, vpf] = await Promise.all([
     supabase.rpc('fin_terceros_saldos', { p_rol: null, p_moneda: null }),
     supabase.rpc('fin_antiguedad', { p_lado: 'cobrar' }),
     supabase.rpc('fin_antiguedad', { p_lado: 'pagar' }),
@@ -56,6 +57,7 @@ export default async function PaginaPosicion() {
     supabase.from('cuentas_bancarias').select('id, banco, moneda, clase, ultimos4, activa').order('clase').order('banco'),
     supabase.from('fin_sinc_errores').select('id', { count: 'exact', head: true }),
     supabase.rpc('fin_recibido_sin_facturar'),
+    supabase.rpc('fin_ventas_por_facturar'),
   ]);
   if (sal.error) {
     return <section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1 (20280221000100 y 20280221000200).</div></section>;
@@ -76,6 +78,8 @@ export default async function PaginaPosicion() {
   const errores = err.count ?? 0;
   // F2: lo recibido con orden de compra que el proveedor todavía no facturó (deuda que viene).
   const sinFactura = rsf.error ? [] : sinFacturarPorMoneda(leerSinFacturar(rsf.data));
+  // F3: lo despachado que todavía no se facturó (aún no es deuda del cliente).
+  const ventasSinFactura = vpf.error ? [] : totalesVentas(leerPorFacturar(vpf.data)).filter((t) => t.despachado > 0);
 
   return (
     <div className="pagina-pedidos pagina-tesoreria">
@@ -83,7 +87,7 @@ export default async function PaginaPosicion() {
         <div>
           <p className="teso-antetitulo">Finanzas · Posición</p>
           <h1>Quién nos debe, a quién debemos y cuánto hay</h1>
-          <p className="ayuda">Todo sale de un solo libro de deudas: ventas, maní, estiba, compras, servicios, anticipos y retenciones.</p>
+          <p className="ayuda">Todo sale de un solo libro de deudas: ventas facturadas, maní, estiba, compras, servicios, anticipos y retenciones. Lo vendido sin factura todavía no es deuda del cliente.</p>
         </div>
       </div>
       <PestanasFinanzas activa="posicion" />
@@ -100,6 +104,9 @@ export default async function PaginaPosicion() {
         ))}
         {dinero.map((d) => (
           <div key={`d-${d.moneda}`} className="tarjeta cxp-cifra"><span className="ayuda">Caja y bancos ({d.moneda === 'USD' ? 'USD' : 'Bs'})</span><strong>{monto(d.total, d.moneda)}</strong><span className="ayuda">{d.cuentas} cuenta{d.cuentas === 1 ? '' : 's'} · saldo del libro de tesorería</span></div>
+        ))}
+        {ventasSinFactura.map((t) => (
+          <div key={`v-${t.moneda}`} className="tarjeta cxp-cifra"><span className="ayuda">Despachado sin facturar ({t.moneda === 'USD' ? 'USD' : 'Bs'})</span><strong className="cxp-cifra-oro">{monto(t.despachado, t.moneda)}</strong><span className="ayuda"><Link href="/finanzas/ventas">Ventas</Link> · aún no es deuda del cliente</span></div>
         ))}
         {sinFactura.map((d) => (
           <div key={`r-${d.moneda}`} className="tarjeta cxp-cifra"><span className="ayuda">Recibido sin factura ({d.moneda === 'USD' ? 'USD' : 'Bs'})</span><strong className="cxp-cifra-oro">{monto(d.monto, d.moneda)}</strong><span className="ayuda"><Link href="/finanzas/compras">Compras</Link> · deuda que viene</span></div>
