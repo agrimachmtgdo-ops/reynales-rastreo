@@ -187,7 +187,20 @@
   .rv-registro time { grid-column: 1 / -1; }
   .rv-menu-caja { width: min(300px, 80vw); }
   /* La decisión queda fija abajo; la página reserva su alto para no tapar contenido (obs. 41). */
-  .rv-pagina.con-decision { padding-bottom: 190px; }
-  .rv-decision { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; box-shadow: 0 -6px 20px rgba(43, 29, 16, .14); }
+  .rv-pagina.con-decision { padding-bottom: calc(150px + 64px); }
+  .rv-decision { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100; max-height: 38vh; overflow-y: auto; border-radius: 12px 12px 0 0; box-shadow: 0 -6px 20px rgba(43, 29, 16, .14); }
   .rv-decision h3 { display: none; }
+  /* En el celular la barra fija lleva solo los botones: el motivo ya sale en la alerta roja de arriba. */
+  .rv-decision .rv-alerta-linea, .rv-decision .rv-nota { display: none; }
+  .rv-pagina .boton, .rv-tabs a, .rv-tabs button, .rv-menu > summary { min-height: 40px; }
+  .rv-pagina input, .rv-pagina select, .rv-pagina textarea { min-height: 44px; font-size: 16px; }
+  .rv-lista .rp-cabecera h1 { font-size: 18px; line-height: 24px; }
 }
+
+/* Lista de turnos en computadora: seis columnas que caben en 1280 px con el menú lateral. */
+.rv-lista .rp-cabecera h1, .t4-pagina .rp-cabecera h1 { font-size: 22px; line-height: 28px; }
+@media (min-width: 1101px) {
+  .rv-lista .t4-fila { grid-template-columns: minmax(170px, 1.6fr) repeat(6, minmax(60px, .7fr)) minmax(150px, 1.2fr); gap: 8px; padding: 8px 12px; }
+  .rv-lista .t4-panel { overflow-x: auto; }
+}
+summary:focus-visible { outline: 3px solid var(--foco, #1d6b3a); outline-offset: 2px; }

@@ -60,8 +60,10 @@ test('balance: entró 1.227 = al silo 1.190 + merma 40 + diferencia −3 kg (−
 
 test('horómetro mayor que el turno y OEE sobre 100 %: datos imposibles', () => {
   const lect = [{ nombre: 'Extrusora - 1', apertura: 1250, cierre: 1251 }, { nombre: 'Extrusora - 2', apertura: 980, cierre: 980.7 }, { nombre: 'Molino', apertura: 5, cierre: null }];
-  assert.deepEqual(horometroImposible(lect, 21), [{ nombre: 'Extrusora - 1', horas: 1 }, { nombre: 'Extrusora - 2', horas: 0.7 }]);
-  assert.deepEqual(horometroImposible(lect, 45), [{ nombre: 'Extrusora - 1', horas: 1 }]);
+  // Tolerancia por defecto 30 min (la del control del cierre): 1,0 h en 21 min es imposible; 0,7 h no.
+  assert.deepEqual(horometroImposible(lect, 21), [{ nombre: 'Extrusora - 1', horas: 1 }]);
+  assert.deepEqual(horometroImposible(lect, 21, 10), [{ nombre: 'Extrusora - 1', horas: 1 }, { nombre: 'Extrusora - 2', horas: 0.7 }]);
+  assert.deepEqual(horometroImposible(lect, 45), []);
   assert.equal(oeeImposible({ disponibilidad_pct: 85.7, desempeno_pct: 197.5, calidad_pct: 96.7 }), true);
   assert.equal(oeeImposible({ disponibilidad_pct: 90, desempeno_pct: 100, calidad_pct: 99 }), false);
   assert.equal(oeeImposible({ imposible: true }), true);

@@ -26,8 +26,8 @@ update public.usuarios set activo = true, perfiles = '{produccion}' where id = :
 update public.usuarios set activo = true, perfiles = '{planta}' where id = :'tab';
 
 -- 1. Interruptores: el del horómetro nace encendido (datos imposibles); los demás, apagados.
-select pg_temp.verificar((select activo and valor = 10 from public.controles_produccion where clave = 'aprobar_horometro_imposible'),
-  'horómetro mayor que el turno: encendido, tolerancia 10 min (como el cierre en la tableta)');
+select pg_temp.verificar((select activo from public.controles_produccion where clave = 'aprobar_horometro_imposible'),
+  'horómetro mayor que el turno: encendido (tolerancia: la del control del cierre)');
 select pg_temp.verificar((select count(*) = 3 and bool_and(not activo) from public.controles_produccion
                            where clave in ('aprobar_oee_imposible', 'aprobar_balance_fuera', 'aprobacion_propia_sin_rojas')),
   'OEE, balance y aprobación propia: apagados');
@@ -85,7 +85,7 @@ select public.alertas_turno(:'t') as al \gset
 reset role;
 select pg_temp.verificar(exists (select 1 from jsonb_array_elements(:'al'::jsonb -> 'alertas') a
                                   where a ->> 'clave' = 'aprobar_horometro_imposible' and a ->> 'nivel' = 'rojo' and (a ->> 'bloquea')::boolean
-                                    and a ->> 'texto' like '%Extrusora - 1 1,0 h, Extrusora - 2 0,7 h en un turno de 0,35 h (21 min, de 21:42 a 22:03)%'),
+                                    and a ->> 'texto' like '%Extrusora - 1 1,0 h en un turno de 0,35 h (21 min, de 21:42 a 22:03)%'),
   'alerta roja que bloquea: horómetro mayor que el turno');
 select pg_temp.verificar(exists (select 1 from jsonb_array_elements(:'al'::jsonb -> 'alertas') a
                                   where a ->> 'clave' = 'aprobar_oee_imposible' and a ->> 'nivel' = 'rojo' and not (a ->> 'bloquea')::boolean),

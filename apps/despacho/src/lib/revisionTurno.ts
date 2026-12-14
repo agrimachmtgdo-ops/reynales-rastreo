@@ -10,7 +10,19 @@ const ZONA = 'America/La_Paz';
 const hora = (ms: number) => new Date(ms).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA });
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export interface TurnoConHoras { abierto_en: string; cerrado_en?: string | null; marcha_desde?: string | null }
+export interface TurnoConHoras {
+  abierto_en: string; cerrado_en?: string | null; marcha_desde?: string | null;
+  /** false: turno anterior a la duración única (cuenta con el horario de la plantilla, como en la base). */
+  duracion_unica?: boolean | null; registro_tardio?: boolean | null;
+}
+
+/** Duración que calcula la base (duracion_turno): manda sobre el cálculo local cuando se tiene. */
+export interface DuracionBase { desde: string; hasta: string; en_curso?: boolean }
+
+/** El turno cuenta desde la apertura real (no es anterior a la duración única ni registrado tarde). */
+export function usaDuracionUnica(t: TurnoConHoras): boolean {
+  return t.duracion_unica !== false && !t.registro_tardio;
+}
 
 export interface PeriodoTurno {
   /** Inicio: «la línea corrió desde» si se anotó; si no, la apertura. */
@@ -23,7 +35,12 @@ export interface PeriodoTurno {
 }
 
 /** La única duración del turno en toda la pantalla (la misma que periodo_turno_real en la base). */
-export function periodoTurno(t: TurnoConHoras, ahora = Date.now()): PeriodoTurno {
+export function periodoTurno(t: TurnoConHoras, ahora = Date.now(), base?: DuracionBase | null): PeriodoTurno {
+  if (base?.desde && base?.hasta) {
+    const ini = Date.parse(base.desde), fin = Math.max(ini, Date.parse(base.hasta));
+    const min = r1((fin - ini) / 60_000);
+    return { inicioMs: ini, finMs: fin, minutos: min, horas: Math.round((min / 60) * 100) / 100, enCurso: base.en_curso ?? !t.cerrado_en };
+  }
   const inicioMs = Date.parse(t.marcha_desde ?? t.abierto_en);
   const enCurso = !t.cerrado_en;
   const finMs = Math.max(inicioMs, enCurso ? ahora : Date.parse(t.cerrado_en!));
@@ -32,8 +49,8 @@ export function periodoTurno(t: TurnoConHoras, ahora = Date.now()): PeriodoTurno
 }
 
 /** «21:42 a 22:03» (o «21:42 a ahora» si sigue abierto). */
-export function horarioReal(t: TurnoConHoras): string {
-  const p = periodoTurno(t);
+export function horarioReal(t: TurnoConHoras, base?: DuracionBase | null): string {
+  const p = periodoTurno(t, Date.now(), base);
   return `${hora(p.inicioMs)} a ${p.enCurso ? 'ahora' : hora(p.finMs)}`;
 }
 
@@ -110,7 +127,7 @@ export function balanceSimple({ entraKg, salidaKg, mermaKg, toleranciaPct, marge
 export interface LecturaHorometro { nombre: string; apertura: number | null; cierre: number | null }
 
 /** Equipos con más horas de horómetro que el turno (más la tolerancia en minutos): dato imposible (obs. 27, 31). */
-export function horometroImposible(lecturas: LecturaHorometro[], minutosTurno: number, toleranciaMin = 10) {
+export function horometroImposible(lecturas: LecturaHorometro[], minutosTurno: number, toleranciaMin = 30) {
   return lecturas
     .filter((l) => l.apertura != null && l.cierre != null)
     .map((l) => ({ nombre: l.nombre, horas: Math.round((Number(l.cierre) - Number(l.apertura)) * 100) / 100 }))

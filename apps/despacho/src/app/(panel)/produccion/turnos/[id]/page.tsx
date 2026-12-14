@@ -25,7 +25,7 @@ import RegistrosTurno from './RegistrosTurno';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
 import {
   balanceSimple, decisionAprobar, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
-  producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type Semaforo,
+  producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type DuracionBase, type Semaforo,
 } from '@/lib/revisionTurno';
 import '../revision.css';
 
@@ -54,7 +54,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: rend }, { data: alr }, { data: ene }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: rend }, { data: alr }, { data: ene }, { data: dur }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
@@ -68,6 +68,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('alertas_turno', { p_turno: id }),
     // Energía: el mismo cálculo que la pantalla de cierre (obs. 40).
     supabase.rpc('energia_turno', { p_turno: id }),
+    // La duración que calcula la base (turnos anteriores a la duración única conservan su plantilla).
+    supabase.rpc('duracion_turno', { p_turno: id }),
   ]);
   if (!data) notFound();
   const rendimiento = rend as Rendimiento | null;
@@ -109,8 +111,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const admite = turnoAdmiteEventos(t);
 
   // Una sola duración (obs. 31): de la apertura (o «la línea corrió desde») al cierre.
-  const periodo = periodoTurno(t);
-  const horario = horarioReal(t);
+  const durBase = (dur as DuracionBase | null) ?? null;
+  const periodo = periodoTurno(t, Date.now(), durBase);
+  const horario = horarioReal(t, durBase);
   const duracion = duracionCorta(periodo.minutos);
   const paradas = paradasEnTurno(eventos, periodo);
   const producido = producidoTurno(r, lineaEstimada);
@@ -124,7 +127,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { rojas, avisos, bloquean } = separarAlertas(cerrado ? alertas?.alertas : []);
   const horometroRojo = rojas.some((a) => a.clave === 'aprobar_horometro_imposible');
   const extrusoras = estimado?.extrusoras ?? [];
-  const horasRojas = new Set(horometroImposible(extrusoras.map((x) => ({ nombre: x.nombre, apertura: x.horometro_apertura ?? null, cierre: x.horometro_cierre ?? null })), periodo.minutos, 0).map((x) => x.nombre));
+  const horasRojas = new Set(!horometroRojo ? [] : horometroImposible(extrusoras.map((x) => ({ nombre: x.nombre, apertura: x.horometro_apertura ?? null, cierre: x.horometro_cierre ?? null })), periodo.minutos).map((x) => x.nombre));
   const alertaRevisar = cerrado && !!alertas?.pide_motivo;
   const decision = decisionAprobar({
     cerrado: t.estado === 'cerrado', correccion, porDia, apruebaTurnos: permisos.apruebaTurnos, esAdmin: permisos.reabreTurnos, propio,

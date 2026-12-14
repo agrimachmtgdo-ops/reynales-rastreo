@@ -6,7 +6,7 @@ import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { agruparPorLinea, nombreConLinea } from '@/lib/turnosLinea';
 import { ESTADOS_LISTA, fechaLarga, horaBolivia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
 import { POR_PAGINA, cargarTurnos, leerFiltros, materiaPrimaKg, minutosTexto, toneladas, totalesTurnos, urlTurnos, type FilaTurno, type FiltrosTurnos } from '@/lib/turnosLista';
-import { horarioReal, horometroImposible, periodoTurno, producidoTurno, rendimientoPorLinea } from '@/lib/revisionTurno';
+import { horarioReal, horometroImposible, periodoTurno, producidoTurno, rendimientoPorLinea, usaDuracionUnica } from '@/lib/revisionTurno';
 import './revision.css';
 import LineasAhora from '@/app/planta/LineasAhora';
 import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
@@ -121,7 +121,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
     ? await supabase.from('lecturas_horometro_turno').select('turno_id, apertura, cierre, equipo:equipos_planta(nombre)').in('turno_id', cerradosPagina)
     : { data: [] };
   const lecturas = (lectData ?? []) as unknown as { turno_id: string; apertura: number | null; cierre: number | null; equipo: { nombre: string } | null }[];
-  const horometroRojo = new Set(lista.pagina.filter((x) => x.t.cerrado_en && horometroImposible(
+  const horometroRojo = new Set(lista.pagina.filter((x) => x.t.cerrado_en && usaDuracionUnica(x.t as typeof x.t & { duracion_unica?: boolean | null }) && horometroImposible(
     lecturas.filter((l) => l.turno_id === x.t.id).map((l) => ({ nombre: l.equipo?.nombre ?? '', apertura: l.apertura, cierre: l.cierre })),
     periodoTurno(x.t as typeof x.t & { marcha_desde?: string | null }).minutos).length > 0).map((x) => x.t.id));
   const rojasPorRevisar = lista.pagina.filter((x) => horometroRojo.has(x.t.id) && x.estado === 'por_aprobar').length;

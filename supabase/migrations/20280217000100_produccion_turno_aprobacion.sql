@@ -8,7 +8,8 @@
 --     100 % y balance del turno en rojo (diferencia sobre la tolerancia de la línea + margen).
 --     alertas_turno las devuelve con 'nivel' = 'rojo' y 'bloquea'.
 --  3. Interruptores (controles_produccion, fase 3):
---       aprobar_horometro_imposible  ENCENDIDO: solo impide datos imposibles (tolerancia 10 min, la misma del cierre en la tableta).
+--       aprobar_horometro_imposible  ENCENDIDO: solo impide datos imposibles. La tolerancia es la del control del cierre
+--       («horometro_dentro_turno», 30 min), para que un turno que cerró nunca quede sin poder aprobarse.
 --       aprobar_oee_imposible        apagado: la alerta roja pide motivo; encendido, no se aprueba.
 --       aprobar_balance_fuera        apagado: idem (margen 2 puntos sobre la tolerancia de la línea).
 --       aprobacion_propia_sin_rojas  apagado: encendido, quien registró el turno no lo aprueba con alertas rojas.
@@ -26,8 +27,8 @@
 -- 1. Interruptores ---------------------------------------------------------------------------------
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos, activo, valor, unidad) values
  ('aprobar_horometro_imposible', 'Horómetro mayor que el turno',
-  'No se aprueba un turno cuyo horómetro marca más horas que el tiempo entre la apertura y el cierre (más esta tolerancia en minutos), tampoco el administrador. Nace encendido: solo impide datos imposibles.',
-  3, '27, 31, 43', true, 10, 'min'),
+  'No se aprueba un turno cuyo horómetro marca más horas que el tiempo entre la apertura y el cierre (más la tolerancia del control «Horómetro dentro del turno»), tampoco el administrador. Nace encendido: solo impide datos imposibles.',
+  3, '27, 31, 43', true, null, null),
  ('aprobar_oee_imposible', 'OEE con un factor sobre 100 %',
   'Un turno con disponibilidad, desempeño o calidad sobre 100 % es alerta roja. Apagado pide motivo; encendido no se aprueba (tampoco el administrador).',
   3, '37, 43', false, null, null),
@@ -39,7 +40,7 @@ insert into public.controles_produccion (clave, nombre, descripcion, fase, halla
   3, '34', false, null, null)
 on conflict (clave) do nothing;
 insert into public.controles_produccion_historial (clave, activo, valor, motivo)
-select 'aprobar_horometro_imposible', true, 10, 'Nace encendido: solo impide datos imposibles (registro guiado del 13/12).'
+select 'aprobar_horometro_imposible', true, null, 'Nace encendido: solo impide datos imposibles (registro guiado del 13/12).'
  where not exists (select 1 from public.controles_produccion_historial where clave = 'aprobar_horometro_imposible');
 
 -- 2. Duración real del turno -----------------------------------------------------------------------
@@ -72,7 +73,7 @@ declare
   ln public.lineas_planta;
   p record;
   v jsonb := '[]';
-  v_tol_min numeric := public.control_valor('aprobar_horometro_imposible', 10);
+  v_tol_min numeric := coalesce(public.control_valor('horometro_dentro_turno', 30), 30);
   v_margen numeric := public.control_valor('aprobar_balance_fuera', 2);
   v_horo text;
   o jsonb;

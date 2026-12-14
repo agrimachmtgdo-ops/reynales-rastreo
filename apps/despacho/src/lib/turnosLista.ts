@@ -5,7 +5,7 @@ import {
   CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, toleranciaTurno, turnoEstimado, esEstadoLista, estadoLista, limitesTurno, mermaPct, hisExtPct, presentacionesTurno, resumenEventos,
   type EstadoLista, type LimitesTurno, type Presentacion, type ResumenTurno, type TurnoPlanta,
 } from '@/lib/turnos';
-import { paradasEnTurno, periodoTurno } from '@/lib/revisionTurno';
+import { paradasEnTurno, periodoTurno, usaDuracionUnica } from '@/lib/revisionTurno';
 
 /**
  * Lista de turnos v3 (diseño «Turnos - v3 lista con filtros» y documento de reglas, Producción – Turnos).
@@ -146,7 +146,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     const estado = estadoLista(t, ahora);
     const abierto = estado === 'abierto' || estado === 'vencido';
     // Encargo B (obs. 33): en un turno cerrado, las paradas cuentan solo dentro del turno (apertura a cierre).
-    if (!abierto && t.cerrado_en) r.paradaMin = paradasEnTurno(ev, periodoTurno(t as TurnoPlanta & { marcha_desde?: string | null })).minutos;
+    if (!abierto && t.cerrado_en && usaDuracionUnica(t as TurnoPlanta & { duracion_unica?: boolean | null })) r.paradaMin = paradasEnTurno(ev, periodoTurno(t as TurnoPlanta & { marcha_desde?: string | null })).minutos;
     const tolPct = toleranciaTurno(t, limites);
     const d = diferenciaTurno(r, tolPct, turnoEstimado(t));
     const envasados = ev.filter((e) => e.tipo === 'envasado');
