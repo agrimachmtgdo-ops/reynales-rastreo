@@ -2664,7 +2664,7 @@ echo "→ Producción · Envasado desde silo con tope, código PT y origen del l
 "${PSQL[@]}" -d "$DB" -f revertir/20280218000100_produccion_envasado_lotes.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.tope_envasado_silo(uuid)') is null and to_regprocedure('public.codigo_lote_pt(text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lotes_producidos' and column_name = 'lote_origen_id') or (table_name = 'envasados_silo' and column_name = 'nave')) and position('envasado_tope_silo' in pg_get_functiondef('public.envasar_desde_silo(jsonb)'::regprocedure)) = 0 and position('envasados_silo' in pg_get_functiondef('public.lotes_entrada_lote(uuid)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave like 'envasado_%')" | grep -qx t || { echo "FALLÓ: la reversión del envasado con tope no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280218000100_produccion_envasado_lotes.sql
-"${PSQL[@]}" -d "$DB" -f tests/498_produccion_envasado_lotes.sql
+"${PSQL[@]}" -d "$DB" -f tests/500_produccion_envasado_lotes.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
