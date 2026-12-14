@@ -1,4 +1,4 @@
--- Reversión de 20280221000100_fin_f1_partidas.sql (Finanzas · F1: tercero obligatorio y libro de partidas).
+-- Reversión de 20280225000100_fin_f1_partidas.sql (Finanzas · F1: tercero obligatorio y libro de partidas).
 -- Se detiene si ya hay partidas o compensaciones. No toca los terceros creados (quedan como fichas sin uso).
 set search_path = public, extensions;
 

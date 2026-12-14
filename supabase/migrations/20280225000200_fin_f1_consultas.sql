@@ -8,7 +8,7 @@
 --  Son SECURITY INVOKER: cada persona ve lo que el libro le deja ver (RLS): administración, gerencia y tesorería; el
 --  dinero de estiba solo administración y gerencia. Logística y comercial no ven montos.
 --
--- Reversión: supabase/revertir/20280221000200_fin_f1_consultas.sql (solo quita funciones).
+-- Reversión: supabase/revertir/20280225000200_fin_f1_consultas.sql (solo quita funciones).
 -- =============================================================================
 set search_path = public, extensions;
 

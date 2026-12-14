@@ -56,7 +56,7 @@ export default async function PaginaPosicion() {
     supabase.from('fin_sinc_errores').select('id', { count: 'exact', head: true }),
   ]);
   if (sal.error) {
-    return <section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1 (20280221000100 y 20280221000200).</div></section>;
+    return <section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1 (20280225000100 y 20280225000200).</div></section>;
   }
   const saldos = leerSaldos(sal.data);
   const totales = totalesPorMoneda(saldos);
