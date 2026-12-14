@@ -73,6 +73,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     // Finanzas · F1: un solo libro de deudas. Posición (quién nos debe, a quién debemos, cuánto hay) y Terceros.
     { href: '/finanzas', texto: 'Posición', icono: 'reportes', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
     { href: '/finanzas/terceros', texto: 'Terceros y saldos', corto: 'Saldos', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
+    { href: '/finanzas/compras', texto: 'Compras', icono: 'pedidos', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
     // Fase 1 · D · cuentas por pagar a productores de maní, anticipos y pagos (solo con el módulo «acopio» prendido).
     { href: '/acopio/cuentas', modulo: 'acopio', texto: 'Pagos a productores', corto: 'Productores', icono: 'cuentas', nuevoHasta: NUEVO, ver: veCuentasAcopio },
