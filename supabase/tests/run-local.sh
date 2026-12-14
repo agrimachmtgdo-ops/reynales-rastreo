@@ -102,6 +102,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280209000100_erp_e6a_anticipos.sql ]] && continue
   # ERP · E6b (fondos por rendir y caja chica): después de E6a, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280220000100_erp_e6b_fondos_caja_chica.sql ]] && continue
+  [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2692,6 +2693,14 @@ echo "→ Producción · Envasado desde silo con tope, código PT y origen del l
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.tope_envasado_silo(uuid)') is null and to_regprocedure('public.codigo_lote_pt(text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lotes_producidos' and column_name = 'lote_origen_id') or (table_name = 'envasados_silo' and column_name = 'nave')) and position('envasado_tope_silo' in pg_get_functiondef('public.envasar_desde_silo(jsonb)'::regprocedure)) = 0 and position('envasados_silo' in pg_get_functiondef('public.lotes_entrada_lote(uuid)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave like 'envasado_%')" | grep -qx t || { echo "FALLÓ: la reversión del envasado con tope no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280218000100_produccion_envasado_lotes.sql
 "${PSQL[@]}" -d "$DB" -f tests/500_produccion_envasado_lotes.sql
+# Lotes · análisis: fotos opcionales en rojo fenol y control en planta (certificado del laboratorio sigue obligatorio).
+echo "→ Lotes · fotos opcionales en los análisis"
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_analisis_fotos_opcionales.sql
+"${PSQL[@]}" -d "$DB" -f tests/503_analisis_fotos_opcionales.sql
+echo "→ ida y vuelta de la reversión (fotos opcionales)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280221000100_analisis_fotos_opcionales.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('Saque la foto de la placa' in pg_get_functiondef('public.registrar_rojo_fenol(uuid,text,text[],text)'::regprocedure)) > 0 and position('Saque la foto de la muestra' in pg_get_functiondef('public.registrar_analisis(uuid,text,jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de fotos opcionales no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_analisis_fotos_opcionales.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

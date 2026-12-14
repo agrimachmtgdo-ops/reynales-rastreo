@@ -140,7 +140,7 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
           <label className="casilla casilla-secundaria">
             <input type="checkbox" name="control_rojo_fenol" defaultChecked={f?.control_rojo_fenol === true} />
             <span>Prueba de rojo fenol (ureasa)
-              <span className="ayuda-campo">Para Harina Integral: foto de la placa y resultado Adecuado, Revisar o Crudo.</span>
+              <span className="ayuda-campo">Para Harina Integral: resultado Adecuado, Revisar o Crudo (foto de la placa opcional).</span>
             </span>
           </label>
           <label><span className="etiqueta-campo">Cada cuántos minutos</span>
