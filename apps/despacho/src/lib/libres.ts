@@ -35,14 +35,15 @@ export interface CapacidadLinea {
   corte_hasta?: string | null;
 }
 
-const toneladasTexto = (kg: number) => `${Math.round(kg / 1000).toLocaleString('es-BO')} t`;
+// Lo libre se muestra hacia abajo (600 kg = 0 t), para que pedir lo que dice el texto nunca pase lo libre.
+const toneladasTexto = (kg: number) => `${Math.floor(kg / 1000 + 1e-9).toLocaleString('es-BO')} t`;
 const kgh = (x: number) => `${Math.round(x).toLocaleString('es-BO')} kg/h`;
 
-/** «entrega desde 05/12» para `kg`; null sin capacidad cargada. */
+/** «listo para cargar desde 05/12» para `kg` (sale de planta, no llega al cliente); null sin capacidad cargada. */
 export function textoEntrega(l: LibresProducto, kg: number): string | null {
   if (l.libresKg == null) return null;
   const desde = entregaDesde(l, kg);
-  return desde ? `entrega desde ${fechaCorta(desde)}` : `sin fecha de entrega en ${l.serie.length} días`;
+  return desde ? `listo para cargar desde ${fechaCorta(desde)}` : `no alcanza en los próximos ${l.serie.length} días`;
 }
 
 /**
@@ -53,14 +54,14 @@ export function textoEntrega(l: LibresProducto, kg: number): string | null {
 export function textoLibres(l: LibresProducto, kg: number, hasta?: string | null): string {
   if (l.libresKg == null) return `Libres a ${DIAS_LIBRES} días: sin capacidad cargada`;
   const partes = [`Libres a ${DIAS_LIBRES} días: ${toneladasTexto(l.libresKg)}`];
-  if (l.conAtraso) partes.push('hay pedidos que salen tarde aun a capacidad');
+  if (l.conAtraso) partes.push('hay pedidos ya tomados que salen tarde');
   const entrega = textoEntrega(l, kg);
   if (entrega) partes.push(entrega);
   if (hasta) {
     const desde = entregaDesde(l, kg);
-    partes.push(desde && desde <= hasta ? `llega para el ${fechaCorta(hasta)}` : `no llega para el ${fechaCorta(hasta)}`);
+    partes.push(desde && desde <= hasta ? `listo para el despacho del ${fechaCorta(hasta)}` : `no está listo para el despacho del ${fechaCorta(hasta)}`);
   }
-  if (l.faltaDesde && !l.conAtraso) partes.push(`stock bajo el de seguridad desde ${fechaCorta(l.faltaDesde)}`);
+  if (l.faltaDesde && !l.conAtraso) partes.push(`compromete el stock de reserva desde ${fechaCorta(l.faltaDesde)}`);
   return partes.join(' · ');
 }
 

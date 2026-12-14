@@ -101,6 +101,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280212000100_produccion_f3_trazabilidad_seguridad.sql ]] && continue
   # Plan de producción · Fase 1 (números confiables): al final, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280213000100_plan_produccion_f1.sql ]] && continue
+  # Plan de producción · Fase 2 (plan aprobado, congelado y cumplimiento): al final, con su prueba y la ida y vuelta.
+  [[ "$f" == *20280214000100_plan_produccion_f2.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2591,6 +2593,12 @@ echo "→ Plan de producción · Fase 1: números confiables"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.datos_plan_produccion()') is null and to_regprocedure('public.datos_plan_planta()') is not null" | grep -qx t || { echo "FALLÓ: la reversión de la fase 1 del plan no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280213000100_plan_produccion_f1.sql
 "${PSQL[@]}" -d "$DB" -f tests/488_plan_produccion_f1.sql
+echo "→ Plan de producción · Fase 2: plan aprobado, días congelados, cumplimiento y paradas por línea"
+"${PSQL[@]}" -d "$DB" -f migrations/20280214000100_plan_produccion_f2.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280214000100_plan_produccion_f2.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.planes_produccion') is null and to_regclass('public.productos_plan_historial') is null and to_regprocedure('public.dia_planta(timestamptz)') is null and to_regprocedure('public.datos_plan_produccion()') is not null and exists (select 1 from pg_constraint where conname = 'paradas_planta_fecha_key') and not exists (select 1 from information_schema.columns where table_name = 'paradas_planta' and column_name in ('linea_id', 'horas'))" | grep -qx t || { echo "FALLÓ: la reversión de la fase 2 del plan no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280214000100_plan_produccion_f2.sql
+"${PSQL[@]}" -d "$DB" -f tests/489_plan_produccion_f2.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

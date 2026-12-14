@@ -8,7 +8,8 @@ import { toneladas } from '@/lib/lotesProducidos';
 import { celdaT, claseStock, fechaCorta, nombreDia, sumarDias, type PlanProducto } from '@/lib/planProduccion';
 import { armarLibres, cargarCapacidadLineas } from '@/lib/libresServidor';
 import { textoCapacidad, textoEntrega, type CapacidadLinea, type LibresProducto } from '@/lib/libres';
-import { marcarParada, quitarParada } from './acciones';
+import type { PlanAprobado } from '@/lib/planAprobado';
+import { aprobarPlan, guardarParametrosPlan, marcarParada, quitarParada } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,19 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
   const urgentes = planes.filter((p) => p.quiebre && p.quiebre.fecha <= sumarDias(hoy, 7));
   const hoyProducir = planes.filter((p) => (p.dias[0]?.producirKg ?? 0) > 0);
   const editaParadas = permisos.registraLotes || permisos.esAdmin;
+  const editaPlan = permisos.editaPlanta;
+  const { aprobado } = datos;
+  // Kg aprobados por día de cada producto (suma de sus líneas) para la fila «Plan aprobado».
+  const aprobadoDe = (productoId: string) => {
+    const m = new Map<string, { kg: number; congelado: boolean }>();
+    for (const d of aprobado?.dias ?? []) {
+      const base = d.producto_id ? (baseDe.get(d.producto_id) ?? d.producto_id) : null;
+      if (base !== productoId) continue;
+      const x = m.get(d.fecha) ?? { kg: 0, congelado: false };
+      m.set(d.fecha, { kg: x.kg + Number(d.kg), congelado: x.congelado || d.congelado });
+    }
+    return m;
+  };
 
   return (
     <section className="pagina-plan">
@@ -92,6 +106,8 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
         </div>
       )}
 
+      {planes.length > 0 && <BloqueAprobado aprobado={aprobado} editaPlan={editaPlan} />}
+
       {planes.length === 0 ? (
         <div className="vacio-plan">
           <strong>Todavía no hay productos para planificar.</strong>
@@ -104,18 +120,22 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
         </div>
       )}
 
-      {!semanal && planes.map((p) => <TablaDias key={p.producto.producto_id} plan={p} />)}
+      {!semanal && planes.map((p) => <TablaDias key={p.producto.producto_id} plan={p} aprobado={aprobado ? aprobadoDe(p.producto.producto_id) : null} />)}
 
       <div className="paradas-plan">
         <div className="titulo-paradas">
           <strong>Paradas de planta</strong>
-          <span>Días sin producción. El plan los salta.</span>
+          <span>Feriados nacionales y mantenimiento programado. Toda la planta el día entero: el plan salta el día. Una línea o unas horas: el plan baja la capacidad de ese día.</span>
         </div>
         <ul className="lista-paradas">
           {paradas.length === 0 && <li className="sin-paradas">Sin paradas marcadas: la planta trabaja todos los días.</li>}
           {paradas.map((pa) => (
             <li key={pa.id}>
-              <span>{nombreDia(pa.fecha)} {fechaCorta(pa.fecha)} · {pa.motivo}</span>
+              <span>
+                {nombreDia(pa.fecha)} {fechaCorta(pa.fecha)} · {pa.motivo}
+                {` · ${pa.linea ?? 'toda la planta'}`}{pa.horas != null ? ` · ${Number(pa.horas).toLocaleString('es-BO')} h` : ' · todo el día'}
+                {pa.creado_por ? ` · marcó ${pa.creado_por}` : ''}
+              </span>
               {editaParadas && (
                 <FormularioAccion accion={quitarParada.bind(null, pa.id)} boton="×" claseBoton="quitar-parada" confirmar={`¿Quitar la parada del ${fechaCorta(pa.fecha)}?`}>
                   <></>
@@ -129,7 +149,14 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
             <summary className="boton-claro-plan">+ Marcar parada</summary>
             <FormularioAccion accion={marcarParada} boton="Guardar parada" cancelar>
               <label>Día<input type="date" name="fecha" min={hoy} required /></label>
-              <label>Motivo<input name="motivo" maxLength={120} placeholder="Ej. Domingo sin turno, Mantenimiento" required /></label>
+              <label>Motivo<input name="motivo" maxLength={120} placeholder="Ej. Feriado, Mantenimiento programado" required /></label>
+              <label>Línea
+                <select name="linea_id" defaultValue="">
+                  <option value="">Toda la planta</option>
+                  {datos.lineas.map((l) => <option key={l.linea_id} value={l.linea_id}>{l.linea}</option>)}
+                </select>
+              </label>
+              <label>Horas (vacío = todo el día)<input name="horas" inputMode="decimal" placeholder="Ej. 8" /></label>
             </FormularioAccion>
           </details>
         )}
@@ -145,9 +172,22 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
               <dd>{capTexto(p)} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}</dd>
             </dl>
           ))}
+          {editaPlan && planes.map((p) => (
+            <details key={`editar-${p.producto.producto_id}`} className="marcar-parada no-imprimir">
+              <summary className="boton-claro-plan">Cambiar parámetros de {p.producto.nombre}</summary>
+              <FormularioAccion accion={guardarParametrosPlan.bind(null, p.producto.producto_id)} boton="Guardar parámetros" cancelar>
+                <label>Capacidad del producto (t/día, vacío = sin límite)
+                  <input name="capacidad_t" inputMode="decimal" defaultValue={p.producto.capacidadCatalogoKg != null ? String(p.producto.capacidadCatalogoKg / 1000) : ''} />
+                </label>
+                <label>Días hasta liberar<input name="dias_liberacion" inputMode="numeric" defaultValue={String(p.producto.diasLiberacion)} required /></label>
+                <label>Stock de seguridad (t)<input name="seguridad_t" inputMode="decimal" defaultValue={String(p.producto.seguridadKg / 1000)} required /></label>
+                <label>Motivo del cambio<input name="motivo" maxLength={300} placeholder="Ej. Línea medida, nueva política de stock" required /></label>
+              </FormularioAccion>
+            </details>
+          ))}
           <dl><dt>Días de trabajo</dt><dd>Todos, menos las paradas marcadas</dd></dl>
           <p className="nota-parametros">La capacidad es la menor entre la del producto y la de sus líneas (kg/h × factor × horas de los turnos; la medida si la línea ya está medida). Los valores se cambian en Catálogos → Productos y Líneas.</p>
-          {permisos.esAdmin && <Link href="/catalogos?pestana=productos">Editar en Productos ›</Link>}
+          {permisos.esAdmin && !editaPlan && <Link href="/catalogos?pestana=productos">Editar en Productos ›</Link>}
         </div>
       </div>
 
@@ -192,8 +232,8 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           </div>
           <div className="detalle-libres-plan">
             <small>
-              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · ${textoEntrega(libres, 0)}`}
-              {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad, no hay nada libre'
+              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · 1 t ${textoEntrega(libres, 1000)}`}
+              {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad; lo libre es para después de ponerse al día'
                 : libres.faltaDesde ? ` · aun a capacidad baja del stock de seguridad desde el ${fechaCorta(libres.faltaDesde)}` : ''}
             </small>
             {lineas.map((l) => (
@@ -201,6 +241,14 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
             ))}
           </div>
         </div>
+      )}
+      {p.conflictosAprobado.length > 0 && (
+        <p className="tarde-plan">
+          El plan aprobado pide más de lo que se puede: {p.conflictosAprobado.map((c) => `${fechaCorta(c.fecha)} ${t(c.aprobadoKg)} (se puede ${t(c.posibleKg)})`).join(', ')}. Cambie esos días con motivo en el plan aprobado.
+        </p>
+      )}
+      {p.fueraHorizonteKg > 0 && (
+        <p className="nota-semanas">Hay {t(p.fueraHorizonteKg)} de pedidos que vencen después de los {p.horizonte.length} días del plan: se cuentan el último día.</p>
       )}
       {p.tardeKg > 0 && (
         <p className="tarde-plan">
@@ -211,7 +259,34 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
   );
 }
 
-function TablaDias({ plan: p }: { plan: PlanProducto }) {
+function BloqueAprobado({ aprobado, editaPlan }: { aprobado: PlanAprobado | null; editaPlan: boolean }) {
+  return (
+    <div className="paradas-plan">
+      <div className="titulo-paradas">
+        <strong>{aprobado ? `Plan aprobado · versión ${aprobado.version}` : 'Plan aprobado'}</strong>
+        <span>
+          {aprobado
+            ? `Aprobado el ${fechaCorta(aprobado.aprobado_en.slice(0, 10))}${aprobado.aprobado_por ? ` por ${aprobado.aprobado_por}` : ''}. Hasta el ${fechaCorta(aprobado.congelado_hasta)} queda congelado: aprobar de nuevo no lo cambia, solo un cambio con motivo. Las metas de los turnos salen de este plan.${aprobado.nota ? ` Nota: ${aprobado.nota}` : ''}`
+            : 'Todavía no hay un plan aprobado. Mientras tanto, las metas de los turnos salen del plan sugerido, que cambia con cada registro.'}
+        </span>
+      </div>
+      <p className="no-imprimir">
+        <Link href="/produccion/cumplimiento">Ver cumplimiento del plan ›</Link>
+      </p>
+      {editaPlan && (
+        <details className="marcar-parada no-imprimir">
+          <summary className="boton-claro-plan">{aprobado ? 'Aprobar el plan sugerido como versión nueva' : 'Aprobar el plan sugerido'}</summary>
+          <FormularioAccion accion={aprobarPlan} boton="Aprobar plan" cancelar>
+            <p>Se guarda lo sugerido de hoy en adelante, repartido por línea. {aprobado ? 'Los días congelados quedan como en la versión anterior.' : ''}</p>
+            <label>Nota (opcional)<input name="nota" maxLength={300} placeholder="Ej. Plan de la semana acordado con comercial" /></label>
+          </FormularioAccion>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function TablaDias({ plan: p, aprobado }: { plan: PlanProducto; aprobado: Map<string, { kg: number; congelado: boolean }> | null }) {
   const seg = p.producto.seguridadKg;
   const hayLibera = p.dias.some((d) => d.liberaKg > 0);
   const filas: { titulo: string; detalle: string; celdas: { texto: string; clase?: string }[] }[] = [
@@ -229,6 +304,13 @@ function TablaDias({ plan: p }: { plan: PlanProducto }) {
     ...(hayLibera ? [{
       titulo: 'Se libera', detalle: `${diasTexto(p.producto.diasLiberacion)} después`,
       celdas: p.dias.map((d) => (d.liberaKg > 0 ? { texto: celdaT(d.liberaKg), clase: 'celda-pp libera' } : { texto: '–', clase: 'celda-pp vacia' })),
+    }] : []),
+    ...(aprobado ? [{
+      titulo: 'Plan aprobado', detalle: 'Meta de las líneas · ° congelado',
+      celdas: p.dias.map((d) => {
+        const a = aprobado.get(d.fecha);
+        return a ? { texto: `${celdaT(a.kg)}${a.congelado ? '°' : ''}`, clase: 'celda-pp fuerte' } : { texto: '–', clase: 'celda-pp vacia' };
+      }),
     }] : []),
     {
       titulo: 'Stock con el plan', detalle: 'Liberado al cierre del día',

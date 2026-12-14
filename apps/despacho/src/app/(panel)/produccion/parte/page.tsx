@@ -5,7 +5,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { cargarPlan } from '@/lib/planServidor';
+import { cargarPlan, metaAprobada } from '@/lib/planServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { SEMAFORO, diferenciaReferencia, entradasPorTipo, mermaYHisExt, pct, textoObservacion, type Balance } from '@/lib/balance';
 import { duracionTexto, pctOee } from '@/lib/oee';
@@ -71,11 +71,15 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
   let metas: Record<string, number | null> = {};
   if (aprobado) metas = parte!.copia.metas ?? {};
   else if (actuales.length) {
+    // Fase 2 del plan: la meta aprobada del día y la línea; sin plan aprobado, la calculada (con lo ya producido hoy).
     const plan = await cargarPlan(supabase);
     for (const l of (lin ?? []) as { id: string; producto_id: string | null }[]) {
+      const aprobada = metaAprobada(plan.aprobado, fecha, l.id);
+      if (aprobada != null) { metas[l.id] = Math.round(aprobada); continue; }
       const p = plan.planes.find((x) => x.producto.producto_id === l.producto_id);
-      const d = p?.dias.find((x) => x.fecha === fecha);
-      metas[l.id] = d ? (d.parada ? 0 : Math.round(d.producirKg)) : null;
+      const d = p?.horizonte.find((x) => x.fecha === fecha);
+      const lineasProducto = plan.lineas.filter((x) => x.producto_id === l.producto_id).length || 1;
+      metas[l.id] = d ? (d.parada ? 0 : Math.round(d.metaKg / lineasProducto)) : null;
     }
   }
 
