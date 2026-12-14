@@ -10715,3 +10715,50 @@ a.tb-dia:hover { background: #f8faf8; }
 .teso-reclasificar > summary { cursor: pointer; color: var(--gris); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
 .teso-reclasificar .teso-form { margin-top: 8px; }
 .teso-reclasificar select { max-width: 280px; }
+
+/* ERP · E3 · arqueo de caja, conciliación de banco y control */
+.teso-arqueo { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 20px; align-items: start; margin-bottom: 20px; }
+.teso-arqueo-col, .teso-arqueo-lado { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.teso-arqueo .tarjeta { margin: 0; }
+.teso-arqueo h2 { font-size: 18px; margin: 0 0 12px; }
+.teso-form-columna { grid-template-columns: 1fr; }
+.teso-form textarea { padding: 8px 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
+.teso-billetes { display: flex; flex-direction: column; }
+.teso-billetes-fila { display: grid; grid-template-columns: 10rem 8rem 1fr; gap: 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef0ef; }
+.teso-billetes-fila label { font-weight: 600; }
+.teso-billetes-fila input { min-height: 44px; padding: 0 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-size: 16px; }
+.teso-billetes-fila .num { text-align: right; }
+.teso-billetes-total { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; margin-top: 8px; border-radius: 8px; background: var(--verde-suave); font-weight: 700; }
+.teso-billetes-total strong { font-size: 20px; }
+.teso-cuadre { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.teso-cuadre > div { display: flex; justify-content: space-between; gap: 12px; }
+.teso-cuadre dt { color: var(--gris); }
+.teso-cuadre dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.teso-cuadre-total { border-top: 1px solid #e3e6e4; padding-top: 8px; font-weight: 700; }
+.teso-cuadre-total dt { color: inherit; }
+.teso-resultado { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 8px; font-weight: 700; margin: 0 0 8px; }
+.teso-resultado strong { font-size: 20px; }
+.teso-resultado.cuadra { background: var(--verde-suave); color: var(--verde-oscuro); }
+.teso-resultado.diferencia { background: var(--rojo-suave); color: var(--rojo); }
+.teso-resolver-lista { display: flex; flex-direction: column; }
+.teso-resolver { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid #eef0ef; }
+.teso-resolver:last-child { border-bottom: 0; }
+.teso-resolver > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.teso-chip-gris { background: #eeeeee; color: #444; }
+.teso-control { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 12px; margin-bottom: 20px; }
+.teso-control-tarjeta { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; border: 1px solid #e3e6e4; background: #fff; color: inherit; text-decoration: none; }
+.teso-control-tarjeta:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.teso-control-tarjeta strong { font-size: 17px; }
+.teso-control-tarjeta small { font-size: 13px; color: var(--verde-oscuro); }
+.teso-control-cuenta { font-size: 13px; font-weight: 700; color: var(--gris); }
+.teso-control-tarjeta.atrasada { background: var(--rojo-suave); border-color: #f3c7c0; }
+.teso-control-tarjeta.atrasada strong, .teso-control-tarjeta.atrasada small { color: var(--rojo); }
+.teso-control-tarjeta.atencion { background: var(--ambar-suave); border-color: #e0b93a; }
+.teso-control-tarjeta.atencion small { color: var(--aviso-texto); }
+.teso-control-tarjeta.sin_datos small { color: var(--gris); }
+.teso-sin-marcar { background: var(--ambar-suave); }
+.teso-marca { width: 22px; height: 22px; accent-color: var(--verde); }
+@media (max-width: 900px) {
+  .teso-arqueo { grid-template-columns: 1fr; }
+  .teso-billetes-fila { grid-template-columns: 1fr 7rem 1fr; }
+}
