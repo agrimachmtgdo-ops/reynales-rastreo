@@ -150,9 +150,8 @@ export const PESTANAS: { clave: PestanaTesoreria; texto: string; href: string }[
   { clave: 'revisar', texto: 'Por revisar', href: '/tesoreria/revisar' },
   { clave: 'pagar', texto: 'Por pagar', href: '/tesoreria/pagar' },
   { clave: 'anticipos', texto: 'Anticipos', href: '/tesoreria/anticipos' },
-  { clave: 'fondos', texto: 'Fondos por rendir', href: '/tesoreria/fondos' },
-  { clave: 'caja-chica', texto: 'Caja chica', href: '/tesoreria/caja-chica' },
-  { clave: 'arqueo', texto: 'Arqueo de caja', href: '/tesoreria/arqueo' },
+  // Finanzas · F1: Fondos por rendir, Caja chica y Arqueo quedan congelados (aprobado 2026-12-14). Se quitan de las
+  // pestañas pero sus páginas y datos siguen en pie, a mano por su dirección, por si hay algo cargado.
   { clave: 'conciliar', texto: 'Conciliación', href: '/tesoreria/conciliar' },
   ...VISTAS.map((v) => ({ clave: v.clave, texto: v.texto, href: `/tesoreria?ver=${v.clave}` })),
 ];
