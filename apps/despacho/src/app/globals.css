@@ -10766,3 +10766,37 @@ a.tb-dia:hover { background: #f8faf8; }
 /* Cobranzas K3: cobro del pedido en Almacén y Misiones, sin montos (aprobado 2026-12-13). */
 .lista-almacen .semaforo-pago, .por-llegar-datos .semaforo-pago, .ruta-ficha .semaforo-pago { font-size: 12px; padding: 2px 8px; vertical-align: middle; }
 .aviso-anticipado { display: block; margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: #fdecea; border-left: 4px solid #b3261e; color: #7a1a14; font-size: 14px; font-weight: 600; }
+
+/* ERP E4a: facturas del pedido, notas de crédito y libro de ventas (diseño «Ventas - E4», aprobado 2026-12-13). */
+.pagina-ventas .ven-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 16px 0; }
+.pagina-ventas .ven-cifra { background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(16, 40, 30, .06); display: flex; flex-direction: column; gap: 4px; }
+.pagina-ventas .ven-cifra span { font-size: 13px; color: #6b5a48; font-weight: 600; }
+.pagina-ventas .ven-cifra strong { font-size: 20px; color: #2b1d10; }
+.pagina-ventas .ven-cifra small { font-size: 13px; color: #6b5a48; }
+.pagina-ventas .ven-cifra.ven-ambar { border-left: 4px solid #e2a900; background: #fffaf0; }
+.pagina-ventas .ven-mes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.pagina-ventas .ven-mes strong { font-size: 17px; color: #5a371b; }
+.ven-tabla td small { display: block; font-size: 13px; color: #6b5a48; }
+.ven-tabla td.num, .ven-tabla th.num { text-align: right; white-space: nowrap; }
+.ven-tabla tr.ven-apagada td { color: #9a8b7a; }
+.ven-tabla tr.ven-apagada td strong { text-decoration: line-through; }
+.ven-tabla tr.ven-alerta td:first-child { box-shadow: inset 4px 0 0 #e2a900; }
+.ven-acciones { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ven-estado { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.ven-estado.ven-verde { background: #ecf7f0; color: #00692c; }
+.ven-estado.ven-ambar { background: #fdf6e0; color: var(--aviso-texto); }
+.ven-estado.ven-rojo { background: #fbecea; color: #b3261e; }
+.ven-estado.ven-gris { background: #efe8dc; color: #6b5a48; }
+.ven-form { display: flex; flex-direction: column; gap: 12px; }
+.ven-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.ven-form-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.ven-elegir { border: 1px solid #e8dfd0; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.ven-elegir legend { font-weight: 700; padding: 0 4px; }
+.ven-elegir small { color: #6b5a48; }
+.ven-form .ven-check { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; min-height: 44px; }
+.ven-check input { width: 20px; height: 20px; }
+.ven-plegable summary { cursor: pointer; color: var(--verde-oscuro); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.ven-por-aprobar { border-left: 4px solid #e2a900; }
+.ven-por-aprobar ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.ven-por-aprobar li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #f0e9dd; }
+.ven-por-aprobar li small { display: block; color: #6b5a48; }
