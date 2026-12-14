@@ -9,14 +9,14 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 36); // + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3)
+  assert.equal(hrefs('administrador').length, 38); // + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 33);
+  assert.equal(hrefs('gerencia').length, 34); // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 15);
   assert.equal(hrefs('almacen').length, 8);
-  assert.equal(hrefs('produccion').length, 15);
+  assert.equal(hrefs('produccion').length, 17); // + Envasado y Trazabilidad
   assert.equal(hrefs('tesoreria').length, 7);
 });
 
@@ -40,9 +40,24 @@ test('varios perfiles suman enlaces', () => {
   assert.deepEqual(new Set(hrefs('almacen', 'tesoreria')), uno);
 });
 
-test('la cuenta planta solo ve Turnos', () => {
-  assert.deepEqual(hrefs('planta'), ['/planta']);
+test('la cuenta planta solo ve Turnos y Envasado', () => {
+  assert.deepEqual(hrefs('planta'), ['/planta', '/planta/envasar-silo']);
   assert.equal(activoDe('/planta/turno/3', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta');
+  assert.equal(activoDe('/planta/envasar-silo', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta/envasar-silo');
+});
+
+test('obs. 44 y 51: Envasado y Trazabilidad en Producción, según permisos', () => {
+  const produccion = gruposPara(de('produccion')).find((g) => g.titulo === 'Producción')!.enlaces.map((e) => e.href);
+  assert.deepEqual(produccion, ['/produccion/tablero', '/produccion/reportes', '/produccion/turnos', '/produccion/envasado', '/produccion', '/produccion/trazabilidad']);
+  assert.ok(!hrefs('gerencia').includes('/produccion/envasado'), 'gerencia no envasa');
+  assert.ok(hrefs('gerencia').includes('/produccion/trazabilidad'));
+  assert.ok(!hrefs('almacen').includes('/produccion/trazabilidad') && !hrefs('comercial').includes('/produccion/envasado'));
+  const e = gruposPara(de('administrador')).flatMap((g) => g.enlaces);
+  assert.equal(activoDe('/produccion/envasado', e), '/produccion/envasado');
+  assert.equal(activoDe('/produccion/trazabilidad', e), '/produccion/trazabilidad');
+  const b = (t: string) => buscarEnlaces(gruposPara(de('administrador')), t).map((r) => r.href);
+  assert.equal(b('envas')[0], '/produccion/envasado');
+  assert.equal(b('trazab')[0], '/produccion/trazabilidad');
 });
 
 test('sección activa: la ruta más larga gana', () => {
@@ -73,7 +88,7 @@ test('barra inferior según el perfil principal', () => {
   assert.deepEqual(barra('tesoreria'), ['/cobranzas', '/pedidos', '/tipo-cambio', '/reportes']);
   // Logística manda sobre comercial.
   assert.deepEqual(barra('comercial', 'logistica'), ['/', '/programa', '/misiones', '/almacen']);
-  assert.deepEqual(barra('planta'), ['/planta']);
+  assert.deepEqual(barra('planta'), ['/planta', '/planta/envasar-silo']);
 });
 
 test('grupos plegados por defecto solo con menú largo', () => {
@@ -100,7 +115,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 36);
+  assert.equal(b('').length, 38);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -117,7 +132,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 33); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 35); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');

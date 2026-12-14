@@ -50,7 +50,10 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/produccion/tablero', modulo: 'planta', texto: 'Tablero de producción', corto: 'Tablero', icono: 'reportes', ver: (p) => p.veBalance },
     { href: '/produccion/reportes', modulo: 'planta', texto: 'Reportes de producción', corto: 'Reportes', icono: 'reportes', ver: (p) => p.veBalance },
     { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    // Obs. 44 y 51 (registro guiado del 13/12/2026): el envasado desde silo y la trazabilidad tienen su propio enlace.
+    { href: '/produccion/envasado', modulo: 'planta', texto: 'Envasado', icono: 'silos', ver: (p) => p.operaPlanta },
     { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'lotes', ver: (p) => todo(p) || tiene(p, 'produccion') },
   ] },
   { titulo: 'Control', enlaces: [
     { href: '/produccion/parte', modulo: 'planta', texto: 'Parte diario', corto: 'Parte', icono: 'parte', ver: (p) => p.veBalance },
@@ -88,9 +91,11 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   ] },
 ];
 
-/** Grupos que ve el usuario. La cuenta «planta» (tableta de una línea) solo registra turnos. */
+/** Grupos que ve el usuario. La cuenta «planta» (tableta de una línea) solo registra turnos y el envasado desde silo. */
 export function gruposPara(p: Permisos): Grupo[] {
-  if (p.soloPlanta) return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
+  if (p.soloPlanta) {
+    return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'silos' }] }];
+  }
   return DEFINICION
     .map((g) => ({
       titulo: g.titulo,

@@ -1,0 +1,114 @@
+/* Lotes › Inventario (obs. 52 a 60). Diseño Subframe «Lotes»: tarjetas de resumen chicas, barra de búsqueda con
+   productos, tabla compacta agrupada por producto; en el celular, cada lote es una tarjeta de 3 líneas. Clases «li-». */
+
+.li-pagina { display: flex; flex-direction: column; gap: 14px; font-size: 13px; line-height: 18px; color: var(--tinta); }
+.li-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.li-cabecera h1 { margin: 0 0 2px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.li-cabecera p { margin: 0; color: var(--gris); }
+.li-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.li-boton { min-height: 32px; padding: 0 12px; font-size: 13px; display: inline-flex; align-items: center; }
+.li-modo { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none;
+  background: var(--ambar-suave); color: var(--ambar); }
+.li-modo.bloqueo { background: var(--rojo-suave); color: var(--rojo); }
+
+.li-verde { color: var(--verde-oscuro); }
+.li-rojo { color: var(--rojo); }
+.li-ambar { color: var(--ambar); }
+.li-gris { color: var(--gris); }
+
+.li-tarjetas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.li-tarjeta { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; text-decoration: none; color: inherit; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1); }
+.li-tarjeta:hover { border-color: var(--verde-borde); }
+.li-tarjeta.activa { border: 2px solid var(--verde); padding: 11px 13px; }
+.li-tarjeta-titulo { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--gris); font-weight: 600; }
+.li-activo { color: var(--verde-oscuro); }
+.li-cifra { font-size: 18px; line-height: 24px; font-weight: 700; }
+.li-tarjeta-detalle { font-size: 12px; line-height: 16px; color: var(--gris); }
+.li-tarjeta-detalle.li-rojo { color: var(--rojo); font-weight: 600; }
+
+.li-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.li-buscador { display: flex; align-items: center; gap: 8px; flex: 1 1 320px; }
+.li-buscador label { flex: 1; }
+.li-buscador input { width: 100%; min-height: 32px; padding: 4px 10px; font: inherit; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; }
+.li-limpiar { font-size: 12px; color: var(--gris); }
+.li-productos { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: #f3efe8; border-radius: 8px; }
+.li-productos a { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 6px; font-weight: 600; color: var(--gris); text-decoration: none; white-space: nowrap; }
+.li-productos a.activo { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 2px rgba(43, 29, 16, .12); }
+
+.li-programa { padding: 8px 12px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; }
+.li-programa summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; cursor: pointer; list-style: none; }
+.li-programa summary::-webkit-details-marker { display: none; }
+.li-chip { display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 600; }
+.li-chip.rojo { background: var(--rojo-suave); color: var(--rojo); }
+.li-chip.ambar { background: var(--ambar-suave); color: var(--ambar); }
+.li-chip.verde { background: var(--verde-suave); color: var(--verde-oscuro); }
+.li-ver { margin-left: auto; font-size: 12px; color: var(--verde-oscuro); text-decoration: underline; }
+.li-cobertura { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.li-cobertura li { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 10px; padding: 4px 0; border-top: 1px solid #f0ebe2; }
+.li-cobertura span { color: var(--gris); }
+
+.li-tabla-caja { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1); overflow-x: auto; }
+.li-tabla { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
+.li-c-lote { width: 160px; } .li-c-estado { width: 120px; } .li-c-pres { width: 160px; } .li-c-vence { width: 90px; } .li-c-saldo { width: 120px; }
+.li-tabla th, .li-tabla td { padding: 7px 10px; text-align: left; vertical-align: top; border-top: 1px solid #f0ebe2; }
+.li-tabla thead th { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--gris); background: #faf8f4; border-top: 0; white-space: nowrap; }
+.li-tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+.li-tabla small { display: block; font-size: 12px; line-height: 16px; color: var(--gris); }
+.li-grupo th, .li-grupo td { background: var(--verde-suave); padding: 6px 10px; }
+.li-grupo th { font-weight: 400; }
+.li-grupo-nombre { font-weight: 700; color: var(--verde-oscuro); margin-right: 8px; }
+.li-grupo-detalle { color: var(--tinta); margin-right: 8px; }
+.li-grupo-semana { display: block; font-size: 12px; line-height: 16px; color: var(--gris); }
+.li-codigo { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; color: var(--verde-oscuro); text-decoration: none; }
+a.li-codigo:hover { text-decoration: underline; }
+.li-origen .li-codigo { font-weight: 600; }
+.li-lote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li-hijo .li-lote { padding-left: 22px; }
+.li-sangria { margin-right: 4px; color: var(--gris); }
+.li-etiqueta { display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 700; white-space: nowrap; }
+.li-etiqueta.gris { background: #eceff0; color: #5a5a5a; }
+.li-etiqueta.ambar { background: var(--ambar-suave); color: var(--ambar); }
+.li-etiqueta.rojo { background: var(--rojo-suave); color: var(--rojo); }
+.li-etiqueta.verde { background: var(--verde-suave); color: var(--verde-oscuro); }
+.li-vence { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.li-mov { color: var(--tinta); }
+.li-ajustes { color: var(--ambar); font-weight: 600; }
+.li-saldo strong { white-space: nowrap; }
+.li-pie { margin: 0; font-size: 12px; line-height: 16px; color: var(--gris); }
+
+@media (max-width: 1100px) { .li-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Celular: tarjeta de 3 líneas por lote (código, estado y saldo; presentación, nave y vence; origen y último movimiento). */
+@media (max-width: 767px) {
+  .li-cabecera { flex-direction: column; gap: 8px; }
+  .li-cabecera h1 { font-size: 18px; line-height: 24px; }
+  .li-acciones { justify-content: flex-start; }
+  .li-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .li-tarjeta:nth-child(4) { grid-column: span 2; }
+  .li-cifra { font-size: 16px; line-height: 22px; }
+  .li-buscador input { min-height: 40px; font-size: 16px; }
+  .li-productos { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+  .li-cobertura li { grid-template-columns: 1fr; gap: 2px; }
+  .li-tabla-caja { background: none; border: 0; box-shadow: none; overflow: visible; }
+  .li-tabla { min-width: 0; }
+  .li-tabla, .li-tabla tbody { display: block; }
+  .li-tabla colgroup, .li-tabla thead { display: none; }
+  .li-tabla tbody { margin-bottom: 12px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+  .li-grupo { display: flex; justify-content: space-between; gap: 8px; background: var(--verde-suave); }
+  .li-grupo th, .li-grupo td { display: block; border: 0; }
+  .li-tabla tr:not(.li-grupo) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 2px; padding: 8px 12px; border-top: 1px solid #f0ebe2; }
+  .li-tabla tr:not(.li-grupo) td { padding: 0; border: 0; }
+  .li-lote { grid-column: 1; grid-row: 1; }
+  .li-estado { grid-column: 2; grid-row: 1; }
+  .li-estado small { display: inline; margin-left: 4px; }
+  .li-saldo { grid-column: 3; grid-row: 1; }
+  .li-saldo small { display: none; }
+  .li-pres { grid-column: 1 / span 2; grid-row: 2; font-size: 12px; color: var(--gris); }
+  .li-vence { grid-column: 3; grid-row: 2; text-align: right; font-size: 12px; color: var(--gris); }
+  .li-vence::before { content: 'vence '; }
+  .li-origen { grid-column: 1 / span 2; grid-row: 3; font-size: 12px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .li-mov { grid-column: 3; grid-row: 3; text-align: right; font-size: 12px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .li-hijo { padding-left: 28px !important; }
+  .li-hijo .li-lote { padding-left: 0; }
+}
