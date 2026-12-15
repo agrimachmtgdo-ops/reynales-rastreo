@@ -1,6 +1,6 @@
 /**
  * ERP · Fase 1 · Compras y deudas: textos y tipos de las pantallas. Las reglas (quién registra, aprueba y paga,
- * el libro de deudas) viven en la base: supabase/migrations/20280301000100_erp_fase1_compras_deudas.sql.
+ * el libro de deudas) viven en la base: supabase/migrations/20280302000100_erp_fase1_compras_deudas.sql.
  */
 export type Moneda = 'BOB' | 'USD';
 

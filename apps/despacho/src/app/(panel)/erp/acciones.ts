@@ -6,7 +6,7 @@ import { leerMonto } from '@/lib/erp';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
- * 20280301000100_erp_fase1_compras_deudas.sql. Aquí solo se arman los datos y se vuelve a la pantalla con el resultado.
+ * 20280302000100_erp_fase1_compras_deudas.sql. Aquí solo se arman los datos y se vuelve a la pantalla con el resultado.
  */
 
 const texto = (f: FormData, k: string) => {
@@ -17,7 +17,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración del ERP fase 1 (20280301000100_erp_fase1_compras_deudas.sql).';
+    return 'Falta aplicar en Supabase la migración del ERP fase 1 (20280302000100_erp_fase1_compras_deudas.sql).';
   }
   return error.message;
 }
