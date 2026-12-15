@@ -110,6 +110,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280228000100_fin_f4_pagos.sql ]] && continue
   [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
   [[ "$f" == *20280222000100_certificado_opcional.sql ]] && continue
+  [[ "$f" == *20280229000100_sacos_heredan_silo.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2770,6 +2771,14 @@ echo "→ ida y vuelta de la reversión (certificado opcional)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280222000100_certificado_opcional.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('Adjunte la foto o el PDF del certificado' in pg_get_functiondef('public.registrar_analisis(uuid,text,jsonb)'::regprocedure)) > 0 and position('Certificado del laboratorio (foto o PDF)' in pg_get_functiondef('public.requisitos_liberar(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión del certificado opcional no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280222000100_certificado_opcional.sql
+# Lotes · los sacos envasados desde silo heredan la liberación y la retención de su lote de silo.
+echo "→ Lotes · sacos heredan la liberación del silo"
+"${PSQL[@]}" -d "$DB" -f migrations/20280229000100_sacos_heredan_silo.sql
+"${PSQL[@]}" -d "$DB" -f tests/513_sacos_heredan_silo.sql
+echo "→ ida y vuelta de la reversión (sacos heredan del silo)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280229000100_sacos_heredan_silo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.sincronizar_sacos_silo(uuid)') is null and not exists (select 1 from pg_trigger where tgname in ('envasados_silo_sincroniza_sacos', 'lotes_producidos_sincroniza_sacos')) and position('Lote de silo de origen' in pg_get_functiondef('public.requisitos_liberar(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de sacos heredan del silo no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280229000100_sacos_heredan_silo.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

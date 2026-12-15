@@ -3,7 +3,8 @@ import {
   claseRojoFenol, minutosSinPrueba, nombreRojoFenol, textoLimite, textoValor, type Parametro,
 } from '@/lib/calidad';
 import type { cargarCalidad, AnalisisLote } from '@/lib/calidadServidor';
-import { nombreEstadoLote } from '@/lib/lotesProducidos';
+import Link from 'next/link';
+import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
 import FormularioAccion from './FormularioAccion';
 import FormularioRojoFenol from './FormularioRojoFenol';
 import FormularioAnalisis from './FormularioAnalisis';
@@ -120,6 +121,7 @@ function ListaAnalisis({ lista, parametros, enlaces }: { lista: AnalisisLote[]; 
       {lista.map((a) => (
         <li key={a.id}>
           <div className="fila-calidad">
+            {a.origen && <span className="etiqueta-estado gris">Del lote de silo {a.origen}</span>}
             {a.etapa && <span className="etiqueta-estado gris">Muestra {(NOMBRE_ETAPA[a.etapa] ?? a.etapa).toLowerCase()}</span>}
             <EtiquetaResultado a={a} />
             <span className="detalle">
@@ -147,6 +149,7 @@ function tonoAnalisis(a: AnalisisLote | undefined): 'dorado' | 'rojo' | 'verde' 
 
 /** Ancla de la sección donde se completa cada requisito. */
 function anclaRequisito(texto: string): string | null {
+  if (/silo de origen/i.test(texto)) return '#origen-silo';
   if (/composici[oó]n/i.test(texto)) return '#composicion';
   if (/rojo fenol|crudo/i.test(texto)) return '#rojo-fenol';
   if (/laboratorio|certificado|aflatoxina/i.test(texto)) return '#certificado';
@@ -223,6 +226,9 @@ export default function CalidadLote({
   children?: React.ReactNode;
 }) {
   const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
+  // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
+  const origenes = calidad.origenes ?? [];
+  const heredado = origenes.length > 0;
   const activos = parametros.filter((p) => p.activo);
   const planta = activos.filter((p) => p.momento === 'planta');
   const laboratorio = activos.filter((p) => p.momento === 'laboratorio');
@@ -242,6 +248,30 @@ export default function CalidadLote({
   return (
     <div className="cuerpo-lote">
       <div className="columna-lote">
+        {heredado && (
+          <section id="origen-silo" className={`seccion-calidad seccion-lote borde-${origenes.every((o) => o.estado === 'liberado') ? 'verde' : origenes.some((o) => o.estado === 'retenido') ? 'rojo' : 'dorado'}`} aria-label="Lote de silo de origen">
+            <div className="cabeza-seccion-lote">
+              <div>
+                <h3>Calidad del lote de silo</h3>
+                <p className="detalle">
+                  Estos sacos salieron del silo: los análisis se cargan una sola vez, en el lote de silo, y valen para los sacos.
+                  Cuando el silo se libera, los sacos se liberan solos (si tienen nave); si el silo se retiene, los sacos también.
+                </p>
+              </div>
+            </div>
+            <ul className="lista-calidad">
+              {origenes.map((o) => (
+                <li key={o.id}>
+                  <div className="fila-calidad">
+                    <Link href={`/lotes/${o.id}`}><strong>{o.codigo}</strong></Link>
+                    <span className={`etiqueta-estado ${claseEstadoLote(o.estado)}`}>{nombreEstadoLote(o.estado)}</span>
+                    {o.estado !== 'liberado' && <Link href={`/lotes/${o.id}#certificado`} className="detalle">Cargar el análisis en el silo ›</Link>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {controlRojoFenol && (
           <section id="rojo-fenol" className={`seccion-calidad seccion-lote borde-${atrasada ? 'rojo' : tonoRojo}`} aria-label="Rojo fenol">
             <div className="cabeza-seccion-lote">
@@ -259,8 +289,8 @@ export default function CalidadLote({
               </p>
             )}
             {puedeRegistrar && estado !== 'liberado' && (
-              <details className="registro-calidad" open={pruebas.length === 0 || atrasada}>
-                <summary>Registrar prueba</summary>
+              <details className="registro-calidad" open={!heredado && (pruebas.length === 0 || atrasada)}>
+                <summary>{heredado ? 'Registrar una prueba en los sacos (opcional)' : 'Registrar prueba'}</summary>
                 <FormularioRojoFenol loteId={loteId} registrar={registrarRojoFenol} />
               </details>
             )}
@@ -270,6 +300,7 @@ export default function CalidadLote({
                   <li key={p.id}>
                     <div className="fila-calidad">
                       <span className={`etiqueta-estado ${claseRojoFenol(p.resultado)}`}>{nombreRojoFenol(p.resultado)}</span>
+                      {p.origen && <span className="etiqueta-estado gris">Del lote de silo {p.origen}</span>}
                       <span className="detalle">{formatoHora(p.creado_en)} · {p.usuario?.nombre ?? '—'}</span>
                     </div>
                     <Archivos rutas={p.fotos} enlaces={enlaces} texto="Placa" />
@@ -290,8 +321,8 @@ export default function CalidadLote({
             {planta.length === 0 && <p className="detalle">El producto no tiene parámetros de planta. Agréguelos en Plantillas de análisis.</p>}
             {controles.length > 0 && <ListaAnalisis lista={controles} parametros={parametros} enlaces={enlaces} />}
             {puedeRegistrar && planta.length > 0 && estado !== 'liberado' && (
-              <details className="registro-calidad" open={controles.length === 0}>
-                <summary>{controles.length ? 'Registrar otro control' : 'Registrar control'}</summary>
+              <details className="registro-calidad" open={!heredado && controles.length === 0}>
+                <summary>{heredado ? 'Registrar un control de los sacos (opcional)' : controles.length ? 'Registrar otro control' : 'Registrar control'}</summary>
                 <FormularioAnalisis loteId={loteId} tipo="planta" parametros={planta} hoy={hoy} claseRegistrada={claseRegistrada} registrar={registrarAnalisis} />
               </details>
             )}
@@ -309,8 +340,8 @@ export default function CalidadLote({
           {muestreoEtapas && <MuestrasAflatoxinas certificados={certificados} parametros={parametros} />}
           {certificados.length > 0 && <ListaAnalisis lista={certificados} parametros={parametros} enlaces={enlaces} />}
           {puedeRegistrar && (
-            <details className="registro-calidad" open={certificados.length === 0 && estado !== 'liberado'}>
-              <summary>{certificados.length ? 'Subir otro certificado' : 'Subir certificado'}</summary>
+            <details className="registro-calidad" open={!heredado && certificados.length === 0 && estado !== 'liberado'}>
+              <summary>{heredado ? 'Cargar un análisis propio de los sacos (opcional)' : certificados.length ? 'Subir otro certificado' : 'Subir certificado'}</summary>
               <FormularioAnalisis loteId={loteId} tipo="laboratorio" parametros={laboratorio} hoy={hoy} etapas={muestreoEtapas}
                 hechas={muestreoEtapas ? ETAPAS.filter((e) => certificados.some((a) => a.etapa === e)) : []} registrar={registrarAnalisis} />
             </details>
