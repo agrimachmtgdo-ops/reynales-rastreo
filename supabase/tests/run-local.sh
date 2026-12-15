@@ -111,6 +111,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
   [[ "$f" == *20280222000100_certificado_opcional.sql ]] && continue
   [[ "$f" == *20280229000100_sacos_heredan_silo.sql ]] && continue
+  # Ajuste de envasado controlado (auditoría del cárdex de harina): redefine envasar_desde_silo y asentar_estimado_turno; va al final.
+  [[ "$f" == *20280301000100_ajuste_envasado_controlado.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2779,6 +2781,14 @@ echo "→ ida y vuelta de la reversión (sacos heredan del silo)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280229000100_sacos_heredan_silo.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.sincronizar_sacos_silo(uuid)') is null and not exists (select 1 from pg_trigger where tgname in ('envasados_silo_sincroniza_sacos', 'lotes_producidos_sincroniza_sacos')) and position('Lote de silo de origen' in pg_get_functiondef('public.requisitos_liberar(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de sacos heredan del silo no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280229000100_sacos_heredan_silo.sql
+# Producción · ajuste de envasado controlado: toma de los otros silos de la línea y el turno tardío no duplica.
+echo "→ Producción · ajuste de envasado controlado"
+"${PSQL[@]}" -d "$DB" -f migrations/20280301000100_ajuste_envasado_controlado.sql
+"${PSQL[@]}" -d "$DB" -f tests/514_ajuste_envasado_controlado.sql
+echo "→ ida y vuelta de la reversión (ajuste de envasado controlado)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280301000100_ajuste_envasado_controlado.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.ajustes_envasado') is null and to_regprocedure('public.absorber_ajustes_envasado(uuid,numeric,jsonb)') is null and position('envasado_ajuste_controlado' in pg_get_functiondef('public.envasar_desde_silo(jsonb)'::regprocedure)) = 0 and position('absorber_ajustes_envasado' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave = 'envasado_ajuste_controlado')" | grep -qx t || { echo "FALLÓ: la reversión del ajuste de envasado controlado no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280301000100_ajuste_envasado_controlado.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
