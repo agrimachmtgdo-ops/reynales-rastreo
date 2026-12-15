@@ -45,7 +45,7 @@ export function FaltaMigracion({ titulo }: { titulo: string }) {
   return (
     <section className="tarjeta">
       <h1>{titulo}</h1>
-      <div className="mensaje-error">Falta aplicar en Supabase la migración del ERP fase 1 (20280302000100_erp_fase1_compras_deudas.sql).</div>
+      <div className="mensaje-error">Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).</div>
     </section>
   );
 }
