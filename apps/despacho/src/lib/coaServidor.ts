@@ -36,6 +36,17 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
     supabase.from('fichas_especificacion').select(COLUMNAS_FICHA).in('producto_id', [l.producto.id, plantillaId]).eq('vigente', true),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);
+  // Sacos envasados desde silo sin análisis propio: el certificado lleva los análisis de su lote de silo.
+  let listaAnalisis = (analisis ?? []) as AnalisisCoa[];
+  if (!listaAnalisis.length && l.presentacion !== 'granel') {
+    const { data: origenes } = await supabase.rpc('origenes_silo_lote', { p_lote: loteId });
+    const ids = ((origenes ?? []) as { id: string }[]).map((o) => o.id);
+    if (ids.length) {
+      const { data: delSilo } = await supabase.from('analisis_lote')
+        .select('tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, creado_en').in('lote_id', ids);
+      listaAnalisis = (delSilo ?? []) as AnalisisCoa[];
+    }
+  }
   // La ficha del producto del lote; si no tiene, la del producto base.
   const listaFichas = (fichas ?? []) as FichaEspecificacion[];
   const ficha = listaFichas.find((f) => f.producto_id === l.producto!.id) ?? listaFichas[0] ?? null;
@@ -53,11 +64,11 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
     exportador: (exportador ?? {}) as Record<string, string>,
     coa: armarCoa({
       parametros: (parametros ?? []) as Parametro[],
-      analisis: (analisis ?? []) as AnalisisCoa[],
+      analisis: listaAnalisis,
       muestreoEtapas,
       liberado,
       motivoLiberacion: liberacion?.motivo ?? null,
-      composicion: composicionCoa((parametros ?? []) as Parametro[], (analisis ?? []) as AnalisisCoa[], l.producto.clase_tamano),
+      composicion: composicionCoa((parametros ?? []) as Parametro[], listaAnalisis, l.producto.clase_tamano),
     }),
   };
   return congelar(supabase, loteId, datos);
