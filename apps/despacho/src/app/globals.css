@@ -10811,3 +10811,18 @@ a.tb-dia:hover { background: #f8faf8; }
 .fondo-adjuntar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fondo-adjuntar .teso-archivo { max-width: 220px; }
 .fondo-form-gasto { display: flex; flex-direction: column; gap: 10px; }
+
+/* ERP · fase 1 (compras y deudas) */
+.erp-decidir { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0; }
+.erp-decidir input, .erp-decidir select { max-width: 220px; }
+.erp-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.erp-lista li { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.erp-checks { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.erp-checks label, .erp-check-suelto { display: flex; gap: 6px; align-items: center; font-weight: normal; }
+.erp-lineas input { width: 100%; }
+.erp-firmas { margin-top: 40px; }
+.teso-tabla tr[aria-current='true'] td { background: var(--fondo-suave, rgba(0, 0, 0, 0.04)); }
+@media print {
+  .erp-no-imprimir { display: none !important; }
+  .erp-documento .tarjeta { box-shadow: none; border: 0; }
+}

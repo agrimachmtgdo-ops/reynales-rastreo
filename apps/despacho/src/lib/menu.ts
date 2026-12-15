@@ -82,6 +82,17 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
+  // ERP · fase 1 (plan rehecho, 2026-12-15): compras y deudas desde cero. La base decide qué hace cada cargo.
+  { titulo: 'ERP', enlaces: [
+    { href: '/erp', texto: 'Deudas con proveedores', corto: 'Deudas', icono: 'cuentas', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/firmas', texto: 'Por aprobar', icono: 'pendientes', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/soya', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/compras', texto: 'Compras de insumos', corto: 'Compras', icono: 'pedidos', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/fletes', texto: 'Fletes', icono: 'misiones', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'logistica') },
+    { href: '/erp/estiba', texto: 'Estiba por pagar', corto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/pagos', texto: 'Anticipos y pagos', corto: 'Pagos', icono: 'cobranzas', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/terceros', texto: 'Registro de terceros', corto: 'Terceros', icono: 'usuarios', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
+  ] },
   { titulo: 'Análisis', enlaces: [
     { href: '/reportes', texto: 'Reportes', icono: 'reportes', ver: () => true },
   ] },
@@ -163,7 +174,7 @@ export function esNuevo(e: Enlace, hoy: string) {
 export function plegadosPorDefecto(grupos: Grupo[]): string[] {
   const total = grupos.reduce((n, g) => n + g.enlaces.length, 0);
   if (total <= 14) return [];
-  return grupos.filter((g) => ['Control', 'Materia prima', 'Finanzas', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
+  return grupos.filter((g) => ['Control', 'Materia prima', 'Finanzas', 'ERP', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
 }
 
 /** Texto sin acentos ni mayúsculas, para buscar («cobr» encuentra «Cobranzas», «almacen» encuentra «Almacén»). */
