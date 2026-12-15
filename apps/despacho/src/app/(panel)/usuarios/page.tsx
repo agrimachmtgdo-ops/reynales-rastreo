@@ -5,9 +5,9 @@ import { Req } from '@/componentes/Obligatorio';
 import { formatoHora } from '@/lib/tipos';
 import { nombrePerfiles, PERFILES } from '@/lib/perfiles';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { obtenerEnlaceApp } from '@/lib/enlaceApp';
+import { obtenerEnlaceApp, obtenerEnlaceAppIos } from '@/lib/enlaceApp';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { fijarEnlaceApp, guardarPersonal, reasignarCartera, registrarPersonal } from './acciones';
+import { fijarEnlaceApp, fijarEnlaceAppIos, guardarPersonal, reasignarCartera, registrarPersonal } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +42,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
   if (!permisos.esAdmin) {
     return <div className="tarjeta"><h1>Usuarios</h1><p>Solo un administrador puede ver y cambiar los usuarios.</p></div>;
   }
-  const [{ data, error }, app] = await Promise.all([supabase.rpc('listar_personal'), obtenerEnlaceApp()]);
+  const [{ data, error }, app, appIos] = await Promise.all([supabase.rpc('listar_personal'), obtenerEnlaceApp(), obtenerEnlaceAppIos()]);
   const personas = (data ?? []) as Persona[];
   const editando = sp.editar ? personas.find((p) => p.id === sp.editar) : undefined;
   const otrosComerciales = personas.filter((p) => p.activo && perfilesDe(p).includes('comercial') && p.id !== editando?.id);
@@ -133,6 +133,18 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
           </label>
         </FormularioCatalogo>
         {app.actualizadoEn && <p className="ayuda">Último cambio: {formatoHora(app.actualizadoEn)}.</p>}
+
+        <h3>iPhone</h3>
+        <p className="ayuda">
+          En iPhone la app se instala solo en los teléfonos registrados: primero registre el iPhone del chofer y vuelva a compilar.
+          Luego copie aquí el enlace de la compilación para iPhone (página de la compilación en Expo). La página de instalación lo muestra solo a quien entra desde un iPhone.
+        </p>
+        <FormularioCatalogo accion={fijarEnlaceAppIos} boton="Guardar enlace de iPhone">
+          <label>Enlace de instalación para iPhone
+            <input name="enlace" type="url" inputMode="url" defaultValue={appIos.enlace ?? ''} placeholder="https://expo.dev/accounts/…/builds/…" autoComplete="off" />
+          </label>
+        </FormularioCatalogo>
+        {appIos.actualizadoEn && <p className="ayuda">Último cambio: {formatoHora(appIos.actualizadoEn)}.</p>}
       </section>
     </>
   );

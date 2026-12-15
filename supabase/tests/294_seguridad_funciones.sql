@@ -60,7 +60,7 @@ select pg_temp.verificar(not exists (
      and p.proname not in ('seguimiento_publico', 'seguimiento_pedido_publico', 'seguimiento_eta_publico',
                            'seguimiento_documentos_resumen', 'seguimiento_documentos_publico', 'pase_documento_vigente',
                            'contrato_por_enlace', 'contrato_pdf_por_enlace', 'firmar_contrato_cliente',
-                           'verificar_contrato', 'enlace_app_chofer')),
+                           'verificar_contrato', 'enlace_app_chofer', 'enlace_app_chofer_ios')),
   'anon solo ejecuta las funciones públicas con enlace, PIN o código');
 
 -- 2 · Sesión anónima (como la del chofer): todo falla con 42501 y no ve las reglas del contrato
