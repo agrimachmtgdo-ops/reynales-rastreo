@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import { MARCA } from '@reynales/shared';
 
 /**
@@ -56,5 +57,32 @@ export async function quitarAviso(id: string) {
     await Notifications.dismissNotificationAsync(id);
   } catch {
     /* no estaba */
+  }
+}
+
+/**
+ * Solo iPhone: iOS no muestra ningún aviso sin permiso del usuario (en Android lo pide la
+ * pantalla de ajustes con PermissionsAndroid). null = no aplica o no se pudo saber.
+ */
+export async function notificacionesPermitidasIos(): Promise<boolean | null> {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    return p.granted || p.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  } catch {
+    return null;
+  }
+}
+
+/** Solo iPhone: pide el permiso de avisos. Devuelve false si el chofer lo negó antes (hay que ir a Ajustes). */
+export async function pedirNotificacionesIos(): Promise<boolean> {
+  try {
+    const actual = await Notifications.getPermissionsAsync();
+    if (actual.granted) return true;
+    if (!actual.canAskAgain) return false;
+    const p = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } });
+    return p.granted;
+  } catch {
+    return false;
   }
 }
