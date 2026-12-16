@@ -45,11 +45,16 @@ El ESP32 de cada extrusora manda su estado (marcha, falla, horómetro) y el pane
 - `state`: `RUNNING` (GPIO32 activo, contacto auxiliar del contactor), `FAULT` (GPIO33), `STOPPED` o `UNKNOWN`.
 - `captured_at`: hora UTC del DS3231. Se rechaza si es de hace más de 7 días o más de 5 min en el futuro.
 - `run_seconds_total`: horómetro retentivo (NVS), en segundos.
-- Campos de E2/E3 (opcionales, hoy van vacíos): `motor_current_a`, `motor_voltage_v`, `motor_power_kw`, `motor_pf`,
-  `motor_energy_kwh`, `extruder_temp_c`, `feeder_hz`, `feeder_setpoint_hz`. Un valor fuera de rango se guarda vacío
-  y queda marcado en `quality`.
-- Respuesta 200: `{ "aceptados": [...], "repetidos": [...], "rechazados": [{ "message_id", "motivo" }] }`. El ESP32
-  borra de su respaldo los `aceptados` y `repetidos`. 401 = clave mala, 403 = desactivado, 400 = formato.
+- Campos de E2/E3 (opcionales, hoy van vacíos), con estos nombres planos en la muestra: `motor_current_a`,
+  `motor_voltage_v`, `motor_power_kw`, `motor_pf`, `motor_energy_kwh`, `extruder_temp_c`, `feeder_hz`,
+  `feeder_setpoint_hz`. También se aceptan agrupados (`motor.current_a`, `extruder.temp_c`, `feeder.hz`…). Un valor
+  fuera de rango se guarda vacío y queda marcado en `quality`.
+- Respuesta 200: `{ "aceptados": [...], "repetidos": [...], "rechazados": [{ "message_id", "motivo", "definitivo" }],
+  "server_time": "2026-12-16T14:05:12.345Z" }`. El ESP32 borra de su respaldo los `aceptados`, los `repetidos` y los
+  `rechazados` con `definitivo: true` (no van a pasar nunca: sin `message_id`, sin hora, de hace más de 7 días o
+  estado no válido). Los `rechazados` con `definitivo: false` (reloj más de 5 min adelantado) se guardan y se
+  reintentan después de corregir el reloj con `server_time`.
+- Toda respuesta (también las de error) trae `server_time` en UTC. 401 = clave mala, 403 = desactivado, 400 = formato.
 
 ## Cómo publicarlo (después de la revisión, cuando Ronald lo pida)
 

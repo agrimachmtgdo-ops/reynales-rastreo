@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 
-/** Respaldo: el «Sin conexión» depende del tiempo, no de un cambio en la base, así que se relee cada 15 s. */
-const RESPALDO_MS = 15_000;
+/** Entre dos recargas, al menos 15 s: el ESP32 envía cada 15 s y los relojes corren solos en el navegador. */
+const MINIMO_MS = 15_000;
+/** Respaldo si el tiempo real se corta: se relee si pasó 1 minuto sin recargar. */
+const RESPALDO_MS = 60_000;
 
 /**
  * Mantiene al día el Centro de control: cada cambio en iot_latest_state (tiempo real) recarga la página
- * como máximo una vez cada 3 s; además, cada 15 s y al volver a la pestaña.
+ * como máximo una vez cada 15 s; además, si pasó 1 minuto sin recargar y al volver a la pestaña.
+ * El «Sin conexión» y los relojes los calcula el navegador con la hora, sin recargar.
  */
 export default function EnVivoExtrusoras() {
   const router = useRouter();
@@ -17,9 +20,10 @@ export default function EnVivoExtrusoras() {
   const pendiente = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    ultimo.current = Date.now(); // la página recién se leyó
     const refrescar = () => {
       if (document.visibilityState !== 'visible' || pendiente.current) return;
-      const espera = Math.max(0, ultimo.current + 3_000 - Date.now());
+      const espera = Math.max(0, ultimo.current + MINIMO_MS - Date.now());
       pendiente.current = setTimeout(() => {
         pendiente.current = null;
         ultimo.current = Date.now();
@@ -31,7 +35,7 @@ export default function EnVivoExtrusoras() {
       .channel('centro-control')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'iot_latest_state' }, refrescar)
       .subscribe((estado) => setConectado(estado === 'SUBSCRIBED'));
-    const reloj = setInterval(refrescar, RESPALDO_MS);
+    const reloj = setInterval(() => { if (Date.now() - ultimo.current >= RESPALDO_MS) refrescar(); }, MINIMO_MS);
     document.addEventListener('visibilitychange', refrescar);
     return () => {
       clearInterval(reloj);

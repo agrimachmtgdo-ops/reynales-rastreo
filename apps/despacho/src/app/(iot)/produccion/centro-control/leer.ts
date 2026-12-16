@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { arranquesDesdeMinutos, paradasVisibles, type FilaCentro, type ParadaIot } from '@/lib/centroControl';
+import { arranquesDesdeMinutos, numerarExtrusoras, paradasVisibles, relojDeFila, type FilaCentro, type ParadaIot } from '@/lib/centroControl';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -45,7 +45,7 @@ export const leerCentro = cache(async (): Promise<{ extrusoras: Extrusora[]; lei
       lista.push({ equipo_id: f.equipo_id, nombre: f.nombre, potencia_kw: f.potencia_kw, capacidad_kg_h: f.capacidad_kg_h, fila: f });
     }
   }
-  return { extrusoras: lista.map((e, i) => ({ ...e, n: i + 1 })), leidoMs, error: error?.message ?? null };
+  return { extrusoras: numerarExtrusoras(lista), leidoMs, error: error?.message ?? null };
 });
 
 /** Inicio del día de hoy en La Paz (UTC−4, sin horario de verano) como ISO UTC. */
@@ -55,29 +55,14 @@ function inicioDiaLaPaz(ahoraMs: number): string {
 }
 
 /**
- * Segundos exactos para el reloj en vivo, en el instante de la lectura: en el estado actual (desde estado_desde) y de
- * marcha hoy (horómetro de la última lectura menos el primero de hoy, más lo que lleva operando desde esa lectura).
- * Si falta el horómetro, se queda con horas_hoy de la base. Arranques de hoy desde el resumen por minuto.
+ * Reloj en vivo de cada fila (relojDeFila: sin consultas extra) y arranques de hoy desde el resumen por minuto.
  */
 async function conReloj(supabase: Cliente, filas: FilaCentro[], ahora: number): Promise<FilaEnVivo[]> {
   const desde = inicioDiaLaPaz(ahora);
   return Promise.all(filas.map(async (f) => {
-    const enEstadoS = f.estado_desde ? Math.max(0, (ahora - Date.parse(f.estado_desde)) / 1000) : null;
-    if (!f.captured_at) return { ...f, enEstadoS, marchaHoyS: null, arranquesHoy: null };
-    const [{ data: ultimo }, { data: primero }, arranquesHoy] = await Promise.all([
-      supabase.from('iot_latest_state').select('run_seconds_total').eq('equipo_id', f.equipo_id).maybeSingle(),
-      supabase.from('iot_telemetry_raw').select('run_seconds_total').eq('equipo_id', f.equipo_id)
-        .gte('captured_at', desde).not('run_seconds_total', 'is', null).order('captured_at').limit(1).maybeSingle(),
-      arranques(supabase, f.equipo_id, desde),
-    ]);
-    const total = ultimo?.run_seconds_total as number | null | undefined;
-    const inicio = primero?.run_seconds_total as number | null | undefined;
-    let marchaHoyS: number | null = null;
-    if (total != null && inicio != null && total >= inicio) {
-      const despues = f.state === 'RUNNING' ? Math.max(0, (ahora - Date.parse(f.captured_at)) / 1000) : 0;
-      marchaHoyS = total - inicio + despues;
-    }
-    return { ...f, enEstadoS, marchaHoyS, arranquesHoy };
+    const reloj = relojDeFila(f);
+    if (!f.captured_at) return { ...f, ...reloj, arranquesHoy: null };
+    return { ...f, ...reloj, arranquesHoy: await arranques(supabase, f.equipo_id, desde) };
   }));
 }
 

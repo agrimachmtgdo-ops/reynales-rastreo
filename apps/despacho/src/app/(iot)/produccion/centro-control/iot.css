@@ -68,7 +68,7 @@
 .iot-m { font-size: 30px; line-height: 1.1; }
 .iot-u { font-size: .55em; color: var(--iot-sec); font-weight: 600; margin-left: 4px; }
 .iot-s { font-size: 12.5px; line-height: 1.45; color: var(--iot-sec); margin: 0; }
-.iot-vacio { color: #94A3B8 !important; font-weight: 600; }
+.iot-vacio { color: #64748B !important; font-weight: 600; }
 .iot-vacio.iot-g, .iot-vacio.iot-m { font-size: 22px; padding: 9px 0 5px; }
 .iot-tag { display: inline-block; font-weight: 600; font-size: 10px; line-height: 1; padding: 3px 5px; border-radius: 4px; border: 1px solid #64748B; color: #334155; background: #F8FAFC; vertical-align: middle; margin-left: 6px; }
 .iot-tag-falta { border: 1px dashed #9A3412; color: #9A3412; background: #FFF7ED; }
@@ -167,6 +167,17 @@
   .iot-inferior a { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--iot-sec); text-decoration: none; position: relative; padding: 4px 0; }
   .iot-inferior a.on { color: var(--iot-acento); font-weight: 700; }
   .iot-inferior .iot-insignia { position: absolute; top: 0; right: calc(50% - 22px); margin: 0; font-size: 10.5px; padding: 0 5px; }
+  /* «Más»: el resto de las pantallas en una lista que se abre hacia arriba. */
+  .iot-mas { flex: 1 1 0; position: relative; }
+  .iot-mas > summary { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--iot-sec); padding: 4px 0; cursor: pointer; }
+  .iot-mas > summary::-webkit-details-marker { display: none; }
+  .iot-mas[open] > summary { color: var(--iot-acento); font-weight: 700; }
+  .iot-mas-lista { position: absolute; right: 4px; bottom: calc(100% + 10px); min-width: 210px; background: #fff; border: 1px solid var(--iot-borde); border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); padding: 6px; display: flex; flex-direction: column; }
+  .iot-inferior .iot-mas-lista a { flex-direction: row; justify-content: flex-start; gap: 10px; font-size: 15px; color: var(--iot-texto); padding: 10px 10px; border-radius: 8px; }
+  .iot-inferior .iot-mas-lista a.on { color: var(--iot-acento); background: #EFF6FF; }
+  /* Sello de vista previa de Netlify (si está activo): la barra inferior se corre hacia arriba para no quedar tapada. */
+  body:has(#nl-badge-frame) .iot-inferior { bottom: 56px; }
+  body:has(#nl-badge-frame) .iot-main { padding-bottom: 140px; }
 }
 
 /* Paradas del turno (ESP32): el jefe de turno elige el motivo en la tabla. */

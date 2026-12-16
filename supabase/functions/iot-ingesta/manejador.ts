@@ -10,8 +10,13 @@ export type Dependencias = {
 /** Tamaño máximo del cuerpo: 50 muestras caben de sobra en 64 KB. */
 export const MAX_BYTES = 64 * 1024;
 
-function json(cuerpo: unknown, estado = 200): Response {
-  return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+/**
+ * Respuesta JSON. Toda respuesta lleva server_time (hora del servidor, ISO UTC) para que el ESP32 compare su reloj
+ * (DS3231) y lo corrija: una muestra con más de 5 min de adelanto se rechaza como pasajera.
+ */
+function json(cuerpo: Record<string, unknown>, estado = 200): Response {
+  return new Response(JSON.stringify({ ...cuerpo, server_time: new Date().toISOString() }),
+    { status: estado, headers: { 'Content-Type': 'application/json' } });
 }
 
 /** Errores de la base → código HTTP. clave: 401 · inactivo: 403 · formato: 400. */

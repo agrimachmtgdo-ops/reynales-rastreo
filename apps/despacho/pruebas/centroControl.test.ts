@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duracionParada, duracionParadaS, estadoTurnoParada, paradasVisibles, resumenParadas, type ParadaIot } from '../src/lib/centroControl.ts';
+import { duracionParada, duracionParadaS, estadoTurnoParada, numerarExtrusoras, paradasVisibles, relojDeFila, resumenParadas, type ParadaIot } from '../src/lib/centroControl.ts';
 import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, proximoServicio, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
 
 test('estado: sin señal manda sobre el último estado', () => {
@@ -120,4 +120,23 @@ test('estado frente al turno', () => {
   assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev' })).clave, 'en-turno');
   assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev', evento_anulado: true, turno_aviso: 'Se anuló en el turno.' })).texto, 'Se anuló en el turno.');
   assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x' })).clave, 'pendiente');
+});
+
+test('número de extrusora: el de su nombre, no el orden de la lista', () => {
+  const l = numerarExtrusoras([{ nombre: 'Extrusora - 2' }, { nombre: 'Extrusora - 1' }]);
+  assert.deepEqual(l.map((e) => [e.nombre, e.n]), [['Extrusora - 1', 1], ['Extrusora - 2', 2]]);
+  // Sin número o repetido: toma el primero libre.
+  const m = numerarExtrusoras([{ nombre: 'Extrusora - 2' }, { nombre: 'Extrusora nueva' }, { nombre: 'Otra - 2' }]);
+  assert.deepEqual(m.map((e) => [e.nombre, e.n]), [['Extrusora nueva', 1], ['Extrusora - 2', 2], ['Otra - 2', 3]]);
+});
+
+test('reloj de la fila: lo de la base más lo transcurrido, hasta 45 s', () => {
+  const base = { state: 'RUNNING' as const, captured_at: '2026-12-16T14:00:00Z', estado_desde: '2026-12-16T13:00:00Z', marcha_hoy_s: 7_200 };
+  assert.deepEqual(relojDeFila({ ...base, edad_s: 10 }), { enEstadoS: 3_610, marchaHoyS: 7_210 });
+  // Tras un corte largo no suma horas: el reloj se detiene a los 45 s.
+  assert.deepEqual(relojDeFila({ ...base, edad_s: 3_600 }), { enEstadoS: 3_645, marchaHoyS: 7_245 });
+  // Detenida: la marcha de hoy no crece.
+  assert.equal(relojDeFila({ ...base, state: 'STOPPED', edad_s: 10 }).marchaHoyS, 7_200);
+  // Base sin la columna nueva: sin marcha (la pantalla usa horas_hoy).
+  assert.equal(relojDeFila({ ...base, marcha_hoy_s: undefined, edad_s: 10 }).marchaHoyS, null);
 });
