@@ -5,19 +5,16 @@ import { ESTADOS, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
-import CifraViva from '../CifraViva';
-import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
-import SelectTercero from '../SelectTercero';
+import FormularioPago, { type DocumentoPago, type PagoEnTramite, type SaldoTercero, type TerceroPago } from './FormularioPago';
 import { anularPago, marcarPagado, marcarUrgente, registrarPago } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
 type Pago = {
-  id: string; numero: number; tipo: string; tercero: string; beneficiario: string; origen_tipo: string | null; fecha: string;
+  id: string; numero: number; tipo: string; tercero_id: string; tercero: string; beneficiario: string; origen_tipo: string | null; origen_id: string | null; fecha: string;
   moneda: 'BOB' | 'USD'; monto: number; medio: string; nota: string | null; estado: string; registrado_por: string;
   aprobado_por: string | null; cuenta: string | null; referencia: string | null; motivo: string | null; puedo_aprobar: boolean; puedo_pagar: boolean;
 };
-type Origen = { valor: string; texto: string };
 type Fase3 = { id: string; urgente: boolean; urgente_motivo: string | null; propuesta_id: string | null; propuesta_numero: number | null; propuesta_estado: string | null; cuenta_salida: string | null; firmable: boolean };
 
 const FILTROS = [['', 'Todos'], ['registrado', 'Por aprobar'], ['aprobado', 'Por pagar'], ['pagado', 'Pagados']] as const;
@@ -33,7 +30,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   if (!yo.acceso) return <SinAcceso titulo="Anticipos y pagos" />;
   const registra = yo.registra || yo.fletes;
   const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas] = await Promise.all([
-    supabase.rpc('erp_pagos_lista', { p_estado: estado || null }),
+    supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
     registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('erp_soya_lotes') : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('erp_compras_lista', { p_estado: 'recibida' }) : Promise.resolve({ data: [] }),
@@ -43,58 +40,46 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     yo.paga ? supabase.rpc('erp_cuentas_propias') : Promise.resolve({ data: [] }),
   ]);
   const pagos = (data ?? []) as Pago[];
+  const pagadoDe = (id: string) => pagos.filter((p) => p.origen_id === id && p.estado === 'pagado').reduce((a, p) => a + num(p.monto), 0);
   // Fase 3: urgente, propuesta y cuenta de salida. Sin su migración, la pantalla sigue como en la fase 1.
   const fase3 = !f3.error;
   const extra = new Map(((f3.data ?? []) as Fase3[]).map((x) => [x.id, x]));
   const cuentas = ((ctas.data ?? []) as CuentaPropia[]).filter((c) => c.activa && c.fondo_fijo === null);
-  type Doc = { id: string; numero: number; estado: string; proveedor?: string; transportista?: string; cuadrilla?: string; moneda?: string; monto?: number; total?: number };
-  const origenes: Origen[] = [
-    ...((lotes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobado').map((d) => ({ valor: `soya|${d.id}`, texto: `Soya L-${d.numero} · ${d.proveedor} · ${monto(num(d.monto), (d.moneda ?? 'BOB') as 'BOB')}` })),
-    ...((compras.data ?? []) as Doc[]).map((d) => ({ valor: `compra|${d.id}`, texto: `Compra ${d.numero} · ${d.proveedor} · ${monto(num(d.total), (d.moneda ?? 'BOB') as 'BOB')}` })),
-    ...((fletes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({ valor: `flete|${d.id}`, texto: `Fletes F-${d.numero} · ${d.transportista} · ${monto(num(d.total), 'BOB')}` })),
-    ...((estiba.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({ valor: `estiba|${d.id}`, texto: `Estiba E-${d.numero} · ${d.cuadrilla} · ${monto(num(d.total), 'BOB')}` })),
+  type Doc = { id: string; numero: number; estado: string; tercero_id: string; proveedor?: string; transportista?: string; cuadrilla?: string;
+    producto?: string; fecha?: string; camiones?: number; viajes?: number; cargas?: number; moneda?: string; monto?: number; total?: number; pagado?: number };
+  const mon = (m?: string): 'BOB' | 'USD' => (m === 'USD' ? 'USD' : 'BOB');
+  const documentos: DocumentoPago[] = [
+    ...((lotes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobado').map((d) => ({
+      valor: `soya|${d.id}`, origen: 'soya' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Soya L-${d.numero}`,
+      detalle: `${d.producto ?? 'Soya'} · ${num(d.camiones)} camiones`, moneda: mon(d.moneda), monto: num(d.monto), pagado: num(d.pagado) })),
+    ...((compras.data ?? []) as Doc[]).map((d) => ({
+      valor: `compra|${d.id}`, origen: 'compra' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Compra ${d.numero}`,
+      detalle: d.fecha ? `Recibida · ${fechaCorta(d.fecha)}` : 'Recibida', moneda: mon(d.moneda), monto: num(d.total), pagado: num(d.pagado) })),
+    // Fletes y estiba no traen lo pagado en su lista: se toma de los pagos ya marcados como pagados.
+    ...((fletes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({
+      valor: `flete|${d.id}`, origen: 'flete' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Fletes F-${d.numero}`,
+      detalle: `${num(d.viajes)} viajes`, moneda: 'BOB' as const, monto: num(d.total), pagado: pagadoDe(d.id) })),
+    ...((estiba.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({
+      valor: `estiba|${d.id}`, origen: 'estiba' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Estiba E-${d.numero}`,
+      detalle: `${d.cuadrilla ?? 'Cuadrilla'} · ${num(d.cargas)} cargas`, moneda: 'BOB' as const, monto: num(d.total), pagado: pagadoDe(d.id) })),
   ];
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
-  const terceros = (ters.data ?? []) as never[];
+  const terceros = (ters.data ?? []) as TerceroPago[];
 
   if (nuevo === '1' && registra) {
+    // Datos del formulario v3: saldo de cada tercero, pagos en trámite, documentos con lo pagado y tipo de cambio.
+    const [sal, tcr] = await Promise.all([supabase.rpc('erp_saldos'), supabase.rpc('tipo_cambio_usd')]);
+    const saldos: Record<string, SaldoTercero> = {};
+    for (const x of (sal.data ?? []) as { tercero_id: string; saldo_bob: number; saldo_usd: number }[]) {
+      saldos[x.tercero_id] = { BOB: num(x.saldo_bob), USD: num(x.saldo_usd) };
+    }
+    const enTramite: PagoEnTramite[] = pagos.filter((p) => p.tipo === 'pago' && ['registrado', 'aprobado'].includes(p.estado))
+      .map((p) => ({ tercero_id: p.tercero_id, moneda: p.moneda, monto: num(p.monto), origen_id: p.origen_id }));
+    const tc = num(tcr.data) > 0 ? num(tcr.data) : null;
     return (
-      <PaginaFormulario volver="/erp/pagos" origen="Pagos y anticipos" titulo="Registrar pago o anticipo" action={registrarPago}
-        ayuda="Un anticipo deja saldo a favor; un pago no puede pasar lo que se debe. Baja la deuda solo cuando se marca como pagado."
-        resumen={<>
-          <h2>Monto</h2>
-          <CifraViva modo="campo" campo="monto" campoMoneda="moneda" grande />
-          <Fila k="Estado al registrar" v="Por aprobar" />
-          <Fila k="Desde Bs 50.000" v="Solo por banco" />
-          <NotaFirma>Hasta Bs 20.000 aprueba el jefe adm. financiero; desde Bs 20.000, el Gerente General. Nadie aprueba lo que registró.</NotaFirma>
-          <BotonesResumen texto="Registrar" volver="/erp/pagos" />
-        </>}>
-        <input type="hidden" name="volver" value="/erp/pagos" />
-        <Seccion n={1} titulo="A quién">
-          <div className="erp-rejilla">
-            <div className="ancho"><Segmentado nombre="tipo" etiqueta="Tipo" opciones={[['pago', 'Pago de deuda'], ['anticipo', 'Anticipo']]} valor="pago" /></div>
-            <div className="erp-campo"><SelectTercero terceros={terceros} etiqueta="Proveedor, transportista o cuadrilla" /></div>
-            <div className="erp-campo"><SelectTercero terceros={terceros} nombre="beneficiario" etiqueta="Se entrega a (si es otro, p. ej. el chofer)" rol="chofer" requerido={false} /></div>
-            <label className="erp-campo ancho">Aplicar a <span className="erp-obligatorio">opcional</span>
-              <select name="origen" defaultValue="">
-                <option value="">Sin documento (a cuenta)</option>
-                {origenes.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-              </select>
-              <small>Lote de soya aprobado, compra recibida o liquidación de fletes o estiba aprobada.</small>
-            </label>
-          </div>
-        </Seccion>
-        <Seccion n={2} titulo="Monto y medio">
-          <div className="erp-rejilla">
-            <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['BOB', 'Bolivianos'], ['USD', 'Dólares']]} valor="BOB" />
-            <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" placeholder="0,00" /></label>
-            <label className="erp-campo">Medio<select name="medio">{Object.entries(MEDIOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
-            <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={300} rows={2} /></label>
-          </div>
-        </Seccion>
-      </PaginaFormulario>
+      <FormularioPago action={registrarPago} terceros={terceros} documentos={documentos} saldos={saldos}
+        enTramite={enTramite} tc={tc} cargo={yo.cargo} hoy={hoy} />
     );
   }
 
