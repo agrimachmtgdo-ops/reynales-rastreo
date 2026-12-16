@@ -4,6 +4,7 @@ import { numeroHorometro } from '@/lib/turnos';
 import { duracionTexto, energiaVivo, estimadoVivo, horaLaPaz, horometroImposible, instanteHora, maxHorasHorometro } from '@/lib/turnoPlanta';
 
 export interface ExtrusoraCierre { id: string; nombre: string; apertura: number | null; capacidad_kg_h: number; potencia_kw: number | null }
+export interface EquipoHoras { id: string; nombre: string; capacidad_kg_h: number; potencia_kw: number | null; horas: number | null }
 export interface AvisoCierre { texto: string; tono: 'rojo' | 'oro' | 'verde' }
 
 /** Datos del cierre (todo serializable: lo arma la página del servidor). */
@@ -15,6 +16,9 @@ export interface DatosCierre {
   /** Línea estimada (harina): estimado a silo, materia prima y energía en vivo. */
   harina: boolean; extrusoras: ExtrusoraCierre[]; factor: number; factorCarga: number;
   siloLlenado: string | null; estimadoKg: number; materiaPrimaKg: number | null; materiaPrimaDe: string;
+  /** Plan de datos reales (interruptor «Cierre con horas y aditivos anotados»): horas efectivas de cada extrusora
+   *  anotadas a mano en lugar del horómetro, y los aditivos de la línea que aún no se pesaron en el turno. */
+  manual: boolean; equiposHoras: EquipoHoras[]; faltanAditivos: string[];
   /** Si se pregunta la hora desde la que corrió la línea (harina). */
   pideMarcha: boolean;
   /** Resumen fijo (de los eventos). */
@@ -24,6 +28,13 @@ export interface DatosCierre {
 
 const h2 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const kgT = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
+const horasT = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 2 });
+/** «11,5» → 11.5; vacío → null; mal escrito → NaN. */
+const numeroHoras = (t: string): number | null => {
+  const v = t.trim().replace(/\s*h$/i, '');
+  if (!v) return null;
+  return /^\d{1,2}([.,]\d{1,2})?$/.test(v) ? Number(v.replace(',', '.')) : NaN;
+};
 const lecturaT = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
 /**
@@ -62,16 +73,29 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
   }), [datos.extrusoras, datos.factorCarga, cierre, apertura]);
 
   const excedidas = filas.filter((f) => horometroImposible(f.marchaH, maxH));
-  const bloqueo = datos.bloquea && excedidas.length > 0;
+
+  // Horas efectivas anotadas a mano (plan de datos reales): tope = tiempo del turno + 30 min, como en la base.
+  const [horas, setHoras] = useState<Record<string, string>>(() =>
+    Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.horas != null ? horasT(e.horas) : ''])));
+  const maxManual = Math.min(24, maxHorasHorometro(desdeIso, ahora, 30));
+  const filasH = datos.equiposHoras.map((e) => {
+    const v = numeroHoras(horas[e.id] ?? '');
+    const mal = v != null && (Number.isNaN(v) || v > maxManual + 1e-9);
+    return { e, horasH: v != null && !Number.isNaN(v) ? v : null, mal };
+  });
+  const faltanHoras = filasH.filter((f) => f.horasH == null);
+  const malHoras = filasH.filter((f) => f.mal);
+  const bloqueoManual = datos.manual && (faltanHoras.length > 0 || malHoras.length > 0 || datos.faltanAditivos.length > 0);
+  const bloqueo = (datos.bloquea && excedidas.length > 0) || bloqueoManual;
   useEffect(() => { onBloqueo(bloqueo); }, [bloqueo, onBloqueo]);
 
   const todasLeidas = filas.length > 0 && filas.every((f) => f.marchaH != null);
-  const estimado = todasLeidas
-    ? estimadoVivo(filas.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.marchaH! })), datos.factor)
-    : datos.estimadoKg;
-  const energia = todasLeidas
-    ? energiaVivo(filas.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.marchaH!, potencia_kw: f.e.potencia_kw })), datos.factorCarga)
-    : null;
+  const todasAnotadas = datos.manual && filasH.length > 0 && faltanHoras.length === 0 && malHoras.length === 0;
+  const marchas = todasAnotadas
+    ? filasH.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.horasH!, potencia_kw: f.e.potencia_kw }))
+    : todasLeidas ? filas.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.marchaH!, potencia_kw: f.e.potencia_kw })) : null;
+  const estimado = marchas ? estimadoVivo(marchas, datos.factor) : datos.estimadoKg;
+  const energia = marchas ? energiaVivo(marchas, datos.factorCarga) : null;
   const mp = datos.materiaPrimaKg != null && datos.estimadoKg > 0 ? datos.materiaPrimaKg * (estimado / datos.estimadoKg) : datos.materiaPrimaKg;
 
   // Un solo aviso agrupado (obs. 21): lo que bloquea en rojo, lo que conviene revisar en ámbar, lo que está bien en verde.
@@ -86,6 +110,16 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
     } else {
       avisos.push({ tono: 'verde', texto: 'Horómetros dentro del tiempo del turno.' });
     }
+  }
+  if (datos.manual) {
+    if (malHoras.length) {
+      avisos.push({ tono: 'rojo', texto: `Revise las horas de ${malHoras.map((f) => f.e.nombre).join(' y de ')}: máximo ${h2(maxManual)} h (el turno lleva ${duracionTexto(minutosTurno)}).` });
+    } else if (faltanHoras.length) {
+      avisos.push({ tono: 'rojo', texto: `Faltan las horas efectivas de ${faltanHoras.map((f) => f.e.nombre).join(' y de ')}.` });
+    } else if (filasH.length) {
+      avisos.push({ tono: 'verde', texto: 'Horas efectivas anotadas.' });
+    }
+    if (datos.faltanAditivos.length) avisos.push({ tono: 'rojo', texto: `Falta el peso real de ${datos.faltanAditivos.join(', ')}.` });
   }
   avisos.push(...datos.avisos);
 
@@ -140,7 +174,40 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
             )}
           </section>
         )}
-        {aditivos && <section className="pt-seccion"><h2><span className="pt-num">{filas.length ? 2 : 1}</span> Aditivos pesados</h2>{aditivos}</section>}
+        {datos.manual && filasH.length > 0 && (
+          <section className="pt-seccion">
+            <h2><span className="pt-num">1</span> Horas efectivas de cada extrusora</h2>
+            <p className="pt-sub">Anote las horas que trabajó cada extrusora en el turno (lleva {duracionTexto(minutosTurno)} desde las {horaLaPaz(desdeIso)}). La producción se calcula con estas horas.</p>
+            <div className="pt-tabla-horometro" role="table" aria-label="Horas efectivas de cada extrusora">
+              <div role="row" className="pt-fila pt-fila-cabeza">
+                <span role="columnheader">Extrusora</span><span role="columnheader">Horas efectivas</span>
+                <span role="columnheader">Producción</span><span role="columnheader">Energía</span>
+              </div>
+              {filasH.map(({ e, horasH, mal }) => (
+                <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
+                  <strong role="cell">{e.nombre}</strong>
+                  <span role="cell" data-etiqueta="Horas efectivas">
+                    <input name={`horas_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Ej. 11,5" aria-label={`${e.nombre}: horas efectivas`}
+                      aria-invalid={mal || undefined} value={horas[e.id] ?? ''} onChange={(ev) => setHoras({ ...horas, [e.id]: ev.target.value })} />
+                  </span>
+                  <span role="cell" className={mal ? 'rojo' : undefined}>{horasH != null && !mal ? kgT(estimadoVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH }], datos.factor)) : '—'}<small> máx. {h2(maxManual)} h</small></span>
+                  <span role="cell">{horasH != null && !mal ? `${energiaVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH, potencia_kw: e.potencia_kw }], datos.factorCarga).toLocaleString('es-BO')} kWh` : '—'}</span>
+                </div>
+              ))}
+            </div>
+            <p className="ayuda">Horas con coma decimal: 11,5. Si una extrusora no trabajó, anote 0.</p>
+            {datos.pideMarcha && (
+              <details className="pt-marcha" open={marcha !== horaLaPaz(datos.desde) || undefined}>
+                <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>
+                <label>La línea corrió desde
+                  <input name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} type="time" value={marcha} onChange={(e) => setMarcha(e.target.value)} />
+                </label>
+                <small>El máximo de horas cuenta desde esta hora.</small>
+              </details>
+            )}
+          </section>
+        )}
+        {aditivos && <section className="pt-seccion"><h2><span className="pt-num">{filas.length || (datos.manual && filasH.length) ? 2 : 1}</span> Aditivos pesados</h2>{aditivos}</section>}
         {enProceso && <section className="pt-seccion">{enProceso}</section>}
         {extra}
         <section className="pt-seccion"><h2>Nota para el turno siguiente</h2>{novedades}</section>
@@ -154,7 +221,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
             <div className="pt-resumen-marca">
               <small>Harina estimada a silo{datos.siloLlenado ? ` · ${datos.siloLlenado}` : ''}</small>
               <strong>{kgT(estimado)}</strong>
-              <span>{todasLeidas ? 'Con las horas del horómetro' : 'Por el tiempo del turno; se ajusta con el horómetro'}</span>
+              <span>{todasAnotadas ? 'Con las horas efectivas anotadas' : todasLeidas ? 'Con las horas del horómetro' : datos.manual ? 'Por el tiempo del turno; se ajusta con las horas anotadas' : 'Por el tiempo del turno; se ajusta con el horómetro'}</span>
             </div>
           )}
           <dl className="pt-resumen-lista">
@@ -165,7 +232,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
               <div key={r.etiqueta}><dt>{r.etiqueta}</dt><dd className={r.tono}>{r.valor}{r.detalle ? <small>{r.detalle}</small> : null}</dd></div>
             ))}
             {datos.harina && energia != null && (
-              <div><dt>Energía</dt><dd>{energia.toLocaleString('es-BO')} kWh<small>horómetro × kW × {datos.factorCarga.toLocaleString('es-BO')}</small></dd></div>
+              <div><dt>Energía</dt><dd>{energia.toLocaleString('es-BO')} kWh<small>{todasAnotadas ? 'horas' : 'horómetro'} × kW × {datos.factorCarga.toLocaleString('es-BO')}</small></dd></div>
             )}
           </dl>
         </section>

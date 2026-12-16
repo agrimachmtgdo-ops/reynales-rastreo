@@ -46,6 +46,9 @@ insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, a
 values (:'lin', current_date - 1, :'pl', :'jefe', ((current_date - 1) + time '06:00') at time zone 'America/La_Paz',
         'abierto', :'tab', '06:00', '18:00', true) returning id as t1 \gset
 
+-- Las secciones 1 a 5 prueban las horas con el interruptor del cierre apagado (el horómetro y el horario como antes).
+update public.controles_produccion set activo = false where clave = 'cierre_con_datos_reales';
+
 -- 1. Sin horas anotadas: se usa el horario, como antes.
 select pg_temp.verificar((public.calcular_estimado_turno(:'t1') ->> 'total_kg')::numeric = 24000,
   'sin horas anotadas el estimado sigue saliendo del horario (24.000 kg)');
@@ -116,6 +119,110 @@ select pg_temp.verificar(not has_table_privilege('authenticated', 'public.horas_
                          and not has_table_privilege('anon', 'public.horas_efectivas_turno', 'select')
                          and not has_function_privilege('anon', 'public.fijar_horas_efectivas_turno(uuid, jsonb)', 'execute'),
   'tabla y función cerradas para escribir fuera de la función');
+
+-- 6. Interruptor encendido: el turno no cierra sin las horas de cada extrusora ni el peso de cada aditivo de la línea.
+update public.controles_produccion set activo = true where clave = 'cierre_con_datos_reales';
+insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Aditivo 518', 'materia_prima', 'AZ') returning id as padit \gset
+insert into public.silos (codigo, nombre, producto_id) values ('AZ-518', 'Aditivo 518', :'padit') returning id as sad \gset
+update public.lineas_planta set silos_aditivos = array[:'sad'::uuid] where id = :'lin';
+insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, abierto_por, hora_inicio, hora_fin, registro_tardio)
+values (:'lin', current_date - 2, :'pl', :'jefe', ((current_date - 2) + time '06:00') at time zone 'America/La_Paz',
+        'abierto', :'tab', '06:00', '18:00', true) returning id as t2 \gset
+select pg_temp.verificar((public.faltantes_cierre_turno(:'t2') -> 'horas') @> '[{"nombre": "Extrusora 518 · A"}]'::jsonb
+                         and jsonb_array_length(public.faltantes_cierre_turno(:'t2') -> 'aditivos') = 1,
+  'el turno muestra que faltan las horas de las extrusoras y el aditivo');
+
+select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+do $$
+declare v_msg text;
+begin
+  begin
+    perform public.cerrar_turno((select id from public.turnos_planta where fecha = current_date - 2 and linea_id =
+              (select id from public.lineas_planta where codigo = 'harina_horas_efectivas')), (select id from public.jefes_turno where nombre = 'Jefe 518'), '5181', null, '[]');
+  exception when others then v_msg := sqlerrm;
+  end;
+  if coalesce(v_msg, '') not like 'Falta anotar las horas efectivas de Extrusora 518 · A, Extrusora 518 · B%' then
+    raise exception 'FALLÓ: sin horas el turno no debía cerrar (%)', v_msg;
+  end if;
+  raise notice 'ok - sin horas anotadas el turno no cierra';
+end $$;
+select public.fijar_horas_efectivas_turno(:'t2', jsonb_build_array(
+  jsonb_build_object('equipo_id', :'ea', 'horas', '6'), jsonb_build_object('equipo_id', :'eb', 'horas', '6'))) as r6 \gset
+do $$
+declare v_msg text;
+begin
+  begin
+    perform public.cerrar_turno((select id from public.turnos_planta where fecha = current_date - 2 and linea_id =
+              (select id from public.lineas_planta where codigo = 'harina_horas_efectivas')), (select id from public.jefes_turno where nombre = 'Jefe 518'), '5181', null, '[]');
+  exception when others then v_msg := sqlerrm;
+  end;
+  if coalesce(v_msg, '') not like 'Falta el peso real de Aditivo 518 (AZ-518)%' then
+    raise exception 'FALLÓ: sin el aditivo pesado el turno no debía cerrar (%)', v_msg;
+  end if;
+  raise notice 'ok - sin el peso del aditivo el turno no cierra';
+end $$;
+reset role;
+-- El jefe pesa el aditivo (300 kg) y lo registra: ahora cierra, con la producción de las horas anotadas.
+insert into public.eventos_turno (turno_id, uid, tipo, kg, silo_id, clase) values (:'t2', gen_random_uuid(), 'consumo', 300, :'sad', 'aditivo');
+select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+select public.cerrar_turno(:'t2', :'jefe', '5181', null, '[]'::jsonb) ->> 'estado' as c6 \gset
+reset role;
+select pg_temp.verificar(:'c6' = 'ok' and (public.calcular_estimado_turno(:'t2') ->> 'total_kg')::numeric = 12000
+                         and (public.calcular_estimado_turno(:'t2') ->> 'aditivos_kg')::numeric = 300,
+  'con horas (6 h y 6 h) y aditivo pesado el turno cierra: 12.000 kg y 300 kg de aditivo');
+
+-- 7. Historial de factores: el silo de harina se vacía (salieron 30.600 kg) y se registra el cierre de lote.
+--    Estimado: 22.000 + 12.000 = 34.000 kg en 11 h + 6 h de línea (2.000 kg/h × factor 1,00) → real 30.600 ÷ 17 = 1.800 kg/h.
+insert into public.movimientos_lote (lote_id, tipo, kg)
+select id, 'carga', - saldo_kg from public.lotes_producidos where silo_id = :'ya' and saldo_kg > 0;
+insert into public.movimientos_lote (lote_id, tipo, kg, motivo_tipo, motivo)
+select id, 'ajuste', 3400, 'conteo', 'Prueba 518: salió más de lo que el sistema tenía'
+  from public.lotes_producidos where silo_id = :'ya' order by creado_en limit 1;
+-- Con el ajuste el silo vuelve a tener 3.400 kg en el sistema: el cierre de lote los da como sobrante.
+select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+select public.registrar_cierre_lote_silo(:'ya', 'Silo vacío, prueba 518') ->> 'cierre_id' as k1 \gset
+reset role;
+select real as kgh, en_uso as kgh_uso, id as f1 from public.historial_factores where cierre_lote_id = :'k1' and factor = 'kg_h' \gset
+select pg_temp.verificar(:'kgh'::numeric = 1800 and :'kgh_uso'::numeric = 2000,
+  'al cierre de lote se guarda la producción real: 1.800 kg/h frente a 2.000 en uso');
+
+-- Silo de soya: queda con 1.000 kg en el sistema al vaciarse → rendimiento real = 97 × consumo ÷ (consumo + 1.000).
+select - sum(m.kg) as soya_cons from public.movimientos_lote m join public.lotes_producidos lp on lp.id = m.lote_id
+ where lp.silo_id = :'ssy' and m.tipo in ('consumo', 'anulacion_consumo') \gset
+insert into public.movimientos_lote (lote_id, tipo, kg, motivo_tipo, motivo)
+values (:'sa', 'ajuste', 1000 - public.saldo_silo(:'ssy'), 'conteo', 'Prueba 518: soya cargada a otro lado');
+set role authenticated;
+select public.registrar_cierre_lote_silo(:'ssy', 'Silo de soya vacío, prueba 518') ->> 'cierre_id' as k2 \gset
+reset role;
+select pg_temp.verificar((select real from public.historial_factores where cierre_lote_id = :'k2' and factor = 'rendimiento')
+                         = round(97 * :'soya_cons'::numeric / (:'soya_cons'::numeric + 1000), 2),
+  'al cierre de lote de la soya se guarda el rendimiento real');
+
+-- 8. El factor se usa solo cuando producción lo aplica; descartar pide motivo.
+select pg_temp.verificar((select factor_capacidad from public.lineas_planta where id = :'lin') = 1.00,
+  'el factor propuesto no cambia la línea por sí solo');
+set role authenticated;
+select public.aplicar_factor(:'f1', true) ->> 'valor' as v8 \gset
+do $$
+declare v_ok boolean := false;
+begin
+  begin
+    perform public.aplicar_factor((select id from public.historial_factores where factor = 'rendimiento' and silo = 'SZ-518'), false, null);
+  exception when others then v_ok := sqlerrm like 'Escriba por qué no se aplica%';
+  end;
+  if not v_ok then raise exception 'FALLÓ: descartar sin motivo debía rechazarse'; end if;
+  raise notice 'ok - descartar un factor pide motivo';
+end $$;
+reset role;
+select pg_temp.verificar((select factor_capacidad from public.lineas_planta where id = :'lin') = 0.90
+                         and (select estado from public.historial_factores where id = :'f1') = 'aplicado',
+  'al aplicarlo, la línea usa el factor 0,90 (1.800 kg/h)');
+select pg_temp.verificar(not has_table_privilege('authenticated', 'public.historial_factores', 'insert')
+                         and not has_function_privilege('anon', 'public.aplicar_factor(uuid, boolean, text)', 'execute'),
+  'el historial solo se escribe por sus funciones');
 
 update public.motivos_planta set activo = true where id in (select id from his_activos_518);
 select set_config('request.jwt.claims', '', false) \gset

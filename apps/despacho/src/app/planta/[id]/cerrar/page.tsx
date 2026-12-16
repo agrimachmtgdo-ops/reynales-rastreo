@@ -27,7 +27,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   t.plazo_h = await leerPlazoRegistroH(supabase);
   if (t.estado !== 'abierto') redirect(`/planta/${id}`);
   const harina = turnoEstimado(t);
-  const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }, etapasProceso, { data: eta }, { data: proc }, { data: du }, { data: bloquea }, { data: tol }, { data: equH }, { data: en }, vivo] = await Promise.all([
+  const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }, etapasProceso, { data: eta }, { data: proc }, { data: du }, { data: bloquea }, { data: tol }, { data: equH }, { data: en }, vivo, { data: fal }, { data: equC }, { data: hAnot }] = await Promise.all([
     supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).eq('medidor_energia', true).order('nombre'),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura').eq('turno_id', id).eq('momento', 'apertura'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
@@ -41,6 +41,10 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     supabase.from('equipos_planta').select('id, nombre, capacidad_kg_h, potencia_kw').eq('linea_id', t.linea_id).eq('activo', true).eq('horometro', true).order('nombre'),
     supabase.rpc('energia_turno', { p_turno: id }),
     harina ? cargarVivoHarina(supabase, t) : Promise.resolve(null),
+    // Plan de datos reales (16-dic): qué falta anotar (horas de extrusoras y aditivos pesados) y lo ya anotado.
+    harina ? supabase.rpc('faltantes_cierre_turno', { p_turno: id }) : Promise.resolve({ data: null }),
+    supabase.from('equipos_planta').select('id, nombre, capacidad_kg_h, potencia_kw').eq('linea_id', t.linea_id).eq('activo', true).gt('capacidad_kg_h', 0).order('nombre'),
+    harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
   const eventos = ((ev ?? []) as unknown as (EventoTurno & { etapa_id?: string | null })[]);
   const vivos = eventos.filter((e) => !e.anulado_en);
@@ -62,6 +66,16 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const extrusoras = ((equH ?? []) as { id: string; nombre: string; capacidad_kg_h: number | null; potencia_kw: number | null }[]).map((e) => ({
     id: e.id, nombre: e.nombre, apertura: aperturas.get(e.id) ?? null, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null,
   }));
+
+  // Plan de datos reales: con el interruptor «Cierre con horas y aditivos anotados» encendido, el cierre pide las horas
+  // efectivas de cada extrusora (no el horómetro) y el peso real de cada aditivo de la línea.
+  const faltantes = (fal ?? null) as { aplica?: boolean; aditivos?: { codigo: string; producto: string }[] } | null;
+  const manual = harina && faltantes?.aplica === true;
+  const anotadas = new Map(((hAnot ?? []) as { equipo_id: string; horas: number }[]).map((x) => [x.equipo_id, Number(x.horas)]));
+  const equiposHoras = manual ? ((equC ?? []) as { id: string; nombre: string; capacidad_kg_h: number | null; potencia_kw: number | null }[]).map((e) => ({
+    id: e.id, nombre: e.nombre, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null, horas: anotadas.get(e.id) ?? null,
+  })) : [];
+  const faltanAditivos = manual ? (faltantes?.aditivos ?? []).map((a) => `${a.producto} (${a.codigo})`) : [];
 
   // Aditivos pesados (harina): textos de la línea, sin hablar de soya (obs. 25).
   const aditivos = vivos.filter((e) => e.tipo === 'consumo' && e.clase === 'aditivo' && !e.asiento_estimado);
@@ -91,7 +105,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     if (faltan.length) avisos.push({ tono: 'oro', texto: `Falta la humedad de ${faltan.join(' y de ')} de extrusora.` });
     else avisos.push({ tono: 'verde', texto: 'Humedad de entrada y de salida medidas.' });
   }
-  if (harina && recetaPct > 0 && aditivos.length === 0) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
+  if (harina && recetaPct > 0 && aditivos.length === 0 && !faltanAditivos.length) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
   if (est?.aditivos_fuera_receta) avisos.push({ tono: 'oro', texto: `Los aditivos se alejan de la receta (${nf(recetaPct, 1)} %): revise el pesaje.` });
   if (energia && energia.equipos_sin_potencia > 0) avisos.push({ tono: 'oro', texto: `${energia.equipos_sin_potencia} equipo${energia.equipos_sin_potencia === 1 ? '' : 's'} sin potencia: su energía no se cuenta.` });
   if (vencido) avisos.push({ tono: 'rojo', texto: 'El turno está vencido: al cerrarlo ya no se pueden agregar registros.' });
@@ -103,7 +117,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const datos: DatosCierre = {
     desde, ahora, abiertoEn: t.abierto_en,
     bloquea: bloquea === true, toleranciaMin: Number(tol ?? TOLERANCIA_HOROMETRO_MIN),
-    harina, extrusoras, factor: Number(est?.factor ?? 1), factorCarga: Number(energia?.factor_carga ?? 1),
+    harina, extrusoras: manual ? [] : extrusoras, manual, equiposHoras, faltanAditivos, factor: Number(est?.factor ?? 1), factorCarga: Number(energia?.factor_carga ?? 1),
     siloLlenado: est?.silo_llenado?.codigo ?? null, estimadoKg: totalEst,
     materiaPrimaKg: est?.materia_prima_kg != null ? Number(est.materia_prima_kg) : null,
     materiaPrimaDe: [conHis ? `De ${vivo!.siloHis}` : null, conMp ? `${conHis ? 'y' : 'De'} ${vivo!.siloMp}` : null].filter(Boolean).join(' '),
@@ -152,6 +166,9 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                     <strong>{kgTexto(Number(a.kg))}</strong>
                   </div>
                 ))}
+              {faltanAditivos.length > 0 && (
+                <p role="alert" className="pt-alerta rojo"><strong>Falta el peso real de {faltanAditivos.join(', ')}.</strong> Péselo y regístrelo antes de cerrar.</p>
+              )}
               {aditivos.length > 0 && <div className="pl-aditivos-fila pl-aditivos-total"><span>Total aditivos{est?.aditivos_pct != null ? ` · ${nf(est.aditivos_pct, 1)} % de lo producido` : ''}</span><strong>{kgTexto(r.aditivosKg)}</strong></div>}
               <Link href={`/planta/${id}/registrar?tipo=aditivo`} className="boton secundario">+ Agregar aditivo</Link>
             </div>

@@ -10831,3 +10831,19 @@ a.tb-dia:hover { background: #f8faf8; }
   .erp-no-imprimir { display: none !important; }
   .erp-documento .tarjeta { box-shadow: none; border: 0; }
 }
+
+/* Historial de factores (plan de datos reales, 16-dic): tabla y línea de evolución. */
+.hf-pagina { display: flex; flex-direction: column; gap: 16px; }
+.hf-seccion h2 small { font-weight: 400; color: var(--gris, #5b6b63); }
+.hf-grafico { margin: 8px 0 12px; }
+.hf-grafico svg { width: 100%; max-width: 720px; height: auto; display: block; }
+.hf-guia { stroke: #e3ece7; stroke-width: 1; }
+.hf-eje { font-size: 11px; fill: #5b6b63; }
+.hf-real { fill: none; stroke: #1f7a4d; stroke-width: 2; }
+.hf-en-uso { fill: none; stroke: #b07d12; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.hf-punto { fill: #1f7a4d; }
+.hf-grafico figcaption { display: flex; gap: 16px; font-size: 12px; color: #5b6b63; }
+.hf-ley::before { content: ''; display: inline-block; width: 18px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid #1f7a4d; }
+.hf-ley-uso::before { border-top: 2px dashed #b07d12; }
+.hf-decidir { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.hf-decidir details summary { cursor: pointer; font-size: 13px; padding: 6px 0; }

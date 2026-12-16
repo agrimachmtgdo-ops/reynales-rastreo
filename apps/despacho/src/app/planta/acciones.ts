@@ -119,6 +119,14 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
     const { error: errMarcha } = await supabase.rpc('fijar_marcha_turno', { p_turno: turnoId, p_hora: hora || null });
     if (errMarcha) return { ...errorBase(errMarcha), campo: 'marcha_desde', errorCampo: 'Revise la hora.' };
   }
+  // Plan de datos reales (16-dic): horas efectivas de cada extrusora anotadas al cerrar (mientras no funcione el
+  // horómetro automático). Se guardan antes de cerrar; la base no cierra el turno si falta alguna.
+  const horas = leerHorasEfectivas(f);
+  if ('ok' in horas) return horas;
+  if (horas.length) {
+    const { error: errHoras } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
+    if (errHoras) return errorBase(errHoras);
+  }
   // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente. Se guarda DENTRO del
   // cierre (después del PIN y solo si el turno sigue abierto): un cierre en cola que llega tarde, con el turno ya
   // cerrado por otro equipo, no reescribe nada.
@@ -477,7 +485,8 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora (vacío = vuelve al horario). */
-export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+/** Campos `horas_<equipo>` del formulario (horas efectivas de cada extrusora, «11,5»). */
+function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[] | Resultado {
   const horas: { equipo_id: string; horas: string }[] = [];
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('horas_') || typeof v !== 'string') continue;
@@ -489,6 +498,12 @@ export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, 
     }
     horas.push({ equipo_id: id, horas: t });
   }
+  return horas;
+}
+
+export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const horas = leerHorasEfectivas(f);
+  if ('ok' in horas) return horas;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
   if (error) return errorBase(error);
