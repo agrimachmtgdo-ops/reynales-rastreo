@@ -119,6 +119,14 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
     const { error: errMarcha } = await supabase.rpc('fijar_marcha_turno', { p_turno: turnoId, p_hora: hora || null });
     if (errMarcha) return { ...errorBase(errMarcha), campo: 'marcha_desde', errorCampo: 'Revise la hora.' };
   }
+  // Plan de datos reales (16-dic): horas efectivas de cada extrusora anotadas al cerrar (mientras no funcione el
+  // horómetro automático). Se guardan antes de cerrar; la base no cierra el turno si falta alguna.
+  const horas = leerHorasEfectivas(f);
+  if ('ok' in horas) return horas;
+  if (horas.length) {
+    const { error: errHoras } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
+    if (errHoras) return errorBase(errHoras);
+  }
   // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente. Se guarda DENTRO del
   // cierre (después del PIN y solo si el turno sigue abierto): un cierre en cola que llega tarde, con el turno ya
   // cerrado por otro equipo, no reescribe nada.
@@ -474,6 +482,33 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
   const r = data as { falta_silo?: boolean } | null;
   if (r?.falta_silo) return { ok: false, mensaje: 'La línea no tiene silos de producto: márquelos en Catálogos → Planta → Silos.' };
   return { ok: true, mensaje: 'Estimado asentado en el stock.' };
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora (vacío = vuelve al horario). */
+/** Campos `horas_<equipo>` del formulario (horas efectivas de cada extrusora, «11,5»). */
+function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[] | Resultado {
+  const horas: { equipo_id: string; horas: string }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('horas_') || typeof v !== 'string') continue;
+    const id = k.slice('horas_'.length);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
+    const t = v.trim().replace(/\s*h$/i, '');
+    if (t !== '' && !/^\d{1,2}([.,]\d{1,2})?$/.test(t)) {
+      return { ok: false, mensaje: 'Escriba las horas con números, por ejemplo 11,5.', campo: k, errorCampo: 'Solo números, con coma decimal.' };
+    }
+    horas.push({ equipo_id: id, horas: t });
+  }
+  return horas;
+}
+
+export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const horas = leerHorasEfectivas(f);
+  if ('ok' in horas) return horas;
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
+  if (error) return errorBase(error);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  return { ok: true, mensaje: 'Horas guardadas: la producción del turno se calculó con ellas.' };
 }
 
 // ---------------------------------------------------------------------------

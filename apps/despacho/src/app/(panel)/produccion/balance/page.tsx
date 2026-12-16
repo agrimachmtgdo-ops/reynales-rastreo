@@ -75,6 +75,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         <button className="boton secundario boton-chico">Ver</button>
         {/* Turnos · E4: en una línea estimada por horas, el balance oficial es el corte quincenal. */}
         {linea?.registro_produccion === 'estimado' && <Link className="boton boton-chico" href={`/produccion/balance/corte?linea=${linea.id}`}>Corte quincenal</Link>}
+        {linea?.registro_produccion === 'estimado' && <Link className="boton secundario boton-chico" href={`/produccion/balance/factores?linea=${linea.id}`}>Historial de factores</Link>}
       </form>
     </div>
   );
