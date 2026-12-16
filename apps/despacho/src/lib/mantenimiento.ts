@@ -7,6 +7,8 @@ export interface TareaMant {
   horas: number; dias: number; pct: number; dias_restantes: number | null; vence_por: 'horas' | 'dias';
   vence_fecha: string | null; estado: EstadoMant; desde: string;
   ultimo: { hecho_en: string; horas_marcha: number | null } | null;
+  /** De dónde salen las horas: el horómetro del ESP32 (extrusoras con datos del motor cargados) o los turnos. */
+  fuente?: 'esp32' | 'turnos';
 }
 export interface HechoMant { id: string; tarea: string; hecho_en: string; horas_marcha: number | null; dias: number | null; jefe: string | null; nota: string | null; en_parada: boolean }
 export interface ParadaPlanificada { id: string; inicio: string; fin: string | null; turno: string; fecha: string; motivo: string | null }
@@ -42,6 +44,12 @@ export function estadoTexto(t: Pick<TareaMant, 'estado' | 'vence_fecha' | 'vence
   const d = new Date(`${t.vence_fecha}T12:00:00Z`);
   const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
   return `Vence ${dia} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
+}
+
+/** Horas que faltan para una tarea por horas (0 si ya venció); null si la tarea no va por horas. */
+export function faltanHoras(t: Pick<TareaMant, 'cada_horas' | 'horas'>): number | null {
+  if (t.cada_horas == null) return null;
+  return Math.max(0, Math.round((Number(t.cada_horas) - Number(t.horas)) * 10) / 10);
 }
 
 /** Ancho de la barra (0 a 100). */

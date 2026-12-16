@@ -1,4 +1,4 @@
--- Revierte las correcciones de la prueba de punta a punta del ERP (20280317000100): devuelve las funciones a su versión
+-- Revierte las correcciones de la prueba de punta a punta del ERP (20280320000100): devuelve las funciones a su versión
 -- anterior (fases 1 a 4), la estiba vuelve a ser solo de administración y se quitan la firma de la conciliación y el
 -- aviso de rendir la caja chica, y deshace las tres decisiones del dueño (control de despacho encendido, recepción por
 -- producción y venta nacional a crédito pendiente). No toca lo registrado (pagos, liquidaciones de estiba, conciliaciones).

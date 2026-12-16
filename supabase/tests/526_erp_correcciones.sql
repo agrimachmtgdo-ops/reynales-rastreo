@@ -1,4 +1,4 @@
--- ERP · Correcciones de la prueba de punta a punta (20280317000100): logística solo paga fletes y estiba, y ve y liquida
+-- ERP · Correcciones de la prueba de punta a punta (20280320000100): logística solo paga fletes y estiba, y ve y liquida
 -- la estiba; el cheque en cartera cuenta para la deuda vencida; el límite suma el camión que sale; el arqueo del cierre
 -- es del mes; el Gerente General firma la conciliación; el cheque entra al flujo en su fecha; aviso de rendir la caja chica.
 -- Decisiones del dueño: control de despacho encendido, producción confirma la recepción de compras y la venta nacional a

@@ -53,7 +53,7 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Mantenimiento</span></p>
         <h1>Mantenimiento preventivo</h1>
-        <p className="rp-bajada">Las horas de marcha salen de los turnos de cada línea. Vence por horas o por días, lo que llegue primero. Lo vencido solo avisa: no bloquea el turno.</p>
+        <p className="rp-bajada">Las horas de marcha salen de los turnos de cada línea; en las extrusoras con ESP32, del horómetro del motor. Vence por horas o por días, lo que llegue primero. Lo vencido solo avisa: no bloquea el turno.</p>
       </div>
       <div className="mt-pildoras">
         {vencidas > 0 && <span className="rp-pildora rojo">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</span>}
@@ -108,7 +108,7 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
                 {tareas.map((t) => (
                   <tr key={t.id} className={t.id === sel?.id ? 'mt-elegida' : undefined}>
                     <td><Link href={`/produccion/mantenimiento?tarea=${t.id}`}><strong>{t.equipo} · {t.nombre}</strong></Link>
-                      <small>{t.linea} · {t.ultimo ? `último ${fechaCorta(t.ultimo.hecho_en)}` : 'sin registro'}</small></td>
+                      <small>{t.linea} · {t.ultimo ? `último ${fechaCorta(t.ultimo.hecho_en)}` : 'sin registro'}{t.fuente === 'esp32' ? ' · horas del ESP32' : ''}</small></td>
                     <td data-etiqueta="Cada">{frecuenciaTexto(t)}</td>
                     <td data-etiqueta="Avance">
                       <span className="mt-barra" aria-hidden="true"><span className={ESTADO_MANT[t.estado].clase} style={{ width: `${anchoBarra(t.pct)}%` }} /></span>
@@ -130,7 +130,7 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
                 <div className="mt-tarea-elegida">
                   <small>EQUIPO Y TAREA</small>
                   <strong>{sel.equipo} · {sel.nombre}</strong>
-                  <span>Cada {frecuenciaTexto(sel)} · lleva {avanceTexto(sel)}</span>
+                  <span>Cada {frecuenciaTexto(sel)} · lleva {avanceTexto(sel)}{sel.fuente === 'esp32' ? ' (horas del ESP32)' : ''}</span>
                 </div>
                 <FormularioAccion key={sel.id} accion={registrarMantenimiento.bind(null, sel.id, crypto.randomUUID())} boton="Registrar con PIN">
                   <label>Hecho en

@@ -118,8 +118,13 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280305000100_horas_efectivas_extrusora.sql ]] && continue
   [[ "$f" == *20280310000100_erp_fase3_pagos_caja_bancos.sql ]] && continue
   [[ "$f" == *20280311000100_erp_fase4_posicion_cierre.sql ]] && continue
+  # INDREY IoT · E1: se aplica al final, con su prueba y la ida y vuelta de la reversión.
+  [[ "$f" == *20280312000100_iot_e1_telemetria.sql ]] && continue
   [[ "$f" == *20280316000100_erp_menu_contadora_cxc_inicial.sql ]] && continue
-  [[ "$f" == *20280317000100_erp_correcciones_punta_a_punta.sql ]] && continue
+  [[ "$f" == *20280317000100_iot_paradas.sql ]] && continue
+  [[ "$f" == *20280318000100_iot_datos_confiables.sql ]] && continue
+  [[ "$f" == *20280319000100_iot_mantenimiento_horometro.sql ]] && continue
+  [[ "$f" == *20280320000100_erp_correcciones_punta_a_punta.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2842,23 +2847,56 @@ echo "→ ida y vuelta de la reversión (ERP fase 4)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280311000100_erp_fase4_posicion_cierre.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_meses') is null and to_regclass('public.erp_ajustes_cierre') is null and to_regprocedure('public.erp_posicion(integer)') is null and position('ajuste_cierre' in pg_get_functiondef('public.erp__movimientos()'::regprocedure)) = 0 and position('ajuste_cierre' in (select pg_get_constraintdef(oid) from pg_constraint where conname = 'erp_libro_origen_tipo_check')) = 0 and not exists (select 1 from pg_trigger where tgname like 'erp_mes_%') and not has_function_privilege('authenticated', 'public.erp__movimientos()', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 4 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280311000100_erp_fase4_posicion_cierre.sql
+# INDREY IoT · E1: datos de marcha de las extrusoras (ESP32 → iot-ingesta → Centro de control).
+echo "→ INDREY IoT · E1 · telemetría de las extrusoras"
+"${PSQL[@]}" -d "$DB" -f migrations/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f tests/521_iot_e1_telemetria.sql
+echo "→ ida y vuelta de la reversión (IoT E1)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_devices') is null and to_regclass('public.iot_latest_state') is null and to_regprocedure('public.iot_recibir_lote(text,text,jsonb)') is null and not exists (select 1 from public.equipos_planta where nombre in ('Extrusora - 1', 'Extrusora - 2') and potencia_kw <> 130)" | grep -qx t || { echo "FALLÓ: la reversión de IoT E1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) filter (where nombre = 'Extrusora - 1' and potencia_kw = 110) > 0 and count(*) filter (where nombre = 'Extrusora - 2' and potencia_kw = 132) > 0 from public.equipos_planta" | grep -qx t || { echo "FALLÓ: las potencias de placa no quedaron en 110 y 132 kW"; exit 1; }
 # ERP · Menú v2 · La contadora registra y el «saldo inicial por cobrar» (deudas de clientes de antes del ERP).
 echo "→ ERP · menú v2 · contadora y saldo inicial por cobrar"
 "${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
-"${PSQL[@]}" -d "$DB" -f tests/521_erp_menu_cxc_inicial.sql
+"${PSQL[@]}" -d "$DB" -f tests/522_erp_menu_cxc_inicial.sql
 echo "→ ida y vuelta de la reversión (ERP menú v2)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280316000100_erp_menu_contadora_cxc_inicial.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_cxc_iniciales') is null and to_regprocedure('public.erp_cxc_inicial_registrar(jsonb)') is null and position('contadora' in pg_get_functiondef('public.erp_registra()'::regprocedure)) = 0 and position('vence_fijo' in pg_get_functiondef('public.erp__vence(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'erp_facturas' and column_name in ('inicial', 'vence_fijo')) and (select is_nullable from information_schema.columns where table_name = 'erp_facturas' and column_name = 'venta_id') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión del menú v2 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
+# INDREY IoT · paradas del turno: el ESP32 marca la parada, el jefe pone el motivo y pasa al turno.
+echo "→ INDREY IoT · paradas del turno"
+"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_iot_paradas.sql
+"${PSQL[@]}" -d "$DB" -f tests/523_iot_paradas.sql
+echo "→ ida y vuelta de la reversión (IoT paradas)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280317000100_iot_paradas.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_paradas') is null and to_regprocedure('public.iot_detectar_paradas(uuid,timestamptz)') is null and position('iot_detectar_paradas' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) = 0 and to_regclass('public.iot_telemetry_raw_dispositivo_captura') is null" | grep -qx t || { echo "FALLÓ: la reversión de IoT paradas no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_iot_paradas.sql
+# INDREY IoT · datos confiables: horas de marcha por avances del horómetro, rechazos definitivos/pasajeros, E2/E3.
+echo "→ INDREY IoT · datos confiables"
+"${PSQL[@]}" -d "$DB" -f migrations/20280318000100_iot_datos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f tests/524_iot_datos_confiables.sql
+echo "→ ida y vuelta de la reversión (IoT datos confiables)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280318000100_iot_datos_confiables.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_resumir_minutos_equipo(uuid,timestamptz,timestamptz)') is null and position('iot_resumir_minutos(1)' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) > 0 and position('marcha_hoy_s' in pg_get_functiondef('public.iot_centro_control()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de IoT datos confiables no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280318000100_iot_datos_confiables.sql
+# INDREY IoT · mantenimiento con el horómetro real: datos del motor, tareas de 500 h y 1.000 h, avisos del ERP.
+echo "→ INDREY IoT · mantenimiento con el horómetro"
+"${PSQL[@]}" -d "$DB" -f migrations/20280319000100_iot_mantenimiento_horometro.sql
+"${PSQL[@]}" -d "$DB" -f tests/525_iot_mantenimiento_horometro.sql
+echo "→ ida y vuelta de la reversión (IoT mantenimiento)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280319000100_iot_mantenimiento_horometro.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_datos_motor(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name in ('iot_telemetry_minute','iot_devices','tareas_mantenimiento') and column_name in ('marcha_s','horometro_placa_h','horas_iot')) and position('iot_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and not exists (select 1 from public.alarma_tipos where tipo in ('falla_motor','mantenimiento_proximo'))" | grep -qx t || { echo "FALLÓ: la reversión de IoT mantenimiento no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280319000100_iot_mantenimiento_horometro.sql
 # ERP · Correcciones de la prueba de punta a punta: logística solo paga fletes y estiba (y ve y liquida la estiba), el cheque en
 # cartera cuenta para la deuda vencida, el límite suma el camión que sale, el arqueo del cierre es del mes, el Gerente General
 # firma la conciliación, el cheque entra al flujo en su fecha y aviso de rendir la caja chica. Decisiones del dueño: control de
 # despacho encendido, producción confirma la recepción de compras y la venta nacional a crédito espera al Gerente General.
 echo "→ ERP · correcciones de la prueba de punta a punta"
-"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_erp_correcciones_punta_a_punta.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280320000100_erp_correcciones_punta_a_punta.sql
 "${PSQL[@]}" -d "$DB" -f tests/526_erp_correcciones.sql
 echo "→ ida y vuelta de la reversión (ERP correcciones)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280317000100_erp_correcciones_punta_a_punta.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280320000100_erp_correcciones_punta_a_punta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.erp_conciliacion_firmar(uuid)') is null
   and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'erp_conciliaciones' and column_name in ('firmada_por', 'firmada_en'))
   and position('erp_liquida_fletes' in pg_get_functiondef('public.erp_estiba_lista()'::regprocedure)) = 0
@@ -2870,7 +2908,7 @@ echo "→ ida y vuelta de la reversión (ERP correcciones)"
   and position('''contado'', ''anticipado''' in pg_get_functiondef('public.erp_venta_registrar(jsonb)'::regprocedure)) = 0
   and position('Nacional a crédito' in pg_get_functiondef('public.erp_pendientes_ventas()'::regprocedure)) = 0
   and not public.erp_control_despacho_activo()" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones del ERP no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_erp_correcciones_punta_a_punta.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280320000100_erp_correcciones_punta_a_punta.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
