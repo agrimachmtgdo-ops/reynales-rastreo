@@ -33,6 +33,7 @@ export const CLASES_FIRMA: Record<string, string> = {
   soya_precio: 'Precio de soya', soya_ajuste: 'Ajuste de soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba', pago: 'Pago',
   venta: 'Venta de exportación', cobro: 'Cobro', nota_credito: 'Nota de crédito',
   saldo_inicial: 'Saldo inicial', cambio: 'Cambio de dólares', rendicion: 'Rendición de caja chica', arqueo: 'Ajuste de arqueo',
+  ajuste_cierre: 'Ajuste de cierre',
 };
 
 export interface Yo {

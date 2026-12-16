@@ -16,8 +16,9 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 = 1) {
+function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    if (fase === 4) return 'Falta aplicar en Supabase la migración del ERP fase 4 (20280311000100_erp_fase4_posicion_cierre.sql).';
     if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
     return fase === 2
       ? 'Falta aplicar en Supabase la migración del ERP fase 2 (20280304000100_erp_fase2_ventas_cobros.sql).'
@@ -31,6 +32,7 @@ function destino(f: FormData) {
   if (!v || !v.startsWith('/erp') || v.startsWith('//')) return '/erp';
   // Se conserva solo «?id=» o «?caja=» con un uuid, para volver al detalle que se estaba viendo.
   if (/^\/erp\/[a-z-]+\?(id|caja)=[0-9a-f-]{36}$/i.test(v)) return v;
+  if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   return v.split('?')[0] ?? '/erp';
 }
 
@@ -44,12 +46,21 @@ function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): 
 const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
 /** Funciones de la fase 3 (pagos, caja y bancos). */
 const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion|dia_pagos)/;
+/** Funciones de la fase 4 (posición diaria y cierre mensual). */
+const FASE4 = /^erp_(cierre|ajuste_cierre)/;
 
-async function llamar(f: FormData, nombre: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string) {
+async function llamar(f: FormData, nombre: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string,
+  duplicado?: 'compra' | 'factura' | 'cobro') {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc(nombre, args);
-  if (error) volver(f, { ok: false, texto: mensaje(error, FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
-  volver(f, { ok: true, texto: ok }, ruta?.(data));
+  if (error) volver(f, { ok: false, texto: mensaje(error, FASE4.test(nombre) ? 4 : FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
+  // Fase 4: aviso de posible duplicado (mismo tercero, monto y número). Avisa; no bloquea. Sin la fase 4 no dice nada.
+  let aviso = '';
+  if (duplicado && typeof data === 'string') {
+    const { data: parecido } = await supabase.rpc('erp_duplicado', { p_clase: duplicado, p_id: data });
+    if (typeof parecido === 'string' && parecido) aviso = ` Atención: se parece a ${parecido}. Revise que no esté registrado dos veces.`;
+  }
+  volver(f, { ok: true, texto: ok + aviso }, ruta?.(data));
 }
 
 // Cargos y avisos ----------------------------------------------------------------------------------------------
@@ -96,6 +107,7 @@ const DECIDIR: Record<string, { fn: string; arg: string }> = {
   saldo_inicial: { fn: 'erp_saldo_inicial_decidir', arg: 'p_id' },
   cambio: { fn: 'erp_cambio_decidir', arg: 'p_id' },
   arqueo: { fn: 'erp_arqueo_decidir', arg: 'p_id' },
+  ajuste_cierre: { fn: 'erp_ajuste_cierre_decidir', arg: 'p_id' },
 };
 
 export async function decidir(f: FormData) {
@@ -148,7 +160,7 @@ export async function registrarCompra(f: FormData) {
     plazo_dias: texto(f, 'plazo_dias'), con_factura: texto(f, 'con_factura') === 'si', factura_numero: texto(f, 'factura_numero'),
     nota: texto(f, 'nota'), lineas,
   };
-  await llamar(f, 'erp_compra_registrar', { p: datos }, 'Compra registrada. Espera su aprobación.');
+  await llamar(f, 'erp_compra_registrar', { p: datos }, 'Compra registrada. Espera su aprobación.', undefined, 'compra');
 }
 
 export async function recibirCompra(f: FormData) {
@@ -230,7 +242,8 @@ export async function emitirFactura(f: FormData) {
     sacos: texto(f, 'sacos'), peso_saco_kg: leerMonto(texto(f, 'peso_saco')), kg: leerMonto(texto(f, 'kg')),
     precio_t: leerMonto(texto(f, 'precio_t')), flete: leerMonto(texto(f, 'flete')), dex: texto(f, 'dex'), certificados: texto(f, 'certificados'),
   };
-  await llamar(f, 'erp_factura_emitir', { p: datos }, 'Factura registrada como cuenta por cobrar. Se descontó el anticipo que corresponde.');
+  await llamar(f, 'erp_factura_emitir', { p: datos }, 'Factura registrada como cuenta por cobrar. Se descontó el anticipo que corresponde.',
+    undefined, 'factura');
 }
 
 export async function documentosFactura(f: FormData) {
@@ -251,7 +264,8 @@ export async function registrarCobro(f: FormData) {
     cheque_numero: texto(f, 'cheque_numero'), cheque_banco: texto(f, 'cheque_banco'), cheque_fecha: texto(f, 'cheque_fecha'),
   };
   await llamar(f, 'erp_cobro_registrar', { p: datos },
-    datos.medio === 'cheque' ? 'Cheque registrado en cartera. Cuente como cobrado cuando se acredite.' : 'Cobro registrado. Espera la confirmación.');
+    datos.medio === 'cheque' ? 'Cheque registrado en cartera. Cuente como cobrado cuando se acredite.' : 'Cobro registrado. Espera la confirmación.',
+    undefined, 'cobro');
 }
 
 export async function anularCobro(f: FormData) {
@@ -407,4 +421,37 @@ export async function anotarPendienteConciliacion(f: FormData) {
 export async function cerrarConciliacion(f: FormData) {
   const id = uuid(texto(f, 'id'));
   await llamar(f, 'erp_conciliacion_cerrar', { p_id: id, p_nota: texto(f, 'motivo') }, 'Mes cerrado.', () => `/erp/conciliacion?id=${id}`);
+}
+
+// Fase 4 · Cierre mensual ------------------------------------------------------------------------------------------
+const mesO = (f: FormData) => {
+  const v = texto(f, 'mes');
+  return v && /^\d{4}-\d{2}-01$/.test(v) ? v : null;
+};
+const rutaMes = (f: FormData) => () => `/erp/cierre?mes=${mesO(f) ?? ''}`;
+
+export async function firmarCierreJefe(f: FormData) {
+  await llamar(f, 'erp_cierre_firmar_jefe', { p_mes: mesO(f), p_nota: texto(f, 'nota') },
+    'Mes firmado. Ahora lo firma el Gerente General.', rutaMes(f));
+}
+
+export async function firmarCierreGG(f: FormData) {
+  await llamar(f, 'erp_cierre_firmar_gg', { p_mes: mesO(f), p_nota: texto(f, 'nota') },
+    'Mes cerrado. Ya no se registra ni cambia nada con fecha de ese mes.', rutaMes(f));
+}
+
+export async function devolverCierre(f: FormData) {
+  await llamar(f, 'erp_cierre_devolver', { p_mes: mesO(f), p_motivo: texto(f, 'motivo') },
+    'Firma devuelta al Jefe administrativo financiero con su motivo.', rutaMes(f));
+}
+
+export async function registrarAjusteCierre(f: FormData) {
+  const clase = texto(f, 'clase');
+  const m = leerMonto(texto(f, 'monto'));
+  const datos = {
+    mes_original: mesO(f), documento: texto(f, 'documento'), clase,
+    cuenta_id: clase === 'cuenta' ? uuid(texto(f, 'cuenta')) : null, tercero_id: clase === 'deuda' ? uuid(texto(f, 'tercero')) : null,
+    moneda: texto(f, 'moneda'), monto: m === null ? null : (texto(f, 'signo') === 'menos' ? -Math.abs(m) : Math.abs(m)), motivo: texto(f, 'motivo'),
+  };
+  await llamar(f, 'erp_ajuste_cierre_registrar', { p: datos }, 'Ajuste de cierre registrado con fecha de hoy. Lo aprueba el Gerente General.', rutaMes(f));
 }

@@ -13,6 +13,7 @@ const ENLACE: Record<string, string> = {
   soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos',
   venta: '/erp/ventas', cobro: '/erp/cobros', nota_credito: '/erp/cobros',
   saldo_inicial: '/erp/cuentas', cambio: '/erp/cuentas', rendicion: '/erp/caja-chica', arqueo: '/erp/caja-chica',
+  ajuste_cierre: '/erp/cierre',
 };
 
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */
@@ -26,11 +27,14 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   // Fase 2 (ventas, cobros y notas de crédito): si su migración aún no está, la bandeja muestra solo lo de la fase 1.
   // Fase 3 (caja y bancos): saldos iniciales, cambios de dólares, rendiciones de caja chica y arqueos. Los pagos se firman
   // en la propuesta semanal, salvo los urgentes.
-  const [{ data }, { data: ventas }, { data: caja }, { data: f3, error: eF3 }] = await Promise.all([
+  // Fase 4: ajustes de cierre (corrigen un mes cerrado) y aviso de posibles duplicados. Sin su migración no aparecen.
+  const [{ data }, { data: ventas }, { data: caja }, { data: f3, error: eF3 }, { data: cierre }, { data: dups }] = await Promise.all([
     supabase.rpc('erp_pendientes'), supabase.rpc('erp_pendientes_ventas'), supabase.rpc('erp_pendientes_caja'), supabase.rpc('erp_pagos_fase3'),
+    supabase.rpc('erp_pendientes_cierre'), supabase.rpc('erp_posibles_duplicados'),
   ]);
+  const parecidos = new Map(((dups ?? []) as { clase: string; id: string; parecido: string }[]).map((d) => [`${d.clase}-${d.id}`, d.parecido]));
   const firmables = new Set(((f3 ?? []) as { id: string; firmable: boolean }[]).filter((x) => x.firmable).map((x) => x.id));
-  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[])]
+  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[]), ...((cierre ?? []) as Pendiente[])]
     .sort((a, b) => Number(b.puedo_aprobar) - Number(a.puedo_aprobar) || a.registrado_en.localeCompare(b.registrado_en));
   const mias = filas.filter((f) => f.puedo_aprobar).length;
 
@@ -42,6 +46,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
         ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : 'Nada espera su firma.'} />
       <ComoFunciona>
         <p>Nadie aprueba lo que registró. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Lo que registra el Gerente General lo aprueba el Jefe administrativo financiero.</p>
+        <p>«Posible duplicado» marca lo que tiene el mismo tercero, monto y número que otro registro: revíselo antes de aprobar. Un ajuste de cierre corrige un mes ya cerrado y lo aprueba el Gerente General.</p>
         <p>Un cobro se confirma cuando el dinero llegó a la cuenta; un cheque, cuando se acreditó. Los pagos se firman en la propuesta semanal, salvo los urgentes. Al rechazar se pide el motivo, que verá quien lo registró.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
@@ -53,11 +58,12 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
               <tbody>
                 {filas.map((f) => {
                   const que = `${CLASES_FIRMA[f.clase] ?? f.clase}${f.numero ? ` ${f.numero}` : ''}`;
+                  const parecido = parecidos.get(`${f.clase}-${f.id}`);
                   return (
                     <tr key={`${f.clase}-${f.id}`}>
                       <td><Link href={ENLACE[f.clase] ?? '/erp'}><strong>{que}</strong></Link></td>
                       <td>{f.tercero}</td>
-                      <td>{f.descripcion}</td>
+                      <td>{f.descripcion}{parecido ? <span className="erp-secundario"><Chip tono="error">Posible duplicado</Chip> Se parece a {parecido}</span> : null}</td>
                       <td className="num"><strong>{monto(num(f.monto), f.moneda)}</strong></td>
                       <td>{f.registrado_por ?? '—'}<span className="erp-secundario">{fechaCorta(f.registrado_en)}</span></td>
                       <td>{f.puedo_aprobar ? <Chip tono="espera">Usted · {f.nivel}</Chip> : <Chip>{f.nivel}</Chip>}</td>

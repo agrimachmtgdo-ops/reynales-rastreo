@@ -1,0 +1,198 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { fechaCorta, monto } from '@/lib/tesoreria';
+import { DIAS_SEMANA, kilos, leerYo, num, type Moneda } from '@/lib/erp';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip } from '../Controles';
+
+export const dynamic = 'force-dynamic';
+
+type Plazos = { vencido: number; periodo: number; despues: number; sin_fecha: number; a_favor?: number; anticipos_dados?: number };
+type Posicion = {
+  hoy: string; dias: number; hasta: string; tc: number | null; proximo_pago: string; dia_pagos: number | null;
+  cuentas: { nombre: string; clase: string; moneda: Moneda; caja_chica: boolean; saldo: number }[];
+  totales: { BOB: number; USD: number; total_bs: number };
+  cobrar: Record<Moneda, Plazos>; pagar: Record<Moneda, Plazos>;
+  flujo: { fecha: string; tipo: 'entrada' | 'salida'; concepto: string; moneda: Moneda; monto: number; enlace: string }[];
+  cheques: { numero: number; cliente: string; cheque: string | null; banco: string | null; fecha: string | null; moneda: Moneda; importe: number }[];
+  soya: { lotes: number; kg: number };
+};
+
+const MONEDAS: Moneda[] = ['BOB', 'USD'];
+
+/** ERP › Posición diaria: cuánto hay, cuánto entra y sale en los próximos 7 o 30 días, y con qué saldo se queda cada día. */
+export default async function PaginaPosicion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; dias?: string }> }) {
+  const { ok, error, dias } = await searchParams;
+  const supabase = await crearClienteServidor();
+  const [{ data: yoBase }, { data: crudo, error: eP }] = await Promise.all([
+    supabase.rpc('erp_yo'), supabase.rpc('erp_posicion', { p_dias: dias === '30' ? 30 : 7 }),
+  ]);
+  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Posición diaria" />;
+  if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <FaltaMigracion titulo="Posición diaria" fase={4} />;
+  if (eP || !crudo) return <><Encabezado titulo="Posición diaria" /><Resultado error={eP?.message ?? 'No se pudo leer la posición.'} /></>;
+  const p = crudo as Posicion;
+
+  // Saldo que va quedando día por día, por moneda (parte de lo que hay hoy en todas las cuentas).
+  const corrido: Record<Moneda, number> = { BOB: num(p.totales.BOB), USD: num(p.totales.USD) };
+  const filas = p.flujo.map((x) => {
+    corrido[x.moneda] += x.tipo === 'entrada' ? num(x.monto) : -num(x.monto);
+    return { ...x, saldo: corrido[x.moneda] };
+  });
+  const minimo = (m: Moneda) => Math.min(num(p.totales[m]), ...filas.filter((x) => x.moneda === m).map((x) => x.saldo));
+  const entra = (m: Moneda) => filas.filter((x) => x.moneda === m && x.tipo === 'entrada').reduce((s, x) => s + num(x.monto), 0);
+  const sale = (m: Moneda) => filas.filter((x) => x.moneda === m && x.tipo === 'salida').reduce((s, x) => s + num(x.monto), 0);
+  const conMovimiento = MONEDAS.filter((m) => num(p.totales[m]) !== 0 || filas.some((x) => x.moneda === m));
+
+  return (
+    <>
+      <Encabezado titulo="Posición diaria" ayuda={`Hoy ${fechaCorta(p.hoy)}, con lo previsto hasta el ${fechaCorta(p.hasta)}.`}>
+        <nav className="segmento-estado" aria-label="Período">
+          <Link href="/erp/posicion" aria-current={p.dias === 7 ? 'page' : undefined}>7 días</Link>
+          <Link href="/erp/posicion?dias=30" aria-current={p.dias === 30 ? 'page' : undefined}>30 días</Link>
+        </nav>
+      </Encabezado>
+      <ComoFunciona>
+        <p>Los saldos salen de lo registrado en cada cuenta. Entran las facturas que vencen en el período; salen los pagos aprobados en la fecha de su propuesta (o en el próximo día de pagos) y las compras recibidas que vencen.</p>
+        <p>Lo vencido y lo que no tiene fecha se muestra aparte y no se suma al flujo. Los cheques en cartera ya están dentro de lo que nos deben: se listan aparte con su fecha de cobro. Los dólares se pasan a bolivianos al tipo de cambio de hoy, solo para el total.</p>
+      </ComoFunciona>
+      <Resultado ok={ok} error={error} />
+
+      <section className="erp-cifras" aria-label="Resumen">
+        <div className="erp-cifra"><span>Hoy en bolivianos</span><strong>{monto(num(p.totales.BOB), 'BOB')}</strong><small>Bancos y cajas</small></div>
+        <div className="erp-cifra"><span>Hoy en dólares</span><strong>{monto(num(p.totales.USD), 'USD')}</strong><small>{p.tc ? `TC del día ${p.tc}` : 'Sin tipo de cambio de hoy'}</small></div>
+        <div className="erp-cifra"><span>Total en bolivianos</span><strong>{monto(num(p.totales.total_bs), 'BOB')}</strong><small>Dólares al TC del día</small></div>
+        <div className="erp-cifra"><span>Próximo día de pagos</span><strong>{fechaCorta(p.proximo_pago)}</strong>
+          <small>{p.dia_pagos ? `Cada ${(DIAS_SEMANA[String(p.dia_pagos)] ?? '').toLowerCase()}` : 'Falta fijar el día de pagos'}</small></div>
+      </section>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Entradas y salidas previstas</h2></div>
+        {conMovimiento.length > 0 && (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Moneda</th><th className="num">Hoy</th><th className="num">Entra</th><th className="num">Sale</th><th className="num">Al {fechaCorta(p.hasta)}</th><th className="num">Saldo más bajo</th></tr></thead>
+              <tbody>
+                {conMovimiento.map((m) => {
+                  const bajo = minimo(m);
+                  return (
+                    <tr key={m}>
+                      <td><strong>{m === 'USD' ? 'Dólares' : 'Bolivianos'}</strong></td>
+                      <td className="num">{monto(num(p.totales[m]), m)}</td>
+                      <td className="num">{monto(entra(m), m)}</td>
+                      <td className="num">{monto(sale(m), m)}</td>
+                      <td className="num"><strong>{monto(num(p.totales[m]) + entra(m) - sale(m), m)}</strong></td>
+                      <td className="num">{bajo < 0 ? <Chip tono="error">{monto(bajo, m)}</Chip> : monto(bajo, m)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {filas.length === 0 ? <p className="erp-vacio">No hay entradas ni salidas previstas en estos {p.dias} días.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Fecha</th><th>Concepto</th><th className="num">Entra</th><th className="num">Sale</th><th className="num">Queda</th></tr></thead>
+              <tbody>
+                {filas.map((x, i) => (
+                  <tr key={i}>
+                    <td>{fechaCorta(x.fecha)}</td>
+                    <td><Link href={x.enlace}>{x.concepto}</Link></td>
+                    <td className="num">{x.tipo === 'entrada' ? monto(num(x.monto), x.moneda) : ''}</td>
+                    <td className="num">{x.tipo === 'salida' ? monto(num(x.monto), x.moneda) : ''}</td>
+                    <td className="num">{x.saldo < 0 ? <Chip tono="error">{monto(x.saldo, x.moneda)}</Chip> : monto(x.saldo, x.moneda)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Lo que nos deben y lo que debemos</h2></div>
+        <div className="erp-tabla-envoltura">
+          <table className="erp-tabla">
+            <thead><tr><th></th><th className="num">Vencido</th><th className="num">En {p.dias} días</th><th className="num">Después</th><th className="num">Sin fecha</th><th className="num">A cuenta</th></tr></thead>
+            <tbody>
+              {MONEDAS.map((m) => {
+                const c = p.cobrar[m];
+                return (
+                  <tr key={`c-${m}`}>
+                    <td><Link href="/erp/cobros"><strong>Nos deben · {m}</strong></Link></td>
+                    <td className="num">{num(c.vencido) > 0 ? <Chip tono="error">{monto(num(c.vencido), m)}</Chip> : monto(0, m)}</td>
+                    <td className="num">{monto(num(c.periodo), m)}</td>
+                    <td className="num">{monto(num(c.despues), m)}</td>
+                    <td className="num">{monto(num(c.sin_fecha), m)}</td>
+                    <td className="num">{monto(num(c.a_favor), m)}<span className="erp-secundario">anticipos de clientes</span></td>
+                  </tr>
+                );
+              })}
+              {MONEDAS.map((m) => {
+                const d = p.pagar[m];
+                return (
+                  <tr key={`p-${m}`}>
+                    <td><Link href="/erp"><strong>Debemos · {m}</strong></Link></td>
+                    <td className="num">{num(d.vencido) > 0 ? <Chip tono="error">{monto(num(d.vencido), m)}</Chip> : monto(0, m)}</td>
+                    <td className="num">{monto(num(d.periodo), m)}</td>
+                    <td className="num">{monto(num(d.despues), m)}</td>
+                    <td className="num">{monto(num(d.sin_fecha), m)}<span className="erp-secundario">soya, fletes, estiba</span></td>
+                    <td className="num">{monto(num(d.anticipos_dados), m)}<span className="erp-secundario">anticipos dados</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Saldo de cada cuenta</h2><Link href="/erp/cuentas" className="ayuda">Ver movimientos</Link></div>
+        {p.cuentas.length === 0 ? <p className="erp-vacio">Todavía no hay cuentas de la empresa registradas.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Cuenta</th><th>Tipo</th><th className="num">Saldo</th></tr></thead>
+              <tbody>
+                {p.cuentas.map((c, i) => (
+                  <tr key={i}>
+                    <td><strong>{c.nombre}</strong></td>
+                    <td>{c.clase === 'banco' ? 'Banco' : c.caja_chica ? 'Caja chica' : 'Caja'} · {c.moneda}</td>
+                    <td className="num">{num(c.saldo) < 0 ? <Chip tono="error">{monto(num(c.saldo), c.moneda)}</Chip> : monto(num(c.saldo), c.moneda)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {p.cheques.length > 0 && (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Cheques en cartera</h2></div>
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Cobro</th><th>Cliente</th><th>Cheque</th><th>Fecha de cobro</th><th className="num">Importe</th></tr></thead>
+              <tbody>
+                {p.cheques.map((k) => (
+                  <tr key={k.numero}>
+                    <td><Link href="/erp/cobros">Cobro {k.numero}</Link></td>
+                    <td>{k.cliente}</td>
+                    <td>{[k.cheque, k.banco].filter(Boolean).join(' · ') || '—'}</td>
+                    <td>{k.fecha && k.fecha < p.hoy ? <Chip tono="espera">{fechaCorta(k.fecha)}</Chip> : fechaCorta(k.fecha)}</td>
+                    <td className="num">{monto(num(k.importe), k.moneda)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {num(p.soya.lotes) > 0 && (
+        <div className="erp-aviso" role="status">
+          {num(p.soya.lotes)} {num(p.soya.lotes) === 1 ? 'lote' : 'lotes'} de soya sin precio aprobado ({kilos(num(p.soya.kg))}): serán deuda cuando se apruebe el precio. <Link href="/erp/soya">Ver lotes</Link>
+        </div>
+      )}
+    </>
+  );
+}
