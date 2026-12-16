@@ -27,7 +27,10 @@ function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 = 1)
 
 function destino(f: FormData) {
   const v = texto(f, 'volver');
-  return v && v.startsWith('/erp') && !v.startsWith('//') ? v.split('?')[0] : '/erp';
+  if (!v || !v.startsWith('/erp') || v.startsWith('//')) return '/erp';
+  // Se conserva solo «?id=» o «?caja=» con un uuid, para volver al detalle que se estaba viendo.
+  if (/^\/erp\/[a-z-]+\?(id|caja)=[0-9a-f-]{36}$/i.test(v)) return v;
+  return v.split('?')[0] ?? '/erp';
 }
 
 function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): never {

@@ -62,7 +62,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           <NotaFirma>El gasto se rinde con los demás; la reposición la aprueba el Jefe administrativo financiero.</NotaFirma>
           <BotonesResumen texto="Registrar gasto" volver={volver} />
         </>}>
-        <input type="hidden" name="volver" value="/erp/caja-chica" />
+        <input type="hidden" name="volver" value={volver} />
         <input type="hidden" name="caja" value={caja.caja_id} />
         <Seccion n={1} titulo="Qué se pagó">
           <div className="erp-rejilla">
@@ -93,7 +93,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           <NotaFirma>Si hay diferencia, el ajuste lo aprueba el Gerente General (si contó él, el Jefe adm. financiero).</NotaFirma>
           <BotonesResumen texto="Registrar arqueo" volver={volver} />
         </>}>
-        <input type="hidden" name="volver" value="/erp/caja-chica" />
+        <input type="hidden" name="volver" value={volver} />
         <input type="hidden" name="caja" value={caja.caja_id} />
         <Seccion n={1} titulo="Conteo">
           <div className="erp-rejilla">
@@ -153,7 +153,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           {pct >= 50 ? `Ya se gastó el ${pct} % del fondo` : 'Pasó una semana desde la última rendición'}: toca presentar la rendición.
           {caja.soy_custodio && (
             <form action={rendirCC} style={{ display: 'inline-block', marginLeft: 12 }}>
-              <input type="hidden" name="caja" value={caja.caja_id} /><input type="hidden" name="volver" value="/erp/caja-chica" />
+              <input type="hidden" name="caja" value={caja.caja_id} /><input type="hidden" name="volver" value={volver} />
               <Confirmar texto="Presentar rendición" claseBoton="boton boton-chico" titulo="Presentar rendición"
                 detalle={`${caja.gastos_por_rendir} gastos por ${monto(num(caja.por_rendir), 'BOB')}. Entregue los comprobantes al Jefe administrativo financiero.`} confirmar="Presentar" />
             </form>
@@ -169,7 +169,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           <h2>Gastos</h2>
           {caja.soy_custodio && !toca && num(caja.gastos_por_rendir) > 0 && !caja.rendicion_presentada && (
             <form action={rendirCC}>
-              <input type="hidden" name="caja" value={caja.caja_id} /><input type="hidden" name="volver" value="/erp/caja-chica" />
+              <input type="hidden" name="caja" value={caja.caja_id} /><input type="hidden" name="volver" value={volver} />
               <Confirmar texto="Presentar rendición" titulo="Presentar rendición"
                 detalle={`${caja.gastos_por_rendir} gastos por ${monto(num(caja.por_rendir), 'BOB')}. Entregue los comprobantes al Jefe administrativo financiero.`} confirmar="Presentar" />
             </form>
@@ -192,7 +192,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
                     <td>{caja.soy_custodio && g.estado === 'registrado' && !g.rendicion_numero ? (
                       <Menu>
                         <form action={anularGastoCC}>
-                          <input type="hidden" name="id" value={g.id} /><input type="hidden" name="volver" value="/erp/caja-chica" />
+                          <input type="hidden" name="id" value={g.id} /><input type="hidden" name="volver" value={volver} />
                           <Confirmar texto="Anular gasto" peligro motivo titulo={`Anular gasto ${g.numero}`} detalle="El monto vuelve al efectivo de la caja." confirmar="Anular" />
                         </form>
                       </Menu>
@@ -225,7 +225,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
                       <div className="erp-acciones-fila">
                         <form action={decidir}>
                           <input type="hidden" name="clase" value="rendicion" /><input type="hidden" name="id" value={r.id} />
-                          <input type="hidden" name="volver" value="/erp/caja-chica" /><input type="hidden" name="decision" value="aprobar" />
+                          <input type="hidden" name="volver" value={volver} /><input type="hidden" name="decision" value="aprobar" />
                           <Confirmar texto="Aprobar y reponer" claseBoton="boton boton-chico" titulo={`Reponer la rendición ${r.numero}`}
                             detalle={`Revise los comprobantes. Se repone ${monto(num(r.total), 'BOB')} y el fondo queda completo.`} confirmar="Reponer">
                             <label className="erp-campo">Sale de
@@ -237,7 +237,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
                         </form>
                         <form action={decidir}>
                           <input type="hidden" name="clase" value="rendicion" /><input type="hidden" name="id" value={r.id} />
-                          <input type="hidden" name="volver" value="/erp/caja-chica" /><input type="hidden" name="decision" value="rechazar" />
+                          <input type="hidden" name="volver" value={volver} /><input type="hidden" name="decision" value="rechazar" />
                           <Confirmar texto="Rechazar" peligro motivo titulo={`Rechazar la rendición ${r.numero}`} detalle="Los gastos vuelven a quedar por rendir." confirmar="Rechazar" />
                         </form>
                       </div>
@@ -266,7 +266,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
                     <td className="num"><strong>{monto(num(a.diferencia), 'BOB')}</strong>{a.nota ? <span className="erp-secundario">{a.nota}</span> : null}</td>
                     <td><Chip tono={a.estado === 'cuadra' || a.estado === 'ajustado' ? 'ok' : tonoEstado(a.estado === 'por_aprobar' ? 'registrado' : a.estado)}>{ESTADOS_CAJA[a.estado]}</Chip>
                       {a.motivo ? <span className="erp-secundario">{a.motivo}</span> : null}</td>
-                    <td>{a.puedo_decidir ? <Decidir clase="arqueo" id={a.id} volver="/erp/caja-chica" textoAprobar="Aprobar ajuste" que={`el ajuste del arqueo ${a.numero}`} /> : null}</td>
+                    <td>{a.puedo_decidir ? <Decidir clase="arqueo" id={a.id} volver={volver} textoAprobar="Aprobar ajuste" que={`el ajuste del arqueo ${a.numero}`} /> : null}</td>
                   </tr>
                 ))}
               </tbody>

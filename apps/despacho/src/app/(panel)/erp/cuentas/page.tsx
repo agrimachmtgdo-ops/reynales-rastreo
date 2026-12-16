@@ -291,7 +291,7 @@ export default async function PaginaCuentas({ searchParams }: {
                         <Menu>
                           <form action={anularTraspaso}>
                             <input type="hidden" name="id" value={t.id} /><input type="hidden" name="volver" value="/erp/cuentas" />
-                            <Confirmar texto="Anular" peligro motivo titulo={`Anular ${TIPO_TRASPASO[t.tipo].toLowerCase()} ${t.numero}`} detalle="Deja de contar en los saldos." confirmar="Anular" />
+                            <Confirmar texto="Anular" peligro motivo titulo={`Anular ${(TIPO_TRASPASO[t.tipo] ?? t.tipo).toLowerCase()} ${t.numero}`} detalle="Deja de contar en los saldos." confirmar="Anular" />
                           </form>
                         </Menu>
                       )}

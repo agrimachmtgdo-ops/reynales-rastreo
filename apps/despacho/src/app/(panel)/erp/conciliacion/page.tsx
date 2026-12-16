@@ -19,9 +19,9 @@ type Pendiente = { id: string; conciliacion_id: string; cuenta_id: string; cuent
 
 const ESTILO_CAMPO = { minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' } as const;
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const nombreMes = (iso: string) => { const [a, m] = iso.split('-'); return `${MESES[Number(m) - 1]} ${a}`; };
-const finDeMes = (iso: string) => { const [a, m] = iso.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
-const mesAnterior = () => { const [a, m] = hoyLaPaz().split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; };
+const nombreMes = (iso: string) => { const [a, m] = iso.split('-'); return `${MESES[Number(m) - 1] ?? ''} ${a ?? ''}`; };
+const finDeMes = (iso: string) => { const [a = 0, m = 1] = iso.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
+const mesAnterior = () => { const [a = 0, m = 1] = hoyLaPaz().split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; };
 
 /** ERP › Conciliación bancaria: la contadora marca lo que aparece en el extracto impreso y cierra el mes. */
 export default async function PaginaConciliacion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; id?: string }> }) {
