@@ -1,6 +1,6 @@
 /**
  * Centro de control de extrusoras (INDREY IoT · E1). Lógica pura de la vista en vivo: qué estado mostrar y cómo
- * escribir horas y tiempos. La página la usa con lo que devuelve iot_centro_control (migración 20280306000100).
+ * escribir horas y tiempos. La página la usa con lo que devuelve iot_centro_control (migración 20280311000100).
  * Diseño aprobado el 16-dic-2026 (lienzo «Centro de control», paleta revisada): color fuerte solo para estados.
  */
 

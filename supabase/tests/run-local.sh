@@ -116,8 +116,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280303000100_erp_fase1_compras_deudas.sql ]] && continue
   [[ "$f" == *20280304000100_erp_fase2_ventas_cobros.sql ]] && continue
   [[ "$f" == *20280305000100_horas_efectivas_extrusora.sql ]] && continue
+  [[ "$f" == *20280310000100_erp_fase3_pagos_caja_bancos.sql ]] && continue
   # INDREY IoT · E1: se aplica al final, con su prueba y la ida y vuelta de la reversión.
-  [[ "$f" == *20280306000100_iot_e1_telemetria.sql ]] && continue
+  [[ "$f" == *20280311000100_iot_e1_telemetria.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2824,14 +2825,22 @@ echo "→ ida y vuelta de la reversión (horas efectivas)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280305000100_horas_efectivas_extrusora.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.horas_efectivas_turno') is null and to_regprocedure('public.fijar_horas_efectivas_turno(uuid,jsonb)') is null and position('horas_efectivas' in pg_get_functiondef('public.horas_equipos_turno(uuid)'::regprocedure)) = 0 and to_regclass('public.historial_factores') is null and to_regprocedure('public.faltantes_cierre_turno(uuid)') is null and position('faltantes_cierre_turno' in pg_get_functiondef('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name = 'silos_aditivos') and not exists (select 1 from public.controles_produccion where clave = 'cierre_con_datos_reales')" | grep -qx t || { echo "FALLÓ: la reversión de horas efectivas no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280305000100_horas_efectivas_extrusora.sql
+# ERP · Fase 3 · Pagos, caja y bancos (propuesta del día fijo, urgentes, cuentas, cambio de dólares, caja chica y conciliación).
+echo "→ ERP · fase 3 · pagos, caja y bancos"
+"${PSQL[@]}" -d "$DB" -f migrations/20280310000100_erp_fase3_pagos_caja_bancos.sql
+"${PSQL[@]}" -d "$DB" -f tests/519_erp_fase3.sql
+echo "→ ida y vuelta de la reversión (ERP fase 3)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280310000100_erp_fase3_pagos_caja_bancos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_traspasos') is null and to_regprocedure('public.erp_pago_hacer(uuid, uuid, text)') is null and to_regprocedure('public.erp_pago_pagado(uuid, text)') is not null and has_function_privilege('authenticated', 'public.erp_pago_pagado(uuid, text)', 'execute') and not exists (select 1 from information_schema.columns where table_name = 'erp_pagos' and column_name = 'urgente') and not exists (select 1 from public.configuracion where clave = 'erp_dia_pagos')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 3 del ERP no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280310000100_erp_fase3_pagos_caja_bancos.sql
 # INDREY IoT · E1: datos de marcha de las extrusoras (ESP32 → iot-ingesta → Centro de control).
 echo "→ INDREY IoT · E1 · telemetría de las extrusoras"
-"${PSQL[@]}" -d "$DB" -f migrations/20280306000100_iot_e1_telemetria.sql
-"${PSQL[@]}" -d "$DB" -f tests/519_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280311000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f tests/520_iot_e1_telemetria.sql
 echo "→ ida y vuelta de la reversión (IoT E1)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280306000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280311000100_iot_e1_telemetria.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_devices') is null and to_regclass('public.iot_latest_state') is null and to_regprocedure('public.iot_recibir_lote(text,text,jsonb)') is null and not exists (select 1 from public.equipos_planta where nombre in ('Extrusora - 1', 'Extrusora - 2') and potencia_kw <> 130)" | grep -qx t || { echo "FALLÓ: la reversión de IoT E1 no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280306000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280311000100_iot_e1_telemetria.sql
 "${PSQL[@]}" -d "$DB" -tAc "select count(*) filter (where nombre = 'Extrusora - 1' and potencia_kw = 110) > 0 and count(*) filter (where nombre = 'Extrusora - 2' and potencia_kw = 132) > 0 from public.equipos_planta" | grep -qx t || { echo "FALLÓ: las potencias de placa no quedaron en 110 y 132 kW"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.

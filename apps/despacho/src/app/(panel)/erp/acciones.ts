@@ -15,8 +15,9 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-function mensaje(error: { code?: string; message: string }, fase: 1 | 2 = 1) {
+function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
     return fase === 2
       ? 'Falta aplicar en Supabase la migración del ERP fase 2 (20280304000100_erp_fase2_ventas_cobros.sql).'
       : 'Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).';
@@ -26,22 +27,27 @@ function mensaje(error: { code?: string; message: string }, fase: 1 | 2 = 1) {
 
 function destino(f: FormData) {
   const v = texto(f, 'volver');
-  return v && v.startsWith('/erp') && !v.startsWith('//') ? v.split('?')[0] : '/erp';
+  if (!v || !v.startsWith('/erp') || v.startsWith('//')) return '/erp';
+  // Se conserva solo «?id=» o «?caja=» con un uuid, para volver al detalle que se estaba viendo.
+  if (/^\/erp\/[a-z-]+\?(id|caja)=[0-9a-f-]{36}$/i.test(v)) return v;
+  return v.split('?')[0] ?? '/erp';
 }
 
 function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): never {
   const d = ruta ?? destino(f);
   revalidatePath('/erp', 'layout');
-  redirect(`${d}?${r.ok ? 'ok' : 'error'}=${encodeURIComponent(r.texto)}`);
+  redirect(`${d}${d.includes('?') ? '&' : '?'}${r.ok ? 'ok' : 'error'}=${encodeURIComponent(r.texto)}`);
 }
 
 /** Funciones de la fase 2: si faltan, el mensaje nombra su migración. */
 const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
+/** Funciones de la fase 3 (pagos, caja y bancos). */
+const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion|dia_pagos)/;
 
 async function llamar(f: FormData, nombre: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string) {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc(nombre, args);
-  if (error) volver(f, { ok: false, texto: mensaje(error, FASE2.test(nombre) ? 2 : 1) });
+  if (error) volver(f, { ok: false, texto: mensaje(error, FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
   volver(f, { ok: true, texto: ok }, ruta?.(data));
 }
 
@@ -86,6 +92,9 @@ const DECIDIR: Record<string, { fn: string; arg: string }> = {
   pago: { fn: 'erp_pago_decidir', arg: 'p_id' },
   venta: { fn: 'erp_venta_decidir', arg: 'p_id' },
   nota_credito: { fn: 'erp_nc_decidir', arg: 'p_id' },
+  saldo_inicial: { fn: 'erp_saldo_inicial_decidir', arg: 'p_id' },
+  cambio: { fn: 'erp_cambio_decidir', arg: 'p_id' },
+  arqueo: { fn: 'erp_arqueo_decidir', arg: 'p_id' },
 };
 
 export async function decidir(f: FormData) {
@@ -96,6 +105,11 @@ export async function decidir(f: FormData) {
   if (clase === 'cobro' && id) {
     if (aprobar) await llamar(f, 'erp_cobro_confirmar', { p_id: id }, 'Cobro confirmado: ya descontó las facturas del cliente.');
     await llamar(f, 'erp_cobro_rechazar', { p_id: id, p_motivo: texto(f, 'motivo') }, 'Cobro rechazado.');
+  }
+  // Una rendición de caja chica se aprueba eligiendo la cuenta de la que sale la reposición.
+  if (clase === 'rendicion' && id) {
+    await llamar(f, 'erp_cc_rendicion_decidir', { p_id: id, p_aprobar: aprobar, p_origen: uuid(texto(f, 'origen')), p_motivo: texto(f, 'motivo') },
+      aprobar ? 'Reposición aprobada: el fondo de caja chica quedó completo.' : 'Rendición rechazada: los gastos vuelven a quedar por rendir.');
   }
   const d = DECIDIR[clase];
   if (!d || !id) volver(f, { ok: false, texto: 'No se reconoce lo que quiere aprobar.' });
@@ -172,8 +186,13 @@ export async function registrarPago(f: FormData) {
 }
 
 export async function marcarPagado(f: FormData) {
-  await llamar(f, 'erp_pago_pagado', { p_id: uuid(texto(f, 'id')), p_referencia: texto(f, 'referencia') },
-    'Pago hecho: ya se descontó de la deuda.');
+  await llamar(f, 'erp_pago_hacer', { p_id: uuid(texto(f, 'id')), p_cuenta: uuid(texto(f, 'cuenta')), p_referencia: texto(f, 'referencia') },
+    'Pago hecho: ya se descontó de la deuda y de la cuenta de salida.');
+}
+
+export async function marcarUrgente(f: FormData) {
+  await llamar(f, 'erp_pago_urgente', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') },
+    'Marcado como urgente: ya se puede firmar fuera de la propuesta.');
 }
 
 export async function anularPago(f: FormData) {
@@ -264,4 +283,127 @@ export async function fijarControlDespacho(f: FormData) {
   const activo = texto(f, 'activo') === 'si';
   await llamar(f, 'erp_control_despacho_fijar', { p_activo: activo },
     activo ? 'Control encendido: los camiones esperan la autorización.' : 'Control apagado: solo quedan las alertas.');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fase 3 · Pagos, caja y bancos (reglas en 20280310000100_erp_fase3_pagos_caja_bancos.sql).
+const fechaO = (f: FormData, k: string) => {
+  const v = texto(f, k);
+  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+};
+
+export async function crearPropuesta(f: FormData) {
+  await llamar(f, 'erp_propuesta_crear', { p_fecha: fechaO(f, 'fecha'), p_nota: texto(f, 'nota') }, 'Propuesta creada. Agregue los pagos.',
+    (data) => `/erp/propuestas?id=${String(data)}`);
+}
+
+export async function guardarPropuesta(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  const pagos = f.getAll('pagos').filter((v): v is string => typeof v === 'string').map(uuid).filter(Boolean);
+  await llamar(f, 'erp_propuesta_pagos', { p_id: id, p_pagos: pagos }, 'Pagos de la propuesta guardados.', () => `/erp/propuestas?id=${id}`);
+}
+
+export async function presentarPropuesta(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  await llamar(f, 'erp_propuesta_presentar', { p_id: id }, 'Propuesta presentada. Espera las firmas.', () => `/erp/propuestas?id=${id}`);
+}
+
+export async function firmarPropuesta(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  await llamar(f, 'erp_propuesta_firmar', { p_id: id }, 'Firmó los pagos de la propuesta que le corresponden.', () => `/erp/propuestas?id=${id}`);
+}
+
+export async function fijarDiaPagos(f: FormData) {
+  const d = Number(texto(f, 'dia'));
+  await llamar(f, 'erp_dia_pagos_fijar', { p_dia: d >= 1 && d <= 7 ? d : null }, 'Día de pagos guardado.');
+}
+
+export async function guardarCuentaPropia(f: FormData) {
+  const datos = {
+    id: uuid(texto(f, 'id')), clase: texto(f, 'clase'), nombre: texto(f, 'nombre'), moneda: texto(f, 'moneda'), tipo: texto(f, 'tipo'),
+    ultimos4: texto(f, 'ultimos4'), titular: texto(f, 'titular'), fondo_fijo: texto(f, 'caja_chica') === 'si' ? leerMonto(texto(f, 'fondo_fijo')) : null,
+    custodio_id: texto(f, 'caja_chica') === 'si' ? uuid(texto(f, 'custodio')) : null, caja_cobros: texto(f, 'caja_cobros') === 'si',
+    activa: texto(f, 'activa') ? texto(f, 'activa') === 'si' : null,
+  };
+  await llamar(f, 'erp_cuenta_propia_guardar', { p: datos }, datos.id ? 'Cuenta guardada.' : 'Cuenta registrada. Anote su saldo inicial.');
+}
+
+export async function registrarSaldoInicial(f: FormData) {
+  await llamar(f, 'erp_saldo_inicial_registrar', { p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_monto: leerMonto(texto(f, 'monto')) },
+    'Saldo inicial registrado. Espera la aprobación del Gerente General.');
+}
+
+export async function registrarTraspaso(f: FormData) {
+  const datos = {
+    origen_id: uuid(texto(f, 'origen')), destino_id: uuid(texto(f, 'destino')), fecha: fechaO(f, 'fecha'), monto: leerMonto(texto(f, 'monto')),
+    lugar: texto(f, 'lugar'), referencia: texto(f, 'referencia'), nota: texto(f, 'nota'),
+  };
+  await llamar(f, 'erp_traspaso_registrar', { p: datos }, 'Registrado. Si es un cambio de dólares, espera la decisión del Gerente General.');
+}
+
+export async function cambioHecho(f: FormData) {
+  await llamar(f, 'erp_cambio_hecho', { p_id: uuid(texto(f, 'id')), p_tc: leerMonto(texto(f, 'tc')), p_referencia: texto(f, 'referencia') },
+    'Cambio hecho: quedó anotada la diferencia de cambio.');
+}
+
+export async function anularTraspaso(f: FormData) {
+  await llamar(f, 'erp_traspaso_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Traspaso anulado.');
+}
+
+export async function registrarMovBanco(f: FormData) {
+  await llamar(f, 'erp_mov_banco_registrar', {
+    p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_tipo: texto(f, 'tipo'), p_monto: leerMonto(texto(f, 'monto')),
+    p_concepto: texto(f, 'concepto'), p_pendiente: uuid(texto(f, 'pendiente')),
+  }, 'Movimiento del banco registrado.');
+}
+
+export async function anularMovBanco(f: FormData) {
+  await llamar(f, 'erp_mov_banco_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Movimiento anulado.');
+}
+
+export async function registrarGastoCC(f: FormData) {
+  const datos = {
+    caja_id: uuid(texto(f, 'caja')), fecha: fechaO(f, 'fecha'), concepto: texto(f, 'concepto'), monto: leerMonto(texto(f, 'monto')),
+    comprobante: texto(f, 'comprobante'), comprobante_numero: texto(f, 'comprobante_numero'),
+  };
+  await llamar(f, 'erp_cc_gasto_registrar', { p: datos }, 'Gasto registrado.');
+}
+
+export async function anularGastoCC(f: FormData) {
+  await llamar(f, 'erp_cc_gasto_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Gasto anulado.');
+}
+
+export async function rendirCC(f: FormData) {
+  await llamar(f, 'erp_cc_rendir', { p_caja: uuid(texto(f, 'caja')) }, 'Rendición presentada. Espera la aprobación del Jefe administrativo financiero.');
+}
+
+export async function registrarArqueo(f: FormData) {
+  await llamar(f, 'erp_arqueo_registrar', { p_caja: uuid(texto(f, 'caja')), p_contado: leerMonto(texto(f, 'contado')), p_nota: texto(f, 'nota') },
+    'Arqueo registrado.');
+}
+
+export async function abrirConciliacion(f: FormData) {
+  const mes = texto(f, 'mes');
+  await llamar(f, 'erp_conciliacion_abrir', { p_cuenta: uuid(texto(f, 'cuenta')), p_mes: mes && /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : null },
+    'Conciliación abierta. Marque los movimientos que aparecen en el extracto.', (data) => `/erp/conciliacion?id=${String(data)}`);
+}
+
+export async function guardarConciliacion(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  const marcas = f.getAll('marca').filter((v): v is string => typeof v === 'string' && /^[a-z_]+\|[0-9a-f-]{36}$/i.test(v));
+  await llamar(f, 'erp_conciliacion_guardar', { p_id: id, p_saldo_extracto: leerMonto(texto(f, 'saldo_extracto')), p_marcas: marcas },
+    'Conciliación guardada.', () => `/erp/conciliacion?id=${id}`);
+}
+
+export async function anotarPendienteConciliacion(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  const m = leerMonto(texto(f, 'monto'));
+  await llamar(f, 'erp_conciliacion_pendiente', {
+    p_id: id, p_fecha: fechaO(f, 'fecha'), p_concepto: texto(f, 'concepto'), p_monto: m === null ? null : (texto(f, 'signo') === 'cargo' ? -Math.abs(m) : Math.abs(m)),
+  }, 'Anotado. El Jefe administrativo financiero lo registrará.', () => `/erp/conciliacion?id=${id}`);
+}
+
+export async function cerrarConciliacion(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  await llamar(f, 'erp_conciliacion_cerrar', { p_id: id, p_nota: texto(f, 'motivo') }, 'Mes cerrado.', () => `/erp/conciliacion?id=${id}`);
 }

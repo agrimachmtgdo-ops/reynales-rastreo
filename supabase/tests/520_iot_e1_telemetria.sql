@@ -10,13 +10,13 @@ begin
 end $$;
 grant execute on function pg_temp.verificar(boolean, text) to authenticated, anon, service_role;
 
-insert into auth.users (email) values ('adm519@reynales.test') returning id as adm \gset
-insert into auth.users (email) values ('tab519@reynales.test') returning id as tab \gset
-insert into auth.users (email) values ('ina519@reynales.test') returning id as ina \gset
+insert into auth.users (email) values ('adm520@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('tab520@reynales.test') returning id as tab \gset
+insert into auth.users (email) values ('ina520@reynales.test') returning id as ina \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{planta}' where id = :'tab';
 
-insert into public.lineas_planta (codigo, nombre, orden) values ('iot_prueba', 'Harina 519', 519) returning id as lin \gset
+insert into public.lineas_planta (codigo, nombre, orden) values ('iot_prueba', 'Harina 520', 520) returning id as lin \gset
 insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin', 'Extrusora - 1', 1000, 130) returning id as e1 \gset
 insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin', 'Extrusora - 2', 1000, 130) returning id as e2 \gset
 

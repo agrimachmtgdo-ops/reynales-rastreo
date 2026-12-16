@@ -10,6 +10,7 @@ export const CARGOS: Record<string, string> = {
   auxiliar_adm: 'Auxiliar administrativo',
   despacho: 'Encargado de despacho',
   comercial: 'Comercial',
+  contadora: 'Contadora',
 };
 
 export const ROLES_TERCERO: Record<string, string> = {
@@ -31,6 +32,7 @@ export const FORMAS_PAGO: Record<string, string> = { contado: 'Contado', credito
 export const CLASES_FIRMA: Record<string, string> = {
   soya_precio: 'Precio de soya', soya_ajuste: 'Ajuste de soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba', pago: 'Pago',
   venta: 'Venta de exportación', cobro: 'Cobro', nota_credito: 'Nota de crédito',
+  saldo_inicial: 'Saldo inicial', cambio: 'Cambio de dólares', rendicion: 'Rendición de caja chica', arqueo: 'Ajuste de arqueo',
 };
 
 export interface Yo {
@@ -83,3 +85,37 @@ export function leerYoVentas(data: unknown): YoVentas {
   if (!data || typeof data !== 'object') return SIN_VENTAS;
   return { ...SIN_VENTAS, ...(data as Partial<YoVentas>) };
 }
+
+// ERP · Fase 3 · Pagos, caja y bancos (reglas en supabase/migrations/20280310000100_erp_fase3_pagos_caja_bancos.sql).
+export const DIAS_SEMANA: Record<string, string> = {
+  1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado', 7: 'Domingo',
+};
+export const TIPOS_MOV_BANCO: Record<string, string> = {
+  comision: 'Comisión', itf: 'ITF', interes: 'Interés ganado', otro_cargo: 'Otro cargo del banco', otro_abono: 'Otro abono del banco',
+};
+export const COMPROBANTES: Record<string, string> = { factura: 'Factura', recibo: 'Recibo', sin_comprobante: 'Sin comprobante' };
+export const ESTADOS_CAJA: Record<string, string> = {
+  armando: 'Armando', presentada: 'Presentada', hecho: 'Hecho', aprobado: 'Aprobado', registrado: 'Por aprobar', rechazado: 'Rechazado',
+  anulado: 'Anulado', aprobada: 'Aprobada', rechazada: 'Rechazada', cuadra: 'Cuadra', por_aprobar: 'Por aprobar', ajustado: 'Ajustado',
+  abierta: 'Abierta', cerrada: 'Cerrada',
+};
+
+export interface YoCaja {
+  gg: boolean; paga: boolean; registra: boolean; concilia: boolean; dia_pagos: number | null; caja_cobros: string | null; custodio: boolean;
+}
+export function leerYoCaja(data: unknown): YoCaja {
+  const base: YoCaja = { gg: false, paga: false, registra: false, concilia: false, dia_pagos: null, caja_cobros: null, custodio: false };
+  if (!data || typeof data !== 'object') return base;
+  return { ...base, ...(data as Partial<YoCaja>) };
+}
+
+/** Cuenta de la empresa (banco o caja) con su saldo, según erp_cuentas_propias. */
+export interface CuentaPropia {
+  id: string; clase: 'banco' | 'caja'; nombre: string; ultimos4: string | null; moneda: Moneda; activa: boolean; fondo_fijo: number | null;
+  custodio_id: string | null; custodio: string | null; saldo: number; sin_conciliar: number; saldo_inicial_estado: string | null;
+  caja_cobros: boolean; ultimo_arqueo: string | null;
+}
+export const nombreCuenta = (c: { nombre: string; ultimos4: string | null }) => (c.ultimos4 ? `${c.nombre} · ${c.ultimos4}` : c.nombre);
+
+/** Hoy en La Paz (AAAA-MM-DD). */
+export const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });

@@ -11,7 +11,7 @@ El ESP32 de cada extrusora manda su estado (marcha, falla, horómetro) y el pane
 
 ## Qué trae
 
-- **Migración** `supabase/migrations/20280306000100_iot_e1_telemetria.sql` (reversión en `supabase/revertir/`):
+- **Migración** `supabase/migrations/20280311000100_iot_e1_telemetria.sql` (reversión en `supabase/revertir/`):
   - Tablas `iot_devices`, `iot_telemetry_raw` (7 días), `iot_telemetry_minute` (resumen por minuto) e
     `iot_latest_state` (último estado, en tiempo real). Solo lectura para el personal; nadie escribe desde el panel.
   - `iot_recibir_lote`: valida clave, formato, fechas y rangos, guarda sin repetir (`message_id`) y actualiza el
@@ -61,7 +61,7 @@ El ESP32 de cada extrusora manda su estado (marcha, falla, horómetro) y el pane
    Extrusora - 1. Copiar la clave (se ve una sola vez) al ESP32.
 5. Comprobar en Centro de control que la tarjeta pasa de «Sin datos aún» a «Operando» o «Detenida».
 
-Para deshacerlo: `supabase/revertir/20280306000100_iot_e1_telemetria.sql` (deja las potencias en 130 kW).
+Para deshacerlo: `supabase/revertir/20280311000100_iot_e1_telemetria.sql` (deja las potencias en 130 kW).
 
 ## Encargo para Claude Code del firmware (en la PC de Ronald)
 

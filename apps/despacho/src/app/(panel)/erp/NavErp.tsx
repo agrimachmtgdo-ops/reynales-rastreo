@@ -6,6 +6,7 @@ const GRUPOS = [
   { titulo: 'Bandeja', items: [['/erp/firmas', 'Por aprobar'], ['/erp', 'Deudas y saldos']] },
   { titulo: 'Por pagar', items: [['/erp/soya', 'Soya por lote'], ['/erp/compras', 'Compras'], ['/erp/fletes', 'Fletes'], ['/erp/estiba', 'Estiba'], ['/erp/pagos', 'Pagos y anticipos']] },
   { titulo: 'Por cobrar', items: [['/erp/ventas', 'Ventas y facturas'], ['/erp/cobros', 'Cobros'], ['/erp/despacho', 'Control de despacho']] },
+  { titulo: 'Caja y bancos', items: [['/erp/propuestas', 'Propuesta de pagos'], ['/erp/cuentas', 'Cuentas y movimientos'], ['/erp/caja-chica', 'Caja chica'], ['/erp/conciliacion', 'Conciliación']] },
   { titulo: 'Catálogos', items: [['/erp/terceros', 'Terceros']] },
 ] as const;
 
