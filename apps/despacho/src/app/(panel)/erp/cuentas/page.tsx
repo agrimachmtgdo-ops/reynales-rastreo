@@ -20,7 +20,6 @@ type Traspaso = {
 };
 type Usuario = { id: string; nombre: string };
 
-const ESTILO_CAMPO = { minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' } as const;
 const DIAS = [['7', '7 días'], ['30', '30 días'], ['todo', 'Todo']] as const;
 const TIPO_TRASPASO: Record<string, string> = { traspaso: 'Traspaso', cambio: 'Cambio de dólares', reposicion: 'Reposición de caja chica' };
 
@@ -48,8 +47,7 @@ export default async function PaginaCuentas({ searchParams }: {
         ayuda="Bancos en bolivianos o dólares, y una caja por planta. Del banco se guardan solo los 4 últimos dígitos."
         resumen={<>
           <h2>Cuenta</h2>
-          <Fila k="Planta" v="Yacuiba" />
-          <Fila k="Saldo al crear" v="Bs 0,00" />
+          <Fila k="Saldo al crear" v="Cero, hasta anotar el saldo inicial" />
           <NotaFirma>Después se anota el saldo inicial, que aprueba el Gerente General.</NotaFirma>
           <BotonesResumen texto="Registrar cuenta" volver="/erp/cuentas" />
         </>}>
@@ -137,7 +135,7 @@ export default async function PaginaCuentas({ searchParams }: {
           <Fila k="Cuenta" v={nombreCuenta(sel)} />
           <BotonesResumen texto="Registrar" volver={`/erp/cuentas?cuenta=${sel.id}`} />
         </>}>
-        <input type="hidden" name="volver" value="/erp/cuentas" />
+        <input type="hidden" name="volver" value={`/erp/cuentas?cuenta=${sel.id}`} />
         <input type="hidden" name="cuenta" value={sel.id} />
         <Seccion n={1} titulo="Movimiento">
           <div className="erp-rejilla">
@@ -200,8 +198,8 @@ export default async function PaginaCuentas({ searchParams }: {
                           <input type="hidden" name="cuenta" value={c.id} /><input type="hidden" name="volver" value="/erp/cuentas" />
                           <Confirmar texto="Anotar saldo inicial" titulo={`Saldo inicial de ${nombreCuenta(c)}`}
                             detalle="El saldo con el que la cuenta entra al sistema. Lo aprueba el Gerente General (si lo registra él, el Jefe adm. financiero)." confirmar="Registrar">
-                            <label className="erp-campo">Fecha<input type="date" name="fecha" required defaultValue={hoy} style={ESTILO_CAMPO} /></label>
-                            <label className="erp-campo">Saldo ({c.moneda})<input name="monto" required inputMode="decimal" style={ESTILO_CAMPO} /></label>
+                            <label className="erp-campo">Fecha<input type="date" name="fecha" required defaultValue={hoy} /></label>
+                            <label className="erp-campo">Saldo ({c.moneda})<input name="monto" required inputMode="decimal" /></label>
                           </Confirmar>
                         </form>
                       ) : <span className="ayuda">Sin anotar</span>)}</td>
@@ -241,7 +239,7 @@ export default async function PaginaCuentas({ searchParams }: {
                       <td>{m.origen_tipo === 'banco' && !m.conciliado && yo.registra ? (
                         <Menu>
                           <form action={anularMovBanco}>
-                            <input type="hidden" name="id" value={m.origen_id} /><input type="hidden" name="volver" value="/erp/cuentas" />
+                            <input type="hidden" name="id" value={m.origen_id} /><input type="hidden" name="volver" value={`/erp/cuentas?cuenta=${sel.id}`} />
                             <Confirmar texto="Anular" peligro motivo titulo="Anular movimiento del banco" detalle="Deja de contar en el saldo." confirmar="Anular" />
                           </form>
                         </Menu>
@@ -249,6 +247,14 @@ export default async function PaginaCuentas({ searchParams }: {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>{movs.length} {movs.length === 1 ? 'movimiento' : 'movimientos'}</td>
+                    <td className="num">{monto(movs.reduce((a, m) => a + num(m.entrada), 0), sel.moneda)}</td>
+                    <td className="num">{monto(movs.reduce((a, m) => a + num(m.salida), 0), sel.moneda)}</td>
+                    <td colSpan={3}></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}
@@ -282,8 +288,8 @@ export default async function PaginaCuentas({ searchParams }: {
                           <input type="hidden" name="id" value={t.id} /><input type="hidden" name="volver" value="/erp/cuentas" />
                           <Confirmar texto="Cambio hecho" claseBoton="boton boton-chico" titulo={`Cambio ${t.numero} hecho`}
                             detalle={`Sale ${monto(num(t.monto_origen), t.mon_origen)}. Anote el tipo de cambio real (Bs por dólar).`} confirmar="Registrar">
-                            <label className="erp-campo">Tipo de cambio real<input name="tc" required inputMode="decimal" placeholder="6,96" style={ESTILO_CAMPO} /></label>
-                            <label className="erp-campo">Referencia o comprobante<input name="referencia" maxLength={80} style={ESTILO_CAMPO} /></label>
+                            <label className="erp-campo">Tipo de cambio real<input name="tc" required inputMode="decimal" placeholder="6,96" /></label>
+                            <label className="erp-campo">Referencia o comprobante<input name="referencia" maxLength={80} /></label>
                           </Confirmar>
                         </form>
                       )}

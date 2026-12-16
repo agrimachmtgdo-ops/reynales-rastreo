@@ -7,6 +7,7 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip, Decidir, type Tono } from '../Controles';
 import Confirmar from '../Confirmar';
 import Imprimir from '../Imprimir';
+import Condicional from '../Condicional';
 import SelectTercero from '../SelectTercero';
 import { devolverCierre, firmarCierreGG, firmarCierreJefe, registrarAjusteCierre } from '../acciones';
 
@@ -23,7 +24,6 @@ type Ajuste = {
 type YoCierre = { ve: boolean; registra: boolean; gg: boolean; jefe: boolean };
 
 const TONO_MES: Record<string, Tono> = { abierto: 'neutral', firmado_jefe: 'espera', devuelto: 'error', cerrado: 'ok' };
-const ESTILO_CAMPO = { minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' } as const;
 const fechaHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' }) : '');
 
 /** ERP › Cierre mensual: lista de control, paquete para la contadora y las dos firmas (Jefe adm. financiero y Gerente General). */
@@ -152,7 +152,7 @@ async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; o
         <div className="erp-acciones-fila">
           {m.puedo_firmar_jefe && (
             <form action={firmarCierreJefe}>
-              <input type="hidden" name="mes" value={m.mes} />
+              <input type="hidden" name="mes" value={m.mes} /><input type="hidden" name="volver" value={`/erp/cierre?mes=${m.mes}`} />
               <Confirmar texto="Firmar el cierre" claseBoton="boton" titulo={`Firmar el cierre de ${nombreMes(m.mes)}`}
                 detalle="Después firma el Gerente General. Con las dos firmas el mes queda cerrado y no se vuelve a abrir." confirmar="Firmar">
                 <label className="erp-campo">Nota (opcional)<textarea name="nota" maxLength={300} rows={2} /></label>
@@ -161,7 +161,7 @@ async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; o
           )}
           {m.puedo_firmar_gg && (
             <form action={firmarCierreGG}>
-              <input type="hidden" name="mes" value={m.mes} />
+              <input type="hidden" name="mes" value={m.mes} /><input type="hidden" name="volver" value={`/erp/cierre?mes=${m.mes}`} />
               <Confirmar texto="Firmar y cerrar el mes" claseBoton="boton" titulo={`Cerrar ${nombreMes(m.mes)}`}
                 detalle="Desde ahora no se registra, cambia ni anula nada con fecha de este mes. Un error se corrige con un ajuste de cierre con fecha de hoy." confirmar="Cerrar el mes">
                 <label className="erp-campo">Nota (opcional)<textarea name="nota" maxLength={300} rows={2} /></label>
@@ -170,7 +170,7 @@ async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; o
           )}
           {m.puedo_devolver && (
             <form action={devolverCierre}>
-              <input type="hidden" name="mes" value={m.mes} />
+              <input type="hidden" name="mes" value={m.mes} /><input type="hidden" name="volver" value={`/erp/cierre?mes=${m.mes}`} />
               <Confirmar texto="Devolver al Jefe" titulo="Devolver la firma" detalle="El Jefe administrativo financiero verá el motivo y volverá a firmar." confirmar="Devolver" peligro motivo />
             </form>
           )}
@@ -185,22 +185,26 @@ async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; o
             <h2>Ajustes de cierre que corrigen este mes</h2>
             {cerrado && yo.registra && (
               <form action={registrarAjusteCierre}>
-                <input type="hidden" name="mes" value={m.mes} />
+                <input type="hidden" name="mes" value={m.mes} /><input type="hidden" name="volver" value={`/erp/cierre?mes=${m.mes}`} />
                 <Confirmar texto="Registrar ajuste" claseBoton="boton secundario boton-chico" titulo={`Ajuste que corrige ${nombreMes(m.mes)}`}
                   detalle="Lleva la fecha de hoy y cita el documento original, que no se borra. Lo aprueba el Gerente General." confirmar="Registrar">
-                  <label className="erp-campo">Documento que corrige<input name="documento" required minLength={2} maxLength={120} placeholder="Por ejemplo, Pago 120" style={ESTILO_CAMPO} /></label>
-                  <label className="erp-campo">Qué corrige<select name="clase" required defaultValue="cuenta" style={ESTILO_CAMPO}>
+                  <label className="erp-campo">Documento que corrige<input name="documento" required minLength={2} maxLength={120} placeholder="Por ejemplo, Pago 120" /></label>
+                  <label className="erp-campo">Qué corrige<select name="clase" required defaultValue="cuenta">
                     <option value="cuenta">Una cuenta de la empresa (entra o sale dinero)</option>
                     <option value="deuda">La deuda con un tercero</option></select></label>
-                  <label className="erp-campo">Cuenta (si corrige una cuenta)<select name="cuenta" defaultValue="" style={ESTILO_CAMPO}>
-                    <option value="">—</option>
-                    {cuentas.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)} ({c.moneda})</option>)}</select></label>
-                  <SelectTercero terceros={terceros} etiqueta="Tercero (si corrige una deuda)" requerido={false} />
-                  <label className="erp-campo">Moneda de la deuda<select name="moneda" defaultValue="BOB" style={ESTILO_CAMPO}>
-                    <option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-                  <label className="erp-campo">Sentido<select name="signo" defaultValue="menos" style={ESTILO_CAMPO}>
+                  <Condicional campo="clase" valores={['cuenta']}>
+                    <label className="erp-campo">Cuenta<select name="cuenta" required defaultValue="">
+                      <option value="">Elija…</option>
+                      {cuentas.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)} ({c.moneda})</option>)}</select></label>
+                  </Condicional>
+                  <Condicional campo="clase" valores={['deuda']}>
+                    <SelectTercero terceros={terceros} etiqueta="Tercero" />
+                    <label className="erp-campo">Moneda de la deuda<select name="moneda" defaultValue="BOB">
+                      <option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
+                  </Condicional>
+                  <label className="erp-campo">Sentido<select name="signo" defaultValue="menos">
                     <option value="menos">Resta (sale dinero o baja la deuda)</option><option value="mas">Suma (entra dinero o sube la deuda)</option></select></label>
-                  <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" style={ESTILO_CAMPO} /></label>
+                  <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" /></label>
                   <label className="erp-campo">Motivo <span className="erp-obligatorio">obligatorio</span><textarea name="motivo" required minLength={3} maxLength={300} rows={2} /></label>
                 </Confirmar>
               </form>

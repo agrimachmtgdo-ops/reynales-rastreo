@@ -124,6 +124,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280317000100_iot_paradas.sql ]] && continue
   [[ "$f" == *20280318000100_iot_datos_confiables.sql ]] && continue
   [[ "$f" == *20280319000100_iot_mantenimiento_horometro.sql ]] && continue
+  [[ "$f" == *20280320000100_erp_correcciones_punta_a_punta.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2887,6 +2888,27 @@ echo "→ ida y vuelta de la reversión (IoT mantenimiento)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280319000100_iot_mantenimiento_horometro.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_datos_motor(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name in ('iot_telemetry_minute','iot_devices','tareas_mantenimiento') and column_name in ('marcha_s','horometro_placa_h','horas_iot')) and position('iot_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and not exists (select 1 from public.alarma_tipos where tipo in ('falla_motor','mantenimiento_proximo'))" | grep -qx t || { echo "FALLÓ: la reversión de IoT mantenimiento no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280319000100_iot_mantenimiento_horometro.sql
+# ERP · Correcciones de la prueba de punta a punta: logística solo paga fletes y estiba (y ve y liquida la estiba), el cheque en
+# cartera cuenta para la deuda vencida, el límite suma el camión que sale, el arqueo del cierre es del mes, el Gerente General
+# firma la conciliación, el cheque entra al flujo en su fecha y aviso de rendir la caja chica. Decisiones del dueño: control de
+# despacho encendido, producción confirma la recepción de compras y la venta nacional a crédito espera al Gerente General.
+echo "→ ERP · correcciones de la prueba de punta a punta"
+"${PSQL[@]}" -d "$DB" -f migrations/20280320000100_erp_correcciones_punta_a_punta.sql
+"${PSQL[@]}" -d "$DB" -f tests/526_erp_correcciones.sql
+echo "→ ida y vuelta de la reversión (ERP correcciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280320000100_erp_correcciones_punta_a_punta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.erp_conciliacion_firmar(uuid)') is null
+  and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'erp_conciliaciones' and column_name in ('firmada_por', 'firmada_en'))
+  and position('erp_liquida_fletes' in pg_get_functiondef('public.erp_estiba_lista()'::regprocedure)) = 0
+  and position('rendir_caja_chica' in pg_get_functiondef('public.erp_pendientes_caja()'::regprocedure)) = 0
+  and position('camion_bs' in pg_get_functiondef('public.erp__control(uuid)'::regprocedure)) = 0
+  and position('erp_registra' in (select qual from pg_policies where tablename = 'erp_estiba' and policyname = 'erp_estiba_leer')) > 0
+  and to_regprocedure('public.erp_aprueba_venta(text, uuid)') is null
+  and position('produccion' in pg_get_functiondef('public.erp_compra_recibir(uuid, text)'::regprocedure)) = 0
+  and position('''contado'', ''anticipado''' in pg_get_functiondef('public.erp_venta_registrar(jsonb)'::regprocedure)) = 0
+  and position('Nacional a crédito' in pg_get_functiondef('public.erp_pendientes_ventas()'::regprocedure)) = 0
+  and not public.erp_control_despacho_activo()" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones del ERP no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280320000100_erp_correcciones_punta_a_punta.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

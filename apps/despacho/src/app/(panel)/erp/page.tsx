@@ -106,6 +106,15 @@ export default async function PaginaDeudas({ searchParams }: { searchParams: Pro
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>{filas.length} {filas.length === 1 ? 'tercero' : 'terceros'} · {conDeuda} con deuda</td>
+                  <td className="num">{kgSinPrecio > 0 ? kilos(kgSinPrecio) : '—'}</td>
+                  <td className="num">{monto(filas.reduce((a, f) => a + num(f.saldo_bob), 0), 'BOB')}</td>
+                  <td className="num">{monto(filas.reduce((a, f) => a + num(f.saldo_usd), 0), 'USD')}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
@@ -129,7 +138,7 @@ export default async function PaginaDeudas({ searchParams }: { searchParams: Pro
                     <td>
                       <form action={asignarCargo} className="erp-decidir">
                         <input type="hidden" name="usuario" value={u.usuario_id} /><input type="hidden" name="volver" value="/erp" />
-                        <select name="cargo" defaultValue={u.cargo ?? ''} aria-label={`Cargo de ${u.nombre}`} style={{ minHeight: 32, minWidth: 220, border: '1px solid var(--e-borde-fuerte)', borderRadius: 8, padding: '0 10px', font: 'inherit', fontSize: 14, background: '#fff' }}>
+                        <select name="cargo" defaultValue={u.cargo ?? ''} aria-label={`Cargo de ${u.nombre}`} className="erp-campo-c" style={{ minWidth: 220, width: 'auto' }}>
                           <option value="">Sin cargo</option>
                           {Object.entries(CARGOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                         </select>

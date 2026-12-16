@@ -9,6 +9,7 @@ import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
+import { sumaPorMoneda } from '../totales';
 import { anularVenta, cerrarVenta, emitirFactura, registrarVenta } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -38,13 +39,18 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (eYo) return <FaltaMigracion titulo="Ventas y facturas" fase={2} />;
   const yo = leerYoVentas(yoCrudo);
   if (!yo.ve) return <SinAcceso titulo="Ventas y facturas" />;
-  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR] = await Promise.all([
+  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR] = await Promise.all([
     supabase.rpc('erp_ventas_lista', { p_estado: null }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_facturas_lista', { p_tercero: null, p_abiertas: false }),
     yo.vende ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     yo.vende ? supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).order('nombre') : Promise.resolve({ data: [] }),
+    // Quién aprueba cada venta pendiente lo decide la base (exportación: el Gerente General; nacional a crédito: el Gerente
+    // General o, si él la registró, el Jefe adm. financiero).
+    supabase.rpc('erp_pendientes_ventas'),
   ]);
+  const puedoAprobar = new Set(((porFirmarR.data ?? []) as { clase: string; id: string; puedo_aprobar: boolean }[])
+    .filter((p) => p.clase === 'venta' && p.puedo_aprobar).map((p) => p.id));
   const todas = (vData ?? []) as Venta[];
   const ventas = ver === 'todas' ? todas : todas.filter((v) => ['registrada', 'aprobada'].includes(v.estado));
   const vigentes = todas.filter((v) => v.estado === 'aprobada');
@@ -62,11 +68,12 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Nueva venta" action={registrarVenta}
           ayuda="Registre la proforma, el contrato o el pedido con sus condiciones. Cada camión despachado se factura después contra esta venta."
           resumen={<>
-            <h2>Precio por tonelada</h2>
-            <CifraViva modo="campo" campo="precio_t" campoMoneda="moneda" moneda="USD" grande />
-            <Fila k="Facturación" v="Por camión o por pedido" />
+            <h2>Total de la venta</h2>
+            <CifraViva modo="producto" campo="toneladas" campo2="precio_t" campoMoneda="moneda" moneda="USD" grande />
+            <Fila k="Precio por t" v={<CifraViva modo="campo" campo="precio_t" campoMoneda="moneda" moneda="USD" />} />
+            <Fila k="Toneladas" v={<CifraViva modo="campo" campo="toneladas" formato="numero" />} />
             <Fila k="Base de la factura" v="Sacos × peso por saco" />
-            <NotaFirma>La exportación la aprueba el Gerente General. La venta nacional queda vigente con su precio confirmado.</NotaFirma>
+            <NotaFirma>La exportación y la venta nacional a crédito las aprueba el Gerente General. La venta nacional al contado o anticipada queda vigente con su precio confirmado.</NotaFirma>
             <BotonesResumen texto="Registrar venta" volver={RUTA} />
           </>}>
           <input type="hidden" name="volver" value={RUTA} />
@@ -84,7 +91,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
           </Seccion>
           <Seccion n={2} titulo="Producto y precio">
             <div className="erp-rejilla">
-              <label className="erp-campo">Producto
+              <label className="erp-campo">Producto <span className="erp-obligatorio">opcional</span>
                 <select name="producto" defaultValue="">
                   <option value="">—</option>
                   {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
@@ -101,12 +108,19 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
           <Seccion n={3} titulo="Pago y anticipo">
             <div className="erp-rejilla">
               <label className="erp-campo">Forma de pago<select name="forma_pago">{Object.entries(FORMAS_PAGO_VENTA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-              <label className="erp-campo">El anticipo se descuenta
-                <select name="anticipo_aplicacion"><option value="proporcional">En proporción de cada factura</option><option value="primeros">Completo en los primeros envíos</option></select>
-              </label>
-              <label className="erp-campo">Anticipo, % de cada factura<input name="anticipo_pct" inputMode="decimal" placeholder="Solo si es en proporción" /></label>
-              <label className="erp-campo">Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="0" /></label>
-              <label className="erp-campo">Plazo desde<select name="plazo_desde"><option value="factura">La factura</option><option value="entrega">La entrega en destino</option></select></label>
+              {/* Solo se ve (y se pide) lo que corresponde a la forma de pago elegida. */}
+              <Condicional campo="forma_pago" valores={['anticipo_y_saldo']}>
+                <label className="erp-campo">El anticipo se descuenta
+                  <select name="anticipo_aplicacion" required><option value="proporcional">En proporción de cada factura</option><option value="primeros">Completo en los primeros envíos</option></select>
+                </label>
+                <Condicional campo="anticipo_aplicacion" valores={['proporcional']}>
+                  <label className="erp-campo">Anticipo, % de cada factura<input name="anticipo_pct" inputMode="decimal" required placeholder="Ej.: 30" /></label>
+                </Condicional>
+              </Condicional>
+              <Condicional campo="forma_pago" valores={['credito', 'contra_documentos']}>
+                <label className="erp-campo">Plazo, días<input name="plazo_dias" inputMode="numeric" required defaultValue="0" /></label>
+                <label className="erp-campo">Plazo desde<select name="plazo_desde"><option value="factura">La factura</option><option value="entrega">La entrega en destino</option></select></label>
+              </Condicional>
             </div>
           </Seccion>
           <Seccion n={4} titulo="Facturación y flete">
@@ -129,8 +143,10 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Facturar camiones" action={emitirFactura}
           ayuda="Marque el camión, o los camiones si la venta se factura por pedido. La factura queda como cuenta por cobrar."
           resumen={<>
-            <h2>Camiones por facturar</h2>
-            <span className="erp-total">{camiones.length}</span>
+            <h2>Camiones marcados</h2>
+            <CifraViva modo="marcados" campo="camion" contar formato="numero" grande />
+            <Fila k="Sacos × peso" v={<CifraViva modo="marcados" campo="camion" formato="kg" />} />
+            <Fila k="Sin factura" v={camiones.length} />
             <Fila k="Base de la factura" v="Sacos × peso por saco" />
             <Fila k="Báscula" v="Solo control (±100 kg)" />
             <p className="ayuda">Se descuenta el anticipo que corresponde a la venta. El sistema no calcula impuestos.</p>
@@ -145,7 +161,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                   <tbody>
                     {camiones.map((c) => (
                       <tr key={c.asignacion_id}>
-                        <td><input type="checkbox" name="camion" value={c.asignacion_id} aria-label={`Facturar ${c.placa ?? 'camión'}`} /></td>
+                        <td><input type="checkbox" name="camion" value={c.asignacion_id} data-monto={num(c.kg_nominal)} aria-label={`Facturar ${c.placa ?? 'camión'}`} /></td>
                         <td>{fechaCorta(c.fecha)}</td>
                         <td><strong>{c.placa ?? '—'}</strong>{c.mision ? <span className="erp-secundario">{c.mision}</span> : null}</td>
                         <td>{c.cliente ?? <span className="ayuda">Cliente sin ficha de tercero</span>}</td>
@@ -202,18 +218,11 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=venta`}>Nueva venta</Link>}
       </Encabezado>
       <ComoFunciona>
-        <p>Comercial registra la proforma, el contrato o el pedido. La exportación la aprueba el Gerente General; la venta nacional queda vigente con su precio confirmado.</p>
+        <p>Comercial registra la proforma, el contrato o el pedido. La exportación y la venta nacional a crédito las aprueba el Gerente General (la que registra él, el Jefe administrativo financiero); la venta nacional al contado o anticipada queda vigente con su precio confirmado.</p>
         <p>Cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar; la báscula es solo control.</p>
         <p>El sistema no calcula impuestos: guarda el número de factura, el DEX y los certificados.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
-
-      {yo.factura && camiones.length > 0 && (
-        <div className="erp-aviso espera">
-          {camiones.length === 1 ? 'Hay 1 camión despachado sin factura.' : `Hay ${camiones.length} camiones despachados sin factura.`}{' '}
-          <Link href={`${RUTA}?nuevo=factura`}>Facturar ahora</Link>
-        </div>
-      )}
 
       <div className="erp-filtros">
         <div className="segmento-estado">
@@ -248,7 +257,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                         {v.motivo ? <span className="erp-secundario">{v.motivo}</span> : null}</td>
                       <td>
                         <div className="erp-acciones-fila">
-                          {v.estado === 'registrada' && yo.gg && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}
+                          {v.estado === 'registrada' && puedoAprobar.has(v.id) && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}
                           {v.estado === 'aprobada' && yo.factura && <Link className="boton boton-chico secundario" href={`${RUTA}?nuevo=factura&venta=${v.id}`}>Facturar</Link>}
                           {(anular || cerrar) && (
                             <Menu>
@@ -298,6 +307,13 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={5}>{facturas.length} {facturas.length === 1 ? 'factura' : 'facturas'}</td>
+                  <td className="num">{sumaPorMoneda(facturas.filter((f) => f.estado !== 'anulada'), (f) => f.moneda, (f) => num(f.total))}</td>
+                  <td className="num">{sumaPorMoneda(facturas.filter((f) => f.estado !== 'anulada'), (f) => f.moneda, (f) => num(f.saldo))}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
