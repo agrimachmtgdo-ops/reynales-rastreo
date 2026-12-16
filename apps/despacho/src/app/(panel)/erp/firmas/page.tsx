@@ -13,7 +13,7 @@ const ENLACE: Record<string, string> = {
   soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos',
   venta: '/erp/ventas', cobro: '/erp/cobros', nota_credito: '/erp/cobros',
   saldo_inicial: '/erp/cuentas', cambio: '/erp/cuentas', rendicion: '/erp/caja-chica', arqueo: '/erp/caja-chica',
-  ajuste_cierre: '/erp/cierre',
+  ajuste_cierre: '/erp/cierre', cxc_inicial: '/erp/cobros',
 };
 
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */

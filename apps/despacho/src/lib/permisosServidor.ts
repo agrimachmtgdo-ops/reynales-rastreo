@@ -15,16 +15,19 @@ export async function consultarPermisos(supabase?: ClienteServidor): Promise<{ d
 }
 
 /**
- * Igual que consultarPermisos, más los módulos apagados de esta base (tabla configuracion_modulos),
+ * Igual que consultarPermisos, más el cargo del ERP y los módulos apagados de esta base (tabla configuracion_modulos),
  * para armar el menú y los avisos del panel. Si la tabla no se puede leer (por ejemplo, antes de
  * aplicar su migración), los módulos cuentan como prendidos, salvo el acopio, que cuenta como apagado
  * (modulosApagadosDe y MODULOS_CERRADOS).
  */
 export async function consultarPermisosYModulos(supabase?: ClienteServidor): Promise<{ data: Permisos }> {
   const cliente = supabase ?? (await crearClienteServidor());
-  const [{ data }, modulos] = await Promise.all([
+  const [{ data }, modulos, cargo] = await Promise.all([
     cliente.rpc('perfiles_actuales'),
     cliente.from('configuracion_modulos').select('modulo, activo'),
+    // Cargo del ERP Finanzas, para mostrar sus enlaces y pestañas (null si la base no tiene el ERP).
+    cliente.rpc('erp_cargo'),
   ]);
-  return { data: permisosDe(data, modulosApagadosDe(modulos.error ? null : modulos.data)) };
+  const cargoErp = !cargo.error && typeof cargo.data === 'string' && cargo.data ? cargo.data : null;
+  return { data: permisosDe(data, modulosApagadosDe(modulos.error ? null : modulos.data), cargoErp) };
 }

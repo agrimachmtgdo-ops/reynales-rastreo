@@ -1,43 +1,97 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activoDe, agregarReciente, barraPara, buscarEnlaces, ERP_GRUPOS, esNuevo, gruposBuscador, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
+import {
+  activoDe, activoEnBarra, agregarReciente, barraPara, buscarEnlaces, ERP_GRUPOS, erpGruposPara, esNuevo, gruposBuscador, gruposPara,
+  mismoEnlace, plegadosPorDefecto, veFinanzasErp,
+} from '../src/lib/menu.ts';
 import {
   cambiaTaraAcopio, moduloActivo, modulosApagadosDe, permisosDe, registraPagosAcopio, veAcopio, veCuentasAcopio, type Modulo, type Perfil,
 } from '../src/lib/perfiles.ts';
 
+/** Permisos con todos los módulos prendidos (acopio incluido) y, si se pasa, el cargo del ERP. */
+const con = (cargo: string | null, ...perfiles: Perfil[]) => permisosDe(perfiles, [], cargo);
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
-const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
+const hrefsCon = (cargo: string | null, ...perfiles: Perfil[]) => gruposPara(con(cargo, ...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
+const hrefs = (...perfiles: Perfil[]) => hrefsCon(null, ...perfiles);
+const titulos = (cargo: string | null, ...perfiles: Perfil[]) => gruposPara(con(cargo, ...perfiles)).map((g) => g.titulo);
+const grupo = (titulo: string, cargo: string | null, ...perfiles: Perfil[]) =>
+  (gruposPara(con(cargo, ...perfiles)).find((g) => g.titulo === titulo)?.enlaces ?? []).map((e) => e.href);
 
-test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 43); // + Centro de control (INDREY IoT E1); menú C del ERP (2026-12-16): las 11 pantallas del ERP pasan a un solo enlace «ERP Finanzas»; + 3 del ERP fase 2 (ventas, cobros, control de despacho), + 8 del ERP fase 1 (compras y deudas), + Compras (Finanzas F2), + Posición y Terceros (Finanzas F1), + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
-  assert.ok(hrefs('administrador').includes('/empresa'));
-  assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 39); // + Centro de control; menú C: un solo enlace del ERP; + 3 del ERP fase 2, + 8 del ERP fase 1 // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
-  assert.equal(hrefs('logistica').length, 13); // menú C: Fletes y Control de despacho pasan al enlace «ERP Finanzas»; + Fletes (ERP fase 1), + Control de despacho (ERP fase 2)
-  assert.equal(hrefs('comercial').length, 16); // menú C: Terceros, Ventas y Cobros pasan al enlace «ERP Finanzas»; + Registro de terceros (ERP fase 1), + Ventas y Cobros (ERP fase 2)
-  assert.equal(hrefs('almacen').length, 8);
-  assert.equal(hrefs('produccion').length, 18); // + Envasado y Trazabilidad, + Centro de control
-  assert.equal(hrefs('tesoreria').length, 10);
+test('plan v2: ocho grupos por proceso, en este orden', () => {
+  assert.deepEqual(titulos('gerente_general', 'administrador'),
+    ['Inicio', 'Comercial', 'Despacho', 'Producción', 'Báscula y almacén', 'Control de producción', 'Finanzas', 'Configuración']);
+  assert.ok(!titulos('gerente_general', 'administrador').includes('Planta'), 'el grupo se llama Producción');
 });
 
-test('grupos en orden del proceso', () => {
-  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Producción', 'Control', 'Mantenimiento', 'Materia prima', 'Finanzas', 'ERP', 'Análisis', 'Configuración']);
+test('plan v2: cada pantalla en su proceso', () => {
+  assert.deepEqual(grupo('Inicio', 'gerente_general', 'administrador'), ['/', '/pendientes', '/reportes']);
+  assert.deepEqual(grupo('Comercial', null, 'comercial'),
+    ['/comercial/whatsapp', '/comercial/atencion', '/pedidos', '/pedidos/cotizaciones', '/comercial/compradores', '/comercial/prospectos', '/precios', '/comercial/tareas']);
+  // Estiba y Bloqueos de ruta pasan a Despacho; Fletes por pagar aparece para quien liquida fletes sin ver el ERP completo.
+  assert.deepEqual(grupo('Despacho', 'despacho', 'logistica'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos', '/erp/fletes']);
+  assert.deepEqual(grupo('Despacho', 'gerente_general', 'administrador'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos']);
+  // Producción: plan, turnos, centro de control (IoT E1), envasado, parte diario, lotes, trazabilidad y mantenimiento.
+  assert.deepEqual(grupo('Producción', null, 'produccion'),
+    ['/produccion', '/produccion/turnos', '/produccion/centro-control', '/produccion/envasado', '/produccion/parte', '/lotes', '/produccion/trazabilidad', '/produccion/mantenimiento']);
+  // Báscula y almacén: recepciones, almacén, conteo de silos y el acopio (solo con su módulo prendido).
+  assert.deepEqual(grupo('Báscula y almacén', null, 'produccion'), ['/produccion/recepciones', '/almacen', '/produccion/silos', '/acopio']);
+  assert.deepEqual(grupo('Control de producción', null, 'gerencia'), ['/produccion/tablero', '/produccion/balance', '/produccion/reportes']);
+  assert.deepEqual(grupo('Configuración', 'gerente_general', 'administrador'), ['/catalogos', '/ajustes-tablero', '/usuarios', '/empresa']);
+  // Ninguna pantalla se pierde: se reubican (las que aún no tienen datos también).
+  for (const h of ['/produccion/mantenimiento', '/produccion/silos', '/produccion/parte', '/produccion', '/misiones/bloqueos', '/comercial/atencion']) {
+    assert.ok(hrefsCon('gerente_general', 'administrador').includes(h), h);
+  }
 });
 
-test('tesorería ve su trabajo y nada de planta', () => {
-  // Fase 1 · D · los pagos a productores de maní van en Finanzas (con el acopio prendido; acá los módulos de la prueba lo están).
-  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/finanzas', '/finanzas/terceros', '/finanzas/compras', '/cobranzas', '/acopio/cuentas', '/tesoreria', '/catalogos/cuentas-bancarias', '/tipo-cambio', '/reportes']);
+test('equipo de Yacuiba con sus perfiles y cargos del plan v2', () => {
+  // Ronald: administrador y gerente general (todo).
+  assert.equal(hrefsCon('gerente_general', 'administrador').length, 38); // + Centro de control (IoT E1)
+  // Maribel (jefa adm. financiera) y Rosalía (contadora): tesorería con cargo del ERP.
+  assert.deepEqual(hrefsCon('jefe_adm_financiero', 'tesoreria'), ['/reportes', '/pedidos', '/erp/firmas', '/tipo-cambio', '/cobranzas', '/acopio/cuentas']);
+  assert.deepEqual(hrefsCon('contadora', 'tesoreria'), ['/reportes', '/pedidos', '/erp', '/tipo-cambio', '/cobranzas', '/acopio/cuentas']);
+  // Tatiana (despacho): sus envíos, estiba y fletes por pagar; nada de dinero de ventas.
+  assert.deepEqual(hrefsCon('despacho', 'logistica'),
+    ['/', '/reportes', '/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos', '/erp/fletes', '/catalogos', '/ajustes-tablero']);
+  // Edwin (producción y almacén): pesa y carga; no ve Comercial ni el ERP.
+  const edwin = titulos(null, 'produccion', 'almacen');
+  assert.deepEqual(edwin, ['Inicio', 'Producción', 'Báscula y almacén', 'Finanzas', 'Configuración']);
+  assert.deepEqual(grupo('Finanzas', null, 'produccion', 'almacen'), ['/acopio/cuentas']);
+  // Isabel (comercial): solo Comercial, más Cobranzas anterior mientras se cargan los saldos iniciales.
+  assert.deepEqual(titulos(null, 'comercial'), ['Inicio', 'Comercial', 'Finanzas']);
+  assert.deepEqual(grupo('Finanzas', null, 'comercial'), ['/cobranzas']);
 });
 
-test('ajustes del tablero solo administración y logística; usuarios solo administración', () => {
-  assert.ok(hrefs('logistica').includes('/ajustes-tablero'));
-  assert.ok(!hrefs('gerencia').includes('/ajustes-tablero'));
-  assert.ok(!hrefs('gerencia').includes('/usuarios'));
+test('ERP Finanzas: lo ve el administrador o un cargo de finanzas, no el perfil gerencia sin cargo', () => {
+  for (const c of ['gerente_general', 'jefe_adm_financiero', 'auxiliar_adm', 'contadora']) assert.equal(veFinanzasErp(con(c, 'tesoreria')), true, c);
+  assert.equal(veFinanzasErp(con(null, 'administrador')), true);
+  for (const c of [null, 'despacho', 'comercial']) assert.equal(veFinanzasErp(con(c, 'gerencia')), false, String(c));
+  const erp = (cargo: string | null, ...p: Perfil[]) => gruposPara(con(cargo, ...p)).flatMap((g) => g.enlaces).filter((e) => e.seccion === '/erp');
+  // Quien firma entra por «Por aprobar»; la contadora, por «Deudas y saldos».
+  assert.deepEqual(erp('gerente_general', 'administrador').map((e) => [e.href, e.texto]), [['/erp/firmas', 'ERP Finanzas']]);
+  assert.deepEqual(erp('contadora', 'tesoreria').map((e) => e.href), ['/erp']);
+  assert.deepEqual(erp(null, 'gerencia'), []);
+  assert.deepEqual(erp('despacho', 'logistica'), [], 'despacho ve Fletes por pagar en su grupo, no el ERP completo');
+  // Fuera del ERP quedan los enlaces antiguos de Finanzas.
+  for (const h of ['/finanzas', '/finanzas/terceros', '/finanzas/compras', '/tesoreria', '/catalogos/cuentas-bancarias']) {
+    assert.ok(!hrefsCon('gerente_general', 'administrador').includes(h), h);
+  }
+  // Finanzas: ERP primero, Tipo de cambio se queda, Cobranzas como «anterior».
+  assert.deepEqual(gruposPara(con('gerente_general', 'administrador')).find((g) => g.titulo === 'Finanzas')!.enlaces.map((e) => e.texto),
+    ['ERP Finanzas', 'Tipo de cambio', 'Cobranzas (anterior)', 'Pagos a productores']);
 });
 
-test('varios perfiles suman enlaces', () => {
-  const uno = new Set([...hrefs('almacen'), ...hrefs('tesoreria')]);
-  assert.deepEqual(new Set(hrefs('almacen', 'tesoreria')), uno);
+test('pestañas del ERP según el cargo', () => {
+  const pestanas = (cargo: string | null, ...p: Perfil[]) => erpGruposPara(con(cargo, ...p)).map((g) => [g.titulo, g.enlaces.map((e) => e.href)]);
+  const gg = pestanas('gerente_general', 'administrador');
+  assert.deepEqual(gg.map(([t]) => t), ['Bandeja', 'Por pagar', 'Por cobrar', 'Caja y bancos', 'Posición y cierre', 'Terceros']);
+  // La contadora registra pero no firma: su bandeja no tiene «Por aprobar».
+  assert.deepEqual(pestanas('contadora', 'tesoreria')[0], ['Bandeja', ['/erp']]);
+  // Despacho: solo fletes y control de despacho.
+  assert.deepEqual(pestanas('despacho', 'logistica'), [['Por pagar', ['/erp/fletes']], ['Por cobrar', ['/erp/despacho']]]);
+  assert.deepEqual(pestanas(null, 'gerencia'), []);
+  // Una ruta por pantalla, sin repetir.
+  const todas = ERP_GRUPOS.flatMap((g) => g.enlaces.map((e) => e.href));
+  assert.equal(new Set(todas).size, todas.length);
 });
 
 test('la cuenta planta solo ve Turnos y Envasado', () => {
@@ -46,22 +100,8 @@ test('la cuenta planta solo ve Turnos y Envasado', () => {
   assert.equal(activoDe('/planta/envasar-silo', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta/envasar-silo');
 });
 
-test('obs. 44 y 51: Envasado y Trazabilidad en Producción, según permisos', () => {
-  const produccion = gruposPara(de('produccion')).find((g) => g.titulo === 'Producción')!.enlaces.map((e) => e.href);
-  assert.deepEqual(produccion, ['/produccion/tablero', '/produccion/reportes', '/produccion/turnos', '/produccion/centro-control', '/produccion/envasado', '/produccion', '/produccion/trazabilidad']);
-  assert.ok(!hrefs('gerencia').includes('/produccion/envasado'), 'gerencia no envasa');
-  assert.ok(hrefs('gerencia').includes('/produccion/trazabilidad'));
-  assert.ok(!hrefs('almacen').includes('/produccion/trazabilidad') && !hrefs('comercial').includes('/produccion/envasado'));
-  const e = gruposPara(de('administrador')).flatMap((g) => g.enlaces);
-  assert.equal(activoDe('/produccion/envasado', e), '/produccion/envasado');
-  assert.equal(activoDe('/produccion/trazabilidad', e), '/produccion/trazabilidad');
-  const b = (t: string) => buscarEnlaces(gruposPara(de('administrador')), t).map((r) => r.href);
-  assert.equal(b('envas')[0], '/produccion/envasado');
-  assert.equal(b('trazab')[0], '/produccion/trazabilidad');
-});
-
 test('sección activa: la ruta más larga gana', () => {
-  const e = gruposPara(de('administrador')).flatMap((g) => g.enlaces);
+  const e = gruposPara(con('gerente_general', 'administrador')).flatMap((g) => g.enlaces);
   assert.equal(activoDe('/', e), '/');
   assert.equal(activoDe('/pedidos/12', e), '/pedidos');
   assert.equal(activoDe('/pedidos/cotizaciones/5/proforma', e), '/pedidos/cotizaciones');
@@ -73,52 +113,81 @@ test('sección activa: la ruta más larga gana', () => {
   assert.equal(activoDe('/produccion/materia-prima', e), '/produccion/recepciones');
   assert.equal(activoDe('/planta', e), '/produccion/turnos');
   assert.equal(activoDe('/cumplimiento', e), '/reportes');
-  assert.equal(activoDe('/catalogos/cuentas-bancarias', e), '/catalogos/cuentas-bancarias');
-  assert.equal(activoDe('/catalogos/rutas', e), '/catalogos');
+  assert.equal(activoDe('/catalogos/cuentas-bancarias', e), '/catalogos');
   assert.equal(activoDe('/precios/mercado', e), '/precios');
+  assert.equal(activoDe('/comercial/llamadas', e), '/comercial/atencion');
+  for (const r of ['/erp', '/erp/pagos', '/erp/pagos/x', '/erp/conciliacion']) assert.equal(activoDe(r, e), '/erp/firmas', r);
+  assert.equal(activoDe('/erpx', e), null);
   assert.equal(activoDe('/pedidosx', e), null);
 });
 
-test('barra inferior según el perfil principal', () => {
-  const barra = (...p: Perfil[]) => { const x = de(...p); return barraPara(x, gruposPara(x)).map((e) => e.href); };
-  assert.deepEqual(barra('administrador'), ['/', '/pedidos', '/programa', '/misiones']);
-  assert.deepEqual(barra('comercial'), ['/pedidos', '/pedidos/cotizaciones', '/comercial/whatsapp', '/comercial/tareas']);
-  assert.deepEqual(barra('almacen'), ['/almacen', '/programa', '/lotes', '/produccion/recepciones']);
-  assert.deepEqual(barra('produccion'), ['/produccion/turnos', '/produccion/recepciones', '/lotes', '/produccion/silos']);
-  assert.deepEqual(barra('tesoreria'), ['/cobranzas', '/pedidos', '/tipo-cambio', '/reportes']);
-  // Logística manda sobre comercial.
-  assert.deepEqual(barra('comercial', 'logistica'), ['/', '/programa', '/misiones', '/almacen']);
-  assert.deepEqual(barra('planta'), ['/planta', '/planta/envasar-silo']);
+test('barra inferior del celular según el perfil principal (plan v2)', () => {
+  const barra = (cargo: string | null, ...p: Perfil[]) => barraPara(con(cargo, ...p)).map((e) => e.href);
+  assert.deepEqual(barra('gerente_general', 'administrador'), ['/', '/comercial/whatsapp', '/misiones', '/erp/firmas']);
+  assert.deepEqual(barra('despacho', 'logistica'), ['/programa', '/misiones', '/almacen/estiba', '/erp/fletes']);
+  assert.deepEqual(barra(null, 'gerencia'), ['/', '/pendientes', '/pedidos', '/reportes']);
+  assert.deepEqual(barra(null, 'comercial'), ['/comercial/whatsapp', '/pedidos', '/pedidos/cotizaciones', '/comercial/tareas']);
+  assert.deepEqual(barra(null, 'produccion', 'almacen'), ['/produccion/turnos', '/produccion/recepciones', '/lotes', '/produccion/envasado']);
+  assert.deepEqual(barra('contadora', 'tesoreria'), ['/erp', '/erp/pagos', '/erp/cuentas', '/tipo-cambio']);
+  // Sin cargo del ERP, tesorería no ve sus pantallas: la barra omite lo que no ve.
+  assert.deepEqual(barra(null, 'tesoreria'), ['/tipo-cambio']);
+  assert.deepEqual(barra(null, 'planta'), ['/planta', '/planta/envasar-silo']);
+});
+
+test('barra inferior: el acceso activo es la pantalla más precisa; «Más» no repite lo de la barra', () => {
+  const p = con('gerente_general', 'administrador');
+  const fijos = barraPara(p);
+  assert.equal(activoEnBarra('/erp/firmas', p, fijos), '/erp/firmas');
+  assert.equal(activoEnBarra('/erp/pagos', p, fijos), null, 'Pagos no está en la barra del administrador: queda en «Más»');
+  assert.equal(activoEnBarra('/misiones/12', p, fijos), '/misiones');
+  const c = con('contadora', 'tesoreria');
+  assert.equal(activoEnBarra('/erp/pagos/123', c, barraPara(c)), '/erp/pagos');
+  assert.equal(activoEnBarra('/erp/cobros', c, barraPara(c)), null);
+  // «ERP Finanzas» y «Por aprobar» van a la misma ruta pero son dos accesos distintos.
+  const erp = gruposPara(p).flatMap((g) => g.enlaces).find((e) => e.texto === 'ERP Finanzas')!;
+  const aprobar = fijos.find((e) => e.href === '/erp/firmas')!;
+  assert.equal(erp.href, aprobar.href);
+  assert.equal(mismoEnlace(erp, aprobar), false);
+  assert.equal(mismoEnlace(aprobar, { ...aprobar }), true);
 });
 
 test('grupos plegados por defecto solo con menú largo', () => {
-  assert.deepEqual(plegadosPorDefecto(gruposPara(de('administrador'))), ['Control', 'Materia prima', 'Finanzas', 'Configuración']); // ERP tiene un solo enlace: no se pliega
-  // Con «Atención» comercial pasa de 14 a 15 enlaces: Finanzas empieza plegado en la computadora.
-  assert.deepEqual(plegadosPorDefecto(gruposPara(de('comercial'))), ['Finanzas']); // ERP fase 2: comercial ve terceros, ventas y cobros
-  // Con «Reportes de producción» (P3) producción pasa a 15 enlaces: Control y Materia prima empiezan plegados.
-  assert.deepEqual(plegadosPorDefecto(gruposPara(de('produccion'))), ['Control', 'Materia prima']);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(con('gerente_general', 'administrador'))), ['Control de producción', 'Configuración']);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(con(null, 'gerencia'))), ['Control de producción']);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(con(null, 'produccion', 'almacen'))), []);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(con('contadora', 'tesoreria'))), []);
 });
 
 test('etiqueta nuevo con fecha límite', () => {
-  const cot = gruposPara(de('administrador'))[1]!.enlaces[0]!;
-  assert.equal(esNuevo(cot, '2026-12-11'), true);
-  assert.equal(esNuevo(cot, '2027-01-12'), false);
+  const erp = gruposPara(con('gerente_general', 'administrador')).flatMap((g) => g.enlaces).find((e) => e.texto === 'ERP Finanzas')!;
+  assert.equal(esNuevo(erp, '2026-12-16'), true);
+  assert.equal(esNuevo(erp, '2027-01-12'), false);
+  const tablero = gruposPara(con('gerente_general', 'administrador'))[0]!.enlaces[0]!;
+  assert.equal(esNuevo(tablero, '2026-12-16'), false);
 });
 
-test('buscador: sin acentos, por nombre, palabra o grupo', () => {
-  const g = gruposPara(de('administrador'));
+test('buscador Ctrl K: sin acentos, por nombre, palabras clave o grupo, y cada pantalla del ERP', () => {
+  const g = gruposBuscador(con('gerente_general', 'administrador'));
   const b = (t: string) => buscarEnlaces(g, t).map((r) => r.href);
-  assert.equal(b('cobr')[0], '/cobranzas');
+  assert.equal(b('cobr')[0], '/erp/cobros');
+  assert.ok(b('cobr').includes('/cobranzas'));
+  assert.equal(b('saldo inicial')[0], '/erp/cobros');
   assert.equal(b('almacen')[0], '/almacen');
   assert.equal(b('BALANCE')[0], '/produccion/balance');
+  assert.equal(b('concilia')[0], '/erp/conciliacion');
+  assert.equal(b('flete')[0], '/erp/fletes');
+  assert.equal(b('avisos')[0], '/ajustes-tablero');
   assert.ok(b('silos').includes('/produccion/silos'));
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 43);
+  assert.equal(b('envas')[0], '/produccion/envasado');
+  assert.equal(b('trazab')[0], '/produccion/trazabilidad');
   assert.equal(b('empresa')[0], '/empresa');
-  // Tesorería no encuentra lo que no ve.
-  assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
+  // Nadie encuentra lo que no ve.
+  assert.deepEqual(buscarEnlaces(gruposBuscador(con('contadora', 'tesoreria')), 'usuarios'), []);
+  assert.equal(buscarEnlaces(gruposBuscador(con('despacho', 'logistica')), 'ventas').length, 0);
+  assert.equal(buscarEnlaces(gruposBuscador(con(null, 'gerencia')), 'concilia').length, 0);
 });
 
 test('recientes: sin repetir, la más nueva primero, máximo 5', () => {
@@ -132,7 +201,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 40); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, hrefs('administrador').length - 3); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -144,8 +213,8 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Un grupo que queda vacío desaparece.
   const comercialSolo = gruposPara(permisosDe(['comercial'], ['comercial', 'whatsapp', 'inteligencia_mercado'])).map((g) => g.titulo);
   assert.ok(comercialSolo.includes('Comercial'), 'Pedidos sigue en Comercial');
-  const produccion = gruposPara(permisosDe(['produccion'], ['planta'])).map((g) => g.titulo);
-  assert.ok(!produccion.includes('Producción') && !produccion.includes('Control') && !produccion.includes('Mantenimiento'));
+  const produccion = gruposPara(permisosDe(['gerencia'], ['planta'])).map((g) => g.titulo);
+  assert.ok(!produccion.includes('Control de producción'), 'sin planta no hay control de producción');
 });
 
 test('acopio: cerrado salvo que su fila diga activo = true, como acopio_activo() en la base', () => {
@@ -177,9 +246,9 @@ test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', (
   // Prendido: lo ven quienes reciben en planta, gerencia y el administrador.
   for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve([], p), true, p);
   for (const p of ['logistica', 'comercial', 'tesoreria'] as Perfil[]) assert.equal(ve([], p), false, p);
-  // Va en Materia prima, junto a Recepciones.
-  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Materia prima')!.enlaces.map((e) => e.href);
-  assert.equal(planta.indexOf('/acopio'), planta.indexOf('/produccion/recepciones') + 1);
+  // Va en Báscula y almacén.
+  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Báscula y almacén')!.enlaces.map((e) => e.href);
+  assert.equal(planta.at(-1), '/acopio');
   assert.equal(activoDe('/acopio/productores', gruposPara(permisosDe(['produccion'])).flatMap((g) => g.enlaces)), '/acopio');
 });
 
@@ -227,24 +296,4 @@ test('Atención comercial: un enlace; Llamadas y Rescate marcan «Atención»', 
   assert.equal(activoDe('/comercial/llamadas', enlaces), '/comercial/atencion');
   assert.equal(activoDe('/comercial/rescate', enlaces), '/comercial/atencion');
   assert.ok(!hrefs('logistica').includes('/comercial/atencion'));
-});
-
-test('menú C del ERP: un solo enlace «ERP Finanzas», marcado en todo /erp, y cada pantalla en el buscador', () => {
-  const erp = (...p: Perfil[]) => gruposPara(de(...p)).find((g) => g.titulo === 'ERP')?.enlaces ?? [];
-  assert.deepEqual(erp('administrador').map((e) => [e.href, e.texto]), [['/erp/firmas', 'ERP Finanzas']]);
-  assert.deepEqual(erp('logistica').map((e) => e.href), ['/erp/fletes'], 'logística entra por Fletes');
-  assert.deepEqual(erp('comercial').map((e) => e.href), ['/erp/ventas'], 'comercial entra por Ventas');
-  assert.deepEqual(erp('almacen'), [], 'almacén no ve el ERP');
-  const enlaces = gruposPara(de('administrador')).flatMap((g) => g.enlaces);
-  for (const r of ['/erp', '/erp/pagos', '/erp/pagos/x', '/erp/conciliacion']) assert.equal(activoDe(r, enlaces), '/erp/firmas', r);
-  assert.equal(activoDe('/erpx', enlaces), null);
-  // Buscador: cada pantalla del ERP, con el mismo nombre de su pestaña.
-  const g = gruposBuscador(de('administrador'));
-  assert.equal(buscarEnlaces(g, 'pagos y')[0]?.href, '/erp/pagos');
-  assert.equal(buscarEnlaces(g, 'concilia')[0]?.href, '/erp/conciliacion');
-  assert.equal(activoDe('/erp/pagos', g.flatMap((x) => x.enlaces)), '/erp/pagos');
-  assert.equal(buscarEnlaces(gruposBuscador(de('logistica')), 'ventas').length, 0);
-  // Un nombre por pantalla y ninguna repetida entre pestañas.
-  const hrefsErp = ERP_GRUPOS.flatMap((x) => x.enlaces.map((e) => e.href));
-  assert.equal(new Set(hrefsErp).size, hrefsErp.length);
 });

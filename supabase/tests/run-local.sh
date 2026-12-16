@@ -120,6 +120,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280311000100_erp_fase4_posicion_cierre.sql ]] && continue
   # INDREY IoT · E1: se aplica al final, con su prueba y la ida y vuelta de la reversión.
   [[ "$f" == *20280312000100_iot_e1_telemetria.sql ]] && continue
+  [[ "$f" == *20280316000100_erp_menu_contadora_cxc_inicial.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2851,6 +2852,14 @@ echo "→ ida y vuelta de la reversión (IoT E1)"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_devices') is null and to_regclass('public.iot_latest_state') is null and to_regprocedure('public.iot_recibir_lote(text,text,jsonb)') is null and not exists (select 1 from public.equipos_planta where nombre in ('Extrusora - 1', 'Extrusora - 2') and potencia_kw <> 130)" | grep -qx t || { echo "FALLÓ: la reversión de IoT E1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280312000100_iot_e1_telemetria.sql
 "${PSQL[@]}" -d "$DB" -tAc "select count(*) filter (where nombre = 'Extrusora - 1' and potencia_kw = 110) > 0 and count(*) filter (where nombre = 'Extrusora - 2' and potencia_kw = 132) > 0 from public.equipos_planta" | grep -qx t || { echo "FALLÓ: las potencias de placa no quedaron en 110 y 132 kW"; exit 1; }
+# ERP · Menú v2 · La contadora registra y el «saldo inicial por cobrar» (deudas de clientes de antes del ERP).
+echo "→ ERP · menú v2 · contadora y saldo inicial por cobrar"
+"${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
+"${PSQL[@]}" -d "$DB" -f tests/522_erp_menu_cxc_inicial.sql
+echo "→ ida y vuelta de la reversión (ERP menú v2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280316000100_erp_menu_contadora_cxc_inicial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_cxc_iniciales') is null and to_regprocedure('public.erp_cxc_inicial_registrar(jsonb)') is null and position('contadora' in pg_get_functiondef('public.erp_registra()'::regprocedure)) = 0 and position('vence_fijo' in pg_get_functiondef('public.erp__vence(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'erp_facturas' and column_name in ('inicial', 'vence_fijo')) and (select is_nullable from information_schema.columns where table_name = 'erp_facturas' and column_name = 'venta_id') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión del menú v2 del ERP no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

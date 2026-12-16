@@ -100,6 +100,12 @@ export interface Permisos {
   configuraTesoreria: boolean;
   /** Módulos apagados en esta base (configuracion_modulos): sus menús y avisos no se muestran. */
   modulosApagados: Modulo[];
+  /**
+   * Cargo del usuario en el ERP Finanzas (función erp_cargo() de la base): gerente_general, jefe_adm_financiero,
+   * auxiliar_adm, despacho, comercial o contadora; null si no tiene o la base no tiene el ERP. Solo arma el menú:
+   * la base decide qué hace cada cargo.
+   */
+  cargoErp: string | null;
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
@@ -176,7 +182,7 @@ export function registraPagosAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): 
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
-export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Permisos {
+export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargoErp: string | null = null): Permisos {
   const perfiles = normalizarPerfiles(valor);
   const tiene = (p: Perfil) => perfiles.includes(p);
   const esAdmin = tiene('administrador');
@@ -215,5 +221,6 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Perm
     gestionaTesoreria: esAdmin || tiene('gerencia') || tiene('tesoreria'),
     configuraTesoreria: esAdmin || tiene('gerencia'),
     modulosApagados,
+    cargoErp,
   };
 }

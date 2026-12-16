@@ -24,8 +24,8 @@ type Camion = {
   etapa: string; sacos: number | null; peso_saco: number | null; kg_nominal: number | null; neto_kg: number | null;
 };
 type Factura = {
-  id: string; numero: string; venta_numero: number; cliente: string; fecha: string; moneda: 'BOB' | 'USD'; sacos: number | null;
-  kg: number; total: number; saldo: number; camiones: string | null; estado: string;
+  id: string; numero: string; venta_numero: number | null; cliente: string; fecha: string; moneda: 'BOB' | 'USD'; sacos: number | null;
+  kg: number | null; total: number; saldo: number; camiones: string | null; estado: string;
 };
 
 const RUTA = '/erp/ventas';
@@ -290,9 +290,9 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td><strong>{f.numero}</strong><span className="erp-secundario">V-{f.venta_numero}</span>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{f.venta_numero ? `V-${f.venta_numero}` : 'Saldo inicial'}</span>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
                     <td>{fechaCorta(f.fecha)}</td><td>{f.cliente}</td><td>{f.camiones ?? '—'}</td>
-                    <td className="num">{f.sacos ? `${f.sacos} sacos · ` : ''}{kilos(num(f.kg))}</td>
+                    <td className="num">{f.kg === null ? '—' : <>{f.sacos ? `${f.sacos} sacos · ` : ''}{kilos(num(f.kg))}</>}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
                     <td className="num">{f.estado === 'anulada' ? '—' : monto(num(f.saldo), f.moneda)}</td>
                   </tr>

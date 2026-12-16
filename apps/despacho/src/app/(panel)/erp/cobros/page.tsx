@@ -9,7 +9,7 @@ import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
-import { anularCobro, anularFactura, documentosFactura, proponerNotaCredito, registrarCobro } from '../acciones';
+import { anularCobro, anularFactura, documentosFactura, proponerNotaCredito, registrarCobro, registrarCxcInicial } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +19,7 @@ type Cartera = {
   limite: number | null; limite_moneda: M | null; plazo_dias: number | null; facturas_abiertas: number; vence_proxima: string | null;
 };
 type Factura = {
-  id: string; numero: string; venta_numero: number; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
+  id: string; numero: string; venta_numero: number | null; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
   notas_credito: number; saldo: number; vence: string | null; dias_vencida: number | null; camiones: string | null; dex: string | null;
   certificados: string | null; estado: string;
 };
@@ -31,6 +31,10 @@ type Cobro = {
 };
 type Movimiento = { fecha: string; tipo: string; documento: string; detalle: string | null; moneda: M; cargo: number; abono: number; saldo: number };
 type Cheque = { id: string; numero: number; cliente: string; cheque_numero: string | null; cheque_banco: string | null; cheque_fecha: string | null; moneda: M; importe: number; cuenta: string | null; puedo_confirmar: boolean };
+type Inicial = {
+  id: string; numero: number; tercero_id: string; cliente: string; documento: string; fecha: string; vence: string | null; moneda: M; monto: number; nota: string | null;
+  estado: string; motivo: string | null; registrado_por: string | null; aprueba: string; puedo_aprobar: boolean;
+};
 type Dif = { fecha: string; cliente: string; factura: string; cobro: number; monto_usd: number; tc_factura: number; tc_cobro: number; dif_bs: number };
 
 /** Suma por moneda, para las cifras de arriba: «Bs 10.000 · USD 2.500». */
@@ -52,7 +56,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const inicioMes = `${hoy.slice(0, 8)}01`;
   const volver = cliente ? `/erp/cobros?cliente=${cliente}` : '/erp/cobros';
-  const [carteraR, facturasR, cobrosR, estadoR, chequesR, difR, cuentasR, tercerosR, ventasR] = await Promise.all([
+  const [carteraR, facturasR, cobrosR, estadoR, chequesR, difR, cuentasR, tercerosR, ventasR, inicialesR] = await Promise.all([
     supabase.rpc('erp_cartera'),
     supabase.rpc('erp_facturas_lista', { p_tercero: cliente ?? null, p_abiertas: !cliente }),
     supabase.rpc('erp_cobros_lista', { p_tercero: cliente ?? null }),
@@ -62,6 +66,8 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
     yo.factura ? supabase.rpc('erp_cuentas_cobro') : Promise.resolve({ data: [] }),
     yo.factura ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     yo.factura ? supabase.rpc('erp_ventas_lista', { p_estado: 'aprobada' }) : Promise.resolve({ data: [] }),
+    // Saldo inicial por cobrar: sin su migración la lista llega vacía y la tarjeta no aparece.
+    supabase.rpc('erp_cxc_iniciales_lista'),
   ]);
   const cartera = (carteraR.data ?? []) as Cartera[];
   const facturas = (facturasR.data ?? []) as Factura[];
@@ -69,6 +75,10 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   const movimientos = (estadoR.data ?? []) as Movimiento[];
   const cheques = (chequesR.data ?? []) as Cheque[];
   const difs = (difR.data ?? []) as Dif[];
+  const hayIniciales = !inicialesR.error;
+  const iniciales = ((inicialesR.data ?? []) as Inicial[])
+    .filter((s) => s.estado === 'registrado' || s.estado === 'rechazado')
+    .filter((s) => !cliente || s.tercero_id === cliente);
   const cuentas = (cuentasR.data ?? []) as { id: string; nombre: string; moneda: M; clase: string }[];
   const ventas = (ventasR.data ?? []) as { id: string; numero: number; cliente: string; moneda: M; referencia: string | null; documento: string }[];
   const nombreCliente = cliente ? cartera.find((c) => c.tercero_id === cliente)?.cliente ?? facturas[0]?.cliente ?? 'Cliente' : null;
@@ -140,6 +150,42 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
     );
   }
 
+  // Formulario: saldo inicial por cobrar (deuda de un cliente anterior al ERP) ---------------------------------------
+  if (nuevo === 'inicial' && yo.factura && hayIniciales) {
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo="Saldo inicial por cobrar" action={registrarCxcInicial}
+          ayuda="Una deuda de un cliente que viene de antes del ERP. Entra a la cartera cuando se aprueba y se cobra como cualquier factura."
+          resumen={<>
+            <h2>Monto que debe</h2>
+            <CifraViva modo="campo" campo="monto" campoMoneda="moneda" moneda="USD" grande />
+            <Fila k="Tipo de cambio" v="Oficial del día de la aprobación" />
+            <p className="ayuda">Se registra una sola vez por documento del cliente.</p>
+            <NotaFirma>Lo aprueba el Gerente General. Si él lo registra, lo aprueba la Jefa administrativa financiera.</NotaFirma>
+            <BotonesResumen texto="Registrar saldo inicial" volver={volver} />
+          </>}>
+          <input type="hidden" name="volver" value={volver} />
+          <Seccion n={1} titulo="Cliente y documento">
+            <div className="erp-rejilla">
+              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              <label className="erp-campo">Documento<input name="documento" required maxLength={60} placeholder="N° de factura o contrato" /></label>
+              <label className="erp-campo">Fecha del documento<input type="date" name="fecha" required max={hoy} /></label>
+              <label className="erp-campo">Vencimiento <span className="erp-obligatorio">opcional</span><input type="date" name="vence" /></label>
+            </div>
+          </Seccion>
+          <Seccion n={2} titulo="Monto">
+            <div className="erp-rejilla">
+              <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['USD', 'Dólares'], ['BOB', 'Bolivianos']]} />
+              <label className="erp-campo">Saldo que debe<input name="monto" required inputMode="decimal" /></label>
+              <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><input name="nota" maxLength={300} placeholder="De dónde viene la deuda" /></label>
+            </div>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
+
   // Formulario: proponer nota de crédito sobre una factura -----------------------------------------------------
   const fNc = nuevo === 'nc' && yo.factura ? facturas.find((f) => f.id === facturaElegida && f.estado !== 'anulada') : undefined;
   if (fNc) {
@@ -179,6 +225,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
     <>
       <Encabezado titulo={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'}
         ayuda={nombreCliente ? <Link href="/erp/cobros">← Volver a la cartera</Link> : 'Lo que deben los clientes, los cheques en cartera y los cobros por confirmar.'}>
+        {yo.factura && hayIniciales && <Link className="boton secundario" href={ruta('nuevo=inicial')}>Saldo inicial</Link>}
         {yo.factura && <Link className="boton" href={ruta('nuevo=cobro')}>Registrar cobro</Link>}
       </Encabezado>
       <ComoFunciona>
@@ -198,6 +245,31 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
         <div className="erp-cifra"><span>A favor de clientes</span><strong>{porMoneda(deCartera.map((c) => ({ moneda: c.moneda, v: num(c.a_favor) })))}</strong></div>
         {!cliente && <div className="erp-cifra"><span>Diferencia de cambio del mes</span><strong>{monto(totalDif, 'BOB')}</strong></div>}
       </div>
+
+      {iniciales.length > 0 && (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Saldos iniciales por aprobar</h2><span className="ayuda">Entran a la cartera cuando se aprueban.</span></div>
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Documento</th><th>Cliente</th><th>Vence</th><th className="num">Saldo</th><th>Estado</th><th></th></tr></thead>
+              <tbody>
+                {iniciales.map((s) => (
+                  <tr key={s.id}>
+                    <td><strong>{s.documento}</strong><span className="erp-secundario">{fechaCorta(s.fecha)}{s.nota ? ` · ${s.nota}` : ''}</span></td>
+                    <td>{s.cliente}</td>
+                    <td>{s.vence ? fechaCorta(s.vence) : '—'}</td>
+                    <td className="num"><strong>{monto(num(s.monto), s.moneda)}</strong></td>
+                    <td><Chip tono={tonoEstado(s.estado)}>{s.estado === 'registrado' ? `Aprueba ${s.aprueba}` : 'Rechazado'}</Chip>
+                      {s.registrado_por ? <span className="erp-secundario">Registró {s.registrado_por}</span> : null}
+                      {s.motivo ? <span className="erp-secundario">{s.motivo}</span> : null}</td>
+                    <td><div className="erp-acciones-fila">{s.puedo_aprobar ? <Decidir clase="cxc_inicial" id={s.id} volver={volver} que={`el saldo inicial ${s.documento}`} /> : null}</div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {!cliente && (
         <section className="erp-tarjeta erp-tarjeta-tabla">
@@ -260,7 +332,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · V-{f.venta_numero}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · {f.venta_numero ? `V-${f.venta_numero}` : 'Saldo inicial'}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
                     <td>{f.cliente}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
                     <td className="num">{monto(num(f.cobrado), f.moneda)}{num(f.notas_credito) > 0 ? <span className="erp-secundario">NC {monto(num(f.notas_credito), f.moneda)}</span> : null}</td>
