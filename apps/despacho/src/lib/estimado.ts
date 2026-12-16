@@ -2,7 +2,9 @@
 export interface ExtrusoraEstimada {
   id: string; nombre: string; capacidad_kg_h: number; turno_h: number; paradas_min: number; marcha_h: number; kg: number;
   /** Plan harina: horas por horómetro (si se leyó al cerrar) frente al horario − paradas. */
-  horometro?: boolean; fuente?: 'horometro' | 'horario'; horario_h?: number; horometro_h?: number | null;
+  horometro?: boolean; fuente?: 'horometro' | 'manual' | 'horario'; horario_h?: number; horometro_h?: number | null;
+  /** Horas efectivas anotadas en el turno (a mano, o más adelante por el horómetro automático): mandan sobre el horario. */
+  horas_efectivas?: number | null;
   horometro_apertura?: number | null; horometro_cierre?: number | null; diferencia_min?: number | null; potencia_kw?: number | null;
 }
 

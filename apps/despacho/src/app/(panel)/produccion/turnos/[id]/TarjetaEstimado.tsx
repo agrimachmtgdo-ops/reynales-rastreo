@@ -1,7 +1,7 @@
 import { kgTexto } from '@/lib/turnos';
 import { aditivosFuera, avisoHorometro, horasCortas, minutosTexto, type EstimadoTurno } from '@/lib/estimado';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { asentarEstimado } from '@/app/planta/acciones';
+import { asentarEstimado, fijarHorasEfectivas } from '@/app/planta/acciones';
 
 const pct = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
 const horaLaPaz = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -35,7 +35,9 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
                 <td data-etiqueta="Turno" className="num">{horasCortas(x.turno_h)}</td>
                 <td data-etiqueta="Paradas" className={`num ${Number(x.paradas_min) >= 60 ? 'rojo' : ''}`}>{Number(x.paradas_min) ? minutosTexto(x.paradas_min) : '—'}</td>
                 <td data-etiqueta="En marcha" className="num"><strong>{horasCortas(x.marcha_h)}</strong>
-                  {x.fuente === 'horometro'
+                  {x.fuente === 'manual'
+                    ? <small>anotadas · horario {horasCortas(Number(x.horario_h))}</small>
+                    : x.fuente === 'horometro'
                     ? <small className={avisoHorometro(x.diferencia_min) ? 'oro' : undefined}>horómetro{avisoHorometro(x.diferencia_min) ? ` · horario ${horasCortas(Number(x.horario_h))}` : ''}</small>
                     : x.horometro ? <small>horario (sin lectura)</small> : null}</td>
                 <td data-etiqueta="Estimado" className="num">{kgTexto(Number(x.kg))}</td>
@@ -47,7 +49,22 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
       <div className="he-total"><span>Producción estimada del turno</span><strong>{kgTexto(Number(e.total_kg ?? 0))}</strong></div>
       {e.marcha_desde ? <p className="ayuda">La línea corrió desde las {horaLaPaz(e.marcha_desde)} (anotado al cerrar): las horas cuentan desde ahí.</p>
         : e.abierto_tarde && e.abierto_en ? <p className="ayuda oro">El turno se abrió a las {horaLaPaz(e.abierto_en)}, pero el estimado cuenta todo el horario. Si la línea corrió menos, anote la hora de marcha al cerrar.</p> : null}
-      <p className="ayuda">{e.con_horometro ? 'Las horas salen del horómetro de cada extrusora (lectura al cerrar menos la del cierre anterior); sin lectura, del horario menos las paradas.' : 'Las horas salen del horario del turno menos las paradas de cada extrusora y las de toda la línea.'} {factorTexto(Number(e.factor ?? 1))} = factor de ajuste vigente (Catálogos → Planta → Líneas).</p>
+      {opera && turnoId && ext.length > 0 && e.estado_turno !== 'aprobado' && (
+        <details className="he-horas" open={ext.some((x) => x.fuente === 'horario')}>
+          <summary>Horas efectivas de las extrusoras</summary>
+          <p className="ayuda">Anote las horas que trabajó cada extrusora en este turno. La producción se calcula con esas horas; si deja una vacía, se usa el horario menos las paradas.{abierto ? '' : ' Al guardar, el silo y la materia prima del turno se vuelven a asentar.'}</p>
+          <FormularioAccion accion={fijarHorasEfectivas.bind(null, turnoId)} boton="Guardar horas" claseBoton="boton secundario boton-chico">
+            {ext.map((x) => (
+              <label key={x.id}>{x.nombre}
+                <input name={`horas_${x.id}`} inputMode="decimal" autoComplete="off" maxLength={6}
+                  defaultValue={x.horas_efectivas != null ? String(x.horas_efectivas).replace('.', ',') : ''}
+                  placeholder={`${String(Number(x.horario_h ?? x.marcha_h)).replace('.', ',')} (horario)`} />
+              </label>
+            ))}
+          </FormularioAccion>
+        </details>
+      )}
+      <p className="ayuda">{e.con_horometro ? 'Las horas salen del horómetro de cada extrusora (lectura al cerrar menos la del cierre anterior); sin lectura, del horario menos las paradas.' : ext.some((x) => x.fuente === 'manual') ? 'Las horas anotadas en el turno mandan; las extrusoras sin horas anotadas usan el horario menos las paradas.' : 'Las horas salen del horario del turno menos las paradas de cada extrusora y las de toda la línea: son supuestas hasta que se anoten las horas efectivas.'} {factorTexto(Number(e.factor ?? 1))} = factor de ajuste vigente (Catálogos → Planta → Líneas).</p>
 
       <h3 className="he-sub">Entradas del turno</h3>
       <div className="he-filas">

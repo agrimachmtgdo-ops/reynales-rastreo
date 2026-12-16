@@ -476,6 +476,26 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
   return { ok: true, mensaje: 'Estimado asentado en el stock.' };
 }
 
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora (vacío = vuelve al horario). */
+export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const horas: { equipo_id: string; horas: string }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('horas_') || typeof v !== 'string') continue;
+    const id = k.slice('horas_'.length);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
+    const t = v.trim().replace(/\s*h$/i, '');
+    if (t !== '' && !/^\d{1,2}([.,]\d{1,2})?$/.test(t)) {
+      return { ok: false, mensaje: 'Escriba las horas con números, por ejemplo 11,5.', campo: k, errorCampo: 'Solo números, con coma decimal.' };
+    }
+    horas.push({ equipo_id: id, horas: t });
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
+  if (error) return errorBase(error);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  return { ok: true, mensaje: 'Horas guardadas: la producción del turno se calculó con ellas.' };
+}
+
 // ---------------------------------------------------------------------------
 // Harina · envasado desde silo, sin turno de producción abierto (sale el lote más antiguo primero).
 // ---------------------------------------------------------------------------

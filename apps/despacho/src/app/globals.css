@@ -7155,6 +7155,11 @@ button.pros-paso-item:hover { background: var(--crema); }
 .he-tarjeta { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
 .he-tabla td small { display: block; color: var(--gris); font-size: 12.5px; }
 .he-tabla td.rojo { color: #a3261b; }
+.he-horas { margin: .75rem 0; }
+.he-horas summary { cursor: pointer; font-weight: 600; }
+.he-horas form { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end; }
+.he-horas label { display: grid; gap: .2rem; font-size: .85rem; }
+.he-horas input { width: 8.5rem; }
 .he-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 10px; background: #eef7f1; font-weight: 600; }
 .he-total strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .he-sub { margin: 6px 0 0; font-size: 16px; }
