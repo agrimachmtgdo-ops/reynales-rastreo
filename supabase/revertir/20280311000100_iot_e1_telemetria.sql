@@ -1,12 +1,5 @@
--- Reversión de 20280311000100_iot_e1_telemetria (INDREY IoT · E1): quita la tarea del minuto, las funciones y las
+-- Reversión de 20280311000100_iot_e1_telemetria (INDREY IoT · E1): quita las funciones y las
 -- cuatro tablas iot_* (lo recibido de los ESP32 se pierde; respáldelo antes) y vuelve las potencias a 130 kW.
-do $cron$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'iot-resumen-1-min';
-  end if;
-end
-$cron$;
 do $rt$
 begin
   if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'iot_latest_state') then

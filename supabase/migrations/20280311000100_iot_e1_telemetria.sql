@@ -6,7 +6,8 @@
 --  3. iot_telemetry_minute: resumen por minuto (prom/mín/máx); de aquí salen horas de hoy y tendencias.
 --  4. iot_latest_state: última lectura por equipo, con tiempo real para la pantalla «Centro de control».
 --  5. iot_recibir_lote: valida clave, tipos y rangos; guarda; actualiza el último estado. Solo service_role (la función).
---  6. iot_resumir_minutos: cada minuto (pg_cron) resume lo recibido y borra crudos de más de 7 días.
+--  6. iot_resumir_minutos: la llama cada lote al final; resume los minutos recibidos y borra crudos de más de 7 días
+--     (sin pg_cron: no agrega tareas programadas).
 --  7. iot_alta_dispositivo / iot_activar_dispositivo: el administrador da de alta (clave mostrada una sola vez) o apaga.
 --  8. iot_centro_control: lo que muestra la pantalla, por equipo con dispositivo.
 --  9. Potencias reales de placa: Extrusora - 1 = 110 kW (WEG), Extrusora - 2 = 132 kW (Siemens).
@@ -242,6 +243,9 @@ begin
 
   update public.iot_devices set ultimo_contacto = now(), firmware = coalesce(v_firmware, firmware) where id = d.id;
 
+  -- Resumen por minuto de lo recién llegado (y limpieza de lo de más de 7 días), en el mismo paso.
+  perform public.iot_resumir_minutos(1);
+
   return jsonb_build_object('aceptados', to_jsonb(v_aceptados), 'repetidos', to_jsonb(v_repetidos), 'rechazados', v_rechazados);
 end $$;
 revoke execute on function public.iot_recibir_lote(text, text, jsonb) from public, anon, authenticated;
@@ -289,7 +293,7 @@ begin
     temperatura_max = excluded.temperatura_max, hz_prom = excluded.hz_prom;
   get diagnostics n = row_count;
 
-  delete from public.iot_telemetry_raw where captured_at < now() - interval '7 days';
+  delete from public.iot_telemetry_raw where received_at < now() - interval '7 days';
   return n;
 end $$;
 revoke execute on function public.iot_resumir_minutos(integer) from public, anon, authenticated;
@@ -380,16 +384,6 @@ begin
   end if;
 end
 $rt$;
-
--- Tarea cada minuto (solo donde existe pg_cron: Supabase).
-do $cron$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'iot-resumen-1-min';
-    perform cron.schedule('iot-resumen-1-min', '* * * * *', $$select public.iot_resumir_minutos()$$);
-  end if;
-end
-$cron$;
 
 -- 9. Potencias de placa (solo si siguen con el valor anterior de 130 kW) ---------------------------------------------
 update public.equipos_planta set potencia_kw = 110 where nombre = 'Extrusora - 1' and potencia_kw = 130;

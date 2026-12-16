@@ -16,7 +16,7 @@ El ESP32 de cada extrusora manda su estado (marcha, falla, horómetro) y el pane
     `iot_latest_state` (último estado, en tiempo real). Solo lectura para el personal; nadie escribe desde el panel.
   - `iot_recibir_lote`: valida clave, formato, fechas y rangos, guarda sin repetir (`message_id`) y actualiza el
     último estado. Solo la llama la función `iot-ingesta` con la clave de servicio.
-  - `iot_resumir_minutos`: pg_cron cada minuto; resume y borra lo crudo de más de 7 días.
+  - `iot_resumir_minutos`: corre al final de cada lote; resume por minuto y borra lo crudo de más de 7 días (sin pg_cron).
   - `iot_alta_dispositivo` / `iot_activar_dispositivo`: solo administrador. La clave se guarda como hash.
   - `iot_centro_control`: lo que muestra el panel.
   - Corrige las potencias de `equipos_planta`: Extrusora - 1 de 130 a **110 kW**, Extrusora - 2 de 130 a **132 kW**.
