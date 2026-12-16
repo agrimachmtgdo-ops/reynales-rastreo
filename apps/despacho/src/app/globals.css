@@ -10889,6 +10889,9 @@ a.tb-dia:hover { background: #f8faf8; }
 .cc-alta label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .cc-clave { padding: 12px; border: 1px solid #16A34A; border-radius: 8px; background: #F0FDF4; }
 .cc-clave code { display: block; word-break: break-all; font-size: 13px; user-select: all; }
+.cc-motor { margin-top: 6px; font-size: 13px; }
+.cc-motor summary { cursor: pointer; color: #1D4ED8; font-weight: 600; }
+.cc-motor form { margin-top: 8px; min-width: 220px; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 760px) {
   .cc-dispositivos { grid-template-columns: 1fr; }
   .cc-datos dd { font-size: 18px; }

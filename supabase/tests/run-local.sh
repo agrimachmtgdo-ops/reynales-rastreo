@@ -123,6 +123,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280316000100_erp_menu_contadora_cxc_inicial.sql ]] && continue
   [[ "$f" == *20280317000100_iot_paradas.sql ]] && continue
   [[ "$f" == *20280318000100_iot_datos_confiables.sql ]] && continue
+  [[ "$f" == *20280319000100_iot_mantenimiento_horometro.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2878,6 +2879,14 @@ echo "→ ida y vuelta de la reversión (IoT datos confiables)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280318000100_iot_datos_confiables.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_resumir_minutos_equipo(uuid,timestamptz,timestamptz)') is null and position('iot_resumir_minutos(1)' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) > 0 and position('marcha_hoy_s' in pg_get_functiondef('public.iot_centro_control()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de IoT datos confiables no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280318000100_iot_datos_confiables.sql
+# INDREY IoT · mantenimiento con el horómetro real: datos del motor, tareas de 500 h y 1.000 h, avisos del ERP.
+echo "→ INDREY IoT · mantenimiento con el horómetro"
+"${PSQL[@]}" -d "$DB" -f migrations/20280319000100_iot_mantenimiento_horometro.sql
+"${PSQL[@]}" -d "$DB" -f tests/525_iot_mantenimiento_horometro.sql
+echo "→ ida y vuelta de la reversión (IoT mantenimiento)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280319000100_iot_mantenimiento_horometro.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_datos_motor(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name in ('iot_telemetry_minute','iot_devices','tareas_mantenimiento') and column_name in ('marcha_s','horometro_placa_h','horas_iot')) and position('iot_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and not exists (select 1 from public.alarma_tipos where tipo in ('falla_motor','mantenimiento_proximo'))" | grep -qx t || { echo "FALLÓ: la reversión de IoT mantenimiento no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280319000100_iot_mantenimiento_horometro.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

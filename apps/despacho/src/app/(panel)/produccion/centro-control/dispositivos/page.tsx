@@ -5,23 +5,28 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraLaPaz } from '@/lib/centroControl';
 import FormularioAlta from './FormularioAlta';
 import BotonActivar from './BotonActivar';
+import FormularioDatosMotor from './FormularioDatosMotor';
 
 export const dynamic = 'force-dynamic';
 
-type Dispositivo = { id: string; codigo: string; equipo_id: string; firmware: string | null; activo: boolean; ultimo_contacto: string | null };
+type Dispositivo = {
+  id: string; codigo: string; equipo_id: string; firmware: string | null; activo: boolean; ultimo_contacto: string | null;
+  horometro_placa_h: number | null; ultimo_engrase: string | null; ultimo_aceite: string | null;
+};
 
 /** Producción → Centro de control → Dispositivos (solo administrador): los ESP32 de las extrusoras. */
 export default async function PaginaDispositivos() {
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, disp, eq] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('iot_devices').select('id, codigo, equipo_id, firmware, activo, ultimo_contacto').order('codigo'),
+    supabase.from('iot_devices').select('id, codigo, equipo_id, firmware, activo, ultimo_contacto, horometro_placa_h, ultimo_engrase, ultimo_aceite').order('codigo'),
     supabase.from('equipos_planta').select('id, nombre').ilike('nombre', 'Extrusora%').order('nombre'),
   ]);
   if (!permisos.esAdmin) redirect('/produccion/centro-control');
   const equipos = (eq.data ?? []) as { id: string; nombre: string }[];
   const nombre = new Map(equipos.map((e) => [e.id, e.nombre]));
   const lista = (disp.data ?? []) as Dispositivo[];
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
 
   return (
     <section className="rp-pagina cc-pagina">
@@ -44,7 +49,10 @@ export default async function PaginaDispositivos() {
                     <td>{nombre.get(d.equipo_id) ?? '—'}</td>
                     <td>{d.firmware ?? '—'}</td>
                     <td>{d.ultimo_contacto ? fechaHoraLaPaz(Date.parse(d.ultimo_contacto)) : '—'}</td>
-                    <td>{d.activo ? 'Activo' : 'Desactivado'}</td>
+                    <td>
+                      {d.activo ? 'Activo' : 'Desactivado'}
+                      <FormularioDatosMotor id={d.id} hoy={hoy} datos={d} />
+                    </td>
                     <td>
                       <BotonActivar id={d.id} activo={d.activo} />
                     </td>
@@ -54,7 +62,7 @@ export default async function PaginaDispositivos() {
             </table>
           )}
         </div>
-        <FormularioAlta equipos={equipos} />
+        <FormularioAlta equipos={equipos} hoy={hoy} />
       </div>
     </section>
   );

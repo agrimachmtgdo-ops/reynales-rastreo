@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { duracionParada, duracionParadaS, estadoTurnoParada, numerarExtrusoras, paradasVisibles, relojDeFila, resumenParadas, type ParadaIot } from '../src/lib/centroControl.ts';
-import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, proximoServicio, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
+import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
+import { faltanHoras } from '../src/lib/mantenimiento.ts';
 
 test('estado: sin señal manda sobre el último estado', () => {
   assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 10 }).clave, 'operando');
@@ -39,14 +40,11 @@ test('reloj en vivo: hh:mm:ss y se detiene a los 45 s sin envío', () => {
   assert.deepEqual(cuentaEnVivo(100, 60, 3), { segundos: 100, conectado: false });
 });
 
-test('mantenimiento por horómetro: engrase cada 500 h y aceite cada 1.000 h', () => {
-  assert.deepEqual(proximoServicio(14.9, 500), { proximoH: 500, faltanH: 485.1, avancePct: 3, pronto: false });
-  assert.deepEqual(proximoServicio(14.9, 1000)?.proximoH, 1000);
-  assert.equal(proximoServicio(500, 500)?.proximoH, 1000);
-  assert.equal(proximoServicio(455, 500)?.pronto, true);
-  assert.equal(proximoServicio(449, 500)?.pronto, false);
-  assert.equal(proximoServicio(1950, 1000)?.faltanH, 50);
-  assert.equal(proximoServicio(null, 500), null);
+test('mantenimiento con horas del ESP32: lo que falta para el servicio', () => {
+  assert.equal(faltanHoras({ cada_horas: 500, horas: 460.04 }), 40);
+  assert.equal(faltanHoras({ cada_horas: 1000, horas: 14.9 }), 985.1);
+  assert.equal(faltanHoras({ cada_horas: 500, horas: 520 }), 0);
+  assert.equal(faltanHoras({ cada_horas: null, horas: 10 }), null);
 });
 
 test('arranques del día desde el resumen por minuto', () => {
