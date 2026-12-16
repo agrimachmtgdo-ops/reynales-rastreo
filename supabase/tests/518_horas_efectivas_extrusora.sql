@@ -175,12 +175,14 @@ select pg_temp.verificar(:'c6' = 'ok' and (public.calcular_estimado_turno(:'t2')
 
 -- 7. Historial de factores: el silo de harina se vacía (salieron 30.600 kg) y se registra el cierre de lote.
 --    Estimado: 22.000 + 12.000 = 34.000 kg en 11 h + 6 h de línea (2.000 kg/h × factor 1,00) → real 30.600 ÷ 17 = 1.800 kg/h.
+--    En planta el silo quedó vacío, pero el sistema aún muestra 3.400 kg: la línea rindió menos de lo estimado.
+select public.saldo_silo(:'ya') - 3400 as resta \gset
 insert into public.movimientos_lote (lote_id, tipo, kg)
-select id, 'carga', - saldo_kg from public.lotes_producidos where silo_id = :'ya' and saldo_kg > 0;
-insert into public.movimientos_lote (lote_id, tipo, kg, motivo_tipo, motivo)
-select id, 'ajuste', 3400, 'conteo', 'Prueba 518: salió más de lo que el sistema tenía'
-  from public.lotes_producidos where silo_id = :'ya' order by creado_en limit 1;
--- Con el ajuste el silo vuelve a tener 3.400 kg en el sistema: el cierre de lote los da como sobrante.
+select id, 'carga', - least(saldo_kg, :resta - previo)
+  from (select id, saldo_kg, coalesce(sum(saldo_kg) over (order by creado_en, id rows between unbounded preceding and 1 preceding), 0) as previo
+          from public.lotes_producidos where silo_id = :'ya' and saldo_kg > 0) x
+ where :resta - previo > 0;
+select pg_temp.verificar(public.saldo_silo(:'ya') = 3400, 'el sistema muestra 3.400 kg en el silo vacío');
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select public.registrar_cierre_lote_silo(:'ya', 'Silo vacío, prueba 518') ->> 'cierre_id' as k1 \gset
