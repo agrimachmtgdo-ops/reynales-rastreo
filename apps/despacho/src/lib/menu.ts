@@ -11,8 +11,11 @@ export type NombreIcono =
   | 'recepciones' | 'acopio' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
   | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios' | 'empresa';
 
-/** corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD). */
-export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string };
+/**
+ * corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD).
+ * seccion: el enlace queda marcado en toda esa sección (p. ej. «ERP Finanzas» en cualquier ruta /erp/…).
+ */
+export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string; seccion?: string };
 export type Grupo = { titulo: string; enlaces: Enlace[] };
 /** modulo: el enlace desaparece si ese módulo está apagado en esta base (configuracion_modulos). */
 type Def = Enlace & { ver: (p: Permisos) => boolean; modulo?: Modulo };
@@ -21,6 +24,40 @@ const tiene = (p: Permisos, ...perfiles: Perfil[]) => perfiles.some((x) => p.per
 /** Administrador y gerencia ven todo el panel (salvo Usuarios y Ajustes del tablero). */
 const todo = (p: Permisos) => p.esAdmin || tiene(p, 'gerencia');
 const NUEVO = '2027-01-11';
+
+/**
+ * Pantallas del ERP, en los grupos de sus pestañas (app/(panel)/erp/NavErp.tsx usa esta misma lista: un solo nombre por
+ * pantalla). En el menú lateral hay un solo enlace, «ERP Finanzas», que lleva a la primera pantalla que ve el usuario;
+ * el buscador Ctrl K sí muestra cada pantalla. Ocultar no es seguridad: la base decide qué hace cada cargo.
+ */
+export const ERP_GRUPOS: { titulo: string; enlaces: Def[] }[] = [
+  { titulo: 'Bandeja', enlaces: [
+    { href: '/erp/firmas', texto: 'Por aprobar', icono: 'pendientes', ver: todo },
+    { href: '/erp', texto: 'Deudas y saldos', corto: 'Deudas', icono: 'cuentas', ver: todo },
+  ] },
+  { titulo: 'Por pagar', enlaces: [
+    { href: '/erp/soya', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', ver: todo },
+    { href: '/erp/compras', texto: 'Compras', icono: 'pedidos', ver: todo },
+    { href: '/erp/fletes', texto: 'Fletes', icono: 'misiones', ver: (p) => todo(p) || tiene(p, 'logistica') },
+    { href: '/erp/estiba', texto: 'Estiba', icono: 'estiba', ver: todo },
+    { href: '/erp/pagos', texto: 'Pagos y anticipos', corto: 'Pagos', icono: 'cobranzas', ver: todo },
+  ] },
+  { titulo: 'Por cobrar', enlaces: [
+    { href: '/erp/ventas', texto: 'Ventas y facturas', corto: 'Ventas', icono: 'cotizaciones', ver: (p) => todo(p) || tiene(p, 'comercial') },
+    { href: '/erp/cobros', texto: 'Cobros', icono: 'cobranzas', ver: (p) => todo(p) || tiene(p, 'comercial') },
+    { href: '/erp/despacho', texto: 'Control de despacho', corto: 'Despacho', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
+  ] },
+  { titulo: 'Caja y bancos', enlaces: [
+    { href: '/erp/propuestas', texto: 'Propuesta de pagos', corto: 'Propuesta', icono: 'cuentas', ver: todo },
+    { href: '/erp/cuentas', texto: 'Cuentas y movimientos', corto: 'Cuentas', icono: 'cuentas', ver: todo },
+    { href: '/erp/caja-chica', texto: 'Caja chica', icono: 'cobranzas', ver: todo },
+    { href: '/erp/conciliacion', texto: 'Conciliación', icono: 'balance', ver: todo },
+  ] },
+  { titulo: 'Terceros', enlaces: [
+    { href: '/erp/terceros', texto: 'Terceros', icono: 'usuarios', ver: (p) => todo(p) || tiene(p, 'comercial') },
+  ] },
+];
+const ERP_PANTALLAS: Def[] = ERP_GRUPOS.flatMap((g) => g.enlaces);
 
 const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Inicio', enlaces: [
@@ -82,20 +119,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
-  // ERP · fases 1 y 2 (plan rehecho, 2026-12-15): compras y deudas; ventas y cobros. La base decide qué hace cada cargo.
-  { titulo: 'ERP', enlaces: [
-    { href: '/erp', texto: 'Deudas con proveedores', corto: 'Deudas', icono: 'cuentas', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/firmas', texto: 'Por aprobar', icono: 'pendientes', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/soya', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/compras', texto: 'Compras de insumos', corto: 'Compras', icono: 'pedidos', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/fletes', texto: 'Fletes', icono: 'misiones', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'logistica') },
-    { href: '/erp/estiba', texto: 'Estiba por pagar', corto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/pagos', texto: 'Anticipos y pagos', corto: 'Pagos', icono: 'cobranzas', nuevoHasta: NUEVO, ver: todo },
-    { href: '/erp/ventas', texto: 'Ventas y facturas', corto: 'Ventas', icono: 'cotizaciones', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
-    { href: '/erp/cobros', texto: 'Cobros y cartera', corto: 'Cobros', icono: 'cobranzas', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
-    { href: '/erp/despacho', texto: 'Control de despacho', corto: 'Despacho', icono: 'bloqueos', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'logistica') },
-    { href: '/erp/terceros', texto: 'Registro de terceros', corto: 'Terceros', icono: 'usuarios', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
-  ] },
+  // ERP Finanzas (menú C, aprobado 2026-12-16): un solo enlace; las pantallas del ERP van en pestañas dentro (NavErp).
+  { titulo: 'ERP', enlaces: [] },
   { titulo: 'Análisis', enlaces: [
     { href: '/reportes', texto: 'Reportes', icono: 'reportes', ver: () => true },
   ] },
@@ -115,13 +140,23 @@ export function gruposPara(p: Permisos): Grupo[] {
     return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'silos' }] }];
   }
   return DEFINICION
-    .map((g) => ({
-      titulo: g.titulo,
-      enlaces: g.enlaces
-        .filter((e) => e.ver(p) && !(e.modulo && (p.modulosApagados ?? []).includes(e.modulo)))
-        .map(({ ver: _ver, modulo: _modulo, ...e }) => e),
-    }))
+    .map((g) => ({ titulo: g.titulo, enlaces: g.titulo === 'ERP' ? enlaceErp(p) : visibles(g.enlaces, p) }))
     .filter((g) => g.enlaces.length > 0);
+}
+
+const visibles = (defs: Def[], p: Permisos): Enlace[] => defs
+  .filter((e) => e.ver(p) && !(e.modulo && (p.modulosApagados ?? []).includes(e.modulo)))
+  .map(({ ver: _ver, modulo: _modulo, ...e }) => e);
+
+/** El único enlace del ERP en el menú lateral: lleva a la primera pantalla del ERP que ve el usuario. */
+function enlaceErp(p: Permisos): Enlace[] {
+  const primera = visibles(ERP_PANTALLAS, p)[0];
+  return primera ? [{ href: primera.href, texto: 'ERP Finanzas', corto: 'ERP', icono: 'cuentas', nuevoHasta: NUEVO, seccion: '/erp' }] : [];
+}
+
+/** Grupos para el buscador Ctrl K: los del menú, con cada pantalla del ERP en lugar del enlace único. */
+export function gruposBuscador(p: Permisos): Grupo[] {
+  return gruposPara(p).map((g) => (g.titulo === 'ERP' ? { titulo: 'ERP Finanzas', enlaces: visibles(ERP_PANTALLAS, p) } : g));
 }
 
 /** Rutas que pertenecen a otra sección del menú. */
@@ -138,9 +173,12 @@ const coincide = (ruta: string, href: string) => (href === '/' ? ruta === '/' : 
 /** El enlace de la sección actual: el de ruta más larga que la contiene (Cotizaciones gana a Pedidos, Estiba a Almacén). */
 export function activoDe(ruta: string, enlaces: Enlace[]): string | null {
   const masLargo = (r: string) => {
-    let mejor: string | null = null;
-    for (const e of enlaces) if (coincide(r, e.href) && (!mejor || e.href.length > mejor.length)) mejor = e.href;
-    return mejor;
+    let mejor: { href: string; base: string } | null = null;
+    for (const e of enlaces) {
+      const base = e.seccion ?? e.href;
+      if (coincide(r, base) && (!mejor || base.length > mejor.base.length)) mejor = { href: e.href, base };
+    }
+    return mejor?.href ?? null;
   };
   const alias = ALIAS.find(([re]) => re.test(ruta));
   // Si el usuario no ve la sección del alias (p. ej. la tableta de planta con su propio /planta), se usa la ruta tal cual.
