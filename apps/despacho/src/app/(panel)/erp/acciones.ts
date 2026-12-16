@@ -16,8 +16,9 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 = 1) {
+function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 | 5 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    if (fase === 5) return 'Falta aplicar en Supabase la migración del saldo inicial por cobrar (20280316000100_erp_menu_contadora_cxc_inicial.sql).';
     if (fase === 4) return 'Falta aplicar en Supabase la migración del ERP fase 4 (20280311000100_erp_fase4_posicion_cierre.sql).';
     if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
     return fase === 2
@@ -48,12 +49,14 @@ const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
 const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion|dia_pagos)/;
 /** Funciones de la fase 4 (posición diaria y cierre mensual). */
 const FASE4 = /^erp_(cierre|ajuste_cierre)/;
+/** Saldo inicial por cobrar (deudas de clientes anteriores al ERP). */
+const FASE5 = /^erp_cxc_inicial/;
 
 async function llamar(f: FormData, nombre: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string,
   duplicado?: 'compra' | 'factura' | 'cobro') {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc(nombre, args);
-  if (error) volver(f, { ok: false, texto: mensaje(error, FASE4.test(nombre) ? 4 : FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
+  if (error) volver(f, { ok: false, texto: mensaje(error, FASE5.test(nombre) ? 5 : FASE4.test(nombre) ? 4 : FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
   // Fase 4: aviso de posible duplicado (mismo tercero, monto y número). Avisa; no bloquea. Sin la fase 4 no dice nada.
   let aviso = '';
   if (duplicado && typeof data === 'string') {
@@ -108,6 +111,7 @@ const DECIDIR: Record<string, { fn: string; arg: string }> = {
   cambio: { fn: 'erp_cambio_decidir', arg: 'p_id' },
   arqueo: { fn: 'erp_arqueo_decidir', arg: 'p_id' },
   ajuste_cierre: { fn: 'erp_ajuste_cierre_decidir', arg: 'p_id' },
+  cxc_inicial: { fn: 'erp_cxc_inicial_decidir', arg: 'p_id' },
 };
 
 export async function decidir(f: FormData) {
@@ -266,6 +270,15 @@ export async function registrarCobro(f: FormData) {
   await llamar(f, 'erp_cobro_registrar', { p: datos },
     datos.medio === 'cheque' ? 'Cheque registrado en cartera. Cuente como cobrado cuando se acredite.' : 'Cobro registrado. Espera la confirmación.',
     undefined, 'cobro');
+}
+
+/** Deuda de un cliente anterior al ERP: la registra la contadora y la aprueba el Gerente General antes de entrar a la cartera. */
+export async function registrarCxcInicial(f: FormData) {
+  const datos = {
+    tercero_id: uuid(texto(f, 'tercero')), documento: texto(f, 'documento'), fecha: texto(f, 'fecha'), vence: texto(f, 'vence'),
+    moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), nota: texto(f, 'nota'),
+  };
+  await llamar(f, 'erp_cxc_inicial_registrar', { p: datos }, 'Saldo inicial registrado. Entra a la cartera cuando se aprueba.');
 }
 
 export async function anularCobro(f: FormData) {

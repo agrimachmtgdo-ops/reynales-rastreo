@@ -118,6 +118,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280305000100_horas_efectivas_extrusora.sql ]] && continue
   [[ "$f" == *20280310000100_erp_fase3_pagos_caja_bancos.sql ]] && continue
   [[ "$f" == *20280311000100_erp_fase4_posicion_cierre.sql ]] && continue
+  [[ "$f" == *20280316000100_erp_menu_contadora_cxc_inicial.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2840,6 +2841,14 @@ echo "→ ida y vuelta de la reversión (ERP fase 4)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280311000100_erp_fase4_posicion_cierre.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_meses') is null and to_regclass('public.erp_ajustes_cierre') is null and to_regprocedure('public.erp_posicion(integer)') is null and position('ajuste_cierre' in pg_get_functiondef('public.erp__movimientos()'::regprocedure)) = 0 and position('ajuste_cierre' in (select pg_get_constraintdef(oid) from pg_constraint where conname = 'erp_libro_origen_tipo_check')) = 0 and not exists (select 1 from pg_trigger where tgname like 'erp_mes_%') and not has_function_privilege('authenticated', 'public.erp__movimientos()', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 4 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280311000100_erp_fase4_posicion_cierre.sql
+# ERP · Menú v2 · La contadora registra y el «saldo inicial por cobrar» (deudas de clientes de antes del ERP).
+echo "→ ERP · menú v2 · contadora y saldo inicial por cobrar"
+"${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
+"${PSQL[@]}" -d "$DB" -f tests/521_erp_menu_cxc_inicial.sql
+echo "→ ida y vuelta de la reversión (ERP menú v2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280316000100_erp_menu_contadora_cxc_inicial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_cxc_iniciales') is null and to_regprocedure('public.erp_cxc_inicial_registrar(jsonb)') is null and position('contadora' in pg_get_functiondef('public.erp_registra()'::regprocedure)) = 0 and position('vence_fijo' in pg_get_functiondef('public.erp__vence(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'erp_facturas' and column_name in ('inicial', 'vence_fijo')) and (select is_nullable from information_schema.columns where table_name = 'erp_facturas' and column_name = 'venta_id') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión del menú v2 del ERP no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

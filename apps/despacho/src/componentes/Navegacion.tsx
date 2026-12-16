@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { activoDe, barraPara, esNuevo, gruposPara, plegadosPorDefecto, type Enlace, type Grupo, type NombreIcono } from '@/lib/menu';
+import { activoDe, activoEnBarra, barraPara, esNuevo, gruposPara, mismoEnlace, plegadosPorDefecto, type Enlace, type Grupo, type NombreIcono } from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
 import { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -28,7 +28,7 @@ const ICONOS: Record<NombreIcono, React.ReactNode> = {
   prospectos: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6M15 13l2 2 4-4" /></>,
   compradores: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   tareas: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5" /><circle cx="5" cy="18" r="1.5" /></>,
-  atencion: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></>,
+  atencion: <><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /><path d="M19 20c0 1-1.2 1.5-3 1.5h-2" /></>,
   whatsapp: <><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19z" /><path d="M9 9.5c0 2.5 2.5 5 5 5l1.2-1.2-1.8-.9-.8.6c-.9-.4-1.7-1.2-2.1-2.1l.6-.8-.9-1.8z" /></>,
   pendientes: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   silos: <><path d="M6 8c0-2.2 2.7-4 6-4s6 1.8 6 4v12H6z" /><path d="M6 8h12M6 13h12M10 20v-4h4v4" /></>,
@@ -40,6 +40,15 @@ const ICONOS: Record<NombreIcono, React.ReactNode> = {
   cuentas: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
   ajustes: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
   empresa: <><path d="M3 21h18M5 21V8l7-4 7 4v13" /><path d="M9 21v-5h6v5M9 11h.01M12 11h.01M15 11h.01" /></>,
+  fletes: <><path d="M2 8h10v8H2z" /><path d="M12 11h4l3 3v2h-7" /><circle cx="6" cy="17.5" r="1.6" /><circle cx="15.5" cy="17.5" r="1.6" /><circle cx="19" cy="5.5" r="3" /><path d="M19 4.3v2.4" /></>,
+  envasado: <><path d="M3 8l9-4 9 4-9 4z" /><path d="M3 8v8l9 4 9-4V8M12 12v8" /></>,
+  trazabilidad: <><circle cx="5" cy="6" r="2" /><circle cx="19" cy="6" r="2" /><circle cx="12" cy="18" r="2" /><path d="M7 6h10M6 8l5 8.3M18 8l-5 8.3" /></>,
+  graficaProduccion: <><path d="M3 17a9 9 0 0 1 18 0" /><path d="M12 17l4.5-5" /><circle cx="12" cy="17" r="1.2" /></>,
+  informeProduccion: <><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4M9 18v-3M12 18v-6M15 18v-4" /></>,
+  erp: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v16M12 13h5M12 16.5h3" /></>,
+  firmas: <><path d="M4 20h16" /><path d="M14.5 4.5l3 3L9 16H6v-3z" /></>,
+  deudas: <><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
+  pagos: <><rect x="2" y="6" width="15" height="12" rx="2" /><path d="M17 12h5M19.5 9.5L22 12l-2.5 2.5M6 12h4" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
@@ -62,7 +71,7 @@ function EnlaceMenu({ e, activo, hoy, onClick }: { e: Enlace; activo: boolean; h
     <Link href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined} onClick={onClick}>
       <Icono nombre={e.icono} />
       <span>{e.texto}</span>
-      {hoy && esNuevo(e, hoy) && <span className="etiqueta-nuevo">nuevo</span>}
+      {hoy && esNuevo(e, hoy) && <span className="punto-nuevo" title="Pantalla nueva"><span className="solo-lector">(nuevo)</span></span>}
     </Link>
   );
 }
@@ -70,7 +79,7 @@ function EnlaceMenu({ e, activo, hoy, onClick }: { e: Enlace; activo: boolean; h
 const CLAVE_PLEGADOS = 'reynales:menu-plegados';
 
 /**
- * Menú lateral (computadora): siete grupos por proceso, filtrados por los permisos.
+ * Menú lateral (computadora): ocho grupos por proceso, filtrados por los permisos.
  * Los grupos se pliegan; cada equipo recuerda cómo los dejó y el grupo de la página actual siempre se abre.
  */
 export default function Navegacion({ permisos }: { permisos: Permisos }) {
@@ -192,12 +201,13 @@ export function BarraInferior({ permisos, children }: { permisos: Permisos; chil
 
   const grupos: Grupo[] = gruposPara(permisos);
   const activo = activoDe(ruta, grupos.flatMap((g) => g.enlaces));
-  const fijos = barraPara(permisos, grupos);
-  const enBarra = fijos.map((e) => e.href);
+  const fijos = barraPara(permisos);
+  // La barra marca la pantalla precisa (p. ej. «Pagos» dentro del ERP); si no está en la barra, se marca «Más».
+  const activoBarra = activoEnBarra(ruta, permisos, fijos);
   const gruposMas = grupos
-    .map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => !enBarra.includes(e.href)) }))
+    .map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => !fijos.some((f) => mismoEnlace(f, e))) }))
     .filter((g) => g.enlaces.length > 0);
-  const masActivo = !!activo && !enBarra.includes(activo);
+  const masActivo = !!activo && !activoBarra;
   return (
     <>
       {abierto && (
@@ -221,7 +231,7 @@ export function BarraInferior({ permisos, children }: { permisos: Permisos; chil
       )}
       <nav aria-label="Menú principal" className="barra-inferior">
         {fijos.map((e) => {
-          const esteActivo = e.href === activo;
+          const esteActivo = e.href === activoBarra;
           return (
             <Link key={e.href} href={e.href} className={esteActivo ? 'activo' : undefined} aria-current={esteActivo ? 'page' : undefined} aria-label={e.corto ? e.texto : undefined}>
               <Icono nombre={e.icono} />
