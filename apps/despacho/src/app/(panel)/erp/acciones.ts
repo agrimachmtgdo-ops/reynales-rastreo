@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
+import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -179,7 +180,7 @@ export async function registrarPago(f: FormData) {
   const [origenTipo, origenId] = (texto(f, 'origen') ?? '').split('|');
   const datos = {
     tipo: texto(f, 'tipo'), tercero_id: uuid(texto(f, 'tercero')), beneficiario_id: uuid(texto(f, 'beneficiario')),
-    moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), medio: texto(f, 'medio'), fecha: texto(f, 'fecha'),
+    moneda: texto(f, 'moneda'), monto: leerMontoBolivia(texto(f, 'monto')), medio: texto(f, 'medio'), fecha: texto(f, 'fecha'),
     origen_tipo: origenId ? origenTipo : null, origen_id: uuid(origenId ?? null), nota: texto(f, 'nota'),
   };
   await llamar(f, 'erp_pago_registrar', { p: datos }, 'Registrado. Espera su aprobación.');
