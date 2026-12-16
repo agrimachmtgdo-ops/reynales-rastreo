@@ -2826,7 +2826,7 @@ echo "→ ida y vuelta de la reversión (horas efectivas)"
 # ERP · Fase 3 · Pagos, caja y bancos (propuesta del día fijo, urgentes, cuentas, cambio de dólares, caja chica y conciliación).
 echo "→ ERP · fase 3 · pagos, caja y bancos"
 "${PSQL[@]}" -d "$DB" -f migrations/20280310000100_erp_fase3_pagos_caja_bancos.sql
-"${PSQL[@]}" -d "$DB" -f tests/518_erp_fase3.sql
+"${PSQL[@]}" -d "$DB" -f tests/519_erp_fase3.sql
 echo "→ ida y vuelta de la reversión (ERP fase 3)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280310000100_erp_fase3_pagos_caja_bancos.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_traspasos') is null and to_regprocedure('public.erp_pago_hacer(uuid, uuid, text)') is null and to_regprocedure('public.erp_pago_pagado(uuid, text)') is not null and has_function_privilege('authenticated', 'public.erp_pago_pagado(uuid, text)', 'execute') and not exists (select 1 from information_schema.columns where table_name = 'erp_pagos' and column_name = 'urgente') and not exists (select 1 from public.configuracion where clave = 'erp_dia_pagos')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 3 del ERP no dejó todo como antes"; exit 1; }
