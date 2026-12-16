@@ -111,20 +111,14 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/lotes', texto: 'Lotes', icono: 'lotes', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen', 'produccion') },
   ] },
   { titulo: 'Finanzas', enlaces: [
-    // Finanzas · F1: un solo libro de deudas. Posición (quién nos debe, a quién debemos, cuánto hay) y Terceros.
-    { href: '/finanzas', texto: 'Posición', icono: 'reportes', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
-    { href: '/finanzas/terceros', texto: 'Terceros y saldos', corto: 'Saldos', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
-    { href: '/finanzas/compras', texto: 'Compras', icono: 'pedidos', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
+    // Menú de Finanzas ordenado (aprobado 2026-12-16): primero «ERP Finanzas» (lo agrega gruposPara). Posición, Terceros y
+    // saldos, Compras, Tesorería y Cuentas bancarias salen del menú porque el ERP (fases 1 a 4) los reemplaza; sus pantallas
+    // y datos siguen. Cobranzas queda hasta que sus cuotas pasen al ERP.
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
     // Fase 1 · D · cuentas por pagar a productores de maní, anticipos y pagos (solo con el módulo «acopio» prendido).
     { href: '/acopio/cuentas', modulo: 'acopio', texto: 'Pagos a productores', corto: 'Productores', icono: 'cuentas', nuevoHasta: NUEVO, ver: veCuentasAcopio },
-    // ERP · E1: empresas, cuentas y cajas, terceros, conceptos y centros de costo.
-    { href: '/tesoreria', texto: 'Tesorería', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
-    { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
-  // ERP Finanzas (menú C, aprobado 2026-12-16): un solo enlace; las pantallas del ERP van en pestañas dentro (NavErp).
-  { titulo: 'ERP', enlaces: [] },
   { titulo: 'Análisis', enlaces: [
     { href: '/reportes', texto: 'Reportes', icono: 'reportes', ver: () => true },
   ] },
@@ -144,7 +138,7 @@ export function gruposPara(p: Permisos): Grupo[] {
     return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'silos' }] }];
   }
   return DEFINICION
-    .map((g) => ({ titulo: g.titulo, enlaces: g.titulo === 'ERP' ? enlaceErp(p) : visibles(g.enlaces, p) }))
+    .map((g) => ({ titulo: g.titulo, enlaces: g.titulo === 'Finanzas' ? [...enlaceErp(p), ...visibles(g.enlaces, p)] : visibles(g.enlaces, p) }))
     .filter((g) => g.enlaces.length > 0);
 }
 
@@ -158,9 +152,11 @@ function enlaceErp(p: Permisos): Enlace[] {
   return primera ? [{ href: primera.href, texto: 'ERP Finanzas', corto: 'ERP', icono: 'cuentas', nuevoHasta: NUEVO, seccion: '/erp' }] : [];
 }
 
-/** Grupos para el buscador Ctrl K: los del menú, con cada pantalla del ERP en lugar del enlace único. */
+/** Grupos para el buscador Ctrl K: los del menú, con cada pantalla del ERP en lugar del enlace único «ERP Finanzas». */
 export function gruposBuscador(p: Permisos): Grupo[] {
-  return gruposPara(p).map((g) => (g.titulo === 'ERP' ? { titulo: 'ERP Finanzas', enlaces: visibles(ERP_PANTALLAS, p) } : g));
+  return gruposPara(p).map((g) => (g.titulo === 'Finanzas'
+    ? { titulo: g.titulo, enlaces: g.enlaces.flatMap((e) => (e.seccion === '/erp' ? visibles(ERP_PANTALLAS, p) : [e])) }
+    : g));
 }
 
 /** Rutas que pertenecen a otra sección del menú. */
@@ -219,7 +215,7 @@ export function esNuevo(e: Enlace, hoy: string) {
 export function plegadosPorDefecto(grupos: Grupo[]): string[] {
   const total = grupos.reduce((n, g) => n + g.enlaces.length, 0);
   if (total <= 14) return [];
-  return grupos.filter((g) => ['Control', 'Materia prima', 'Finanzas', 'ERP', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
+  return grupos.filter((g) => ['Control', 'Materia prima', 'Finanzas', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
 }
 
 /** Texto sin acentos ni mayúsculas, para buscar («cobr» encuentra «Cobranzas», «almacen» encuentra «Almacén»). */

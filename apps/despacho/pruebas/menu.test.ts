@@ -9,24 +9,24 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 42); // menú C del ERP (2026-12-16): las 11 pantallas del ERP pasan a un solo enlace «ERP Finanzas»; + 3 del ERP fase 2 (ventas, cobros, control de despacho), + 8 del ERP fase 1 (compras y deudas), + Compras (Finanzas F2), + Posición y Terceros (Finanzas F1), + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
+  assert.equal(hrefs('administrador').length, 37); // menú de Finanzas ordenado (2026-12-16): salen Posición, Terceros y saldos, Compras, Tesorería y Cuentas bancarias (los reemplaza el ERP); menú C del ERP (2026-12-16): las 11 pantallas del ERP pasan a un solo enlace «ERP Finanzas»; + 3 del ERP fase 2 (ventas, cobros, control de despacho), + 8 del ERP fase 1 (compras y deudas), + Compras (Finanzas F2), + Posición y Terceros (Finanzas F1), + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 38); // menú C: un solo enlace del ERP; + 3 del ERP fase 2, + 8 del ERP fase 1 // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
+  assert.equal(hrefs('gerencia').length, 33); // − 5 enlaces antiguos de Finanzas; menú C: un solo enlace del ERP; + 3 del ERP fase 2, + 8 del ERP fase 1 // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
   assert.equal(hrefs('logistica').length, 13); // menú C: Fletes y Control de despacho pasan al enlace «ERP Finanzas»; + Fletes (ERP fase 1), + Control de despacho (ERP fase 2)
   assert.equal(hrefs('comercial').length, 16); // menú C: Terceros, Ventas y Cobros pasan al enlace «ERP Finanzas»; + Registro de terceros (ERP fase 1), + Ventas y Cobros (ERP fase 2)
   assert.equal(hrefs('almacen').length, 8);
   assert.equal(hrefs('produccion').length, 17); // + Envasado y Trazabilidad
-  assert.equal(hrefs('tesoreria').length, 10);
+  assert.equal(hrefs('tesoreria').length, 5); // − 5 enlaces antiguos de Finanzas
 });
 
 test('grupos en orden del proceso', () => {
-  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Producción', 'Control', 'Mantenimiento', 'Materia prima', 'Finanzas', 'ERP', 'Análisis', 'Configuración']);
+  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Producción', 'Control', 'Mantenimiento', 'Materia prima', 'Finanzas', 'Análisis', 'Configuración']);
 });
 
 test('tesorería ve su trabajo y nada de planta', () => {
   // Fase 1 · D · los pagos a productores de maní van en Finanzas (con el acopio prendido; acá los módulos de la prueba lo están).
-  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/finanzas', '/finanzas/terceros', '/finanzas/compras', '/cobranzas', '/acopio/cuentas', '/tesoreria', '/catalogos/cuentas-bancarias', '/tipo-cambio', '/reportes']);
+  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/cobranzas', '/acopio/cuentas', '/tipo-cambio', '/reportes']);
 });
 
 test('ajustes del tablero solo administración y logística; usuarios solo administración', () => {
@@ -73,7 +73,7 @@ test('sección activa: la ruta más larga gana', () => {
   assert.equal(activoDe('/produccion/materia-prima', e), '/produccion/recepciones');
   assert.equal(activoDe('/planta', e), '/produccion/turnos');
   assert.equal(activoDe('/cumplimiento', e), '/reportes');
-  assert.equal(activoDe('/catalogos/cuentas-bancarias', e), '/catalogos/cuentas-bancarias');
+  assert.equal(activoDe('/catalogos/cuentas-bancarias', e), '/catalogos'); // ya no tiene enlace propio en el menú
   assert.equal(activoDe('/catalogos/rutas', e), '/catalogos');
   assert.equal(activoDe('/precios/mercado', e), '/precios');
   assert.equal(activoDe('/pedidosx', e), null);
@@ -115,7 +115,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 42);
+  assert.equal(b('').length, 37);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -132,7 +132,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 39); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 34); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -230,7 +230,7 @@ test('Atención comercial: un enlace; Llamadas y Rescate marcan «Atención»', 
 });
 
 test('menú C del ERP: un solo enlace «ERP Finanzas», marcado en todo /erp, y cada pantalla en el buscador', () => {
-  const erp = (...p: Perfil[]) => gruposPara(de(...p)).find((g) => g.titulo === 'ERP')?.enlaces ?? [];
+  const erp = (...p: Perfil[]) => (gruposPara(de(...p)).find((g) => g.titulo === 'Finanzas')?.enlaces ?? []).filter((e) => e.seccion === '/erp');
   assert.deepEqual(erp('administrador').map((e) => [e.href, e.texto]), [['/erp/firmas', 'ERP Finanzas']]);
   assert.deepEqual(erp('logistica').map((e) => e.href), ['/erp/fletes'], 'logística entra por Fletes');
   assert.deepEqual(erp('comercial').map((e) => e.href), ['/erp/ventas'], 'comercial entra por Ventas');
@@ -244,6 +244,12 @@ test('menú C del ERP: un solo enlace «ERP Finanzas», marcado en todo /erp, y 
   assert.equal(buscarEnlaces(g, 'concilia')[0]?.href, '/erp/conciliacion');
   assert.equal(activoDe('/erp/pagos', g.flatMap((x) => x.enlaces)), '/erp/pagos');
   assert.equal(buscarEnlaces(gruposBuscador(de('logistica')), 'ventas').length, 0);
+  // Menú de Finanzas ordenado (2026-12-16): «ERP Finanzas» primero, luego Cobranzas y Tipo de cambio; sin los enlaces antiguos.
+  assert.deepEqual(gruposPara(de('gerencia')).find((x) => x.titulo === 'Finanzas')!.enlaces.map((e) => e.texto),
+    ['ERP Finanzas', 'Cobranzas', 'Pagos a productores', 'Tipo de cambio']);
+  for (const h of ['/finanzas', '/finanzas/terceros', '/finanzas/compras', '/tesoreria', '/catalogos/cuentas-bancarias']) {
+    assert.ok(!hrefs('administrador').includes(h), h);
+  }
   // Un nombre por pantalla y ninguna repetida entre pestañas.
   const hrefsErp = ERP_GRUPOS.flatMap((x) => x.enlaces.map((e) => e.href));
   assert.equal(new Set(hrefsErp).size, hrefsErp.length);
