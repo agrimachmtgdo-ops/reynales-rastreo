@@ -118,6 +118,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280305000100_horas_efectivas_extrusora.sql ]] && continue
   [[ "$f" == *20280310000100_erp_fase3_pagos_caja_bancos.sql ]] && continue
   [[ "$f" == *20280311000100_erp_fase4_posicion_cierre.sql ]] && continue
+  # INDREY IoT · E1: se aplica al final, con su prueba y la ida y vuelta de la reversión.
+  [[ "$f" == *20280312000100_iot_e1_telemetria.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2840,6 +2842,15 @@ echo "→ ida y vuelta de la reversión (ERP fase 4)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280311000100_erp_fase4_posicion_cierre.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_meses') is null and to_regclass('public.erp_ajustes_cierre') is null and to_regprocedure('public.erp_posicion(integer)') is null and position('ajuste_cierre' in pg_get_functiondef('public.erp__movimientos()'::regprocedure)) = 0 and position('ajuste_cierre' in (select pg_get_constraintdef(oid) from pg_constraint where conname = 'erp_libro_origen_tipo_check')) = 0 and not exists (select 1 from pg_trigger where tgname like 'erp_mes_%') and not has_function_privilege('authenticated', 'public.erp__movimientos()', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 4 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280311000100_erp_fase4_posicion_cierre.sql
+# INDREY IoT · E1: datos de marcha de las extrusoras (ESP32 → iot-ingesta → Centro de control).
+echo "→ INDREY IoT · E1 · telemetría de las extrusoras"
+"${PSQL[@]}" -d "$DB" -f migrations/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -f tests/521_iot_e1_telemetria.sql
+echo "→ ida y vuelta de la reversión (IoT E1)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_devices') is null and to_regclass('public.iot_latest_state') is null and to_regprocedure('public.iot_recibir_lote(text,text,jsonb)') is null and not exists (select 1 from public.equipos_planta where nombre in ('Extrusora - 1', 'Extrusora - 2') and potencia_kw <> 130)" | grep -qx t || { echo "FALLÓ: la reversión de IoT E1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280312000100_iot_e1_telemetria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) filter (where nombre = 'Extrusora - 1' and potencia_kw = 110) > 0 and count(*) filter (where nombre = 'Extrusora - 2' and potencia_kw = 132) > 0 from public.equipos_planta" | grep -qx t || { echo "FALLÓ: las potencias de placa no quedaron en 110 y 132 kW"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
