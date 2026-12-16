@@ -94,3 +94,8 @@ verify_jwt = false
 # «supabase functions deploy» (sin --no-verify-jwt) la publica igual en una base nueva.
 [functions.comprador-ia]
 verify_jwt = false
+
+# Lotes del ESP32 de las extrusoras (INDREY IoT · E1). El ESP32 no tiene sesión: manda la cabecera
+# x-device-key, y iot_recibir_lote compara su hash con el del dispositivo dado de alta en el panel.
+[functions.iot-ingesta]
+verify_jwt = false

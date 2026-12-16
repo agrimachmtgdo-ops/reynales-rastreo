@@ -9,14 +9,14 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 52); // + 3 del ERP fase 2 (ventas, cobros, control de despacho), + 8 del ERP fase 1 (compras y deudas), + Compras (Finanzas F2), + Posición y Terceros (Finanzas F1), + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
+  assert.equal(hrefs('administrador').length, 53); // + Centro de control (INDREY IoT E1), + 3 del ERP fase 2 (ventas, cobros, control de despacho), + 8 del ERP fase 1 (compras y deudas), + Compras (Finanzas F2), + Posición y Terceros (Finanzas F1), + Tesorería (ERP E1), Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2) y Reportes de producción (P3) y Envasado y Trazabilidad (obs. 44 y 51)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 48); // + 3 del ERP fase 2, + 8 del ERP fase 1 // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
+  assert.equal(hrefs('gerencia').length, 49); // + Centro de control // + 3 del ERP fase 2, + 8 del ERP fase 1 // + Trazabilidad (gerencia no opera la planta: no ve Envasado)
   assert.equal(hrefs('logistica').length, 14); // + Fletes (ERP fase 1), + Control de despacho (ERP fase 2)
   assert.equal(hrefs('comercial').length, 18); // + Registro de terceros (ERP fase 1), + Ventas y Cobros (ERP fase 2)
   assert.equal(hrefs('almacen').length, 8);
-  assert.equal(hrefs('produccion').length, 17); // + Envasado y Trazabilidad
+  assert.equal(hrefs('produccion').length, 18); // + Envasado y Trazabilidad, + Centro de control
   assert.equal(hrefs('tesoreria').length, 10);
 });
 
@@ -48,7 +48,7 @@ test('la cuenta planta solo ve Turnos y Envasado', () => {
 
 test('obs. 44 y 51: Envasado y Trazabilidad en Producción, según permisos', () => {
   const produccion = gruposPara(de('produccion')).find((g) => g.titulo === 'Producción')!.enlaces.map((e) => e.href);
-  assert.deepEqual(produccion, ['/produccion/tablero', '/produccion/reportes', '/produccion/turnos', '/produccion/envasado', '/produccion', '/produccion/trazabilidad']);
+  assert.deepEqual(produccion, ['/produccion/tablero', '/produccion/reportes', '/produccion/turnos', '/produccion/centro-control', '/produccion/envasado', '/produccion', '/produccion/trazabilidad']);
   assert.ok(!hrefs('gerencia').includes('/produccion/envasado'), 'gerencia no envasa');
   assert.ok(hrefs('gerencia').includes('/produccion/trazabilidad'));
   assert.ok(!hrefs('almacen').includes('/produccion/trazabilidad') && !hrefs('comercial').includes('/produccion/envasado'));
@@ -115,7 +115,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 52);
+  assert.equal(b('').length, 53);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -132,7 +132,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 49); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 50); // incluye Tesorería (ERP E1) y «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
