@@ -15,9 +15,11 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-function mensaje(error: { code?: string; message: string }) {
+function mensaje(error: { code?: string; message: string }, fase: 1 | 2 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).';
+    return fase === 2
+      ? 'Falta aplicar en Supabase la migración del ERP fase 2 (20280304000100_erp_fase2_ventas_cobros.sql).'
+      : 'Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).';
   }
   return error.message;
 }
@@ -33,10 +35,13 @@ function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): 
   redirect(`${d}?${r.ok ? 'ok' : 'error'}=${encodeURIComponent(r.texto)}`);
 }
 
+/** Funciones de la fase 2: si faltan, el mensaje nombra su migración. */
+const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
+
 async function llamar(f: FormData, nombre: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string) {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc(nombre, args);
-  if (error) volver(f, { ok: false, texto: mensaje(error) });
+  if (error) volver(f, { ok: false, texto: mensaje(error, FASE2.test(nombre) ? 2 : 1) });
   volver(f, { ok: true, texto: ok }, ruta?.(data));
 }
 
@@ -79,13 +84,21 @@ const DECIDIR: Record<string, { fn: string; arg: string }> = {
   flete: { fn: 'erp_flete_decidir', arg: 'p_id' },
   estiba: { fn: 'erp_estiba_decidir', arg: 'p_id' },
   pago: { fn: 'erp_pago_decidir', arg: 'p_id' },
+  venta: { fn: 'erp_venta_decidir', arg: 'p_id' },
+  nota_credito: { fn: 'erp_nc_decidir', arg: 'p_id' },
 };
 
 export async function decidir(f: FormData) {
-  const d = DECIDIR[texto(f, 'clase') ?? ''];
+  const clase = texto(f, 'clase') ?? '';
   const id = uuid(texto(f, 'id'));
-  if (!d || !id) volver(f, { ok: false, texto: 'No se reconoce lo que quiere aprobar.' });
   const aprobar = texto(f, 'decision') === 'aprobar';
+  // Un cobro no se «aprueba»: se confirma que el dinero llegó, o se rechaza con motivo.
+  if (clase === 'cobro' && id) {
+    if (aprobar) await llamar(f, 'erp_cobro_confirmar', { p_id: id }, 'Cobro confirmado: ya descontó las facturas del cliente.');
+    await llamar(f, 'erp_cobro_rechazar', { p_id: id, p_motivo: texto(f, 'motivo') }, 'Cobro rechazado.');
+  }
+  const d = DECIDIR[clase];
+  if (!d || !id) volver(f, { ok: false, texto: 'No se reconoce lo que quiere aprobar.' });
   await llamar(f, d.fn, { [d.arg]: id, p_aprobar: aprobar, p_motivo: texto(f, 'motivo') }, aprobar ? 'Aprobado.' : 'Rechazado.');
 }
 
@@ -165,4 +178,90 @@ export async function marcarPagado(f: FormData) {
 
 export async function anularPago(f: FormData) {
   await llamar(f, 'erp_pago_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Anulado.');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fase 2 · Ventas y cobros (reglas en 20280304000100_erp_fase2_ventas_cobros.sql).
+export async function registrarVenta(f: FormData) {
+  const datos = {
+    tipo: texto(f, 'tipo'), documento: texto(f, 'documento'), referencia: texto(f, 'referencia'), tercero_id: uuid(texto(f, 'tercero')),
+    producto_id: uuid(texto(f, 'producto')), toneladas: leerMonto(texto(f, 'toneladas')), moneda: texto(f, 'moneda'),
+    precio_t: leerMonto(texto(f, 'precio_t')), incoterm: texto(f, 'incoterm'), forma_pago: texto(f, 'forma_pago'),
+    anticipo_aplicacion: texto(f, 'anticipo_aplicacion'), anticipo_pct: leerMonto(texto(f, 'anticipo_pct')),
+    plazo_dias: texto(f, 'plazo_dias'), plazo_desde: texto(f, 'plazo_desde'), facturacion: texto(f, 'facturacion'),
+    flete: texto(f, 'flete'), nota: texto(f, 'nota'),
+  };
+  await llamar(f, 'erp_venta_registrar', { p: datos },
+    datos.tipo === 'exportacion' ? 'Venta registrada. Espera la aprobación del Gerente General.' : 'Venta nacional registrada.');
+}
+
+export async function cerrarVenta(f: FormData) {
+  await llamar(f, 'erp_venta_cerrar', { p_id: uuid(texto(f, 'id')) }, 'Venta cerrada. El anticipo que sobró queda a favor del cliente.');
+}
+
+export async function anularVenta(f: FormData) {
+  await llamar(f, 'erp_venta_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Venta anulada.');
+}
+
+export async function emitirFactura(f: FormData) {
+  const camiones = f.getAll('camion').map((v) => uuid(String(v))).filter(Boolean);
+  const datos = {
+    venta_id: uuid(texto(f, 'venta')), numero: texto(f, 'numero'), fecha: texto(f, 'fecha'), camiones,
+    sacos: texto(f, 'sacos'), peso_saco_kg: leerMonto(texto(f, 'peso_saco')), kg: leerMonto(texto(f, 'kg')),
+    precio_t: leerMonto(texto(f, 'precio_t')), flete: leerMonto(texto(f, 'flete')), dex: texto(f, 'dex'), certificados: texto(f, 'certificados'),
+  };
+  await llamar(f, 'erp_factura_emitir', { p: datos }, 'Factura registrada como cuenta por cobrar. Se descontó el anticipo que corresponde.');
+}
+
+export async function documentosFactura(f: FormData) {
+  await llamar(f, 'erp_factura_documentos', { p_id: uuid(texto(f, 'id')), p_dex: texto(f, 'dex'), p_certificados: texto(f, 'certificados') },
+    'DEX y certificados guardados.');
+}
+
+export async function anularFactura(f: FormData) {
+  await llamar(f, 'erp_factura_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') },
+    'Factura anulada. Sus camiones vuelven a «por facturar».');
+}
+
+export async function registrarCobro(f: FormData) {
+  const datos = {
+    tipo: texto(f, 'tipo'), tercero_id: uuid(texto(f, 'tercero')), venta_id: uuid(texto(f, 'venta')), fecha: texto(f, 'fecha'),
+    moneda: texto(f, 'moneda'), recibido: leerMonto(texto(f, 'recibido')), comision: leerMonto(texto(f, 'comision')),
+    medio: texto(f, 'medio'), cuenta_id: uuid(texto(f, 'cuenta')), referencia: texto(f, 'referencia'),
+    cheque_numero: texto(f, 'cheque_numero'), cheque_banco: texto(f, 'cheque_banco'), cheque_fecha: texto(f, 'cheque_fecha'),
+  };
+  await llamar(f, 'erp_cobro_registrar', { p: datos },
+    datos.medio === 'cheque' ? 'Cheque registrado en cartera. Cuente como cobrado cuando se acredite.' : 'Cobro registrado. Espera la confirmación.');
+}
+
+export async function anularCobro(f: FormData) {
+  await llamar(f, 'erp_cobro_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Cobro anulado.');
+}
+
+export async function proponerNotaCredito(f: FormData) {
+  const sacos = texto(f, 'sacos');
+  await llamar(f, 'erp_nc_registrar', {
+    p_factura: uuid(texto(f, 'factura')), p_tipo: texto(f, 'tipo'), p_monto: leerMonto(texto(f, 'monto')),
+    p_motivo: texto(f, 'motivo'), p_sacos: sacos ? Number(sacos) : null,
+  }, 'Nota de crédito registrada. La aprueba el Gerente General.');
+}
+
+export async function fijarCredito(f: FormData) {
+  const limite = texto(f, 'limite');
+  await llamar(f, 'erp_credito_fijar', {
+    p_tercero: uuid(texto(f, 'tercero')), p_moneda: texto(f, 'moneda'), p_limite: limite === null ? null : leerMonto(limite),
+    p_plazo_dias: Number(texto(f, 'plazo_dias') ?? 0),
+  }, limite === null ? 'Límite de crédito quitado.' : 'Límite de crédito guardado.');
+}
+
+export async function autorizarDespacho(f: FormData) {
+  await llamar(f, 'erp_despacho_autorizar', {
+    p_asignacion: uuid(texto(f, 'asignacion')), p_tipo: texto(f, 'tipo'), p_accion: texto(f, 'accion'), p_motivo: texto(f, 'motivo'),
+  }, 'Salida autorizada.');
+}
+
+export async function fijarControlDespacho(f: FormData) {
+  const activo = texto(f, 'activo') === 'si';
+  await llamar(f, 'erp_control_despacho_fijar', { p_activo: activo },
+    activo ? 'Control encendido: los camiones esperan la autorización.' : 'Control apagado: solo quedan las alertas.');
 }

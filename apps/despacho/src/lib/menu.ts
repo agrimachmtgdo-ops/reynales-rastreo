@@ -82,7 +82,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
-  // ERP · fase 1 (plan rehecho, 2026-12-15): compras y deudas desde cero. La base decide qué hace cada cargo.
+  // ERP · fases 1 y 2 (plan rehecho, 2026-12-15): compras y deudas; ventas y cobros. La base decide qué hace cada cargo.
   { titulo: 'ERP', enlaces: [
     { href: '/erp', texto: 'Deudas con proveedores', corto: 'Deudas', icono: 'cuentas', nuevoHasta: NUEVO, ver: todo },
     { href: '/erp/firmas', texto: 'Por aprobar', icono: 'pendientes', nuevoHasta: NUEVO, ver: todo },
@@ -91,6 +91,9 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/erp/fletes', texto: 'Fletes', icono: 'misiones', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'logistica') },
     { href: '/erp/estiba', texto: 'Estiba por pagar', corto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: todo },
     { href: '/erp/pagos', texto: 'Anticipos y pagos', corto: 'Pagos', icono: 'cobranzas', nuevoHasta: NUEVO, ver: todo },
+    { href: '/erp/ventas', texto: 'Ventas y facturas', corto: 'Ventas', icono: 'cotizaciones', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
+    { href: '/erp/cobros', texto: 'Cobros y cartera', corto: 'Cobros', icono: 'cobranzas', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
+    { href: '/erp/despacho', texto: 'Control de despacho', corto: 'Despacho', icono: 'bloqueos', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'logistica') },
     { href: '/erp/terceros', texto: 'Registro de terceros', corto: 'Terceros', icono: 'usuarios', nuevoHasta: NUEVO, ver: (p) => todo(p) || tiene(p, 'comercial') },
   ] },
   { titulo: 'Análisis', enlaces: [

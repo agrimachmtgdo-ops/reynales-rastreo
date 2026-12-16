@@ -30,6 +30,7 @@ export const FORMAS_PAGO: Record<string, string> = { contado: 'Contado', credito
 
 export const CLASES_FIRMA: Record<string, string> = {
   soya_precio: 'Precio de soya', soya_ajuste: 'Ajuste de soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba', pago: 'Pago',
+  venta: 'Venta de exportación', cobro: 'Cobro', nota_credito: 'Nota de crédito',
 };
 
 export interface Yo {
@@ -56,4 +57,29 @@ export function leerMonto(v: string | null): number | null {
   const limpio = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
   const n = Number(limpio);
   return Number.isFinite(n) ? n : null;
+}
+
+// ERP · Fase 2 · Ventas y cobros (reglas en supabase/migrations/20280304000100_erp_fase2_ventas_cobros.sql).
+export const ESTADOS_VENTA: Record<string, string> = {
+  registrada: 'Por aprobar', aprobada: 'Vigente', rechazada: 'Rechazada', cerrada: 'Cerrada', anulada: 'Anulada',
+};
+export const ESTADOS_COBRO: Record<string, string> = {
+  registrado: 'Por confirmar', en_cartera: 'Cheque en cartera', confirmado: 'Confirmado', rechazado: 'Rechazado', anulado: 'Anulado',
+};
+export const FORMAS_PAGO_VENTA: Record<string, string> = {
+  contado: 'Contado', credito: 'Crédito', anticipado: 'Anticipado (100 %)', anticipo_y_saldo: 'Anticipo y saldo', contra_documentos: 'Contra documentos',
+};
+export const FLETES_VENTA: Record<string, string> = { incluido: 'Incluido en el precio', recoge: 'Recoge en planta', aparte: 'Aparte (línea en la factura)' };
+export const TIPOS_NC: Record<string, string> = { diferencia_destino: 'Diferencia en destino', devolucion: 'Devolución', otro: 'Otro' };
+export const ACCIONES_PESO: Record<string, string> = {
+  recontado: 'Se recontaron los sacos', repesado: 'Se repesaron 10 sacos', completado: 'Se completaron los sacos que faltaban', otro: 'Otro motivo',
+};
+
+export interface YoVentas {
+  ve: boolean; vende: boolean; factura: boolean; gg: boolean; confirma: boolean; autoriza_peso: boolean; control_activo: boolean;
+}
+export const SIN_VENTAS: YoVentas = { ve: false, vende: false, factura: false, gg: false, confirma: false, autoriza_peso: false, control_activo: false };
+export function leerYoVentas(data: unknown): YoVentas {
+  if (!data || typeof data !== 'object') return SIN_VENTAS;
+  return { ...SIN_VENTAS, ...(data as Partial<YoVentas>) };
 }

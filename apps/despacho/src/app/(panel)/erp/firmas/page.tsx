@@ -9,7 +9,10 @@ export const dynamic = 'force-dynamic';
 
 type Pendiente = { clase: string; id: string; numero: number; tercero: string; descripcion: string; moneda: 'BOB' | 'USD'; monto: number; registrado_por: string | null; registrado_en: string; nivel: string; puedo_aprobar: boolean };
 
-const ENLACE: Record<string, string> = { soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos' };
+const ENLACE: Record<string, string> = {
+  soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos',
+  venta: '/erp/ventas', cobro: '/erp/cobros', nota_credito: '/erp/cobros',
+};
 
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */
 export default async function PaginaFirmas({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -19,8 +22,10 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   if (eYo) return <FaltaMigracion titulo="Por aprobar" />;
   const yo = leerYo(yoCrudo);
   if (!yo.acceso) return <SinAcceso titulo="Por aprobar" />;
-  const { data } = await supabase.rpc('erp_pendientes');
-  const filas = (data ?? []) as Pendiente[];
+  // Fase 2 (ventas, cobros y notas de crédito): si su migración aún no está, la bandeja muestra solo lo de la fase 1.
+  const [{ data }, { data: ventas }] = await Promise.all([supabase.rpc('erp_pendientes'), supabase.rpc('erp_pendientes_ventas')]);
+  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[])]
+    .sort((a, b) => Number(b.puedo_aprobar) - Number(a.puedo_aprobar) || a.registrado_en.localeCompare(b.registrado_en));
   const mias = filas.filter((f) => f.puedo_aprobar).length;
 
   return (
@@ -30,7 +35,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
           <p className="teso-antetitulo">ERP · Firmas</p>
           <h1>Por aprobar</h1>
           <p className="ayuda">{mias > 0 ? `${mias} esperan su firma.` : 'Nada espera su firma.'} Nadie aprueba lo que registró; lo que registra el Gerente General
-            lo aprueba el Jefe administrativo financiero.</p>
+            lo aprueba el Jefe administrativo financiero. Un cobro se confirma cuando el dinero llegó a la cuenta (un cheque, cuando se acreditó).</p>
         </div>
       </div>
       <PestanasErp activa="firmas" />
@@ -48,7 +53,9 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
                     <td className="num">{monto(num(f.monto), f.moneda)}</td>
                     <td>{f.registrado_por ?? '—'}<br /><span className="ayuda">{fechaCorta(f.registrado_en)}</span></td>
                     <td>{f.nivel}</td>
-                    <td>{f.puedo_aprobar ? <Decidir clase={f.clase} id={f.id} volver="/erp/firmas" /> : <span className="ayuda">No le corresponde</span>}</td>
+                    <td>{f.puedo_aprobar
+                      ? <Decidir clase={f.clase} id={f.id} volver="/erp/firmas" textoAprobar={f.clase === 'cobro' ? 'Confirmar' : undefined} />
+                      : <span className="ayuda">No le corresponde</span>}</td>
                   </tr>
                 ))}
               </tbody>

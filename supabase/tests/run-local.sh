@@ -114,6 +114,7 @@ for f in migrations/*.sql; do
   # Ajuste de envasado controlado (auditoría del cárdex de harina): redefine envasar_desde_silo y asentar_estimado_turno; va al final.
   [[ "$f" == *20280301000100_ajuste_envasado_controlado.sql ]] && continue
   [[ "$f" == *20280303000100_erp_fase1_compras_deudas.sql ]] && continue
+  [[ "$f" == *20280304000100_erp_fase2_ventas_cobros.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2804,6 +2805,14 @@ echo "→ ida y vuelta de la reversión (ERP fase 1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280303000100_erp_fase1_compras_deudas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_libro') is null and to_regprocedure('public.erp_saldos()') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'terceros' and column_name = 'telefono')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 1 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280303000100_erp_fase1_compras_deudas.sql
+# ERP · Fase 2 · Ventas y cobros (ventas, facturas por camión, anticipos, cobros, notas de crédito, crédito y control de despacho).
+echo "→ ERP · fase 2 · ventas y cobros"
+"${PSQL[@]}" -d "$DB" -f migrations/20280304000100_erp_fase2_ventas_cobros.sql
+"${PSQL[@]}" -d "$DB" -f tests/517_erp_fase2.sql
+echo "→ ida y vuelta de la reversión (ERP fase 2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280304000100_erp_fase2_ventas_cobros.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_facturas') is null and to_regprocedure('public.erp_cartera()') is null and to_regprocedure('public.erp_saldos()') is not null and to_regclass('public.erp_libro') is not null and not exists (select 1 from pg_trigger where tgname = 'asignaciones_erp_control_despacho') and not exists (select 1 from public.configuracion where clave = 'erp_control_despacho')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 2 del ERP no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280304000100_erp_fase2_ventas_cobros.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
