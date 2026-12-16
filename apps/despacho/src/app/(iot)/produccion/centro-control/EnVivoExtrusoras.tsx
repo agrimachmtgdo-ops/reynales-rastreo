@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 
-/** Respaldo: el «Sin señal» depende del tiempo, no de un cambio en la base, así que se relee cada 15 s. */
+/** Respaldo: el «Sin conexión» depende del tiempo, no de un cambio en la base, así que se relee cada 15 s. */
 const RESPALDO_MS = 15_000;
 
 /**
