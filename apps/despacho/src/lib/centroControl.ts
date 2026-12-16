@@ -176,3 +176,63 @@ export function fechaHoraLaPaz(ms: number): string {
 export function numero(n: number, decimales = 0): string {
   return n.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }
+
+/* ── Paradas del turno (migración 20280317000100: el ESP32 marca la parada, el jefe de turno pone el motivo) ── */
+
+/** Una parada de 1 minuto o más que marcó el ESP32 (tabla iot_paradas), con el nombre de su motivo. */
+export interface ParadaIot {
+  id: string;
+  equipo_id: string;
+  inicio: string;
+  fin: string | null;
+  con_falla: boolean;
+  motivo_id: string | null;
+  motivo: string | null;
+  nota: string | null;
+  evento_turno_id: string | null;
+  evento_anulado: boolean;
+  turno_aviso: string | null;
+}
+
+/** Se muestran las paradas de 1 minuto o más (pedido de Ronald, 16-dic); una abierta aparece al cumplir el minuto. */
+export const PARADA_MINIMA_S = 60;
+
+/** Segundos que dura la parada; si sigue abierta, hasta «ahora». */
+export function duracionParadaS(p: Pick<ParadaIot, 'inicio' | 'fin'>, ahoraMs: number): number {
+  const fin = p.fin ? Date.parse(p.fin) : ahoraMs;
+  return Math.max(0, (fin - Date.parse(p.inicio)) / 1000);
+}
+
+/** «1 min», «3 min 55 s», «1 h 05 min». */
+export function duracionParada(segundos: number): string {
+  const s = Math.max(0, Math.floor(segundos));
+  if (s < 60) return `${s} s`;
+  if (s >= 3600) return duracion(s);
+  const resto = s % 60;
+  return resto ? `${Math.floor(s / 60)} min ${resto} s` : `${Math.floor(s / 60)} min`;
+}
+
+/** Solo las de 1 minuto o más, de la más reciente a la más antigua. */
+export function paradasVisibles<T extends Pick<ParadaIot, 'inicio' | 'fin'>>(lista: T[], ahoraMs: number): T[] {
+  return lista
+    .filter((p) => duracionParadaS(p, ahoraMs) >= PARADA_MINIMA_S)
+    .sort((a, b) => Date.parse(b.inicio) - Date.parse(a.inicio));
+}
+
+/** Cuántas paradas tuvo un equipo y cuánto tiempo estuvo parado en total (segundos). */
+export function resumenParadas(lista: Pick<ParadaIot, 'equipo_id' | 'inicio' | 'fin'>[], equipoId: string, ahoraMs: number):
+  { cantidad: number; segundos: number } {
+  const del = paradasVisibles(lista.filter((p) => p.equipo_id === equipoId), ahoraMs);
+  return { cantidad: del.length, segundos: del.reduce((t, p) => t + duracionParadaS(p, ahoraMs), 0) };
+}
+
+export type EstadoTurnoParada = { clave: 'sin-motivo' | 'en-turno' | 'al-terminar' | 'pendiente'; texto: string };
+
+/** Dónde está la parada respecto al turno: sin motivo, ya en el turno, pasa al terminar, o pendiente con su razón. */
+export function estadoTurnoParada(p: Pick<ParadaIot, 'motivo_id' | 'fin' | 'evento_turno_id' | 'evento_anulado' | 'turno_aviso'>): EstadoTurnoParada {
+  if (!p.motivo_id) return { clave: 'sin-motivo', texto: 'Motivo por asignar' };
+  if (p.evento_turno_id && !p.evento_anulado) return { clave: 'en-turno', texto: 'En el turno' };
+  if (p.turno_aviso) return { clave: 'pendiente', texto: p.turno_aviso };
+  if (!p.fin) return { clave: 'al-terminar', texto: 'Pasa al turno al terminar' };
+  return { clave: 'pendiente', texto: 'Pendiente de pasar al turno' };
+}

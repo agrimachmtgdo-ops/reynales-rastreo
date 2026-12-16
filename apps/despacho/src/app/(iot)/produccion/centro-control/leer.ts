@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { arranquesDesdeMinutos, type FilaCentro } from '@/lib/centroControl';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { arranquesDesdeMinutos, paradasVisibles, type FilaCentro, type ParadaIot } from '@/lib/centroControl';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -95,3 +96,57 @@ async function arranques(supabase: Cliente, equipoId: string, desde: string): Pr
   const enMarchaAntes = !!antes && (antes.muestras_marcha as number) >= (antes.muestras as number) && (antes.muestras as number) > 0;
   return arranquesDesdeMinutos(minutos, enMarchaAntes);
 }
+
+/** Uno o una lista: PostgREST devuelve la fila relacionada como objeto o como arreglo según el esquema. */
+function unoDe<T>(v: T | T[] | null | undefined): T | null {
+  return Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
+}
+
+/**
+ * Paradas de hoy (día de La Paz) que marcó el ESP32, de 1 minuto o más, con su motivo, y la lista de motivos de parada
+ * del ERP para que el jefe de turno elija. Incluye la que empezó ayer y sigue abierta o terminó hoy.
+ */
+export const leerParadasHoy = cache(async (): Promise<{
+  paradas: ParadaIot[]; motivos: { id: string; nombre: string }[]; leidoMs: number; error: string | null;
+}> => {
+  const supabase = await crearClienteServidor();
+  const ahora = Date.now();
+  const desde = inicioDiaLaPaz(ahora);
+  const [{ data, error }, { data: motivos }] = await Promise.all([
+    supabase.from('iot_paradas')
+      .select('id, equipo_id, inicio, fin, con_falla, motivo_id, nota, evento_turno_id, turno_aviso, motivos_planta(nombre), eventos_turno(anulado_en)')
+      .or(`inicio.gte.${desde},fin.is.null,fin.gte.${desde}`)
+      .order('inicio', { ascending: false }).limit(300),
+    supabase.from('motivos_planta').select('id, nombre').eq('tipo', 'parada').eq('activo', true).order('orden').order('nombre'),
+  ]);
+  const lista: ParadaIot[] = (data ?? []).map((r) => {
+    const fila = r as Record<string, unknown>;
+    const motivo = unoDe(fila.motivos_planta as { nombre: string } | { nombre: string }[] | null);
+    const evento = unoDe(fila.eventos_turno as { anulado_en: string | null } | { anulado_en: string | null }[] | null);
+    return {
+      id: fila.id as string,
+      equipo_id: fila.equipo_id as string,
+      inicio: fila.inicio as string,
+      fin: (fila.fin as string | null) ?? null,
+      con_falla: !!fila.con_falla,
+      motivo_id: (fila.motivo_id as string | null) ?? null,
+      motivo: motivo?.nombre ?? null,
+      nota: (fila.nota as string | null) ?? null,
+      evento_turno_id: (fila.evento_turno_id as string | null) ?? null,
+      evento_anulado: !!evento?.anulado_en,
+      turno_aviso: (fila.turno_aviso as string | null) ?? null,
+    };
+  });
+  return {
+    paradas: paradasVisibles(lista, ahora),
+    motivos: (motivos ?? []).map((m) => ({ id: m.id as string, nombre: m.nombre as string })),
+    leidoMs: ahora,
+    error: error?.message ?? null,
+  };
+});
+
+/** ¿Puede poner el motivo de una parada? (jefe de turno o tableta de planta, producción, administrador). */
+export const leerOperaPlanta = cache(async (): Promise<boolean> => {
+  const { data } = await consultarPermisos(await crearClienteServidor());
+  return data.operaPlanta;
+});

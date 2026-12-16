@@ -121,6 +121,7 @@ for f in migrations/*.sql; do
   # INDREY IoT · E1: se aplica al final, con su prueba y la ida y vuelta de la reversión.
   [[ "$f" == *20280312000100_iot_e1_telemetria.sql ]] && continue
   [[ "$f" == *20280316000100_erp_menu_contadora_cxc_inicial.sql ]] && continue
+  [[ "$f" == *20280317000100_iot_paradas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2860,6 +2861,14 @@ echo "→ ida y vuelta de la reversión (ERP menú v2)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280316000100_erp_menu_contadora_cxc_inicial.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.erp_cxc_iniciales') is null and to_regprocedure('public.erp_cxc_inicial_registrar(jsonb)') is null and position('contadora' in pg_get_functiondef('public.erp_registra()'::regprocedure)) = 0 and position('vence_fijo' in pg_get_functiondef('public.erp__vence(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'erp_facturas' and column_name in ('inicial', 'vence_fijo')) and (select is_nullable from information_schema.columns where table_name = 'erp_facturas' and column_name = 'venta_id') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión del menú v2 del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
+# INDREY IoT · paradas del turno: el ESP32 marca la parada, el jefe pone el motivo y pasa al turno.
+echo "→ INDREY IoT · paradas del turno"
+"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_iot_paradas.sql
+"${PSQL[@]}" -d "$DB" -f tests/523_iot_paradas.sql
+echo "→ ida y vuelta de la reversión (IoT paradas)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280317000100_iot_paradas.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.iot_paradas') is null and to_regprocedure('public.iot_detectar_paradas(uuid,timestamptz)') is null and position('iot_detectar_paradas' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) = 0 and to_regclass('public.iot_telemetry_raw_dispositivo_captura') is null" | grep -qx t || { echo "FALLÓ: la reversión de IoT paradas no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280317000100_iot_paradas.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { duracionParada, duracionParadaS, estadoTurnoParada, paradasVisibles, resumenParadas, type ParadaIot } from '../src/lib/centroControl.ts';
 import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, proximoServicio, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
 
 test('estado: sin señal manda sobre el último estado', () => {
@@ -77,4 +78,46 @@ test('fecha y números en español', () => {
   assert.equal(fechaHoraLaPaz(Date.parse('2026-12-16T14:04:12Z')), 'Mié 16 dic 2026 · 10:04:12');
   assert.equal(numero(4782), '4.782');
   assert.equal(numero(14.94, 1), '14,9');
+});
+
+// Paradas del turno (cambio 1, aprobado por Ronald el 16-dic-2026): toda parada de 1 minuto o más.
+
+const T0 = Date.parse('2026-12-16T15:45:22Z');
+function parada(o: Partial<ParadaIot>): ParadaIot {
+  return {
+    id: 'p', equipo_id: 'e1', inicio: new Date(T0).toISOString(), fin: null, con_falla: false, motivo_id: null, motivo: null,
+    nota: null, evento_turno_id: null, evento_anulado: false, turno_aviso: null, ...o,
+  };
+}
+
+test('duración de una parada: cerrada por su fin, abierta hasta ahora', () => {
+  assert.equal(duracionParadaS(parada({ fin: new Date(T0 + 235_000).toISOString() }), T0 + 999_999), 235);
+  assert.equal(duracionParadaS(parada({}), T0 + 90_000), 90);
+  assert.equal(duracionParada(235), '3 min 55 s');
+  assert.equal(duracionParada(60), '1 min');
+});
+
+test('se ven las paradas de 1 minuto o más, la más reciente primero', () => {
+  const corta = parada({ id: 'a', fin: new Date(T0 + 50_000).toISOString() });
+  const larga = parada({ id: 'b', inicio: new Date(T0 + 840_000).toISOString(), fin: new Date(T0 + 1_075_000).toISOString() });
+  const justa = parada({ id: 'c', inicio: new Date(T0 + 100_000).toISOString(), fin: new Date(T0 + 160_000).toISOString() });
+  assert.deepEqual(paradasVisibles([corta, justa, larga], T0 + 2_000_000).map((p) => p.id), ['b', 'c']);
+});
+
+test('resumen por extrusora: cantidad y tiempo parado', () => {
+  const l = [
+    parada({ id: 'a', fin: new Date(T0 + 60_000).toISOString() }),
+    parada({ id: 'b', inicio: new Date(T0 + 840_000).toISOString(), fin: new Date(T0 + 1_075_000).toISOString() }),
+    parada({ id: 'c', equipo_id: 'e2', fin: new Date(T0 + 600_000).toISOString() }),
+  ];
+  assert.deepEqual(resumenParadas(l, 'e1', T0 + 2_000_000), { cantidad: 2, segundos: 295 });
+  assert.deepEqual(resumenParadas(l, 'e3', T0), { cantidad: 0, segundos: 0 });
+});
+
+test('estado frente al turno', () => {
+  assert.equal(estadoTurnoParada(parada({})).texto, 'Motivo por asignar');
+  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm' })).clave, 'al-terminar');
+  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev' })).clave, 'en-turno');
+  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev', evento_anulado: true, turno_aviso: 'Se anuló en el turno.' })).texto, 'Se anuló en el turno.');
+  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x' })).clave, 'pendiente');
 });
