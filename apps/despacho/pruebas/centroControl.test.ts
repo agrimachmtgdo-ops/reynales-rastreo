@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cuentaEnVivo, duracion, horas, horaLaPaz, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
+import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, proximoServicio, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
 
 test('estado: sin señal manda sobre el último estado', () => {
   assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 10 }).clave, 'operando');
@@ -36,4 +36,45 @@ test('reloj en vivo: hh:mm:ss y se detiene a los 45 s sin envío', () => {
   assert.deepEqual(cuentaEnVivo(100, 10, 35), { segundos: 135, conectado: true });
   assert.deepEqual(cuentaEnVivo(100, 10, 50), { segundos: 135, conectado: false });
   assert.deepEqual(cuentaEnVivo(100, 60, 3), { segundos: 100, conectado: false });
+});
+
+test('mantenimiento por horómetro: engrase cada 500 h y aceite cada 1.000 h', () => {
+  assert.deepEqual(proximoServicio(14.9, 500), { proximoH: 500, faltanH: 485.1, avancePct: 3, pronto: false });
+  assert.deepEqual(proximoServicio(14.9, 1000)?.proximoH, 1000);
+  assert.equal(proximoServicio(500, 500)?.proximoH, 1000);
+  assert.equal(proximoServicio(455, 500)?.pronto, true);
+  assert.equal(proximoServicio(449, 500)?.pronto, false);
+  assert.equal(proximoServicio(1950, 1000)?.faltanH, 50);
+  assert.equal(proximoServicio(null, 500), null);
+});
+
+test('arranques del día desde el resumen por minuto', () => {
+  const m = (muestras: number, marcha: number) => ({ muestras, muestras_marcha: marcha });
+  assert.equal(arranquesDesdeMinutos([], false), 0);
+  assert.equal(arranquesDesdeMinutos([m(12, 0), m(12, 5), m(12, 12)], false), 1);
+  assert.equal(arranquesDesdeMinutos([m(12, 12), m(12, 12)], true), 0);
+  assert.equal(arranquesDesdeMinutos([m(12, 12), m(12, 4), m(12, 0), m(12, 6), m(12, 12)], true), 1);
+  assert.equal(arranquesDesdeMinutos([m(12, 12)], false), 1);
+  // Minutos sin datos no cambian el estado.
+  assert.equal(arranquesDesdeMinutos([m(12, 12), m(0, 0), m(12, 12)], false), 1);
+});
+
+test('estado en vivo de una fila', () => {
+  const base = { state: 'RUNNING' as const, edad_s: 5, enEstadoS: 100, marchaHoyS: 3600 };
+  const a = estadoVivo(base, 10);
+  assert.equal(a.vista.clave, 'operando');
+  assert.equal(a.enEstadoS, 110);
+  assert.equal(a.marchaHoyS, 3610);
+  assert.equal(a.edadS, 15);
+  const b = estadoVivo(base, 60);
+  assert.equal(b.vista.clave, 'sin-senal');
+  assert.equal(b.enEstadoS, 140);
+  assert.equal(estadoVivo({ ...base, state: 'STOPPED' }, 10).marchaHoyS, 3600);
+  assert.equal(estadoVivo({ ...base, marchaHoyS: null, horas_hoy: 0.5 }, 0).marchaHoyS, 1800);
+});
+
+test('fecha y números en español', () => {
+  assert.equal(fechaHoraLaPaz(Date.parse('2026-12-16T14:04:12Z')), 'Mié 16 dic 2026 · 10:04:12');
+  assert.equal(numero(4782), '4.782');
+  assert.equal(numero(14.94, 1), '14,9');
 });
