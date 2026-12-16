@@ -6,6 +6,8 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
+import Condicional from '../Condicional';
+import Tope from '../Tope';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import { anularGastoCC, decidir, registrarArqueo, registrarGastoCC, rendirCC } from '../acciones';
 
@@ -22,7 +24,6 @@ type Gasto = {
 type Rendicion = { id: string; numero: number; total: number; gastos: number; estado: string; motivo: string | null; presentada_por: string | null; presentada_en: string; aprobado_por: string | null; puedo_decidir: boolean };
 type Arqueo = { id: string; numero: number; caja: string; fecha: string; contado: number; saldo_sistema: number; diferencia: number; nota: string | null; estado: string; motivo: string | null; hecho_por: string | null; puedo_decidir: boolean };
 
-const ESTILO_CAMPO = { minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' } as const;
 const diasDesde = (iso: string | null) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : null);
 
 /** ERP › Caja chica: fondo fijo con custodio, gastos con tope, rendición, reposición y arqueo sorpresa. */
@@ -67,14 +68,18 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
         <Seccion n={1} titulo="Qué se pagó">
           <div className="erp-rejilla">
             <label className="erp-campo ancho">Concepto<input name="concepto" required minLength={3} maxLength={200} placeholder="Ej.: repuesto de la cosedora" /></label>
-            <label className="erp-campo">Monto (Bs)<input name="monto" required inputMode="decimal" placeholder="0,00" /></label>
+            <label className="erp-campo">Monto (Bs) <span className="erp-obligatorio">hasta 1.000</span><input name="monto" required inputMode="decimal" placeholder="0,00" /></label>
             <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
           </div>
+          <Tope campo="monto" max={1000} mensaje="Un gasto de más de Bs 1.000 no va por caja chica: regístrelo como pago, con su firma."
+            aviso={num(caja.saldo)} mensajeAviso={`El gasto pasa del efectivo que hay en caja (${monto(num(caja.saldo), 'BOB')}).`} />
         </Seccion>
         <Seccion n={2} titulo="Comprobante">
           <div className="erp-rejilla">
             <div className="ancho"><Segmentado nombre="comprobante" etiqueta="Tipo" opciones={Object.entries(COMPROBANTES)} valor="factura" /></div>
-            <label className="erp-campo">Número <span className="erp-obligatorio">salvo sin comprobante</span><input name="comprobante_numero" maxLength={40} /></label>
+            <Condicional campo="comprobante" valores={Object.keys(COMPROBANTES).filter((k) => k !== 'sin_comprobante')}>
+              <label className="erp-campo">Número del comprobante<input name="comprobante_numero" required maxLength={40} /></label>
+            </Condicional>
           </div>
         </Seccion>
       </PaginaFormulario>
@@ -89,6 +94,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           <h2>Efectivo contado</h2>
           <CifraViva modo="campo" campo="contado" grande />
           <Fila k="Según el sistema" v={monto(num(caja.saldo), 'BOB')} />
+          <Fila k="Diferencia" v={<CifraViva modo="campo" campo="contado" base={-num(caja.saldo)} requiere="contado" />} />
           <Fila k="Custodio" v={caja.custodio ?? '—'} />
           <NotaFirma>Si hay diferencia, el ajuste lo aprueba el Gerente General (si contó él, el Jefe adm. financiero).</NotaFirma>
           <BotonesResumen texto="Registrar arqueo" volver={volver} />
@@ -229,7 +235,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
                           <Confirmar texto="Aprobar y reponer" claseBoton="boton boton-chico" titulo={`Reponer la rendición ${r.numero}`}
                             detalle={`Revise los comprobantes. Se repone ${monto(num(r.total), 'BOB')} y el fondo queda completo.`} confirmar="Reponer">
                             <label className="erp-campo">Sale de
-                              <select name="origen" required defaultValue="" style={ESTILO_CAMPO}>
+                              <select name="origen" required defaultValue="" className="erp-campo-c">
                                 <option value="" disabled>Elija la cuenta</option>
                                 {origenes.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)} · {monto(num(c.saldo), 'BOB')}</option>)}
                               </select></label>

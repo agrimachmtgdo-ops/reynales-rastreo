@@ -5,11 +5,11 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip, Decidir, tonoEstado } from '../Controles';
 import { BarraSeleccion, MarcarTodos } from '../grupoB-Seleccion';
 import { liquidarFletes } from '../acciones';
+import BotonEnviar from '../Envio';
 
 export const dynamic = 'force-dynamic';
 
 /** Campos claros sobre la barra oscura de selección. */
-const CAMPO_BARRA = { minHeight: 32, borderRadius: 8, border: '1px solid #cfd3cf', padding: '0 8px', background: '#fff', color: '#1d2420', font: 'inherit', fontSize: 13 } as const;
 
 type Pendiente = { asignacion_id: string; tercero_id: string | null; transportista: string; mision: string; placa: string | null; conductor: string | null; fecha: string; toneladas: number; monto_bs: number };
 type Liq = { id: string; numero: number; transportista: string; modalidad: string; viajes: number; total: number; estado: string; registrado_por: string; registrado_en: string; motivo: string | null; nota: string | null; puedo_aprobar: boolean };
@@ -71,9 +71,9 @@ export default async function PaginaFletes({ searchParams }: { searchParams: Pro
                 </table>
               </div>
               <BarraSeleccion nombre="viaje" singular="viaje marcado" plural="viajes marcados">
-                <select name="modalidad" aria-label="Modalidad" style={CAMPO_BARRA}><option value="viaje">Por viaje (uno)</option><option value="quincena">Por quincena (varios)</option></select>
-                <input name="nota" placeholder="Nota (opcional)" maxLength={500} aria-label="Nota" style={CAMPO_BARRA} />
-                <button className="boton boton-chico">Liquidar</button>
+                <select name="modalidad" aria-label="Modalidad" className="erp-campo-c erp-campo-barra"><option value="viaje">Por viaje (uno)</option><option value="quincena">Por quincena (varios)</option></select>
+                <input name="nota" placeholder="Nota (opcional)" maxLength={500} aria-label="Nota" className="erp-campo-c erp-campo-barra" />
+                <BotonEnviar texto="Liquidar" className="boton boton-chico" />
               </BarraSeleccion>
             </form>
           );

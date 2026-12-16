@@ -59,7 +59,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
             <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['BOB', 'Bolivianos'], ['USD', 'Dólares']]} valor="BOB" />
             <div className="ancho"><Segmentado nombre="forma_pago" etiqueta="Forma de pago" opciones={Object.entries(FORMAS_PAGO) as [string, string][]} valor="contado" /></div>
             <Condicional campo="forma_pago" valores={['credito']}>
-              <label className="erp-campo">Plazo en días<input name="plazo_dias" type="number" min={0} max={365} placeholder="30" /></label>
+              <label className="erp-campo">Plazo en días<input name="plazo_dias" type="number" required min={0} max={365} placeholder="30" /></label>
             </Condicional>
           </div>
         </Seccion>
@@ -143,8 +143,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
                               <Confirmar texto="Recibido" claseBoton="boton boton-chico" titulo={`Confirmar la recepción de ${codigo}`}
                                 detalle={`La compra pasa a ser deuda con ${c.proveedor} por ${monto(num(c.total), c.moneda)}.`} confirmar="Confirmar recepción">
                                 {c.con_factura ? (
-                                  <label className="erp-campo">N° de factura<input name="factura_numero" defaultValue={c.factura_numero ?? ''} maxLength={40}
-                                    style={{ minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' }} /></label>
+                                  <label className="erp-campo">N° de factura<input name="factura_numero" defaultValue={c.factura_numero ?? ''} maxLength={40} /></label>
                                 ) : null}
                               </Confirmar>
                             </form>

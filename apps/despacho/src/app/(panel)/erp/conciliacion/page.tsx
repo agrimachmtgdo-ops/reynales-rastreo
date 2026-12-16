@@ -5,6 +5,8 @@ import { ESTADOS_CAJA, TIPOS_MOV_BANCO, hoyLaPaz, leerYo, leerYoCaja, nombreCuen
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
+import CifraViva from '../CifraViva';
+import BotonEnviar from '../Envio';
 import { abrirConciliacion, anotarPendienteConciliacion, cerrarConciliacion, guardarConciliacion, registrarMovBanco } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +19,6 @@ type Detalle = {
 type Movimiento = { fecha: string; origen_tipo: string; origen_id: string; concepto: string; entrada: number | null; salida: number | null; saldo: number; conciliado: boolean; conciliacion_mes: string | null };
 type Pendiente = { id: string; conciliacion_id: string; cuenta_id: string; cuenta: string; moneda: Moneda; mes: string; fecha: string; concepto: string; monto: number; resuelto: boolean };
 
-const ESTILO_CAMPO = { minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' } as const;
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (iso: string) => { const [a, m] = iso.split('-'); return `${MESES[Number(m) - 1] ?? ''} ${a ?? ''}`; };
 const finDeMes = (iso: string) => { const [a = 0, m = 1] = iso.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
@@ -46,6 +47,9 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
     const dif = extracto === null ? null : extracto - num(k.conciliado);
     const suyos = pendientes.filter((p) => p.conciliacion_id === k.id);
     const volver = `/erp/conciliacion?id=${k.id}`;
+    // Para recalcular en pantalla al marcar: lo conciliado sin las marcas actuales, más lo que se marque (entrada − salida).
+    const neto = (m: Movimiento) => num(m.entrada) - num(m.salida);
+    const baseConciliado = num(k.conciliado) - movs.filter((m) => m.conciliado).reduce((a, m) => a + neto(m), 0);
 
     return (
       <>
@@ -77,8 +81,10 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
               {puede && (
                 <div className="erp-acciones-fila">
                   <label className="erp-campo" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>Saldo del extracto
-                    <input name="saldo_extracto" inputMode="decimal" required defaultValue={extracto === null ? '' : String(extracto)} style={{ ...ESTILO_CAMPO, width: 140 }} /></label>
-                  <button className="boton">Guardar</button>
+                    <input name="saldo_extracto" inputMode="decimal" required defaultValue={extracto === null ? '' : String(extracto)} className="erp-campo-c" style={{ width: 140 }} /></label>
+                  <span className="ayuda">Conciliado <strong><CifraViva modo="marcados" campo="marca" base={baseConciliado} moneda={k.moneda} /></strong></span>
+                  <span className="ayuda">Diferencia <strong><CifraViva modo="marcados" campo="marca" base={-baseConciliado} negar mas="saldo_extracto" requiere="saldo_extracto" moneda={k.moneda} /></strong></span>
+                  <BotonEnviar texto="Guardar" />
                 </div>
               )}
             </div>
@@ -89,7 +95,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
                   <tbody>
                     {movs.map((m) => (
                       <tr key={`${m.origen_tipo}|${m.origen_id}`}>
-                        <td><label className="erp-casilla"><input type="checkbox" name="marca" value={`${m.origen_tipo}|${m.origen_id}`} defaultChecked={m.conciliado}
+                        <td><label className="erp-casilla"><input type="checkbox" name="marca" value={`${m.origen_tipo}|${m.origen_id}`} defaultChecked={m.conciliado} data-monto={neto(m)}
                           disabled={!puede} aria-label={`En el extracto: ${m.concepto}`} /></label></td>
                         <td>{fechaCorta(m.fecha)}</td>
                         <td>{m.concepto}</td>
@@ -112,11 +118,11 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
                 <input type="hidden" name="id" value={k.id} /><input type="hidden" name="volver" value={volver} />
                 <Confirmar texto="Anotar" claseBoton="boton secundario boton-chico" titulo="Anotar lo que falta registrar"
                   detalle="Por ejemplo, una comisión o el ITF que el banco descontó. El Jefe administrativo financiero lo registrará." confirmar="Anotar">
-                  <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={finDeMes(k.mes)} required style={ESTILO_CAMPO} /></label>
-                  <label className="erp-campo">Concepto<input name="concepto" required minLength={3} maxLength={200} style={ESTILO_CAMPO} /></label>
-                  <label className="erp-campo">Tipo<select name="signo" defaultValue="cargo" style={ESTILO_CAMPO}>
+                  <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={finDeMes(k.mes)} required /></label>
+                  <label className="erp-campo">Concepto<input name="concepto" required minLength={3} maxLength={200} /></label>
+                  <label className="erp-campo">Tipo<select name="signo" defaultValue="cargo">
                     <option value="cargo">Cargo (sale dinero)</option><option value="abono">Abono (entra dinero)</option></select></label>
-                  <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" style={ESTILO_CAMPO} /></label>
+                  <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" /></label>
                 </Confirmar>
               </form>
             )}
@@ -155,11 +161,11 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
           <form action={abrirConciliacion} className="erp-acciones-fila" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <input type="hidden" name="volver" value="/erp/conciliacion" />
             <label className="erp-campo">Cuenta de banco
-              <select name="cuenta" required defaultValue="" style={ESTILO_CAMPO}>
+              <select name="cuenta" required defaultValue="">
                 <option value="" disabled>Elija la cuenta</option>
                 {bancos.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)} ({c.moneda})</option>)}
               </select></label>
-            <label className="erp-campo">Mes<input type="month" name="mes" required defaultValue={mesAnterior()} style={ESTILO_CAMPO} /></label>
+            <label className="erp-campo">Mes<input type="month" name="mes" required defaultValue={mesAnterior()} /></label>
             <button className="boton">Abrir conciliación</button>
           </form>
         </section>
@@ -219,7 +225,7 @@ function TablaPendientes({ filas, registra, volver }: { filas: Pendiente[]; regi
                     <input type="hidden" name="pendiente" value={p.id} /><input type="hidden" name="volver" value={volver} />
                     <Confirmar texto="Registrar en el banco" claseBoton="boton boton-chico" titulo="Registrar el movimiento del banco"
                       detalle={`${p.concepto}: ${monto(Math.abs(num(p.monto)), p.moneda)} el ${fechaCorta(p.fecha)}.`} confirmar="Registrar">
-                      <label className="erp-campo">Tipo<select name="tipo" required defaultValue={tipos[0]?.[0]} style={ESTILO_CAMPO}>
+                      <label className="erp-campo">Tipo<select name="tipo" required defaultValue={tipos[0]?.[0]}>
                         {tipos.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
                     </Confirmar>
                   </form>

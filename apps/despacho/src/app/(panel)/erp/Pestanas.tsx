@@ -1,34 +1,35 @@
 import Link from 'next/link';
+import Ayuda from './Ayuda';
+import { LimpiarBorradores } from './Borrador';
 
 /** Mensaje de la última acción (?ok= o ?error=). */
 export function Resultado({ ok, error }: { ok?: string; error?: string }) {
   // Rediseño dic-2026: aviso flotante (toast) en vez de franja sobre la página.
   if (error) return <div className="erp-toast error" role="alert">{error}</div>;
-  if (ok) return <div className="erp-toast ok" role="status">{ok}</div>;
+  if (ok) return <><div className="erp-toast ok" role="status">{ok}</div><LimpiarBorradores /></>;
   return null;
 }
 
-/** Encabezado de una pantalla del ERP: título, una línea de ayuda y, a la derecha, como máximo dos acciones. */
+/**
+ * Encabezado de una pantalla del ERP en una sola banda (16-dic-2026): título, «?» de ayuda (lo pone ComoFunciona),
+ * una línea de ayuda que se corta con «…» y, a la derecha, como máximo dos acciones o filtros.
+ */
 export function Encabezado({ titulo, ayuda, children }: { titulo: string; ayuda?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <header className="erp-encabezado">
-      <div>
+      <div className="erp-encabezado-titulo">
         <h1>{titulo}</h1>
-        {ayuda ? <p>{ayuda}</p> : null}
+        <span className="erp-ayuda-hueco" />
+        {ayuda ? <p title={typeof ayuda === 'string' ? ayuda : undefined}>{ayuda}</p> : null}
       </div>
       {children ? <div className="erp-encabezado-acciones">{children}</div> : null}
     </header>
   );
 }
 
-/** «¿Cómo funciona?»: las reglas largas quedan plegadas en vez de ocupar la cabecera. */
+/** «¿Cómo funciona?»: un «?» junto al título que abre las reglas largas en un globo. */
 export function ComoFunciona({ children }: { children: React.ReactNode }) {
-  return (
-    <details className="erp-como">
-      <summary>¿Cómo funciona?</summary>
-      <div className="erp-como-panel">{children}</div>
-    </details>
-  );
+  return <Ayuda>{children}</Ayuda>;
 }
 
 export function SinAcceso({ titulo }: { titulo: string }) {

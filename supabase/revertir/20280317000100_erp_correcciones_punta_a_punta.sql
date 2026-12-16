@@ -1,0 +1,563 @@
+-- Revierte las correcciones de la prueba de punta a punta del ERP (20280317000100): devuelve las funciones a su versión
+-- anterior (fases 1 a 4), la estiba vuelve a ser solo de administración y se quitan la firma de la conciliación y el
+-- aviso de rendir la caja chica. No toca lo registrado (pagos, liquidaciones de estiba, conciliaciones).
+-- Se detiene si ya hay conciliaciones firmadas por el Gerente General: borrar la columna perdería esas firmas.
+do $$
+begin
+  if exists (select 1 from public.erp_conciliaciones where firmada_por is not null or firmada_en is not null) then
+    raise exception 'Ya hay conciliaciones firmadas por el Gerente General: el cambio no se revierte.';
+  end if;
+end $$;
+
+drop function if exists public.erp_conciliacion_firmar(uuid);
+drop policy erp_estiba_leer on public.erp_estiba;
+create policy erp_estiba_leer on public.erp_estiba for select to authenticated using (public.erp_registra());
+drop policy erp_estiba_cargas_leer on public.erp_estiba_cargas;
+create policy erp_estiba_cargas_leer on public.erp_estiba_cargas for select to authenticated using (public.erp_registra());
+
+-- Funciones como estaban antes de esta corrección.
+create or replace function public.erp_estiba_pendientes()
+returns table (asignacion_id uuid, cuadrilla_id uuid, tercero_id uuid, cuadrilla text, fecha date, mision text, placa text, monto_bs numeric)
+language sql stable security definer set search_path = public as $$
+  select x.asignacion_id, x.cuadrilla_id, cu.tercero_id, cu.nombre, public.fecha_estiba(x.fin_carga), m.codigo, v.placa, x.monto
+    from (
+      select a.id as asignacion_id, q.cuadrilla_id, a.fin_carga, a.mision_id, a.vehiculo_id,
+             round(public.monto_vivo_estiba(a.id, q.cuadrilla_id), 2) as monto
+        from public.asignaciones a
+        cross join lateral (select distinct c from unnest(array[a.cuadrilla_id, a.cuadrilla_relevo_id]) c where c is not null) q(cuadrilla_id)
+       where a.fin_carga is not null and a.etapa <> 'cancelado' and coalesce(a.tramo, 1) = 1
+    ) x
+    join public.cuadrillas cu on cu.id = x.cuadrilla_id
+    left join public.misiones m on m.id = x.mision_id
+    left join public.vehiculos v on v.id = x.vehiculo_id
+   where public.erp_registra() and x.monto > 0
+     and not exists (select 1 from public.erp_estiba_cargas ec join public.erp_estiba e on e.id = ec.liquidacion_id
+                      where ec.asignacion_id = x.asignacion_id and ec.cuadrilla_id = x.cuadrilla_id and e.estado in ('registrada', 'aprobada'))
+   order by 4, 5
+$$;
+
+create or replace function public.erp_estiba_liquidar(p_modalidad text, p_cargas jsonb, p_nota text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_cuadrillas uuid[];
+  v_tercero uuid;
+  v_total numeric;
+  v_id uuid;
+  v_n integer := jsonb_array_length(coalesce(p_cargas, '[]'));
+begin
+  if not public.erp_registra() then raise exception 'No tiene permiso para liquidar estiba.'; end if;
+  create temp table if not exists erp_tmp_cargas (asignacion_id uuid, cuadrilla_id uuid, tercero_id uuid, fecha date, monto numeric) on commit drop;
+  delete from erp_tmp_cargas;
+  insert into erp_tmp_cargas
+  select p.asignacion_id, p.cuadrilla_id, p.tercero_id, p.fecha, p.monto_bs from public.erp_estiba_pendientes() p
+   where exists (select 1 from jsonb_array_elements(p_cargas) j
+                  where (j ->> 'asignacion_id')::uuid = p.asignacion_id and (j ->> 'cuadrilla_id')::uuid = p.cuadrilla_id);
+  if v_n = 0 or (select count(*) from erp_tmp_cargas) <> v_n then raise exception 'Alguna carga ya está liquidada o no tiene monto.'; end if;
+  select array_agg(distinct cuadrilla_id), max(tercero_id::text)::uuid, sum(monto) into v_cuadrillas, v_tercero, v_total from erp_tmp_cargas;
+  if cardinality(v_cuadrillas) <> 1 then raise exception 'Liquide las cargas de una sola cuadrilla.'; end if;
+  if v_tercero is null then raise exception 'La cuadrilla no está ligada a un tercero; regístrela primero.'; end if;
+  perform public.erp__exigir_documento(v_tercero);
+  if p_modalidad = 'dia' and (select count(distinct fecha) from erp_tmp_cargas) <> 1 then
+    raise exception 'La liquidación del día lleva cargas de un solo día.';
+  end if;
+  insert into public.erp_estiba (cuadrilla_id, tercero_id, modalidad, total, nota)
+  values (v_cuadrillas[1], v_tercero, p_modalidad, v_total, nullif(btrim(p_nota), '')) returning id into v_id;
+  insert into public.erp_estiba_cargas (liquidacion_id, asignacion_id, cuadrilla_id, monto)
+  select v_id, asignacion_id, cuadrilla_id, monto from erp_tmp_cargas;
+  return v_id;
+end $$;
+
+create or replace function public.erp_estiba_lista()
+returns table (id uuid, numero bigint, tercero_id uuid, cuadrilla text, modalidad text, cargas bigint, total numeric, estado text,
+               registrado_por text, registrado_en timestamptz, motivo text, nota text, puedo_aprobar boolean)
+language sql stable security definer set search_path = public as $$
+  select e.id, e.numero, e.tercero_id, cu.nombre, e.modalidad, (select count(*) from public.erp_estiba_cargas c where c.liquidacion_id = e.id),
+         e.total, e.estado, u.nombre, e.registrado_en, e.motivo, e.nota,
+         e.estado = 'registrada' and public.erp_puede_aprobar('estiba', e.total, e.registrado_por)
+    from public.erp_estiba e join public.cuadrillas cu on cu.id = e.cuadrilla_id left join public.usuarios u on u.id = e.registrado_por
+   where public.erp_registra()
+   order by e.numero desc
+$$;
+
+create or replace function public.erp_pagos_lista(p_estado text default null)
+returns table (id uuid, numero bigint, tipo text, tercero_id uuid, tercero text, beneficiario text, origen_tipo text, origen_id uuid,
+               fecha date, moneda text, monto numeric, medio text, nota text, estado text, registrado_por text, aprobado_por text,
+               cuenta text, referencia text, motivo text, puedo_aprobar boolean, puedo_pagar boolean)
+language sql stable security definer set search_path = public as $$
+  select g.id, g.numero, g.tipo, g.tercero_id, t.nombre, b.nombre, g.origen_tipo, g.origen_id, g.fecha, g.moneda, g.monto, g.medio, g.nota,
+         g.estado, ur.nombre, ua.nombre,
+         (select c.banco || ' · ' || c.numero from public.erp_cuentas_bancarias c where c.id = coalesce(g.cuenta_id,
+            (select c2.id from public.erp_cuentas_bancarias c2 where c2.tercero_id = g.beneficiario_id and c2.vigente))),
+         g.referencia, g.motivo,
+         g.estado = 'registrado' and public.erp_puede_aprobar(case when g.origen_tipo = 'estiba' then 'estiba' else 'general' end,
+                                                              public.erp_bs(g.moneda, g.monto), g.registrado_por),
+         g.estado = 'aprobado' and public.erp_paga()
+    from public.erp_pagos g
+    join public.terceros t on t.id = g.tercero_id
+    join public.terceros b on b.id = g.beneficiario_id
+    left join public.usuarios ur on ur.id = g.registrado_por
+    left join public.usuarios ua on ua.id = g.aprobado_por
+   where public.erp_acceso() and (p_estado is null or g.estado = p_estado)
+     and (g.origen_tipo is distinct from 'estiba' or public.erp_registra())
+   order by g.numero desc
+$$;
+
+create or replace function public.erp_pagos_fase3()
+returns table (id uuid, urgente boolean, urgente_motivo text, propuesta_id uuid, propuesta_numero bigint, propuesta_estado text,
+               cuenta_salida text, firmable boolean)
+language sql stable security definer set search_path = public as $$
+  select g.id, g.urgente, g.urgente_motivo, g.propuesta_id, pp.numero, pp.estado,
+         (select c.banco || coalesce(' · ' || c.ultimos4, '') from public.cuentas_bancarias c where c.id = g.cuenta_salida_id),
+         g.urgente or coalesce(pp.estado = 'presentada', false)
+    from public.erp_pagos g left join public.erp_propuestas_pago pp on pp.id = g.propuesta_id
+   where public.erp_acceso() and (g.origen_tipo is distinct from 'estiba' or public.erp_registra())
+$$;
+
+create or replace function public.erp_pendientes()
+returns table (clase text, id uuid, numero bigint, tercero text, descripcion text, moneda text, monto numeric,
+               registrado_por text, registrado_en timestamptz, nivel text, puedo_aprobar boolean)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select 'soya_precio'::text, l.id, l.numero, t.nombre,
+           format('Precio de soya: %s kg a %s %s/t', (select sum(public.erp_kilos_recepcion(c.recepcion_id)) from public.erp_lote_camiones c where c.lote_id = l.id), l.precio_t, l.moneda),
+           l.moneda, round((select sum(public.erp_kilos_recepcion(c.recepcion_id)) from public.erp_lote_camiones c where c.lote_id = l.id) / 1000 * l.precio_t, 2),
+           u.nombre, l.precio_registrado_en, 'Gerente General'::text, public.erp_puede_aprobar('soya', null, l.precio_registrado_por)
+      from public.erp_lotes_soya l join public.terceros t on t.id = l.tercero_id left join public.usuarios u on u.id = l.precio_registrado_por
+     where l.estado = 'en_precio' and l.precio_t is not null
+    union all
+    select 'soya_ajuste', a.id, l.numero, t.nombre, format('Ajuste de %s: %s', a.tipo, a.motivo), l.moneda, a.monto, u.nombre, a.registrado_en,
+           'Gerente General', public.erp_puede_aprobar('soya', null, a.registrado_por)
+      from public.erp_lote_ajustes a join public.erp_lotes_soya l on l.id = a.lote_id join public.terceros t on t.id = l.tercero_id
+      left join public.usuarios u on u.id = a.registrado_por
+     where a.estado = 'propuesto'
+    union all
+    select 'compra', k.id, k.numero, t.nombre, case when k.con_oc then 'Orden de compra' else 'Compra' end || coalesce(' · ' || k.area, ''),
+           k.moneda, k.total, u.nombre, k.registrado_en,
+           case when public.erp_bs(k.moneda, k.total) >= 20000 then 'Gerente General' else 'Jefe adm. financiero' end,
+           public.erp_puede_aprobar('general', public.erp_bs(k.moneda, k.total), k.registrado_por)
+      from public.erp_compras k join public.terceros t on t.id = k.tercero_id left join public.usuarios u on u.id = k.registrado_por
+     where k.estado = 'registrada'
+    union all
+    select 'flete', f.id, f.numero, t.nombre, 'Liquidación de fletes (' || f.modalidad || ')', 'BOB', f.total, u.nombre, f.registrado_en,
+           case when f.total >= 20000 then 'Gerente General' else 'Jefe adm. financiero' end,
+           public.erp_puede_aprobar('general', f.total, f.registrado_por)
+      from public.erp_fletes f join public.terceros t on t.id = f.tercero_id left join public.usuarios u on u.id = f.registrado_por
+     where f.estado = 'registrada'
+    union all
+    select 'estiba', e.id, e.numero, t.nombre, 'Liquidación de estiba (' || e.modalidad || ')', 'BOB', e.total, u.nombre, e.registrado_en,
+           'Jefe adm. financiero o Gerente General', public.erp_puede_aprobar('estiba', e.total, e.registrado_por)
+      from public.erp_estiba e join public.terceros t on t.id = e.tercero_id left join public.usuarios u on u.id = e.registrado_por
+     where e.estado = 'registrada' and public.erp_registra()
+    union all
+    select 'pago', g.id, g.numero, t.nombre, initcap(g.tipo) || ' · ' || g.medio || case when g.beneficiario_id <> g.tercero_id then ' · a ' || b.nombre else '' end,
+           g.moneda, g.monto, u.nombre, g.registrado_en,
+           case when g.origen_tipo = 'estiba' then 'Jefe adm. financiero o Gerente General'
+                when public.erp_bs(g.moneda, g.monto) >= 20000 then 'Gerente General' else 'Jefe adm. financiero' end,
+           public.erp_puede_aprobar(case when g.origen_tipo = 'estiba' then 'estiba' else 'general' end, public.erp_bs(g.moneda, g.monto), g.registrado_por)
+      from public.erp_pagos g join public.terceros t on t.id = g.tercero_id join public.terceros b on b.id = g.beneficiario_id
+      left join public.usuarios u on u.id = g.registrado_por
+     where g.estado = 'registrado' and (g.origen_tipo is distinct from 'estiba' or public.erp_registra())
+  ) x (clase, id, numero, tercero, descripcion, moneda, monto, registrado_por, registrado_en, nivel, puedo_aprobar)
+  where public.erp_acceso()
+  order by puedo_aprobar desc, registrado_en
+$$;
+
+create or replace function public.erp_saldos()
+returns table (tercero_id uuid, nombre text, roles text[], saldo_bob numeric, saldo_usd numeric, soya_kg_sin_precio numeric,
+               soya_lotes_sin_precio bigint, ultimo_movimiento date)
+language sql stable security definer set search_path = public as $$
+  with mov as (
+    select l.tercero_id, sum(l.monto) filter (where l.moneda = 'BOB') bob, sum(l.monto) filter (where l.moneda = 'USD') usd, max(l.fecha) ult
+      from public.erp_libro l
+     where public.erp_acceso() and (l.origen_tipo <> 'estiba' or public.erp_registra())
+     group by 1
+  ), soya as (
+    select s.tercero_id, sum(public.erp_kilos_recepcion(c.recepcion_id)) kg, count(distinct s.id) lotes
+      from public.erp_lotes_soya s join public.erp_lote_camiones c on c.lote_id = s.id
+     where public.erp_acceso() and s.estado <> 'aprobado'
+     group by 1
+  )
+  select t.id, t.nombre, public.erp_roles_tercero(t.id), coalesce(m.bob, 0), coalesce(m.usd, 0), coalesce(s.kg, 0), coalesce(s.lotes, 0), m.ult
+    from public.terceros t
+    left join mov m on m.tercero_id = t.id
+    left join soya s on s.tercero_id = t.id
+   where public.erp_acceso() and (m.tercero_id is not null or s.tercero_id is not null)
+   order by coalesce(s.kg, 0) > 0 desc, abs(coalesce(m.bob, 0)) + abs(coalesce(m.usd, 0)) desc, t.nombre
+$$;
+
+create or replace function public.erp_libro_tercero(p_tercero uuid)
+returns table (id uuid, fecha date, tipo text, concepto text, moneda text, monto numeric, saldo numeric, origen_tipo text,
+               origen_id uuid, registrado_por text, registrado_en timestamptz)
+language sql stable security definer set search_path = public as $$
+  select l.id, l.fecha, l.tipo, l.concepto, l.moneda, l.monto,
+         sum(l.monto) over (partition by l.moneda order by l.fecha, l.registrado_en, l.id),
+         l.origen_tipo, l.origen_id, u.nombre, l.registrado_en
+    from public.erp_libro l left join public.usuarios u on u.id = l.registrado_por
+   where public.erp_acceso() and l.tercero_id = p_tercero and (l.origen_tipo <> 'estiba' or public.erp_registra())
+   order by l.moneda, l.fecha, l.registrado_en, l.id
+$$;
+
+create or replace function public.erp_pago_registrar(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_tipo text := p ->> 'tipo';
+  v_tercero uuid := (p ->> 'tercero_id')::uuid;
+  v_benef uuid := coalesce(nullif(p ->> 'beneficiario_id', '')::uuid, (p ->> 'tercero_id')::uuid);
+  v_moneda text := p ->> 'moneda';
+  v_monto numeric := round((p ->> 'monto')::numeric, 2);
+  v_medio text := p ->> 'medio';
+  v_origen_tipo text := nullif(p ->> 'origen_tipo', '');
+  v_origen uuid := nullif(p ->> 'origen_id', '')::uuid;
+  v_en_tramite numeric;
+  v_id uuid;
+begin
+  if not (public.erp_registra() or (v_origen_tipo = 'flete' and public.erp_liquida_fletes())) then
+    raise exception 'No tiene permiso para registrar pagos.';
+  end if;
+  if v_tipo not in ('anticipo', 'pago') then raise exception 'Elija anticipo o pago.'; end if;
+  if coalesce(v_monto, 0) <= 0 then raise exception 'Escriba el monto.'; end if;
+  if not exists (select 1 from public.terceros where id = v_tercero and activo) or not exists (select 1 from public.terceros where id = v_benef and activo) then
+    raise exception 'Elija a quién se paga.';
+  end if;
+  perform public.erp__exigir_documento(v_tercero);
+  perform public.erp__exigir_documento(v_benef);
+  if v_origen_tipo is not null and not exists (
+       select 1 from public.erp_lotes_soya where v_origen_tipo = 'soya' and id = v_origen and tercero_id = v_tercero
+       union all select 1 from public.erp_compras where v_origen_tipo = 'compra' and id = v_origen and tercero_id = v_tercero
+       union all select 1 from public.erp_fletes where v_origen_tipo = 'flete' and id = v_origen and tercero_id = v_tercero
+       union all select 1 from public.erp_estiba where v_origen_tipo = 'estiba' and id = v_origen and tercero_id = v_tercero) then
+    raise exception 'Ese documento no es de este tercero.';
+  end if;
+  if v_medio = 'efectivo' and public.erp_bs(v_moneda, v_monto) >= 50000 then
+    raise exception 'Desde Bs 50.000 el pago va por banco, no en efectivo.';
+  end if;
+  if v_tipo = 'pago' then
+    select coalesce(sum(monto), 0) into v_en_tramite from public.erp_pagos
+     where tercero_id = v_tercero and moneda = v_moneda and tipo = 'pago' and estado in ('registrado', 'aprobado');
+    if v_monto + v_en_tramite > public.erp_saldo(v_tercero, v_moneda) then
+      raise exception 'El pago supera lo que se le debe (% %, con lo que ya está en trámite). Si es adelantado, regístrelo como anticipo.',
+        public.erp_saldo(v_tercero, v_moneda) - v_en_tramite, v_moneda;
+    end if;
+  end if;
+  insert into public.erp_pagos (tipo, tercero_id, beneficiario_id, origen_tipo, origen_id, fecha, moneda, monto, medio, nota)
+  values (v_tipo, v_tercero, v_benef, v_origen_tipo, v_origen, coalesce((p ->> 'fecha')::date, current_date), v_moneda, v_monto, v_medio,
+          nullif(btrim(p ->> 'nota'), ''))
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.erp_cartera()
+returns table (tercero_id uuid, cliente text, moneda text, pendiente numeric, vencido numeric, a_favor numeric, cheques_cartera numeric,
+               limite numeric, limite_moneda text, plazo_dias integer, facturas_abiertas bigint, vence_proxima date)
+language sql stable security definer set search_path = public as $$
+  with fac as (
+    select f.tercero_id, f.moneda, public.erp__saldo_factura(f.id) saldo, public.erp__vence(f.id) vence
+      from public.erp_facturas f where f.estado = 'emitida'
+  ), f2 as (
+    select tercero_id, moneda, sum(saldo) filter (where saldo > 0) pendiente,
+           sum(saldo) filter (where saldo > 0 and vence < public.erp__hoy()) vencido,
+           count(*) filter (where saldo > 0) abiertas, min(vence) filter (where saldo > 0 and vence >= public.erp__hoy()) proxima
+      from fac group by 1, 2
+  ), cob as (
+    select k.tercero_id, k.moneda, sum(public.erp__disponible(k.id)) a_favor,
+           sum(k.importe) filter (where k.estado = 'en_cartera') cartera
+      from public.erp_cobros k where k.estado in ('confirmado', 'en_cartera') group by 1, 2
+  ), todo as (
+    select tercero_id, moneda from f2 union select tercero_id, moneda from cob
+  )
+  select x.tercero_id, t.nombre, x.moneda, coalesce(f2.pendiente, 0), coalesce(f2.vencido, 0), coalesce(cob.a_favor, 0),
+         coalesce(cob.cartera, 0), cr.limite, cr.moneda, cr.plazo_dias, coalesce(f2.abiertas, 0), f2.proxima
+    from todo x join public.terceros t on t.id = x.tercero_id
+    left join f2 on f2.tercero_id = x.tercero_id and f2.moneda = x.moneda
+    left join cob on cob.tercero_id = x.tercero_id and cob.moneda = x.moneda
+    left join public.erp_credito cr on cr.tercero_id = x.tercero_id
+   where public.erp_ve_ventas()
+   order by coalesce(f2.vencido, 0) desc, coalesce(f2.pendiente, 0) desc, t.nombre
+$$;
+
+create or replace function public.erp__control(p_asignacion uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_tercero uuid := public.erp__cliente_camion(p_asignacion);
+  v_carga record;
+  v_nacional boolean := false;
+  v_vencido numeric := 0;
+  v_pendiente numeric := 0;
+  v_limite numeric := 0;
+  v_esperado numeric;
+  v_dif numeric;
+  v_margen numeric := public.erp__param('erp_margen_bascula_kg', 100);
+  v_credito_req boolean := false;
+  v_peso_req boolean := false;
+begin
+  select * into v_carga from public.erp__carga_camion(p_asignacion);
+  if v_tercero is not null then
+    v_nacional := exists (select 1 from public.erp_ventas where tercero_id = v_tercero and tipo = 'nacional' and estado = 'aprobada')
+                  or exists (select 1 from public.erp_credito where tercero_id = v_tercero);
+    select coalesce(sum(public.erp_bs(f.moneda, public.erp__saldo_factura(f.id))), 0),
+           coalesce(sum(public.erp_bs(f.moneda, public.erp__saldo_factura(f.id))) filter (where public.erp__vence(f.id) < public.erp__hoy()), 0)
+      into v_pendiente, v_vencido
+      from public.erp_facturas f where f.tercero_id = v_tercero and f.estado = 'emitida';
+    v_limite := coalesce((select public.erp_bs(moneda, limite) from public.erp_credito where tercero_id = v_tercero), 0);
+    v_credito_req := v_nacional and (v_vencido > 0.009 or v_pendiente > v_limite + 0.009);
+  end if;
+  if v_carga.sacos is not null and v_carga.pesado then
+    v_esperado := v_carga.kg_nominal + v_carga.sacos * public.erp__param('erp_peso_saco_vacio_kg', 0.1);
+    v_dif := v_carga.neto_kg - v_esperado;
+    v_peso_req := abs(v_dif) > v_margen;
+  end if;
+  return jsonb_build_object(
+    'tercero_id', v_tercero, 'nacional', v_nacional, 'vencido_bs', round(v_vencido, 2), 'pendiente_bs', round(v_pendiente, 2),
+    'limite_bs', round(v_limite, 2), 'credito_requiere', v_credito_req,
+    'credito_autorizado', exists (select 1 from public.erp_despacho_autorizaciones where asignacion_id = p_asignacion and tipo = 'credito'),
+    'pesado', coalesce(v_carga.pesado, false), 'sacos', v_carga.sacos, 'kg_nominal', v_carga.kg_nominal,
+    'esperado_kg', round(v_esperado, 1), 'neto_kg', v_carga.neto_kg, 'diferencia_kg', round(v_dif, 1), 'margen_kg', v_margen,
+    'peso_requiere', v_peso_req,
+    'peso_autorizado', exists (select 1 from public.erp_despacho_autorizaciones where asignacion_id = p_asignacion and tipo = 'peso'));
+end $$;
+
+create or replace function public.erp__cierre_control(p_mes date)
+returns table (orden int, clave text, titulo text, cantidad bigint, detalle text, bloquea boolean, enlace text)
+language sql stable security definer set search_path = public as $$
+  with p as (select date_trunc('month', p_mes)::date m, (date_trunc('month', p_mes) + interval '1 month - 1 day')::date f)
+  select 1, 'compras', 'Compras sin aprobar o sin recibir', count(*), 'Hasta el último día del mes', true, '/erp/compras'
+    from public.erp_compras k, p where k.estado in ('registrada', 'aprobada') and k.fecha <= p.f
+  union all
+  select 2, 'cobros', 'Cobros sin confirmar', count(*), 'Incluye cheques cuya fecha de cobro ya pasó', true, '/erp/firmas'
+    from public.erp_cobros k, p
+   where (k.estado = 'registrado' and k.fecha <= p.f) or (k.estado = 'en_cartera' and coalesce(k.cheque_fecha, k.fecha) <= p.f)
+  union all
+  select 3, 'caja_chica', 'Caja chica sin rendir o sin reponer',
+         (select count(*) from public.erp_cc_gastos g where g.estado = 'registrado' and g.rendicion_id is null and g.fecha <= p.f)
+         + (select count(*) from public.erp_cc_rendiciones r where r.estado = 'presentada'),
+         'Gastos sin rendición y rendiciones sin aprobar', true, '/erp/caja-chica'
+    from p
+  union all
+  select 4, 'arqueo', 'Caja chica sin arqueo del mes', count(*), 'Un arqueo desde el 1 del mes, que cuadre o esté ajustado', true, '/erp/caja-chica'
+    from public.cuentas_bancarias c, p
+   where c.fondo_fijo is not null and c.activa and c.creado_en::date <= p.f
+     and not exists (select 1 from public.erp_arqueos a where a.caja_id = c.id and a.fecha >= p.m and a.estado in ('cuadra', 'ajustado'))
+  union all
+  select 5, 'bancos', 'Cuentas de banco sin conciliar el mes', count(*), 'Conciliación del mes cerrada por la contadora', true, '/erp/conciliacion'
+    from public.cuentas_bancarias c, p
+   where c.clase = 'banco' and c.activa and c.creado_en::date <= p.f
+     and not exists (select 1 from public.erp_conciliaciones k where k.cuenta_id = c.id and k.mes = p.m and k.estado = 'cerrada')
+  union all
+  select 6, 'ajustes', 'Ajustes de cierre por aprobar', count(*), 'Correcciones de meses anteriores', true, '/erp/firmas'
+    from public.erp_ajustes_cierre j where j.estado = 'propuesto'
+  union all
+  select 7, 'soya', 'Lotes de soya sin precio aprobado', count(*),
+         coalesce(to_char(sum((select sum(public.erp_kilos_recepcion(lc.recepcion_id)) from public.erp_lote_camiones lc where lc.lote_id = l.id)),
+                          'FM999G999G990') || ' kg sin precio; no impide cerrar', 'No impide cerrar'),
+         false, '/erp/soya'
+    from public.erp_lotes_soya l where l.estado <> 'aprobado'
+$$;
+
+create or replace function public.erp__cierre_paquete(p_mes date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with p as (
+    select date_trunc('month', p_mes)::date m, (date_trunc('month', p_mes) + interval '1 month - 1 day')::date f,
+           public.tipo_cambio_del_dia((date_trunc('month', p_mes) + interval '1 month - 1 day')::date) tc
+  ), mov as (
+    select x.* from public.erp__movimientos() x, p where x.fecha <= p.f
+  ), cuentas as (
+    select c.banco || coalesce(' · ' || c.ultimos4, '') nombre, c.clase, c.moneda, c.fondo_fijo is not null caja_chica,
+           coalesce(sum(x.monto) filter (where x.fecha < p.m), 0) inicio,
+           coalesce(sum(x.monto) filter (where x.fecha >= p.m and x.monto > 0), 0) entradas,
+           coalesce(-sum(x.monto) filter (where x.fecha >= p.m and x.monto < 0), 0) salidas,
+           coalesce(sum(x.monto), 0) fin
+      from public.cuentas_bancarias c cross join p left join mov x on x.cuenta_id = c.id
+     where c.activa or exists (select 1 from mov y where y.cuenta_id = c.id)
+     group by c.id, c.banco, c.ultimos4, c.clase, c.moneda, c.fondo_fijo
+  ), fac as (
+    select f.id, f.tercero_id, f.moneda,
+           f.total - coalesce((select sum(a.monto) from public.erp_cobro_aplicaciones a, p where a.factura_id = f.id and a.activa and a.fecha <= p.f), 0)
+                   - coalesce((select sum(n.monto) from public.erp_notas_credito n, p where n.factura_id = f.id and n.estado = 'aprobada' and n.fecha <= p.f), 0) saldo,
+           public.erp__vence(f.id) vence
+      from public.erp_facturas f, p where f.estado = 'emitida' and f.fecha <= p.f
+  ), deben as (
+    select t.nombre cliente, fac.moneda, sum(fac.saldo) saldo, coalesce(sum(fac.saldo) filter (where fac.vence <= (select f from p)), 0) vencido
+      from fac join public.terceros t on t.id = fac.tercero_id where fac.saldo > 0 group by t.nombre, fac.moneda
+  ), debemos as (
+    select t.nombre tercero, l.moneda, sum(l.monto) saldo
+      from public.erp_libro l join public.terceros t on t.id = l.tercero_id, p
+     where l.fecha <= p.f group by t.nombre, l.moneda having sum(l.monto) <> 0
+  )
+  select jsonb_build_object(
+    'mes', p.m, 'desde', p.m, 'hasta', p.f, 'tc_cierre', p.tc, 'generado_en', now(),
+    'cuentas', coalesce((select jsonb_agg(to_jsonb(c) order by c.clase, c.caja_chica, c.moneda, c.nombre) from cuentas c), '[]'),
+    'compras', coalesce((select jsonb_agg(jsonb_build_object('numero', k.numero, 'fecha', k.fecha, 'proveedor', t.nombre, 'con_factura', k.con_factura,
+                                  'factura_numero', k.factura_numero, 'moneda', k.moneda, 'total', k.total, 'estado', k.estado) order by k.fecha, k.numero)
+                           from public.erp_compras k join public.terceros t on t.id = k.tercero_id
+                          where k.fecha between p.m and p.f and k.estado not in ('anulada', 'rechazada')), '[]'),
+    'ventas', coalesce((select jsonb_agg(jsonb_build_object('numero', f.numero, 'fecha', f.fecha, 'cliente', t.nombre, 'moneda', f.moneda, 'total', f.total,
+                                 'tc', f.tc, 'total_bs', round(case when f.moneda = 'USD' then f.total * f.tc else f.total end, 2)) order by f.fecha, f.numero_int)
+                          from public.erp_facturas f join public.terceros t on t.id = f.tercero_id
+                         where f.fecha between p.m and p.f and f.estado = 'emitida'), '[]'),
+    'notas_credito', coalesce((select jsonb_agg(jsonb_build_object('numero', n.numero, 'fecha', n.fecha, 'cliente', t.nombre, 'factura', f.numero,
+                                 'moneda', n.moneda, 'monto', n.monto, 'motivo', n.motivo) order by n.fecha, n.numero)
+                          from public.erp_notas_credito n join public.erp_facturas f on f.id = n.factura_id join public.terceros t on t.id = n.tercero_id
+                         where n.fecha between p.m and p.f and n.estado = 'aprobada'), '[]'),
+    'conciliaciones', coalesce((select jsonb_agg(jsonb_build_object('cuenta', c.banco || coalesce(' · ' || c.ultimos4, ''), 'moneda', c.moneda,
+                                 'estado', coalesce(k.estado, 'sin abrir'), 'saldo_extracto', k.saldo_extracto, 'diferencia', k.diferencia, 'nota', k.nota,
+                                 'saldo_sistema', (select coalesce(sum(x.monto), 0) from mov x where x.cuenta_id = c.id)) order by c.moneda, c.banco)
+                          from public.cuentas_bancarias c left join public.erp_conciliaciones k on k.cuenta_id = c.id and k.mes = p.m
+                         where c.clase = 'banco' and (c.activa or k.id is not null)), '[]'),
+    'arqueos', coalesce((select jsonb_agg(jsonb_build_object('numero', a.numero, 'caja', c.banco, 'fecha', a.fecha, 'contado', a.contado,
+                                 'saldo_sistema', a.saldo_sistema, 'diferencia', a.diferencia, 'estado', a.estado) order by a.fecha, a.numero)
+                          from public.erp_arqueos a join public.cuentas_bancarias c on c.id = a.caja_id
+                         where a.fecha between p.m and p.f + 5 and a.estado <> 'rechazado'), '[]'),
+    'nos_deben', coalesce((select jsonb_agg(jsonb_build_object('cliente', d.cliente, 'moneda', d.moneda, 'saldo', d.saldo, 'vencido', d.vencido,
+                                 'saldo_bs', round(case when d.moneda = 'USD' then d.saldo * p.tc else d.saldo end, 2)) order by d.moneda, d.saldo desc)
+                          from deben d), '[]'),
+    'debemos', coalesce((select jsonb_agg(jsonb_build_object('tercero', d.tercero, 'moneda', d.moneda, 'saldo', d.saldo) order by d.moneda, d.saldo desc)
+                          from debemos d), '[]'),
+    'dif_cambio_bs', coalesce((select sum(a.dif_cambio_bs) from public.erp_cobro_aplicaciones a where a.activa and a.fecha between p.m and p.f), 0)
+                     + coalesce((select sum(x.dif_cambio_bs) from public.erp_traspasos x where x.estado = 'hecho' and x.fecha between p.m and p.f), 0),
+    'ajustes', coalesce((select jsonb_agg(jsonb_build_object('numero', j.numero, 'fecha', j.fecha, 'corrige', j.documento, 'mes_original', j.mes_original,
+                                 'moneda', j.moneda, 'monto', j.monto, 'motivo', j.motivo) order by j.numero)
+                          from public.erp_ajustes_cierre j where j.estado = 'aprobado' and j.fecha between p.m and p.f), '[]')
+  )
+  from p
+$$;
+
+create or replace function public.erp_posicion(p_dias int default 7) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_hoy date := public.erp__hoy();
+  v_dias int := case when p_dias = 30 then 30 else 7 end;
+  v_hasta date;
+  v_tc numeric := public.tipo_cambio_del_dia(public.erp__hoy());
+  v_dia int := public.erp__dia_pagos();
+  v_prox date;
+begin
+  if not public.erp__ve_cierre() then raise exception 'La posición la ven el Gerente General, el Jefe administrativo financiero, el auxiliar y la contadora.'; end if;
+  v_hasta := v_hoy + v_dias;
+  v_prox := case when v_dia is null then v_hoy else v_hoy + ((v_dia - extract(isodow from v_hoy)::int + 7) % 7) end;
+  return (
+    with cuentas as (
+      select c.id, c.banco || coalesce(' · ' || c.ultimos4, '') nombre, c.clase, c.moneda, c.fondo_fijo is not null caja_chica,
+             public.erp__saldo_cuenta(c.id, null) saldo
+        from public.cuentas_bancarias c where c.activa
+    ), fac as (
+      select f.id, f.numero, t.nombre cliente, f.moneda, public.erp__saldo_factura(f.id) saldo, public.erp__vence(f.id) vence
+        from public.erp_facturas f join public.terceros t on t.id = f.tercero_id where f.estado = 'emitida'
+    ), previstos as (
+      select g.*, greatest(v_hoy, case when g.propuesta_id is not null then (select fecha_pago from public.erp_propuestas_pago pp where pp.id = g.propuesta_id)
+                                       when g.urgente then v_hoy else v_prox end) dia
+        from public.erp_pagos g where g.estado = 'aprobado' or (g.estado = 'registrado' and g.propuesta_id is not null)
+    ), compras as (
+      select k.id, k.numero, t.nombre proveedor, k.moneda, k.fecha + coalesce(k.plazo_dias, 0) vence,
+             k.total - coalesce((select sum(g.monto) from public.erp_pagos g where g.origen_tipo = 'compra' and g.origen_id = k.id
+                                    and (g.estado = 'pagado' or g.id in (select id from previstos))), 0) saldo
+        from public.erp_compras k join public.terceros t on t.id = k.tercero_id where k.estado = 'recibida'
+    ), libro as (
+      select l.tercero_id, l.moneda, sum(l.monto) saldo from public.erp_libro l group by 1, 2
+    ), mon as (select unnest(array['BOB', 'USD']) moneda), flujo as (
+      select f.vence fecha, 'entrada' tipo, format('Factura %s · %s', f.numero, f.cliente) concepto, f.moneda, f.saldo monto, '/erp/cobros' enlace
+        from fac f where f.saldo > 0 and f.vence between v_hoy and v_hasta
+      union all
+      select g.dia, 'salida', format('%s %s · %s%s', case g.tipo when 'anticipo' then 'Anticipo' else 'Pago' end, g.numero, t.nombre,
+                                     case when g.estado = 'registrado' then ' (en propuesta, sin firma)' when g.urgente then ' (urgente)' else '' end),
+             g.moneda, g.monto, '/erp/propuestas'
+        from previstos g join public.terceros t on t.id = g.tercero_id where g.dia <= v_hasta
+      union all
+      select k.vence, 'salida', format('Compra %s · %s (vence)', k.numero, k.proveedor), k.moneda, k.saldo, '/erp/compras'
+        from compras k where k.saldo > 0 and k.vence between v_hoy and v_hasta
+    )
+    select jsonb_build_object(
+      'hoy', v_hoy, 'dias', v_dias, 'hasta', v_hasta, 'tc', v_tc, 'proximo_pago', v_prox, 'dia_pagos', v_dia,
+      'cuentas', coalesce((select jsonb_agg(jsonb_build_object('nombre', c.nombre, 'clase', c.clase, 'moneda', c.moneda, 'caja_chica', c.caja_chica,
+                                   'saldo', c.saldo) order by c.clase, c.caja_chica, c.moneda, c.nombre) from cuentas c), '[]'),
+      'totales', (select jsonb_build_object('BOB', coalesce(sum(saldo) filter (where moneda = 'BOB'), 0), 'USD', coalesce(sum(saldo) filter (where moneda = 'USD'), 0),
+                                            'total_bs', round(coalesce(sum(case when moneda = 'USD' then saldo * v_tc else saldo end), 0), 2)) from cuentas),
+      'cobrar', (select jsonb_object_agg(m.moneda, jsonb_build_object(
+                    'vencido', coalesce((select sum(saldo) from fac where moneda = m.moneda and saldo > 0 and vence < v_hoy), 0),
+                    'periodo', coalesce((select sum(saldo) from fac where moneda = m.moneda and saldo > 0 and vence between v_hoy and v_hasta), 0),
+                    'despues', coalesce((select sum(saldo) from fac where moneda = m.moneda and saldo > 0 and vence > v_hasta), 0),
+                    'sin_fecha', coalesce((select sum(saldo) from fac where moneda = m.moneda and saldo > 0 and vence is null), 0),
+                    'a_favor', coalesce((select sum(public.erp__disponible(k.id)) from public.erp_cobros k where k.moneda = m.moneda and k.estado = 'confirmado'), 0)))
+                   from mon m),
+      'pagar', (select jsonb_object_agg(m.moneda, jsonb_build_object(
+                    'vencido', coalesce((select sum(saldo) from compras where moneda = m.moneda and saldo > 0 and vence < v_hoy), 0),
+                    'periodo', coalesce((select sum(saldo) from compras where moneda = m.moneda and saldo > 0 and vence between v_hoy and v_hasta), 0),
+                    'despues', coalesce((select sum(saldo) from compras where moneda = m.moneda and saldo > 0 and vence > v_hasta), 0),
+                    'sin_fecha', greatest(coalesce((select sum(saldo) from libro where moneda = m.moneda and saldo > 0), 0)
+                                          - coalesce((select sum(saldo) from compras where moneda = m.moneda and saldo > 0), 0), 0),
+                    'anticipos_dados', coalesce((select -sum(saldo) from libro where moneda = m.moneda and saldo < 0), 0)))
+                  from mon m),
+      'flujo', coalesce((select jsonb_agg(to_jsonb(x) order by x.fecha, x.tipo, x.concepto) from flujo x), '[]'),
+      'cheques', coalesce((select jsonb_agg(jsonb_build_object('numero', k.numero, 'cliente', t.nombre, 'cheque', k.cheque_numero, 'banco', k.cheque_banco,
+                                   'fecha', k.cheque_fecha, 'moneda', k.moneda, 'importe', k.importe) order by k.cheque_fecha, k.numero)
+                           from public.erp_cobros k join public.terceros t on t.id = k.tercero_id where k.estado = 'en_cartera'), '[]'),
+      'soya', (select jsonb_build_object('lotes', count(*),
+                     'kg', coalesce(sum((select sum(public.erp_kilos_recepcion(lc.recepcion_id)) from public.erp_lote_camiones lc where lc.lote_id = l.id)), 0))
+                 from public.erp_lotes_soya l where l.estado <> 'aprobado')
+    )
+  );
+end $$;
+
+create or replace function public.erp_pendientes_caja()
+returns table (clase text, id uuid, numero bigint, tercero text, descripcion text, moneda text, monto numeric,
+               registrado_por text, registrado_en timestamptz, nivel text, puedo_aprobar boolean)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select 'saldo_inicial'::text, s.cuenta_id, null::bigint, c.banco || coalesce(' · ' || c.ultimos4, ''), format('Saldo inicial al %s', to_char(s.fecha, 'DD/MM/YYYY')),
+           c.moneda, s.monto, u.nombre, s.registrado_en, 'Gerente General'::text, public.erp_puede_aprobar('soya', null, s.registrado_por)
+      from public.erp_saldos_iniciales s join public.cuentas_bancarias c on c.id = s.cuenta_id left join public.usuarios u on u.id = s.registrado_por
+     where s.estado = 'registrado'
+    union all
+    select 'cambio', x.id, x.numero, o.banco || ' → ' || d.banco,
+           format('Cambio de dólares en %s', case x.lugar when 'banco' then 'el banco' else 'casa de cambio' end),
+           o.moneda, x.monto_origen, u.nombre, x.registrado_en, 'Gerente General', public.erp_es_gg()
+      from public.erp_traspasos x join public.cuentas_bancarias o on o.id = x.origen_id join public.cuentas_bancarias d on d.id = x.destino_id
+      left join public.usuarios u on u.id = x.registrado_por
+     where x.tipo = 'cambio' and x.estado = 'registrado'
+    union all
+    select 'rendicion', r.id, r.numero, c.banco, format('Rendición de caja chica (%s gastos)', (select count(*) from public.erp_cc_gastos g where g.rendicion_id = r.id)),
+           'BOB', r.total, u.nombre, r.presentada_en, 'Jefe adm. financiero',
+           r.presentada_por is distinct from auth.uid() and c.custodio_id is distinct from auth.uid()
+             and (coalesce(public.erp_cargo() = 'jefe_adm_financiero', false)
+                  or (public.erp_es_gg() and public.erp_cargo_de(c.custodio_id) = 'jefe_adm_financiero'))
+      from public.erp_cc_rendiciones r join public.cuentas_bancarias c on c.id = r.caja_id left join public.usuarios u on u.id = r.presentada_por
+     where r.estado = 'presentada'
+    union all
+    select 'arqueo', a.id, a.numero, c.banco, format('Ajuste por arqueo: contado %s, sistema %s', a.contado, a.saldo_sistema),
+           c.moneda, a.diferencia, u.nombre, a.hecho_en, 'Gerente General', public.erp_puede_aprobar('soya', null, a.hecho_por)
+      from public.erp_arqueos a join public.cuentas_bancarias c on c.id = a.caja_id left join public.usuarios u on u.id = a.hecho_por
+     where a.estado = 'por_aprobar'
+  ) x
+   where public.erp_acceso()
+$$;
+
+drop function public.erp_cc_estado();
+create function public.erp_cc_estado()
+returns table (caja_id uuid, nombre text, fondo numeric, saldo numeric, custodio text, soy_custodio boolean, por_rendir numeric,
+               gastos_por_rendir bigint, ultima_rendicion timestamptz, ultimo_arqueo date, rendicion_presentada uuid)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.banco, c.fondo_fijo, public.erp__saldo_cuenta(c.id, null), u.nombre, c.custodio_id = auth.uid(),
+         coalesce((select sum(g.monto) from public.erp_cc_gastos g where g.caja_id = c.id and g.estado = 'registrado' and g.rendicion_id is null), 0),
+         (select count(*) from public.erp_cc_gastos g where g.caja_id = c.id and g.estado = 'registrado' and g.rendicion_id is null),
+         (select max(r.presentada_en) from public.erp_cc_rendiciones r where r.caja_id = c.id),
+         (select max(a.fecha) from public.erp_arqueos a where a.caja_id = c.id),
+         (select r.id from public.erp_cc_rendiciones r where r.caja_id = c.id and r.estado = 'presentada' limit 1)
+    from public.cuentas_bancarias c left join public.usuarios u on u.id = c.custodio_id
+   where public.erp_acceso() and c.fondo_fijo is not null and c.activa
+   order by c.banco
+$$;
+
+drop function public.erp_conciliacion_ver(uuid);
+create function public.erp_conciliacion_ver(p_id uuid)
+returns table (id uuid, cuenta_id uuid, cuenta text, moneda text, mes date, saldo_extracto numeric, estado text, diferencia_cierre numeric,
+               nota text, saldo_sistema numeric, conciliado numeric, cerrada_por text)
+language sql stable security definer set search_path = public as $$
+  select k.id, k.cuenta_id, c.banco || coalesce(' · ' || c.ultimos4, ''), c.moneda, k.mes, k.saldo_extracto, k.estado, k.diferencia, k.nota,
+         public.erp__saldo_cuenta(k.cuenta_id, (k.mes + interval '1 month - 1 day')::date), public.erp__conciliado_hasta(k.id), u.nombre
+    from public.erp_conciliaciones k join public.cuentas_bancarias c on c.id = k.cuenta_id left join public.usuarios u on u.id = k.cerrada_por
+   where public.erp_acceso() and k.id = p_id
+$$;
+
+alter table public.erp_conciliaciones drop column firmada_por, drop column firmada_en;
+
+revoke all on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid) from public, anon;
+grant execute on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid) to authenticated;

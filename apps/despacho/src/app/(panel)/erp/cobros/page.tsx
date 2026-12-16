@@ -7,6 +7,7 @@ import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
+import { sumaPorMoneda } from '../totales';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
 import { anularCobro, anularFactura, documentosFactura, proponerNotaCredito, registrarCobro, registrarCxcInicial } from '../acciones';
@@ -97,6 +98,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
             <h2>Monto que entró</h2>
             <CifraViva modo="campo" campo="recibido" campoMoneda="moneda" moneda="BOB" grande />
             <Fila k="Comisión del banco" v={<CifraViva modo="campo" campo="comision" campoMoneda="moneda" moneda="BOB" />} />
+            <Fila k="Neto en cuenta" v={<CifraViva modo="campo" campo="recibido" menos="comision" campoMoneda="moneda" moneda="BOB" />} />
             <Fila k="Tipo de cambio" v="Oficial del día del ingreso" />
             <p className="ayuda">La comisión es gasto: la factura se da por cobrada en el monto completo.</p>
             <NotaFirma>El Gerente General confirma el cobro. Si él lo registra, lo confirma la Jefa administrativa financiera.</NotaFirma>
@@ -106,11 +108,11 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
           <Seccion n={1} titulo="Cliente">
             <Segmentado nombre="tipo" etiqueta="Tipo" opciones={[['cobro', 'Cobro de facturas'], ['anticipo', 'Anticipo de una venta']]} />
             <div className="erp-rejilla">
-              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" valor={cliente} />
               <Condicional campo="tipo" valores={['anticipo']}>
                 <label className="erp-campo">Venta del anticipo
-                  <select name="venta" defaultValue="">
-                    <option value="">—</option>
+                  <select name="venta" defaultValue="" required>
+                    <option value="">Elija…</option>
                     {ventas.map((v) => <option key={v.id} value={v.id}>V-{v.numero} · {v.cliente} · {v.referencia ?? v.documento}</option>)}
                   </select>
                 </label>
@@ -138,9 +140,9 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
             </div>
             <Condicional campo="medio" valores={['cheque']}>
               <div className="erp-rejilla tres">
-                <label className="erp-campo">N° de cheque<input name="cheque_numero" maxLength={40} /></label>
-                <label className="erp-campo">Banco del cheque<input name="cheque_banco" maxLength={80} /></label>
-                <label className="erp-campo">Fecha de cobro<input type="date" name="cheque_fecha" /></label>
+                <label className="erp-campo">N° de cheque<input name="cheque_numero" required maxLength={40} /></label>
+                <label className="erp-campo">Banco del cheque<input name="cheque_banco" required maxLength={80} /></label>
+                <label className="erp-campo">Fecha de cobro<input type="date" name="cheque_fecha" required /></label>
               </div>
               <p className="ayuda">El cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
             </Condicional>
@@ -168,7 +170,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
           <input type="hidden" name="volver" value={volver} />
           <Seccion n={1} titulo="Cliente y documento">
             <div className="erp-rejilla">
-              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" valor={cliente} />
               <label className="erp-campo">Documento<input name="documento" required maxLength={60} placeholder="N° de factura o contrato" /></label>
               <label className="erp-campo">Fecha del documento<input type="date" name="fecha" required max={hoy} /></label>
               <label className="erp-campo">Vencimiento <span className="erp-obligatorio">opcional</span><input type="date" name="vence" /></label>
@@ -291,6 +293,16 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td>{cartera.length} {cartera.length === 1 ? 'cliente' : 'clientes'}</td>
+                    <td className="num">{sumaPorMoneda(cartera, (c) => c.moneda, (c) => num(c.pendiente))}</td>
+                    <td className="num">{sumaPorMoneda(cartera, (c) => c.moneda, (c) => num(c.vencido))}</td>
+                    <td className="num">{sumaPorMoneda(cartera, (c) => c.moneda, (c) => num(c.a_favor))}</td>
+                    <td className="num">{sumaPorMoneda(cartera, (c) => c.moneda, (c) => num(c.cheques_cartera))}</td>
+                    <td colSpan={2}></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}
@@ -430,6 +442,14 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>{cobros.length} {cobros.length === 1 ? 'cobro' : 'cobros'} (sin anulados ni rechazados)</td>
+                  <td className="num">{sumaPorMoneda(cobros.filter((c) => !['anulado', 'rechazado'].includes(c.estado)), (c) => c.moneda, (c) => num(c.recibido))}</td>
+                  <td className="num">{sumaPorMoneda(cobros.filter((c) => !['anulado', 'rechazado'].includes(c.estado)), (c) => c.moneda, (c) => num(c.aplicado))}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}

@@ -31,14 +31,23 @@ function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 
 function destino(f: FormData) {
   const v = texto(f, 'volver');
   if (!v || !v.startsWith('/erp') || v.startsWith('//')) return '/erp';
-  // Se conserva solo «?id=» o «?caja=» con un uuid, para volver al detalle que se estaba viendo.
-  if (/^\/erp\/[a-z-]+\?(id|caja)=[0-9a-f-]{36}$/i.test(v)) return v;
+  // Se conserva solo «?id=», «?caja=» o «?cuenta=» con un uuid, para volver al detalle que se estaba viendo.
+  if (/^\/erp\/[a-z-]+\?(id|caja|cuenta)=[0-9a-f-]{36}$/i.test(v)) return v;
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   return v.split('?')[0] ?? '/erp';
 }
 
+/**
+ * Ruta del formulario que se envió (la pone Borrador.tsx): con un error se vuelve a él y no a la lista, y el
+ * formulario recupera lo escrito. Solo rutas del ERP con parámetros simples.
+ */
+function destinoError(f: FormData) {
+  const v = texto(f, 'volver_error');
+  return v && /^\/erp(\/[\w-]+)*(\?[\w-]+=[\w.-]*(&[\w-]+=[\w.-]*)*)?$/.test(v) ? v : null;
+}
+
 function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): never {
-  const d = ruta ?? destino(f);
+  const d = (!r.ok && destinoError(f)) || ruta || destino(f);
   revalidatePath('/erp', 'layout');
   redirect(`${d}${d.includes('?') ? '&' : '?'}${r.ok ? 'ok' : 'error'}=${encodeURIComponent(r.texto)}`);
 }

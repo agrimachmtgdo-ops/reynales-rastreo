@@ -1,5 +1,6 @@
 import { decidir } from './acciones';
 import Confirmar from './Confirmar';
+import BotonEnviar from './Envio';
 
 /**
  * Aprobar o rechazar algo que espera firma. La base decide si a este usuario le corresponde.
@@ -12,7 +13,7 @@ export function Decidir({ clase, id, volver, textoAprobar = 'Aprobar', que }: { 
         <input type="hidden" name="clase" value={clase} />
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="volver" value={volver} />
-        <button className="boton boton-chico" name="decision" value="aprobar">{textoAprobar}</button>
+        <BotonEnviar texto={textoAprobar} className="boton boton-chico" name="decision" value="aprobar" />
       </form>
       <form action={decidir}>
         <input type="hidden" name="clase" value={clase} />
