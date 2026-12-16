@@ -69,11 +69,26 @@ Para deshacerlo: `supabase/revertir/20280312000100_iot_e1_telemetria.sql` (deja 
 > del horómetro que ya funciona.
 > 1. Cada 5 s toma una muestra: `state` (GPIO32 = marcha por contacto auxiliar, GPIO33 = falla), `run_seconds_total`,
 >    `captured_at` en UTC desde el DS3231, `message_id` único (`EXT-001-` + contador guardado en NVS) y `sequence`.
-> 2. Cada 15 s envía por Wi-Fi un POST con el contrato de `docs/IOT-E1.md` (hasta 50 muestras por lote), con la
->    clave en la cabecera `x-device-key`. Guarda la URL, la clave y el Wi-Fi en NVS, no en el código.
-> 3. Si no hay Wi-Fi o la respuesta no es 200, guarda las muestras en un respaldo en NVS (como mínimo 2 horas) y
->    reenvía las más antiguas primero. Borra solo lo que vuelva en `aceptados` o `repetidos`.
-> 4. Solo lectura: no agregues ninguna salida ni función que mande al motor.
-> 5. Antes de cargar el firmware, identifica la placa y el puerto y muéstramelos. No declares una prueba como
+> 2. Cada 15 s envía un POST con el contrato de `docs/IOT-E1.md` (hasta 50 muestras por lote), con la clave en la
+>    cabecera `x-device-key`. Guarda la URL, la clave y el Wi-Fi en NVS, no en el código.
+> 3. Conexión principal por cable: módulo W5500 por SPI sobre la DevKit V1 (SCK 18, MISO 19, MOSI 23, CS 5), con
+>    DHCP. No uses los GPIO32 y 33, que son de las señales.
+> 4. Respaldo por Wi-Fi: si el cable no tiene enlace o no responde durante unos 30 s, pasa a Wi-Fi; mientras está en
+>    Wi-Fi revisa el cable cada minuto y vuelve a él cuando se recupera. Un solo envío a la vez, nunca por las dos vías.
+> 5. Si no hay ninguna red o la respuesta no es 200, guarda las muestras en un respaldo en NVS (como mínimo 2 horas)
+>    y reenvía las más antiguas primero. Borra solo lo que vuelva en `aceptados` o `repetidos`.
+> 6. Configuración del Wi-Fi sin computadora: si no tiene red Wi-Fi guardada (o si se mantiene presionado el botón BOOT unos segundos después de encender),
+>    el ESP32 crea la red «INDREY-EXT-001» con contraseña y una página para elegir la red de 2,4 GHz y su clave
+>    desde el celular. La página no muestra la clave del ERP. El cable sigue enviando mientras tanto.
+> 7. Solo lectura: no agregues ninguna salida ni función que mande al motor.
+> 8. Antes de cargar el firmware, identifica la placa y el puerto y muéstramelos. No declares una prueba como
 >    exitosa si no la ejecutaste: dime qué probaste y qué no.
-> 6. Nunca conectes 5 V, 24 V, 220 V o más directo al GPIO32: la señal entra por el módulo optoacoplado.
+> 9. Nunca conectes 5 V, 24 V, 220 V o más directo al GPIO32: la señal entra por el módulo optoacoplado.
+
+## Instalación de la red en planta (para Gabriel)
+
+- Punto de red a menos de 100 m del tablero, con salida a internet y DHCP; no hace falta abrir puertos.
+- Cable Cat6 blindado, en canaleta propia, separado de los cables de fuerza de los motores y del variador.
+- Revisar que llegue señal de Wi-Fi de 2,4 GHz al tablero, porque es el respaldo; si es débil, poner un repetidor.
+- Probar las dos vías antes de cerrar el tablero: desconectar el cable y ver en Centro de control que los datos
+  siguen llegando, y volver a conectarlo.
