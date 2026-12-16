@@ -16,7 +16,7 @@ export default function MotivoParada({ paradaId, motivoId, nota, motivos }: {
       </select>
       <input name="nota" defaultValue={nota ?? ''} maxLength={300} placeholder="Nota (opcional)" aria-label="Nota de la parada" />
       <button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar'}</button>
-      {estado && <span role="status" className={estado.ok ? 'iot-s' : 'iot-s iot-error'}>{estado.mensaje}</span>}
+      {estado && <span role="status" className={estado.ok ? 'iot-s' : 'iot-s iot-texto-error'}>{estado.mensaje}</span>}
     </form>
   );
 }

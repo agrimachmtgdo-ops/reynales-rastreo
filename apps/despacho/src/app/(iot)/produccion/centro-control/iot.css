@@ -176,7 +176,7 @@
 .iot-form-motivo input { width: 150px; }
 .iot-form-motivo button { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--iot-acento); color: #fff; cursor: pointer; }
 .iot-form-motivo button:disabled { opacity: .6; cursor: default; }
-.iot-error { color: #991B1B !important; }
+.iot-texto-error { color: #991B1B !important; }
 .iot-turno-sin-motivo { color: #92400E; font-weight: 600; }
 .iot-turno-en-turno { color: #166534; font-weight: 600; }
 .iot-turno-al-terminar { color: var(--iot-sec); }

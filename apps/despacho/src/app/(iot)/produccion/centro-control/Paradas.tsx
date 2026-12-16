@@ -34,7 +34,7 @@ export function ListaParadas({ paradas, motivos, puedeAsignar, nombres, leidoMs,
         {sinMotivo > 0 && <> · <b>{sinMotivo} sin motivo</b></>}
       </p>
       {error ? (
-        <p className="iot-s iot-error">No se pudieron leer las paradas: {error}</p>
+        <p className="iot-s iot-texto-error">No se pudieron leer las paradas: {error}</p>
       ) : paradas.length === 0 ? (
         <p className="iot-s">Hoy no hubo paradas de 1 minuto o más.</p>
       ) : (
