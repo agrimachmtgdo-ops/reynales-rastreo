@@ -10875,6 +10875,7 @@ a.tb-dia:hover { background: #f8faf8; }
 .cc-estado-falla { background: #FEE2E2; color: #991B1B; }
 .cc-estado-sin-senal, .cc-estado-sin-datos { background: #fff; color: #475569; border: 1px dashed #64748B; }
 .cc-desde { margin: 0; font-size: 16px; }
+.cc-reloj { font-variant-numeric: tabular-nums; }
 .cc-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .cc-datos div { padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
 .cc-datos dt { color: #64748B; font-size: 12px; }

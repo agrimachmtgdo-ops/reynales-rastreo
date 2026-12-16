@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duracion, horas, horaLaPaz, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
+import { cuentaEnVivo, duracion, horas, horaLaPaz, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
 
 test('estado: sin señal manda sobre el último estado', () => {
   assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 10 }).clave, 'operando');
   assert.equal(vistaEstado({ state: 'STOPPED', edad_s: 30 }).clave, 'detenida');
   assert.equal(vistaEstado({ state: 'FAULT', edad_s: 0 }).clave, 'falla');
-  assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 31 }).clave, 'sin-senal');
+  assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 45 }).clave, 'operando');
+  assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 46 }).clave, 'sin-senal');
+  assert.equal(vistaEstado({ state: 'RUNNING', edad_s: 46 }).texto, 'Sin conexión');
   assert.equal(vistaEstado({ state: 'UNKNOWN', edad_s: 5 }).clave, 'sin-senal');
   assert.equal(vistaEstado({ state: null, edad_s: null }).clave, 'sin-datos');
 });
@@ -23,4 +25,15 @@ test('duraciones y horas', () => {
   assert.equal(valor(null, 'A'), '—');
   assert.equal(valor(181.4, 'A'), '181 A');
   assert.equal(horaLaPaz('2026-12-16T13:05:09Z'), '09:05:09');
+});
+
+test('reloj en vivo: hh:mm:ss y se detiene a los 45 s sin envío', () => {
+  assert.equal(reloj(0), '00:00:00');
+  assert.equal(reloj(3 * 3600 + 7 * 60 + 9), '03:07:09');
+  assert.equal(reloj(26 * 3600 + 190), '26:03:10');
+  assert.equal(reloj(null), '—');
+  assert.deepEqual(cuentaEnVivo(100, 10, 5), { segundos: 105, conectado: true });
+  assert.deepEqual(cuentaEnVivo(100, 10, 35), { segundos: 135, conectado: true });
+  assert.deepEqual(cuentaEnVivo(100, 10, 50), { segundos: 135, conectado: false });
+  assert.deepEqual(cuentaEnVivo(100, 60, 3), { segundos: 100, conectado: false });
 });

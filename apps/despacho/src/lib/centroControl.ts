@@ -29,20 +29,20 @@ export interface FilaCentro {
   variador_hz: number | null;
 }
 
-/** Sin una lectura nueva en este tiempo se muestra «Sin señal» (el ESP32 manda cada 15 s). */
-export const SIN_SENAL_S = 30;
+/** Sin un envío nuevo en este tiempo se muestra «Sin conexión» y el reloj se detiene (el ESP32 manda cada 15 s). */
+export const SIN_SENAL_S = 45;
 
 export type Vista = { clave: 'operando' | 'detenida' | 'falla' | 'sin-senal' | 'sin-datos'; texto: string };
 
-/** Estado a mostrar: sin señal manda sobre el último estado recibido, porque ese estado ya puede no ser cierto. */
+/** Estado a mostrar: sin conexión manda sobre el último estado recibido, porque ese estado ya puede no ser cierto. */
 export function vistaEstado(f: Pick<FilaCentro, 'state' | 'edad_s'>): Vista {
   if (f.state == null || f.edad_s == null) return { clave: 'sin-datos', texto: 'Sin datos aún' };
-  if (f.edad_s > SIN_SENAL_S) return { clave: 'sin-senal', texto: 'Sin señal' };
+  if (f.edad_s > SIN_SENAL_S) return { clave: 'sin-senal', texto: 'Sin conexión' };
   switch (f.state) {
     case 'RUNNING': return { clave: 'operando', texto: 'Operando' };
     case 'STOPPED': return { clave: 'detenida', texto: 'Detenida' };
     case 'FAULT': return { clave: 'falla', texto: 'Falla' };
-    default: return { clave: 'sin-senal', texto: 'Sin señal' };
+    default: return { clave: 'sin-senal', texto: 'Sin conexión' };
   }
 }
 
@@ -83,4 +83,23 @@ export function horaLaPaz(iso: string | null): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return '—';
   return new Date(t - 4 * 3_600_000).toISOString().slice(11, 19);
+}
+
+/** Reloj «hh:mm:ss»; las horas pueden pasar de 24 («26:03:10»). */
+export function reloj(segundos: number | null | undefined): string {
+  if (segundos == null || !Number.isFinite(segundos)) return '—';
+  const s = Math.max(0, Math.floor(segundos));
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${dos(Math.floor(s / 3600))}:${dos(Math.floor((s % 3600) / 60))}:${dos(s % 60)}`;
+}
+
+/**
+ * Cuenta en vivo entre envíos del ESP32. `edadS` es la edad del último envío al leer la base y `transcurridoS` lo que
+ * pasó desde esa lectura en el navegador. Si el envío ya es más viejo que SIN_SENAL_S, el conteo se detiene en ese
+ * punto: no se cuenta tiempo que el ESP32 no confirmó.
+ */
+export function cuentaEnVivo(baseS: number, edadS: number, transcurridoS: number): { segundos: number; conectado: boolean } {
+  const t = Math.max(0, transcurridoS);
+  const margen = Math.max(0, SIN_SENAL_S - edadS);
+  return { segundos: baseS + Math.min(t, margen), conectado: edadS + t <= SIN_SENAL_S };
 }

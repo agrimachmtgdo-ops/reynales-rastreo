@@ -2,14 +2,15 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { horaLaPaz, horas, tiempoEnEstado, valor, vistaEstado, type FilaCentro } from '@/lib/centroControl';
+import type { FilaCentro } from '@/lib/centroControl';
 import EnVivoExtrusoras from './EnVivoExtrusoras';
+import TarjetasExtrusoras, { type FilaEnVivo } from './TarjetasExtrusoras';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Producción → Centro de control (INDREY IoT · E1). Una tarjeta por extrusora con su ESP32: estado en vivo
- * (Operando / Detenida / Falla / Sin señal), tiempo en ese estado, horas de marcha de hoy y horómetro.
+ * (Operando / Detenida / Falla / Sin conexión), tiempo en ese estado y horas de marcha de hoy en hh:mm:ss en vivo, y horómetro.
  * Potencia, carga, temperatura y variador muestran «—» hasta E2 y E3. Solo lectura: no controla los motores.
  */
 export default async function PaginaCentroControl() {
@@ -19,8 +20,8 @@ export default async function PaginaCentroControl() {
     supabase.rpc('iot_centro_control'),
   ]);
   if (!(permisos.veBalance || permisos.operaPlanta)) redirect('/produccion/turnos');
-  const filas = (data ?? []) as FilaCentro[];
-  const ahora = new Date();
+  const ahora = Date.now();
+  const filas = await conReloj(supabase, (data ?? []) as FilaCentro[], ahora);
 
   return (
     <section className="rp-pagina cc-pagina">
@@ -44,36 +45,45 @@ export default async function PaginaCentroControl() {
           {permisos.esAdmin && <> Dé de alta el primero en <Link href="/produccion/centro-control/dispositivos">Dispositivos</Link>.</>}
         </div>
       ) : (
-        <div className="cc-rejilla">
-          {filas.map((f) => {
-            const v = vistaEstado(f);
-            const enEstado = v.clave === 'sin-senal' || v.clave === 'sin-datos' ? null : tiempoEnEstado(f.estado_desde, ahora);
-            return (
-              <article key={f.equipo_id} className={`rp-tarjeta cc-tarjeta cc-${v.clave}`}>
-                <header className="cc-cabeza">
-                  <div>
-                    <h2>{f.nombre}</h2>
-                    <p className="cc-sub">{f.dispositivo}{f.potencia_kw ? ` · motor ${valor(f.potencia_kw, 'kW')}` : ''}</p>
-                  </div>
-                  <span className={`cc-estado cc-estado-${v.clave}`} role="status">{v.texto}</span>
-                </header>
-                <p className="cc-desde">
-                  {enEstado ? <>{v.texto} hace <strong>{enEstado}</strong></> : v.clave === 'sin-senal' ? <>Última lectura hace {f.edad_s != null ? `${Math.round(f.edad_s)} s` : '—'}</> : 'Esperando la primera lectura del ESP32'}
-                </p>
-                <dl className="cc-datos">
-                  <div><dt>Horas de marcha hoy</dt><dd>{horas(f.horas_hoy)}</dd></div>
-                  <div><dt>Horómetro</dt><dd>{horas(f.horas_total)}</dd></div>
-                  <div><dt>Corriente</dt><dd>{valor(f.corriente_a, 'A')}</dd></div>
-                  <div><dt>Potencia</dt><dd>{valor(f.potencia_actual_kw, 'kW', 1)}</dd></div>
-                  <div><dt>Temperatura</dt><dd>{valor(f.temperatura_c, '°C')}</dd></div>
-                  <div><dt>Variador alimentador</dt><dd>{valor(f.variador_hz, 'Hz', 1)}</dd></div>
-                </dl>
-                <p className="cc-pie">Última lectura {horaLaPaz(f.captured_at)} · firmware {f.firmware ?? '—'}{f.corriente_a == null && f.temperatura_c == null ? ' · corriente, potencia y variador llegan en E2; temperatura en E3' : ''}</p>
-              </article>
-            );
-          })}
-        </div>
+        <TarjetasExtrusoras filas={filas} leidoMs={ahora} />
       )}
     </section>
   );
+}
+
+/** Inicio del día de hoy en La Paz (UTC−4, sin horario de verano) como ISO UTC. */
+function inicioDiaLaPaz(ahoraMs: number): string {
+  const laPaz = new Date(ahoraMs - 4 * 3_600_000);
+  return new Date(Date.UTC(laPaz.getUTCFullYear(), laPaz.getUTCMonth(), laPaz.getUTCDate()) + 4 * 3_600_000).toISOString();
+}
+
+/**
+ * Segundos exactos para el reloj en vivo, en el instante de la lectura: en el estado actual (desde estado_desde) y de
+ * marcha hoy (horómetro de la última lectura menos el primero de hoy, más lo que lleva operando desde esa lectura).
+ * Si falta el horómetro, se queda con horas_hoy de la base.
+ */
+async function conReloj(
+  supabase: Awaited<ReturnType<typeof crearClienteServidor>>,
+  filas: FilaCentro[],
+  ahora: number,
+): Promise<FilaEnVivo[]> {
+  const desde = inicioDiaLaPaz(ahora);
+  return Promise.all(filas.map(async (f) => {
+    const enEstadoS = f.estado_desde ? Math.max(0, (ahora - Date.parse(f.estado_desde)) / 1000) : null;
+    let marchaHoyS: number | null = null;
+    if (f.captured_at) {
+      const [{ data: ultimo }, { data: primero }] = await Promise.all([
+        supabase.from('iot_latest_state').select('run_seconds_total').eq('equipo_id', f.equipo_id).maybeSingle(),
+        supabase.from('iot_telemetry_raw').select('run_seconds_total').eq('equipo_id', f.equipo_id)
+          .gte('captured_at', desde).not('run_seconds_total', 'is', null).order('captured_at').limit(1).maybeSingle(),
+      ]);
+      const total = ultimo?.run_seconds_total as number | null | undefined;
+      const inicio = primero?.run_seconds_total as number | null | undefined;
+      if (total != null && inicio != null && total >= inicio) {
+        const despues = f.state === 'RUNNING' ? Math.max(0, (ahora - Date.parse(f.captured_at)) / 1000) : 0;
+        marchaHoyS = total - inicio + despues;
+      }
+    }
+    return { ...f, enEstadoS, marchaHoyS };
+  }));
 }
