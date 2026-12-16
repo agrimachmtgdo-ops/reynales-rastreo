@@ -21,6 +21,8 @@ export interface FilaCentro {
   edad_s: number | null;
   horas_total: number | null;
   horas_hoy: number | null;
+  /** Segundos de marcha hoy (La Paz) hasta la última muestra: solo los aumentos del horómetro (migración 20280318000100). */
+  marcha_hoy_s?: number | null;
   corriente_a: number | null;
   tension_v: number | null;
   potencia_actual_kw: number | null;
@@ -111,6 +113,45 @@ export const PLACAS: Record<number, { codigo: string; motor: string; corrienteNo
   1: { codigo: 'EXT-001', motor: 'WEG W22', corrienteNominalA: 216, tensionV: 380 },
   2: { codigo: 'EXT-002', motor: 'Siemens 1LG4', corrienteNominalA: 240, tensionV: 400 },
 };
+
+/**
+ * Número de cada extrusora: el que lleva en su nombre («Extrusora - 2» → 2), para que la placa (PLACAS) y el enlace
+ * correspondan al motor real aunque cambie el orden de la lista. Las que no traen número toman el primero libre.
+ */
+export function numerarExtrusoras<T extends { nombre: string }>(lista: T[]): (T & { n: number })[] {
+  const usados = new Set<number>();
+  const propio = lista.map((e) => {
+    const m = /(\d+)\s*$/.exec(e.nombre.trim());
+    const n = m ? Number(m[1]) : NaN;
+    if (Number.isInteger(n) && n > 0 && !usados.has(n)) { usados.add(n); return n; }
+    return null;
+  });
+  let libre = 1;
+  const salida = lista.map((e, i) => {
+    let n = propio[i];
+    if (n == null) {
+      while (usados.has(libre)) libre += 1;
+      n = libre;
+      usados.add(n);
+    }
+    return { ...e, n };
+  });
+  return salida.sort((a, b) => a.n - b.n);
+}
+
+/**
+ * Reloj de una fila en el instante de la lectura, sin consultas extra: en el estado actual, desde estado_desde hasta la
+ * última muestra, y de marcha hoy, lo que sumó la base (marcha_hoy_s). A los dos se suma lo transcurrido desde que llegó
+ * la última muestra, hasta 45 s: sin envíos nuevos el reloj se detiene («Sin conexión») y no inventa horas.
+ */
+export function relojDeFila(f: Pick<FilaCentro, 'state' | 'edad_s' | 'captured_at' | 'estado_desde' | 'marcha_hoy_s'>):
+  { enEstadoS: number | null; marchaHoyS: number | null } {
+  const extra = f.edad_s == null ? 0 : Math.min(Math.max(0, f.edad_s), SIN_SENAL_S);
+  const enEstadoS = f.estado_desde && f.captured_at
+    ? Math.max(0, (Date.parse(f.captured_at) - Date.parse(f.estado_desde)) / 1000) + extra : null;
+  const marchaHoyS = f.marcha_hoy_s == null ? null : f.marcha_hoy_s + (f.state === 'RUNNING' ? extra : 0);
+  return { enEstadoS, marchaHoyS };
+}
 
 /** Servicios por horómetro aprobados por Ronald el 16-dic-2026. */
 export const SERVICIOS = [

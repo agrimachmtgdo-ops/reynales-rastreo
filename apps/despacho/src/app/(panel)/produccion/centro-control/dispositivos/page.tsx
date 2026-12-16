@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { horaLaPaz } from '@/lib/centroControl';
+import { fechaHoraLaPaz } from '@/lib/centroControl';
 import FormularioAlta from './FormularioAlta';
-import { activarDispositivo } from './acciones';
+import BotonActivar from './BotonActivar';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,14 +43,10 @@ export default async function PaginaDispositivos() {
                     <td>{d.codigo}</td>
                     <td>{nombre.get(d.equipo_id) ?? '—'}</td>
                     <td>{d.firmware ?? '—'}</td>
-                    <td>{d.ultimo_contacto ? `${d.ultimo_contacto.slice(0, 10)} ${horaLaPaz(d.ultimo_contacto)}` : '—'}</td>
+                    <td>{d.ultimo_contacto ? fechaHoraLaPaz(Date.parse(d.ultimo_contacto)) : '—'}</td>
                     <td>{d.activo ? 'Activo' : 'Desactivado'}</td>
                     <td>
-                      <form action={activarDispositivo}>
-                        <input type="hidden" name="id" value={d.id} />
-                        <input type="hidden" name="activo" value={d.activo ? 'no' : 'si'} />
-                        <button className="boton secundario">{d.activo ? 'Desactivar' : 'Activar'}</button>
-                      </form>
+                      <BotonActivar id={d.id} activo={d.activo} />
                     </td>
                   </tr>
                 ))}

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { horas, numero, PLACAS, proximoServicio, SERVICIOS } from '@/lib/centroControl';
+import { horas, numero, PLACAS, proximoServicio, SERVICIOS, vistaEstado } from '@/lib/centroControl';
 import { leerCentro, leerOperaPlanta, leerParadasHoy } from '../../leer';
 import { ListaParadas } from '../../Paradas';
 import { cargaPct, Dato, Pendiente, placaTexto, Tag } from '../../Piezas';
@@ -119,8 +119,10 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
         </section>
         <section className="iot-p iot-angosto" aria-label="Alarmas recientes">
           <div className="iot-lb">Alarmas recientes</div>
-          {f?.state === 'FAULT'
+          {f && vistaEstado(f).clave === 'falla'
             ? <p className="iot-s"><b>▲ Falla de motor</b> registrada por la entrada de falla del ESP32.</p>
+            : f?.state === 'FAULT'
+            ? <p className="iot-s">El último envío marcaba falla de motor, pero el ESP32 no envía desde hace más de 45 s.</p>
             : <p className="iot-s">Sin alarmas activas en esta extrusora.</p>}
           <p className="iot-s">El historial con prioridad y reconocimiento llega con E4.</p>
         </section>

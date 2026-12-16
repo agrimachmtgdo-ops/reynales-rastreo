@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { estadoTurnoParada, horaLaPaz, numero, PLACAS, type ParadaIot } from '@/lib/centroControl';
+import { estadoTurnoParada, horaLaPaz, numero, PLACAS, vistaEstado, type ParadaIot } from '@/lib/centroControl';
 import { leerCentro, leerOperaPlanta, leerParadasHoy, type Extrusora } from './leer';
 import { ListaParadas, textoResumen } from './Paradas';
 import { cargaPct, Dato, placaTexto, Tag } from './Piezas';
@@ -68,9 +68,11 @@ function Tarjeta({ x, leidoMs, abierta }: { x: Extrusora; leidoMs: number; abier
   const f = x.fila;
   const inom = PLACAS[x.n]?.corrienteNominalA;
   const carga = cargaPct(x);
-  const parada = f && (f.state === 'FAULT' || f.state === 'STOPPED');
+  // Falla o parada solo con conexión: sin envíos recientes el último estado ya puede no ser cierto.
+  const vista = f ? vistaEstado(f).clave : null;
+  const parada = vista === 'falla' || vista === 'detenida';
   return (
-    <section className={`iot-p iot-tarjeta ${f?.state === 'FAULT' ? 'iot-tarjeta-falla' : ''} ${f ? '' : 'iot-tarjeta-sin'}`} aria-label={x.nombre}>
+    <section className={`iot-p iot-tarjeta ${vista === 'falla' ? 'iot-tarjeta-falla' : ''} ${f ? '' : 'iot-tarjeta-sin'}`} aria-label={x.nombre}>
       <div className="iot-tarjeta-cabeza">
         <Link href={`${BASE}/extrusora/${x.n}`} className="iot-tarjeta-nombre">Extrusora {x.n}</Link>
         <span className="iot-s">{placaTexto(x)}</span>

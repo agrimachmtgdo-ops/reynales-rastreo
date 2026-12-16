@@ -24,12 +24,16 @@ export async function altaDispositivo(_: ResultadoAlta | null, f: FormData): Pro
   return { ok: true, mensaje: 'Listo. Copie la clave al ESP32 ahora: no se vuelve a mostrar.', codigo: r.codigo, clave: r.clave };
 }
 
-/** ADMINISTRADOR: activa o desactiva un dispositivo. Desactivado, sus lotes se rechazan. */
-export async function activarDispositivo(f: FormData): Promise<void> {
+export type ResultadoActivar = { ok: boolean; mensaje: string } | null;
+
+/** ADMINISTRADOR: activa o desactiva un dispositivo. Desactivado, sus lotes se rechazan. Devuelve el error, si lo hay. */
+export async function activarDispositivo(_: ResultadoActivar, f: FormData): Promise<ResultadoActivar> {
   const id = String(f.get('id') ?? '');
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) return { ok: false, mensaje: 'Dispositivo no válido: actualice la pantalla.' };
   const supabase = await crearClienteServidor();
-  await supabase.rpc('iot_activar_dispositivo', { p_id: id, p_activo: f.get('activo') === 'si' });
+  const { error } = await supabase.rpc('iot_activar_dispositivo', { p_id: id, p_activo: f.get('activo') === 'si' });
+  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo cambiar. Intente de nuevo.' };
   revalidatePath('/produccion/centro-control/dispositivos');
   revalidatePath('/produccion/centro-control');
+  return { ok: true, mensaje: '' };
 }

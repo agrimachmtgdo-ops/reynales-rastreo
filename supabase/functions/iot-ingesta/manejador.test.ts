@@ -34,7 +34,11 @@ for (const cab of [{}, { 'x-device-key': 'corta' }]) {
   const deps = dependencias(ENV_BASE, { servicio });
   const r = await manejar(pedir(), deps);
   assert.equal(r.status, 200);
-  assert.deepEqual(await leer(r), resumen);
+  const cuerpo = (await leer(r)) as Record<string, unknown>;
+  const { server_time, ...resto } = cuerpo;
+  assert.deepEqual(resto, resumen);
+  // La hora del servidor va en la respuesta para que el ESP32 corrija su reloj.
+  assert.ok(typeof server_time === 'string' && Math.abs(Date.parse(server_time) - Date.now()) < 5_000);
   assert.deepEqual(servicio.llamadas[0], { fn: 'iot_recibir_lote', args: { p_codigo: 'EXT-001', p_clave: CLAVE, p_lote: LOTE } });
   assert.equal(deps.creados[0]!.clave, ENV_BASE.SUPABASE_SERVICE_ROLE_KEY);
 }

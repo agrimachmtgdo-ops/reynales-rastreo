@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { empresaPublica } from '@/lib/empresa';
 import EnVivoExtrusoras from './EnVivoExtrusoras';
+import MenuMas from './MenuMas';
 import { leerCentro } from './leer';
 import { ConexionCabecera, CuentaAlarmas, EnlaceIot, FechaHora, FranjaAlarmas, RelojIot } from './Vivo';
 import './iot.css';
@@ -106,7 +107,13 @@ export default async function LayoutCentroControl({ children }: { children: Reac
             <EnlaceIot key={e.equipo_id} href={`${BASE}/extrusora/${e.n}`}><Icono d={IC.extrusora} />Ext. {e.n}</EnlaceIot>
           ))}
           <EnlaceIot href={`${BASE}/alarmas`}><Icono d={IC.alarmas} />Alarmas<CuentaAlarmas filas={avisos} leidoMs={centro.leidoMs} /></EnlaceIot>
-          <EnlaceIot href={`${BASE}/datos`}><Icono d={IC.mas} />Más</EnlaceIot>
+          <MenuMas icono={<Icono d={IC.mas} />}>
+            <EnlaceIot href={`${BASE}/tendencias`}><Icono d={IC.tendencias} />Tendencias</EnlaceIot>
+            <EnlaceIot href={`${BASE}/turno`}><Icono d={IC.turno} />Turno e indicadores</EnlaceIot>
+            <EnlaceIot href={`${BASE}/datos`}><Icono d={IC.datos} />Datos y entregas</EnlaceIot>
+            {permisos.esAdmin && <Link href={`${BASE}/dispositivos`}><Icono d={IC.dispositivos} />Dispositivos</Link>}
+            <Link href="/produccion/turnos"><Icono d={IC.volver} />Volver al ERP</Link>
+          </MenuMas>
         </nav>
       </div>
     </RelojIot>

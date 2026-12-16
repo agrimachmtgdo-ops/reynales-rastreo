@@ -31,8 +31,8 @@ set role authenticated;
 select public.guardar_jefe_turno(null, 'Jefe 523', '5231', true) as jefe \gset
 reset role;
 
-insert into public.lineas_planta (codigo, nombre, orden) values ('iot_paradas_523', 'Harina 523', 523) returning id as lin \gset
-insert into public.lineas_planta (codigo, nombre, orden) values ('iot_paradas_523b', 'Otra 523', 524) returning id as lin2 \gset
+insert into public.lineas_planta (codigo, nombre, orden) values ('iot_paradas_a', 'Harina 523', 523) returning id as lin \gset
+insert into public.lineas_planta (codigo, nombre, orden) values ('iot_paradas_b', 'Otra 523', 524) returning id as lin2 \gset
 insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin', 'Extrusora 523', 1000, 110) returning id as e1 \gset
 insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin2', 'Extrusora 523 B', 1000, 132) returning id as e2 \gset
 insert into public.motivos_planta (tipo, nombre, orden, categoria, parada_tipo) values ('parada', 'Limpieza 523', 523, 'limpieza', 'planificada') returning id as m1 \gset
