@@ -53,6 +53,10 @@ export const ERP_GRUPOS: { titulo: string; enlaces: Def[] }[] = [
     { href: '/erp/caja-chica', texto: 'Caja chica', icono: 'cobranzas', ver: todo },
     { href: '/erp/conciliacion', texto: 'Conciliación', icono: 'balance', ver: todo },
   ] },
+  { titulo: 'Posición y cierre', enlaces: [
+    { href: '/erp/posicion', texto: 'Posición diaria', corto: 'Posición', icono: 'balance', ver: todo },
+    { href: '/erp/cierre', texto: 'Cierre mensual', corto: 'Cierre', icono: 'reportes', ver: todo },
+  ] },
   { titulo: 'Terceros', enlaces: [
     { href: '/erp/terceros', texto: 'Terceros', icono: 'usuarios', ver: (p) => todo(p) || tiene(p, 'comercial') },
   ] },

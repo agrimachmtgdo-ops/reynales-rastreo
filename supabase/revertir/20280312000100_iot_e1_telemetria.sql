@@ -1,4 +1,4 @@
--- Reversión de 20280311000100_iot_e1_telemetria (INDREY IoT · E1): quita las funciones y las
+-- Reversión de 20280312000100_iot_e1_telemetria (INDREY IoT · E1): quita las funciones y las
 -- cuatro tablas iot_* (lo recibido de los ESP32 se pierde; respáldelo antes) y vuelve las potencias a 130 kW.
 do $rt$
 begin
