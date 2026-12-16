@@ -1,7 +1,7 @@
 'use client';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { activoDe, agregarReciente, buscarEnlaces, gruposPara, type Resultado } from '@/lib/menu';
+import { activoDe, agregarReciente, buscarEnlaces, gruposBuscador, type Resultado } from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
 
 /** Evento con el que el botón «Buscar pantalla» (menú lateral u hoja «Más») abre el buscador. */
@@ -20,7 +20,7 @@ function leerRecientes(): string[] {
 export default function BuscadorPantallas({ permisos }: { permisos: Permisos }) {
   const ruta = usePathname();
   const router = useRouter();
-  const grupos = useMemo(() => gruposPara(permisos), [permisos]);
+  const grupos = useMemo(() => gruposBuscador(permisos), [permisos]);
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState('');
   const [sel, setSel] = useState(0);

@@ -17,9 +17,8 @@
   --e-ambar-700: #7a5a00;
   --e-rojo-50: #fdf0ee;
   --e-rojo-700: #a3271b;
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  gap: 0;
+  display: flex;
+  flex-direction: column;
   min-height: calc(100vh - 64px);
   background: var(--e-fondo);
   color: var(--e-texto);
@@ -29,21 +28,22 @@
 }
 .erp-contenido { padding: 24px 28px 48px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 
-/* Navegación del ERP ------------------------------------------------------- */
-.erp-nav { background: #fff; border-right: 1px solid var(--e-borde); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
-.erp-nav-grupo { display: flex; flex-direction: column; gap: 2px; }
-.erp-nav-titulo { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--e-suave); padding: 0 10px 6px; }
-.erp-nav a { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--e-texto); text-decoration: none; font-size: 14px; }
-.erp-nav a:hover { background: var(--e-tenue); }
-.erp-nav a[aria-current="page"] { background: var(--e-marca-50); color: var(--e-marca-700); font-weight: 600; }
+/* Navegación del ERP: pestañas arriba (menú C, 2026-12-16) ----------------- */
+.erp-nav { background: #fff; border-bottom: 1px solid var(--e-borde); position: sticky; top: 0; z-index: 15; }
+.erp-pestanas, .erp-subpestanas { display: flex; align-items: center; gap: 4px; padding: 0 24px; overflow-x: auto; scrollbar-width: thin; }
+.erp-pestanas { align-items: flex-end; }
+.erp-pestanas a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--e-suave); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.erp-pestanas a:hover { color: var(--e-texto); }
+.erp-pestanas a[aria-current] { color: var(--e-marca-700); border-bottom-color: var(--marca, #00963f); font-weight: 600; }
+.erp-subpestanas { border-top: 1px solid var(--e-borde); padding-top: 6px; padding-bottom: 6px; }
+.erp-subpestanas a { display: flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; color: var(--e-texto); text-decoration: none; font-size: 14px; white-space: nowrap; }
+.erp-subpestanas a:hover { background: var(--e-tenue); }
+.erp-subpestanas a[aria-current="page"] { background: var(--e-marca-50); color: var(--e-marca-700); font-weight: 600; }
 .erp-nav a:focus-visible, .erp a:focus-visible, .erp button:focus-visible, .erp summary:focus-visible { outline: 2px solid var(--foco, #9a7200); outline-offset: 2px; }
 
 @media (max-width: 900px) {
-  .erp { grid-template-columns: 1fr; }
-  .erp-nav { position: static; max-height: none; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--e-borde); padding: 8px 12px; gap: 12px; }
-  .erp-nav-grupo { flex-direction: row; align-items: center; }
-  .erp-nav-titulo { display: none; }
-  .erp-nav a { white-space: nowrap; }
+  .erp-pestanas, .erp-subpestanas { padding: 0 10px; }
+  .erp-subpestanas { padding-top: 6px; padding-bottom: 6px; }
   .erp-contenido { padding: 16px 14px 40px; }
 }
 
@@ -193,7 +193,7 @@
 .erp-lineas input { min-height: 36px !important; }
 
 /* Resumen fijo a la derecha */
-.erp-resumen { position: sticky; top: 16px; background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.erp-resumen { position: sticky; top: 108px; /* debajo de las pestañas del ERP (fijas arriba) */ background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .erp-resumen h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--e-suave); text-transform: none; }
 .erp-total { font-family: var(--fuente-titulo, Montserrat, sans-serif); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--e-texto); line-height: 1.2; }
 .erp-resumen-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
@@ -205,12 +205,60 @@
 .erp-cancelar { text-align: center; color: var(--e-suave); text-decoration: none; min-height: 36px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
 .erp-cancelar:hover { color: var(--e-texto); text-decoration: underline; }
 
+/* Registrar pago o anticipo (diseño «ERP 04 v3»): saldos del tercero, tipo en tarjetas, documentos filtrados */
+.pago-buscar { margin-bottom: 2px; }
+.pago-saldos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pago-saldos > div { border: 1px solid var(--e-borde); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: var(--e-tenue); }
+.pago-saldos span { font-size: 12px; color: var(--e-suave); }
+.pago-saldos strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pago-saldos small { font-size: 12px; color: var(--e-ambar-700); }
+.pago-saldos .destacado { background: var(--e-marca-50); border-color: #bfe2cb; }
+.pago-saldos .destacado span, .pago-saldos .destacado strong { color: var(--e-marca-700); }
+.pago-cuenta { margin: 0; font-size: 13px; color: var(--e-suave); }
+.pago-casilla { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; width: fit-content; }
+.pago-casilla input { width: 18px; height: 18px; accent-color: var(--e-marca-700); }
+.pago-tipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pago-tipos label, .pago-lista label { position: relative; border: 1px solid var(--e-borde-fuerte); border-radius: 10px; cursor: pointer; background: #fff; }
+.pago-tipos label { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 12px 40px; }
+.pago-tipos input, .pago-lista input { position: absolute; left: 14px; top: 15px; margin: 0; width: 16px; height: 16px; accent-color: var(--e-marca-700); }
+.pago-tipos strong { font-size: 14px; }
+.pago-tipos span { font-size: 13px; color: var(--e-suave); }
+.pago-tipos label.activo { border: 2px solid var(--e-marca-700); padding: 11px 13px 11px 39px; background: var(--e-marca-50); }
+.pago-tipos label:has(input:focus-visible), .pago-lista label:has(input:focus-visible) { outline: 2px solid var(--foco, #9a7200); outline-offset: 2px; }
+.pago-documentos { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pago-documentos legend { font-size: 13px; font-weight: 500; margin-bottom: 8px; padding: 0; }
+.pago-documentos .erp-vacio { padding: 14px; border: 1px dashed var(--e-borde-fuerte); border-radius: 10px; }
+.pago-lista { display: flex; flex-direction: column; gap: 6px; }
+.pago-lista label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 10px 40px; }
+.pago-lista input { top: 50%; transform: translateY(-50%); }
+.pago-lista label.activo { background: var(--e-marca-50); border-color: var(--e-marca-700); }
+.pago-doc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pago-doc strong { font-size: 14px; }
+.pago-doc small { font-size: 12px; color: var(--e-suave); }
+.pago-lista .num { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pago-fila { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 20px; }
+.pago-monto { flex: 1 1 200px; max-width: 280px; }
+.pago-monto input { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pago-todo { align-self: flex-start; margin-top: 23px; }
+.pago-fecha { flex: 0 1 180px; }
+.pago-linea { border: 0; border-top: 1px solid var(--e-borde); margin: 2px 0; width: 100%; }
+.pago-total { align-items: baseline; }
+.pago-equivale { font-size: 12px; color: var(--e-suave); margin-top: -6px; }
+.pago-pasos { background: var(--e-tenue); border-radius: 10px; padding: 12px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.pago-pasos ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.pago-pasos b { color: var(--e-marca-700); }
+.pago-pasos small { color: var(--e-suave); }
+.erp-resumen-botones .boton:disabled { opacity: .5; cursor: not-allowed; }
+
 @media (max-width: 1100px) {
   .erp-form-cuerpo { grid-template-columns: 1fr; }
   .erp-resumen { position: static; }
 }
 @media (max-width: 640px) {
   .erp-rejilla, .erp-rejilla.tres { grid-template-columns: 1fr; }
+  .pago-saldos, .pago-tipos { grid-template-columns: 1fr; }
+  .pago-todo { margin-top: 0; }
+  .pago-monto { max-width: none; }
 }
 
 /* Barra de selección (liquidar fletes / estiba) */

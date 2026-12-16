@@ -1,29 +1,44 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ERP_GRUPOS } from '@/lib/menu';
 
-const GRUPOS = [
-  { titulo: 'Bandeja', items: [['/erp/firmas', 'Por aprobar'], ['/erp', 'Deudas y saldos']] },
-  { titulo: 'Por pagar', items: [['/erp/soya', 'Soya por lote'], ['/erp/compras', 'Compras'], ['/erp/fletes', 'Fletes'], ['/erp/estiba', 'Estiba'], ['/erp/pagos', 'Pagos y anticipos']] },
-  { titulo: 'Por cobrar', items: [['/erp/ventas', 'Ventas y facturas'], ['/erp/cobros', 'Cobros'], ['/erp/despacho', 'Control de despacho']] },
-  { titulo: 'Caja y bancos', items: [['/erp/propuestas', 'Propuesta de pagos'], ['/erp/cuentas', 'Cuentas y movimientos'], ['/erp/caja-chica', 'Caja chica'], ['/erp/conciliacion', 'Conciliación']] },
-  { titulo: 'Catálogos', items: [['/erp/terceros', 'Terceros']] },
-] as const;
+/** La pantalla del ERP que corresponde a la ruta: la de ruta más larga que la contiene (/erp es solo «Deudas y saldos»). */
+function pantallaActiva(ruta: string): string | null {
+  let mejor: string | null = null;
+  for (const g of ERP_GRUPOS) {
+    for (const e of g.enlaces) {
+      const coincide = e.href === '/erp' ? ruta === '/erp' : ruta === e.href || ruta.startsWith(`${e.href}/`);
+      if (coincide && (!mejor || e.href.length > mejor.length)) mejor = e.href;
+    }
+  }
+  return mejor;
+}
 
-/** Menú del ERP. La opción activa se marca con fondo verde suave (antes el filtro activo no se veía). */
+/**
+ * Pestañas del ERP (menú C, aprobado 2026-12-16): arriba los grupos (Bandeja, Por pagar, Por cobrar, Caja y bancos,
+ * Terceros) y debajo las pantallas del grupo abierto. Reemplaza al menú lateral propio, que repetía el menú principal.
+ * Los nombres salen de lib/menu.ts (ERP_GRUPOS), los mismos del buscador Ctrl K.
+ */
 export default function NavErp() {
   const ruta = usePathname() ?? '';
-  const activa = (href: string) => (href === '/erp' ? ruta === '/erp' : ruta === href || ruta.startsWith(`${href}/`));
+  const activa = pantallaActiva(ruta);
+  const grupoActivo = ERP_GRUPOS.find((g) => g.enlaces.some((e) => e.href === activa)) ?? ERP_GRUPOS[0];
+  if (!grupoActivo) return null;
   return (
     <nav className="erp-nav" aria-label="Secciones del ERP">
-      {GRUPOS.map((g) => (
-        <div key={g.titulo} className="erp-nav-grupo">
-          <span className="erp-nav-titulo">{g.titulo}</span>
-          {g.items.map(([href, texto]) => (
-            <Link key={href} href={href} aria-current={activa(href) ? 'page' : undefined}>{texto}</Link>
+      <div className="erp-pestanas">
+        {ERP_GRUPOS.map((g) => (
+          <Link key={g.titulo} href={g.enlaces[0]?.href ?? '/erp'} aria-current={g === grupoActivo ? 'true' : undefined}>{g.titulo}</Link>
+        ))}
+      </div>
+      {grupoActivo.enlaces.length > 1 && (
+        <div className="erp-subpestanas" aria-label={grupoActivo.titulo}>
+          {grupoActivo.enlaces.map((e) => (
+            <Link key={e.href} href={e.href} aria-current={e.href === activa ? 'page' : undefined}>{e.texto}</Link>
           ))}
         </div>
-      ))}
+      )}
     </nav>
   );
 }
