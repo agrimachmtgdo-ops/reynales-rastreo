@@ -1,6 +1,7 @@
 -- Revierte las correcciones de la prueba de punta a punta del ERP (20280317000100): devuelve las funciones a su versión
 -- anterior (fases 1 a 4), la estiba vuelve a ser solo de administración y se quitan la firma de la conciliación y el
--- aviso de rendir la caja chica. No toca lo registrado (pagos, liquidaciones de estiba, conciliaciones).
+-- aviso de rendir la caja chica, y deshace las tres decisiones del dueño (control de despacho encendido, recepción por
+-- producción y venta nacional a crédito pendiente). No toca lo registrado (pagos, liquidaciones de estiba, conciliaciones).
 -- Se detiene si ya hay conciliaciones firmadas por el Gerente General: borrar la columna perdería esas firmas.
 do $$
 begin
@@ -558,6 +559,116 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 alter table public.erp_conciliaciones drop column firmada_por, drop column firmada_en;
+
+-- 9. Decisiones del dueño: el control de despacho vuelve a apagarse; la recepción de compras vuelve a ser solo de
+-- administración; la venta nacional vuelve a nacer aprobada (las que quedaron pendientes las aprueba el Gerente General).
+update public.configuracion set valor = 'false'::jsonb, actualizado_en = now() where clave = 'erp_control_despacho';
+
+-- Quien pidió (o administración) confirma que llegó: recién ahí nace la deuda.
+create or replace function public.erp_compra_recibir(p_id uuid, p_factura_numero text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  k record;
+begin
+  if not public.erp_registra() then raise exception 'No tiene permiso para confirmar la recepción.'; end if;
+  select * into k from public.erp_compras where id = p_id for update;
+  if not found or k.estado <> 'aprobada' then raise exception 'Solo se recibe una compra aprobada.'; end if;
+  update public.erp_compras set estado = 'recibida', recibido_por = auth.uid(), recibido_en = now(),
+         factura_numero = coalesce(nullif(btrim(p_factura_numero), ''), factura_numero),
+         con_factura = con_factura or nullif(btrim(p_factura_numero), '') is not null
+   where id = p_id;
+  perform public.erp__asentar(k.tercero_id, k.moneda, current_date, 'deuda',
+    format('Compra %s%s', k.numero, coalesce(' · factura ' || coalesce(nullif(btrim(p_factura_numero), ''), k.factura_numero), '')),
+    k.total, 'compra', p_id);
+end $$;
+
+create or replace function public.erp_venta_registrar(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_tipo text := p->>'tipo';
+  v_estado text;
+begin
+  if not public.erp_vende() then raise exception 'Solo Comercial o administración registran ventas.'; end if;
+  if v_tipo not in ('exportacion', 'nacional') then raise exception 'Indique si la venta es de exportación o nacional.'; end if;
+  if nullif(p->>'tercero_id', '') is null then raise exception 'Elija el cliente.'; end if;
+  perform public.erp__exigir_documento((p->>'tercero_id')::uuid);
+  if v_tipo = 'exportacion' and coalesce(p->>'documento', '') not in ('proforma', 'contrato') then
+    raise exception 'Una exportación se registra con su proforma o contrato.';
+  end if;
+  -- Exportación: la aprueba el Gerente General (si él la registra, queda aprobada). Nacional: el precio ya viene confirmado.
+  v_estado := case when v_tipo = 'nacional' or public.erp_es_gg() then 'aprobada' else 'registrada' end;
+  insert into public.erp_ventas (tipo, documento, referencia, tercero_id, cotizacion_id, contrato_id, pedido_id, producto_id, toneladas,
+                                 moneda, precio_t, incoterm, forma_pago, anticipo_aplicacion, anticipo_pct, plazo_dias, plazo_desde,
+                                 facturacion, flete, nota, estado, registrado_por, decidido_por, decidido_en)
+  values (v_tipo, coalesce(p->>'documento', 'pedido'), nullif(btrim(p->>'referencia'), ''), (p->>'tercero_id')::uuid,
+          nullif(p->>'cotizacion_id', '')::uuid, nullif(p->>'contrato_id', '')::uuid, nullif(p->>'pedido_id', '')::uuid,
+          nullif(p->>'producto_id', '')::uuid, nullif(p->>'toneladas', '')::numeric, coalesce(p->>'moneda', 'USD'),
+          (p->>'precio_t')::numeric, nullif(btrim(p->>'incoterm'), ''), coalesce(p->>'forma_pago', 'contado'),
+          coalesce(nullif(p->>'anticipo_aplicacion', ''), 'proporcional'),
+          coalesce(nullif(p->>'anticipo_pct', '')::numeric, case when p->>'forma_pago' = 'anticipado' then 100 end),
+          coalesce(nullif(p->>'plazo_dias', '')::integer, 0), coalesce(nullif(p->>'plazo_desde', ''), 'factura'),
+          coalesce(nullif(p->>'facturacion', ''), 'camion'), coalesce(nullif(p->>'flete', ''), 'incluido'),
+          nullif(btrim(p->>'nota'), ''), v_estado, auth.uid(),
+          case when v_estado = 'aprobada' then auth.uid() end, case when v_estado = 'aprobada' then now() end)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.erp_venta_decidir(p_id uuid, p_aprobar boolean, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v public.erp_ventas;
+begin
+  select * into v from public.erp_ventas where id = p_id for update;
+  if not found or v.estado <> 'registrada' then raise exception 'La venta no está esperando aprobación.'; end if;
+  if not public.erp_es_gg() then raise exception 'Las proformas y contratos de exportación los aprueba el Gerente General.'; end if;
+  if not p_aprobar and coalesce(btrim(p_motivo), '') = '' then raise exception 'Indique el motivo del rechazo.'; end if;
+  update public.erp_ventas set estado = case when p_aprobar then 'aprobada' else 'rechazada' end,
+         motivo = nullif(btrim(p_motivo), ''), decidido_por = auth.uid(), decidido_en = now() where id = p_id;
+end $$;
+
+create or replace function public.erp_pendientes_ventas()
+returns table (clase text, id uuid, numero bigint, tercero text, descripcion text, moneda text, monto numeric, registrado_por text,
+               registrado_en timestamptz, nivel text, puedo_aprobar boolean)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select 'venta', v.id, v.numero, t.nombre,
+           'Exportación · ' || v.documento || coalesce(' ' || v.referencia, '') || ' · ' || v.incoterm || ' · ' || coalesce(v.toneladas || ' t', '')
+             || ' a ' || v.precio_t || '/t', v.moneda, round(coalesce(v.toneladas, 0) * v.precio_t, 2), u.nombre, v.registrado_en,
+           'Gerente General', public.erp_es_gg()
+      from public.erp_ventas v join public.terceros t on t.id = v.tercero_id left join public.usuarios u on u.id = v.registrado_por
+     where v.estado = 'registrada'
+    union all
+    select 'cobro', k.id, k.numero, t.nombre,
+           initcap(k.tipo) || ' · ' || k.medio || case when k.medio = 'cheque' then ' (cobrar el ' || to_char(k.cheque_fecha, 'DD/MM') || ')' else '' end
+             || case when k.comision > 0 then ' · comisión ' || k.comision else '' end,
+           k.moneda, k.importe, u.nombre, k.registrado_en,
+           case when public.erp_cargo_de(k.registrado_por) = 'gerente_general' then 'Jefe adm. financiero' else 'Gerente General' end,
+           public.erp_confirma_cobro(k.registrado_por)
+      from public.erp_cobros k join public.terceros t on t.id = k.tercero_id left join public.usuarios u on u.id = k.registrado_por
+     where k.estado in ('registrado', 'en_cartera')
+    union all
+    select 'nota_credito', n.id, n.numero, t.nombre, 'Nota de crédito · factura ' || f.numero || ' · ' || n.motivo, n.moneda, n.monto,
+           u.nombre, n.registrado_en, 'Gerente General', public.erp_es_gg()
+      from public.erp_notas_credito n join public.erp_facturas f on f.id = n.factura_id join public.terceros t on t.id = n.tercero_id
+      left join public.usuarios u on u.id = n.registrado_por
+     where n.estado = 'propuesta'
+    union all
+    select 'cxc_inicial', s.id, s.numero, t.nombre,
+           'Saldo inicial por cobrar · documento ' || s.documento || ' del ' || to_char(s.fecha, 'DD/MM/YYYY') || ' · vence el '
+             || to_char(s.vence, 'DD/MM/YYYY') || coalesce(' · ' || s.nota, ''),
+           s.moneda, s.monto, u.nombre, s.registrado_en,
+           case when public.erp_cargo_de(s.registrado_por) = 'gerente_general' then 'Jefe adm. financiero' else 'Gerente General' end,
+           s.registrado_por is distinct from auth.uid() and public.erp_confirma_cobro(s.registrado_por)
+      from public.erp_cxc_iniciales s join public.terceros t on t.id = s.tercero_id left join public.usuarios u on u.id = s.registrado_por
+     where s.estado = 'registrado'
+  ) x (clase, id, numero, tercero, descripcion, moneda, monto, registrado_por, registrado_en, nivel, puedo_aprobar)
+  where public.erp_acceso()
+  order by puedo_aprobar desc, registrado_en
+$$;
+
+drop function public.erp_aprueba_venta(text, uuid);
 
 revoke all on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid) from public, anon;
 grant execute on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid) to authenticated;

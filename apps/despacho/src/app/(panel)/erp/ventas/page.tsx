@@ -39,13 +39,18 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (eYo) return <FaltaMigracion titulo="Ventas y facturas" fase={2} />;
   const yo = leerYoVentas(yoCrudo);
   if (!yo.ve) return <SinAcceso titulo="Ventas y facturas" />;
-  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR] = await Promise.all([
+  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR] = await Promise.all([
     supabase.rpc('erp_ventas_lista', { p_estado: null }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_facturas_lista', { p_tercero: null, p_abiertas: false }),
     yo.vende ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     yo.vende ? supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).order('nombre') : Promise.resolve({ data: [] }),
+    // Quién aprueba cada venta pendiente lo decide la base (exportación: el Gerente General; nacional a crédito: el Gerente
+    // General o, si él la registró, el Jefe adm. financiero).
+    supabase.rpc('erp_pendientes_ventas'),
   ]);
+  const puedoAprobar = new Set(((porFirmarR.data ?? []) as { clase: string; id: string; puedo_aprobar: boolean }[])
+    .filter((p) => p.clase === 'venta' && p.puedo_aprobar).map((p) => p.id));
   const todas = (vData ?? []) as Venta[];
   const ventas = ver === 'todas' ? todas : todas.filter((v) => ['registrada', 'aprobada'].includes(v.estado));
   const vigentes = todas.filter((v) => v.estado === 'aprobada');
@@ -68,7 +73,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
             <Fila k="Precio por t" v={<CifraViva modo="campo" campo="precio_t" campoMoneda="moneda" moneda="USD" />} />
             <Fila k="Toneladas" v={<CifraViva modo="campo" campo="toneladas" formato="numero" />} />
             <Fila k="Base de la factura" v="Sacos × peso por saco" />
-            <NotaFirma>La exportación la aprueba el Gerente General. La venta nacional queda vigente con su precio confirmado.</NotaFirma>
+            <NotaFirma>La exportación y la venta nacional a crédito las aprueba el Gerente General. La venta nacional al contado o anticipada queda vigente con su precio confirmado.</NotaFirma>
             <BotonesResumen texto="Registrar venta" volver={RUTA} />
           </>}>
           <input type="hidden" name="volver" value={RUTA} />
@@ -213,7 +218,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=venta`}>Nueva venta</Link>}
       </Encabezado>
       <ComoFunciona>
-        <p>Comercial registra la proforma, el contrato o el pedido. La exportación la aprueba el Gerente General; la venta nacional queda vigente con su precio confirmado.</p>
+        <p>Comercial registra la proforma, el contrato o el pedido. La exportación y la venta nacional a crédito las aprueba el Gerente General (la que registra él, el Jefe administrativo financiero); la venta nacional al contado o anticipada queda vigente con su precio confirmado.</p>
         <p>Cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar; la báscula es solo control.</p>
         <p>El sistema no calcula impuestos: guarda el número de factura, el DEX y los certificados.</p>
       </ComoFunciona>
@@ -252,7 +257,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                         {v.motivo ? <span className="erp-secundario">{v.motivo}</span> : null}</td>
                       <td>
                         <div className="erp-acciones-fila">
-                          {v.estado === 'registrada' && yo.gg && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}
+                          {v.estado === 'registrada' && puedoAprobar.has(v.id) && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}
                           {v.estado === 'aprobada' && yo.factura && <Link className="boton boton-chico secundario" href={`${RUTA}?nuevo=factura&venta=${v.id}`}>Facturar</Link>}
                           {(anular || cerrar) && (
                             <Menu>

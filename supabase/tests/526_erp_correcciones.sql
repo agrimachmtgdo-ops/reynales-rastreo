@@ -1,6 +1,8 @@
 -- ERP · Correcciones de la prueba de punta a punta (20280317000100): logística solo paga fletes y estiba, y ve y liquida
 -- la estiba; el cheque en cartera cuenta para la deuda vencida; el límite suma el camión que sale; el arqueo del cierre
 -- es del mes; el Gerente General firma la conciliación; el cheque entra al flujo en su fecha; aviso de rendir la caja chica.
+-- Decisiones del dueño: control de despacho encendido, producción confirma la recepción de compras y la venta nacional a
+-- crédito espera la aprobación del Gerente General (nadie aprueba lo propio).
 -- Todo dentro de una transacción que se deshace.
 \set QUIET on
 \pset tuples_only on
@@ -135,6 +137,18 @@ select pg_temp.como(:'aux');
 set role authenticated;
 select public.erp_venta_registrar(jsonb_build_object('tipo', 'nacional', 'documento', 'pedido', 'referencia', 'Pedido 526', 'tercero_id', :'tcl',
   'producto_id', :'har', 'moneda', 'BOB', 'precio_t', 3000, 'forma_pago', 'credito', 'plazo_dias', 15, 'facturacion', 'camion', 'flete', 'incluido')) as ven \gset
+reset role;
+-- 9c. La venta nacional a crédito nace pendiente y la aprueba el Gerente General.
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar((select estado = 'registrada' from public.erp_ventas where id = :'ven')
+                         and (select puedo_aprobar and nivel = 'Gerente General' and descripcion like 'Nacional a crédito%'
+                                from public.erp_pendientes_ventas() where clase = 'venta' and id = :'ven'),
+                         'la venta nacional a crédito nace pendiente y llega a la bandeja del Gerente General');
+select public.erp_venta_decidir(:'ven', true, null);
+reset role;
+select pg_temp.como(:'aux');
+set role authenticated;
 select public.erp_factura_emitir(jsonb_build_object('venta_id', :'ven', 'numero', 'N-5261', 'fecha', current_date - 40, 'camiones', jsonb_build_array(:'a1'))) as f1 \gset
 reset role;
 select pg_temp.como(:'ger');
@@ -286,6 +300,72 @@ select pg_temp.verificar((select not toca_rendir from public.erp_cc_estado() whe
 select public.erp_cc_gasto_registrar(jsonb_build_object('caja_id', :'cc', 'concepto', 'Herramienta', 'monto', 300, 'comprobante', 'recibo', 'comprobante_numero', 'R-2')) as gasto3 \gset
 select pg_temp.verificar((select toca_rendir and toca_rendir_motivo = 'Se gastó el 60 % del fondo' and por_rendir = 600 from public.erp_cc_estado() where caja_id = :'cc'),
                          'gastado el 60 % del fondo: toca rendir');
+reset role;
+
+-- 9. Decisiones del dueño.
+-- 9a. Control de despacho encendido.
+select pg_temp.verificar(public.erp_control_despacho_activo(), 'el control de despacho queda encendido');
+
+-- 9b. Producción (y báscula) confirma la llegada de una compra; nada más de finanzas.
+insert into auth.users (email) values ('pro526@reynales.test') returning id as pro \gset
+update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
+select pg_temp.como(:'aux');
+set role authenticated;
+select public.erp_compra_registrar(format('{"tercero_id":"%s","area":"Envasado","solicitante":"Producción","moneda":"BOB","forma_pago":"credito","plazo_dias":30,
+  "lineas":[{"descripcion":"Sacos 526","cantidad":100,"unidad":"u","precio":2}]}', :'prv')::jsonb) as cpr \gset
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_compra_recibir(%L, null)', :'cpr')) like '%compra aprobada%',
+                         'producción no recibe una compra que todavía no está aprobada');
+reset role;
+select pg_temp.como(:'jef');
+set role authenticated;
+select public.erp_compra_decidir(:'cpr', true, null);
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(not public.erp_acceso() and (select count(*) from public.erp_saldos()) = 0
+                         and pg_temp.falla(format($$select public.erp_compra_registrar('{"tercero_id":"%s","moneda":"BOB","forma_pago":"contado","lineas":[{"descripcion":"Bolsas de prueba","cantidad":1,"precio":1}]}')$$, :'prv')) like '%permiso%'
+                         and pg_temp.falla(format('select public.erp_compra_anular(%L, %L)', :'cpr', 'Prueba')) like '%permiso%'
+                         and pg_temp.falla(format('select public.erp_compra_decidir(%L, true, null)', :'cpr')) is not null,
+                         'producción no ve deudas ni registra, aprueba o anula compras');
+select public.erp_compra_recibir(:'cpr', 'F-526');
+reset role;
+select pg_temp.verificar((select estado = 'recibida' and recibido_por = :'pro' and factura_numero = 'F-526' from public.erp_compras where id = :'cpr')
+                         and exists (select 1 from public.erp_libro where origen_tipo = 'compra' and origen_id = :'cpr' and tipo = 'deuda' and monto = 200),
+                         'producción confirma la llegada: la compra queda recibida y nace la deuda de Bs 200');
+-- 9c. Nadie aprueba lo propio; al contado y la exportación no cambian.
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.erp_venta_registrar(jsonb_build_object('tipo', 'nacional', 'documento', 'pedido', 'tercero_id', :'tcl', 'producto_id', :'har',
+  'moneda', 'BOB', 'precio_t', 3000, 'forma_pago', 'credito', 'plazo_dias', 15)) as vgg \gset
+select pg_temp.verificar((select estado = 'registrada' from public.erp_ventas where id = :'vgg')
+                         and pg_temp.falla(format('select public.erp_venta_decidir(%L, true, null)', :'vgg')) like '%nadie aprueba lo que registró%'
+                         and (select not puedo_aprobar and nivel = 'Jefe adm. financiero' from public.erp_pendientes_ventas() where id = :'vgg'),
+                         'el Gerente General no aprueba la venta a crédito que él registró: va al Jefe adm. financiero');
+reset role;
+select pg_temp.como(:'aux');
+set role authenticated;
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_venta_decidir(%L, true, null)', :'vgg')) like '%Gerente General%',
+                         'el auxiliar no aprueba ventas a crédito');
+select public.erp_venta_registrar(jsonb_build_object('tipo', 'nacional', 'documento', 'pedido', 'tercero_id', :'tcl', 'producto_id', :'har',
+  'moneda', 'BOB', 'precio_t', 3000, 'forma_pago', 'contado')) as vco \gset
+select public.erp_venta_registrar(jsonb_build_object('tipo', 'nacional', 'documento', 'pedido', 'tercero_id', :'tcl', 'producto_id', :'har',
+  'moneda', 'BOB', 'precio_t', 3000, 'forma_pago', 'anticipado')) as van \gset
+select public.erp_venta_registrar(jsonb_build_object('tipo', 'exportacion', 'documento', 'proforma', 'tercero_id', :'tcl', 'producto_id', :'har',
+  'moneda', 'USD', 'precio_t', 450, 'incoterm', 'FCA', 'forma_pago', 'credito', 'plazo_dias', 30)) as vex \gset
+select pg_temp.verificar((select estado from public.erp_ventas where id = :'vco') = 'aprobada' and (select estado from public.erp_ventas where id = :'van') = 'aprobada'
+                         and (select estado from public.erp_ventas where id = :'vex') = 'registrada',
+                         'la nacional al contado o anticipada nace aprobada; la exportación sigue esperando al Gerente General');
+reset role;
+select pg_temp.como(:'jef');
+set role authenticated;
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_venta_decidir(%L, true, null)', :'vex')) like '%exportación los aprueba el Gerente General%',
+                         'el Jefe adm. financiero no aprueba exportaciones');
+select public.erp_venta_decidir(:'vgg', true, null);
+select pg_temp.verificar((select estado = 'aprobada' and decidido_por = :'jef' from public.erp_ventas where id = :'vgg'),
+                         'el Jefe adm. financiero aprueba la venta a crédito que registró el Gerente General');
 reset role;
 
 rollback;

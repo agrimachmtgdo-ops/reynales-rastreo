@@ -237,7 +237,8 @@ export async function registrarVenta(f: FormData) {
     flete: texto(f, 'flete'), nota: texto(f, 'nota'),
   };
   await llamar(f, 'erp_venta_registrar', { p: datos },
-    datos.tipo === 'exportacion' ? 'Venta registrada. Espera la aprobación del Gerente General.' : 'Venta nacional registrada.');
+    datos.tipo === 'exportacion' || !['contado', 'anticipado'].includes(datos.forma_pago ?? 'contado')
+      ? 'Venta registrada. Espera la aprobación del Gerente General.' : 'Venta nacional registrada.');
 }
 
 export async function cerrarVenta(f: FormData) {

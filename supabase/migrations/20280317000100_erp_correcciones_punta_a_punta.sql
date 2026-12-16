@@ -1,6 +1,7 @@
--- ERP · Correcciones de la prueba de punta a punta (525): ocho reglas aprobadas que el sistema no cumplía.
--- Solo redefine funciones erp_* (copiadas de su versión vigente, con el cambio justo), agrega dos columnas a las
--- conciliaciones y una función para firmarlas. No cambia datos.
+-- ERP · Correcciones de la prueba de punta a punta (525): ocho reglas aprobadas que el sistema no cumplía y tres decisiones
+-- del dueño. Solo redefine funciones erp_* (copiadas de su versión vigente, con el cambio justo), agrega dos columnas a las
+-- conciliaciones, una función para firmarlas y otra para decidir quién aprueba una venta. Datos: solo enciende el
+-- interruptor del control de despacho (configuracion.erp_control_despacho = true).
 --   1. Logística (despacho) registraba cualquier pago o anticipo: sin origen, la condición de permiso daba nulo y no
 --      bloqueaba. Ahora solo pagos de una liquidación de flete o estiba, o anticipos al transportista o a la cuadrilla.
 --   2. El cheque recibido en cartera cuenta como cobrado para la deuda vencida del cliente y el control de despacho
@@ -13,8 +14,15 @@
 --      descuenta de las facturas del cliente para no contarlo dos veces.
 --   7. Aviso de rendir la caja chica al gastar la mitad del fondo o a los 7 días de la última rendición.
 --   8. Logística ve y liquida la estiba como los fletes (aprobarla sigue siendo del Jefe adm. financiero o del Gerente).
--- No cambia: quién confirma la recepción de compras, el control de despacho apagado por defecto ni la aprobación del
--- pedido nacional a crédito (decisiones pendientes del dueño), ni los permisos de la contadora para conciliar.
+--   9. Decisiones del dueño (16-dic-2026):
+--      a. El control de despacho queda ENCENDIDO: el camión de un cliente con deuda vencida o sobre su límite espera la
+--         autorización del Gerente General (la reversión lo vuelve a apagar).
+--      b. Producción (perfil «produccion»: producción y báscula) confirma la llegada de una compra aprobada, además de
+--         administración. Solo eso: no ve deudas ni registra, aprueba, anula ni paga nada.
+--      c. La venta nacional a crédito (forma de pago distinta de contado o anticipado) nace pendiente: la aprueba el
+--         Gerente General; si él la registró, el Jefe adm. financiero. Nadie aprueba lo que registró. La nacional al
+--         contado o anticipada y la exportación no cambian.
+-- No cambia: los permisos de la contadora (registra compras y concilia, desde la 20280316000100).
 
 -- 8. Estiba: logística la ve y la liquida -------------------------------------------------------------------------------
 create or replace function public.erp_estiba_pendientes()
@@ -653,6 +661,141 @@ language sql stable security definer set search_path = public as $$
    where public.erp_acceso()
 $$;
 
--- Seguridad: las funciones que se volvieron a crear (y la nueva) solo para usuarios con sesión.
-revoke all on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid), public.erp_conciliacion_firmar(uuid) from public, anon;
-grant execute on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid), public.erp_conciliacion_firmar(uuid) to authenticated;
+-- 9a. Control de despacho encendido (decisión del dueño) ---------------------------------------------------------------
+insert into public.configuracion (clave, valor) values ('erp_control_despacho', 'true'::jsonb)
+on conflict (clave) do update set valor = excluded.valor, actualizado_en = now();
+
+-- 9b. Producción (y báscula) confirma la llegada de la compra -----------------------------------------------------------
+-- Quien pidió (producción) o administración confirma que llegó: recién ahí nace la deuda.
+create or replace function public.erp_compra_recibir(p_id uuid, p_factura_numero text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  k record;
+begin
+  if not (public.erp_registra() or public.tiene_perfil('produccion')) then
+    raise exception 'No tiene permiso para confirmar la recepción.';
+  end if;
+  select * into k from public.erp_compras where id = p_id for update;
+  if not found or k.estado <> 'aprobada' then raise exception 'Solo se recibe una compra aprobada.'; end if;
+  update public.erp_compras set estado = 'recibida', recibido_por = auth.uid(), recibido_en = now(),
+         factura_numero = coalesce(nullif(btrim(p_factura_numero), ''), factura_numero),
+         con_factura = con_factura or nullif(btrim(p_factura_numero), '') is not null
+   where id = p_id;
+  perform public.erp__asentar(k.tercero_id, k.moneda, current_date, 'deuda',
+    format('Compra %s%s', k.numero, coalesce(' · factura ' || coalesce(nullif(btrim(p_factura_numero), ''), k.factura_numero), '')),
+    k.total, 'compra', p_id);
+end $$;
+
+-- 9c. La venta nacional a crédito espera la aprobación del Gerente General ----------------------------------------------
+-- ¿El usuario actual aprueba esta venta? Exportación: el Gerente General. Nacional a crédito: el Gerente General; si él la
+-- registró, el Jefe adm. financiero. Nadie aprueba lo que registró.
+create function public.erp_aprueba_venta(p_tipo text, p_registrado_por uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when p_tipo = 'exportacion' then public.erp_es_gg()
+              when p_registrado_por is not distinct from auth.uid() then false
+              else public.erp_confirma_cobro(p_registrado_por) end
+$$;
+
+create or replace function public.erp_venta_registrar(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_tipo text := p->>'tipo';
+  v_estado text;
+begin
+  if not public.erp_vende() then raise exception 'Solo Comercial o administración registran ventas.'; end if;
+  if v_tipo not in ('exportacion', 'nacional') then raise exception 'Indique si la venta es de exportación o nacional.'; end if;
+  if nullif(p->>'tercero_id', '') is null then raise exception 'Elija el cliente.'; end if;
+  perform public.erp__exigir_documento((p->>'tercero_id')::uuid);
+  if v_tipo = 'exportacion' and coalesce(p->>'documento', '') not in ('proforma', 'contrato') then
+    raise exception 'Una exportación se registra con su proforma o contrato.';
+  end if;
+  -- Exportación: la aprueba el Gerente General (si él la registra, queda aprobada). Nacional al contado o anticipada: el precio
+  -- ya viene confirmado. Nacional a crédito: espera al Gerente General (o al Jefe adm. financiero si la registró él).
+  v_estado := case when v_tipo = 'exportacion' then case when public.erp_es_gg() then 'aprobada' else 'registrada' end
+                   when coalesce(p->>'forma_pago', 'contado') in ('contado', 'anticipado') then 'aprobada'
+                   else 'registrada' end;
+  insert into public.erp_ventas (tipo, documento, referencia, tercero_id, cotizacion_id, contrato_id, pedido_id, producto_id, toneladas,
+                                 moneda, precio_t, incoterm, forma_pago, anticipo_aplicacion, anticipo_pct, plazo_dias, plazo_desde,
+                                 facturacion, flete, nota, estado, registrado_por, decidido_por, decidido_en)
+  values (v_tipo, coalesce(p->>'documento', 'pedido'), nullif(btrim(p->>'referencia'), ''), (p->>'tercero_id')::uuid,
+          nullif(p->>'cotizacion_id', '')::uuid, nullif(p->>'contrato_id', '')::uuid, nullif(p->>'pedido_id', '')::uuid,
+          nullif(p->>'producto_id', '')::uuid, nullif(p->>'toneladas', '')::numeric, coalesce(p->>'moneda', 'USD'),
+          (p->>'precio_t')::numeric, nullif(btrim(p->>'incoterm'), ''), coalesce(p->>'forma_pago', 'contado'),
+          coalesce(nullif(p->>'anticipo_aplicacion', ''), 'proporcional'),
+          coalesce(nullif(p->>'anticipo_pct', '')::numeric, case when p->>'forma_pago' = 'anticipado' then 100 end),
+          coalesce(nullif(p->>'plazo_dias', '')::integer, 0), coalesce(nullif(p->>'plazo_desde', ''), 'factura'),
+          coalesce(nullif(p->>'facturacion', ''), 'camion'), coalesce(nullif(p->>'flete', ''), 'incluido'),
+          nullif(btrim(p->>'nota'), ''), v_estado, auth.uid(),
+          case when v_estado = 'aprobada' then auth.uid() end, case when v_estado = 'aprobada' then now() end)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.erp_venta_decidir(p_id uuid, p_aprobar boolean, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v public.erp_ventas;
+begin
+  select * into v from public.erp_ventas where id = p_id for update;
+  if not found or v.estado <> 'registrada' then raise exception 'La venta no está esperando aprobación.'; end if;
+  if not public.erp_aprueba_venta(v.tipo, v.registrado_por) then
+    if v.tipo = 'exportacion' then raise exception 'Las proformas y contratos de exportación los aprueba el Gerente General.'; end if;
+    raise exception 'La venta nacional a crédito la aprueba el Gerente General (si él la registró, el Jefe administrativo financiero); nadie aprueba lo que registró.';
+  end if;
+  if not p_aprobar and coalesce(btrim(p_motivo), '') = '' then raise exception 'Indique el motivo del rechazo.'; end if;
+  update public.erp_ventas set estado = case when p_aprobar then 'aprobada' else 'rechazada' end,
+         motivo = nullif(btrim(p_motivo), ''), decidido_por = auth.uid(), decidido_en = now() where id = p_id;
+end $$;
+
+-- Bandeja «Por aprobar»: la venta nacional a crédito también espera su firma (copia de la 20280316000100, cambia la venta).
+create or replace function public.erp_pendientes_ventas()
+returns table (clase text, id uuid, numero bigint, tercero text, descripcion text, moneda text, monto numeric, registrado_por text,
+               registrado_en timestamptz, nivel text, puedo_aprobar boolean)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select 'venta', v.id, v.numero, t.nombre,
+           case when v.tipo = 'exportacion'
+                then 'Exportación · ' || v.documento || coalesce(' ' || v.referencia, '') || ' · ' || v.incoterm || ' · ' || coalesce(v.toneladas || ' t', '')
+                     || ' a ' || v.precio_t || '/t'
+                else 'Nacional a crédito · ' || v.documento || coalesce(' ' || v.referencia, '') || ' · ' || v.plazo_dias || ' días · '
+                     || coalesce(v.toneladas || ' t a ', '') || v.precio_t || '/t' end,
+           v.moneda, round(coalesce(v.toneladas, 0) * v.precio_t, 2), u.nombre, v.registrado_en,
+           case when v.tipo = 'nacional' and public.erp_cargo_de(v.registrado_por) = 'gerente_general' then 'Jefe adm. financiero' else 'Gerente General' end,
+           public.erp_aprueba_venta(v.tipo, v.registrado_por)
+      from public.erp_ventas v join public.terceros t on t.id = v.tercero_id left join public.usuarios u on u.id = v.registrado_por
+     where v.estado = 'registrada'
+    union all
+    select 'cobro', k.id, k.numero, t.nombre,
+           initcap(k.tipo) || ' · ' || k.medio || case when k.medio = 'cheque' then ' (cobrar el ' || to_char(k.cheque_fecha, 'DD/MM') || ')' else '' end
+             || case when k.comision > 0 then ' · comisión ' || k.comision else '' end,
+           k.moneda, k.importe, u.nombre, k.registrado_en,
+           case when public.erp_cargo_de(k.registrado_por) = 'gerente_general' then 'Jefe adm. financiero' else 'Gerente General' end,
+           public.erp_confirma_cobro(k.registrado_por)
+      from public.erp_cobros k join public.terceros t on t.id = k.tercero_id left join public.usuarios u on u.id = k.registrado_por
+     where k.estado in ('registrado', 'en_cartera')
+    union all
+    select 'nota_credito', n.id, n.numero, t.nombre, 'Nota de crédito · factura ' || f.numero || ' · ' || n.motivo, n.moneda, n.monto,
+           u.nombre, n.registrado_en, 'Gerente General', public.erp_es_gg()
+      from public.erp_notas_credito n join public.erp_facturas f on f.id = n.factura_id join public.terceros t on t.id = n.tercero_id
+      left join public.usuarios u on u.id = n.registrado_por
+     where n.estado = 'propuesta'
+    union all
+    select 'cxc_inicial', s.id, s.numero, t.nombre,
+           'Saldo inicial por cobrar · documento ' || s.documento || ' del ' || to_char(s.fecha, 'DD/MM/YYYY') || ' · vence el '
+             || to_char(s.vence, 'DD/MM/YYYY') || coalesce(' · ' || s.nota, ''),
+           s.moneda, s.monto, u.nombre, s.registrado_en,
+           case when public.erp_cargo_de(s.registrado_por) = 'gerente_general' then 'Jefe adm. financiero' else 'Gerente General' end,
+           s.registrado_por is distinct from auth.uid() and public.erp_confirma_cobro(s.registrado_por)
+      from public.erp_cxc_iniciales s join public.terceros t on t.id = s.tercero_id left join public.usuarios u on u.id = s.registrado_por
+     where s.estado = 'registrado'
+  ) x (clase, id, numero, tercero, descripcion, moneda, monto, registrado_por, registrado_en, nivel, puedo_aprobar)
+  where public.erp_acceso()
+  order by puedo_aprobar desc, registrado_en
+$$;
+
+-- Seguridad: las funciones que se volvieron a crear (y las nuevas) solo para usuarios con sesión.
+revoke all on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid), public.erp_conciliacion_firmar(uuid),
+  public.erp_aprueba_venta(text, uuid) from public, anon;
+grant execute on function public.erp_cc_estado(), public.erp_conciliacion_ver(uuid), public.erp_conciliacion_firmar(uuid),
+  public.erp_aprueba_venta(text, uuid) to authenticated;

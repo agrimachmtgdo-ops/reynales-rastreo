@@ -3,6 +3,8 @@
 -- ajuste) → fletes y estiba → anticipos y pagos parciales → propuesta de pagos (firmas y firma anulada por cambio de cuenta)
 -- → ventas nacional y de exportación, cobros con diferencia de cambio, límite de crédito, cheque en cartera → caja chica
 -- (gasto, rendición, reposición, arqueo) → cuentas, saldo inicial y conciliación → posición diaria (7/30) → cierre mensual.
+-- Decisiones del dueño (16-dic-2026): control de despacho encendido; Edwin confirma la recepción de compras; el pedido nacional
+-- a crédito espera la aprobación de Ronald; Rosalía, con cargo de contadora, registra compras y concilia.
 -- Equipo: Ronald (Gerente General), Maribel (Jefe adm. financiero), Rosalía (auxiliar adm. / contadora, custodia la caja
 -- chica), Tatiana (despacho), Edwin (producción y báscula, sin cargo en el ERP) y un usuario de Comercial.
 -- Convención de los mensajes:
@@ -219,18 +221,19 @@ set role authenticated;
 select public.erp_compra_anular(:'c_lim', 'Se compra el próximo mes');
 select pg_temp.verificar(public.erp_saldo(:'env', 'BOB') = 0, 'aprobada pero no recibida: la OC de bolsas todavía no es deuda');
 reset role;
--- Quien pidió (Edwin, producción) debería confirmar que llegó; el sistema solo deja a administración.
+-- Quien pidió (Edwin, producción y báscula) confirma que llegó (decisión del dueño); no ve deudas ni toca nada más.
 select pg_temp.como(:'edw');
 set role authenticated;
 select pg_temp.requisito(pg_temp.falla(format('select public.erp_compra_recibir(%L, %L)', :'oc_bol', 'F-2231')) is null,
-                         'quien pidió (Edwin, producción) confirma que llegaron las bolsas (requerimiento de insumos: «Recibe: quien pidió»)');
+                         'quien pidió (Edwin, producción y báscula) confirma que llegaron las bolsas (requerimiento de insumos: «Recibe: quien pidió»)');
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_compra_anular(%L, %L)', :'c_met', 'Prueba')) like '%permiso%'
+                         and not public.erp_acceso() and (select count(*) from public.erp_saldos()) = 0,
+                         'Edwin solo confirma la recepción: no anula compras ni ve deudas');
 reset role;
+select pg_temp.verificar((select estado = 'recibida' and recibido_por = :'edw' from public.erp_compras where id = :'oc_bol'),
+                         'la OC de bolsas queda recibida por Edwin');
 select pg_temp.como(:'ros');
 set role authenticated;
-select count(*) from public.erp_compras where id = :'oc_bol' and estado = 'aprobada' \gset nrec_
-\if :nrec_count
-select public.erp_compra_recibir(:'oc_bol', 'F-2231');
-\endif
 select public.erp_compra_recibir(:'c_met', null);
 select pg_temp.verificar(public.erp_saldo(:'env', 'BOB') = 8500 and public.erp_saldo(:'met', 'BOB') = 35000,
                          'recibidas: se debe Bs 8.500 a Envases del Sur y Bs 35.000 a Metalmecánica Gran Chaco');
@@ -525,17 +528,24 @@ select public.erp_venta_registrar(jsonb_build_object('tipo', 'exportacion', 'doc
   'anticipo_aplicacion', 'proporcional', 'anticipo_pct', 20, 'plazo_dias', 30, 'plazo_desde', 'factura', 'facturacion', 'camion')) as vx \gset
 select public.erp_venta_registrar(jsonb_build_object('tipo', 'nacional', 'documento', 'pedido', 'referencia', 'WhatsApp El Granero', 'tercero_id', :'tgr',
   'producto_id', :'har', 'moneda', 'BOB', 'precio_t', 4200, 'forma_pago', 'credito', 'plazo_dias', 15, 'facturacion', 'camion', 'flete', 'incluido')) as vn \gset
-select pg_temp.verificar((select estado from public.erp_ventas where id = :'vx') = 'registrada' and (select estado from public.erp_ventas where id = :'vn') = 'aprobada',
-                         'el contrato de exportación espera a Ronald; el pedido nacional nace con precio confirmado');
+select pg_temp.requisito((select estado from public.erp_ventas where id = :'vx') = 'registrada' and (select estado from public.erp_ventas where id = :'vn') = 'registrada',
+                         'el contrato de exportación y el pedido nacional a crédito esperan la aprobación de Ronald');
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_factura_emitir(%L)', jsonb_build_object('venta_id', :'vn', 'numero', 'N-0000', 'camiones', jsonb_build_array(:'n0')))) is not null,
+                         'el pedido nacional a crédito no se factura mientras espera la aprobación');
 reset role;
 select pg_temp.como(:'mar');
 set role authenticated;
 select pg_temp.verificar(pg_temp.falla(format('select public.erp_venta_decidir(%L, true, null)', :'vx')) like '%Gerente General%', 'Maribel no aprueba contratos de exportación');
+select pg_temp.verificar(pg_temp.falla(format('select public.erp_venta_decidir(%L, true, null)', :'vn')) like '%Gerente General%', 'Maribel no aprueba el pedido nacional a crédito');
 select pg_temp.verificar(pg_temp.falla(format('select public.erp_credito_fijar(%L, %L, 400000, 15)', :'tgr', 'BOB')) like '%Gerente General%', 'Maribel no fija límites de crédito');
 reset role;
 select pg_temp.como(:'ron');
 set role authenticated;
+select pg_temp.verificar((select count(*) = 2 and bool_and(puedo_aprobar) from public.erp_pendientes_ventas() where clase = 'venta' and id in (:'vx', :'vn')),
+                         'el contrato y el pedido nacional a crédito están en la bandeja de Ronald');
 select public.erp_venta_decidir(:'vx', true, null);
+select public.erp_venta_decidir(:'vn', true, null);
+select pg_temp.verificar((select estado = 'aprobada' and decidido_por = :'ron' from public.erp_ventas where id = :'vn'), 'Ronald aprueba el pedido nacional a crédito');
 select public.erp_credito_fijar(:'tgr', 'BOB', 400000, 15);
 reset role;
 -- Anticipo del importador (mes pasado, TC 6,96): lo registra Rosalía, lo confirma Ronald.
@@ -608,6 +618,12 @@ select public.erp_factura_emitir(jsonb_build_object('venta_id', :'vn', 'numero',
 select pg_temp.verificar((select pendiente = 252000 and vencido = 126000 and limite = 400000 from public.erp_cartera() where tercero_id = :'tgr' and moneda = 'BOB'),
                          'cartera de El Granero: Bs 252.000 pendientes, Bs 126.000 vencidos, límite Bs 400.000');
 select pg_temp.verificar((public.erp_control_camion(:'n2') ->> 'credito_requiere')::boolean, 'con deuda vencida, el siguiente camión espera la autorización de Ronald');
+reset role;
+select pg_temp.requisito(public.erp_control_despacho_activo()
+                         and pg_temp.falla(format('update public.asignaciones set etapa = %L where id = %L', 'en_ruta', :'n2')) like '%deuda vencida%',
+                         'con el control de despacho encendido, el camión del cliente con deuda vencida queda esperando la autorización');
+select pg_temp.como(:'ros');
+set role authenticated;
 -- El cliente entrega un cheque de Bs 126.000 por la factura vencida: queda en cartera hasta que el banco acredite.
 select public.erp_cobro_registrar(jsonb_build_object('tipo', 'cobro', 'tercero_id', :'tgr', 'fecha', current_date - 1, 'moneda', 'BOB', 'recibido', 126000,
   'medio', 'cheque', 'cuenta_id', :'bnb', 'cheque_numero', '00123456', 'cheque_banco', 'Banco Unión', 'cheque_fecha', current_date - 1)) as chq_a \gset
@@ -646,11 +662,7 @@ select pg_temp.requisito(public.erp_control_despacho_activo(), 'el control de de
 reset role;
 select pg_temp.como(:'mar');
 set role authenticated;
-select pg_temp.verificar(pg_temp.falla('select public.erp_control_despacho_fijar(true)') like '%Solo el Gerente General%', 'Maribel no enciende el control de despacho');
-reset role;
-select pg_temp.como(:'ron');
-set role authenticated;
-select public.erp_control_despacho_fijar(true);
+select pg_temp.verificar(pg_temp.falla('select public.erp_control_despacho_fijar(false)') like '%Solo el Gerente General%', 'Maribel no apaga el control de despacho');
 reset role;
 select pg_temp.verificar(pg_temp.falla(format('update public.asignaciones set etapa = %L where id = %L', 'en_ruta', :'n2')) like '%límite de crédito%',
                          'con el control encendido, el camión N2 no sale sin autorización');
@@ -733,25 +745,21 @@ select pg_temp.verificar((select cantidad = 0 from public.erp__cierre_control(:'
                          'con el arqueo del día 28 del mes pasado, la lista de control de ese mes queda conforme');
 
 -- ═══ 9. Bancos: conciliación del mes pasado ══════════════════════════════════════════════════════════════════════
-select pg_temp.como(:'ros');
-set role authenticated;
-select pg_temp.requisito(pg_temp.falla(format('select public.erp_conciliacion_abrir(%L, %L)', :'bnb', :'mp')) is null,
-                         'Rosalía (auxiliar y contadora) hace la conciliación bancaria con su mismo usuario');
-reset role;
--- Para seguir, Ronald le cambia el cargo a «contadora» mientras concilia.
+-- Rosalía concilia con el cargo de contadora (decisión del dueño: la contadora registra compras y concilia).
 select pg_temp.como(:'ron');
 set role authenticated;
 select public.erp_cargo_asignar(:'ros', 'contadora');
 reset role;
 select pg_temp.como(:'ros');
 set role authenticated;
--- Requisito y no verificación: la migración 20280316 (menú v2) deja a la contadora registrar en el ERP (erp_registra),
--- así que esto queda como falla a decidir, sin cortar el resto de la prueba. La línea tiene una descripción válida para
--- que la compra solo pueda fallar por permiso (con «x» fallaba por la descripción corta y no probaba nada).
+-- La compra de prueba se deshace (punto de guardado) para no cambiar el resto del escenario.
+savepoint contadora_compra;
 select pg_temp.requisito(pg_temp.falla(format($$select public.erp_compra_registrar('{"tercero_id":"%s","moneda":"BOB","forma_pago":"credito","lineas":[{"descripcion":"Bolsas de prueba","cantidad":1,"precio":1}]}')$$, :'env'))
-                         like '%permiso%', 'con el cargo de contadora, Rosalía ya no registra compras (un usuario, un cargo)');
+                         is null, 'con el cargo de contadora, Rosalía también registra compras');
+rollback to savepoint contadora_compra;
 select public.erp_conciliacion_abrir(:'bnb', :'mp') as k_bnb \gset
 select public.erp_conciliacion_abrir(:'usd', :'mp') as k_usd \gset
+select pg_temp.requisito(:'k_bnb' <> '' and :'k_usd' <> '', 'Rosalía (contadora) hace la conciliación bancaria con su mismo usuario');
 select pg_temp.verificar((select saldo_sistema = 249975 from public.erp_conciliacion_ver(:'k_bnb')) and (select saldo_sistema = 11000 from public.erp_conciliacion_ver(:'k_usd')),
                          'saldo del sistema al cierre del mes: BNB Bs 249.975 y BNB USD 11.000');
 select array_agg(origen_tipo || '|' || origen_id) as marcas_bnb from public.erp_movimientos_cuenta(:'bnb', null, (:'mp'::date + interval '1 month - 1 day')::date) \gset

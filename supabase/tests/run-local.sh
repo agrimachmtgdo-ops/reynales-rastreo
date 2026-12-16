@@ -2852,7 +2852,8 @@ echo "→ ida y vuelta de la reversión (ERP menú v2)"
 "${PSQL[@]}" -d "$DB" -f migrations/20280316000100_erp_menu_contadora_cxc_inicial.sql
 # ERP · Correcciones de la prueba de punta a punta: logística solo paga fletes y estiba (y ve y liquida la estiba), el cheque en
 # cartera cuenta para la deuda vencida, el límite suma el camión que sale, el arqueo del cierre es del mes, el Gerente General
-# firma la conciliación, el cheque entra al flujo en su fecha y aviso de rendir la caja chica.
+# firma la conciliación, el cheque entra al flujo en su fecha y aviso de rendir la caja chica. Decisiones del dueño: control de
+# despacho encendido, producción confirma la recepción de compras y la venta nacional a crédito espera al Gerente General.
 echo "→ ERP · correcciones de la prueba de punta a punta"
 "${PSQL[@]}" -d "$DB" -f migrations/20280317000100_erp_correcciones_punta_a_punta.sql
 "${PSQL[@]}" -d "$DB" -f tests/526_erp_correcciones.sql
@@ -2863,7 +2864,12 @@ echo "→ ida y vuelta de la reversión (ERP correcciones)"
   and position('erp_liquida_fletes' in pg_get_functiondef('public.erp_estiba_lista()'::regprocedure)) = 0
   and position('rendir_caja_chica' in pg_get_functiondef('public.erp_pendientes_caja()'::regprocedure)) = 0
   and position('camion_bs' in pg_get_functiondef('public.erp__control(uuid)'::regprocedure)) = 0
-  and position('erp_registra' in (select qual from pg_policies where tablename = 'erp_estiba' and policyname = 'erp_estiba_leer')) > 0" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones del ERP no dejó todo como antes"; exit 1; }
+  and position('erp_registra' in (select qual from pg_policies where tablename = 'erp_estiba' and policyname = 'erp_estiba_leer')) > 0
+  and to_regprocedure('public.erp_aprueba_venta(text, uuid)') is null
+  and position('produccion' in pg_get_functiondef('public.erp_compra_recibir(uuid, text)'::regprocedure)) = 0
+  and position('''contado'', ''anticipado''' in pg_get_functiondef('public.erp_venta_registrar(jsonb)'::regprocedure)) = 0
+  and position('Nacional a crédito' in pg_get_functiondef('public.erp_pendientes_ventas()'::regprocedure)) = 0
+  and not public.erp_control_despacho_activo()" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones del ERP no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280317000100_erp_correcciones_punta_a_punta.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
