@@ -2,8 +2,11 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, MEDIOS, leerYo, num } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
-import { Decidir } from '../Controles';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
+import Confirmar from '../Confirmar';
+import CifraViva from '../CifraViva';
+import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
 import { anularPago, marcarPagado, registrarPago } from '../acciones';
 
@@ -20,8 +23,8 @@ const FILTROS = [['', 'Todos'], ['registrado', 'Por aprobar'], ['aprobado', 'Por
 const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba' };
 
 /** ERP › Anticipos y pagos: se registran, se aprueban en dos niveles y solo al marcarse pagados bajan la deuda. */
-export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string }> }) {
-  const { ok, error, estado } = await searchParams;
+export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string }> }) {
+  const { ok, error, estado, nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <FaltaMigracion titulo="Anticipos y pagos" />;
@@ -46,97 +49,124 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   ];
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
+  const terceros = (ters.data ?? []) as never[];
+
+  if (nuevo === '1' && registra) {
+    return (
+      <PaginaFormulario volver="/erp/pagos" origen="Pagos y anticipos" titulo="Registrar pago o anticipo" action={registrarPago}
+        ayuda="Un anticipo deja saldo a favor; un pago no puede pasar lo que se debe. Baja la deuda solo cuando se marca como pagado."
+        resumen={<>
+          <h2>Monto</h2>
+          <CifraViva modo="campo" campo="monto" campoMoneda="moneda" grande />
+          <Fila k="Estado al registrar" v="Por aprobar" />
+          <Fila k="Desde Bs 50.000" v="Solo por banco" />
+          <NotaFirma>Hasta Bs 20.000 aprueba el jefe adm. financiero; desde Bs 20.000, el Gerente General. Nadie aprueba lo que registró.</NotaFirma>
+          <BotonesResumen texto="Registrar" volver="/erp/pagos" />
+        </>}>
+        <input type="hidden" name="volver" value="/erp/pagos" />
+        <Seccion n={1} titulo="A quién">
+          <div className="erp-rejilla">
+            <div className="ancho"><Segmentado nombre="tipo" etiqueta="Tipo" opciones={[['pago', 'Pago de deuda'], ['anticipo', 'Anticipo']]} valor="pago" /></div>
+            <div className="erp-campo"><SelectTercero terceros={terceros} etiqueta="Proveedor, transportista o cuadrilla" /></div>
+            <div className="erp-campo"><SelectTercero terceros={terceros} nombre="beneficiario" etiqueta="Se entrega a (si es otro, p. ej. el chofer)" rol="chofer" requerido={false} /></div>
+            <label className="erp-campo ancho">Aplicar a <span className="erp-obligatorio">opcional</span>
+              <select name="origen" defaultValue="">
+                <option value="">Sin documento (a cuenta)</option>
+                {origenes.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
+              </select>
+              <small>Lote de soya aprobado, compra recibida o liquidación de fletes o estiba aprobada.</small>
+            </label>
+          </div>
+        </Seccion>
+        <Seccion n={2} titulo="Monto y medio">
+          <div className="erp-rejilla">
+            <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['BOB', 'Bolivianos'], ['USD', 'Dólares']]} valor="BOB" />
+            <label className="erp-campo">Monto<input name="monto" required inputMode="decimal" placeholder="0,00" /></label>
+            <label className="erp-campo">Medio<select name="medio">{Object.entries(MEDIOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
+            <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={300} rows={2} /></label>
+          </div>
+        </Seccion>
+      </PaginaFormulario>
+    );
+  }
+
   return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Pagos</p>
-          <h1>Anticipos y pagos</h1>
-          <p className="ayuda">Un anticipo deja saldo a favor; un pago no puede pasar lo que se debe. Hasta Bs 20.000 aprueba el Jefe administrativo financiero,
-            desde Bs 20.000 el Gerente General; nadie aprueba lo que registró. Desde Bs 50.000 se paga por banco. La transferencia la hacen
-            el Gerente General o el Jefe administrativo financiero y aquí la marcan como pagada.</p>
-        </div>
-      </div>
-      <PestanasErp activa="pagos" />
+    <>
+      <Encabezado titulo="Pagos y anticipos" ayuda="Se registran, se aprueban y bajan la deuda solo cuando se marcan como pagados.">
+        {registra && <Link href="/erp/pagos?nuevo=1" className="boton erp-boton-link">Registrar pago</Link>}
+      </Encabezado>
+      <ComoFunciona>
+        <p>Un anticipo deja saldo a favor; un pago no puede pasar lo que se debe. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Nadie aprueba lo que registró.</p>
+        <p>Desde Bs 50.000 se paga por banco. La transferencia la hacen el Gerente General o el Jefe administrativo financiero y aquí la marcan como pagada, con su número de referencia.</p>
+      </ComoFunciona>
       <Resultado ok={ok} error={error} />
 
-      <div className="teso-filtros">
-        <div className="segmento-estado">
+      <div className="erp-filtros">
+        <nav className="segmento-estado" aria-label="Filtrar por estado">
           {FILTROS.map(([k, v]) => (
             <Link key={k} href={k ? `/erp/pagos?estado=${k}` : '/erp/pagos'} aria-current={(estado ?? '') === k ? 'page' : undefined}>{v}</Link>
           ))}
-        </div>
+        </nav>
       </div>
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        {pagos.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No hay anticipos ni pagos con ese filtro.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>N°</th><th>Fecha</th><th>A quién</th><th>Concepto</th><th className="num">Monto</th><th>Estado</th><th></th></tr></thead>
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        {pagos.length === 0 ? <p className="erp-vacio">No hay anticipos ni pagos con ese filtro.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>N°</th><th>Fecha</th><th>A quién</th><th>Concepto</th><th className="num">Monto</th><th>Estado</th><th className="num"><span className="sr-only">Acciones</span></th></tr></thead>
               <tbody>
-                {pagos.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.tipo === 'anticipo' ? 'A' : 'P'}-{p.numero}</td>
-                    <td>{fechaCorta(p.fecha)}</td>
-                    <td>{p.tercero}{p.beneficiario !== p.tercero ? <><br /><span className="ayuda">Se entrega a {p.beneficiario}</span></> : null}</td>
-                    <td>{p.tipo === 'anticipo' ? 'Anticipo' : 'Pago'}{p.origen_tipo ? ` de ${ORIGEN[p.origen_tipo]}` : ''} · {MEDIOS[p.medio] ?? p.medio}
-                      {p.cuenta ? <><br /><span className="ayuda">{p.cuenta}</span></> : null}
-                      {p.referencia ? <><br /><span className="ayuda">Ref. {p.referencia}</span></> : null}
-                      {p.nota ? <><br /><span className="ayuda">{p.nota}</span></> : null}</td>
-                    <td className="num">{monto(num(p.monto), p.moneda)}</td>
-                    <td><span className="teso-chip">{ESTADOS[p.estado] ?? p.estado}</span>
-                      <br /><span className="ayuda">Registró {p.registrado_por}{p.aprobado_por ? ` · aprobó ${p.aprobado_por}` : ''}</span>
-                      {p.motivo ? <><br /><span className="ayuda">{p.motivo}</span></> : null}</td>
-                    <td>
-                      {p.estado === 'registrado' && p.puedo_aprobar && <Decidir clase="pago" id={p.id} volver="/erp/pagos" />}
-                      {p.estado === 'aprobado' && p.puedo_pagar && (
-                        <form action={marcarPagado} className="erp-decidir">
-                          <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
-                          {p.medio !== 'efectivo' && <input name="referencia" required placeholder="N° de transferencia o cheque" aria-label="Referencia" maxLength={80} />}
-                          <button className="boton boton-chico">Marcar pagado</button>
-                        </form>
-                      )}
-                      {['registrado', 'aprobado'].includes(p.estado) && (yo.registra || p.puedo_pagar) && (
-                        <form action={anularPago} className="erp-decidir">
-                          <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
-                          <input name="motivo" required placeholder="Motivo" aria-label="Motivo de la anulación" maxLength={300} />
-                          <button className="boton boton-chico peligro">Anular</button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {pagos.map((p) => {
+                  const codigo = `${p.tipo === 'anticipo' ? 'A' : 'P'}-${p.numero}`;
+                  const puedeAnular = ['registrado', 'aprobado'].includes(p.estado) && (yo.registra || p.puedo_pagar);
+                  return (
+                    <tr key={p.id}>
+                      <td><strong>{codigo}</strong></td>
+                      <td>{fechaCorta(p.fecha)}</td>
+                      <td>{p.tercero}{p.beneficiario !== p.tercero ? <span className="erp-secundario">Se entrega a {p.beneficiario}</span> : null}</td>
+                      <td>{p.tipo === 'anticipo' ? 'Anticipo' : 'Pago'}{p.origen_tipo ? ` de ${ORIGEN[p.origen_tipo]}` : ''} · {MEDIOS[p.medio] ?? p.medio}
+                        {p.cuenta ? <span className="erp-secundario">{p.cuenta}</span> : null}
+                        {p.referencia ? <span className="erp-secundario">Ref. {p.referencia}</span> : null}
+                        {p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
+                      <td className="num"><strong>{monto(num(p.monto), p.moneda)}</strong></td>
+                      <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>
+                        <span className="erp-secundario">Registró {p.registrado_por}{p.aprobado_por ? ` · aprobó ${p.aprobado_por}` : ''}</span>
+                        {p.motivo ? <span className="erp-secundario">{p.motivo}</span> : null}</td>
+                      <td>
+                        <div className="erp-acciones-fila">
+                          {p.estado === 'registrado' && p.puedo_aprobar && <Decidir clase="pago" id={p.id} volver="/erp/pagos" que={`el pago ${codigo}`} />}
+                          {p.estado === 'aprobado' && p.puedo_pagar && (
+                            <form action={marcarPagado}>
+                              <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
+                              <Confirmar texto="Marcar pagado" claseBoton="boton boton-chico" titulo={`Marcar pagado ${codigo}`}
+                                detalle={`${monto(num(p.monto), p.moneda)} a ${p.beneficiario}. Al confirmar baja la deuda.`} confirmar="Marcar pagado">
+                                {p.medio !== 'efectivo' ? (
+                                  <label className="erp-campo">N° de transferencia o cheque
+                                    <input name="referencia" required maxLength={80}
+                                      style={{ minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' }} /></label>
+                                ) : null}
+                              </Confirmar>
+                            </form>
+                          )}
+                          {puedeAnular && (
+                            <Menu>
+                              <form action={anularPago}>
+                                <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
+                                <Confirmar texto={p.tipo === 'anticipo' ? 'Anular anticipo' : 'Anular pago'} peligro motivo titulo={`Anular ${codigo}`}
+                                  detalle="Queda anulado y no cambia la deuda. Esto no se puede deshacer." confirmar="Anular" />
+                              </form>
+                            </Menu>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
-
-      {registra && (
-        <section className="tarjeta">
-          <h2>Registrar anticipo o pago</h2>
-          <form action={registrarPago} className="formulario-pedido">
-            <input type="hidden" name="volver" value="/erp/pagos" />
-            <div className="rejilla">
-              <label>Tipo<select name="tipo"><option value="pago">Pago de deuda</option><option value="anticipo">Anticipo</option></select></label>
-              <SelectTercero terceros={(ters.data ?? []) as never[]} etiqueta="Proveedor, transportista o cuadrilla" />
-              <SelectTercero terceros={(ters.data ?? []) as never[]} nombre="beneficiario" etiqueta="Se entrega a (si es otro, p. ej. el chofer)" rol="chofer" requerido={false} />
-              <label>Aplicar a (opcional)
-                <select name="origen" defaultValue="">
-                  <option value="">—</option>
-                  {origenes.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-                </select>
-              </label>
-              <label>Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-              <label>Monto<input name="monto" required inputMode="decimal" /></label>
-              <label>Medio<select name="medio">{Object.entries(MEDIOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label>Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
-              <label>Nota<input name="nota" maxLength={300} /></label>
-            </div>
-            <button className="boton">Registrar</button>
-          </form>
-        </section>
-      )}
-    </div>
+    </>
   );
 }

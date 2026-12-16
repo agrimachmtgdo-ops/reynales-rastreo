@@ -9,11 +9,12 @@ export default function SelectTercero({ terceros, nombre = 'tercero', etiqueta, 
     <option key={t.id} value={t.id}>{t.nombre}{t.documento ? '' : ' (falta NIT o CI)'}</option>
   );
   return (
-    <label>{etiqueta}
+    <label className="erp-campo campo-tercero">{etiqueta}
       <select name={nombre} required={requerido} defaultValue="">
         <option value="">{requerido ? 'Elija…' : '—'}</option>
         {resto.length > 0 ? <><optgroup label="Con ese papel">{primero.map(opcion)}</optgroup><optgroup label="Otros">{resto.map(opcion)}</optgroup></> : primero.map(opcion)}
       </select>
+      <small>¿No está en la lista? Regístrelo en Terceros.</small>
     </label>
   );
 }

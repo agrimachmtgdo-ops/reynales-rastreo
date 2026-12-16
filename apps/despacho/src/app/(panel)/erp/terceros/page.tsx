@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { ROLES_TERCERO, leerYo } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip } from '../Controles';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,46 +22,45 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
   const sinDoc = todas.filter((t) => !t.documento).length;
 
   return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Registro único</p>
-          <h1>Terceros</h1>
-          <p className="ayuda">Cada persona o empresa se registra una sola vez y puede tener varios papeles. El NIT o CI es obligatorio.</p>
-        </div>
+    <>
+      <Encabezado titulo="Terceros" ayuda="Cada persona o empresa se registra una sola vez y puede tener varios papeles. El NIT o CI es obligatorio.">
         <Link className="boton" href="/erp/terceros/nuevo">Nuevo tercero</Link>
-      </div>
-      {yo.acceso && <PestanasErp activa="terceros" />}
+      </Encabezado>
       <Resultado ok={ok} error={error} />
-      {sinDoc > 0 && <p className="ayuda">{sinDoc} tercero(s) sin NIT o CI: el sistema lo pide antes de registrarles una compra o un pago.</p>}
+      {sinDoc > 0 && (
+        <div className="erp-aviso espera">
+          {sinDoc === 1 ? '1 tercero no tiene' : `${sinDoc} terceros no tienen`} NIT o CI. El sistema lo pide antes de registrarles una compra o un pago.
+        </div>
+      )}
 
-      <div className="teso-filtros">
+      <div className="erp-filtros">
         <div className="segmento-estado">
           <Link href={`/erp/terceros${q ? `?q=${encodeURIComponent(q)}` : ''}`} aria-current={!rol ? 'page' : undefined}>Todos</Link>
           {Object.entries(ROLES_TERCERO).map(([k, v]) => (
             <Link key={k} href={`/erp/terceros?rol=${k}${q ? `&q=${encodeURIComponent(q)}` : ''}`} aria-current={rol === k ? 'page' : undefined}>{v}</Link>
           ))}
         </div>
-        <form action="/erp/terceros" className="teso-buscar">
+        <form action="/erp/terceros" className="erp-buscar" role="search">
           {rol && <input type="hidden" name="rol" value={rol} />}
-          <input type="search" name="q" defaultValue={q ?? ''} placeholder="Nombre, NIT o CI" aria-label="Buscar tercero" />
+          <input type="search" name="q" defaultValue={q ?? ''} placeholder="Buscar por nombre, NIT o CI" aria-label="Buscar tercero" />
+          <button className="boton secundario">Buscar</button>
         </form>
       </div>
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        {filas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No hay terceros con ese filtro.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        {filas.length === 0 ? <p className="erp-vacio">No hay terceros con ese filtro.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>Nombre</th><th>NIT o CI</th><th>Papeles</th><th>Teléfono</th><th>Ciudad</th><th>Cuenta bancaria</th></tr></thead>
               <tbody>
                 {filas.map((t) => (
                   <tr key={t.id}>
                     <td><Link href={`/erp/terceros/${t.id}`}><strong>{t.nombre}</strong></Link></td>
-                    <td>{t.documento ?? <span className="teso-chip">Falta</span>}</td>
-                    <td>{t.roles.map((r) => <span key={r} className="teso-chip">{ROLES_TERCERO[r] ?? r}</span>)}</td>
+                    <td>{t.documento ?? <Chip tono="error">Falta NIT/CI</Chip>}</td>
+                    <td>{t.roles.map((r) => <Chip key={r}>{ROLES_TERCERO[r] ?? r}</Chip>)}</td>
                     <td>{t.telefono ?? '—'}</td>
                     <td>{t.ciudad ?? '—'}</td>
-                    <td>{t.cuenta ?? '—'}</td>
+                    <td>{t.cuenta ?? <span className="ayuda">Sin cuenta</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -68,6 +68,6 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
           </div>
         )}
       </section>
-    </div>
+    </>
   );
 }

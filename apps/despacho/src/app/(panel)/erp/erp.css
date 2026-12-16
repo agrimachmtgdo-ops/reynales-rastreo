@@ -1,0 +1,234 @@
+/* ---------------------------------------------------------------------------
+   ERP · Finanzas — rediseño dic-2026 (aprobado por Gerencia General).
+   Todo va bajo .erp para no tocar el resto del panel.
+   Superficies blancas, bordes neutros, verde solo para la acción principal y lo aprobado,
+   ámbar para lo que espera a alguien, rojo para vencido, rechazado o bloqueado.
+   --------------------------------------------------------------------------- */
+.erp {
+  --e-fondo: #f6f7f6;
+  --e-borde: #e3e5e3;
+  --e-borde-fuerte: #cfd3cf;
+  --e-texto: #1d2420;
+  --e-suave: #5b655f;
+  --e-tenue: #f3f4f3;
+  --e-marca-50: #eaf6ee;
+  --e-marca-700: #00632a;
+  --e-ambar-50: #fff7e0;
+  --e-ambar-700: #7a5a00;
+  --e-rojo-50: #fdf0ee;
+  --e-rojo-700: #a3271b;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 0;
+  min-height: calc(100vh - 64px);
+  background: var(--e-fondo);
+  color: var(--e-texto);
+  font-family: var(--fuente-texto, Inter, system-ui, sans-serif);
+  border-radius: var(--radio, 12px);
+  overflow: clip;
+}
+.erp-contenido { padding: 24px 28px 48px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+/* Navegación del ERP ------------------------------------------------------- */
+.erp-nav { background: #fff; border-right: 1px solid var(--e-borde); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+.erp-nav-grupo { display: flex; flex-direction: column; gap: 2px; }
+.erp-nav-titulo { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--e-suave); padding: 0 10px 6px; }
+.erp-nav a { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--e-texto); text-decoration: none; font-size: 14px; }
+.erp-nav a:hover { background: var(--e-tenue); }
+.erp-nav a[aria-current="page"] { background: var(--e-marca-50); color: var(--e-marca-700); font-weight: 600; }
+.erp-nav a:focus-visible, .erp a:focus-visible, .erp button:focus-visible, .erp summary:focus-visible { outline: 2px solid var(--foco, #9a7200); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .erp { grid-template-columns: 1fr; }
+  .erp-nav { position: static; max-height: none; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--e-borde); padding: 8px 12px; gap: 12px; }
+  .erp-nav-grupo { flex-direction: row; align-items: center; }
+  .erp-nav-titulo { display: none; }
+  .erp-nav a { white-space: nowrap; }
+  .erp-contenido { padding: 16px 14px 40px; }
+}
+
+/* Encabezado y ayuda ------------------------------------------------------- */
+.erp-encabezado { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.erp-encabezado h1 { font-family: var(--fuente-titulo, Montserrat, sans-serif); font-size: 24px; line-height: 1.25; margin: 0; color: var(--e-texto); }
+.erp-encabezado p { margin: 4px 0 0; color: var(--e-suave); font-size: 14px; max-width: 70ch; }
+.erp-encabezado-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.erp-como { font-size: 14px; color: var(--e-suave); }
+.erp-como summary { cursor: pointer; width: fit-content; color: var(--e-marca-700); font-weight: 500; min-height: 32px; display: flex; align-items: center; }
+.erp-como-panel { margin-top: 8px; background: #fff; border: 1px solid var(--e-borde); border-radius: 10px; padding: 12px 16px; max-width: 80ch; }
+.erp-como-panel p { margin: 0 0 6px; }
+
+/* Tarjetas, tablas y textos ------------------------------------------------- */
+.erp .tarjeta, .erp-tarjeta { background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; box-shadow: none; padding: 20px; }
+.erp-tarjeta-tabla { padding: 0; overflow: hidden; }
+.erp-tarjeta-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--e-borde); flex-wrap: wrap; }
+.erp-tarjeta-cabeza h2 { font-size: 16px; margin: 0; }
+.erp h2 { font-family: var(--fuente-titulo, Montserrat, sans-serif); color: var(--e-texto); }
+.erp .ayuda { color: var(--e-suave); font-size: 13px; }
+.erp-tabla-envoltura { overflow-x: auto; }
+.erp .teso-tabla, .erp-tabla { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+.erp .teso-tabla th, .erp-tabla th { background: #f7f8f7; color: var(--e-suave); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: 0; text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--e-borde); white-space: nowrap; }
+.erp .teso-tabla td, .erp-tabla td { padding: 12px 14px; border-bottom: 1px solid var(--e-borde); vertical-align: middle; color: var(--e-texto); }
+.erp .teso-tabla tr:last-child td, .erp-tabla tr:last-child td { border-bottom: 0; }
+.erp .teso-tabla tbody tr:hover, .erp-tabla tbody tr:hover { background: #fafbfa; }
+.erp-tabla tr.seleccionada, .erp-tabla tr:has(input[type="checkbox"]:checked) { background: var(--e-marca-50); }
+.erp .num, .erp td.num, .erp th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.erp-secundario { display: block; color: var(--e-suave); font-size: 12px; margin-top: 2px; }
+.erp-vacio { padding: 32px 20px; text-align: center; color: var(--e-suave); }
+.erp-acciones-fila { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Indicadores (tarjetas de cifras) */
+.erp-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.erp-cifra { background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
+.erp-cifra span { color: var(--e-suave); font-size: 13px; }
+.erp-cifra strong { font-size: 22px; font-variant-numeric: tabular-nums; font-family: var(--fuente-titulo, Montserrat, sans-serif); }
+.erp-cifra small { color: var(--e-suave); font-size: 12px; }
+.erp-cifra.alerta strong { color: var(--e-rojo-700); }
+
+/* Filtros (segmentado de estado) — arregla el filtro activo que no se veía */
+.erp-filtros { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.erp .segmento-estado { background: var(--e-tenue); border-color: var(--e-borde); }
+.erp .segmento-estado a { min-height: 30px; }
+.erp .segmento-estado a[aria-current="page"], .erp .segmento-estado a.activo { background: #fff; color: var(--e-texto); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.erp-buscar { display: flex; gap: 6px; }
+.erp-buscar input { min-height: 36px; border: 1px solid var(--e-borde-fuerte); border-radius: 8px; padding: 0 10px; min-width: 220px; font: inherit; }
+
+/* Chips de estado ----------------------------------------------------------- */
+.erp-chip, .erp .teso-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--e-tenue); color: #3d4641; border: 1px solid var(--e-borde); margin: 1px 4px 1px 0; }
+.erp-chip.espera { background: var(--e-ambar-50); color: var(--e-ambar-700); border-color: #ecd690; }
+.erp-chip.error { background: var(--e-rojo-50); color: var(--e-rojo-700); border-color: #f1c7c1; }
+.erp-chip.ok { background: var(--e-marca-50); color: var(--e-marca-700); border-color: #bfe2cb; }
+
+/* Botones dentro del ERP --------------------------------------------------- */
+.erp .boton { min-height: 40px; border-radius: 8px; }
+.erp .boton.boton-chico { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.erp .boton.secundario { background: #fff; color: var(--e-texto); border: 1px solid var(--e-borde-fuerte); }
+.erp .boton.secundario:hover { background: var(--e-tenue); }
+.erp .erp-texto-peligro { color: var(--e-rojo-700); }
+.erp-boton-link { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+@media (pointer: coarse) { .erp .boton, .erp .boton.boton-chico { min-height: 44px; } }
+
+/* Aprobar / rechazar */
+.erp .erp-decidir { display: inline-flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+.erp .erp-decidir form { display: contents; }
+
+/* Menú «⋯» */
+.erp-menu { position: relative; display: inline-block; }
+.erp-menu summary { list-style: none; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--e-borde); background: #fff; font-size: 18px; line-height: 1; color: var(--e-suave); }
+.erp-menu summary::-webkit-details-marker { display: none; }
+.erp-menu[open] summary { background: var(--e-tenue); }
+.erp-menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 240px; background: #fff; border: 1px solid var(--e-borde); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); padding: 10px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.erp-menu-panel form { display: flex; flex-direction: column; gap: 6px; }
+.erp-menu-panel input, .erp-menu-panel textarea { min-height: 34px; border: 1px solid var(--e-borde-fuerte); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; }
+.erp-menu-panel a { color: var(--e-texto); text-decoration: none; min-height: 32px; display: flex; align-items: center; padding: 0 6px; border-radius: 6px; }
+.erp-menu-panel a:hover { background: var(--e-tenue); }
+
+/* Diálogo de confirmación */
+.erp-dialogo { border: 0; border-radius: 14px; padding: 0; width: min(440px, calc(100vw - 32px)); box-shadow: 0 20px 48px rgba(0, 0, 0, .2); color: var(--e-texto, #1d2420); }
+.erp-dialogo::backdrop { background: rgba(20, 24, 22, .45); }
+.erp-dialogo-cuerpo { padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.erp-dialogo h2 { margin: 0; font-size: 18px; font-family: var(--fuente-titulo, Montserrat, sans-serif); }
+.erp-dialogo p { margin: 0; color: #5b655f; font-size: 14px; }
+.erp-dialogo textarea { border: 1px solid #cfd3cf; border-radius: 8px; padding: 8px 10px; font: inherit; resize: vertical; }
+.erp-dialogo-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* Avisos (resultado de una acción) ----------------------------------------- */
+.erp-toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; max-width: min(420px, calc(100vw - 40px)); padding: 12px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); animation: erp-toast 6s ease forwards; border: 1px solid; }
+.erp-toast.ok { background: #fff; color: var(--e-marca-700); border-color: #bfe2cb; border-left: 4px solid var(--verde, #00963f); }
+.erp-toast.error { background: #fff; color: var(--e-rojo-700); border-color: #f1c7c1; border-left: 4px solid var(--rojo, #c0392b); animation: none; }
+@keyframes erp-toast { 0%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .erp-toast { animation: none; } }
+.erp-aviso { border-radius: 10px; padding: 12px 14px; font-size: 14px; border: 1px solid; }
+.erp-aviso.espera { background: var(--e-ambar-50); border-color: #ecd690; color: var(--e-ambar-700); }
+.erp-aviso.error { background: var(--e-rojo-50); border-color: #f1c7c1; color: var(--e-rojo-700); }
+.erp-aviso.ok { background: var(--e-marca-50); border-color: #bfe2cb; color: var(--e-marca-700); }
+
+/* Formularios a página completa -------------------------------------------- */
+.erp-formulario { display: flex; flex-direction: column; gap: 16px; }
+.erp-form-barra { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--e-suave); }
+.erp-form-barra a { color: var(--e-suave); text-decoration: none; }
+.erp-form-barra a:hover { color: var(--e-texto); text-decoration: underline; }
+.erp-form-barra strong { color: var(--e-texto); font-weight: 600; }
+.erp-volver { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; text-decoration: none !important; }
+.erp-form-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.erp-form-secciones { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.erp-form-titulo h1 { font-family: var(--fuente-titulo, Montserrat, sans-serif); font-size: 24px; margin: 0; }
+.erp-form-titulo p { margin: 4px 0 0; color: var(--e-suave); font-size: 14px; }
+.erp-seccion { background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.erp-seccion-cabeza { display: flex; align-items: center; gap: 10px; }
+.erp-seccion-cabeza h2 { font-size: 16px; margin: 0; }
+.erp-seccion-nota { margin-left: auto; color: var(--e-suave); font-size: 13px; }
+.erp-num { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; background: var(--e-marca-50); color: var(--e-marca-700); font-size: 12px; font-weight: 700; flex: none; }
+.erp-rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.erp-rejilla.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.erp-rejilla .ancho { grid-column: 1 / -1; }
+.erp-campo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--e-texto); min-width: 0; }
+.erp-campo > small { font-weight: 400; color: var(--e-suave); }
+.erp-obligatorio { font-weight: 400; color: var(--e-suave); font-size: 12px; }
+.erp-formulario input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.erp-formulario select, .erp-formulario textarea,
+.erp-campo input:not([type="checkbox"]):not([type="radio"]), .erp-campo select, .erp-campo textarea,
+.erp-formulario .campo-tercero select {
+  min-height: 40px; border: 1px solid var(--e-borde-fuerte); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400; color: var(--e-texto); background: #fff; width: 100%; box-sizing: border-box;
+}
+.erp-formulario textarea, .erp-campo textarea { padding: 10px 12px; min-height: 72px; resize: vertical; }
+.erp-formulario input:focus, .erp-formulario select:focus, .erp-formulario textarea:focus { outline: 2px solid var(--e-marca-700); outline-offset: 0; border-color: transparent; }
+.erp-casilla { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; min-height: 32px; }
+.erp-casilla input { width: 18px; height: 18px; accent-color: var(--verde-oscuro, #007a33); }
+.erp-condicional { border: 0; padding: 0; margin: 0; min-width: 0; }
+.erp-condicional[hidden] { display: none; }
+
+/* Control segmentado con radios */
+.erp-segmentado { display: inline-flex; padding: 3px; gap: 2px; background: var(--e-tenue); border: 1px solid var(--e-borde); border-radius: 10px; width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.erp-segmentado label { position: relative; }
+.erp-segmentado input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.erp-segmentado span { display: flex; align-items: center; min-height: 30px; padding: 0 14px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--e-suave); cursor: pointer; }
+.erp-segmentado input:checked + span { background: #fff; color: var(--e-texto); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.erp-segmentado input:focus-visible + span { outline: 2px solid var(--foco, #9a7200); outline-offset: 1px; }
+
+/* Líneas de detalle (compras) */
+.erp-lineas { width: 100%; border-collapse: collapse; font-size: 14px; }
+.erp-lineas th { text-align: left; font-size: 12px; color: var(--e-suave); font-weight: 600; padding: 0 6px 6px; }
+.erp-lineas td { padding: 4px 6px; }
+.erp-lineas td:first-child { padding-left: 0; }
+.erp-lineas input { min-height: 36px !important; }
+
+/* Resumen fijo a la derecha */
+.erp-resumen { position: sticky; top: 16px; background: #fff; border: 1px solid var(--e-borde); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.erp-resumen h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--e-suave); text-transform: none; }
+.erp-total { font-family: var(--fuente-titulo, Montserrat, sans-serif); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--e-texto); line-height: 1.2; }
+.erp-resumen-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.erp-resumen-fila span:first-child { color: var(--e-suave); }
+.erp-resumen-fila span:last-child { text-align: right; font-weight: 500; }
+.erp-nota-firma { margin: 0; background: var(--e-ambar-50); border: 1px solid #ecd690; color: var(--e-ambar-700); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.erp-resumen-botones { display: flex; flex-direction: column; gap: 6px; }
+.erp-resumen-botones .boton { width: 100%; justify-content: center; }
+.erp-cancelar { text-align: center; color: var(--e-suave); text-decoration: none; min-height: 36px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.erp-cancelar:hover { color: var(--e-texto); text-decoration: underline; }
+
+@media (max-width: 1100px) {
+  .erp-form-cuerpo { grid-template-columns: 1fr; }
+  .erp-resumen { position: static; }
+}
+@media (max-width: 640px) {
+  .erp-rejilla, .erp-rejilla.tres { grid-template-columns: 1fr; }
+}
+
+/* Barra de selección (liquidar fletes / estiba) */
+.erp-barra-seleccion { position: sticky; bottom: 16px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #3a2412; color: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.erp-barra-seleccion span { font-size: 14px; }
+.erp-barra-seleccion .boton { background: #fff; color: #1d2420; }
+
+/* Detalle con dos columnas (soya, tercero) */
+.erp-dos { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .erp-dos { grid-template-columns: 1fr; } }
+.erp-lista-simple { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.erp-lista-simple li { padding: 12px 0; border-bottom: 1px solid var(--e-borde); display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.erp-lista-simple li:last-child { border-bottom: 0; }
+
+/* Impresión: solo el documento */
+@media print {
+  .erp { display: block; background: #fff; }
+  .erp-nav, .erp-toast, .erp-encabezado-acciones, .erp-como { display: none !important; }
+  .erp-contenido { padding: 0; }
+}
+.erp-barra-seleccion[hidden] { display: none; }

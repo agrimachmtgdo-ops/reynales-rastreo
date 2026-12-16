@@ -1,8 +1,11 @@
+import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, kilos, leerYo, num } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
-import { Decidir } from '../Controles';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip, Decidir, tonoEstado } from '../Controles';
+import { Fila, NotaFirma, Segmentado } from '../Formulario';
+import CifraViva from '../CifraViva';
 import { proponerPrecio, registrarAjuste } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +18,9 @@ type Lote = {
 };
 type Camion = { recepcion_id: string; fecha: string; placa: string | null; guia: string | null; ticket: string | null; neto_kg: number; descuento_kg: number; kilos: number };
 type Ajuste = { id: string; tipo: string; valor: number; monto: number; motivo: string; estado: string; registrado_por: string; registrado_en: string; rechazo_motivo: string | null; puedo_aprobar: boolean };
+
+const MONEDAS = [['BOB', 'Bolivianos'], ['USD', 'Dólares']] as const;
+const TIPOS_AJUSTE = [['precio', 'Nuevo precio por tonelada'], ['kilos', 'Kilos (+ o −)']] as const;
 
 /** ERP › Soya por lote: los camiones cerrados en báscula entran solos; el precio se negocia por lote y lo aprueba el Gerente General. */
 export default async function PaginaSoya({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; lote?: string }> }) {
@@ -31,121 +37,154 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
   const [camiones, ajustes] = sel
     ? await Promise.all([supabase.rpc('erp_soya_lote_camiones', { p_lote: sel.id }), supabase.rpc('erp_soya_lote_ajustes', { p_lote: sel.id })])
     : [{ data: [] }, { data: [] }];
+  const listaAjustes = (ajustes.data ?? []) as Ajuste[];
+  const listaCamiones = (camiones.data ?? []) as Camion[];
+  const toneladas = sel ? num(sel.kilos) / 1000 : 0;
 
   return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Compras</p>
-          <h1>Soya por lote</h1>
-          <p className="ayuda">Cada camión de soya cerrado en báscula entra solo al lote abierto de su proveedor. Al registrar el precio, el lote se cierra;
-            los camiones siguientes abren un lote nuevo. La deuda nace cuando el Gerente General aprueba el precio.</p>
-        </div>
-      </div>
-      <PestanasErp activa="soya" />
+    <>
+      <Encabezado titulo="Soya por lote" ayuda="Elija un lote para ver sus camiones y registrar o aprobar el precio negociado." />
+      <ComoFunciona>
+        <p>Cada camión de soya cerrado en báscula entra solo al lote abierto de su proveedor. Al registrar el precio, el lote se cierra;
+          los camiones siguientes abren un lote nuevo.</p>
+        <p>La deuda nace cuando el Gerente General aprueba el precio. Sin factura: respaldan la boleta de pesaje y la copia del RAU.</p>
+      </ComoFunciona>
       <Resultado ok={ok} error={error} />
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        {lotes.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Todavía no hay soya recibida.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>Lote</th><th>Proveedor</th><th>Producto</th><th className="num">Camiones</th><th className="num">Kilos</th><th>Precio por tonelada</th><th className="num">Monto</th><th className="num">Pagado</th><th>Estado</th></tr></thead>
-              <tbody>
-                {lotes.map((l) => (
-                  <tr key={l.id} aria-current={l.id === abierto ? 'true' : undefined}>
-                    <td><a href={`/erp/soya?lote=${l.id}`}><strong>L-{l.numero}</strong></a></td>
-                    <td>{l.proveedor}</td>
-                    <td>{l.producto}</td>
-                    <td className="num">{l.camiones}</td>
-                    <td className="num">{kilos(num(l.kilos))}</td>
-                    <td>{l.precio_t && l.moneda ? monto(num(l.precio_t), l.moneda) : '—'}</td>
-                    <td className="num">{l.monto && l.moneda ? monto(num(l.monto), l.moneda) : '—'}</td>
-                    <td className="num">{l.moneda && num(l.pagado) > 0 ? monto(num(l.pagado), l.moneda) : '—'}</td>
-                    <td><span className="teso-chip">{ESTADOS[l.estado] ?? l.estado}</span>{l.ajustes_pendientes > 0 && <span className="teso-chip">Ajuste por aprobar</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {sel && (
-        <section className="tarjeta">
-          <h2>Lote L-{sel.numero} · {sel.proveedor} · {sel.producto}</h2>
-          <p className="ayuda">{sel.camiones} camiones del {fechaCorta(sel.desde)} al {fechaCorta(sel.hasta)} · {kilos(num(sel.kilos))}
-            {sel.rau_copia ? ' · Copia del RAU recibida' : ''}{sel.nota ? ` · ${sel.nota}` : ''}</p>
-          {sel.rechazo_motivo && <div className="mensaje-error">Precio rechazado: {sel.rechazo_motivo}</div>}
-
-          {sel.estado === 'en_precio' && (
-            <div>
-              <p>Precio propuesto por {sel.precio_registrado_por}: {sel.moneda && monto(num(sel.precio_t), sel.moneda)} por tonelada = <strong>{sel.moneda && monto(num(sel.monto), sel.moneda)}</strong>.</p>
-              {sel.puedo_aprobar ? <Decidir clase="soya_precio" id={sel.id} volver="/erp/soya" /> : <p className="ayuda">Lo aprueba el Gerente General.</p>}
+      <div className="erp-dos">
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Lotes</h2><span className="ayuda">{lotes.length} {lotes.length === 1 ? 'lote' : 'lotes'}</span></div>
+          {lotes.length === 0 ? <p className="erp-vacio">Todavía no hay soya recibida.</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
+                <thead><tr><th>Lote</th><th className="num">Camiones</th><th className="num">Kilos</th><th className="num">Monto</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {lotes.map((l) => (
+                    <tr key={l.id} className={l.id === abierto ? 'seleccionada' : undefined} aria-current={l.id === abierto ? 'true' : undefined}>
+                      <td>
+                        <Link href={`/erp/soya?lote=${l.id}`}><strong>L-{l.numero}</strong> · {l.proveedor}</Link>
+                        <span className="erp-secundario">{l.producto}</span>
+                      </td>
+                      <td className="num">{l.camiones}</td>
+                      <td className="num">{kilos(num(l.kilos))}</td>
+                      <td className="num">
+                        {l.monto && l.moneda ? monto(num(l.monto), l.moneda) : '—'}
+                        {l.moneda && num(l.pagado) > 0 ? <span className="erp-secundario">Pagado {monto(num(l.pagado), l.moneda)}</span> : null}
+                      </td>
+                      <td>
+                        <Chip tono={tonoEstado(l.estado)}>{ESTADOS[l.estado] ?? l.estado}</Chip>
+                        {l.ajustes_pendientes > 0 && <Chip tono="espera">Ajuste por aprobar</Chip>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
-
-          {(sel.estado === 'abierto') && yo.registra && (
-            <form action={proponerPrecio} className="formulario-pedido">
-              <input type="hidden" name="lote" value={sel.id} /><input type="hidden" name="volver" value="/erp/soya" />
-              <fieldset><legend>Precio negociado del lote</legend>
-                <div className="rejilla">
-                  <label>Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-                  <label>Precio por tonelada<input name="precio" required inputMode="decimal" /></label>
-                  <label>Nota<input name="nota" maxLength={300} /></label>
-                </div>
-                <label className="erp-check-suelto"><input type="checkbox" name="rau" value="si" /> Tengo la copia del RAU del productor</label>
-                <p className="ayuda">Al registrar el precio el lote deja de recibir camiones. Sin factura: respaldan la boleta de pesaje y el RAU.</p>
-                <button className="boton">Registrar precio</button>
-              </fieldset>
-            </form>
-          )}
-
-          {sel.estado === 'aprobado' && yo.registra && (
-            <form action={registrarAjuste} className="formulario-pedido">
-              <input type="hidden" name="lote" value={sel.id} /><input type="hidden" name="volver" value="/erp/soya" />
-              <fieldset><legend>Ajuste del lote (lo aprueba el Gerente General)</legend>
-                <div className="rejilla">
-                  <label>Qué cambia<select name="tipo"><option value="precio">Nuevo precio por tonelada</option><option value="kilos">Kilos (+ o −)</option></select></label>
-                  <label>Valor<input name="valor" required inputMode="decimal" /></label>
-                  <label>Motivo<input name="motivo" required maxLength={300} /></label>
-                </div>
-                <button className="boton secundario">Registrar ajuste</button>
-              </fieldset>
-            </form>
-          )}
-
-          {((ajustes.data ?? []) as Ajuste[]).length > 0 && (
-            <>
-              <h3>Ajustes</h3>
-              <ul className="erp-lista">
-                {((ajustes.data ?? []) as Ajuste[]).map((a) => (
-                  <li key={a.id}>
-                    <span>{fechaCorta(a.registrado_en)} · {a.tipo === 'precio' ? `Precio ${num(a.valor)} por t` : `Kilos ${num(a.valor) > 0 ? '+' : ''}${num(a.valor)}`}
-                      {' '}= {sel.moneda && monto(num(a.monto), sel.moneda)} · {a.motivo} · <span className="teso-chip">{ESTADOS[a.estado] ?? a.estado}</span>
-                      {a.rechazo_motivo ? ` · ${a.rechazo_motivo}` : ''}</span>
-                    {a.estado === 'propuesto' && a.puedo_aprobar && <Decidir clase="soya_ajuste" id={a.id} volver="/erp/soya" />}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          <h3>Camiones</h3>
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>Fecha</th><th>Placa</th><th>Guía</th><th>Boleta</th><th className="num">Neto</th><th className="num">Descuento</th><th className="num">Kilos a pagar</th></tr></thead>
-              <tbody>
-                {((camiones.data ?? []) as Camion[]).map((c) => (
-                  <tr key={c.recepcion_id}>
-                    <td>{fechaCorta(c.fecha)}</td><td>{c.placa ?? '—'}</td><td>{c.guia ?? '—'}</td><td>{c.ticket ?? '—'}</td>
-                    <td className="num">{kilos(num(c.neto_kg))}</td><td className="num">{kilos(num(c.descuento_kg))}</td><td className="num">{kilos(num(c.kilos))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </section>
-      )}
-    </div>
+
+        {!sel ? (
+          <section className="erp-tarjeta"><p className="erp-vacio">Elija un lote de la lista para ver su detalle.</p></section>
+        ) : (
+          <section className="erp-tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ fontSize: 18, margin: 0 }}>Lote L-{sel.numero} · {sel.proveedor}</h2>
+              <p className="ayuda" style={{ margin: '4px 0 0' }}>{sel.producto} · {sel.camiones} camiones del {fechaCorta(sel.desde)} al {fechaCorta(sel.hasta)}</p>
+            </div>
+            <div>
+              <Fila k="Kilos a pagar" v={kilos(num(sel.kilos))} />
+              <Fila k="Precio por tonelada" v={sel.precio_t && sel.moneda ? monto(num(sel.precio_t), sel.moneda) : '—'} />
+              <Fila k="Monto" v={sel.monto && sel.moneda ? monto(num(sel.monto), sel.moneda) : '—'} />
+              {sel.moneda && num(sel.pagado) > 0 ? <Fila k="Pagado" v={monto(num(sel.pagado), sel.moneda)} /> : null}
+              <Fila k="Copia del RAU" v={sel.rau_copia ? 'Recibida' : 'No registrada'} />
+              {sel.nota ? <Fila k="Nota" v={sel.nota} /> : null}
+            </div>
+
+            {sel.rechazo_motivo && <div className="erp-aviso error">Precio rechazado: {sel.rechazo_motivo}</div>}
+
+            {sel.estado === 'en_precio' && (
+              <div className="erp-aviso espera" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <span>Espera aprobación. Precio propuesto por {sel.precio_registrado_por}: {sel.moneda && monto(num(sel.precio_t), sel.moneda)} por tonelada
+                  = <strong>{sel.moneda && monto(num(sel.monto), sel.moneda)}</strong>.</span>
+                {sel.puedo_aprobar ? <Decidir clase="soya_precio" id={sel.id} volver="/erp/soya" que={`el precio del lote L-${sel.numero}`} /> : <span>Lo aprueba el Gerente General.</span>}
+              </div>
+            )}
+
+            {sel.estado === 'abierto' && yo.registra && (
+              <form action={proponerPrecio} className="erp-formulario" style={{ borderTop: '1px solid var(--e-borde)', paddingTop: 16 }}>
+                <input type="hidden" name="lote" value={sel.id} /><input type="hidden" name="volver" value="/erp/soya" />
+                <h3 style={{ margin: 0, fontSize: 15 }}>Precio negociado del lote</h3>
+                <div className="erp-rejilla">
+                  <Segmentado nombre="moneda" etiqueta="Moneda" opciones={MONEDAS} valor="BOB" />
+                  <label className="erp-campo">Precio por tonelada<input name="precio" required inputMode="decimal" /></label>
+                  <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><input name="nota" maxLength={300} /></label>
+                </div>
+                <label className="erp-casilla"><input type="checkbox" name="rau" value="si" /> Tengo la copia del RAU del productor</label>
+                <div className="erp-resumen-fila" style={{ alignItems: 'baseline' }}>
+                  <span>Monto del lote ({toneladas.toLocaleString('es-BO', { maximumFractionDigits: 3 })} t)</span>
+                  <CifraViva modo="por" campo="precio" factor={toneladas} campoMoneda="moneda" grande />
+                </div>
+                <NotaFirma>Al registrar el precio el lote deja de recibir camiones y espera la aprobación del Gerente General.</NotaFirma>
+                <div><button className="boton">Registrar precio</button></div>
+              </form>
+            )}
+
+            {sel.estado === 'aprobado' && yo.registra && (
+              <form action={registrarAjuste} className="erp-formulario" style={{ borderTop: '1px solid var(--e-borde)', paddingTop: 16 }}>
+                <input type="hidden" name="lote" value={sel.id} /><input type="hidden" name="volver" value="/erp/soya" />
+                <h3 style={{ margin: 0, fontSize: 15 }}>Ajuste del lote</h3>
+                <Segmentado nombre="tipo" etiqueta="Qué cambia" opciones={TIPOS_AJUSTE} valor="precio" />
+                <div className="erp-rejilla">
+                  <label className="erp-campo">Valor<input name="valor" required inputMode="decimal" /></label>
+                  <label className="erp-campo">Motivo<input name="motivo" required maxLength={300} /></label>
+                </div>
+                <NotaFirma>El ajuste lo aprueba el Gerente General.</NotaFirma>
+                <div><button className="boton secundario">Registrar ajuste</button></div>
+              </form>
+            )}
+
+            {listaAjustes.length > 0 && (
+              <div>
+                <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Ajustes</h3>
+                <ul className="erp-lista-simple">
+                  {listaAjustes.map((a) => (
+                    <li key={a.id}>
+                      <span>
+                        {a.tipo === 'precio' ? `Precio ${num(a.valor).toLocaleString('es-BO')} por t` : `Kilos ${num(a.valor) > 0 ? '+' : ''}${num(a.valor).toLocaleString('es-BO')}`}
+                        {' '}= {sel.moneda && monto(num(a.monto), sel.moneda)}
+                        <span className="erp-secundario">{fechaCorta(a.registrado_en)} · {a.registrado_por} · {a.motivo}{a.rechazo_motivo ? ` · Rechazo: ${a.rechazo_motivo}` : ''}</span>
+                      </span>
+                      <span className="erp-acciones-fila">
+                        <Chip tono={tonoEstado(a.estado)}>{ESTADOS[a.estado] ?? a.estado}</Chip>
+                        {a.estado === 'propuesto' && a.puedo_aprobar && <Decidir clase="soya_ajuste" id={a.id} volver="/erp/soya" que="el ajuste" />}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Camiones</h3>
+              <div className="erp-tabla-envoltura" style={{ border: '1px solid var(--e-borde)', borderRadius: 10 }}>
+                <table className="erp-tabla">
+                  <thead><tr><th>Fecha</th><th>Placa</th><th>Boleta</th><th className="num">Neto</th><th className="num">Desc.</th><th className="num">A pagar</th></tr></thead>
+                  <tbody>
+                    {listaCamiones.length === 0 ? <tr><td colSpan={6} className="erp-vacio">Sin camiones.</td></tr> : listaCamiones.map((c) => (
+                      <tr key={c.recepcion_id}>
+                        <td>{fechaCorta(c.fecha)}</td>
+                        <td>{c.placa ?? '—'}{c.guia ? <span className="erp-secundario">Guía {c.guia}</span> : null}</td>
+                        <td>{c.ticket ?? '—'}</td>
+                        <td className="num">{kilos(num(c.neto_kg))}</td><td className="num">{kilos(num(c.descuento_kg))}</td><td className="num">{kilos(num(c.kilos))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+    </>
   );
 }

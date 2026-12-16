@@ -1,37 +1,34 @@
 import Link from 'next/link';
 
-const PESTANAS = [
-  { clave: 'deudas', href: '/erp', texto: 'Deudas' },
-  { clave: 'firmas', href: '/erp/firmas', texto: 'Por aprobar' },
-  { clave: 'soya', href: '/erp/soya', texto: 'Soya por lote' },
-  { clave: 'compras', href: '/erp/compras', texto: 'Compras' },
-  { clave: 'fletes', href: '/erp/fletes', texto: 'Fletes' },
-  { clave: 'estiba', href: '/erp/estiba', texto: 'Estiba' },
-  { clave: 'pagos', href: '/erp/pagos', texto: 'Anticipos y pagos' },
-  { clave: 'ventas', href: '/erp/ventas', texto: 'Ventas y facturas' },
-  { clave: 'cobros', href: '/erp/cobros', texto: 'Cobros' },
-  { clave: 'despacho', href: '/erp/despacho', texto: 'Control de despacho' },
-  { clave: 'terceros', href: '/erp/terceros', texto: 'Terceros' },
-] as const;
+/** Mensaje de la última acción (?ok= o ?error=). */
+export function Resultado({ ok, error }: { ok?: string; error?: string }) {
+  // Rediseño dic-2026: aviso flotante (toast) en vez de franja sobre la página.
+  if (error) return <div className="erp-toast error" role="alert">{error}</div>;
+  if (ok) return <div className="erp-toast ok" role="status">{ok}</div>;
+  return null;
+}
 
-export type PestanaErp = (typeof PESTANAS)[number]['clave'];
-
-/** Pestañas del módulo ERP (fase 1: compras y deudas; fase 2: ventas y cobros). */
-export default function PestanasErp({ activa }: { activa: PestanaErp }) {
+/** Encabezado de una pantalla del ERP: título, una línea de ayuda y, a la derecha, como máximo dos acciones. */
+export function Encabezado({ titulo, ayuda, children }: { titulo: string; ayuda?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <nav className="pestanas-pedidos" aria-label="Secciones del ERP">
-      {PESTANAS.map((p) => (
-        <Link key={p.clave} href={p.href} aria-current={activa === p.clave ? 'page' : undefined}>{p.texto}</Link>
-      ))}
-    </nav>
+    <header className="erp-encabezado">
+      <div>
+        <h1>{titulo}</h1>
+        {ayuda ? <p>{ayuda}</p> : null}
+      </div>
+      {children ? <div className="erp-encabezado-acciones">{children}</div> : null}
+    </header>
   );
 }
 
-/** Mensaje de la última acción (?ok= o ?error=). */
-export function Resultado({ ok, error }: { ok?: string; error?: string }) {
-  if (error) return <div className="mensaje-error" role="alert">{error}</div>;
-  if (ok) return <div className="mensaje-ok" role="status">{ok}</div>;
-  return null;
+/** «¿Cómo funciona?»: las reglas largas quedan plegadas en vez de ocupar la cabecera. */
+export function ComoFunciona({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="erp-como">
+      <summary>¿Cómo funciona?</summary>
+      <div className="erp-como-panel">{children}</div>
+    </details>
+  );
 }
 
 export function SinAcceso({ titulo }: { titulo: string }) {

@@ -2,8 +2,12 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, num } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
-import { Decidir } from '../Controles';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
+import Confirmar from '../Confirmar';
+import CifraViva from '../CifraViva';
+import Condicional from '../Condicional';
+import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
 import { anularVenta, cerrarVenta, emitirFactura, registrarVenta } from '../acciones';
 
@@ -24,9 +28,11 @@ type Factura = {
   kg: number; total: number; saldo: number; camiones: string | null; estado: string;
 };
 
+const RUTA = '/erp/ventas';
+
 /** ERP › Ventas y facturas: la venta fija las condiciones; cada camión despachado se factura y queda como cuenta por cobrar. */
-export default async function PaginaVentas({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; ver?: string }> }) {
-  const { ok, error, ver } = await searchParams;
+export default async function PaginaVentas({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; ver?: string; nuevo?: string; venta?: string }> }) {
+  const { ok, error, ver, nuevo, venta: ventaElegida } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
   if (eYo) return <FaltaMigracion titulo="Ventas y facturas" fase={2} />;
@@ -46,38 +52,104 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const facturas = ((facturasR.data ?? []) as Factura[]).slice(0, 30);
   const productos = (productosR.data ?? []) as { id: string; nombre: string }[];
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const porAprobar = todas.filter((v) => v.estado === 'registrada').length;
 
-  return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Ventas</p>
-          <h1>Ventas y facturas</h1>
-          <p className="ayuda">Comercial registra la proforma, el contrato o el pedido. La exportación la aprueba el Gerente General; la venta nacional
-            queda vigente con su precio confirmado. Cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar.
-            El sistema no calcula impuestos: guarda el número de factura, el DEX y los certificados.</p>
-        </div>
-      </div>
-      <PestanasErp activa="ventas" />
-      <Resultado ok={ok} error={error} />
+  // Formulario: nueva venta ------------------------------------------------------------------------------------
+  if (nuevo === 'venta' && yo.vende) {
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Nueva venta" action={registrarVenta}
+          ayuda="Registre la proforma, el contrato o el pedido con sus condiciones. Cada camión despachado se factura después contra esta venta."
+          resumen={<>
+            <h2>Precio por tonelada</h2>
+            <CifraViva modo="campo" campo="precio_t" campoMoneda="moneda" moneda="USD" grande />
+            <Fila k="Facturación" v="Por camión o por pedido" />
+            <Fila k="Base de la factura" v="Sacos × peso por saco" />
+            <NotaFirma>La exportación la aprueba el Gerente General. La venta nacional queda vigente con su precio confirmado.</NotaFirma>
+            <BotonesResumen texto="Registrar venta" volver={RUTA} />
+          </>}>
+          <input type="hidden" name="volver" value={RUTA} />
+          <Seccion n={1} titulo="Cliente y documento">
+            <Segmentado nombre="tipo" etiqueta="Tipo de venta" opciones={[['exportacion', 'Exportación'], ['nacional', 'Nacional']]} />
+            <div className="erp-rejilla">
+              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              <label className="erp-campo">Documento
+                <select name="documento"><option value="contrato">Contrato</option><option value="proforma">Proforma</option><option value="pedido">Pedido (WhatsApp u otro)</option></select>
+              </label>
+              <label className="erp-campo ancho">N° o referencia <span className="erp-obligatorio">opcional</span>
+                <input name="referencia" maxLength={60} placeholder="CT-012, proforma 45, pedido del 15-dic…" />
+              </label>
+            </div>
+          </Seccion>
+          <Seccion n={2} titulo="Producto y precio">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Producto
+                <select name="producto" defaultValue="">
+                  <option value="">—</option>
+                  {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </label>
+              <label className="erp-campo">Toneladas del contrato o pedido<input name="toneladas" inputMode="decimal" /></label>
+              <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['USD', 'Dólares'], ['BOB', 'Bolivianos']]} />
+              <label className="erp-campo">Precio por tonelada<input name="precio_t" required inputMode="decimal" /></label>
+              <Condicional campo="tipo" valores={['exportacion']}>
+                <label className="erp-campo">Incoterm<input name="incoterm" maxLength={30} placeholder="FCA Yacuiba, CPT Lima…" /></label>
+              </Condicional>
+            </div>
+          </Seccion>
+          <Seccion n={3} titulo="Pago y anticipo">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Forma de pago<select name="forma_pago">{Object.entries(FORMAS_PAGO_VENTA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <label className="erp-campo">El anticipo se descuenta
+                <select name="anticipo_aplicacion"><option value="proporcional">En proporción de cada factura</option><option value="primeros">Completo en los primeros envíos</option></select>
+              </label>
+              <label className="erp-campo">Anticipo, % de cada factura<input name="anticipo_pct" inputMode="decimal" placeholder="Solo si es en proporción" /></label>
+              <label className="erp-campo">Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="0" /></label>
+              <label className="erp-campo">Plazo desde<select name="plazo_desde"><option value="factura">La factura</option><option value="entrega">La entrega en destino</option></select></label>
+            </div>
+          </Seccion>
+          <Seccion n={4} titulo="Facturación y flete">
+            <div className="erp-rejilla">
+              <Segmentado nombre="facturacion" etiqueta="Facturación" opciones={[['camion', 'Una por camión'], ['pedido', 'Una por pedido']]} />
+              <label className="erp-campo">Flete<select name="flete">{Object.entries(FLETES_VENTA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={500} rows={2} /></label>
+            </div>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
 
-      {yo.factura && (
-        <section className="tarjeta">
-          <h2>Camiones despachados sin factura ({camiones.length})</h2>
-          {camiones.length === 0 ? <p className="ayuda">Cada camión despachado ya tiene su factura.</p> : (
-            <form action={emitirFactura} className="formulario-pedido">
-              <input type="hidden" name="volver" value="/erp/ventas" />
-              <div className="tabla-desplazable">
-                <table className="teso-tabla">
+  // Formulario: facturar camiones -------------------------------------------------------------------------------
+  if (nuevo === 'factura' && yo.factura) {
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Facturar camiones" action={emitirFactura}
+          ayuda="Marque el camión, o los camiones si la venta se factura por pedido. La factura queda como cuenta por cobrar."
+          resumen={<>
+            <h2>Camiones por facturar</h2>
+            <span className="erp-total">{camiones.length}</span>
+            <Fila k="Base de la factura" v="Sacos × peso por saco" />
+            <Fila k="Báscula" v="Solo control (±100 kg)" />
+            <p className="ayuda">Se descuenta el anticipo que corresponde a la venta. El sistema no calcula impuestos.</p>
+            <BotonesResumen texto="Registrar factura" volver={RUTA} />
+          </>}>
+          <input type="hidden" name="volver" value={RUTA} />
+          <Seccion n={1} titulo="Camiones despachados" nota={`${camiones.length} sin factura`}>
+            {camiones.length === 0 ? <p className="erp-vacio">Cada camión despachado ya tiene su factura.</p> : (
+              <div className="erp-tabla-envoltura">
+                <table className="erp-tabla">
                   <thead><tr><th></th><th>Salida</th><th>Camión</th><th>Cliente</th><th className="num">Sacos</th><th className="num">Sacos × peso</th><th className="num">Báscula (neto)</th></tr></thead>
                   <tbody>
                     {camiones.map((c) => (
                       <tr key={c.asignacion_id}>
                         <td><input type="checkbox" name="camion" value={c.asignacion_id} aria-label={`Facturar ${c.placa ?? 'camión'}`} /></td>
                         <td>{fechaCorta(c.fecha)}</td>
-                        <td>{c.placa ?? '—'}{c.mision ? <><br /><span className="ayuda">{c.mision}</span></> : null}</td>
+                        <td><strong>{c.placa ?? '—'}</strong>{c.mision ? <span className="erp-secundario">{c.mision}</span> : null}</td>
                         <td>{c.cliente ?? <span className="ayuda">Cliente sin ficha de tercero</span>}</td>
-                        <td className="num">{c.sacos ?? 'Granel'}{c.peso_saco ? <span className="ayuda"> × {c.peso_saco} kg</span> : null}</td>
+                        <td className="num">{c.sacos ?? 'Granel'}{c.peso_saco ? <span className="erp-secundario">× {c.peso_saco} kg</span> : null}</td>
                         <td className="num">{c.kg_nominal ? kilos(num(c.kg_nominal)) : '—'}</td>
                         <td className="num">{c.neto_kg ? kilos(num(c.neto_kg)) : '—'}</td>
                       </tr>
@@ -85,93 +157,140 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                   </tbody>
                 </table>
               </div>
-              <p className="ayuda">Marque el camión (o los camiones, si la venta se factura por pedido). Sacos y peso por saco salen de la carga; cámbielos solo si la factura dice otra cosa.</p>
-              <div className="rejilla">
-                <label>Venta
-                  <select name="venta" required defaultValue="">
-                    <option value="">Elija…</option>
-                    {vigentes.map((v) => (
-                      <option key={v.id} value={v.id}>V-{v.numero} · {v.cliente} · {v.referencia ?? v.documento} · {monto(num(v.precio_t), v.moneda)}/t · por {v.facturacion === 'camion' ? 'camión' : 'pedido'}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>N° de factura comercial<input name="numero" required maxLength={40} /></label>
-                <label>Fecha de la factura<input type="date" name="fecha" defaultValue={hoy} required /></label>
-                <label>Sacos (si cambia)<input name="sacos" inputMode="numeric" /></label>
-                <label>Peso por saco, kg (si cambia)<input name="peso_saco" inputMode="decimal" /></label>
-                <label>Kilos (solo a granel)<input name="kg" inputMode="decimal" /></label>
-                <label>Precio por t (si cambia)<input name="precio_t" inputMode="decimal" /></label>
-                <label>Flete aparte (monto)<input name="flete" inputMode="decimal" /></label>
-                <label>DEX<input name="dex" maxLength={60} /></label>
-                <label>Certificados<input name="certificados" maxLength={300} placeholder="Origen, fitosanitario…" /></label>
-              </div>
-              <button className="boton">Registrar factura</button>
-            </form>
-          )}
-        </section>
+            )}
+          </Seccion>
+          <Seccion n={2} titulo="Venta y factura">
+            <div className="erp-rejilla">
+              <label className="erp-campo ancho">Venta
+                <select name="venta" required defaultValue={vigentes.some((v) => v.id === ventaElegida) ? ventaElegida : ''}>
+                  <option value="">Elija…</option>
+                  {vigentes.map((v) => (
+                    <option key={v.id} value={v.id}>V-{v.numero} · {v.cliente} · {v.referencia ?? v.documento} · {monto(num(v.precio_t), v.moneda)}/t · por {v.facturacion === 'camion' ? 'camión' : 'pedido'}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="erp-campo">N° de factura comercial<input name="numero" required maxLength={40} /></label>
+              <label className="erp-campo">Fecha de la factura<input type="date" name="fecha" defaultValue={hoy} required /></label>
+            </div>
+          </Seccion>
+          <Seccion n={3} titulo="Ajustes" nota="Solo si la factura dice otra cosa">
+            <div className="erp-rejilla tres">
+              <label className="erp-campo">Sacos<input name="sacos" inputMode="numeric" /></label>
+              <label className="erp-campo">Peso por saco, kg<input name="peso_saco" inputMode="decimal" /></label>
+              <label className="erp-campo">Kilos (solo a granel)<input name="kg" inputMode="decimal" /></label>
+              <label className="erp-campo">Precio por t<input name="precio_t" inputMode="decimal" /></label>
+              <label className="erp-campo">Flete aparte (monto)<input name="flete" inputMode="decimal" /></label>
+            </div>
+          </Seccion>
+          <Seccion n={4} titulo="Documentos de exportación" nota="Opcional">
+            <div className="erp-rejilla">
+              <label className="erp-campo">DEX<input name="dex" maxLength={60} /></label>
+              <label className="erp-campo">Certificados<input name="certificados" maxLength={300} placeholder="Origen, fitosanitario…" /></label>
+            </div>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
+
+  // Lista ------------------------------------------------------------------------------------------------------
+  return (
+    <>
+      <Encabezado titulo="Ventas y facturas"
+        ayuda="Cada venta fija las condiciones; cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar.">
+        {yo.factura && <Link className="boton secundario" href={`${RUTA}?nuevo=factura`}>Facturar camiones{camiones.length ? ` (${camiones.length})` : ''}</Link>}
+        {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=venta`}>Nueva venta</Link>}
+      </Encabezado>
+      <ComoFunciona>
+        <p>Comercial registra la proforma, el contrato o el pedido. La exportación la aprueba el Gerente General; la venta nacional queda vigente con su precio confirmado.</p>
+        <p>Cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar; la báscula es solo control.</p>
+        <p>El sistema no calcula impuestos: guarda el número de factura, el DEX y los certificados.</p>
+      </ComoFunciona>
+      <Resultado ok={ok} error={error} />
+
+      {yo.factura && camiones.length > 0 && (
+        <div className="erp-aviso espera">
+          {camiones.length === 1 ? 'Hay 1 camión despachado sin factura.' : `Hay ${camiones.length} camiones despachados sin factura.`}{' '}
+          <Link href={`${RUTA}?nuevo=factura`}>Facturar ahora</Link>
+        </div>
       )}
 
-      <div className="teso-filtros">
+      <div className="erp-filtros">
         <div className="segmento-estado">
-          <Link href="/erp/ventas" aria-current={ver !== 'todas' ? 'page' : undefined}>Vigentes y por aprobar</Link>
-          <Link href="/erp/ventas?ver=todas" aria-current={ver === 'todas' ? 'page' : undefined}>Todas</Link>
+          <Link href={RUTA} aria-current={ver !== 'todas' ? 'page' : undefined}>Vigentes y por aprobar{porAprobar ? ` · ${porAprobar} por aprobar` : ''}</Link>
+          <Link href={`${RUTA}?ver=todas`} aria-current={ver === 'todas' ? 'page' : undefined}>Todas</Link>
         </div>
       </div>
-      <section className="tarjeta teso-tabla-tarjeta">
-        {ventas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No hay ventas registradas.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        {ventas.length === 0 ? <p className="erp-vacio">No hay ventas registradas.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>N°</th><th>Cliente</th><th>Condiciones</th><th className="num">Toneladas</th><th className="num">Anticipo por aplicar</th><th>Estado</th><th></th></tr></thead>
               <tbody>
-                {ventas.map((v) => (
-                  <tr key={v.id}>
-                    <td>V-{v.numero}<br /><span className="ayuda">{v.tipo === 'exportacion' ? 'Exportación' : 'Nacional'} · {v.documento}{v.referencia ? ` ${v.referencia}` : ''}</span></td>
-                    <td>{v.cliente}{v.producto ? <><br /><span className="ayuda">{v.producto}</span></> : null}</td>
-                    <td>{monto(num(v.precio_t), v.moneda)}/t{v.incoterm ? ` · ${v.incoterm}` : ''}
-                      <br /><span className="ayuda">{FORMAS_PAGO_VENTA[v.forma_pago] ?? v.forma_pago}
-                        {v.anticipo_pct ? ` · anticipo ${v.anticipo_aplicacion === 'primeros' ? 'en los primeros envíos' : `${num(v.anticipo_pct)} % por factura`}` : ''}
-                        {v.plazo_dias > 0 ? ` · ${v.plazo_dias} días desde la ${v.plazo_desde === 'entrega' ? 'entrega' : 'factura'}` : ''}
-                        {' · factura por '}{v.facturacion === 'camion' ? 'camión' : 'pedido'} · flete {(FLETES_VENTA[v.flete] ?? v.flete).toLowerCase()}</span>
-                      {v.nota ? <><br /><span className="ayuda">{v.nota}</span></> : null}</td>
-                    <td className="num">{num(v.facturado_t).toLocaleString('es-BO', { maximumFractionDigits: 3 })}{v.toneladas ? ` de ${num(v.toneladas)}` : ''}</td>
-                    <td className="num">{num(v.anticipo_saldo) > 0 ? monto(num(v.anticipo_saldo), v.moneda) : '—'}</td>
-                    <td><span className="teso-chip">{ESTADOS_VENTA[v.estado] ?? v.estado}</span>
-                      {v.registrado_por ? <><br /><span className="ayuda">Registró {v.registrado_por}</span></> : null}
-                      {v.motivo ? <><br /><span className="ayuda">{v.motivo}</span></> : null}</td>
-                    <td>
-                      {v.estado === 'registrada' && yo.gg && <Decidir clase="venta" id={v.id} volver="/erp/ventas" />}
-                      {v.estado === 'aprobada' && yo.factura && (
-                        <form action={cerrarVenta} className="erp-decidir">
-                          <input type="hidden" name="id" value={v.id} /><input type="hidden" name="volver" value="/erp/ventas" />
-                          <button className="boton boton-chico secundario">Cerrar (cumplida)</button>
-                        </form>
-                      )}
-                      {['registrada', 'aprobada'].includes(v.estado) && yo.vende && (
-                        <form action={anularVenta} className="erp-decidir">
-                          <input type="hidden" name="id" value={v.id} /><input type="hidden" name="volver" value="/erp/ventas" />
-                          <input name="motivo" required placeholder="Motivo" aria-label="Motivo de la anulación" maxLength={300} />
-                          <button className="boton boton-chico peligro">Anular</button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {ventas.map((v) => {
+                  const anular = ['registrada', 'aprobada'].includes(v.estado) && yo.vende;
+                  const cerrar = v.estado === 'aprobada' && yo.factura;
+                  return (
+                    <tr key={v.id}>
+                      <td><strong>V-{v.numero}</strong><span className="erp-secundario">{v.tipo === 'exportacion' ? 'Exportación' : 'Nacional'} · {v.documento}{v.referencia ? ` ${v.referencia}` : ''}</span></td>
+                      <td>{v.cliente}{v.producto ? <span className="erp-secundario">{v.producto}</span> : null}</td>
+                      <td>{monto(num(v.precio_t), v.moneda)}/t{v.incoterm ? ` · ${v.incoterm}` : ''}
+                        <span className="erp-secundario">{FORMAS_PAGO_VENTA[v.forma_pago] ?? v.forma_pago}
+                          {v.anticipo_pct ? ` · anticipo ${v.anticipo_aplicacion === 'primeros' ? 'en los primeros envíos' : `${num(v.anticipo_pct)} % por factura`}` : ''}
+                          {v.plazo_dias > 0 ? ` · ${v.plazo_dias} días desde la ${v.plazo_desde === 'entrega' ? 'entrega' : 'factura'}` : ''}
+                          {' · factura por '}{v.facturacion === 'camion' ? 'camión' : 'pedido'} · flete {(FLETES_VENTA[v.flete] ?? v.flete).toLowerCase()}</span>
+                        {v.nota ? <span className="erp-secundario">{v.nota}</span> : null}</td>
+                      <td className="num">{num(v.facturado_t).toLocaleString('es-BO', { maximumFractionDigits: 3 })}{v.toneladas ? ` de ${num(v.toneladas)}` : ''}</td>
+                      <td className="num">{num(v.anticipo_saldo) > 0 ? monto(num(v.anticipo_saldo), v.moneda) : '—'}</td>
+                      <td><Chip tono={tonoEstado(v.estado)}>{ESTADOS_VENTA[v.estado] ?? v.estado}</Chip>
+                        {v.registrado_por ? <span className="erp-secundario">Registró {v.registrado_por}</span> : null}
+                        {v.motivo ? <span className="erp-secundario">{v.motivo}</span> : null}</td>
+                      <td>
+                        <div className="erp-acciones-fila">
+                          {v.estado === 'registrada' && yo.gg && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}
+                          {v.estado === 'aprobada' && yo.factura && <Link className="boton boton-chico secundario" href={`${RUTA}?nuevo=factura&venta=${v.id}`}>Facturar</Link>}
+                          {(anular || cerrar) && (
+                            <Menu>
+                              {cerrar && (
+                                <form action={cerrarVenta}>
+                                  <input type="hidden" name="id" value={v.id} /><input type="hidden" name="volver" value={RUTA} />
+                                  <Confirmar texto="Cerrar como cumplida" titulo={`Cerrar la venta V-${v.numero}`}
+                                    detalle="La venta deja de recibir facturas. El anticipo que sobre queda a favor del cliente." confirmar="Cerrar venta" />
+                                </form>
+                              )}
+                              {anular && (
+                                <form action={anularVenta}>
+                                  <input type="hidden" name="id" value={v.id} /><input type="hidden" name="volver" value={RUTA} />
+                                  <Confirmar texto="Anular venta" titulo={`Anular la venta V-${v.numero}`} detalle="La venta queda anulada y no se puede facturar." confirmar="Anular" peligro motivo />
+                                </form>
+                              )}
+                            </Menu>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        <h2 style={{ padding: '16px 20px 0' }}>Últimas facturas</h2>
-        {facturas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Todavía no hay facturas.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza">
+          <h2>Últimas facturas</h2>
+          <Link href="/erp/cobros">Cobros, cartera y estado de cuenta</Link>
+        </div>
+        {facturas.length === 0 ? <p className="erp-vacio">Todavía no hay facturas.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Camiones</th><th className="num">Kilos</th><th className="num">Total</th><th className="num">Saldo</th></tr></thead>
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td>{f.numero}<br /><span className="ayuda">V-{f.venta_numero}{f.estado === 'anulada' ? ' · anulada' : ''}</span></td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">V-{f.venta_numero}</span>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
                     <td>{fechaCorta(f.fecha)}</td><td>{f.cliente}</td><td>{f.camiones ?? '—'}</td>
                     <td className="num">{f.sacos ? `${f.sacos} sacos · ` : ''}{kilos(num(f.kg))}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
@@ -182,44 +301,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
             </table>
           </div>
         )}
-        <p className="ayuda" style={{ padding: '0 20px 16px' }}><Link href="/erp/cobros">Ver cobros, cartera y estado de cuenta por cliente</Link></p>
       </section>
-
-      {yo.vende && (
-        <section className="tarjeta">
-          <h2>Registrar venta</h2>
-          <form action={registrarVenta} className="formulario-pedido">
-            <input type="hidden" name="volver" value="/erp/ventas" />
-            <div className="rejilla">
-              <label>Tipo<select name="tipo"><option value="exportacion">Exportación</option><option value="nacional">Nacional</option></select></label>
-              <label>Documento<select name="documento"><option value="contrato">Contrato</option><option value="proforma">Proforma</option><option value="pedido">Pedido (WhatsApp u otro)</option></select></label>
-              <label>N° o referencia<input name="referencia" maxLength={60} placeholder="CT-012, proforma 45, pedido del 15-dic…" /></label>
-              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
-              <label>Producto
-                <select name="producto" defaultValue="">
-                  <option value="">—</option>
-                  {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
-              </label>
-              <label>Toneladas (contrato o pedido)<input name="toneladas" inputMode="decimal" /></label>
-              <label>Moneda<select name="moneda"><option value="USD">Dólares</option><option value="BOB">Bolivianos</option></select></label>
-              <label>Precio por tonelada<input name="precio_t" required inputMode="decimal" /></label>
-              <label>Incoterm (exportación)<input name="incoterm" maxLength={30} placeholder="FCA Yacuiba, CPT Lima…" /></label>
-              <label>Forma de pago<select name="forma_pago">{Object.entries(FORMAS_PAGO_VENTA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-              <label>El anticipo se descuenta
-                <select name="anticipo_aplicacion"><option value="proporcional">En proporción de cada factura</option><option value="primeros">Completo en los primeros envíos</option></select>
-              </label>
-              <label>Anticipo, % de cada factura<input name="anticipo_pct" inputMode="decimal" placeholder="Solo si es en proporción" /></label>
-              <label>Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="0" /></label>
-              <label>Plazo desde<select name="plazo_desde"><option value="factura">La factura</option><option value="entrega">La entrega en destino</option></select></label>
-              <label>Facturación<select name="facturacion"><option value="camion">Una factura por camión</option><option value="pedido">Una factura por pedido</option></select></label>
-              <label>Flete<select name="flete">{Object.entries(FLETES_VENTA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-              <label>Nota<input name="nota" maxLength={500} /></label>
-            </div>
-            <button className="boton">Registrar venta</button>
-          </form>
-        </section>
-      )}
-    </div>
+    </>
   );
 }

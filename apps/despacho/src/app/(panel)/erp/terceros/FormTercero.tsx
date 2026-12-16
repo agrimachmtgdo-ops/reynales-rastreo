@@ -1,5 +1,6 @@
 import { ROLES_TERCERO } from '@/lib/erp';
 import { guardarTercero } from '../acciones';
+import { BotonesResumen, Fila, PaginaFormulario, Seccion } from '../Formulario';
 
 export interface DatosTercero {
   id?: string; nombre?: string | null; tipo_persona?: string | null; pais?: string | null; tipo_documento?: string | null;
@@ -7,67 +8,85 @@ export interface DatosTercero {
   condicion_tributaria?: string | null; pago_medio?: string | null; pago_moneda?: string | null; roles?: string[];
 }
 
-/** Ficha del tercero: un solo registro para cliente, proveedor, transportista, cuadrilla o chofer. */
-export default function FormTercero({ t, volver }: { t: DatosTercero; volver: string }) {
+/**
+ * Ficha del tercero: un solo registro para cliente, proveedor, transportista, cuadrilla o chofer.
+ * Rediseño dic-2026: página de formulario con secciones numeradas y resumen a la derecha.
+ */
+export default function FormTercero({ t, volver, origen = 'Terceros', volverA = '/erp/terceros', titulo, ayuda }: {
+  t: DatosTercero; volver: string; origen?: string; volverA?: string; titulo?: string; ayuda?: React.ReactNode;
+}) {
+  const nuevo = !t.id;
   return (
-    <form action={guardarTercero} className="formulario-pedido">
+    <PaginaFormulario volver={volverA} origen={origen} titulo={titulo ?? (nuevo ? 'Nuevo tercero' : t.nombre ?? 'Tercero')} action={guardarTercero}
+      ayuda={ayuda}
+      resumen={<>
+        <h2>{nuevo ? 'Antes de registrar' : 'Ficha'}</h2>
+        {nuevo
+          ? <p className="erp-aviso espera">Busque primero en la lista de terceros: si ya existe, agréguele el papel que le falta en vez de registrarlo otra vez.</p>
+          : <>
+            <Fila k="NIT o CI" v={t.documento ?? 'Falta'} />
+            <Fila k="Papeles" v={(t.roles ?? []).map((r) => ROLES_TERCERO[r] ?? r).join(', ') || '—'} />
+          </>}
+        <label className="erp-casilla"><input type="checkbox" name="confirmar" value="si" /> Es otra persona o empresa aunque el nombre se repita</label>
+        <BotonesResumen texto={nuevo ? 'Registrar tercero' : 'Guardar cambios'} volver={volverA} />
+      </>}>
       {t.id && <input type="hidden" name="id" value={t.id} />}
       <input type="hidden" name="volver" value={volver} />
-      <fieldset>
-        <legend>Datos</legend>
-        <div className="rejilla">
-          <label>Nombre o razón social<input name="nombre" required defaultValue={t.nombre ?? ''} maxLength={200} /></label>
-          <label>Persona
+      <Seccion n={1} titulo="Datos">
+        <div className="erp-rejilla">
+          <label className="erp-campo ancho">Nombre o razón social<input name="nombre" required defaultValue={t.nombre ?? ''} maxLength={200} /></label>
+          <label className="erp-campo">Persona
             <select name="tipo_persona" defaultValue={t.tipo_persona ?? ''}>
               <option value="">—</option><option value="natural">Natural</option><option value="juridica">Jurídica</option>
             </select>
           </label>
-          <label>Documento
+          <label className="erp-campo">País (código)<input name="pais" defaultValue={t.pais ?? 'BO'} maxLength={2} /></label>
+          <label className="erp-campo">Documento
             <select name="tipo_documento" defaultValue={t.tipo_documento ?? 'ci'}>
               <option value="ci">CI</option><option value="nit">NIT</option><option value="ruc">RUC</option><option value="otro">Otro (exterior)</option>
             </select>
           </label>
-          <label>Número de NIT o CI (obligatorio)<input name="documento" required defaultValue={t.documento ?? ''} maxLength={40} /></label>
-          <label>País (código)<input name="pais" defaultValue={t.pais ?? 'BO'} maxLength={2} /></label>
-          <label>Teléfono o WhatsApp<input name="telefono" defaultValue={t.telefono ?? ''} maxLength={40} /></label>
-          <label>Correo<input name="correo" type="email" defaultValue={t.correo ?? ''} maxLength={120} /></label>
-          <label>Dirección<input name="direccion" defaultValue={t.direccion ?? ''} maxLength={200} /></label>
-          <label>Ciudad<input name="ciudad" defaultValue={t.ciudad ?? ''} maxLength={80} /></label>
+          <label className="erp-campo">Número de NIT o CI<input name="documento" required defaultValue={t.documento ?? ''} maxLength={40} /></label>
         </div>
-      </fieldset>
-      <fieldset>
-        <legend>Papeles (puede tener varios)</legend>
-        <div className="erp-checks">
-          {Object.entries(ROLES_TERCERO).map(([k, v]) => (
-            <label key={k}><input type="checkbox" name="roles" value={k} defaultChecked={t.roles?.includes(k)} /> {v}</label>
-          ))}
+        <div className="erp-campo">
+          <span>Papeles <span className="erp-obligatorio">puede tener varios</span></span>
+          <div className="erp-filtros">
+            {Object.entries(ROLES_TERCERO).map(([k, v]) => (
+              <label key={k} className="erp-casilla"><input type="checkbox" name="roles" value={k} defaultChecked={t.roles?.includes(k)} /> {v}</label>
+            ))}
+          </div>
+          <small>Los papeles que ya vienen de despacho (cliente, transportista, cuadrilla) se muestran siempre.</small>
         </div>
-        <p className="ayuda">Los papeles que ya vienen de despacho (cliente, transportista, cuadrilla) se muestran siempre.</p>
-      </fieldset>
-      <fieldset>
-        <legend>Pago y factura</legend>
-        <div className="rejilla">
-          <label>Factura
+      </Seccion>
+      <Seccion n={2} titulo="Contacto">
+        <div className="erp-rejilla">
+          <label className="erp-campo">Teléfono o WhatsApp<input name="telefono" defaultValue={t.telefono ?? ''} maxLength={40} /></label>
+          <label className="erp-campo">Correo<input name="correo" type="email" defaultValue={t.correo ?? ''} maxLength={120} /></label>
+          <label className="erp-campo">Dirección<input name="direccion" defaultValue={t.direccion ?? ''} maxLength={200} /></label>
+          <label className="erp-campo">Ciudad<input name="ciudad" defaultValue={t.ciudad ?? ''} maxLength={80} /></label>
+        </div>
+      </Seccion>
+      <Seccion n={3} titulo="Pago y factura">
+        <div className="erp-rejilla tres">
+          <label className="erp-campo">Factura
             <select name="condicion_tributaria" defaultValue={t.condicion_tributaria ?? ''}>
               <option value="">—</option><option value="con_factura">Con factura</option><option value="sin_factura">Sin factura</option>
               <option value="rau">Productor con RAU</option><option value="exterior">Del exterior</option>
             </select>
           </label>
-          <label>Medio habitual
+          <label className="erp-campo">Medio habitual
             <select name="pago_medio" defaultValue={t.pago_medio ?? ''}>
               <option value="">—</option><option value="transferencia">Transferencia</option><option value="cheque">Cheque</option>
               <option value="efectivo">Efectivo</option><option value="qr">QR</option><option value="deposito">Depósito</option>
             </select>
           </label>
-          <label>Moneda habitual
+          <label className="erp-campo">Moneda habitual
             <select name="pago_moneda" defaultValue={t.pago_moneda ?? ''}>
               <option value="">—</option><option value="BOB">Bolivianos</option><option value="USD">Dólares</option>
             </select>
           </label>
         </div>
-      </fieldset>
-      <label className="erp-check-suelto"><input type="checkbox" name="confirmar" value="si" /> Es otra persona o empresa aunque el nombre se repita</label>
-      <div><button className="boton">{t.id ? 'Guardar cambios' : 'Registrar tercero'}</button></div>
-    </form>
+      </Seccion>
+    </PaginaFormulario>
   );
 }

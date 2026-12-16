@@ -25,12 +25,15 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
   const moneda = c.moneda as 'BOB' | 'USD';
 
   return (
-    <div className="pagina-pedidos pagina-tesoreria erp-documento">
-      <div className="cabecera-pagina teso-cabecera erp-no-imprimir">
-        <p className="teso-antetitulo"><Link href="/erp/compras">Compras</Link></p>
-        <Imprimir />
+    <div className="erp-documento" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="erp-form-barra erp-no-imprimir">
+        <Link href="/erp/compras" className="erp-volver" aria-label="Volver a Compras">←</Link>
+        <Link href="/erp/compras">Compras</Link>
+        <span aria-hidden="true">›</span>
+        <strong>{c.con_oc ? 'OC' : 'C'}-{String(c.numero)}</strong>
+        <span style={{ marginLeft: 'auto' }}><Imprimir /></span>
       </div>
-      <section className="tarjeta">
+      <section className="tarjeta erp-tarjeta">
         <p className="teso-antetitulo">{empresa.razon_social || empresa.nombre_corto}</p>
         <h1>{c.con_oc ? 'Orden de compra' : 'Compra'} N° {String(c.numero)}</h1>
         <p>Fecha {fechaCorta(String(c.fecha))} · Estado: {ESTADOS[String(c.estado)] ?? String(c.estado)}</p>
@@ -41,7 +44,7 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
             <br />{c.con_factura ? `Con factura${c.factura_numero ? ` N° ${String(c.factura_numero)}` : ''}` : 'Sin factura'}
             {c.area ? <><br />Área: {String(c.area)}</> : null}{c.solicitante ? <><br />Solicitante: {String(c.solicitante)}</> : null}</p>
         </div>
-        <table className="teso-tabla">
+        <table className="erp-tabla">
           <thead><tr><th>Descripción</th><th className="num">Cantidad</th><th>Unidad</th><th className="num">Precio unitario</th><th className="num">Importe</th></tr></thead>
           <tbody>
             {lineas.map((l) => (

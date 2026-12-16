@@ -2,8 +2,12 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_COBRO, MEDIOS, TIPOS_NC, leerYoVentas, num } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
-import { Decidir } from '../Controles';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
+import Confirmar from '../Confirmar';
+import CifraViva from '../CifraViva';
+import Condicional from '../Condicional';
+import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
 import { anularCobro, anularFactura, documentosFactura, proponerNotaCredito, registrarCobro } from '../acciones';
 
@@ -29,9 +33,17 @@ type Movimiento = { fecha: string; tipo: string; documento: string; detalle: str
 type Cheque = { id: string; numero: number; cliente: string; cheque_numero: string | null; cheque_banco: string | null; cheque_fecha: string | null; moneda: M; importe: number; cuenta: string | null; puedo_confirmar: boolean };
 type Dif = { fecha: string; cliente: string; factura: string; cobro: number; monto_usd: number; tc_factura: number; tc_cobro: number; dif_bs: number };
 
+/** Suma por moneda, para las cifras de arriba: «Bs 10.000 · USD 2.500». */
+function porMoneda(filas: { moneda: M; v: number }[]): string {
+  const bob = filas.filter((f) => f.moneda === 'BOB').reduce((s, f) => s + f.v, 0);
+  const usd = filas.filter((f) => f.moneda === 'USD').reduce((s, f) => s + f.v, 0);
+  const partes = [bob ? monto(bob, 'BOB') : null, usd ? monto(usd, 'USD') : null].filter(Boolean);
+  return partes.length ? partes.join(' · ') : '—';
+}
+
 /** ERP › Cobros y cartera: cada cobro aplica a las facturas más antiguas del cliente y cuenta solo cuando el Gerente General lo confirma. */
-export default async function PaginaCobros({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; cliente?: string }> }) {
-  const { ok, error, cliente } = await searchParams;
+export default async function PaginaCobros({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; cliente?: string; nuevo?: string; factura?: string }> }) {
+  const { ok, error, cliente, nuevo, factura: facturaElegida } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
   if (eYo) return <FaltaMigracion titulo="Cobros y cartera" fase={2} />;
@@ -61,35 +73,145 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   const ventas = (ventasR.data ?? []) as { id: string; numero: number; cliente: string; moneda: M; referencia: string | null; documento: string }[];
   const nombreCliente = cliente ? cartera.find((c) => c.tercero_id === cliente)?.cliente ?? facturas[0]?.cliente ?? 'Cliente' : null;
   const totalDif = difs.reduce((s, d) => s + num(d.dif_bs), 0);
+  const deCartera = cliente ? cartera.filter((c) => c.tercero_id === cliente) : cartera;
+  const ruta = (extra: string) => (cliente ? `/erp/cobros?cliente=${cliente}&${extra}` : `/erp/cobros?${extra}`);
+
+  // Formulario: registrar cobro o anticipo ---------------------------------------------------------------------
+  if (nuevo === 'cobro' && yo.factura) {
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo="Registrar cobro" action={registrarCobro}
+          ayuda="Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura de su venta."
+          resumen={<>
+            <h2>Monto que entró</h2>
+            <CifraViva modo="campo" campo="recibido" campoMoneda="moneda" moneda="BOB" grande />
+            <Fila k="Comisión del banco" v={<CifraViva modo="campo" campo="comision" campoMoneda="moneda" moneda="BOB" />} />
+            <Fila k="Tipo de cambio" v="Oficial del día del ingreso" />
+            <p className="ayuda">La comisión es gasto: la factura se da por cobrada en el monto completo.</p>
+            <NotaFirma>El Gerente General confirma el cobro. Si él lo registra, lo confirma la Jefa administrativa financiera.</NotaFirma>
+            <BotonesResumen texto="Registrar cobro" volver={volver} />
+          </>}>
+          <input type="hidden" name="volver" value={volver} />
+          <Seccion n={1} titulo="Cliente">
+            <Segmentado nombre="tipo" etiqueta="Tipo" opciones={[['cobro', 'Cobro de facturas'], ['anticipo', 'Anticipo de una venta']]} />
+            <div className="erp-rejilla">
+              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              <Condicional campo="tipo" valores={['anticipo']}>
+                <label className="erp-campo">Venta del anticipo
+                  <select name="venta" defaultValue="">
+                    <option value="">—</option>
+                    {ventas.map((v) => <option key={v.id} value={v.id}>V-{v.numero} · {v.cliente} · {v.referencia ?? v.documento}</option>)}
+                  </select>
+                </label>
+              </Condicional>
+            </div>
+          </Seccion>
+          <Seccion n={2} titulo="Monto">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Fecha del ingreso<input type="date" name="fecha" defaultValue={hoy} required /></label>
+              <Segmentado nombre="moneda" etiqueta="Moneda" opciones={[['BOB', 'Bolivianos'], ['USD', 'Dólares']]} />
+              <label className="erp-campo">Monto que entró<input name="recibido" required inputMode="decimal" /></label>
+              <label className="erp-campo">Comisión del banco <span className="erp-obligatorio">opcional</span><input name="comision" inputMode="decimal" placeholder="0" /></label>
+            </div>
+          </Seccion>
+          <Seccion n={3} titulo="Medio y cuenta">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Medio<select name="medio">{Object.entries(MEDIOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <label className="erp-campo">Cuenta donde entró
+                <select name="cuenta" defaultValue="">
+                  <option value="">— (efectivo)</option>
+                  {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                </select>
+              </label>
+              <label className="erp-campo ancho">Referencia <span className="erp-obligatorio">opcional</span><input name="referencia" maxLength={120} placeholder="N° de transferencia o depósito" /></label>
+            </div>
+            <Condicional campo="medio" valores={['cheque']}>
+              <div className="erp-rejilla tres">
+                <label className="erp-campo">N° de cheque<input name="cheque_numero" maxLength={40} /></label>
+                <label className="erp-campo">Banco del cheque<input name="cheque_banco" maxLength={80} /></label>
+                <label className="erp-campo">Fecha de cobro<input type="date" name="cheque_fecha" /></label>
+              </div>
+              <p className="ayuda">El cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
+            </Condicional>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
+
+  // Formulario: proponer nota de crédito sobre una factura -----------------------------------------------------
+  const fNc = nuevo === 'nc' && yo.factura ? facturas.find((f) => f.id === facturaElegida && f.estado !== 'anulada') : undefined;
+  if (fNc) {
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo={`Nota de crédito · ${fNc.numero}`} action={proponerNotaCredito}
+          ayuda="Para una diferencia en destino o una devolución. Se descuenta del saldo de la factura cuando la aprueba el Gerente General."
+          resumen={<>
+            <h2>Monto de la nota</h2>
+            <CifraViva modo="campo" campo="monto" moneda={fNc.moneda} grande />
+            <Fila k="Factura" v={fNc.numero} />
+            <Fila k="Total" v={monto(num(fNc.total), fNc.moneda)} />
+            <Fila k="Saldo" v={monto(num(fNc.saldo), fNc.moneda)} />
+            <NotaFirma>Lo aprueba el Gerente General.</NotaFirma>
+            <BotonesResumen texto="Proponer nota de crédito" volver={volver} />
+          </>}>
+          <input type="hidden" name="factura" value={fNc.id} /><input type="hidden" name="volver" value={volver} />
+          <Seccion n={1} titulo="Motivo">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Tipo de nota<select name="tipo">{Object.entries(TIPOS_NC).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <label className="erp-campo ancho">Motivo<textarea name="motivo" required maxLength={300} rows={2} /></label>
+            </div>
+          </Seccion>
+          <Seccion n={2} titulo="Monto">
+            <div className="erp-rejilla">
+              <label className="erp-campo">Monto, {fNc.moneda === 'USD' ? 'USD' : 'Bs'}<input name="monto" required inputMode="decimal" /></label>
+              <label className="erp-campo">Sacos devueltos <span className="erp-obligatorio">opcional</span><input name="sacos" inputMode="numeric" /></label>
+            </div>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
 
   return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Cobros</p>
-          <h1>{nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'}</h1>
-          <p className="ayuda">Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura
-            de su venta. La comisión del banco es gasto: la factura se da por cobrada en el monto completo. El cobro cuenta cuando lo confirma el
-            Gerente General (si él lo registró, lo confirma la Jefa administrativa financiera). Un cheque queda en cartera hasta que se acredita;
-            si lo rechazan, la deuda vuelve. En dólares, la diferencia entre el tipo de cambio de la factura y el del cobro queda en bolivianos.</p>
-        </div>
-      </div>
-      <PestanasErp activa="cobros" />
+    <>
+      <Encabezado titulo={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'}
+        ayuda={nombreCliente ? <Link href="/erp/cobros">← Volver a la cartera</Link> : 'Lo que deben los clientes, los cheques en cartera y los cobros por confirmar.'}>
+        {yo.factura && <Link className="boton" href={ruta('nuevo=cobro')}>Registrar cobro</Link>}
+      </Encabezado>
+      <ComoFunciona>
+        <p>Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura de su venta.</p>
+        <p>La comisión del banco es gasto: la factura se da por cobrada en el monto completo.</p>
+        <p>El cobro cuenta cuando lo confirma el Gerente General (si él lo registró, lo confirma la Jefa administrativa financiera). Un cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
+        <p>En dólares, la diferencia entre el tipo de cambio de la factura y el del cobro queda en bolivianos.</p>
+      </ComoFunciona>
       <Resultado ok={ok} error={error} />
 
+      <div className="erp-cifras">
+        <div className="erp-cifra"><span>Por cobrar</span><strong>{porMoneda(deCartera.map((c) => ({ moneda: c.moneda, v: num(c.pendiente) })))}</strong>
+          {!cliente ? <small>{deCartera.length} clientes con saldo</small> : null}</div>
+        <div className={`erp-cifra${deCartera.some((c) => num(c.vencido) > 0) ? ' alerta' : ''}`}><span>Vencido</span>
+          <strong>{porMoneda(deCartera.map((c) => ({ moneda: c.moneda, v: num(c.vencido) })))}</strong></div>
+        <div className="erp-cifra"><span>Cheques en cartera</span><strong>{porMoneda(deCartera.map((c) => ({ moneda: c.moneda, v: num(c.cheques_cartera) })))}</strong></div>
+        <div className="erp-cifra"><span>A favor de clientes</span><strong>{porMoneda(deCartera.map((c) => ({ moneda: c.moneda, v: num(c.a_favor) })))}</strong></div>
+        {!cliente && <div className="erp-cifra"><span>Diferencia de cambio del mes</span><strong>{monto(totalDif, 'BOB')}</strong></div>}
+      </div>
+
       {!cliente && (
-        <section className="tarjeta teso-tabla-tarjeta">
-          <h2 style={{ padding: '16px 20px 0' }}>Cartera por cliente</h2>
-          {cartera.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Ningún cliente debe ni tiene saldo a favor.</p> : (
-            <div className="tabla-desplazable">
-              <table className="teso-tabla">
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Cartera por cliente</h2></div>
+          {cartera.length === 0 ? <p className="erp-vacio">Ningún cliente debe ni tiene saldo a favor.</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
                 <thead><tr><th>Cliente</th><th className="num">Por cobrar</th><th className="num">Vencido</th><th className="num">A favor</th><th className="num">Cheques en cartera</th><th>Límite de crédito</th><th>Próximo vencimiento</th></tr></thead>
                 <tbody>
                   {cartera.map((c) => (
                     <tr key={`${c.tercero_id}-${c.moneda}`}>
-                      <td><Link href={`/erp/cobros?cliente=${c.tercero_id}`}>{c.cliente}</Link><br /><span className="ayuda">{c.facturas_abiertas} facturas abiertas</span></td>
+                      <td><Link href={`/erp/cobros?cliente=${c.tercero_id}`}><strong>{c.cliente}</strong></Link><span className="erp-secundario">{c.facturas_abiertas} facturas abiertas</span></td>
                       <td className="num">{monto(num(c.pendiente), c.moneda)}</td>
-                      <td className="num">{num(c.vencido) > 0 ? <strong>{monto(num(c.vencido), c.moneda)}</strong> : '—'}</td>
+                      <td className="num">{num(c.vencido) > 0 ? <Chip tono="error">{monto(num(c.vencido), c.moneda)}</Chip> : '—'}</td>
                       <td className="num">{num(c.a_favor) > 0 ? monto(num(c.a_favor), c.moneda) : '—'}</td>
                       <td className="num">{num(c.cheques_cartera) > 0 ? monto(num(c.cheques_cartera), c.moneda) : '—'}</td>
                       <td>{c.limite !== null ? `${monto(num(c.limite), c.limite_moneda ?? 'BOB')} · ${c.plazo_dias ?? 0} días` : '—'}</td>
@@ -104,74 +226,68 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
       )}
 
       {cliente && (
-        <section className="tarjeta teso-tabla-tarjeta">
-          <p className="ayuda" style={{ padding: '16px 20px 0' }}><Link href="/erp/cobros">← Volver a la cartera</Link></p>
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th className="num">Cargo</th><th className="num">Abono</th><th className="num">Saldo</th></tr></thead>
-              <tbody>
-                {movimientos.map((m, i) => (
-                  <tr key={i}>
-                    <td>{fechaCorta(m.fecha)}</td><td>{m.documento}</td><td>{m.detalle ?? m.tipo}</td>
-                    <td className="num">{num(m.cargo) ? monto(num(m.cargo), m.moneda) : ''}</td>
-                    <td className="num">{num(m.abono) ? monto(num(m.abono), m.moneda) : ''}</td>
-                    <td className="num">{monto(num(m.saldo), m.moneda)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Movimientos</h2></div>
+          {movimientos.length === 0 ? <p className="erp-vacio">Sin movimientos.</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
+                <thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th className="num">Cargo</th><th className="num">Abono</th><th className="num">Saldo</th></tr></thead>
+                <tbody>
+                  {movimientos.map((m, i) => (
+                    <tr key={i}>
+                      <td>{fechaCorta(m.fecha)}</td><td>{m.documento}</td><td>{m.detalle ?? m.tipo}</td>
+                      <td className="num">{num(m.cargo) ? monto(num(m.cargo), m.moneda) : ''}</td>
+                      <td className="num">{num(m.abono) ? monto(num(m.abono), m.moneda) : ''}</td>
+                      <td className="num"><strong>{monto(num(m.saldo), m.moneda)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        <h2 style={{ padding: '16px 20px 0' }}>{cliente ? 'Facturas del cliente' : 'Facturas por cobrar'}</h2>
-        {facturas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No hay facturas pendientes.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza">
+          <h2>{cliente ? 'Facturas del cliente' : 'Facturas por cobrar'}</h2>
+          <span className="ayuda">Las notas de crédito las aprueba el Gerente General en <Link href="/erp/firmas">Por aprobar</Link>.</span>
+        </div>
+        {facturas.length === 0 ? <p className="erp-vacio">No hay facturas pendientes.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>Factura</th><th>Cliente</th><th className="num">Total</th><th className="num">Cobrado y notas</th><th className="num">Saldo</th><th>Vence</th><th>Documentos</th>{cliente && yo.factura ? <th></th> : null}</tr></thead>
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td>{f.numero}<br /><span className="ayuda">{fechaCorta(f.fecha)} · V-{f.venta_numero}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · V-{f.venta_numero}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
                     <td>{f.cliente}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
-                    <td className="num">{monto(num(f.cobrado), f.moneda)}{num(f.notas_credito) > 0 ? <><br /><span className="ayuda">NC {monto(num(f.notas_credito), f.moneda)}</span></> : null}</td>
-                    <td className="num">{f.estado === 'anulada' ? 'Anulada' : monto(num(f.saldo), f.moneda)}</td>
-                    <td>{f.vence ? fechaCorta(f.vence) : '—'}{num(f.dias_vencida) > 0 ? <><br /><strong>{f.dias_vencida} días vencida</strong></> : null}</td>
-                    <td>{f.dex ? `DEX ${f.dex}` : <span className="ayuda">Sin DEX</span>}{f.certificados ? <><br /><span className="ayuda">{f.certificados}</span></> : null}</td>
+                    <td className="num">{monto(num(f.cobrado), f.moneda)}{num(f.notas_credito) > 0 ? <span className="erp-secundario">NC {monto(num(f.notas_credito), f.moneda)}</span> : null}</td>
+                    <td className="num">{f.estado === 'anulada' ? <Chip>Anulada</Chip> : <strong>{monto(num(f.saldo), f.moneda)}</strong>}</td>
+                    <td>{f.vence ? fechaCorta(f.vence) : '—'}{num(f.dias_vencida) > 0 ? <><br /><Chip tono="error">{f.dias_vencida} días vencida</Chip></> : null}</td>
+                    <td>{f.dex ? `DEX ${f.dex}` : <span className="ayuda">Sin DEX</span>}{f.certificados ? <span className="erp-secundario">{f.certificados}</span> : null}</td>
                     {cliente && yo.factura ? (
                       <td>
                         {f.estado !== 'anulada' && (
-                          <>
-                            <details>
-                              <summary className="boton boton-chico secundario">DEX y certificados</summary>
-                              <form action={documentosFactura} className="erp-decidir">
+                          <div className="erp-acciones-fila">
+                            <Menu>
+                              <Link href={ruta(`nuevo=nc&factura=${f.id}`)}>Proponer nota de crédito</Link>
+                              <form action={documentosFactura}>
                                 <input type="hidden" name="id" value={f.id} /><input type="hidden" name="volver" value={volver} />
+                                <span className="ayuda">DEX y certificados</span>
                                 <input name="dex" defaultValue={f.dex ?? ''} placeholder="DEX" aria-label="DEX" maxLength={60} />
                                 <input name="certificados" defaultValue={f.certificados ?? ''} placeholder="Certificados" aria-label="Certificados" maxLength={300} />
-                                <button className="boton boton-chico">Guardar</button>
+                                <button className="boton boton-chico secundario">Guardar documentos</button>
                               </form>
-                            </details>
-                            <details>
-                              <summary className="boton boton-chico secundario">Nota de crédito</summary>
-                              <form action={proponerNotaCredito} className="erp-decidir">
-                                <input type="hidden" name="factura" value={f.id} /><input type="hidden" name="volver" value={volver} />
-                                <select name="tipo" aria-label="Tipo de nota">{Object.entries(TIPOS_NC).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
-                                <input name="monto" required inputMode="decimal" placeholder={`Monto ${f.moneda === 'USD' ? 'USD' : 'Bs'}`} aria-label="Monto" />
-                                <input name="sacos" inputMode="numeric" placeholder="Sacos devueltos" aria-label="Sacos devueltos" />
-                                <input name="motivo" required placeholder="Motivo" aria-label="Motivo" maxLength={300} />
-                                <button className="boton boton-chico">Proponer</button>
-                              </form>
-                            </details>
-                            {num(f.cobrado) === 0 && (
-                              <form action={anularFactura} className="erp-decidir">
-                                <input type="hidden" name="id" value={f.id} /><input type="hidden" name="volver" value={volver} />
-                                <input name="motivo" required placeholder="Motivo" aria-label="Motivo de la anulación" maxLength={300} />
-                                <button className="boton boton-chico peligro">Anular</button>
-                              </form>
-                            )}
-                          </>
+                              {num(f.cobrado) === 0 && (
+                                <form action={anularFactura}>
+                                  <input type="hidden" name="id" value={f.id} /><input type="hidden" name="volver" value={volver} />
+                                  <Confirmar texto="Anular factura" titulo={`Anular la factura ${f.numero}`} detalle="Sus camiones vuelven a «por facturar»." confirmar="Anular" peligro motivo />
+                                </form>
+                              )}
+                            </Menu>
+                          </div>
                         )}
                       </td>
                     ) : null}
@@ -181,22 +297,21 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
             </table>
           </div>
         )}
-        <p className="ayuda" style={{ padding: '0 20px 16px' }}>Las notas de crédito las aprueba el Gerente General en <Link href="/erp/firmas">Por aprobar</Link>.</p>
       </section>
 
       {cheques.length > 0 && (
-        <section className="tarjeta teso-tabla-tarjeta">
-          <h2 style={{ padding: '16px 20px 0' }}>Cheques en cartera</h2>
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Cheques en cartera</h2></div>
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>Cobro</th><th>Cliente</th><th>Cheque</th><th>Fecha de cobro</th><th className="num">Importe</th><th></th></tr></thead>
               <tbody>
                 {cheques.map((c) => (
                   <tr key={c.id}>
-                    <td>C-{c.numero}</td><td>{c.cliente}</td><td>{c.cheque_numero ?? '—'}{c.cheque_banco ? ` · ${c.cheque_banco}` : ''}</td>
+                    <td>C-{c.numero}</td><td>{c.cliente}</td><td>{c.cheque_numero ?? '—'}{c.cheque_banco ? <span className="erp-secundario">{c.cheque_banco}</span> : null}</td>
                     <td>{c.cheque_fecha ? fechaCorta(c.cheque_fecha) : '—'}</td>
                     <td className="num">{monto(num(c.importe), c.moneda)}</td>
-                    <td>{c.puedo_confirmar ? <Decidir clase="cobro" id={c.id} volver={volver} textoAprobar="Acreditado" /> : null}</td>
+                    <td><div className="erp-acciones-fila">{c.puedo_confirmar ? <Decidir clase="cobro" id={c.id} volver={volver} textoAprobar="Acreditado" que={`el cheque del cobro C-${c.numero}`} /> : null}</div></td>
                   </tr>
                 ))}
               </tbody>
@@ -205,98 +320,70 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        <h2 style={{ padding: '16px 20px 0' }}>{cliente ? 'Cobros del cliente' : 'Últimos cobros'}</h2>
-        {cobros.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Todavía no hay cobros.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>{cliente ? 'Cobros del cliente' : 'Últimos cobros'}</h2></div>
+        {cobros.length === 0 ? <p className="erp-vacio">Todavía no hay cobros.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Medio y cuenta</th><th className="num">Recibido</th><th className="num">Aplicado</th><th>Estado</th><th></th></tr></thead>
               <tbody>
-                {cobros.map((c) => (
-                  <tr key={c.id}>
-                    <td>C-{c.numero}<br /><span className="ayuda">{c.tipo === 'anticipo' ? `Anticipo${c.venta_numero ? ` V-${c.venta_numero}` : ''}` : 'Cobro'}</span></td>
-                    <td>{fechaCorta(c.fecha)}</td><td>{c.cliente}</td>
-                    <td>{MEDIOS[c.medio] ?? c.medio}{c.cuenta ? ` · ${c.cuenta}` : ''}{c.referencia ? <><br /><span className="ayuda">{c.referencia}</span></> : null}
-                      {c.cheque_numero ? <><br /><span className="ayuda">Cheque {c.cheque_numero}{c.cheque_fecha ? ` del ${fechaCorta(c.cheque_fecha)}` : ''}</span></> : null}</td>
-                    <td className="num">{monto(num(c.recibido), c.moneda)}{num(c.comision) > 0 ? <><br /><span className="ayuda">+ comisión {monto(num(c.comision), c.moneda)}</span></> : null}</td>
-                    <td className="num">{monto(num(c.aplicado), c.moneda)}{num(c.disponible) > 0 ? <><br /><span className="ayuda">a favor {monto(num(c.disponible), c.moneda)}</span></> : null}</td>
-                    <td><span className="teso-chip">{ESTADOS_COBRO[c.estado] ?? c.estado}</span>
-                      {c.registrado_por_nombre ? <><br /><span className="ayuda">Registró {c.registrado_por_nombre}</span></> : null}
-                      {c.confirmado_por ? <><br /><span className="ayuda">Confirmó {c.confirmado_por}</span></> : null}
-                      {c.motivo ? <><br /><span className="ayuda">{c.motivo}</span></> : null}</td>
-                    <td>
-                      {c.estado === 'registrado' && c.puedo_confirmar && <Decidir clase="cobro" id={c.id} volver={volver} textoAprobar="Confirmar" />}
-                      {['registrado', 'en_cartera'].includes(c.estado) && yo.factura && (
-                        <form action={anularCobro} className="erp-decidir">
-                          <input type="hidden" name="id" value={c.id} /><input type="hidden" name="volver" value={volver} />
-                          <input name="motivo" required placeholder="Motivo" aria-label="Motivo de la anulación" maxLength={300} />
-                          <button className="boton boton-chico peligro">Anular</button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {cobros.map((c) => {
+                  const anular = ['registrado', 'en_cartera'].includes(c.estado) && yo.factura;
+                  return (
+                    <tr key={c.id}>
+                      <td><strong>C-{c.numero}</strong><span className="erp-secundario">{c.tipo === 'anticipo' ? `Anticipo${c.venta_numero ? ` V-${c.venta_numero}` : ''}` : 'Cobro'}</span></td>
+                      <td>{fechaCorta(c.fecha)}</td><td>{c.cliente}</td>
+                      <td>{MEDIOS[c.medio] ?? c.medio}{c.cuenta ? ` · ${c.cuenta}` : ''}{c.referencia ? <span className="erp-secundario">{c.referencia}</span> : null}
+                        {c.cheque_numero ? <span className="erp-secundario">Cheque {c.cheque_numero}{c.cheque_fecha ? ` del ${fechaCorta(c.cheque_fecha)}` : ''}</span> : null}</td>
+                      <td className="num">{monto(num(c.recibido), c.moneda)}{num(c.comision) > 0 ? <span className="erp-secundario">+ comisión {monto(num(c.comision), c.moneda)}</span> : null}</td>
+                      <td className="num">{monto(num(c.aplicado), c.moneda)}{num(c.disponible) > 0 ? <span className="erp-secundario">a favor {monto(num(c.disponible), c.moneda)}</span> : null}</td>
+                      <td><Chip tono={tonoEstado(c.estado)}>{ESTADOS_COBRO[c.estado] ?? c.estado}</Chip>
+                        {c.registrado_por_nombre ? <span className="erp-secundario">Registró {c.registrado_por_nombre}</span> : null}
+                        {c.confirmado_por ? <span className="erp-secundario">Confirmó {c.confirmado_por}</span> : null}
+                        {c.motivo ? <span className="erp-secundario">{c.motivo}</span> : null}</td>
+                      <td>
+                        <div className="erp-acciones-fila">
+                          {c.estado === 'registrado' && c.puedo_confirmar && <Decidir clase="cobro" id={c.id} volver={volver} textoAprobar="Confirmar" que={`el cobro C-${c.numero}`} />}
+                          {anular && (
+                            <Menu>
+                              <form action={anularCobro}>
+                                <input type="hidden" name="id" value={c.id} /><input type="hidden" name="volver" value={volver} />
+                                <Confirmar texto="Anular cobro" titulo={`Anular el cobro C-${c.numero}`} detalle="El cobro deja de aplicarse a las facturas del cliente." confirmar="Anular" peligro motivo />
+                              </form>
+                            </Menu>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
 
-      {yo.factura && (
-        <section className="tarjeta">
-          <h2>Registrar cobro o anticipo</h2>
-          <form action={registrarCobro} className="formulario-pedido">
-            <input type="hidden" name="volver" value={volver} />
-            <div className="rejilla">
-              <label>Tipo<select name="tipo"><option value="cobro">Cobro de facturas</option><option value="anticipo">Anticipo de una venta</option></select></label>
-              <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
-              <label>Venta (solo anticipos)
-                <select name="venta" defaultValue="">
-                  <option value="">—</option>
-                  {ventas.map((v) => <option key={v.id} value={v.id}>V-{v.numero} · {v.cliente} · {v.referencia ?? v.documento}</option>)}
-                </select>
-              </label>
-              <label>Fecha del ingreso<input type="date" name="fecha" defaultValue={hoy} required /></label>
-              <label>Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-              <label>Monto que entró<input name="recibido" required inputMode="decimal" /></label>
-              <label>Comisión del banco<input name="comision" inputMode="decimal" placeholder="0" /></label>
-              <label>Medio<select name="medio">{Object.entries(MEDIOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-              <label>Cuenta donde entró
-                <select name="cuenta" defaultValue="">
-                  <option value="">— (efectivo)</option>
-                  {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                </select>
-              </label>
-              <label>Referencia<input name="referencia" maxLength={120} placeholder="N° de transferencia o depósito" /></label>
-              <label>N° de cheque<input name="cheque_numero" maxLength={40} /></label>
-              <label>Banco del cheque<input name="cheque_banco" maxLength={80} /></label>
-              <label>Fecha del cheque<input type="date" name="cheque_fecha" /></label>
+      {!cliente && (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Diferencia de cambio del mes</h2><strong>{monto(totalDif, 'BOB')}</strong></div>
+          {difs.length === 0 ? <p className="erp-vacio">Sin cobros en dólares este mes.</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
+                <thead><tr><th>Fecha</th><th>Cliente</th><th>Factura</th><th className="num">USD</th><th className="num">TC factura</th><th className="num">TC cobro</th><th className="num">Diferencia</th></tr></thead>
+                <tbody>
+                  {difs.map((d, i) => (
+                    <tr key={i}>
+                      <td>{fechaCorta(d.fecha)}</td><td>{d.cliente}</td><td>{d.factura} · C-{d.cobro}</td>
+                      <td className="num">{monto(num(d.monto_usd), 'USD')}</td><td className="num">{num(d.tc_factura)}</td><td className="num">{num(d.tc_cobro)}</td>
+                      <td className="num">{monto(num(d.dif_bs), 'BOB')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <p className="ayuda">El tipo de cambio lo pone el sistema: el oficial del día del ingreso.</p>
-            <button className="boton">Registrar</button>
-          </form>
+          )}
         </section>
       )}
-
-      <section className="tarjeta teso-tabla-tarjeta">
-        <h2 style={{ padding: '16px 20px 0' }}>Diferencia de cambio del mes: {monto(totalDif, 'BOB')}</h2>
-        {difs.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Sin cobros en dólares este mes.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>Fecha</th><th>Cliente</th><th>Factura</th><th className="num">USD</th><th className="num">TC factura</th><th className="num">TC cobro</th><th className="num">Diferencia</th></tr></thead>
-              <tbody>
-                {difs.map((d, i) => (
-                  <tr key={i}>
-                    <td>{fechaCorta(d.fecha)}</td><td>{d.cliente}</td><td>{d.factura} · C-{d.cobro}</td>
-                    <td className="num">{monto(num(d.monto_usd), 'USD')}</td><td className="num">{num(d.tc_factura)}</td><td className="num">{num(d.tc_cobro)}</td>
-                    <td className="num">{monto(num(d.dif_bs), 'BOB')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
+    </>
   );
 }

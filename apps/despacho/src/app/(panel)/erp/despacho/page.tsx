@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ACCIONES_PESO, kilos, leerYoVentas, num } from '@/lib/erp';
-import PestanasErp, { FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
+import { Chip } from '../Controles';
+import Confirmar from '../Confirmar';
 import SelectTercero from '../SelectTercero';
 import { autorizarDespacho, fijarControlDespacho, fijarCredito } from '../acciones';
 
@@ -41,39 +43,50 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   const sobrante = bascula.reduce((s, b) => s + Math.max(num(b.diferencia_kg), 0), 0);
   const faltante = bascula.reduce((s, b) => s + Math.min(num(b.diferencia_kg), 0), 0);
 
+  const signo = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('es-BO')} kg`;
+
   return (
-    <div className="pagina-pedidos pagina-tesoreria">
-      <div className="cabecera-pagina teso-cabecera">
-        <div>
-          <p className="teso-antetitulo">ERP · Despacho</p>
-          <h1>Control de despacho</h1>
-          <p className="ayuda">Un camión de venta nacional espera la autorización del Gerente General si el cliente tiene deuda vencida o si con lo
-            que debe supera su límite de crédito. En báscula, el peso esperado es sacos × peso por saco más 100 g por cada saco vacío; si el neto
-            se aparta más de ±100 kg, el gerente encargado autoriza la salida con el motivo (recontar, repesar 10 sacos o completar los que faltan).</p>
-        </div>
-      </div>
-      <PestanasErp activa="despacho" />
+    <>
+      <Encabezado titulo="Control de despacho" ayuda="Camiones que necesitan autorización antes de salir, por crédito del cliente o por peso en báscula." />
+      <ComoFunciona>
+        <p>Un camión de venta nacional espera la autorización del Gerente General si el cliente tiene deuda vencida o si, con lo que debe,
+          supera su límite de crédito.</p>
+        <p>En báscula, el peso esperado es sacos × peso por saco más 100 g por cada saco vacío. Si el neto se aparta más de ±100 kg, el gerente
+          encargado autoriza la salida con el motivo (recontar, repesar 10 sacos o completar los que faltan).</p>
+      </ComoFunciona>
       <Resultado ok={ok} error={error} />
 
-      <section className="tarjeta">
-        <h2>Control {yo.control_activo ? 'encendido' : 'en modo aviso'}</h2>
-        <p className="ayuda">{yo.control_activo
-          ? 'Un camión que requiere autorización no puede pasar de «programado» hasta que se autorice aquí.'
-          : 'Por ahora el sistema solo avisa: los camiones salen igual. Cuando lo encienda, el que requiera autorización no podrá pasar de «programado».'}</p>
+      <section className="erp-tarjeta" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ fontSize: 16, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            Control de salida <Chip tono={yo.control_activo ? 'ok' : 'espera'}>{yo.control_activo ? 'Encendido' : 'Solo aviso'}</Chip>
+          </h2>
+          <p className="ayuda" style={{ margin: '6px 0 0', maxWidth: '70ch' }}>{yo.control_activo
+            ? 'Un camión que requiere autorización no puede pasar de «programado» hasta que se autorice aquí.'
+            : 'Por ahora el sistema solo avisa: los camiones salen igual. Cuando lo encienda, el que requiera autorización no podrá pasar de «programado».'}</p>
+        </div>
         {yo.gg && (
-          <form action={fijarControlDespacho} className="erp-decidir">
+          <form action={fijarControlDespacho}>
             <input type="hidden" name="volver" value="/erp/despacho" />
             <input type="hidden" name="activo" value={yo.control_activo ? 'no' : 'si'} />
-            <button className={`boton boton-chico${yo.control_activo ? ' secundario' : ''}`}>{yo.control_activo ? 'Pasar a solo aviso' : 'Encender el control'}</button>
+            {yo.control_activo ? (
+              <Confirmar texto="Apagar" claseBoton="boton boton-chico secundario" titulo="Pasar el control a solo aviso"
+                detalle="Los camiones volverán a salir sin esperar autorización; el sistema solo mostrará la alerta de crédito o de peso."
+                confirmar="Pasar a solo aviso" />
+            ) : (
+              <Confirmar texto="Encender control" claseBoton="boton boton-chico" titulo="Encender el control de despacho"
+                detalle="Desde ahora, el camión de un cliente con deuda vencida o que supere su límite de crédito esperará la autorización del Gerente General, y el que salga de báscula fuera de ±100 kg esperará la del gerente encargado. No podrá pasar de «programado» hasta entonces."
+                confirmar="Encender control" />
+            )}
           </form>
         )}
       </section>
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        <h2 style={{ padding: '16px 20px 0' }}>Camiones por salir y de los últimos 7 días</h2>
-        {despachos.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>No hay camiones de planta con carga en estos días.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Camiones por salir y de los últimos 7 días</h2></div>
+        {despachos.length === 0 ? <p className="erp-vacio">No hay camiones de planta con carga en estos días.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
               <thead><tr><th>Camión</th><th>Cliente</th><th>Crédito</th><th>Báscula</th><th></th></tr></thead>
               <tbody>
                 {despachos.map((d) => {
@@ -82,34 +95,43 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
                   const faltaPeso = c.peso_requiere && !c.peso_autorizado;
                   return (
                     <tr key={d.asignacion_id}>
-                      <td>{d.placa ?? '—'}<br /><span className="ayuda">{d.mision ?? ''} · {d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
+                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
                       <td>{d.cliente ?? '—'}</td>
                       <td>{!c.nacional ? <span className="ayuda">Exportación</span> : c.credito_requiere
-                        ? <><strong>{c.credito_autorizado ? 'Autorizado' : 'Requiere autorización'}</strong><br />
-                          <span className="ayuda">Vencido {monto(num(c.vencido_bs), 'BOB')} · debe {monto(num(c.pendiente_bs), 'BOB')}{num(c.limite_bs) > 0 ? ` de ${monto(num(c.limite_bs), 'BOB')}` : ' · sin límite fijado'}</span></>
-                        : 'En regla'}</td>
+                        ? <><Chip tono={c.credito_autorizado ? 'ok' : 'error'}>{c.credito_autorizado ? 'Autorizado' : 'Requiere autorización'}</Chip>
+                          <span className="erp-secundario">Vencido {monto(num(c.vencido_bs), 'BOB')} · debe {monto(num(c.pendiente_bs), 'BOB')}{num(c.limite_bs) > 0 ? ` de ${monto(num(c.limite_bs), 'BOB')}` : ' · sin límite fijado'}</span></>
+                        : <Chip>En regla</Chip>}</td>
                       <td>{!c.pesado ? <span className="ayuda">Sin pesar</span> : c.esperado_kg === null ? <span className="ayuda">A granel</span> : (
-                        <>{c.peso_requiere ? <strong>{c.peso_autorizado ? 'Autorizado' : 'Fuera de margen'}</strong> : 'Dentro de margen'}
-                          <br /><span className="ayuda">Neto {kilos(num(c.neto_kg))} · esperado {kilos(num(c.esperado_kg))} · {num(c.diferencia_kg) > 0 ? '+' : ''}{num(c.diferencia_kg).toLocaleString('es-BO')} kg</span></>
-                      )}{d.autorizaciones ? <><br /><span className="ayuda">{d.autorizaciones}</span></> : null}</td>
+                        <>{c.peso_requiere
+                          ? <Chip tono={c.peso_autorizado ? 'ok' : 'espera'}>{signo(num(c.diferencia_kg))}, {c.peso_autorizado ? 'autorizado' : 'fuera de margen'}</Chip>
+                          : <Chip>{signo(num(c.diferencia_kg))}, en margen</Chip>}
+                          <span className="erp-secundario">Neto {kilos(num(c.neto_kg))} · esperado {kilos(num(c.esperado_kg))}</span></>
+                      )}{d.autorizaciones ? <span className="erp-secundario">{d.autorizaciones}</span> : null}</td>
                       <td>
-                        {faltaCredito && yo.gg && (
-                          <form action={autorizarDespacho} className="erp-decidir">
-                            <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="credito" />
-                            <input type="hidden" name="volver" value="/erp/despacho" />
-                            <input name="motivo" required placeholder="Motivo" aria-label="Motivo de la autorización de crédito" maxLength={300} />
-                            <button className="boton boton-chico">Autorizar crédito</button>
-                          </form>
-                        )}
-                        {faltaPeso && yo.autoriza_peso && (
-                          <form action={autorizarDespacho} className="erp-decidir">
-                            <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="peso" />
-                            <input type="hidden" name="volver" value="/erp/despacho" />
-                            <select name="accion" aria-label="Qué se hizo">{Object.entries(ACCIONES_PESO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
-                            <input name="motivo" required placeholder="Detalle" aria-label="Detalle de la autorización de peso" maxLength={300} />
-                            <button className="boton boton-chico">Autorizar salida</button>
-                          </form>
-                        )}
+                        <div className="erp-acciones-fila">
+                          {faltaCredito && yo.gg && (
+                            <form action={autorizarDespacho}>
+                              <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="credito" />
+                              <input type="hidden" name="volver" value="/erp/despacho" />
+                              <Confirmar texto="Autorizar crédito" claseBoton="boton boton-chico" titulo={`Autorizar la salida de ${d.placa ?? 'este camión'}`}
+                                detalle={`${d.cliente ?? 'El cliente'} tiene deuda vencida o supera su límite. Quedará registrado quién autorizó y por qué.`}
+                                confirmar="Autorizar salida" motivo />
+                            </form>
+                          )}
+                          {faltaPeso && yo.autoriza_peso && (
+                            <form action={autorizarDespacho}>
+                              <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="peso" />
+                              <input type="hidden" name="volver" value="/erp/despacho" />
+                              <Confirmar texto="Autorizar salida" claseBoton="boton boton-chico" titulo={`Autorizar el peso de ${d.placa ?? 'este camión'}`}
+                                detalle={`Diferencia en báscula: ${signo(num(c.diferencia_kg))}. Indique qué se hizo y el detalle.`}
+                                confirmar="Autorizar salida" motivo>
+                                <label className="erp-campo">Qué se hizo
+                                  <select name="accion">{Object.entries(ACCIONES_PESO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+                                </label>
+                              </Confirmar>
+                            </form>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -121,11 +143,11 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
       </section>
 
       {yo.ve && (
-        <section className="tarjeta">
-          <h2>Límites de crédito (venta nacional)</h2>
-          {creditos.length === 0 ? <p className="ayuda">Ningún cliente tiene límite. Sin límite, cualquier deuda pide autorización.</p> : (
-            <div className="tabla-desplazable">
-              <table className="teso-tabla">
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Límites de crédito (venta nacional)</h2></div>
+          {creditos.length === 0 ? <p className="erp-vacio">Ningún cliente tiene límite. Sin límite, cualquier deuda pide autorización.</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
                 <thead><tr><th>Cliente</th><th className="num">Límite</th><th className="num">Plazo</th></tr></thead>
                 <tbody>
                   {creditos.map((c) => (
@@ -139,39 +161,45 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
             </div>
           )}
           {yo.gg && (
-            <form action={fijarCredito} className="formulario-pedido">
+            <form action={fijarCredito} className="erp-formulario" style={{ padding: 20, borderTop: '1px solid var(--e-borde)' }}>
               <input type="hidden" name="volver" value="/erp/despacho" />
-              <div className="rejilla">
-                <SelectTercero terceros={terceros} etiqueta="Cliente" rol="cliente" />
-                <label>Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-                <label>Límite<input name="limite" inputMode="decimal" placeholder="Vacío quita el límite" /></label>
-                <label>Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="30" /></label>
+              <h3 style={{ margin: 0, fontSize: 15 }}>Fijar o quitar un límite</h3>
+              <div className="erp-rejilla tres">
+                <div className="ancho"><SelectTercero terceros={terceros} etiqueta="Cliente" rol="cliente" /></div>
+                <label className="erp-campo">Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
+                <label className="erp-campo">Límite<input name="limite" inputMode="decimal" placeholder="Vacío quita el límite" /></label>
+                <label className="erp-campo">Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="30" /></label>
               </div>
-              <button className="boton">Guardar límite</button>
+              <div><button className="boton">Guardar límite</button></div>
             </form>
           )}
         </section>
       )}
 
-      <section className="tarjeta teso-tabla-tarjeta">
-        <div className="teso-filtros" style={{ padding: '16px 20px 0' }}>
-          <h2>Báscula del mes: sobrante {kilos(sobrante)} · faltante {kilos(Math.abs(faltante))}</h2>
-          <form className="erp-decidir">
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza">
+          <div>
+            <h2>Báscula del mes</h2>
+            <span className="ayuda">Sobrante {kilos(sobrante)} · faltante {kilos(Math.abs(faltante))}</span>
+          </div>
+          <form className="erp-buscar">
             <input type="month" name="mes" defaultValue={mesSel} aria-label="Mes" />
             <button className="boton boton-chico secundario">Ver</button>
           </form>
         </div>
-        {bascula.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Sin camiones ensacados pesados en el mes.</p> : (
-          <div className="tabla-desplazable">
-            <table className="teso-tabla">
-              <thead><tr><th>Fecha</th><th>Camión</th><th>Cliente</th><th className="num">Sacos</th><th className="num">Esperado</th><th className="num">Báscula</th><th className="num">Diferencia</th><th>Autorización</th></tr></thead>
+        {bascula.length === 0 ? <p className="erp-vacio">Sin camiones ensacados pesados en el mes.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Fecha</th><th>Camión</th><th>Cliente</th><th className="num">Sacos</th><th className="num">Esperado</th><th className="num">Báscula</th><th>Diferencia</th><th>Autorización</th></tr></thead>
               <tbody>
                 {bascula.map((b) => (
                   <tr key={b.asignacion_id}>
                     <td>{fechaCorta(b.fecha)}</td><td>{b.placa ?? '—'}</td><td>{b.cliente ?? '—'}</td><td className="num">{b.sacos}</td>
                     <td className="num">{kilos(num(b.esperado_kg))}</td><td className="num">{kilos(num(b.neto_kg))}</td>
-                    <td className="num">{b.fuera_margen ? <strong>{num(b.diferencia_kg) > 0 ? '+' : ''}{num(b.diferencia_kg).toLocaleString('es-BO')} kg</strong> : `${num(b.diferencia_kg) > 0 ? '+' : ''}${num(b.diferencia_kg).toLocaleString('es-BO')} kg`}</td>
-                    <td>{b.autorizacion ?? (b.fuera_margen ? 'Sin autorización' : '—')}</td>
+                    <td>{!b.fuera_margen
+                      ? <Chip>{signo(num(b.diferencia_kg))}, en margen</Chip>
+                      : <Chip tono={b.autorizacion ? 'ok' : 'espera'}>{signo(num(b.diferencia_kg))}, {b.autorizacion ? 'autorizado' : 'sin autorizar'}</Chip>}</td>
+                    <td>{b.autorizacion ?? (b.fuera_margen ? <span className="ayuda">Sin autorización</span> : '—')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -179,6 +207,6 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
           </div>
         )}
       </section>
-    </div>
+    </>
   );
 }
