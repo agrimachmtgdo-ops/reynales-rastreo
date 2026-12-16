@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { numero, PLACAS } from '@/lib/centroControl';
-import { leerCentro, type Extrusora } from './leer';
+import { estadoTurnoParada, horaLaPaz, numero, PLACAS, type ParadaIot } from '@/lib/centroControl';
+import { leerCentro, leerOperaPlanta, leerParadasHoy, type Extrusora } from './leer';
+import { ListaParadas, textoResumen } from './Paradas';
 import { cargaPct, Dato, placaTexto, Tag } from './Piezas';
 import { ChipEstado, DesdeVivo, MarchaHoy } from './Vivo';
 
@@ -13,7 +14,8 @@ const BASE = '/produccion/centro-control';
  * horas de marcha de hoy y arranques en vivo; lo de E2 a E4 aparece en su lugar con «— sin dato» y su etiqueta.
  */
 export default async function PaginaPlanta() {
-  const { extrusoras, leidoMs } = await leerCentro();
+  const [{ extrusoras, leidoMs }, hoy, operaPlanta] = await Promise.all([leerCentro(), leerParadasHoy(), leerOperaPlanta()]);
+  const nombres = Object.fromEntries(extrusoras.map((x) => [x.equipo_id, `Extrusora ${x.n}`]));
   return (
     <>
       <div className="iot-titular">
@@ -24,7 +26,7 @@ export default async function PaginaPlanta() {
         <div className="iot-p">No hay extrusoras activas en el catálogo de equipos de planta.</div>
       ) : (
         <div className="iot-fila">
-          {extrusoras.map((x) => <Tarjeta key={x.equipo_id} x={x} leidoMs={leidoMs} />)}
+          {extrusoras.map((x) => <Tarjeta key={x.equipo_id} x={x} leidoMs={leidoMs} abierta={hoy.paradas.find((p) => p.equipo_id === x.equipo_id && !p.fin)} />)}
         </div>
       )}
       <div className="iot-fila">
@@ -43,19 +45,26 @@ export default async function PaginaPlanta() {
                 <th scope="row">Horas en marcha hoy <Tag e="E1" /></th>
                 {extrusoras.slice(0, 2).map((x) => <td key={x.equipo_id} className="iot-n iot-der">{x.fila ? <MarchaHoy fila={x.fila} leidoMs={leidoMs} /> : '—'}</td>)}
               </tr>
-              {['Producción estimada', 'Energía', 'kWh por tonelada', 'Paradas'].map((r) => (
+              <tr>
+                <th scope="row">Paradas hoy <Tag e="E1" /></th>
+                {extrusoras.slice(0, 2).map((x) => <td key={x.equipo_id} className="iot-n iot-der"><a href="#paradas">{textoResumen(hoy.paradas, x.equipo_id, hoy.leidoMs)}</a></td>)}
+              </tr>
+              {['Producción estimada', 'Energía', 'kWh por tonelada'].map((r) => (
                 <tr key={r}><th scope="row">{r}</th>{extrusoras.slice(0, 2).map((x) => <td key={x.equipo_id} className="iot-der iot-vacio">—</td>)}</tr>
               ))}
             </tbody>
           </table>
-          <div className="iot-s">Producción, energía y paradas del turno llegan con E4 (y la energía con E2).</div>
+          <div className="iot-s">Paradas de 1 minuto o más que marcó el ESP32 hoy. Producción y energía llegan con E4 (y la energía con E2).</div>
         </section>
+      </div>
+      <div className="iot-fila">
+        <ListaParadas paradas={hoy.paradas} motivos={hoy.motivos} puedeAsignar={operaPlanta} nombres={nombres} leidoMs={hoy.leidoMs} error={hoy.error} />
       </div>
     </>
   );
 }
 
-function Tarjeta({ x, leidoMs }: { x: Extrusora; leidoMs: number }) {
+function Tarjeta({ x, leidoMs, abierta }: { x: Extrusora; leidoMs: number; abierta?: ParadaIot }) {
   const f = x.fila;
   const inom = PLACAS[x.n]?.corrienteNominalA;
   const carga = cargaPct(x);
@@ -93,8 +102,15 @@ function Tarjeta({ x, leidoMs }: { x: Extrusora; leidoMs: number }) {
       )}
       {parada && (
         <div className="iot-motivo">
-          <div className="iot-lb">Motivo de la parada · por confirmar<Tag e="E4" /></div>
-          <div className="iot-s">Con E4 el sistema propondrá el motivo de cada parada y el operador lo confirmará aquí.</div>
+          <div className="iot-lb">Motivo de la parada<Tag e="E1" /></div>
+          {abierta ? (
+            <div className="iot-s">
+              Parada desde las {horaLaPaz(abierta.inicio)} · <b>{abierta.motivo ?? 'motivo por asignar'}</b>{abierta.motivo_id ? ` · ${estadoTurnoParada(abierta).texto.toLowerCase()}` : ''}.{' '}
+              <a href="#paradas">Ver paradas de hoy</a>
+            </div>
+          ) : (
+            <div className="iot-s">Cuando la parada llegue a 1 minuto aparecerá en <a href="#paradas">Paradas de hoy</a> para ponerle el motivo.</div>
+          )}
         </div>
       )}
       <div className="iot-kpis">

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { horas, numero, PLACAS, proximoServicio, SERVICIOS } from '@/lib/centroControl';
-import { leerCentro } from '../../leer';
+import { leerCentro, leerOperaPlanta, leerParadasHoy } from '../../leer';
+import { ListaParadas } from '../../Paradas';
 import { cargaPct, Dato, Pendiente, placaTexto, Tag } from '../../Piezas';
 import { ChipEstado, DesdeVivo, MarchaHoy, UltimaLectura } from '../../Vivo';
 
@@ -17,7 +18,7 @@ const SIN_SENSOR = ['pesaje en línea', 'humedad del grano', 'nivel de tolva', '
  */
 export default async function PaginaExtrusora({ params }: { params: Promise<{ n: string }> }) {
   const { n } = await params;
-  const { extrusoras, leidoMs } = await leerCentro();
+  const [{ extrusoras, leidoMs }, hoy, operaPlanta] = await Promise.all([leerCentro(), leerParadasHoy(), leerOperaPlanta()]);
   const x = extrusoras.find((e) => String(e.n) === n);
   if (!x) notFound();
   const f = x.fila;
@@ -83,7 +84,12 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
 
       <div className="iot-fila">
         <Pendiente titulo="Tendencia" e="E2">Carga, potencia, temperatura y alimentador, cada variable con su propia escala, en los últimos 30 min, 2 horas o el turno.</Pendiente>
-        <Pendiente titulo="Turno y paradas" e="E4">Disponibilidad, paradas con su motivo, temperatura en banda y tiempo hasta régimen.</Pendiente>
+        <Pendiente titulo="Disponibilidad del turno" e="E4">Disponibilidad, temperatura en banda y tiempo hasta régimen.</Pendiente>
+      </div>
+
+      <div className="iot-fila">
+        <ListaParadas paradas={hoy.paradas.filter((p) => p.equipo_id === x.equipo_id)} motivos={hoy.motivos} puedeAsignar={operaPlanta}
+          nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} leidoMs={hoy.leidoMs} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`} />
       </div>
 
       <div className="iot-fila">
