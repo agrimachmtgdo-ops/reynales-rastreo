@@ -10859,3 +10859,36 @@ a.tb-dia:hover { background: #f8faf8; }
 }
 .franja-anterior a { min-height: 36px; display: inline-flex; align-items: center; font-weight: 600; color: var(--verde-oscuro); }
 @media print { .franja-anterior { display: none; } }
+
+/* Centro de control de extrusoras (INDREY IoT · E1, diseño aprobado 16-dic-2026): color fuerte solo para estados. */
+.cc-pagina .rp-acciones { display: flex; align-items: center; gap: 10px; }
+.cc-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.cc-tarjeta { border-left: 6px solid #CBD5E1; }
+.cc-operando { border-left-color: #16A34A; }
+.cc-falla { border-left-color: #DC2626; background: #FEF2F2; }
+.cc-sin-senal { border-left-color: #64748B; border-style: dashed; }
+.cc-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cc-sub, .cc-pie, .cc-ayuda { margin: 2px 0 0; color: #64748B; font-size: 13px; }
+.cc-estado { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.cc-estado-operando { background: #DCFCE7; color: #166534; }
+.cc-estado-detenida { background: #F1F5F9; color: #334155; }
+.cc-estado-falla { background: #FEE2E2; color: #991B1B; }
+.cc-estado-sin-senal, .cc-estado-sin-datos { background: #fff; color: #475569; border: 1px dashed #64748B; }
+.cc-desde { margin: 0; font-size: 16px; }
+.cc-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.cc-datos div { padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
+.cc-datos dt { color: #64748B; font-size: 12px; }
+.cc-datos dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cc-vivo { font-size: 13px; color: #64748B; }
+.cc-vivo-si { color: #166534; font-weight: 600; }
+.cc-vivo-si::before { content: '● '; }
+.cc-dispositivos { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: start; }
+.cc-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cc-tabla th, .cc-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--borde); }
+.cc-alta label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.cc-clave { padding: 12px; border: 1px solid #16A34A; border-radius: 8px; background: #F0FDF4; }
+.cc-clave code { display: block; word-break: break-all; font-size: 13px; user-select: all; }
+@media (max-width: 760px) {
+  .cc-dispositivos { grid-template-columns: 1fr; }
+  .cc-datos dd { font-size: 18px; }
+}
