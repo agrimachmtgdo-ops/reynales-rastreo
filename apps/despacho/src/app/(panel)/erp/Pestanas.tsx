@@ -41,8 +41,9 @@ export function SinAcceso({ titulo }: { titulo: string }) {
   );
 }
 
-export function FaltaMigracion({ titulo, fase = 1 }: { titulo: string; fase?: 1 | 2 }) {
-  const archivo = fase === 2 ? '20280304000100_erp_fase2_ventas_cobros.sql' : '20280303000100_erp_fase1_compras_deudas.sql';
+export function FaltaMigracion({ titulo, fase = 1 }: { titulo: string; fase?: 1 | 2 | 3 }) {
+  const archivo = fase === 3 ? '20280310000100_erp_fase3_pagos_caja_bancos.sql'
+    : fase === 2 ? '20280304000100_erp_fase2_ventas_cobros.sql' : '20280303000100_erp_fase1_compras_deudas.sql';
   return (
     <section className="tarjeta">
       <h1>{titulo}</h1>

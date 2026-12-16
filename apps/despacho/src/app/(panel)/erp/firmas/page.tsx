@@ -12,6 +12,7 @@ type Pendiente = { clase: string; id: string; numero: number; tercero: string; d
 const ENLACE: Record<string, string> = {
   soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos',
   venta: '/erp/ventas', cobro: '/erp/cobros', nota_credito: '/erp/cobros',
+  saldo_inicial: '/erp/cuentas', cambio: '/erp/cuentas', rendicion: '/erp/caja-chica', arqueo: '/erp/caja-chica',
 };
 
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */
@@ -23,8 +24,13 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   const yo = leerYo(yoCrudo);
   if (!yo.acceso) return <SinAcceso titulo="Por aprobar" />;
   // Fase 2 (ventas, cobros y notas de crédito): si su migración aún no está, la bandeja muestra solo lo de la fase 1.
-  const [{ data }, { data: ventas }] = await Promise.all([supabase.rpc('erp_pendientes'), supabase.rpc('erp_pendientes_ventas')]);
-  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[])]
+  // Fase 3 (caja y bancos): saldos iniciales, cambios de dólares, rendiciones de caja chica y arqueos. Los pagos se firman
+  // en la propuesta semanal, salvo los urgentes.
+  const [{ data }, { data: ventas }, { data: caja }, { data: f3, error: eF3 }] = await Promise.all([
+    supabase.rpc('erp_pendientes'), supabase.rpc('erp_pendientes_ventas'), supabase.rpc('erp_pendientes_caja'), supabase.rpc('erp_pagos_fase3'),
+  ]);
+  const firmables = new Set(((f3 ?? []) as { id: string; firmable: boolean }[]).filter((x) => x.firmable).map((x) => x.id));
+  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[])]
     .sort((a, b) => Number(b.puedo_aprobar) - Number(a.puedo_aprobar) || a.registrado_en.localeCompare(b.registrado_en));
   const mias = filas.filter((f) => f.puedo_aprobar).length;
 
@@ -36,7 +42,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
         ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : 'Nada espera su firma.'} />
       <ComoFunciona>
         <p>Nadie aprueba lo que registró. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Lo que registra el Gerente General lo aprueba el Jefe administrativo financiero.</p>
-        <p>Un cobro se confirma cuando el dinero llegó a la cuenta; un cheque, cuando se acreditó. Al rechazar se pide el motivo, que verá quien lo registró.</p>
+        <p>Un cobro se confirma cuando el dinero llegó a la cuenta; un cheque, cuando se acreditó. Los pagos se firman en la propuesta semanal, salvo los urgentes. Al rechazar se pide el motivo, que verá quien lo registró.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
       <section className="erp-tarjeta erp-tarjeta-tabla">
@@ -46,7 +52,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
               <thead><tr><th>Qué</th><th>Tercero</th><th>Detalle</th><th className="num">Monto</th><th>Registró</th><th>Aprueba</th><th className="num"><span className="sr-only">Decidir</span></th></tr></thead>
               <tbody>
                 {filas.map((f) => {
-                  const que = `${CLASES_FIRMA[f.clase] ?? f.clase} ${f.numero}`;
+                  const que = `${CLASES_FIRMA[f.clase] ?? f.clase}${f.numero ? ` ${f.numero}` : ''}`;
                   return (
                     <tr key={`${f.clase}-${f.id}`}>
                       <td><Link href={ENLACE[f.clase] ?? '/erp'}><strong>{que}</strong></Link></td>
@@ -57,7 +63,11 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
                       <td>{f.puedo_aprobar ? <Chip tono="espera">Usted · {f.nivel}</Chip> : <Chip>{f.nivel}</Chip>}</td>
                       <td>
                         <div className="erp-acciones-fila">
-                          {f.puedo_aprobar
+                          {f.puedo_aprobar && f.clase === 'pago' && !eF3 && !firmables.has(f.id)
+                            ? <Link href="/erp/propuestas" className="ayuda">Se firma en la propuesta</Link>
+                            : f.puedo_aprobar && f.clase === 'rendicion'
+                            ? <Link href="/erp/caja-chica" className="boton boton-chico erp-boton-link">Revisar y reponer</Link>
+                            : f.puedo_aprobar
                             ? <Decidir clase={f.clase} id={f.id} volver="/erp/firmas" textoAprobar={f.clase === 'cobro' ? 'Confirmar' : undefined} que={que.toLowerCase()} />
                             : <span className="ayuda">No le corresponde</span>}
                         </div>
