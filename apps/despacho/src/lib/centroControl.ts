@@ -208,21 +208,16 @@ export function numero(n: number, decimales = 0): string {
   return n.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }
 
-/* ── Paradas del turno (migración 20280317000100: el ESP32 marca la parada, el jefe de turno pone el motivo) ── */
+/* ── Paradas: el ESP32 marca la parada (1 minuto o más) y el jefe de turno la anota en el módulo Turno.
+   El Centro de control no registra nada: compara las dos y calcula la variación (pedido de Ronald, 16-dic). ── */
 
-/** Una parada de 1 minuto o más que marcó el ESP32 (tabla iot_paradas), con el nombre de su motivo. */
+/** Una parada de 1 minuto o más que marcó el ESP32 (tabla iot_paradas). */
 export interface ParadaIot {
   id: string;
   equipo_id: string;
   inicio: string;
   fin: string | null;
   con_falla: boolean;
-  motivo_id: string | null;
-  motivo: string | null;
-  nota: string | null;
-  evento_turno_id: string | null;
-  evento_anulado: boolean;
-  turno_aviso: string | null;
 }
 
 /** Se muestran las paradas de 1 minuto o más (pedido de Ronald, 16-dic); una abierta aparece al cumplir el minuto. */
@@ -257,13 +252,201 @@ export function resumenParadas(lista: Pick<ParadaIot, 'equipo_id' | 'inicio' | '
   return { cantidad: del.length, segundos: del.reduce((t, p) => t + duracionParadaS(p, ahoraMs), 0) };
 }
 
-export type EstadoTurnoParada = { clave: 'sin-motivo' | 'en-turno' | 'al-terminar' | 'pendiente'; texto: string };
+/** El módulo Turno pide paradas de 10 minutos o más; las más cortas no se anotan allí. */
+export const PARADA_TURNO_MIN_S = 600;
+/** La variación se resalta en ámbar desde 5 minutos (pedido de Ronald, 16-dic). */
+export const VARIACION_ALERTA_S = 300;
 
-/** Dónde está la parada respecto al turno: sin motivo, ya en el turno, pasa al terminar, o pendiente con su razón. */
-export function estadoTurnoParada(p: Pick<ParadaIot, 'motivo_id' | 'fin' | 'evento_turno_id' | 'evento_anulado' | 'turno_aviso'>): EstadoTurnoParada {
-  if (!p.motivo_id) return { clave: 'sin-motivo', texto: 'Motivo por asignar' };
-  if (p.evento_turno_id && !p.evento_anulado) return { clave: 'en-turno', texto: 'En el turno' };
-  if (p.turno_aviso) return { clave: 'pendiente', texto: p.turno_aviso };
-  if (!p.fin) return { clave: 'al-terminar', texto: 'Pasa al turno al terminar' };
-  return { clave: 'pendiente', texto: 'Pendiente de pasar al turno' };
+/** Parada que el jefe anotó en el módulo Turno (eventos_turno tipo «parada», sin anular). */
+export interface ParadaTurnoIot {
+  id: string;
+  turno_id: string;
+  linea_id: string;
+  equipo_id: string | null;
+  inicio: string | null;
+  fin: string | null;
+  minutos: number | null;
+  motivo: string | null;
+}
+
+/** Turno de una línea (turnos_planta) con el nombre de su horario. */
+export interface TurnoIot { id: string; linea_id: string; nombre: string; abierto_en: string; cerrado_en: string | null }
+
+/** Extrusora con ESP32: su línea y desde cuándo manda datos. */
+export interface EquipoIot { equipo_id: string; linea_id: string; desde_datos: string | null }
+
+export type EstadoComparacion =
+  | 'comparada' | 'no-reportada' | 'corta' | 'en-curso' | 'no-marcada' | 'sin-datos' | 'sin-hora';
+
+export interface FilaComparacion {
+  clave: string;
+  /** null: el jefe anotó la parada para la línea, sin extrusora. */
+  equipo_id: string | null;
+  linea_id: string;
+  inicio: string | null;
+  fin: string | null;
+  esp32S: number | null;
+  reportadoS: number | null;
+  /** Tiempo reportado − tiempo del ESP32 (positivo: el jefe anotó más). */
+  variacionS: number | null;
+  motivos: string[];
+  estado: { clave: EstadoComparacion; texto: string };
+  resaltar: boolean;
+  turno_id: string | null;
+  con_falla: boolean;
+}
+
+export interface TotalTurno {
+  turno_id: string | null;
+  nombre: string;
+  linea_id: string | null;
+  esp32S: number;
+  reportadoS: number;
+  variacionS: number;
+}
+
+const ms = (iso: string) => Date.parse(iso);
+
+/** Tiempo que el jefe reportó: sus minutos; si no los puso, de inicio a fin (o hasta ahora si sigue abierta). */
+export function reportadoParadaS(p: Pick<ParadaTurnoIot, 'inicio' | 'fin' | 'minutos'>, ahoraMs: number): number | null {
+  if (p.minutos != null) return p.minutos * 60;
+  if (!p.inicio) return null;
+  return Math.max(0, ((p.fin ? ms(p.fin) : ahoraMs) - ms(p.inicio)) / 1000);
+}
+
+/** Tramo de horas de la parada del turno, para juntarla con la del ESP32. */
+function tramoTurno(p: ParadaTurnoIot, ahoraMs: number): [number, number] | null {
+  if (!p.inicio) return null;
+  const a = ms(p.inicio);
+  const b = p.fin ? ms(p.fin) : p.minutos != null ? a + p.minutos * 60_000 : ahoraMs;
+  return [a, Math.max(a, b)];
+}
+
+const tramoEsp = (p: ParadaIot, ahoraMs: number): [number, number] => [ms(p.inicio), p.fin ? ms(p.fin) : ahoraMs];
+const seCruzan = (x: [number, number], y: [number, number]) => x[0] < y[1] && y[0] < x[1];
+
+/**
+ * Compara las paradas del ESP32 con las que anotó el jefe en el turno: misma línea y horas que se cruzan; si el jefe
+ * nombró la extrusora, solo con esa; si una anotación cubre dos paradas del ESP32, contra su suma. Las que no tienen
+ * pareja quedan como «no reportada», «corta» (menos de 10 min) o «el ESP32 no la marcó».
+ */
+export function compararParadas(esp: ParadaIot[], turno: ParadaTurnoIot[], equipos: EquipoIot[], turnos: TurnoIot[], ahoraMs: number):
+  { filas: FilaComparacion[]; totales: TotalTurno[] } {
+  const filas: FilaComparacion[] = [];
+  const usadas = new Set<string>();
+  const turnoQueCubre = (lineaId: string, inicioMs: number) =>
+    turnos.find((t) => t.linea_id === lineaId && ms(t.abierto_en) <= inicioMs && inicioMs < (t.cerrado_en ? ms(t.cerrado_en) : ahoraMs))?.id ?? null;
+
+  for (const eq of equipos) {
+    const propias = esp.filter((p) => p.equipo_id === eq.equipo_id);
+    const candidatas = turno.filter((t) => {
+      const tr = tramoTurno(t, ahoraMs);
+      if (!tr || t.linea_id !== eq.linea_id) return false;
+      if (t.equipo_id === eq.equipo_id) return true;
+      return t.equipo_id == null && propias.some((p) => seCruzan(tramoEsp(p, ahoraMs), tr));
+    });
+    // Grupos por horas que se cruzan (unión de conjuntos); las anotaciones solo se juntan a través de una parada del ESP32.
+    type Nodo = { tramo: [number, number]; esp?: ParadaIot; tur?: ParadaTurnoIot; padre: Nodo | null };
+    const nodos: Nodo[] = [
+      ...propias.map((p): Nodo => ({ tramo: tramoEsp(p, ahoraMs), esp: p, padre: null })),
+      ...candidatas.map((t): Nodo => ({ tramo: tramoTurno(t, ahoraMs) ?? [0, 0], tur: t, padre: null })),
+    ];
+    const raiz = (x: Nodo): Nodo => (x.padre ? (x.padre = raiz(x.padre)) : x);
+    nodos.forEach((x, i) => nodos.slice(i + 1).forEach((y) => {
+      if ((x.esp || y.esp) && seCruzan(x.tramo, y.tramo) && raiz(x) !== raiz(y)) raiz(x).padre = raiz(y);
+    }));
+    const grupos = new Map<Nodo, Nodo[]>();
+    for (const x of nodos) grupos.set(raiz(x), [...(grupos.get(raiz(x)) ?? []), x]);
+
+    for (const grupo of grupos.values()) {
+      const deEsp = grupo.flatMap((x) => (x.esp ? [x.esp] : []));
+      if (!deEsp.length) continue; // solo anotaciones del turno: se ven abajo como «el ESP32 no la marcó»
+      const delTurno = grupo.flatMap((x) => (x.tur ? [x.tur] : []));
+      delTurno.forEach((t) => usadas.add(t.id));
+      const esp32S = deEsp.reduce((s, p) => s + duracionParadaS(p, ahoraMs), 0);
+      const abierta = deEsp.some((p) => !p.fin) || delTurno.some((t) => !t.fin && t.minutos == null);
+      const inicioMs = Math.min(...grupo.map((x) => x.tramo[0]));
+      const finMs = Math.max(...grupo.map((x) => x.tramo[1]));
+      const reportadoS = delTurno.length ? delTurno.reduce((s, t) => s + (reportadoParadaS(t, ahoraMs) ?? 0), 0) : null;
+      let estado: FilaComparacion['estado'];
+      let variacionS: number | null;
+      if (reportadoS != null) { estado = { clave: 'comparada', texto: 'Comparada' }; variacionS = reportadoS - esp32S; }
+      else if (deEsp.some((p) => !p.fin)) { estado = { clave: 'en-curso', texto: 'En curso' }; variacionS = null; }
+      else if (esp32S < PARADA_TURNO_MIN_S) { estado = { clave: 'corta', texto: 'Corta, no se anota en el turno' }; variacionS = null; }
+      else { estado = { clave: 'no-reportada', texto: 'No reportada' }; variacionS = -esp32S; }
+      filas.push({
+        clave: deEsp.map((p) => p.id).join('+'),
+        equipo_id: eq.equipo_id,
+        linea_id: eq.linea_id,
+        inicio: new Date(inicioMs).toISOString(),
+        fin: abierta ? null : new Date(finMs).toISOString(),
+        esp32S,
+        reportadoS,
+        variacionS,
+        motivos: [...new Set(delTurno.map((t) => t.motivo ?? 'Sin motivo'))],
+        estado,
+        resaltar: variacionS != null && Math.abs(variacionS) >= VARIACION_ALERTA_S,
+        turno_id: delTurno[0]?.turno_id ?? turnoQueCubre(eq.linea_id, inicioMs),
+        con_falla: deEsp.some((p) => p.con_falla),
+      });
+    }
+  }
+
+  // Anotaciones del turno sin pareja en el ESP32 (solo de líneas y extrusoras que tienen ESP32).
+  for (const t of turno) {
+    if (usadas.has(t.id)) continue;
+    const deLinea = equipos.filter((e) => e.linea_id === t.linea_id && (t.equipo_id == null || e.equipo_id === t.equipo_id));
+    if (!deLinea.length) continue;
+    const reportadoS = reportadoParadaS(t, ahoraMs);
+    const desde = deLinea.map((e) => e.desde_datos).filter((d): d is string => !!d).map(ms);
+    let estado: FilaComparacion['estado'];
+    if (!t.inicio) estado = { clave: 'sin-hora', texto: 'Sin hora de inicio en el turno' };
+    else if (!desde.length || ms(t.inicio) < Math.min(...desde)) estado = { clave: 'sin-datos', texto: 'El ESP32 aún no enviaba datos' };
+    else estado = { clave: 'no-marcada', texto: 'El ESP32 no la marcó' };
+    const variacionS = estado.clave === 'no-marcada' ? reportadoS : null;
+    filas.push({
+      clave: `turno-${t.id}`,
+      equipo_id: t.equipo_id,
+      linea_id: t.linea_id,
+      inicio: t.inicio,
+      fin: t.fin,
+      esp32S: null,
+      reportadoS,
+      variacionS,
+      motivos: [t.motivo ?? 'Sin motivo'],
+      estado,
+      resaltar: variacionS != null && Math.abs(variacionS) >= VARIACION_ALERTA_S,
+      turno_id: t.turno_id,
+      con_falla: false,
+    });
+  }
+
+  filas.sort((a, b) => (b.inicio ? ms(b.inicio) : -Infinity) - (a.inicio ? ms(a.inicio) : -Infinity));
+  return { filas, totales: totalesPorTurno(filas, turnos) };
+}
+
+/** Totales por turno: tiempo del ESP32, tiempo reportado y variación. */
+export function totalesPorTurno(filas: FilaComparacion[], turnos: TurnoIot[]): TotalTurno[] {
+  // Totales por turno: no cuentan las anotaciones sin hora ni las de antes de que el ESP32 mandara datos.
+  const porTurno = new Map<string, TotalTurno>();
+  for (const f of filas) {
+    if (f.estado.clave === 'sin-datos' || f.estado.clave === 'sin-hora') continue;
+    const k = f.turno_id ?? `fuera-${f.linea_id}`;
+    const t = turnos.find((x) => x.id === f.turno_id);
+    const tot = porTurno.get(k) ?? { turno_id: f.turno_id, nombre: t?.nombre ?? 'Fuera de turno', linea_id: f.linea_id, esp32S: 0, reportadoS: 0, variacionS: 0 };
+    tot.esp32S += f.esp32S ?? 0;
+    tot.reportadoS += f.reportadoS ?? 0;
+    tot.variacionS += f.variacionS ?? 0;
+    porTurno.set(k, tot);
+  }
+  const orden = (x: TotalTurno) => { const t = turnos.find((y) => y.id === x.turno_id); return t ? ms(t.abierto_en) : -Infinity; };
+  return [...porTurno.values()].sort((a, b) => orden(b) - orden(a));
+}
+
+/** «+12 min», «−3 min 20 s», «0 min». */
+export function variacionTexto(segundos: number): string {
+  const s = Math.round(segundos);
+  if (Math.abs(s) < 60 && s !== 0) return `${s > 0 ? '+' : '−'}${Math.abs(s)} s`;
+  if (s === 0) return '0 min';
+  return `${s > 0 ? '+' : '−'}${duracionParada(Math.abs(s))}`;
 }

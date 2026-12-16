@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duracionParada, duracionParadaS, estadoTurnoParada, numerarExtrusoras, paradasVisibles, relojDeFila, resumenParadas, type ParadaIot } from '../src/lib/centroControl.ts';
+import { compararParadas, duracionParada, duracionParadaS, numerarExtrusoras, paradasVisibles, relojDeFila, resumenParadas, variacionTexto } from '../src/lib/centroControl.ts';
+import type { EquipoIot, ParadaIot, ParadaTurnoIot, TurnoIot } from '../src/lib/centroControl.ts';
 import { arranquesDesdeMinutos, cuentaEnVivo, duracion, estadoVivo, fechaHoraLaPaz, horas, horaLaPaz, numero, reloj, tiempoEnEstado, valor, vistaEstado } from '../src/lib/centroControl.ts';
 import { faltanHoras } from '../src/lib/mantenimiento.ts';
 
@@ -83,8 +84,7 @@ test('fecha y números en español', () => {
 const T0 = Date.parse('2026-12-16T15:45:22Z');
 function parada(o: Partial<ParadaIot>): ParadaIot {
   return {
-    id: 'p', equipo_id: 'e1', inicio: new Date(T0).toISOString(), fin: null, con_falla: false, motivo_id: null, motivo: null,
-    nota: null, evento_turno_id: null, evento_anulado: false, turno_aviso: null, ...o,
+    id: 'p', equipo_id: 'e1', inicio: new Date(T0).toISOString(), fin: null, con_falla: false, ...o,
   };
 }
 
@@ -112,12 +112,85 @@ test('resumen por extrusora: cantidad y tiempo parado', () => {
   assert.deepEqual(resumenParadas(l, 'e3', T0), { cantidad: 0, segundos: 0 });
 });
 
-test('estado frente al turno', () => {
-  assert.equal(estadoTurnoParada(parada({})).texto, 'Motivo por asignar');
-  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm' })).clave, 'al-terminar');
-  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev' })).clave, 'en-turno');
-  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x', evento_turno_id: 'ev', evento_anulado: true, turno_aviso: 'Se anuló en el turno.' })).texto, 'Se anuló en el turno.');
-  assert.equal(estadoTurnoParada(parada({ motivo_id: 'm', fin: 'x' })).clave, 'pendiente');
+// Comparación ESP32 contra el turno (aprobada por Ronald el 16-dic-2026): aquí no se registra nada.
+
+const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
+const EQ: EquipoIot[] = [{ equipo_id: 'e1', linea_id: 'L', desde_datos: iso(-600) }];
+const TURNOS: TurnoIot[] = [{ id: 't1', linea_id: 'L', nombre: 'Mañana', abierto_en: iso(-120), cerrado_en: null }];
+function anotada(o: Partial<ParadaTurnoIot>): ParadaTurnoIot {
+  return { id: 'a', turno_id: 't1', linea_id: 'L', equipo_id: null, inicio: iso(0), fin: iso(20), minutos: 20, motivo: 'Limpieza', ...o };
+}
+const esp = (id: string, desde: number, hasta: number | null, o: Partial<ParadaIot> = {}) =>
+  parada({ id, inicio: iso(desde), fin: hasta == null ? null : iso(hasta), ...o });
+const AHORA = T0 + 300 * 60_000;
+
+test('comparación: misma línea y horas que se cruzan; variación = reportado − ESP32', () => {
+  const { filas, totales } = compararParadas([esp('p1', 1, 13)], [anotada({ minutos: 20 })], EQ, TURNOS, AHORA);
+  assert.equal(filas.length, 1);
+  const f = filas[0];
+  assert.equal(f.estado.clave, 'comparada');
+  assert.equal(f.esp32S, 720);
+  assert.equal(f.reportadoS, 1200);
+  assert.equal(f.variacionS, 480);
+  assert.equal(f.resaltar, true, '8 min de diferencia se resaltan (5 min o más)');
+  assert.deepEqual(f.motivos, ['Limpieza']);
+  assert.equal(variacionTexto(480), '+8 min');
+  assert.deepEqual(totales.map((t) => [t.nombre, t.esp32S, t.reportadoS, t.variacionS]), [['Mañana', 720, 1200, 480]]);
+});
+
+test('comparación: una anotación que cubre dos paradas del ESP32 se compara con su suma', () => {
+  const { filas } = compararParadas([esp('p1', 0, 8), esp('p2', 10, 19)], [anotada({ minutos: 20 })], EQ, TURNOS, AHORA);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0].esp32S, 17 * 60);
+  assert.equal(filas[0].variacionS, 180);
+  assert.equal(filas[0].resaltar, false, '3 min no se resaltan');
+});
+
+test('comparación: si el jefe nombró otra extrusora, no se junta', () => {
+  const { filas } = compararParadas([esp('p1', 0, 15)], [anotada({ equipo_id: 'e2' })], EQ, TURNOS, AHORA);
+  assert.deepEqual(filas.map((f) => f.estado.clave), ['no-reportada']);
+  assert.equal(filas[0].variacionS, -900);
+});
+
+test('comparación: sin pareja, corta, en curso y no marcada por el ESP32', () => {
+  const { filas, totales } = compararParadas(
+    [esp('larga', 30, 45), esp('corta', 60, 64), esp('abierta', 290, null)],
+    [anotada({ id: 'b', inicio: iso(100), fin: iso(112), minutos: 12 }), anotada({ id: 'c', inicio: null, fin: null, minutos: 15 })],
+    EQ, TURNOS, AHORA,
+  );
+  const por = Object.fromEntries(filas.map((f) => [f.clave, f]));
+  assert.equal(por['larga'].estado.texto, 'No reportada');
+  assert.equal(por['corta'].estado.texto, 'Corta, no se anota en el turno');
+  assert.equal(por['corta'].variacionS, null);
+  assert.equal(por['abierta'].estado.clave, 'en-curso');
+  assert.equal(por['abierta'].fin, null);
+  assert.equal(por['turno-b'].estado.texto, 'El ESP32 no la marcó');
+  assert.equal(por['turno-b'].variacionS, 720);
+  assert.equal(por['turno-c'].estado.clave, 'sin-hora');
+  // Totales: no cuentan la anotación sin hora; la corta y la abierta suman tiempo del ESP32 pero no variación.
+  assert.deepEqual(totales.map((t) => [t.esp32S, t.reportadoS, t.variacionS]), [[15 * 60 + 4 * 60 + 10 * 60, 720, -900 + 720]]);
+});
+
+test('comparación: antes de que el ESP32 mandara datos no se acusa nada', () => {
+  const eq = [{ ...EQ[0], desde_datos: iso(50) }];
+  const { filas, totales } = compararParadas([], [anotada({})], eq, TURNOS, AHORA);
+  assert.equal(filas[0].estado.clave, 'sin-datos');
+  assert.deepEqual(totales, []);
+});
+
+test('comparación: una anotación de la línea sin extrusora va con la que estaba parada, o con ambas', () => {
+  const eq: EquipoIot[] = [...EQ, { equipo_id: 'e2', linea_id: 'L', desde_datos: iso(-600) }];
+  const { filas } = compararParadas([esp('p1', 0, 18), esp('q1', 2, 20, { equipo_id: 'e2' })], [anotada({})], eq, TURNOS, AHORA);
+  assert.deepEqual(filas.map((f) => [f.equipo_id, f.estado.clave]).sort(), [['e1', 'comparada'], ['e2', 'comparada']]);
+  const solo = compararParadas([esp('p1', 0, 18)], [anotada({})], eq, TURNOS, AHORA).filas;
+  assert.deepEqual(solo.map((f) => [f.equipo_id, f.estado.clave]), [['e1', 'comparada']]);
+});
+
+test('comparación: parada fuera de turno y de una línea sin ESP32', () => {
+  const { filas, totales } = compararParadas([esp('p1', -200, -180)], [anotada({ linea_id: 'OTRA', id: 'x' })], EQ, TURNOS, AHORA);
+  assert.equal(filas.length, 1, 'la anotación de una línea sin ESP32 no aparece');
+  assert.equal(filas[0].turno_id, null);
+  assert.equal(totales[0].nombre, 'Fuera de turno');
 });
 
 test('número de extrusora: el de su nombre, no el orden de la lista', () => {

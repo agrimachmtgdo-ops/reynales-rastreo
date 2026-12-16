@@ -1,5 +1,4 @@
-import { duracionParada, duracionParadaS, estadoTurnoParada, horaLaPaz, resumenParadas, type ParadaIot } from '@/lib/centroControl';
-import MotivoParada from './MotivoParada';
+import { duracionParada, horaLaPaz, resumenParadas, variacionTexto, type FilaComparacion, type ParadaIot, type TotalTurno } from '@/lib/centroControl';
 import { Tag } from './Piezas';
 
 /** Texto corto del resumen: «2 paradas · 4 min 55 s». */
@@ -9,76 +8,104 @@ export function textoResumen(paradas: ParadaIot[], equipoId: string, leidoMs: nu
   return `${r.cantidad} ${r.cantidad === 1 ? 'parada' : 'paradas'} · ${duracionParada(r.segundos)}`;
 }
 
+const tiempo = (s: number | null) => (s == null ? '—' : duracionParada(s));
+
 /**
- * Paradas de hoy de 1 minuto o más que marcó el ESP32: hora de inicio y fin, duración, motivo y si ya está en el turno.
- * Quien opera la planta (jefe de turno) elige el motivo aquí; el resto la ve.
+ * Paradas de hoy: el tiempo real que marcó el ESP32, el que reportó el jefe de turno en el módulo Turno (con su motivo)
+ * y la variación. Aquí no se registra nada: la parada y su motivo los anota el jefe en el módulo Turno.
  */
-export function ListaParadas({ paradas, motivos, puedeAsignar, nombres, leidoMs, titulo = 'Paradas de hoy', error = null }: {
-  paradas: ParadaIot[];
-  motivos: { id: string; nombre: string }[];
-  puedeAsignar: boolean;
-  /** equipo_id → «Extrusora 1». Con más de un equipo, la tabla muestra la columna Extrusora. */
+export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy', error = null }: {
+  filas: FilaComparacion[];
+  totales: TotalTurno[];
+  /** equipo_id → «Extrusora 1». */
   nombres: Record<string, string>;
-  leidoMs: number;
   titulo?: string;
   error?: string | null;
 }) {
-  const equipos = Object.keys(nombres);
-  const varios = equipos.length > 1;
-  const sinMotivo = paradas.filter((p) => !p.motivo_id).length;
+  const conExtrusora = Object.keys(nombres).length > 1 || filas.some((f) => f.equipo_id == null);
+  const noReportadas = filas.filter((f) => f.estado.clave === 'no-reportada').length;
+  const noMarcadas = filas.filter((f) => f.estado.clave === 'no-marcada').length;
   return (
     <section className="iot-p iot-ancho" id="paradas" aria-label={titulo}>
-      <div className="iot-lb">{titulo} · 1 minuto o más<Tag e="E1" /></div>
-      <p className="iot-s">
-        {equipos.map((id) => `${nombres[id]}: ${textoResumen(paradas, id, leidoMs).toLowerCase()}`).join(' · ')}
-        {sinMotivo > 0 && <> · <b>{sinMotivo} sin motivo</b></>}
-      </p>
+      <div className="iot-lb">{titulo} · ESP32 contra el turno<Tag e="E1" /></div>
+      {(noReportadas > 0 || noMarcadas > 0) && (
+        <p className="iot-s">
+          {noReportadas > 0 && <b>{noReportadas} {noReportadas === 1 ? 'parada no reportada' : 'paradas no reportadas'} en el turno</b>}
+          {noReportadas > 0 && noMarcadas > 0 && ' · '}
+          {noMarcadas > 0 && <b>{noMarcadas} anotada{noMarcadas === 1 ? '' : 's'} en el turno que el ESP32 no marcó</b>}
+        </p>
+      )}
       {error ? (
         <p className="iot-s iot-texto-error">No se pudieron leer las paradas: {error}</p>
-      ) : paradas.length === 0 ? (
-        <p className="iot-s">Hoy no hubo paradas de 1 minuto o más.</p>
+      ) : filas.length === 0 ? (
+        <p className="iot-s">Hoy no hubo paradas de 1 minuto o más, ni paradas anotadas en el turno.</p>
       ) : (
         <div className="iot-tabla-envoltura">
           <table className="iot-tabla">
             <thead>
               <tr>
-                {varios && <th scope="col">Extrusora</th>}
+                {conExtrusora && <th scope="col">Extrusora</th>}
                 <th scope="col">Inicio</th>
                 <th scope="col">Fin</th>
-                <th scope="col" className="iot-der">Duración</th>
-                <th scope="col">Motivo</th>
-                <th scope="col">Turno</th>
+                <th scope="col" className="iot-der">Tiempo ESP32</th>
+                <th scope="col" className="iot-der">Tiempo reportado</th>
+                <th scope="col" className="iot-der">Variación</th>
+                <th scope="col">Estado</th>
               </tr>
             </thead>
             <tbody>
-              {paradas.map((p) => {
-                const t = estadoTurnoParada(p);
-                const editable = puedeAsignar && t.clave !== 'en-turno';
-                return (
-                  <tr key={p.id}>
-                    {varios && <th scope="row">{nombres[p.equipo_id] ?? 'Equipo'}</th>}
-                    <td className="iot-n">{horaLaPaz(p.inicio)}</td>
-                    <td className="iot-n">{p.fin ? horaLaPaz(p.fin) : <b>sigue parada</b>}</td>
-                    <td className="iot-n iot-der">
-                      {duracionParada(duracionParadaS(p, leidoMs))}
-                      {p.con_falla && <div className="iot-s">▲ con falla de motor</div>}
-                    </td>
-                    <td>
-                      {editable
-                        ? <MotivoParada paradaId={p.id} motivoId={p.motivo_id} nota={p.nota} motivos={motivos} />
-                        : <>{p.motivo ?? <span className="iot-turno-sin-motivo">Motivo por asignar</span>}{p.nota && <div className="iot-s">{p.nota}</div>}</>}
-                    </td>
-                    <td><span className={`iot-turno-${t.clave}`}>{t.texto}</span></td>
-                  </tr>
-                );
-              })}
+              {filas.map((f) => (
+                <tr key={f.clave}>
+                  {conExtrusora && <th scope="row">{f.equipo_id ? (nombres[f.equipo_id] ?? 'Extrusora') : 'Línea, sin extrusora'}</th>}
+                  <td className="iot-n">{f.inicio ? horaLaPaz(f.inicio) : '—'}</td>
+                  <td className="iot-n">{f.fin ? horaLaPaz(f.fin) : f.inicio ? <b>sigue parada</b> : '—'}</td>
+                  <td className="iot-n iot-der">
+                    {tiempo(f.esp32S)}
+                    {f.con_falla && <div className="iot-s">▲ con falla de motor</div>}
+                  </td>
+                  <td className="iot-der">
+                    <span className="iot-n">{tiempo(f.reportadoS)}</span>
+                    {f.motivos.length > 0 && <div className="iot-s">{f.motivos.join(' · ')}</div>}
+                  </td>
+                  <td className={`iot-n iot-der ${f.resaltar ? 'iot-variacion-alta' : ''}`}>
+                    {f.variacionS == null ? '—' : variacionTexto(f.variacionS)}
+                  </td>
+                  <td><span className={`iot-parada-${f.estado.clave}`}>{f.estado.texto}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!error && totales.length > 0 && (
+        <div className="iot-tabla-envoltura">
+          <table className="iot-tabla iot-totales-paradas">
+            <caption className="iot-lb">Totales por turno</caption>
+            <thead>
+              <tr>
+                <th scope="col">Turno</th>
+                <th scope="col" className="iot-der">Tiempo ESP32</th>
+                <th scope="col" className="iot-der">Tiempo reportado</th>
+                <th scope="col" className="iot-der">Variación</th>
+              </tr>
+            </thead>
+            <tbody>
+              {totales.map((t) => (
+                <tr key={t.turno_id ?? `fuera-${t.linea_id}`}>
+                  <th scope="row">{t.nombre}</th>
+                  <td className="iot-n iot-der">{duracionParada(t.esp32S)}</td>
+                  <td className="iot-n iot-der">{duracionParada(t.reportadoS)}</td>
+                  <td className={`iot-n iot-der ${Math.abs(t.variacionS) >= 300 ? 'iot-variacion-alta' : ''}`}>{variacionTexto(t.variacionS)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
       <p className="iot-s">
-        Con el motivo puesto y la extrusora otra vez en marcha, la parada pasa sola al turno abierto de su línea. Si ya hay una
-        parada anotada a mano a esa hora, no se duplica. Ya en el turno, el motivo se cambia anulando ese registro en el turno.
+        El jefe de turno anota las paradas y su motivo en el módulo Turno; aquí solo se comparan con lo que marcó el ESP32.
+        Variación = tiempo reportado − tiempo del ESP32, en ámbar desde 5 min. Las paradas de menos de 10 min no se anotan en
+        el turno, por eso no cuentan en la variación, igual que la que sigue en curso.
       </p>
     </section>
   );

@@ -1,7 +1,9 @@
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
-import { arranquesDesdeMinutos, numerarExtrusoras, paradasVisibles, relojDeFila, type FilaCentro, type ParadaIot } from '@/lib/centroControl';
+import {
+  arranquesDesdeMinutos, compararParadas, numerarExtrusoras, paradasVisibles, relojDeFila,
+  type EquipoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
+} from '@/lib/centroControl';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -87,51 +89,99 @@ function unoDe<T>(v: T | T[] | null | undefined): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
 }
 
+/** Comparación de las paradas de hoy: lo que marcó el ESP32 contra lo que el jefe anotó en el módulo Turno. */
+export interface ParadasHoy {
+  /** Paradas del ESP32 de 1 minuto o más (para el resumen y la parada en curso de cada tarjeta). */
+  paradas: ParadaIot[];
+  filas: FilaComparacion[];
+  totales: TotalTurno[];
+  turnos: TurnoIot[];
+  /** Extrusoras con ESP32 y su línea. */
+  equipos: EquipoIot[];
+  leidoMs: number;
+  error: string | null;
+}
+
 /**
- * Paradas de hoy (día de La Paz) que marcó el ESP32, de 1 minuto o más, con su motivo, y la lista de motivos de parada
- * del ERP para que el jefe de turno elija. Incluye la que empezó ayer y sigue abierta o terminó hoy.
+ * Paradas de hoy (día de La Paz): las que marcó el ESP32 (1 minuto o más) y las que el jefe anotó en los turnos de esas
+ * líneas, comparadas por línea y horas. Incluye la que empezó ayer y sigue abierta o terminó hoy. Aquí no se registra
+ * nada: el registro de la parada y su motivo es del jefe de turno, en el módulo Turno.
  */
-export const leerParadasHoy = cache(async (): Promise<{
-  paradas: ParadaIot[]; motivos: { id: string; nombre: string }[]; leidoMs: number; error: string | null;
-}> => {
+export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
   const supabase = await crearClienteServidor();
   const ahora = Date.now();
   const desde = inicioDiaLaPaz(ahora);
-  const [{ data, error }, { data: motivos }] = await Promise.all([
-    supabase.from('iot_paradas')
-      .select('id, equipo_id, inicio, fin, con_falla, motivo_id, nota, evento_turno_id, turno_aviso, motivos_planta(nombre), eventos_turno(anulado_en)')
+  const [{ data, error }, { data: dispositivos, error: errDisp }] = await Promise.all([
+    supabase.from('iot_paradas').select('id, equipo_id, inicio, fin, con_falla')
       .or(`inicio.gte.${desde},fin.is.null,fin.gte.${desde}`)
       .order('inicio', { ascending: false }).limit(300),
-    supabase.from('motivos_planta').select('id, nombre').eq('tipo', 'parada').eq('activo', true).order('orden').order('nombre'),
+    supabase.from('iot_devices').select('equipo_id, equipo:equipos_planta(linea_id)').eq('activo', true),
   ]);
-  const lista: ParadaIot[] = (data ?? []).map((r) => {
-    const fila = r as Record<string, unknown>;
-    const motivo = unoDe(fila.motivos_planta as { nombre: string } | { nombre: string }[] | null);
-    const evento = unoDe(fila.eventos_turno as { anulado_en: string | null } | { anulado_en: string | null }[] | null);
-    return {
-      id: fila.id as string,
-      equipo_id: fila.equipo_id as string,
-      inicio: fila.inicio as string,
-      fin: (fila.fin as string | null) ?? null,
-      con_falla: !!fila.con_falla,
-      motivo_id: (fila.motivo_id as string | null) ?? null,
-      motivo: motivo?.nombre ?? null,
-      nota: (fila.nota as string | null) ?? null,
-      evento_turno_id: (fila.evento_turno_id as string | null) ?? null,
-      evento_anulado: !!evento?.anulado_en,
-      turno_aviso: (fila.turno_aviso as string | null) ?? null,
-    };
-  });
-  return {
-    paradas: paradasVisibles(lista, ahora),
-    motivos: (motivos ?? []).map((m) => ({ id: m.id as string, nombre: m.nombre as string })),
-    leidoMs: ahora,
-    error: error?.message ?? null,
-  };
-});
+  const esp: ParadaIot[] = paradasVisibles((data ?? []).map((r) => ({
+    id: r.id as string,
+    equipo_id: r.equipo_id as string,
+    inicio: r.inicio as string,
+    fin: (r.fin as string | null) ?? null,
+    con_falla: !!r.con_falla,
+  })), ahora);
 
-/** ¿Puede poner el motivo de una parada? (jefe de turno o tableta de planta, producción, administrador). */
-export const leerOperaPlanta = cache(async (): Promise<boolean> => {
-  const { data } = await consultarPermisos(await crearClienteServidor());
-  return data.operaPlanta;
+  // Extrusoras con ESP32, su línea y desde cuándo mandan datos.
+  const equipos: EquipoIot[] = await Promise.all((dispositivos ?? []).flatMap((d) => {
+    const linea = unoDe(d.equipo as { linea_id: string | null } | { linea_id: string | null }[] | null)?.linea_id;
+    if (!linea) return [];
+    return [(async () => {
+      const { data: primero } = await supabase.from('iot_telemetry_minute').select('minuto')
+        .eq('equipo_id', d.equipo_id as string).order('minuto').limit(1).maybeSingle();
+      return { equipo_id: d.equipo_id as string, linea_id: linea, desde_datos: (primero?.minuto as string | undefined) ?? null };
+    })()];
+  }));
+  const lineas = [...new Set(equipos.map((e) => e.linea_id))];
+  if (!lineas.length) {
+    return { paradas: esp, filas: [], totales: [], turnos: [], equipos, leidoMs: ahora, error: error?.message ?? errDisp?.message ?? null };
+  }
+
+  // Turnos de esas líneas que se cruzan con hoy, y las paradas que el jefe anotó en ellos (sin anular).
+  const { data: tp, error: errTurnos } = await supabase.from('turnos_planta')
+    .select('id, linea_id, abierto_en, cerrado_en, turno:turnos_plantilla!turnos_planta_turno_id_fkey(nombre)')
+    .in('linea_id', lineas).not('abierto_en', 'is', null)
+    .or(`cerrado_en.is.null,cerrado_en.gte.${desde}`).lte('abierto_en', new Date(ahora).toISOString())
+    .order('abierto_en', { ascending: false }).limit(50);
+  const turnos: TurnoIot[] = (tp ?? []).map((t) => ({
+    id: t.id as string,
+    linea_id: t.linea_id as string,
+    nombre: unoDe(t.turno as { nombre: string } | { nombre: string }[] | null)?.nombre ?? 'Turno',
+    abierto_en: t.abierto_en as string,
+    cerrado_en: (t.cerrado_en as string | null) ?? null,
+  }));
+  let delTurno: ParadaTurnoIot[] = [];
+  let errEventos: string | null = null;
+  if (turnos.length) {
+    const lineaDe = new Map(turnos.map((t) => [t.id, t.linea_id]));
+    const { data: ev, error: e } = await supabase.from('eventos_turno')
+      .select('id, turno_id, equipo_id, parada_inicio, parada_fin, minutos, motivo:motivos_planta(nombre)')
+      .eq('tipo', 'parada').is('anulado_en', null).in('turno_id', turnos.map((t) => t.id)).limit(500);
+    errEventos = e?.message ?? null;
+    delTurno = (ev ?? []).map((r) => ({
+      id: r.id as string,
+      turno_id: r.turno_id as string,
+      linea_id: lineaDe.get(r.turno_id as string) ?? '',
+      equipo_id: (r.equipo_id as string | null) ?? null,
+      inicio: (r.parada_inicio as string | null) ?? null,
+      fin: (r.parada_fin as string | null) ?? null,
+      minutos: r.minutos == null ? null : Number(r.minutos),
+      motivo: unoDe(r.motivo as { nombre: string } | { nombre: string }[] | null)?.nombre ?? null,
+    }))
+      // Solo las de hoy: las de un turno que empezó ayer y terminaron antes de medianoche no entran.
+      .filter((p) => !p.inicio || (p.fin ? Date.parse(p.fin) : ahora) >= Date.parse(desde));
+  }
+  const { filas, totales } = compararParadas(esp, delTurno, equipos, turnos, ahora);
+  return {
+    paradas: esp,
+    filas,
+    totales,
+    turnos,
+    equipos,
+    leidoMs: ahora,
+    error: error?.message ?? errDisp?.message ?? errTurnos?.message ?? errEventos,
+  };
 });
