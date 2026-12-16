@@ -1,8 +1,12 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import Borrador from './Borrador';
+import BotonEnviar from './Envio';
 
 /**
  * Formulario a página completa (rediseño dic-2026): barra con «volver», secciones numeradas a la izquierda
  * y un resumen fijo a la derecha con el total, quién firma y el botón principal. Todo dentro de un solo <form>.
+ * Compacto (16-dic-2026): el título va una sola vez, en la barra; guarda un borrador por si el servidor devuelve un error.
  */
 export function PaginaFormulario({ volver, origen, titulo, ayuda, action, resumen, children }: {
   volver: string; origen: string; titulo: string; ayuda?: React.ReactNode;
@@ -10,18 +14,16 @@ export function PaginaFormulario({ volver, origen, titulo, ayuda, action, resume
 }) {
   return (
     <form action={action} className="erp-formulario">
+      <Suspense fallback={null}><Borrador /></Suspense>
       <div className="erp-form-barra">
         <Link href={volver} className="erp-volver" aria-label={`Volver a ${origen}`}>←</Link>
         <Link href={volver}>{origen}</Link>
         <span aria-hidden="true">›</span>
-        <strong>{titulo}</strong>
+        <h1 className="erp-form-h1">{titulo}</h1>
+        {ayuda ? <p className="erp-form-ayuda" title={typeof ayuda === 'string' ? ayuda : undefined}>{ayuda}</p> : null}
       </div>
       <div className="erp-form-cuerpo">
         <div className="erp-form-secciones">
-          <div className="erp-form-titulo">
-            <h1>{titulo}</h1>
-            {ayuda ? <p>{ayuda}</p> : null}
-          </div>
           {children}
         </div>
         <aside className="erp-resumen">{resumen}</aside>
@@ -70,7 +72,7 @@ export function NotaFirma({ children }: { children: React.ReactNode }) {
 export function BotonesResumen({ texto, volver }: { texto: string; volver: string }) {
   return (
     <div className="erp-resumen-botones">
-      <button className="boton">{texto}</button>
+      <BotonEnviar texto={texto} />
       <Link href={volver} className="erp-cancelar">Cancelar</Link>
     </div>
   );

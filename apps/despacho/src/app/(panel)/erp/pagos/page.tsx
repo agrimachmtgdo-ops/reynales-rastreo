@@ -5,6 +5,7 @@ import { ESTADOS, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
+import { sumaPorMoneda } from '../totales';
 import FormularioPago, { type DocumentoPago, type PagoEnTramite, type SaldoTercero, type TerceroPago } from './FormularioPago';
 import { anularPago, marcarPagado, marcarUrgente, registrarPago } from '../acciones';
 
@@ -143,16 +144,14 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                                 detalle={`${monto(num(p.monto), p.moneda)} a ${p.beneficiario}. Al confirmar baja la deuda y el saldo de la cuenta de salida.`} confirmar="Marcar pagado">
                                 {fase3 ? (
                                   <label className="erp-campo">Sale de
-                                    <select name="cuenta" required defaultValue=""
-                                      style={{ minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' }}>
+                                    <select name="cuenta" required defaultValue="">
                                       <option value="" disabled>{salidas.length ? 'Elija la cuenta' : `No hay ${p.medio === 'efectivo' ? 'caja' : 'banco'} en ${p.moneda}`}</option>
                                       {salidas.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)} · saldo {monto(num(c.saldo), c.moneda)}</option>)}
                                     </select></label>
                                 ) : null}
                                 {p.medio !== 'efectivo' ? (
                                   <label className="erp-campo">N° de transferencia o cheque
-                                    <input name="referencia" required maxLength={80}
-                                      style={{ minHeight: 40, border: '1px solid #cfd3cf', borderRadius: 8, padding: '0 12px', font: 'inherit' }} /></label>
+                                    <input name="referencia" required maxLength={80} /></label>
                                 ) : null}
                               </Confirmar>
                             </form>
@@ -179,6 +178,13 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>{pagos.length} {pagos.length === 1 ? 'registro' : 'registros'} (sin anulados ni rechazados en el total)</td>
+                  <td className="num">{sumaPorMoneda(pagos.filter((p) => !['anulado', 'rechazado'].includes(p.estado)), (p) => p.moneda, (p) => num(p.monto))}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}

@@ -1,4 +1,4 @@
--- Reversión de 20280320000100_iot_paradas_solo_lectura: vuelve a poner en iot_paradas las columnas del motivo y del paso
+-- Reversión de 20280321000100_iot_paradas_solo_lectura: vuelve a poner en iot_paradas las columnas del motivo y del paso
 -- al turno (vacías), las funciones iot_turno_de_parada, iot_parada_a_turno e iot_asignar_motivo_parada, e
 -- iot_detectar_paradas como estaba (copia de 20280317000100 con search_path public, pg_temp de 20280318000100).
 alter table public.iot_paradas

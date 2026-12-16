@@ -53,12 +53,28 @@ export function kilos(n: number): string {
   return `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
 }
 
-/** Lee un número escrito como «1.234,5» o «1234.5». */
-export function leerMonto(v: string | null): number | null {
+/**
+ * Lee un número escrito a mano en Bolivia: «20.000» (veinte mil), «1.234.567,50», «6,96», «6.96», «1,234.50», «0.100».
+ * Regla del punto solo: si cada grupo después del punto tiene 3 cifras y la parte entera no es 0, es separador de miles.
+ * Antes «20.000» se leía como 20 (corregido 16-dic-2026). No redondea (el tipo de cambio y los kilos llevan decimales).
+ */
+export function leerMonto(v: string | null | undefined): number | null {
   if (!v) return null;
-  const t = v.trim().replace(/\s/g, '');
-  const limpio = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
-  const n = Number(limpio);
+  let t = v.replace(/[^\d.,-]/g, '');
+  if (!t || !/\d/.test(t)) return null;
+  const coma = t.lastIndexOf(',');
+  const punto = t.lastIndexOf('.');
+  if (coma >= 0 && punto >= 0) {
+    // Los dos: el último es el decimal.
+    t = coma > punto ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  } else if (punto >= 0 || coma >= 0) {
+    const sep = punto >= 0 ? '.' : ',';
+    const partes = t.split(sep);
+    const entera = (partes[0] ?? '').replace('-', '');
+    const miles = partes.length > 2 || (partes[1]?.length === 3 && entera !== '' && entera !== '0');
+    t = miles ? partes.join('') : partes.join('.');
+  }
+  const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
 

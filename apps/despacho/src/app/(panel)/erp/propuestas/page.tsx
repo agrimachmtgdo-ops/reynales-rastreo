@@ -5,6 +5,8 @@ import { DIAS_SEMANA, ESTADOS, ESTADOS_CAJA, MEDIOS, hoyLaPaz, leerYo, leerYoCaj
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
+import CifraViva from '../CifraViva';
+import BotonEnviar from '../Envio';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion } from '../Formulario';
 import { crearPropuesta, firmarPropuesta, fijarDiaPagos, guardarPropuesta, presentarPropuesta } from '../acciones';
 
@@ -103,7 +105,15 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
           <form action={guardarPropuesta}>
             <input type="hidden" name="id" value={prop.id} /><input type="hidden" name="volver" value="/erp/propuestas" />
             <section className="erp-tarjeta erp-tarjeta-tabla">
-              <div className="erp-tarjeta-cabeza"><h2>Pagos registrados</h2><button className="boton boton-chico secundario">Guardar selección</button></div>
+              <div className="erp-tarjeta-cabeza">
+                <h2>Pagos registrados</h2>
+                <div className="erp-acciones-fila">
+                  <span className="ayuda" aria-live="polite">Marcados: <strong><CifraViva modo="marcados" campo="pagos" contar formato="numero" /></strong>
+                    {' · '}<strong><CifraViva modo="marcados" campo="pagos" soloMoneda="BOB" /></strong>
+                    {' · '}<strong><CifraViva modo="marcados" campo="pagos" soloMoneda="USD" /></strong></span>
+                  <BotonEnviar texto="Guardar selección" className="boton boton-chico secundario" />
+                </div>
+              </div>
               {dentro.length + libres.length === 0 ? <p className="erp-vacio">No hay pagos registrados esperando propuesta. Regístrelos en <Link href="/erp/pagos">Pagos y anticipos</Link>.</p> : (
                 <div className="erp-tabla-envoltura">
                   <table className="erp-tabla">
@@ -111,7 +121,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
                     <tbody>
                       {[...dentro, ...libres].map((p) => (
                         <tr key={p.id}>
-                          <td><label className="erp-casilla"><input type="checkbox" name="pagos" value={p.id} defaultChecked={dentro.includes(p)} aria-label={`Incluir ${p.numero}`} /></label></td>
+                          <td><label className="erp-casilla"><input type="checkbox" name="pagos" value={p.id} defaultChecked={dentro.includes(p)} data-monto={num(p.monto)} data-moneda={p.moneda} aria-label={`Incluir ${p.numero}`} /></label></td>
                           <td><strong>{p.tipo === 'anticipo' ? 'A' : 'P'}-{p.numero}</strong></td>
                           <td>{p.tercero}{p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
                           <td>{MEDIOS[p.medio] ?? p.medio}</td>

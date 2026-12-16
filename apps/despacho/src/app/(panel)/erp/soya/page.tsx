@@ -6,6 +6,8 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip, Decidir, tonoEstado } from '../Controles';
 import { Fila, NotaFirma, Segmentado } from '../Formulario';
 import CifraViva from '../CifraViva';
+import Confirmar from '../Confirmar';
+import BotonEnviar from '../Envio';
 import { proponerPrecio, registrarAjuste } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -125,7 +127,11 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
                   <CifraViva modo="por" campo="precio" factor={toneladas} campoMoneda="moneda" grande />
                 </div>
                 <NotaFirma>Al registrar el precio el lote deja de recibir camiones y espera la aprobación del Gerente General.</NotaFirma>
-                <div><button className="boton">Registrar precio</button></div>
+                <div>
+                  <Confirmar texto="Registrar precio" claseBoton="boton" titulo={`Registrar el precio del lote L-${sel.numero}`}
+                    detalle="El lote deja de recibir camiones y pasa a esperar la aprobación del Gerente General. Revise el precio y la moneda antes de confirmar."
+                    confirmar="Registrar precio" />
+                </div>
               </form>
             )}
 
@@ -139,7 +145,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
                   <label className="erp-campo">Motivo<input name="motivo" required maxLength={300} /></label>
                 </div>
                 <NotaFirma>El ajuste lo aprueba el Gerente General.</NotaFirma>
-                <div><button className="boton secundario">Registrar ajuste</button></div>
+                <div><BotonEnviar texto="Registrar ajuste" className="boton secundario" /></div>
               </form>
             )}
 

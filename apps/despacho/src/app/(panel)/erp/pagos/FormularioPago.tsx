@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import BotonEnviar from '../Envio';
 import { MEDIOS } from '@/lib/erp';
 import { avisos, cifraCampo, disponible, enBs, leerCifra, quienAprueba, r2, type Moneda } from '@/lib/erpPagos';
 
@@ -36,6 +38,37 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
   const [montoTxt, setMontoTxt] = useState('');
   const [medio, setMedio] = useState<string>('transferencia');
   const [fecha, setFecha] = useState(hoy);
+  const nota = useRef<HTMLTextAreaElement>(null);
+
+  // Borrador (16-dic-2026): si el servidor devuelve un error se vuelve aquí con ?error= y se recupera lo escrito.
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const error = params.get('error');
+  const ruta = (() => { const q = new URLSearchParams(params.toString()); q.delete('ok'); q.delete('error'); const t = q.toString(); return t ? `${pathname}?${t}` : pathname; })();
+  const clave = `erp-borrador:${ruta}`;
+  useEffect(() => {
+    try {
+      const g = sessionStorage.getItem(clave);
+      if (!error) { sessionStorage.removeItem(clave); return; }
+      if (!g) return;
+      const d = JSON.parse(g) as Record<string, string | boolean>;
+      if (typeof d.tercero === 'string') setTercero(d.tercero);
+      if (typeof d.otro === 'boolean') setOtro(d.otro);
+      if (typeof d.beneficiario === 'string') setBeneficiario(d.beneficiario);
+      if (d.tipo === 'pago' || d.tipo === 'anticipo') setTipo(d.tipo);
+      if (typeof d.origen === 'string') setOrigen(d.origen);
+      if (d.moneda === 'BOB' || d.moneda === 'USD') setMoneda(d.moneda);
+      if (typeof d.monto === 'string') setMontoTxt(d.monto);
+      if (typeof d.medio === 'string') setMedio(d.medio);
+      if (typeof d.fecha === 'string') setFecha(d.fecha);
+      if (typeof d.nota === 'string' && nota.current) nota.current.value = d.nota;
+    } catch { /* sin borrador */ }
+  }, [clave, error]);
+  const guardarBorrador = () => {
+    try {
+      sessionStorage.setItem(clave, JSON.stringify({ tercero, otro, beneficiario, tipo, origen, moneda, monto: montoTxt, medio, fecha, nota: nota.current?.value ?? '' }));
+    } catch { /* lleno o bloqueado */ }
+  };
 
   const t = terceros.find((x) => x.id === tercero) ?? null;
   const b = otro ? terceros.find((x) => x.id === beneficiario) ?? null : t;
@@ -65,20 +98,19 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
   };
 
   return (
-    <form action={action} className="erp-formulario">
+    <form action={action} className="erp-formulario" onSubmit={guardarBorrador}>
       <input type="hidden" name="volver" value="/erp/pagos" />
+      <input type="hidden" name="volver_error" value={ruta} />
+      {error ? <div className="erp-toast error" role="alert">{error}</div> : null}
       <div className="erp-form-barra">
         <Link href="/erp/pagos" className="erp-volver" aria-label="Volver a Pagos y anticipos">←</Link>
         <Link href="/erp/pagos">Pagos y anticipos</Link>
         <span aria-hidden="true">›</span>
-        <strong>Registrar pago o anticipo</strong>
+        <h1 className="erp-form-h1">Registrar pago o anticipo</h1>
+        <p className="erp-form-ayuda">Elija a quién se le paga: el sistema le muestra cuánto se le debe y qué documentos tiene pendientes.</p>
       </div>
       <div className="erp-form-cuerpo">
         <div className="erp-form-secciones">
-          <div className="erp-form-titulo">
-            <h1>Registrar pago o anticipo</h1>
-            <p>Elija a quién se le paga: el sistema le muestra cuánto se le debe y qué documentos tiene pendientes.</p>
-          </div>
 
           <section className="erp-seccion">
             <div className="erp-seccion-cabeza"><span className="erp-num">1</span><h2>A quién se le paga</h2></div>
@@ -189,7 +221,7 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
             </div>
             {lista.map((a) => <p key={a.texto} className={`erp-aviso ${a.tono}`} role={a.tono === 'error' ? 'alert' : undefined}>{a.texto}</p>)}
             <label className="erp-campo">Nota <span className="erp-obligatorio">opcional</span>
-              <textarea name="nota" maxLength={300} rows={2} placeholder="Por ejemplo: viajes del 8 al 13 de diciembre" />
+              <textarea ref={nota} name="nota" maxLength={300} rows={2} placeholder="Por ejemplo: viajes del 8 al 13 de diciembre" />
             </label>
           </section>
         </div>
@@ -206,17 +238,10 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
           {t && queda !== null ? <div className="erp-resumen-fila"><span>Deuda que queda</span><span>{dinero(queda, moneda)}</span></div> : null}
           {t && queda !== null && tramite > 0 ? <small className="pago-equivale">Ya descuenta {dinero(tramite, moneda)} que están en trámite.</small> : null}
           {t && tipo === 'anticipo' && monto > 0 ? <div className="erp-resumen-fila"><span>Queda a favor nuestro</span><span>{dinero(monto, moneda)}</span></div> : null}
-          <div className="pago-pasos">
-            <strong>Qué pasa después</strong>
-            <ol>
-              <li>Queda «Por aprobar».</li>
-              <li><b>Lo aprueba {quienAprueba(montoBs, doc?.origen ?? null, cargo)}</b>, en la propuesta de pagos del día.</li>
-              <li>Al pagar se elige la cuenta de salida y el N° de transferencia. Recién ahí baja la deuda.</li>
-            </ol>
-            <small>Usted lo registra, así que no puede aprobarlo.</small>
-          </div>
+          <p className="erp-nota-firma">✎ Queda por aprobar. <b>Lo aprueba {quienAprueba(montoBs, doc?.origen ?? null, cargo)}</b> en la propuesta del día
+            (usted no, porque lo registra). La deuda baja al marcarlo pagado.</p>
           <div className="erp-resumen-botones">
-            <button className="boton" disabled={lista.some((a) => a.tono === 'error')}>{tipo === 'anticipo' ? 'Registrar anticipo' : 'Registrar pago'}</button>
+            <BotonEnviar texto={tipo === 'anticipo' ? 'Registrar anticipo' : 'Registrar pago'} disabled={lista.some((a) => a.tono === 'error')} />
             <Link href="/erp/pagos" className="erp-cancelar">Cancelar</Link>
           </div>
         </aside>

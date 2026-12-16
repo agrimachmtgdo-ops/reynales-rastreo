@@ -8,7 +8,7 @@
 --     ninguna parada tenía motivo ni había pasado al turno).
 -- La comparación con lo que anotó el jefe (por línea y cruce de horas) se arma en la pantalla, leyendo iot_paradas y las
 -- paradas de eventos_turno; la base no cambia nada del turno. Solo lectura del motor.
--- Reversión: supabase/revertir/20280320000100_iot_paradas_solo_lectura.sql
+-- Reversión: supabase/revertir/20280321000100_iot_paradas_solo_lectura.sql
 
 -- 1. Detectar paradas sin pasarlas al turno ---------------------------------------------------------------------------
 -- Rehace las paradas desde p_desde (y desde el inicio de una parada abierta o que lo cubre), partiendo de la última

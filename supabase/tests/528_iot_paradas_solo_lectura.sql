@@ -10,7 +10,7 @@ begin
 end $$;
 -- Lote del ESP32: p = [[minutos antes de ahora, estado], ...].
 create function pg_temp.lote(p jsonb) returns jsonb language sql as $$
-  select jsonb_build_object('schema_version', 1, 'firmware', 'prueba-526', 'samples',
+  select jsonb_build_object('schema_version', 1, 'firmware', 'prueba-528', 'samples',
            jsonb_agg(jsonb_build_object('message_id', md5(random()::text || clock_timestamp()::text || x.ord),
                                         'captured_at', to_char((now() - make_interval(secs => (x.v ->> 0)::numeric * 60)) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                                         'state', x.v ->> 1)))
@@ -30,30 +30,30 @@ select pg_temp.verificar(position('iot_parada_a_turno' in pg_get_functiondef('pu
   'detectar paradas no pasa nada al turno');
 
 -- 2. Línea con turno abierto: el ESP32 marca una parada de 3 minutos y el turno no recibe nada.
-insert into auth.users (email) values ('adm526@reynales.test') returning id as adm \gset
-insert into auth.users (email) values ('tab526@reynales.test') returning id as tab \gset
+insert into auth.users (email) values ('adm528@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('tab528@reynales.test') returning id as tab \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{planta}' where id = :'tab';
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.guardar_jefe_turno(null, 'Jefe 526', '5261', true) as jefe \gset
+select public.guardar_jefe_turno(null, 'Jefe 528', '5281', true) as jefe \gset
 reset role;
-insert into public.lineas_planta (codigo, nombre, orden) values ('iot_solo_lectura', 'Harina 526', 526) returning id as lin \gset
-insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin', 'Extrusora 526', 1000, 110) returning id as e1 \gset
+insert into public.lineas_planta (codigo, nombre, orden) values ('iot_solo_lectura', 'Harina 528', 528) returning id as lin \gset
+insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h, potencia_kw) values (:'lin', 'Extrusora 528', 1000, 110) returning id as e1 \gset
 insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, orden, linea_id)
-values ('Z526', ((now() at time zone 'America/La_Paz') - interval '3 hours')::time(0), ((now() at time zone 'America/La_Paz') + interval '9 hours')::time(0), 1, :'lin')
+values ('Z528', ((now() at time zone 'America/La_Paz') - interval '3 hours')::time(0), ((now() at time zone 'America/La_Paz') + interval '9 hours')::time(0), 1, :'lin')
 returning id as pl \gset
 insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, abierto_por, hora_inicio, hora_fin, registro_tardio)
 select :'lin', ((now() at time zone 'America/La_Paz') - interval '3 hours')::date, :'pl', :'jefe', now() - interval '3 hours', 'abierto', :'tab',
        hora_inicio, hora_fin, false from public.turnos_plantilla where id = :'pl'
 returning id as t1 \gset
 set role authenticated;
-select public.iot_alta_dispositivo(:'e1', 'T526-1') ->> 'clave' as k1 \gset
+select public.iot_alta_dispositivo(:'e1', 'T528-1') ->> 'clave' as k1 \gset
 reset role;
-select id as d1 from public.iot_devices where codigo = 'T526-1' \gset
+select id as d1 from public.iot_devices where codigo = 'T528-1' \gset
 
 set role service_role;
-select pg_temp.verificar(jsonb_array_length(public.iot_recibir_lote('T526-1', :'k1', pg_temp.lote(
+select pg_temp.verificar(jsonb_array_length(public.iot_recibir_lote('T528-1', :'k1', pg_temp.lote(
   '[[30,"RUNNING"],[29,"RUNNING"],[28,"STOPPED"],[27,"STOPPED"],[25,"RUNNING"],[10,"RUNNING"],[9,"STOPPED"],[8.5,"STOPPED"],[8.1667,"RUNNING"]]')) -> 'aceptados') = 9,
   'el lote de 9 muestras se acepta');
 reset role;
@@ -65,7 +65,7 @@ select pg_temp.verificar(not exists (select 1 from public.eventos_turno where tu
 
 -- 3. Un lote atrasado trae marcha en medio: quedan dos tramos de 30 segundos y la parada se borra.
 set role service_role;
-select public.iot_recibir_lote('T526-1', :'k1', pg_temp.lote('[[27.5,"RUNNING"],[26.5,"RUNNING"]]')) is not null as x \gset
+select public.iot_recibir_lote('T528-1', :'k1', pg_temp.lote('[[27.5,"RUNNING"],[26.5,"RUNNING"]]')) is not null as x \gset
 reset role;
 select pg_temp.verificar((select count(*) from public.iot_paradas where device_id = :'d1') = 0,
   'la parada que un lote atrasado deja en menos de 1 minuto se borra');
