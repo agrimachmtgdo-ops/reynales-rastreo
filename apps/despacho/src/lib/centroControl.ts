@@ -3,6 +3,7 @@
  * escribir horas y tiempos. La página la usa con lo que devuelve iot_centro_control (migración 20280312000100).
  * Diseño aprobado el 16-dic-2026 (lienzo «Centro de control», paleta revisada): color fuerte solo para estados.
  */
+import type { TareaMant } from './mantenimiento';
 
 export type EstadoMaquina = 'RUNNING' | 'STOPPED' | 'FAULT' | 'UNKNOWN';
 
@@ -29,6 +30,12 @@ export interface FilaCentro {
   fp: number | null;
   temperatura_c: number | null;
   variador_hz: number | null;
+  /** Datos del motor cargados con el ESP32 (migración 20280319000100). */
+  horometro_placa_h?: number | null;
+  /** Horómetro de placa más las horas de marcha medidas por el ESP32 desde que se cargó. */
+  horas_motor?: number | null;
+  /** Engrase (500 h) y cambio de aceite (1.000 h) con horas del ESP32, con su avance y estado. */
+  mantenimiento?: TareaMant[];
 }
 
 /** Sin un envío nuevo en este tiempo se muestra «Sin conexión» y el reloj se detiene (el ESP32 manda cada 15 s). */
@@ -154,23 +161,6 @@ export function relojDeFila(f: Pick<FilaCentro, 'state' | 'edad_s' | 'captured_a
 }
 
 /** Servicios por horómetro aprobados por Ronald el 16-dic-2026. */
-export const SERVICIOS = [
-  { clave: 'engrase', nombre: 'Engrase de motor', cadaH: 500 },
-  { clave: 'aceite', nombre: 'Cambio de aceite', cadaH: 1000 },
-] as const;
-
-/**
- * Próximo servicio por horómetro. Sin registro del último servicio hecho, se cuenta en múltiplos exactos del intervalo
- * (500, 1.000, 1.500 h…). «Pronto» cuando falta el 10 % del intervalo o menos.
- */
-export function proximoServicio(horasTotal: number | null | undefined, cadaH: number):
-  { proximoH: number; faltanH: number; avancePct: number; pronto: boolean } | null {
-  if (horasTotal == null || !Number.isFinite(horasTotal) || horasTotal < 0 || cadaH <= 0) return null;
-  const proximoH = (Math.floor(horasTotal / cadaH) + 1) * cadaH;
-  const faltanH = proximoH - horasTotal;
-  return { proximoH, faltanH, avancePct: Math.round(((cadaH - faltanH) / cadaH) * 100), pronto: faltanH <= cadaH * 0.1 };
-}
-
 /**
  * Arranques del día a partir del resumen por minuto (orden de minuto). Un arranque es pasar de no estar en marcha a
  * tener muestras en marcha. Un minuto parcial cambia de estado; dos cambios dentro del mismo minuto cuentan como uno.

@@ -83,6 +83,7 @@
 .iot-chip-sin-senal { background: #F8FAFC; color: #334155; border: 1px dashed #64748B; }
 .iot-chip-sin-datos { background: #F8FAFC; color: #475569; border: 1px solid #CBD5E1; font-weight: 600; }
 .iot-chip-media { background: #FEF3C7; color: #92400E; font-size: 12.5px; padding: 3px 8px; }
+.iot-chip-alta { background: #FEE2E2; color: #991B1B; font-size: 12.5px; padding: 3px 8px; }
 
 .iot-fila { display: flex; flex-wrap: wrap; gap: 16px; }
 .iot-fila > * { flex: 1 1 380px; }

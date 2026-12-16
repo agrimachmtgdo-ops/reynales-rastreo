@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { horas, numero, PLACAS, proximoServicio, SERVICIOS, vistaEstado } from '@/lib/centroControl';
+import { horas, numero, PLACAS, vistaEstado } from '@/lib/centroControl';
+import { anchoBarra, estadoTexto, faltanHoras } from '@/lib/mantenimiento';
 import { leerCentro, leerOperaPlanta, leerParadasHoy } from '../../leer';
 import { ListaParadas } from '../../Paradas';
 import { cargaPct, Dato, Pendiente, placaTexto, Tag } from '../../Piezas';
@@ -13,8 +14,8 @@ const BASE = '/produccion/centro-control';
 const SIN_SENSOR = ['pesaje en línea', 'humedad del grano', 'nivel de tolva', 'presión en la matriz', 'temperatura y vibración de rodamientos', 'humedad del producto'];
 
 /**
- * Pantalla 2 · Extrusora (diseño aprobado). Datos E1 en vivo, mantenimiento por horómetro (engrase de motor cada 500 h y
- * cambio de aceite cada 1.000 h, aprobados por Ronald el 16-dic-2026) y cada recuadro de E2 a E4 en su lugar.
+ * Pantalla 2 · Extrusora (diseño aprobado). Datos E1 en vivo, mantenimiento con las horas reales del motor (engrase cada 500 h y
+ * cambio de aceite cada 1.000 h, desde el último servicio cargado con el ESP32) y cada recuadro de E2 a E4 en su lugar.
  */
 export default async function PaginaExtrusora({ params }: { params: Promise<{ n: string }> }) {
   const { n } = await params;
@@ -94,26 +95,32 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
 
       <div className="iot-fila">
         <section className="iot-p iot-ancho" aria-label="Mantenimiento preventivo">
-          <div className="iot-lb">Mantenimiento preventivo · según horómetro<Tag e="E1" /></div>
-          {f?.horas_total == null ? (
-            <p className="iot-s">Se calcula con el horómetro del ESP32; aparecerá con su primera lectura.</p>
+          <div className="iot-lb">Mantenimiento preventivo · horas del motor<Tag e="E1" /></div>
+          {!f ? (
+            <p className="iot-s">Aparecerá cuando la extrusora tenga su ESP32.</p>
+          ) : f.horometro_placa_h == null || !f.mantenimiento?.length ? (
+            <p className="iot-s">Faltan los datos del motor: el administrador carga el horómetro de placa y las fechas del último engrase y cambio de aceite en Centro de control › Dispositivos.</p>
           ) : (
             <div className="iot-servicios">
-              {SERVICIOS.map((s) => {
-                const p = proximoServicio(f.horas_total, s.cadaH);
-                if (!p) return null;
+              {(f.mantenimiento ?? []).map((t) => {
+                const faltan = faltanHoras(t);
+                const pronto = t.estado !== 'al_dia' || (t.cada_horas != null && Number(t.horas) >= Number(t.cada_horas) * 0.9);
                 return (
-                  <div key={s.clave} className={`iot-servicio ${p.pronto ? 'iot-servicio-pronto' : ''}`}>
+                  <div key={t.id} className={`iot-servicio ${pronto ? 'iot-servicio-pronto' : ''}`}>
                     <div className="iot-entre">
-                      <b>{s.nombre} · cada {numero(s.cadaH)} h</b>
-                      {p.pronto && <span className="iot-chip iot-chip-media">◆ Próximo</span>}
+                      <b>{t.nombre} · cada {numero(t.cada_horas ?? 0)} h</b>
+                      {t.estado === 'vencida'
+                        ? <span className="iot-chip iot-chip-alta">▲ Vencido</span>
+                        : pronto && <span className="iot-chip iot-chip-media">◆ {estadoTexto(t)}</span>}
                     </div>
-                    <div className="iot-s">Próximo a las <b className="iot-n">{numero(p.proximoH)} h</b> · faltan <b className="iot-n">{numero(p.faltanH, 1)} h</b></div>
-                    <div className="iot-barra" role="img" aria-label={`${p.avancePct} % del intervalo`}><div style={{ width: `${p.avancePct}%` }} /></div>
+                    <div className="iot-s">Lleva <b className="iot-n">{numero(Number(t.horas), 1)} h</b>{faltan != null && faltan > 0 ? <> · faltan <b className="iot-n">{numero(faltan, 1)} h</b></> : null}
+                      {t.ultimo ? ` · último ${new Date(t.ultimo.hecho_en).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'America/La_Paz' })}` : ''}</div>
+                    <div className="iot-barra" role="img" aria-label={`${anchoBarra(t.pct)} % del intervalo`}><div style={{ width: `${anchoBarra(t.pct)}%` }} /></div>
+                    <Link className="iot-s" href={`/produccion/mantenimiento?tarea=${t.id}`}>Registrar hecho</Link>
                   </div>
                 );
               })}
-              <p className="iot-s">Horómetro actual: {horas(f.horas_total)}. Cuenta desde que se instaló el ESP32; el aviso ◆ sale cuando falta el 10 % del intervalo.</p>
+              <p className="iot-s">Horas del motor: {horas(f.horas_motor ?? null)} (placa {numero(Number(f.horometro_placa_h), 1)} h más lo medido por el ESP32). Producción recibe aviso cuando falta el 10 % o vence.</p>
             </div>
           )}
         </section>

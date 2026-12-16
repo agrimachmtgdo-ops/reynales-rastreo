@@ -9,7 +9,7 @@ const ENTREGAS: { e: string; titulo: string; bajada: string; estado: string; fil
       ['Estado: en marcha, detenida, falla, sin conexión', 'Todas', 'Saber al instante qué máquina produce', 'contacto auxiliar del contactor + entrada de falla'],
       ['Tiempo en el estado actual', 'Planta, Extrusora', 'Cuánto lleva parada o andando', 'reloj del equipo'],
       ['Horas en marcha (hoy y horómetro total)', 'Planta, Extrusora', 'Disponibilidad y mantenimiento', 'conteo de marcha'],
-      ['Mantenimiento: engrase cada 500 h, aceite cada 1.000 h', 'Extrusora', 'Planificar el servicio', 'horómetro'],
+      ['Mantenimiento: engrase cada 500 h, aceite cada 1.000 h (horas del motor)', 'Extrusora', 'Planificar el servicio; aviso al 10 % y al vencer', 'horómetro de placa + ESP32'],
       ['Arranques del día', 'Planta, Extrusora', 'Detectar arranques repetidos que dañan el motor', 'cambios de marcha por minuto'],
       ['Edad del dato', 'Todas', 'Saber si se puede confiar en el número', 'hora de llegada al ERP'],
     ],
