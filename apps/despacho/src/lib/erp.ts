@@ -19,7 +19,7 @@ export const ROLES_TERCERO: Record<string, string> = {
 
 export const ESTADOS: Record<string, string> = {
   abierto: 'Recibiendo camiones', en_precio: 'Precio por aprobar', aprobado: 'Precio aprobado',
-  registrada: 'Por aprobar', aprobada: 'Aprobada', recibida: 'Recibida', rechazada: 'Rechazada', anulada: 'Anulada',
+  registrada: 'Por aprobar', aprobada: 'Aprobada', parcial: 'Parcial', recibida: 'Recibida', rechazada: 'Rechazada', anulada: 'Anulada',
   registrado: 'Por aprobar', pagado: 'Pagado', rechazado: 'Rechazado', anulado: 'Anulado', propuesto: 'Por aprobar',
 };
 
@@ -34,6 +34,7 @@ export const CLASES_FIRMA: Record<string, string> = {
   venta: 'Venta de exportación', cobro: 'Cobro', nota_credito: 'Nota de crédito',
   saldo_inicial: 'Saldo inicial', cambio: 'Cambio de dólares', rendicion: 'Rendición de caja chica', arqueo: 'Ajuste de arqueo',
   ajuste_cierre: 'Ajuste de cierre', cxc_inicial: 'Saldo inicial por cobrar',
+  compra_parcial: 'Compra incompleta', conciliacion: 'Conciliación por firmar', conciliacion_devuelta: 'Conciliación devuelta',
 };
 
 export interface Yo {

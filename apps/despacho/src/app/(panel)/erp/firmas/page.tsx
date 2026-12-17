@@ -16,6 +16,13 @@ const ENLACE: Record<string, string> = {
   ajuste_cierre: '/erp/cierre', cxc_inicial: '/erp/cobros',
 };
 
+/** Avisos que no se aprueban aquí: llevan a su pantalla (20280326000100). */
+const AVISOS: Record<string, { enlace: (id: string) => string; boton: string }> = {
+  compra_parcial: { enlace: (id) => `/erp/compras/${id}`, boton: 'Revisar' },
+  conciliacion: { enlace: () => '/erp/conciliacion?vista=por_firmar', boton: 'Revisar y firmar' },
+  conciliacion_devuelta: { enlace: (id) => `/erp/conciliacion?id=${id}`, boton: 'Corregir' },
+};
+
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */
 export default async function PaginaFirmas({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { ok, error } = await searchParams;
@@ -47,6 +54,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
       <ComoFunciona>
         <p>Nadie aprueba lo que registró. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Lo que registra el Gerente General lo aprueba el Jefe administrativo financiero.</p>
         <p>«Posible duplicado» marca lo que tiene el mismo tercero, monto y número que otro registro: revíselo antes de aprobar. Un ajuste de cierre corrige un mes ya cerrado y lo aprueba el Gerente General.</p>
+        <p>Una compra que llegó incompleta avisa a la contadora: espere lo que falta o cierre el saldo en el detalle de la compra. Las conciliaciones cerradas esperan la firma del Gerente General; si las devuelve, la contadora ve el motivo.</p>
         <p>Un cobro se confirma cuando el dinero llegó a la cuenta; un cheque, cuando se acreditó. Los pagos se firman en la propuesta semanal, salvo los urgentes. Al rechazar se pide el motivo, que verá quien lo registró.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
@@ -61,7 +69,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
                   const parecido = parecidos.get(`${f.clase}-${f.id}`);
                   return (
                     <tr key={`${f.clase}-${f.id}`}>
-                      <td><Link href={ENLACE[f.clase] ?? '/erp'}><strong>{que}</strong></Link></td>
+                      <td><Link href={AVISOS[f.clase]?.enlace(f.id) ?? ENLACE[f.clase] ?? '/erp'}><strong>{que}</strong></Link></td>
                       <td>{f.tercero}</td>
                       <td>{f.descripcion}{parecido ? <span className="erp-secundario"><Chip tono="error">Posible duplicado</Chip> Se parece a {parecido}</span> : null}</td>
                       <td className="num"><strong>{monto(num(f.monto), f.moneda)}</strong></td>
@@ -69,7 +77,9 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
                       <td>{f.puedo_aprobar ? <Chip tono="espera">Usted · {f.nivel}</Chip> : <Chip>{f.nivel}</Chip>}</td>
                       <td>
                         <div className="erp-acciones-fila">
-                          {f.puedo_aprobar && f.clase === 'pago' && !eF3 && !firmables.has(f.id)
+                          {f.puedo_aprobar && AVISOS[f.clase]
+                            ? <Link href={AVISOS[f.clase]!.enlace(f.id)} className="boton boton-chico erp-boton-link">{AVISOS[f.clase]!.boton}</Link>
+                            : f.puedo_aprobar && f.clase === 'pago' && !eF3 && !firmables.has(f.id)
                             ? <Link href="/erp/propuestas" className="ayuda">Se firma en la propuesta</Link>
                             : f.puedo_aprobar && f.clase === 'rendicion'
                             ? <Link href="/erp/caja-chica" className="boton boton-chico erp-boton-link">Revisar y reponer</Link>

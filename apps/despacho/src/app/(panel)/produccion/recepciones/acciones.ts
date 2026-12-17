@@ -199,3 +199,44 @@ export async function registrarLoteApertura(_: Resultado | null, f: FormData): P
   revalidatePath('/produccion/recepciones');
   return { ok: true, mensaje: `Lote de apertura registrado con ${cantidad!.toLocaleString('es-BO')} kg.` };
 }
+
+// Compras del ERP que llegan a planta (20280326000100) ------------------------------------------------------------
+/**
+ * Producción confirma lo que llegó de una compra (todo o una parte). La base decide permisos, que no se reciba de más y
+ * el aviso a la contadora si llega incompleto. Sin montos: solo cantidades por renglón (campos «llega_<renglón>»).
+ */
+export async function recibirCompraProduccion(f: FormData) {
+  const id = texto(f, 'id');
+  const volver = (r: { ok: boolean; texto: string }, panel = false): never => {
+    revalidatePath('/produccion/recepciones');
+    revalidatePath('/erp', 'layout');
+    const base = `/produccion/recepciones?vista=${r.ok ? 'recibidas' : 'compras'}`;
+    const conPanel = panel && id && /^[0-9a-f-]{36}$/i.test(id) ? `${base}&compra=${id}` : base;
+    redirect(`${conPanel}&${r.ok ? 'ok' : 'error'}=${encodeURIComponent(r.texto)}`);
+  };
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) volver({ ok: false, texto: 'Elija la compra que llegó.' });
+  const lineas: { linea_id: string; cantidad: number }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('llega_') || typeof v !== 'string') continue;
+    const linea = k.slice('llega_'.length);
+    if (!/^[0-9a-f-]{36}$/i.test(linea)) continue;
+    const n = v.trim() === '' ? 0 : Number(v.replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0) volver({ ok: false, texto: 'Revise las cantidades: escriba solo números (cero si no llegó).' }, true);
+    lineas.push({ linea_id: linea, cantidad: n });
+  }
+  const foto = texto(f, 'foto_ruta');
+  if (foto && !/^recepciones\/[\w.-]+$/.test(foto)) volver({ ok: false, texto: 'El archivo de la boleta no es válido. Vuelva a subirlo.' }, true);
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('erp_compra_recibir', {
+    p_id: id, p_lineas: lineas, p_factura_numero: texto(f, 'factura_numero'), p_foto_ruta: foto, p_nota: texto(f, 'nota'),
+  });
+  if (error) volver({ ok: false, texto: mensaje(error) }, true);
+  // Producción no lee la tabla de compras (tiene montos): el estado lo da la misma función del panel.
+  const { data: compra } = await supabase.rpc('erp_compra_para_recibir', { p_id: id });
+  volver({
+    ok: true,
+    texto: (compra as { estado?: string } | null)?.estado === 'parcial'
+      ? 'Llegada anotada. Faltan renglones: la compra queda Parcial y se avisó a la contadora.'
+      : 'Llegada confirmada: la compra está completa.',
+  });
+}
