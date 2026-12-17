@@ -226,6 +226,7 @@ export async function registrarLlegadaFabrica(asignacionId: string, _: Resultado
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen', 'layout');
   revalidatePath('/programa', 'layout');
+  revalidatePath('/misiones', 'layout');
   return { ok: true, mensaje: hora ? `Llegada corregida a las ${hora}.` : 'Llegada registrada. El reloj de permanencia ya corre.' };
 }
 

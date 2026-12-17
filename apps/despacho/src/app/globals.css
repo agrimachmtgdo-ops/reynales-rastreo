@@ -10896,3 +10896,46 @@ a.tb-dia:hover { background: #f8faf8; }
   .cc-dispositivos { grid-template-columns: 1fr; }
   .cc-datos dd { font-size: 18px; }
 }
+
+/* ---- Barra de etapas del camión (caso 6273PFK): 9 pasos del pedido a la entrega ---- */
+.etapas-camion { margin: 8px 0 12px; }
+.etapas-camion-compacta { display: none; margin: 0 0 6px; font-size: 14px; color: var(--cafe); }
+.etapas-camion-barra { list-style: none; display: flex; padding: 0; margin: 0; }
+.etapas-camion-barra li { flex: 1; position: relative; text-align: center; font-size: 12px; color: var(--gris); padding-top: 32px; min-width: 0; }
+.etapas-camion-barra li::before { content: ''; position: absolute; top: 12px; left: -50%; width: 100%; height: 4px; background: var(--borde); }
+.etapas-camion-barra li:first-child::before { display: none; }
+.etapas-camion-barra li.hecha::before, .etapas-camion-barra li.omitida::before { background: var(--verde-oscuro); }
+.etapas-camion-barra .marca {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1;
+  width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--blanco); border: 2px solid var(--borde); font-weight: 600; color: var(--gris);
+}
+.etapas-camion-barra li.hecha .marca { background: var(--verde-oscuro); border-color: var(--verde-oscuro); color: var(--blanco); }
+.etapas-camion-barra li.hecha.tardio .marca {
+  background: repeating-linear-gradient(135deg, var(--verde-oscuro) 0 5px, var(--dorado) 5px 10px); border-color: var(--dorado);
+}
+.etapas-camion-barra li.actual .marca { background: var(--dorado); border-color: var(--dorado); color: var(--tinta); }
+.etapas-camion-barra li.atascada .marca, .etapas-camion-barra li.saltada .marca { background: var(--rojo); border-color: var(--rojo); color: var(--blanco); }
+.etapas-camion-barra li.omitida .marca { background: var(--verde-suave); border-color: var(--verde-borde); color: var(--gris); }
+.etapas-camion-barra li.actual .nombre { color: var(--cafe); font-weight: 600; }
+.etapas-camion-barra li.atascada .nombre, .etapas-camion-barra li.saltada .nombre { color: var(--rojo); font-weight: 600; }
+.etapas-camion-barra .nombre, .etapas-camion-barra .hora, .etapas-camion-barra .nota { display: block; overflow-wrap: anywhere; }
+.etapas-camion-barra .hora { font-size: 11px; }
+.etapas-camion-barra .nota { font-size: 11px; color: var(--aviso-texto); }
+.etapas-camion-barra li.atascada .nota, .etapas-camion-barra li.saltada .nota { color: var(--rojo); }
+.etapas-camion-aviso { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--rojo-borde); background: var(--rojo-suave); border-radius: 8px; font-size: 14px; }
+.etapas-camion-actual {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
+  margin-top: 10px; padding: 8px 12px; border: 1px solid var(--ambar-borde); background: var(--ambar-suave); border-radius: 8px; font-size: 14px;
+}
+.etapas-camion-actual p { margin: 0; }
+.etapas-camion-actual.atascado { border-color: var(--rojo-borde); background: var(--rojo-suave); }
+.etapas-camion-actual.atascado strong { color: var(--rojo); }
+@media (max-width: 700px) {
+  .etapas-camion-compacta { display: block; }
+  .etapas-camion-barra li { padding-top: 26px; }
+  .etapas-camion-barra .marca { width: 22px; height: 22px; font-size: 11px; }
+  .etapas-camion-barra li::before { top: 9px; }
+  .etapas-camion-barra .nombre, .etapas-camion-barra .hora, .etapas-camion-barra .nota { display: none; }
+}
+@media print { .etapas-camion-actual .boton, .etapas-camion-actual form { display: none; } }

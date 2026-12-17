@@ -18,7 +18,9 @@ import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/compone
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { anularPrecinto, cerrarCarga, verificarIdentidad } from '../acciones';
+import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, verificarIdentidad } from '../acciones';
+import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
+import { cargarEtapasCamion } from '@/lib/etapasCamionServidor';
 import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
 import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA, textoPosicion, type Posicion } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
@@ -68,6 +70,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     // M4: con relevo, el reparto de sacos entre las dos cuadrillas es el que calcula la base (el mismo que se paga).
     c.cuadrilla_relevo_id ? supabase.rpc('reparto_camion_estiba', { p_asignacion: id }) : Promise.resolve({ data: null }),
   ]);
+  // Barra de etapas del camión (del pedido al transportista a la entrega); vacía si la migración aún no está.
+  const etapas = (await cargarEtapasCamion(supabase, [id])).get(id);
   const tarifasEn = tarifasData as TarifasEn | null;
   const marcados = ((marcadosData ?? []) as { trabajo_id: string; cantidad: number; cuadrilla_id: string | null }[]);
   const catalogo = ((trabData ?? []) as { id: string; nombre: string; unidad: UnidadTrabajo; activo: boolean }[])
@@ -231,6 +235,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
         </div>
         {telefono && <a className="boton secundario boton-llamar no-imprimir" href={`tel:${telefono}`}><Icono d={ICONO_TELEFONO} />Llamar al chofer</a>}
       </header>
+
+      {etapas && !cancelado && (
+        <BarraEtapasCamion resumen={etapas} fichaAlmacen=""
+          marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null} />
+      )}
 
       {!cancelado && (
         <>

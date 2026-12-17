@@ -2,6 +2,9 @@ import Link from 'next/link';
 import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { textoCausa, textoHoras } from '@/lib/bloqueos';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
+import { cargarEtapasCamion } from '@/lib/etapasCamionServidor';
+import { registrarLlegadaFabrica } from '../../almacen/acciones';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
 import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
@@ -334,6 +337,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const enlaceCliente = (enlaceData ?? null) as { token: string; creado_en: string; visitas: number; ultima_visita: string | null; pin_creado_en?: string | null } | null;
   const asignaciones = (asigData ?? []) as unknown as AsignacionEnVivo[];
   const ids = asignaciones.map((a) => a.id);
+  // Barra de etapas de cada camión (del pedido al transportista a la entrega); vacía si la migración aún no está.
+  const etapasDe = await cargarEtapasCamion(supabase, ids);
   const tramoDe = (asigId: string) => asignaciones.find((a) => a.id === asigId)?.tramo ?? 1;
   // Un camión de un tramo intermedio «entrega» en el transbordo, no en el destino.
   const intermedio = (asigId: string) => tramoDe(asigId) < ultimoTramo;
@@ -617,6 +622,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           </div>
           <span className={`etiqueta ${a.etapa}`}>{a.etapa === 'entregado' && intermedio(a.id) ? 'Entregado en transbordo' : ETIQUETA_ETAPA[a.etapa]}</span>
         </div>
+        {etapasDe.get(a.id) && a.etapa !== 'cancelado' && (
+          <BarraEtapasCamion resumen={etapasDe.get(a.id)!} fichaAlmacen={`/almacen/${a.id}`}
+            marcarLlegada={permisos.marcaLlegada && (a.tramo ?? 1) === 1 ? registrarLlegadaFabrica.bind(null, a.id) : null} />
+        )}
         {(() => {
           const inv = invitacionDe(a.id);
           const vencida = inv && !inv.usado_en && new Date(inv.vence_en).getTime() < Date.now();
