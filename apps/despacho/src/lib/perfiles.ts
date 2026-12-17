@@ -12,7 +12,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
   { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
-  { id: 'planta', nombre: 'Planta (turnos)', descripcion: 'Cuenta de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular. Va sola, sin otros perfiles.' },
+  { id: 'planta', nombre: 'Jefe de turno (planta)', descripcion: 'Jefe de turno de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular, y firma con su PIN. Va sola, sin otros perfiles. Enlácela a su ficha en Catálogos → Personal.' },
   { id: 'tesoreria', nombre: 'Tesorería', descripcion: 'Cobranzas: cuentas bancarias, abonos de clientes y confirmación en el banco. Ve el resto sin editar.' },
   { id: 'porteria', nombre: 'Portería (guardia)', descripcion: 'Cuenta del guardia de la puerta: solo marca la entrada y la salida de los camiones y ve si pueden salir. Va sola, sin otros perfiles.' },
 ];
