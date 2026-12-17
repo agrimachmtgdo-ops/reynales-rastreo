@@ -26,7 +26,7 @@ test('plan v2: ocho grupos por proceso, en este orden', () => {
 test('plan v2: cada pantalla en su proceso', () => {
   assert.deepEqual(grupo('Inicio', 'gerente_general', 'administrador'), ['/', '/pendientes', '/reportes']);
   assert.deepEqual(grupo('Comercial', null, 'comercial'),
-    ['/comercial/whatsapp', '/comercial/atencion', '/pedidos', '/pedidos/cotizaciones', '/comercial/compradores', '/comercial/prospectos', '/precios', '/comercial/tareas']);
+    ['/comercial/whatsapp', '/comercial/atencion', '/pedidos', '/pedidos/cotizaciones', '/comercial/compradores', '/comercial/prospectos', '/precios', '/comercial/tareas', '/erp/terceros']);
   // Estiba y Bloqueos de ruta pasan a Despacho; Fletes por pagar aparece para quien liquida fletes sin ver el ERP completo.
   assert.deepEqual(grupo('Despacho', 'despacho', 'logistica'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos', '/erp/fletes']);
   assert.deepEqual(grupo('Despacho', 'gerente_general', 'administrador'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos']);
@@ -303,4 +303,21 @@ test('Atención comercial: un enlace; Llamadas y Rescate marcan «Atención»', 
   assert.equal(activoDe('/comercial/llamadas', enlaces), '/comercial/atencion');
   assert.equal(activoDe('/comercial/rescate', enlaces), '/comercial/atencion');
   assert.ok(!hrefs('logistica').includes('/comercial/atencion'));
+});
+
+test('comercial registra terceros clientes (pedido de Ronald 2026-12-17)', () => {
+  // Comercial sin cargo de finanzas: «Clientes (terceros)» en su grupo y solo la pestaña Terceros dentro del ERP.
+  assert.ok(grupo('Comercial', null, 'comercial').includes('/erp/terceros'));
+  assert.deepEqual(erpGruposPara(con(null, 'comercial')).map((g) => [g.titulo, g.enlaces.map((e) => e.href)]), [['Terceros', ['/erp/terceros']]]);
+  assert.deepEqual(erpGruposPara(con('comercial', 'gerencia')).map((g) => g.titulo), ['Terceros']);
+  assert.equal(veFinanzasErp(con(null, 'comercial')), false, 'no abre el resto del ERP');
+  // Quien ya ve el ERP completo no tiene el enlace repetido en Comercial.
+  assert.ok(!grupo('Comercial', 'contadora', 'logistica', 'comercial', 'tesoreria').includes('/erp/terceros'));
+  assert.ok(!grupo('Comercial', 'gerente_general', 'administrador', 'comercial').includes('/erp/terceros'));
+  // Los demás perfiles sin cargo siguen sin verlo.
+  for (const p of ['logistica', 'gerencia', 'produccion', 'almacen'] as Perfil[]) assert.ok(!hrefs(p).includes('/erp/terceros'), p);
+  // En la barra del celular y en Ctrl K aparece una sola vez.
+  const enCtrlK = gruposBuscador(con(null, 'comercial')).flatMap((g) => g.enlaces).filter((e) => e.href === '/erp/terceros');
+  assert.equal(enCtrlK.length, 1);
+  assert.equal(activoDe('/erp/terceros/nuevo', gruposPara(con(null, 'comercial')).flatMap((g) => g.enlaces)), '/erp/terceros');
 });

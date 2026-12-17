@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { ROLES_TERCERO, leerYo } from '@/lib/erp';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { veFinanzasErp } from '@/lib/menu';
 import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip } from '../Controles';
 
@@ -16,6 +18,9 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
   if (eYo) return <FaltaMigracion titulo="Terceros" />;
   const yo = leerYo(yoCrudo);
   if (!yo.terceros) return <SinAcceso titulo="Terceros" />;
+  const { data: permisos } = await consultarPermisosYModulos(supabase);
+  // Comercial sin cargo de finanzas: registra clientes; no ve la columna de cuentas bancarias.
+  const soloCliente = !veFinanzasErp(permisos);
   const { data } = await supabase.rpc('erp_terceros', { p_buscar: q ?? null });
   const todas = (data ?? []) as Fila[];
   const filas = rol ? todas.filter((t) => t.roles.includes(rol)) : todas;
@@ -24,7 +29,7 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
   return (
     <>
       <Encabezado titulo="Terceros" ayuda="Cada persona o empresa se registra una sola vez y puede tener varios papeles. El NIT o CI es obligatorio.">
-        <Link className="boton" href="/erp/terceros/nuevo">Nuevo tercero</Link>
+        <Link className="boton" href="/erp/terceros/nuevo">{soloCliente ? 'Nuevo cliente' : 'Nuevo tercero'}</Link>
       </Encabezado>
       <Resultado ok={ok} error={error} />
       {sinDoc > 0 && (
@@ -51,7 +56,7 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
         {filas.length === 0 ? <p className="erp-vacio">No hay terceros con ese filtro.</p> : (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla">
-              <thead><tr><th>Nombre</th><th>NIT o CI</th><th>Papeles</th><th>Teléfono</th><th>Ciudad</th><th>Cuenta bancaria</th></tr></thead>
+              <thead><tr><th>Nombre</th><th>NIT o CI</th><th>Papeles</th><th>Teléfono</th><th>Ciudad</th>{!soloCliente && <th>Cuenta bancaria</th>}</tr></thead>
               <tbody>
                 {filas.map((t) => (
                   <tr key={t.id}>
@@ -60,7 +65,7 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
                     <td>{t.roles.map((r) => <Chip key={r}>{ROLES_TERCERO[r] ?? r}</Chip>)}</td>
                     <td>{t.telefono ?? '—'}</td>
                     <td>{t.ciudad ?? '—'}</td>
-                    <td>{t.cuenta ?? <span className="ayuda">Sin cuenta</span>}</td>
+                    {!soloCliente && <td>{t.cuenta ?? <span className="ayuda">Sin cuenta</span>}</td>}
                   </tr>
                 ))}
               </tbody>

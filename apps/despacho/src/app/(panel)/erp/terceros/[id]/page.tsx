@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { leerYo, num } from '@/lib/erp';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { veFinanzasErp } from '@/lib/menu';
 import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import Confirmar from '../../Confirmar';
 import { Segmentado } from '../../Formulario';
@@ -25,6 +27,8 @@ export default async function PaginaTercero({ params, searchParams }: {
   if (eYo) return <FaltaMigracion titulo="Tercero" />;
   const yo = leerYo(yoCrudo);
   if (!yo.terceros && !yo.acceso) return <SinAcceso titulo="Tercero" />;
+  const { data: permisos } = await consultarPermisosYModulos(supabase);
+  const soloCliente = !veFinanzasErp(permisos);
   const [{ data: lista }, libro] = await Promise.all([
     supabase.rpc('erp_terceros', { p_buscar: null }),
     yo.acceso ? supabase.rpc('erp_libro_tercero', { p_tercero: id }) : Promise.resolve({ data: [] }),
@@ -38,11 +42,11 @@ export default async function PaginaTercero({ params, searchParams }: {
     <>
       <Resultado ok={ok} error={error} />
       {yo.terceros
-        ? <FormTercero t={t} volver={volver}
+        ? <FormTercero t={t} volver={volver} soloCliente={soloCliente}
             ayuda={t.documento ? `NIT o CI ${t.documento}` : 'Falta el NIT o CI: complételo para poder registrarle compras o pagos.'} />
         : <Encabezado titulo={t.nombre ?? 'Tercero'} ayuda={<><Link href="/erp/terceros">Terceros</Link> · {t.documento ? `NIT o CI ${t.documento}` : 'Falta el NIT o CI'}</>} />}
 
-      <section className="erp-tarjeta">
+      {!soloCliente && <section className="erp-tarjeta">
         <div className="erp-seccion-cabeza"><h2>Cuenta bancaria</h2></div>
         <p>{t.cuenta ?? <span className="ayuda">Sin cuenta registrada.</span>}</p>
         {yo.cargo === 'jefe_adm_financiero' ? (
@@ -63,7 +67,7 @@ export default async function PaginaTercero({ params, searchParams }: {
             </div>
           </form>
         ) : <p className="ayuda">La cuenta bancaria solo la registra o cambia el Jefe administrativo financiero.</p>}
-      </section>
+      </section>}
 
       {yo.acceso && (
         <section className="erp-tarjeta erp-tarjeta-tabla">
