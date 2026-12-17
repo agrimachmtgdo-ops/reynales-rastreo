@@ -27,6 +27,8 @@ const tiene = (p: Permisos, ...perfiles: Perfil[]) => perfiles.some((x) => p.per
 /** Administrador y gerencia ven casi todo el panel (salvo Usuarios, Datos de la empresa y el ERP sin cargo). */
 const todo = (p: Permisos) => p.esAdmin || tiene(p, 'gerencia');
 const NUEVO = '2027-01-11';
+/** Portería: entrada y salida de camiones con semáforo (caso 6273PFK, entrega 2). */
+const ENLACE_PORTERIA: Enlace = { href: '/porteria', texto: 'Portería', icono: 'almacen', nuevoHasta: NUEVO, claves: 'guardia puerta entrada salida placa' };
 
 /** Cargos del ERP que llevan las finanzas: gerente, jefa adm. financiera, auxiliar y contadora (registra y concilia). */
 const CARGOS_FINANZAS = ['gerente_general', 'jefe_adm_financiero', 'auxiliar_adm', 'contadora'];
@@ -112,6 +114,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Báscula y almacén', enlaces: [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', claves: 'bascula pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/almacen', modulo: 'despacho', texto: 'Almacén', icono: 'almacen', claves: 'carga salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { ...ENLACE_PORTERIA, modulo: 'despacho', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/produccion/silos', modulo: 'planta', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', claves: 'existencias stock', ver: (p) => p.veBalance },
     // Fase 1 · A · boletas de acopio y productores de maní (solo donde el módulo «acopio» está prendido: Monteagudo).
     { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', claves: 'boletas productores', ver: veAcopio },
@@ -145,6 +148,7 @@ export function gruposPara(p: Permisos): Grupo[] {
   if (p.soloPlanta) {
     return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'envasado' }] }];
   }
+  if (p.soloPorteria) return [{ titulo: 'Báscula y almacén', enlaces: [ENLACE_PORTERIA] }];
   return DEFINICION
     .map((g) => ({ titulo: g.titulo, enlaces: g.titulo === 'Finanzas' ? [...enlaceErp(p), ...visibles(g.enlaces, p)] : visibles(g.enlaces, p) }))
     .filter((g) => g.enlaces.length > 0);
@@ -216,7 +220,7 @@ const BARRA: Partial<Record<Perfil, string[]>> = {
  */
 export function barraPara(p: Permisos): Enlace[] {
   const todos = gruposBuscador(p).flatMap((g) => g.enlaces);
-  if (p.soloPlanta) return todos;
+  if (p.soloPlanta || p.soloPorteria) return todos;
   const principal = ORDEN.find((x) => p.perfiles.includes(x));
   const rutas = (principal && BARRA[principal]) || ['/', '/reportes'];
   return rutas.map((h) => todos.find((e) => e.href === h)).filter((e): e is Enlace => !!e);
