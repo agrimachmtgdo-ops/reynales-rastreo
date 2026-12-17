@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
 export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
-  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'alarmas' | 'cuentas';
+  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'personal' | 'alarmas' | 'cuentas';
 type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta' | 'gerencia';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 type Grupo = { id: GrupoCatalogo; titulo: string; icono: React.ReactNode; pestanas: Pestana[] };
@@ -51,6 +51,7 @@ const GRUPOS: Grupo[] = [
       { id: 'motivos', titulo: 'Motivos', href: '/catalogos/planta?seccion=motivos' },
       { id: 'turnos', titulo: 'Turnos', href: '/catalogos/planta?seccion=turnos' },
       { id: 'jefes', titulo: 'Jefes de turno', href: '/catalogos/planta?seccion=jefes' },
+      { id: 'personal', titulo: 'Personal', href: '/catalogos/personal' },
     ],
   },
   {
@@ -81,6 +82,7 @@ const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean;
   motivos: { tabla: 'motivos_planta', activos: true },
   turnos: { tabla: 'turnos_plantilla', activos: true },
   jefes: { tabla: 'jefes_turno', activos: true },
+  personal: { tabla: 'trabajadores', activos: true },
 };
 
 /**

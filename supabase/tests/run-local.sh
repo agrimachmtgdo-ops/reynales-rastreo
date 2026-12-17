@@ -130,6 +130,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280322000100_etapas_camion.sql ]] && continue
   # Camión sin registro en planta · E2 (Portería): va después de la 20280322000100, al final.
   [[ "$f" == *20280323000100_porteria.sql ]] && continue
+  # Jefe de turno J1 (personal y equipos de turno): se aplica al final, con su prueba y su reversión.
+  [[ "$f" == *20280324000100_personal_equipos_turno.sql ]] && continue
   # Camión sin registro en planta · E3 (registro tardío, salida a mano, app del chofer): después de la 20280323000100.
   [[ "$f" == *20280325000100_registro_tardio.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
@@ -2941,6 +2943,14 @@ echo "→ ida y vuelta de la reversión (Portería)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280323000100_porteria.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.porteria_camiones(text)') is null and to_regprocedure('public.usa_porteria()') is null and position('porteria' in pg_get_functiondef('public.guardar_personal(uuid,text,text[],boolean)'::regprocedure)) = 0 and position('porteria' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) = 0 and position('salida_sin_autorizacion' in pg_get_functiondef('public.despacho_alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('produccion' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) > 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'salida_porteria')" | grep -qx t || { echo "FALLÓ: la reversión de Portería no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
+# Jefe de turno · J1: personal, equipos de turno y costo por hora por categoría.
+echo "→ Jefe de turno J1 · personal, equipos y costo por hora"
+"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/531_personal_equipos_turno.sql
+echo "→ ida y vuelta de la reversión (personal y equipos de turno)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280324000100_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.trabajadores') is null and to_regclass('public.equipos_turno') is null and to_regclass('public.costos_hora_categoria') is null and to_regprocedure('public.guardar_trabajador(uuid,text,text,text,text,uuid,text,text,text,date,boolean,uuid,uuid,text)') is null" | grep -qx t || { echo "FALLÓ: la reversión de personal y equipos de turno no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_personal_equipos_turno.sql
 # Camión sin registro en planta · E3: salida a mano con motivo, registro tardío e interruptor de la app del chofer.
 echo "→ Camión sin registro en planta · registro tardío"
 "${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
