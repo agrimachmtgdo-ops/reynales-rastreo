@@ -3,7 +3,7 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria' | 'porteria';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
@@ -14,6 +14,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
   { id: 'planta', nombre: 'Jefe de turno (planta)', descripcion: 'Jefe de turno de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular, y firma con su PIN. Va sola, sin otros perfiles. Enlácela a su ficha en Catálogos → Personal.' },
   { id: 'tesoreria', nombre: 'Tesorería', descripcion: 'Cobranzas: cuentas bancarias, abonos de clientes y confirmación en el banco. Ve el resto sin editar.' },
+  { id: 'porteria', nombre: 'Portería (guardia)', descripcion: 'Cuenta del guardia de la puerta: solo marca la entrada y la salida de los camiones y ve si pueden salir. Va sola, sin otros perfiles.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -52,6 +53,10 @@ export interface Permisos {
   registraCarga: boolean;
   /** Marca la llegada del camión a planta: logística, almacén, producción y administrador. */
   marcaLlegada: boolean;
+  /** Usa la pantalla Portería: el guardia, logística, almacén, producción, gerencia y el administrador. */
+  usaPorteria: boolean;
+  /** La cuenta del guardia: solo ve Portería. */
+  soloPorteria: boolean;
   /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
   registraLotes: boolean;
   /** Aprueba ajustes y correcciones de lotes sobre el límite (L1): administrador o gerencia. */
@@ -198,7 +203,9 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargo
     cargaPedidos: esAdmin || esComercial,
     soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
     registraCarga: editaOperacion || tiene('almacen'),
-    marcaLlegada: editaOperacion || tiene('almacen') || tiene('produccion'),
+    marcaLlegada: editaOperacion || tiene('almacen') || tiene('produccion') || tiene('porteria'),
+    usaPorteria: editaOperacion || tiene('almacen') || tiene('produccion') || tiene('gerencia') || tiene('porteria'),
+    soloPorteria: perfiles.length === 1 && tiene('porteria'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
     veCostoPlanta: esAdmin || tiene('gerencia'),

@@ -159,7 +159,8 @@ function pasosTramo1(f: FilaEtapas, p: Plazos): Base[] {
     },
     {
       id: 'salida', texto: 'Salió', hecho: !!f.salida_en, hora: f.salida_en, quien: f.salida_por, tardio: false,
-      nota: manual ? (f.app_activa ? 'a mano' : 'a mano, sin app') : null,
+      nota: f.salida_origen === 'porteria_sin_autorizacion' ? 'portería, sin autorización' : f.salida_origen === 'porteria' ? 'portería'
+        : manual ? (f.app_activa ? 'a mano' : 'a mano, sin app') : null,
       espera: { desde: f.fin_carga ?? f.liberado_en, falta: 'Listo para salir: el chofer inicia el viaje en la app.', accion: null },
     },
     {
