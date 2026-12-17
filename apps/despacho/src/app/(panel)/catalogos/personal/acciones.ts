@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
-const MIGRACION = 'Falta aplicar en Supabase la migración de personal (20280322000100_personal_equipos_turno.sql).';
+const MIGRACION = 'Falta aplicar en Supabase la migración de personal (20280324000100_personal_equipos_turno.sql).';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);

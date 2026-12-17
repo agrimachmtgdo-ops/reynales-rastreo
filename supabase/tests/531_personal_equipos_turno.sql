@@ -113,3 +113,4 @@ delete from public.costos_hora_categoria;
 delete from public.equipos_turno where linea_id in (:'lin', :'lin2');
 delete from public.trabajadores where linea_id in (:'lin', :'lin2');
 delete from public.lineas_planta where id in (:'lin', :'lin2');
+delete from public.jefes_turno where id = :'pin';

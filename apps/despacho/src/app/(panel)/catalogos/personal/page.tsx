@@ -175,7 +175,7 @@ export default async function PaginaPersonal({ searchParams }: { searchParams: P
       />
 
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de personal (20280322000100_personal_equipos_turno.sql).</div>
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de personal (20280324000100_personal_equipos_turno.sql).</div>
       ) : !edita && !veCosto ? (
         <div className="mensaje-error">El personal lo ven administración, gerencia y producción.</div>
       ) : (

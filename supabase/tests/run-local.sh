@@ -129,7 +129,7 @@ for f in migrations/*.sql; do
   # Camión sin registro en planta · E1 (barra de etapas y alarmas): copia alarmas_fuentes de 20280319; al final.
   [[ "$f" == *20280322000100_etapas_camion.sql ]] && continue
   # Jefe de turno J1 (personal y equipos de turno): se aplica al final, con su prueba y su reversión.
-  [[ "$f" == *20280323000100_personal_equipos_turno.sql ]] && continue
+  [[ "$f" == *20280324000100_personal_equipos_turno.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2932,12 +2932,12 @@ echo "→ ida y vuelta de la reversión (barra de etapas)"
 "${PSQL[@]}" -d "$DB" -f migrations/20280322000100_etapas_camion.sql
 # Jefe de turno · J1: personal, equipos de turno y costo por hora por categoría.
 echo "→ Jefe de turno J1 · personal, equipos y costo por hora"
-"${PSQL[@]}" -d "$DB" -f migrations/20280323000100_personal_equipos_turno.sql
-"${PSQL[@]}" -d "$DB" -f tests/530_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/531_personal_equipos_turno.sql
 echo "→ ida y vuelta de la reversión (personal y equipos de turno)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280323000100_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280324000100_personal_equipos_turno.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.trabajadores') is null and to_regclass('public.equipos_turno') is null and to_regclass('public.costos_hora_categoria') is null and to_regprocedure('public.guardar_trabajador(uuid,text,text,text,text,uuid,text,text,text,date,boolean,uuid,uuid,text)') is null" | grep -qx t || { echo "FALLÓ: la reversión de personal y equipos de turno no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280323000100_personal_equipos_turno.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_personal_equipos_turno.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
