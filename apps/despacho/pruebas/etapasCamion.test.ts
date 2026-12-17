@@ -73,3 +73,28 @@ test('tramo 2 del transbordo: 5 pasos', () => {
   assert.deepEqual(r.pasos.map((p) => p.texto), ['Asignado', 'Llegó al transbordo', 'Recepción', 'En ruta', 'Entregado']);
   assert.equal(r.actual?.texto, 'Recepción');
 });
+
+test('6273PFK: llegada vencida ofrece «Ya salió: regularizar» y avisa que el chofer no activó la app', () => {
+  const r = etapasCamion(base, ahora);
+  assert.equal(r.ofrecerRegularizar, true);
+  assert.equal(r.sinApp, true);
+  assert.equal(r.regularizado, null);
+});
+
+test('regularizado: datos de planta cargados después de la salida quedan en rayado', () => {
+  const r = etapasCamion({
+    ...base, etapa: 'en_ruta', salida_en: hace(10), salida_origen: 'porteria_sin_autorizacion', salida_por: 'Guardia',
+    registro_tardio_en: hace(1), registro_tardio_por: 'Ronald', registro_tardio_motivo: 'Cargó y salió sin registro',
+    llegada_en: hace(0.9), liberado_en: hace(0.8), liberado_por: 'Ronald', lotes: 2, cuadrilla: true, inicio_carga: hace(0.7), fin_carga: hace(0.5),
+  }, ahora);
+  assert.equal(r.ofrecerRegularizar, false);
+  assert.deepEqual(r.regularizado, { en: hace(1), por: 'Ronald', motivo: 'Cargó y salió sin registro' });
+  for (const id of ['llegada', 'inspeccion', 'carga', 'cierre']) {
+    const p = r.pasos.find((x) => x.id === id)!;
+    assert.equal(p.estado, 'hecha', id);
+    assert.equal(p.tardio, true, id);
+  }
+  assert.equal(r.pasos[7]!.nota, 'portería, sin autorización');
+  assert.deepEqual(r.saltados, []);
+  assert.equal(r.sinApp, false, 'ya salió: no se avisa de la app');
+});

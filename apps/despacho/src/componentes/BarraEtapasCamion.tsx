@@ -32,14 +32,17 @@ export default function BarraEtapasCamion({
   resumen,
   fichaAlmacen,
   marcarLlegada,
+  regularizar = null,
 }: {
   resumen: ResumenEtapas;
   /** Ruta de la ficha del camión en Almacén para los botones («» si ya estamos en ella). */
   fichaAlmacen: string;
   /** Acción para «Marcar llegada» (null si la persona no puede marcarla). */
   marcarLlegada: ((previo: Resultado | null, datos: FormData) => Promise<Resultado>) | null;
+  /** Acción para «Ya salió: regularizar» (null si la persona no puede regularizar). */
+  regularizar?: ((previo: Resultado | null, datos: FormData) => Promise<Resultado>) | null;
 }) {
-  const { pasos, actual, saltados } = resumen;
+  const { pasos, actual, saltados, regularizado, ofrecerRegularizar, sinApp } = resumen;
   const n = numeroActual(resumen);
   return (
     <div className="etapas-camion">
@@ -58,10 +61,30 @@ export default function BarraEtapasCamion({
           </li>
         ))}
       </ol>
-      {saltados.length > 0 && (
-        <p className="etapas-camion-aviso" role="status">
-          <strong>No se registró:</strong> {saltados.join(', ')}. El camión siguió sin estos pasos: registre los datos que faltan.
+      {regularizado && (
+        <p className="etapas-camion-tardio" role="status">
+          <strong>Registro tardío</strong> desde {cuando(regularizado.en)}{regularizado.por ? ` por ${regularizado.por}` : ''}: «{regularizado.motivo}».
+          Los datos de planta se están cargando después de la salida.
         </p>
+      )}
+      {!regularizado && saltados.length > 0 && (
+        <p className="etapas-camion-aviso" role="status">
+          <strong>No se registró:</strong> {saltados.join(', ')}. El camión siguió sin estos pasos: regularícelo y registre los datos que faltan.
+        </p>
+      )}
+      {sinApp && (
+        <p className="etapas-camion-app" role="status">El chofer todavía no activó la app: sin ella no hay GPS. Pídale que ingrese el código antes de cargar.</p>
+      )}
+      {ofrecerRegularizar && regularizar && (
+        <FormularioAccion accion={regularizar} boton="Ya salió: regularizar" claseBoton="boton peligro" clase="etapas-camion-regularizar no-imprimir"
+          confirmar={{
+            titulo: '¿El camión ya cargó o salió sin registros?',
+            texto: 'Queda marcado como registro tardío, con su nombre y el motivo. Después registre la llegada, los lotes, la balanza, la cuadrilla y el cierre (el administrador puede liberarlo).',
+            accion: 'Sí, regularizar', peligro: true,
+            motivo: { etiqueta: 'Qué pasó (al menos 10 letras)', minimo: 10 },
+          }}>
+          <span hidden />
+        </FormularioAccion>
       )}
       {actual && (
         <div className={`etapas-camion-actual${actual.atascado ? ' atascado' : ''}`}>

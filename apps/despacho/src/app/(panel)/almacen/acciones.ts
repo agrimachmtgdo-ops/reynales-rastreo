@@ -532,3 +532,15 @@ export async function anularPagoEstiba(pago: string, _: Resultado | null, f: For
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Pago anulado: la semana volvió a «Aprobada».' };
 }
+
+/** Registro tardío (caso 6273PFK, E3): el camión salió sin registros; se cargan los datos después, con motivo y constancia. */
+export async function regularizarCamion(asignacionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = String(f.get('motivo') ?? '').trim();
+  if (motivo.length < 10) return { ok: false, mensaje: 'Escriba qué pasó (al menos 10 letras): queda en el historial del camión.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('regularizar_camion', { p_asignacion: asignacionId, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/misiones', 'layout');
+  return { ok: true, mensaje: 'Camión en regularización: registre ahora la llegada, los lotes, la balanza, la cuadrilla y el cierre.' };
+}

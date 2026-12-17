@@ -18,7 +18,7 @@ import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/compone
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, verificarIdentidad } from '../acciones';
+import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, regularizarCamion, verificarIdentidad } from '../acciones';
 import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
 import { cargarEtapasCamion } from '@/lib/etapasCamionServidor';
 import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
@@ -238,7 +238,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
 
       {etapas && !cancelado && (
         <BarraEtapasCamion resumen={etapas} fichaAlmacen=""
-          marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null} />
+          marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null}
+          regularizar={permisos.registraCarga ? regularizarCamion.bind(null, id) : null} />
       )}
 
       {!cancelado && (

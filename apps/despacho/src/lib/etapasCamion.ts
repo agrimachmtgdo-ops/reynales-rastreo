@@ -37,6 +37,9 @@ export type FilaEtapas = {
   entrega_en: string | null;
   entrega_origen: string | null;
   app_activa: boolean;
+  registro_tardio_en?: string | null;
+  registro_tardio_por?: string | null;
+  registro_tardio_motivo?: string | null;
 };
 
 /**
@@ -67,6 +70,12 @@ export type ResumenEtapas = {
   actual: { texto: string; desde: string | null; falta: string; accion: AccionEtapa; atascado: boolean } | null;
   /** Pasos que no se registraron y el camión siguió (para el aviso rojo). */
   saltados: string[];
+  /** Regularización (registro tardío) con quién y por qué; null si no se regularizó. */
+  regularizado: { en: string; por: string | null; motivo: string } | null;
+  /** Ofrecer «Ya salió: regularizar»: tramo 1, sin regularizar y con pasos saltados o la llegada vencida. */
+  ofrecerRegularizar: boolean;
+  /** El chofer no activó la app y el camión aún no sale. */
+  sinApp: boolean;
 };
 
 export type Plazos = { sinLlegadaH: number; sinCerrarH: number; sinInspeccionH: number };
@@ -201,9 +210,15 @@ export function etapasCamion(f: FilaEtapas, ahora: number = Date.now(), plazos: 
   const cancelado = f.etapa === 'cancelado';
   let actual: ResumenEtapas['actual'] = null;
   const saltados: string[] = [];
+  const salida = ms(f.salida_en);
+  // Registrado después de la salida: la hora del paso es posterior a la salida del camión (registro tardío).
+  const DE_PLANTA = new Set(['llegada', 'inspeccion', 'carga', 'cierre']);
   const pasos: PasoEtapa[] = bases.map((b, i) => {
     const { hecho, omitido, espera, ...resto } = b;
-    if (hecho) return { ...resto, estado: 'hecha' };
+    if (hecho) {
+      const despues = DE_PLANTA.has(b.id) && Number.isFinite(salida) && ms(b.hora) > salida;
+      return { ...resto, estado: 'hecha', tardio: resto.tardio || despues, nota: despues ? (resto.nota ?? 'registrado después') : resto.nota };
+    }
     if (omitido) return { ...resto, estado: 'omitida', hora: null, quien: null };
     // Un paso posterior ya está cumplido: este se saltó (no se registró).
     if (i < ultimoHecho) {
@@ -217,7 +232,14 @@ export function etapasCamion(f: FilaEtapas, ahora: number = Date.now(), plazos: 
     actual = { texto: b.texto, desde, falta: espera?.falta ?? '', accion: espera?.accion ?? null, atascado: vencido };
     return { ...resto, estado: vencido ? 'atascada' : 'actual', hora: desde, quien: null, tardio: false, nota };
   });
-  return { pasos, actual, saltados };
+  const tramo1 = (f.tramo ?? 1) < 2;
+  const regularizado = f.registro_tardio_en && f.registro_tardio_motivo
+    ? { en: f.registro_tardio_en, por: f.registro_tardio_por ?? null, motivo: f.registro_tardio_motivo } : null;
+  const actualId = pasos.find((p) => p.estado === 'actual' || p.estado === 'atascada')?.id;
+  const ofrecerRegularizar = tramo1 && !regularizado && !cancelado
+    && (saltados.length > 0 || (actualId === 'llegada' && pasos.some((p) => p.id === 'llegada' && p.estado === 'atascada')));
+  const sinApp = tramo1 && !cancelado && !f.app_activa && !f.salida_en;
+  return { pasos, actual, saltados, regularizado, ofrecerRegularizar, sinApp };
 }
 
 /** Número de paso visible (1 a 9) del paso actual, para la barra compacta del celular. */

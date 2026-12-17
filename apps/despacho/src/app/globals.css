@@ -10939,3 +10939,6 @@ a.tb-dia:hover { background: #f8faf8; }
   .etapas-camion-barra .nombre, .etapas-camion-barra .hora, .etapas-camion-barra .nota { display: none; }
 }
 @media print { .etapas-camion-actual .boton, .etapas-camion-actual form { display: none; } }
+.etapas-camion-tardio { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--ambar-borde); background: var(--ambar-suave); border-radius: 8px; font-size: 14px; color: var(--aviso-texto); }
+.etapas-camion-app { margin: 8px 0 0; font-size: 13px; color: var(--aviso-texto); }
+.etapas-camion-regularizar { margin-top: 8px; }

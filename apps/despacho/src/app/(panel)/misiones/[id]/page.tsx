@@ -4,7 +4,7 @@ import { textoCausa, textoHoras } from '@/lib/bloqueos';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
 import { cargarEtapasCamion } from '@/lib/etapasCamionServidor';
-import { registrarLlegadaFabrica } from '../../almacen/acciones';
+import { registrarLlegadaFabrica, regularizarCamion } from '../../almacen/acciones';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
 import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
@@ -624,7 +624,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         </div>
         {etapasDe.get(a.id) && a.etapa !== 'cancelado' && (
           <BarraEtapasCamion resumen={etapasDe.get(a.id)!} fichaAlmacen={`/almacen/${a.id}`}
-            marcarLlegada={permisos.marcaLlegada && (a.tramo ?? 1) === 1 ? registrarLlegadaFabrica.bind(null, a.id) : null} />
+            marcarLlegada={permisos.marcaLlegada && (a.tramo ?? 1) === 1 ? registrarLlegadaFabrica.bind(null, a.id) : null}
+            regularizar={permisos.registraCarga && (a.tramo ?? 1) === 1 ? regularizarCamion.bind(null, a.id) : null} />
         )}
         {(() => {
           const inv = invitacionDe(a.id);
@@ -1013,7 +1014,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                       {ETAPAS.map((e) => <option key={e} value={e}>{ETIQUETA_ETAPA[e]}</option>)}
                     </select>
                   </label>
-                  <label>Nota (obligatoria para Entregado o Cancelado)<input name="nota" placeholder="Ej. chofer avisó por teléfono" /></label>
+                  <label>Nota (obligatoria para Entregado o Cancelado; para sacar de fábrica a mano, al menos 10 letras)<input name="nota" placeholder="Ej. chofer avisó por teléfono" /></label>
                 </div>
               </FormularioAccion>
             </details>
