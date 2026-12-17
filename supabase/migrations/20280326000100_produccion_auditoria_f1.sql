@@ -62,6 +62,7 @@ drop trigger if exists turnos_planta_aprobar_con_datos on public.turnos_planta;
 create trigger turnos_planta_aprobar_con_datos
   before update of estado on public.turnos_planta
   for each row execute function public.turnos_planta_aprobar_con_datos();
+revoke execute on function public.turnos_planta_aprobar_con_datos() from public, anon, authenticated;
 
 -- 2. Cierre del día: la soya sale del silo de la línea ---------------------------------------------------------------
 create or replace function public.cierres_dia_silo_de_linea()
@@ -82,6 +83,7 @@ drop trigger if exists cierres_dia_silo_de_linea on public.cierres_dia_planta;
 create trigger cierres_dia_silo_de_linea
   before insert on public.cierres_dia_planta
   for each row execute function public.cierres_dia_silo_de_linea();
+revoke execute on function public.cierres_dia_silo_de_linea() from public, anon, authenticated;
 
 -- 3. Catálogo de Yacuiba (con respaldo) ------------------------------------------------------------------------------
 create schema if not exists respaldos;
@@ -89,6 +91,7 @@ create table if not exists respaldos.auditoria_f1_20261217_lineas as
   select id, nombre, silo_materia_prima_id, now() as respaldado_en from public.lineas_planta;
 create table if not exists respaldos.auditoria_f1_20261217_silos as
   select id, codigo, nombre, now() as respaldado_en from public.silos where codigo in ('SI-01', 'SI-02');
+revoke all on respaldos.auditoria_f1_20261217_lineas, respaldos.auditoria_f1_20261217_silos from public;
 
 -- Línea de soya para leche (Yacuiba): sin silo de materia prima → SI-02.
 update public.lineas_planta l
