@@ -126,6 +126,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280319000100_iot_mantenimiento_horometro.sql ]] && continue
   [[ "$f" == *20280320000100_erp_correcciones_punta_a_punta.sql ]] && continue
   [[ "$f" == *20280321000100_iot_paradas_solo_lectura.sql ]] && continue
+  # Camión sin registro en planta · E1 (barra de etapas y alarmas): copia alarmas_fuentes de 20280319; al final.
+  [[ "$f" == *20280322000100_etapas_camion.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2918,6 +2920,14 @@ echo "→ ida y vuelta de la reversión (IoT paradas solo de lectura)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280321000100_iot_paradas_solo_lectura.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_asignar_motivo_parada(uuid,uuid,text)') is not null and to_regprocedure('public.iot_parada_a_turno(uuid)') is not null and position('iot_parada_a_turno' in pg_get_functiondef('public.iot_detectar_paradas(uuid,timestamptz)'::regprocedure)) > 0 and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'iot_paradas' and column_name = 'motivo_id')" | grep -qx t || { echo "FALLÓ: la reversión de IoT paradas solo de lectura no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280321000100_iot_paradas_solo_lectura.sql
+# Camión sin registro en planta · E1: llegada por producción, datos de la barra de etapas y alarmas de camión atascado.
+echo "→ Camión sin registro en planta · barra de etapas y alarmas"
+"${PSQL[@]}" -d "$DB" -f migrations/20280322000100_etapas_camion.sql
+"${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
+echo "→ ida y vuelta de la reversión (barra de etapas)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280322000100_etapas_camion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.etapas_camion(uuid[])') is null and to_regprocedure('public.despacho_alarmas_fuentes(boolean)') is null and position('despacho_alarmas' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('iot_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('produccion' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'llegada_fabrica_por') and not exists (select 1 from public.alarma_tipos where tipo = 'camion_sin_llegada')" | grep -qx t || { echo "FALLÓ: la reversión de la barra de etapas no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280322000100_etapas_camion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

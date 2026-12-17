@@ -216,11 +216,11 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
 
       {porLlegarHoy.length > 0 && (
         <section className="por-llegar" aria-labelledby="titulo-por-llegar">
-          <h2 id="titulo-por-llegar">Por llegar hoy ({porLlegarHoy.length})</h2>
+          <h2 id="titulo-por-llegar">Camiones por llegar ({porLlegarHoy.length})</h2>
           <ul>
             {porLlegarHoy.map((c) => {
               const p = presentacionDe(c);
-              const retraso = p && diaBo(p) === hoy ? minutosEntre(p, ahora) : 0;
+              const retraso = p ? minutosEntre(p, ahora) : 0;
               const tel = c.conductor?.telefono?.replace(/[^0-9+]/g, '');
               return (
                 <li key={c.id}>
@@ -234,7 +234,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                   </span>
                   <span className="por-llegar-acciones no-imprimir">
                     {tel && <a className="boton secundario" href={`tel:${tel}`}>Llamar</a>}
-                    {puedeVer && (
+                    {permisos.marcaLlegada && (
                       <FormularioAccion accion={registrarLlegadaFabrica.bind(null, c.id)} boton="Llegó" clase="form-llego">
                         <span hidden />
                       </FormularioAccion>
