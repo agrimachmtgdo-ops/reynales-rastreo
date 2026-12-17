@@ -508,6 +508,7 @@ export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, 
   const { error } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
   if (error) return errorBase(error);
   revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}`);
   return { ok: true, mensaje: 'Horas guardadas: la producción del turno se calculó con ellas.' };
 }
 
