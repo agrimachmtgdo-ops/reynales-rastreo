@@ -1,4 +1,4 @@
--- Reversión de 20280326000100_erp_recepcion_parcial_firma_conciliacion: compras sin recepción parcial ni tipo (bien o servicio),
+-- Reversión de 20280327000100_erp_recepcion_parcial_firma_conciliacion: compras sin recepción parcial ni tipo (bien o servicio),
 -- erp_compra_recibir(uuid, text) y erp_conciliacion_cerrar(uuid, text) como antes, sin devolución ni firma de varias
 -- conciliaciones. El almacenamiento «erp» queda (vacío): Supabase no deja borrarlo por SQL. Las funciones vuelven a su versión de 20280320000100 (o de su fase).
 -- Se detiene si hay datos que se perderían: recepciones registradas, compras parciales o de servicio, conciliaciones con

@@ -8,7 +8,7 @@ import RecibirLineas, { type LineaRecibir } from './RecibirLineas';
 import { recibirCompraProduccion } from './acciones';
 
 /*
- * Producción · Recepciones · compras del ERP que llegan a planta (20280326000100, plan aprobado 17-dic-2026).
+ * Producción · Recepciones · compras del ERP que llegan a planta (20280327000100, plan aprobado 17-dic-2026).
  * Edwin confirma lo que llegó, también por partes. Solo bienes que entran a planta y sin montos ni precios.
  */
 
@@ -73,7 +73,7 @@ export default async function ComprasErp({ supabase, vista, compra, ok, error }:
       {ok ? <div className="mensaje-ok" role="status">{ok}</div> : null}
       {porLlegar.error ? (
         <div className="mensaje-error">Las compras por llegar no están disponibles. Falta aplicar en Supabase la migración
-          20280326000100_erp_recepcion_parcial_firma_conciliacion.sql o su usuario no recibe compras.</div>
+          20280327000100_erp_recepcion_parcial_firma_conciliacion.sql o su usuario no recibe compras.</div>
       ) : vista === 'compras' ? (
         <section className="erp-tarjeta erp-tarjeta-tabla">
           <div className="erp-tarjeta-cabeza"><h2>Compras aprobadas que esperan llegar a planta</h2></div>

@@ -134,8 +134,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280324000100_personal_equipos_turno.sql ]] && continue
   # Camión sin registro en planta · E3 (registro tardío, salida a mano, app del chofer): después de la 20280323000100.
   [[ "$f" == *20280325000100_registro_tardio.sql ]] && continue
+  # Auditoría de producción · Fase 1: redefine terminar_correccion y usa los turnos y el cierre del día; va al final.
+  [[ "$f" == *20280326000100_produccion_auditoria_f1.sql ]] && continue
   # ERP · recepción parcial de compras (producción) y firma de conciliaciones (Gerente General): después de las correcciones del ERP.
-  [[ "$f" == *20280326000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
+  [[ "$f" == *20280327000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2963,13 +2965,21 @@ echo "→ ida y vuelta de la reversión (registro tardío)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280325000100_registro_tardio.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.regularizar_camion(uuid,text)') is null and to_regprocedure('public.trg_cierre_requiere_app()') is null and position('Solo logística o el administrador marcan' in pg_get_functiondef('public.cambiar_etapa_manual(uuid,etapa_envio,text)'::regprocedure)) = 0 and position('registro_tardio' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) = 0 and position('salida_porteria' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) > 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'registro_tardio_en') and not exists (select 1 from public.configuracion where clave = 'app_chofer_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión del registro tardío no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
+# Auditoría de producción · Fase 1: turno tardío con horas y aditivos, aprobación con datos y silo de la línea en el cierre del día.
+echo "→ Auditoría de producción · fase 1"
+"${PSQL[@]}" -d "$DB" -f migrations/20280326000100_produccion_auditoria_f1.sql
+"${PSQL[@]}" -d "$DB" -f tests/533_produccion_auditoria_f1.sql
+echo "→ ida y vuelta de la reversión (auditoría de producción fase 1)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280326000100_produccion_auditoria_f1.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_datos_reales_turno(uuid,text)') is null and to_regprocedure('public.turnos_planta_aprobar_con_datos()') is null and to_regprocedure('public.cierres_dia_silo_de_linea()') is null and position('exigir_datos_reales_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname in ('turnos_planta_aprobar_con_datos', 'cierres_dia_silo_de_linea'))" | grep -qx t || { echo "FALLÓ: la reversión de la auditoría de producción fase 1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280326000100_produccion_auditoria_f1.sql
 # ERP · recepción parcial de compras por producción (deuda solo por lo que llegó, aviso a la contadora y cierre del saldo) y
 # firma de conciliaciones por el Gerente General (extracto adjunto, devolución con motivo, firmar todas las que cuadran).
 echo "→ ERP · recepción parcial de compras y firma de conciliaciones"
-"${PSQL[@]}" -d "$DB" -f migrations/20280326000100_erp_recepcion_parcial_firma_conciliacion.sql
-"${PSQL[@]}" -d "$DB" -f tests/533_erp_recepcion_parcial_firma.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280327000100_erp_recepcion_parcial_firma_conciliacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/534_erp_recepcion_parcial_firma.sql
 echo "→ ida y vuelta de la reversión (recepción parcial y firma de conciliaciones)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280326000100_erp_recepcion_parcial_firma_conciliacion.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280327000100_erp_recepcion_parcial_firma_conciliacion.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.erp_compra_recibir(uuid,text)') is not null
   and to_regprocedure('public.erp_compra_recibir(uuid,jsonb,text,text,text)') is null
   and to_regprocedure('public.erp_conciliacion_cerrar(uuid,text)') is not null
@@ -2981,7 +2991,7 @@ echo "→ ida y vuelta de la reversión (recepción parcial y firma de conciliac
   and position('compra_parcial' in pg_get_functiondef('public.erp_pendientes()'::regprocedure)) = 0
   and position('conciliacion_devuelta' in pg_get_functiondef('public.erp_pendientes_caja()'::regprocedure)) = 0
   and not exists (select 1 from pg_policies where schemaname = 'storage' and policyname in ('erp_archivo_leer', 'erp_archivo_subir'))" | grep -qx t || { echo "FALLÓ: la reversión de la recepción parcial y la firma de conciliaciones no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280326000100_erp_recepcion_parcial_firma_conciliacion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280327000100_erp_recepcion_parcial_firma_conciliacion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

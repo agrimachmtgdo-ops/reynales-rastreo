@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 
 type Conciliacion = {
   id: string; cuenta: string; moneda: Moneda; mes: string; saldo_extracto: number | null; estado: string; diferencia: number | null; pendientes: number;
-  // 20280326000100: firma del Gerente General y devolución a la contadora.
+  // 20280327000100: firma del Gerente General y devolución a la contadora.
   saldo_sistema?: number; cerrada_por?: string | null; cerrada_en?: string | null; firmada_por?: string | null; firmada_en?: string | null;
   devuelta_motivo?: string | null; devuelta_por?: string | null; devuelta_en?: string | null; con_extracto?: boolean; puedo_firmar?: boolean;
 };

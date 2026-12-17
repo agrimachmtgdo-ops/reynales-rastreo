@@ -18,7 +18,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 | 5 | 6 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    if (fase === 6) return 'Falta aplicar en Supabase la migración de la recepción parcial y la firma de conciliaciones (20280326000100_erp_recepcion_parcial_firma_conciliacion.sql).';
+    if (fase === 6) return 'Falta aplicar en Supabase la migración de la recepción parcial y la firma de conciliaciones (20280327000100_erp_recepcion_parcial_firma_conciliacion.sql).';
     if (fase === 5) return 'Falta aplicar en Supabase la migración del saldo inicial por cobrar (20280316000100_erp_menu_contadora_cxc_inicial.sql).';
     if (fase === 4) return 'Falta aplicar en Supabase la migración del ERP fase 4 (20280311000100_erp_fase4_posicion_cierre.sql).';
     if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
@@ -59,7 +59,7 @@ function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): 
 const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
 /** Funciones de la fase 3 (pagos, caja y bancos). */
 const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion_(abrir|guardar|pendiente)|dia_pagos)/;
-/** Recepción parcial de compras y firma de conciliaciones (20280326000100). */
+/** Recepción parcial de compras y firma de conciliaciones (20280327000100). */
 const FASE6 = /^erp_(compra_recibir|compra_cerrar_saldo|conciliacion_(cerrar|devolver|firmar))/;
 /** Funciones de la fase 4 (posición diaria y cierre mensual). */
 const FASE4 = /^erp_(cierre|ajuste_cierre)/;
