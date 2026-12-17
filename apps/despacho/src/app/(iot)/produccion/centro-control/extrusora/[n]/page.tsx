@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { horas, numero, PLACAS, vistaEstado } from '@/lib/centroControl';
+import { horas, numero, PLACAS, totalesPorTurno, vistaEstado } from '@/lib/centroControl';
 import { anchoBarra, estadoTexto, faltanHoras } from '@/lib/mantenimiento';
-import { leerCentro, leerOperaPlanta, leerParadasHoy } from '../../leer';
+import { leerCentro, leerParadasHoy } from '../../leer';
 import { ListaParadas } from '../../Paradas';
 import { cargaPct, Dato, Pendiente, placaTexto, Tag } from '../../Piezas';
 import { ChipEstado, DesdeVivo, MarchaHoy, UltimaLectura } from '../../Vivo';
@@ -19,12 +19,15 @@ const SIN_SENSOR = ['pesaje en línea', 'humedad del grano', 'nivel de tolva', '
  */
 export default async function PaginaExtrusora({ params }: { params: Promise<{ n: string }> }) {
   const { n } = await params;
-  const [{ extrusoras, leidoMs }, hoy, operaPlanta] = await Promise.all([leerCentro(), leerParadasHoy(), leerOperaPlanta()]);
+  const [{ extrusoras, leidoMs }, hoy] = await Promise.all([leerCentro(), leerParadasHoy()]);
   const x = extrusoras.find((e) => String(e.n) === n);
   if (!x) notFound();
   const f = x.fila;
   const placa = PLACAS[x.n];
   const carga = cargaPct(x);
+  // Sus paradas y las que el jefe anotó para la línea sin nombrar extrusora.
+  const linea = hoy.equipos.find((e) => e.equipo_id === x.equipo_id)?.linea_id ?? null;
+  const filasParadas = hoy.filas.filter((p) => p.equipo_id === x.equipo_id || (p.equipo_id == null && p.linea_id === linea));
 
   return (
     <>
@@ -89,8 +92,8 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
       </div>
 
       <div className="iot-fila">
-        <ListaParadas paradas={hoy.paradas.filter((p) => p.equipo_id === x.equipo_id)} motivos={hoy.motivos} puedeAsignar={operaPlanta}
-          nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} leidoMs={hoy.leidoMs} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`} />
+        <ListaParadas filas={filasParadas} totales={totalesPorTurno(filasParadas, hoy.turnos)}
+          nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`} />
       </div>
 
       <div className="iot-fila">

@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { estadoTurnoParada, horaLaPaz, numero, PLACAS, vistaEstado, type ParadaIot } from '@/lib/centroControl';
-import { leerCentro, leerOperaPlanta, leerParadasHoy, type Extrusora } from './leer';
+import { horaLaPaz, numero, PLACAS, vistaEstado, type ParadaIot } from '@/lib/centroControl';
+import { leerCentro, leerParadasHoy, type Extrusora } from './leer';
 import { ListaParadas, textoResumen } from './Paradas';
 import { cargaPct, Dato, placaTexto, Tag } from './Piezas';
 import { ChipEstado, DesdeVivo, MarchaHoy } from './Vivo';
@@ -14,7 +14,7 @@ const BASE = '/produccion/centro-control';
  * horas de marcha de hoy y arranques en vivo; lo de E2 a E4 aparece en su lugar con «— sin dato» y su etiqueta.
  */
 export default async function PaginaPlanta() {
-  const [{ extrusoras, leidoMs }, hoy, operaPlanta] = await Promise.all([leerCentro(), leerParadasHoy(), leerOperaPlanta()]);
+  const [{ extrusoras, leidoMs }, hoy] = await Promise.all([leerCentro(), leerParadasHoy()]);
   const nombres = Object.fromEntries(extrusoras.map((x) => [x.equipo_id, `Extrusora ${x.n}`]));
   return (
     <>
@@ -58,7 +58,7 @@ export default async function PaginaPlanta() {
         </section>
       </div>
       <div className="iot-fila">
-        <ListaParadas paradas={hoy.paradas} motivos={hoy.motivos} puedeAsignar={operaPlanta} nombres={nombres} leidoMs={hoy.leidoMs} error={hoy.error} />
+        <ListaParadas filas={hoy.filas} totales={hoy.totales} nombres={nombres} error={hoy.error} />
       </div>
     </>
   );
@@ -104,14 +104,14 @@ function Tarjeta({ x, leidoMs, abierta }: { x: Extrusora; leidoMs: number; abier
       )}
       {parada && (
         <div className="iot-motivo">
-          <div className="iot-lb">Motivo de la parada<Tag e="E1" /></div>
+          <div className="iot-lb">Parada en curso<Tag e="E1" /></div>
           {abierta ? (
             <div className="iot-s">
-              Parada desde las {horaLaPaz(abierta.inicio)} · <b>{abierta.motivo ?? 'motivo por asignar'}</b>{abierta.motivo_id ? ` · ${estadoTurnoParada(abierta).texto.toLowerCase()}` : ''}.{' '}
+              Parada desde las {horaLaPaz(abierta.inicio)}. El jefe de turno la anota en el módulo Turno.{' '}
               <a href="#paradas">Ver paradas de hoy</a>
             </div>
           ) : (
-            <div className="iot-s">Cuando la parada llegue a 1 minuto aparecerá en <a href="#paradas">Paradas de hoy</a> para ponerle el motivo.</div>
+            <div className="iot-s">Cuando la parada llegue a 1 minuto aparecerá en <a href="#paradas">Paradas de hoy</a>.</div>
           )}
         </div>
       )}

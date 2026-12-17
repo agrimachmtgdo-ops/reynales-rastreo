@@ -182,14 +182,11 @@
 }
 
 /* Paradas del turno (ESP32): el jefe de turno elige el motivo en la tabla. */
-.iot-form-motivo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.iot-form-motivo select, .iot-form-motivo input { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #94A3B8; border-radius: 8px; background: #fff; color: var(--iot-texto); min-width: 0; }
-.iot-form-motivo select { max-width: 220px; }
-.iot-form-motivo input { width: 150px; }
-.iot-form-motivo button { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--iot-acento); color: #fff; cursor: pointer; }
-.iot-form-motivo button:disabled { opacity: .6; cursor: default; }
 .iot-texto-error { color: #991B1B !important; }
-.iot-turno-sin-motivo { color: #92400E; font-weight: 600; }
-.iot-turno-en-turno { color: #166534; font-weight: 600; }
-.iot-turno-al-terminar { color: var(--iot-sec); }
-.iot-turno-pendiente { color: #991B1B; }
+/* Paradas de hoy: ESP32 contra el turno. Ámbar solo para la variación de 5 min o más. */
+.iot-variacion-alta { color: #92400E; background: #FEF3C7; font-weight: 700; }
+.iot-parada-comparada { color: #166534; font-weight: 600; }
+.iot-parada-no-reportada, .iot-parada-no-marcada { color: #92400E; font-weight: 600; }
+.iot-parada-corta, .iot-parada-en-curso, .iot-parada-sin-datos, .iot-parada-sin-hora { color: var(--iot-sec); }
+.iot-totales-paradas { margin-top: 12px; }
+.iot-totales-paradas caption { text-align: left; padding: 0 0 6px; }
