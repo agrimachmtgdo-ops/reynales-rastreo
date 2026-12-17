@@ -131,7 +131,7 @@ for f in migrations/*.sql; do
   # Camión sin registro en planta · E2 (Portería): va después de la 20280322000100, al final.
   [[ "$f" == *20280323000100_porteria.sql ]] && continue
   # Camión sin registro en planta · E3 (registro tardío, salida a mano, app del chofer): después de la 20280323000100.
-  [[ "$f" == *20280324000100_registro_tardio.sql ]] && continue
+  [[ "$f" == *20280325000100_registro_tardio.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2943,14 +2943,14 @@ echo "→ ida y vuelta de la reversión (Portería)"
 "${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
 # Camión sin registro en planta · E3: salida a mano con motivo, registro tardío e interruptor de la app del chofer.
 echo "→ Camión sin registro en planta · registro tardío"
-"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_registro_tardio.sql
-"${PSQL[@]}" -d "$DB" -f tests/531_registro_tardio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
+"${PSQL[@]}" -d "$DB" -f tests/532_registro_tardio.sql
 "${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
 "${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
 echo "→ ida y vuelta de la reversión (registro tardío)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280324000100_registro_tardio.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280325000100_registro_tardio.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.regularizar_camion(uuid,text)') is null and to_regprocedure('public.trg_cierre_requiere_app()') is null and position('Solo logística o el administrador marcan' in pg_get_functiondef('public.cambiar_etapa_manual(uuid,etapa_envio,text)'::regprocedure)) = 0 and position('registro_tardio' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) = 0 and position('salida_porteria' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) > 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'registro_tardio_en') and not exists (select 1 from public.configuracion where clave = 'app_chofer_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión del registro tardío no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280324000100_registro_tardio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

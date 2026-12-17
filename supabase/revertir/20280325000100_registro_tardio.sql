@@ -1,4 +1,4 @@
--- Reversión de 20280324000100_registro_tardio: cambiar_etapa_manual como antes (sin la regla de salida a mano),
+-- Reversión de 20280325000100_registro_tardio: cambiar_etapa_manual como antes (sin la regla de salida a mano),
 -- sin registro tardío ni interruptor de la app; etapas_camion vuelve a 20280323000100. Se detiene si hay camiones
 -- regularizados (se perdería la constancia).
 do $$ begin
