@@ -1,0 +1,30 @@
+/* Portería (caso 6273PFK, entrega 2): pensada para el celular del guardia. */
+.pt-pagina { max-width: 720px; margin: 0 auto; padding: 16px; }
+.pt-cabecera h1 { margin-bottom: 4px; }
+.pt-cabecera p { margin: 0 0 12px; color: var(--gris); }
+.pt-buscar { display: flex; gap: 8px; margin-bottom: 16px; }
+.pt-buscar input { flex: 1; min-width: 0; font-size: 20px; padding: 10px 12px; text-transform: uppercase; border: 1px solid var(--borde-control); border-radius: 8px; }
+.pt-buscar .boton { min-height: 48px; }
+.pt-vacio { padding: 12px; border: 1px dashed var(--borde); border-radius: 8px; background: var(--blanco); }
+.pt-tarjeta { background: var(--blanco); border: 2px solid var(--borde); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.pt-placa { display: inline-flex; flex-direction: column; align-items: center; margin: 0 0 8px; padding: 4px 16px; border: 2px solid var(--tinta); border-radius: 6px; font-size: 28px; font-weight: 700; letter-spacing: 2px; }
+.pt-placa small { font-size: 10px; letter-spacing: 1px; }
+.pt-datos, .pt-horas { margin: 0 0 8px; }
+.pt-horas { color: var(--gris); font-size: 14px; }
+.pt-semaforo { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 10px; margin: 8px 0; font-size: 15px; }
+.pt-semaforo strong { font-size: 24px; }
+.pt-tarjeta.verde { border-color: var(--verde-oscuro); }
+.pt-tarjeta.verde .pt-semaforo, .pt-tarjeta.salio .pt-semaforo { background: var(--verde-oscuro); color: var(--blanco); }
+.pt-tarjeta.rojo, .pt-tarjeta.salio-rojo { border-color: var(--rojo); }
+.pt-tarjeta.rojo .pt-semaforo, .pt-tarjeta.salio-rojo .pt-semaforo { background: var(--rojo); color: var(--blanco); }
+.pt-acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pt-acciones .boton { min-height: 48px; }
+.pt-hoy h3 { margin: 16px 0 8px; font-size: 16px; }
+.pt-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.pt-luz { width: 14px; height: 14px; border-radius: 50%; background: var(--borde); flex: none; }
+.pt-fila.verde .pt-luz, .pt-fila.salio .pt-luz { background: var(--verde-oscuro); }
+.pt-fila.rojo .pt-luz, .pt-fila.salio-rojo .pt-luz { background: var(--rojo); }
+.pt-fila-datos { display: flex; flex-direction: column; flex: 1; min-width: 180px; font-size: 14px; }
+.pt-fila-placa { font-size: 18px; letter-spacing: 1px; }
+.pt-fila.rojo .pt-fila-estado, .pt-fila.salio-rojo .pt-fila-estado { color: var(--rojo); font-weight: 600; }
+.pt-fila.verde .pt-fila-estado { color: var(--verde-oscuro); font-weight: 600; }

@@ -128,6 +128,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280321000100_iot_paradas_solo_lectura.sql ]] && continue
   # Camión sin registro en planta · E1 (barra de etapas y alarmas): copia alarmas_fuentes de 20280319; al final.
   [[ "$f" == *20280322000100_etapas_camion.sql ]] && continue
+  # Camión sin registro en planta · E2 (Portería): va después de la 20280322000100, al final.
+  [[ "$f" == *20280323000100_porteria.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2928,6 +2930,15 @@ echo "→ ida y vuelta de la reversión (barra de etapas)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280322000100_etapas_camion.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.etapas_camion(uuid[])') is null and to_regprocedure('public.despacho_alarmas_fuentes(boolean)') is null and position('despacho_alarmas' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('iot_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('produccion' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'llegada_fabrica_por') and not exists (select 1 from public.alarma_tipos where tipo = 'camion_sin_llegada')" | grep -qx t || { echo "FALLÓ: la reversión de la barra de etapas no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280322000100_etapas_camion.sql
+# Camión sin registro en planta · E2: Portería (perfil del guardia, semáforo, salida sin autorización con alarma).
+echo "→ Camión sin registro en planta · Portería"
+"${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
+"${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
+"${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
+echo "→ ida y vuelta de la reversión (Portería)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280323000100_porteria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.porteria_camiones(text)') is null and to_regprocedure('public.usa_porteria()') is null and position('porteria' in pg_get_functiondef('public.guardar_personal(uuid,text,text[],boolean)'::regprocedure)) = 0 and position('porteria' in pg_get_functiondef('public.etapas_camion(uuid[])'::regprocedure)) = 0 and position('salida_sin_autorizacion' in pg_get_functiondef('public.despacho_alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('produccion' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) > 0 and not exists (select 1 from information_schema.columns where table_name = 'asignaciones' and column_name = 'salida_porteria')" | grep -qx t || { echo "FALLÓ: la reversión de Portería no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
