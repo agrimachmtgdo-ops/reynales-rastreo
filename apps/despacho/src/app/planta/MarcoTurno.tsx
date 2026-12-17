@@ -10,7 +10,7 @@ import {
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { horasCortas, type EstimadoTurno } from '@/lib/estimado';
 import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
-import { terminarCorreccion } from './acciones';
+import { fijarHorasEfectivas, terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
 import { PendientesTurno } from './PendientesTurno';
@@ -31,6 +31,12 @@ export interface DatosTurno {
   duracion?: DuracionTurno | null;
   /** Línea estimada (harina): producción estimada en vivo, horómetro al abrir de cada extrusora y silos de la materia prima. */
   vivo?: VivoHarina | null;
+  /** Auditoría 17-dic: turno de harina cerrado (o en corrección) al que le faltan horas de extrusora o aditivos pesados. */
+  faltantes?: FaltantesTurno | null;
+}
+export interface FaltantesTurno {
+  horas: { equipo_id: string; nombre: string }[];
+  aditivos: { codigo: string; producto: string }[];
 }
 export interface VivoHarina {
   est: EstimadoTurno | null;
@@ -86,14 +92,19 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   t.plazo_h = await leerPlazoRegistroH(supabase);
   // T3b: sin la migración de mantenimiento, no hay aviso.
   const estimada = t.linea_producto?.registro_produccion === 'estimado';
-  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo] = await Promise.all([
+  const pideDatos = estimada && t.estado !== 'abierto' && t.estado !== 'aprobado';
+  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo, { data: fal }] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
     jefesParaAnular(supabase),
     supabase.rpc('duracion_turno', { p_turno: t.id }),
     estimada ? cargarVivoHarina(supabase, t) : Promise.resolve(null),
+    pideDatos ? supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }) : Promise.resolve({ data: null }),
   ]);
+  const f = fal as ({ aplica?: boolean } & Partial<FaltantesTurno>) | null;
+  const faltantes: FaltantesTurno | null = f?.aplica && ((f.horas?.length ?? 0) + (f.aditivos?.length ?? 0)) > 0
+    ? { horas: f.horas ?? [], aditivos: f.aditivos ?? [] } : null;
   // Turnos por línea: la meta es el plan del día × horas del turno ÷ horas de los turnos activos de su línea.
   const turnosLinea = turnosDeLinea((pla ?? []) as PlantillaTurno[], t.linea_id);
   const parte = metaTurno(1, horarioTurno(t), turnosLinea);
@@ -119,7 +130,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
     pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula,
-    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo };
+    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo, faltantes };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -153,7 +164,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -234,6 +245,25 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     </div>);
   if (t.motivo_reapertura && abierto) avisos.push(
     <div key="reabierto" role="status" className="mensaje-aviso">Reabierto por administración: {t.motivo_reapertura}. Corrija lo necesario y vuelva a cerrar el turno.</div>);
+  // Auditoría 17-dic: el turno cerrado o tardío no termina la corrección ni se aprueba sin horas y aditivos pesados.
+  if (faltantes) avisos.push(
+    <div key="faltantes" role="alert" className="tn-faltantes">
+      <strong>Faltan datos reales del turno{correccion ? ': sin ellos no se termina la corrección' : ': sin ellos no se aprueba'}.</strong>
+      {faltantes.horas.length > 0 && (
+        <FormularioAccion accion={fijarHorasEfectivas.bind(null, t.id)} boton="Guardar horas" claseBoton="boton secundario boton-chico" clase="tn-faltantes-horas">
+          <p>Horas que trabajó cada extrusora (por ejemplo 11,5):</p>
+          {faltantes.horas.map((h) => (
+            <label key={h.equipo_id}>{h.nombre}
+              <input name={`horas_${h.equipo_id}`} inputMode="decimal" autoComplete="off" maxLength={6} required />
+            </label>
+          ))}
+        </FormularioAccion>
+      )}
+      {faltantes.aditivos.length > 0 && (
+        <p>Peso real de {faltantes.aditivos.map((a) => `${a.producto} (${a.codigo})`).join(', ')}.{' '}
+          {admite ? <Link href={`${base}/registrar?tipo=aditivo`}>+ Agregar aditivo</Link> : 'Pida a producción que reabra el turno para registrarlo.'}</p>
+      )}
+    </div>);
   if (correccion) avisos.push(
     <div key="correccion" role="status" className="tn-correccion">
       <div>
