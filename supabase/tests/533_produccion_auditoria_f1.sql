@@ -36,7 +36,7 @@ select public.guardar_jefe_turno(null, 'Jefe 533', '5331', true) as jefe \gset
 reset role;
 
 insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id, capacidad_kg_h, registro_produccion, factor_capacidad)
-values ('harina_auditoria_533', 'Harina 533', 533, true, :'prod', 1000, 'estimado', 1.00) returning id as lin \gset
+values ('harina_auditoria_fase_uno', 'Harina 533', 533, true, :'prod', 1000, 'estimado', 1.00) returning id as lin \gset
 insert into public.equipos_planta (linea_id, nombre, capacidad_kg_h) values (:'lin', 'Extrusora 533', 1000) returning id as ea \gset
 insert into public.silos (codigo, nombre, capacidad_kg, producto_id, linea_id) values ('HY-533', 'Harina 533', 200000, :'prod', :'lin') returning id as ya \gset
 insert into public.silos (codigo, nombre) values ('SY-533', 'Soya 533') returning id as ssy \gset
@@ -101,7 +101,7 @@ begin
   begin
     insert into public.cierres_dia_planta (uid, linea_id, fecha, silo_id, jefe_id, envasado_kg, salida_kg)
     select gen_random_uuid(), l.id, current_date - 1, l.silo_materia_prima_id, (select id from public.jefes_turno where nombre = 'Jefe 533'), 100, 100
-      from public.lineas_planta l where l.codigo = 'harina_auditoria_533';
+      from public.lineas_planta l where l.codigo = 'harina_auditoria_fase_uno';
     raise exception 'insertado';
   exception when others then v_msg := sqlerrm;
   end;
