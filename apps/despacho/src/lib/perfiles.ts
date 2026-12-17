@@ -50,6 +50,8 @@ export interface Permisos {
   soloClientesPropios: boolean;
   /** Inspección, lotes, balanza y cierre de carga: administrador, logística o almacén. */
   registraCarga: boolean;
+  /** Marca la llegada del camión a planta: logística, almacén, producción y administrador. */
+  marcaLlegada: boolean;
   /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
   registraLotes: boolean;
   /** Aprueba ajustes y correcciones de lotes sobre el límite (L1): administrador o gerencia. */
@@ -196,6 +198,7 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargo
     cargaPedidos: esAdmin || esComercial,
     soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
     registraCarga: editaOperacion || tiene('almacen'),
+    marcaLlegada: editaOperacion || tiene('almacen') || tiene('produccion'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
     veCostoPlanta: esAdmin || tiene('gerencia'),

@@ -14,7 +14,7 @@
 -- El costo por hora lo leen y cargan solo administrador y gerencia (puede_ver_costo_planta). Todo se escribe con
 -- funciones; la tabla no acepta INSERT/UPDATE/DELETE directos.
 --
--- No modifica datos existentes. Reversión: supabase/revertir/20280322000100_personal_equipos_turno.sql
+-- No modifica datos existentes. Reversión: supabase/revertir/20280323000100_personal_equipos_turno.sql
 set search_path = public, extensions;
 
 -- ---------------------------------------------------------------------------------------------------------------
