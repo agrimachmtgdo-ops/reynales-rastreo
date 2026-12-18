@@ -48,3 +48,18 @@ export function grupoMerma(destino: string | null | undefined): 'descarte' | 'hi
   if (destino === 'his_ext' || destino === 'partido' || destino === 'harina') return 'his_ext';
   return 'descarte';
 }
+
+/**
+ * Auditoría de producción · Fase 2 (opción A, aprobada por Ronald el 17-dic): la soya que sale del silo sigue siendo
+ * lo envasado + las mermas anotadas, y el cierre avisa cuando el rendimiento del día (envasado ÷ soya que salió)
+ * queda por debajo del rendimiento de la línea (Catálogos › Planta › Líneas; 98 % en Soya para leche).
+ * Devuelve null si no hay salida, si la línea no tiene rendimiento o si el día llega al rendimiento.
+ */
+export function avisoRendimiento(envasadoKg: number, salidaKg: number, planPct: number | null | undefined): { pct: number; plan: number; faltaKg: number } | null {
+  const plan = planPct == null ? NaN : Number(planPct);
+  if (!(salidaKg > 0) || !Number.isFinite(plan) || plan <= 0) return null;
+  const real = Math.round((envasadoKg * 1000) / salidaKg) / 10;
+  if (real >= plan) return null;
+  // Kilos que se habrían envasado con el rendimiento de la línea, menos lo envasado.
+  return { pct: real, plan, faltaKg: Math.round(((salidaKg * plan) / 100 - envasadoKg) * 10) / 10 };
+}

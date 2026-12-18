@@ -5,7 +5,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaLarga, horaConDia } from '@/lib/turnos';
-import { SELECT_CIERRE, cierraPorDia, cierreAtrasado, grupoMerma, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
+import { SELECT_CIERRE, avisoRendimiento, cierraPorDia, cierreAtrasado, grupoMerma, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
 import { aprobarCierreDia, anularCierreDia, registrarCierreDia } from '@/app/planta/acciones';
 import ResumenVivo from './ResumenVivo';
 
@@ -52,6 +52,9 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
     );
   }
   const porDia = cierraPorDia(linea, fecha);
+  // Fase 2 (opción A): rendimiento de la línea para el aviso del día (Catálogos › Planta › Líneas).
+  const rendimientoLinea = (linea as LineaCierre & { rendimiento_plan_pct?: number | string | null }).rendimiento_plan_pct ?? null;
+  const planPct = rendimientoLinea == null ? null : Number(rendimientoLinea);
 
   const [{ data: permisos }, { data: turnosData }, { data: cierreData }, { data: anuladosData }, { data: motivosData }, { data: silosData }, { data: jefesData }, { data: ultimo }, { data: usuario }, { data: etapasData }, { data: medicionObligatoria }] = await Promise.all([
     consultarPermisos(supabase),
@@ -231,8 +234,8 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
           </div>
 
           <aside className="cd-lateral">
-            {cierre ? <ResumenFijo c={cierre} />
-              : listoParaCerrar && permisos.operaPlanta && <ResumenVivo formId="cierre-dia" envasadoKg={envasadoKg} grupos={Object.fromEntries(motivos.map((m) => [m.id, grupoMerma(m.destino)]))} />}
+            {cierre ? <ResumenFijo c={cierre} planPct={planPct} />
+              : listoParaCerrar && permisos.operaPlanta && <ResumenVivo formId="cierre-dia" envasadoKg={envasadoKg} planPct={planPct} grupos={Object.fromEntries(motivos.map((m) => [m.id, grupoMerma(m.destino)]))} />}
             <div className="cd-control">
               <strong>Control real</strong>
               <p>Sin soya medida, la salida se calcula y el día siempre cuadra. Con la báscula de tolva o el nivel del silo, la diferencia real aparece el mismo día como merma no explicada.</p>
@@ -245,8 +248,9 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   );
 }
 
-function ResumenFijo({ c }: { c: CierreDia }) {
+function ResumenFijo({ c, planPct }: { c: CierreDia; planPct: number | null }) {
   const p = (n: number) => `${(pct(n, c.salida_kg) ?? 0).toLocaleString('es-BO')} %`;
+  const aviso = avisoRendimiento(Number(c.envasado_kg), Number(c.salida_kg), planPct);
   return (
     <div className="cd-resumen">
       <h2>Resumen del día</h2>
@@ -265,7 +269,18 @@ function ResumenFijo({ c }: { c: CierreDia }) {
         <span className="env" style={{ width: `${pct(c.envasado_kg, c.salida_kg) ?? 0}%` }} /><span className="his" style={{ width: `${pct(c.his_ext_kg, c.salida_kg) ?? 0}%` }} /><span className="des" />
       </div>
       <p className="cd-nota">Envasado {p(c.envasado_kg)} · HIS-EXT {p(c.his_ext_kg)} · Descarte {p(c.descarte_kg)}</p>
+      {aviso && <AvisoRendimiento aviso={aviso} />}
     </div>
+  );
+}
+
+/** Fase 2 (opción A): el día rindió menos que el rendimiento de la línea. */
+function AvisoRendimiento({ aviso }: { aviso: { pct: number; plan: number; faltaKg: number } }) {
+  return (
+    <p className="mensaje-aviso cd-aviso-rendimiento" role="status">
+      Rendimiento del día {aviso.pct.toLocaleString('es-BO')} %, por debajo del {aviso.plan.toLocaleString('es-BO')} % de la línea
+      ({kg(aviso.faltaKg)} menos de lo esperado). Revise las mermas anotadas; el rendimiento se cambia en Catálogos › Planta › Líneas.
+    </p>
   );
 }
 

@@ -1,11 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { leerKg } from '@/lib/pesos';
+import { avisoRendimiento } from '@/lib/cierreDia';
 
 interface Props {
   /** id del formulario del cierre (el resumen va en la columna lateral, fuera del formulario). */
   formId: string;
   envasadoKg: number;
+  /** Fase 2 (opción A): rendimiento de la línea (%); avisa si el día queda por debajo. */
+  planPct?: number | null;
   /** motivo_id → grupo del cierre. */
   grupos: Record<string, 'descarte' | 'his_ext' | 'reproceso'>;
 }
@@ -14,7 +17,7 @@ const kg = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 
 const pct = (p: number, t: number) => (t > 0 ? `${(Math.round((p * 1000) / t) / 10).toLocaleString('es-BO')} %` : '—');
 
 /** Resumen del día que se recalcula mientras el jefe escribe las mermas (salida = envasado + descarte + HIS-EXT). */
-export default function ResumenVivo({ formId, envasadoKg, grupos }: Props) {
+export default function ResumenVivo({ formId, envasadoKg, planPct, grupos }: Props) {
   const raiz = useRef<HTMLDivElement>(null);
   const [suma, setSuma] = useState({ descarte: 0, his_ext: 0, reproceso: 0 });
   useEffect(() => {
@@ -36,6 +39,7 @@ export default function ResumenVivo({ formId, envasadoKg, grupos }: Props) {
     return () => { form.removeEventListener('input', calcular); form.removeEventListener('reset', alLimpiar); };
   }, [formId, grupos]);
   const salida = envasadoKg + suma.descarte + suma.his_ext;
+  const aviso = avisoRendimiento(envasadoKg, salida, planPct);
   const anchoEnv = salida > 0 ? (envasadoKg * 100) / salida : 100;
   const anchoHis = salida > 0 ? (suma.his_ext * 100) / salida : 0;
   return (
@@ -52,6 +56,12 @@ export default function ResumenVivo({ formId, envasadoKg, grupos }: Props) {
         <span className="env" style={{ width: `${anchoEnv}%` }} /><span className="his" style={{ width: `${anchoHis}%` }} /><span className="des" />
       </div>
       <p className="cd-nota">Envasado {pct(envasadoKg, salida)} · HIS-EXT {pct(suma.his_ext, salida)} · Descarte {pct(suma.descarte, salida)}</p>
+      {aviso && (
+        <p className="mensaje-aviso cd-aviso-rendimiento">
+          Rendimiento del día {aviso.pct.toLocaleString('es-BO')} %, por debajo del {aviso.plan.toLocaleString('es-BO')} % de la línea
+          ({kg(aviso.faltaKg)} menos de lo esperado). Revise las mermas antes de firmar.
+        </p>
+      )}
     </div>
   );
 }

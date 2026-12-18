@@ -6,7 +6,7 @@ import { moduloActivo } from '@/lib/perfiles';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { calcularFactorCarga, guardarBalanceLinea, guardarCapacidadLinea, guardarEstimadoLinea, guardarFactorCarga, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
+import { calcularFactorCarga, guardarBalanceLinea, guardarCapacidadLinea, guardarEstimadoLinea, guardarRendimientoLinea, guardarFactorCarga, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
 import { alturaTexto, type FilaAltura } from '@/lib/conteoSilos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
@@ -27,6 +27,8 @@ interface Linea extends Fila {
   registro_produccion?: 'pesado' | 'estimado'; factor_capacidad?: number; aditivos_receta_pct?: number | null;
   /** E3b: silo de soya de la receta y silo de producto que se está llenando. */
   silo_materia_prima_id?: string | null; silo_llenado_id?: string | null; silo_aditivos_id?: string | null; registro_consumo?: string | null;
+  /** Plan F3 · auditoría fase 2: rendimiento de la línea (%), editable aquí y en el plan. */
+  rendimiento_plan_pct?: number | string | null;
 }
 interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; humedad_salida?: boolean; humedad_entrada?: boolean }
 
@@ -446,6 +448,22 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                               : 'El cierre del día propone este silo para la salida de soya; si eligen otro, avisa.'}</small></label>
                         )}
                         {/* Los aditivos se pesan en cada turno: el «almacén de aditivos por receta» (E3) ya no se usa. */}
+                      </FormularioCatalogo>
+                    </details>
+                  )}
+                  {/* Auditoría de producción · Fase 2: rendimiento de la línea, editable aquí (98 % en Soya para leche). */}
+                  <p className="ayuda bl-linea-param">Rendimiento de la línea: {l.rendimiento_plan_pct != null
+                    ? `${Number(l.rendimiento_plan_pct).toLocaleString('es-BO')} % (lo usa el plan${l.registro_consumo === 'dia' ? '; el cierre del día avisa si lo envasado ÷ la soya que salió queda por debajo' : ''})`
+                    : 'sin anotar'}</p>
+                  {permisos.apruebaTurnos && (
+                    <details className="agregar">
+                      <summary>Rendimiento de {l.nombre}</summary>
+                      <FormularioCatalogo accion={guardarRendimientoLinea.bind(null, l.id)} boton="Guardar rendimiento">
+                        <label>Rendimiento (%) <input name="rendimiento_pct" inputMode="decimal" placeholder="Ej. 98"
+                          defaultValue={l.rendimiento_plan_pct != null ? String(l.rendimiento_plan_pct).replace('.', ',') : ''} />
+                          <small className="ayuda-campo">De 1 a 100. Kg de producto por cada 100 kg de soya. {l.registro_consumo === 'dia'
+                            ? 'El cierre del día compara lo envasado ÷ la soya que salió (envasado + mermas anotadas) con esta cifra y avisa si queda por debajo.'
+                            : 'Lo usa el plan de producción.'} Vacío = sin rendimiento.</small></label>
                       </FormularioCatalogo>
                     </details>
                   )}

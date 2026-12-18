@@ -344,6 +344,25 @@ export async function guardarCapacidadLinea(lineaId: string, _: Resultado | null
   return { ok: true, mensaje: 'Capacidad guardada.' };
 }
 
+/**
+ * Auditoría de producción · Fase 2 (17-dic): rendimiento de la línea (%), el que usa el plan y el que el cierre del día
+ * compara con lo envasado ÷ la soya que salió (98 % en Soya para leche). Vacío = sin rendimiento.
+ */
+export async function guardarRendimientoLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const n = numero(f, 'rendimiento_pct');
+  if (n !== null && (Number.isNaN(n) || n < 1 || n > 100)) return { ok: false, mensaje: 'El rendimiento va de 1 a 100 %.', campo: 'rendimiento_pct', errorCampo: 'De 1 a 100.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_rendimiento_linea', { p_linea: lineaId, p_pct: n });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la auditoría de producción, fase 2 (20280330000100_produccion_auditoria_f2.sql).' };
+    return { ok: false, mensaje: mensaje(error), campo: 'rendimiento_pct' };
+  }
+  revalidatePath('/catalogos/planta');
+  revalidatePath('/produccion');
+  revalidatePath('/produccion/turnos/cierre');
+  return { ok: true, mensaje: n === null ? 'Rendimiento quitado: el cierre del día ya no avisa.' : `Rendimiento guardado: ${n.toLocaleString('es-BO')} %.` };
+}
+
 /** E2: tabla de equivalencia altura → kg de un silo (reemplaza la anterior; vacía = quitar la tabla). */
 export async function guardarTablaAltura(siloId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const leida = leerTablaAltura(texto(f, 'tabla') ?? '');
