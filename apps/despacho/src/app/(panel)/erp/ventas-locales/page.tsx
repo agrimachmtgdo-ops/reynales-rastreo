@@ -25,7 +25,7 @@ type NotaFila = {
 };
 type Linea = { id: string; producto: string; presentacion: string; sacos: number; precio_lista: number; precio: number; descuento_pct: number; importe: number };
 type Detalle = {
-  id: string; codigo: string; planta: string; fecha: string; cliente: string; documento: string | null; tipo_documento: string | null; telefono: string | null;
+  id: string; codigo: string; unidad_id: string; planta: string; fecha: string; cliente: string; documento: string | null; tipo_documento: string | null; telefono: string | null;
   ocasional: boolean; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
   conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total_lista: number; total: number;
   descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
@@ -175,7 +175,10 @@ export default async function PaginaVentasLocales({ searchParams }: {
                 {yo.aprueba && propia && <p className="ayuda">Usted la registró: la aprueba otra persona de gerencia.</p>}
               </>
             )}
-            {n.estado === 'por_cobrar' && <p className="ayuda">La contadora cobra la nota en la caja de {n.planta}; luego almacén puede cargar.</p>}
+            {n.estado === 'por_cobrar' && (
+              <p className="ayuda">La contadora cobra la nota en la caja de {n.planta}; luego almacén puede cargar.
+                {yo.cobra && <> <Link href={`${RUTA}/caja?planta=${n.unidad_id}`}>Cobrar en la caja del día</Link></>}</p>
+            )}
             {n.estado === 'lista' && <p className="ayuda">{n.forma_pago === 'credito' ? 'A crédito, dentro del límite: ' : 'Cobrada: '}almacén puede cargar.</p>}
             {n.motivo && <p className="ayuda">Motivo: {n.motivo}</p>}
             <dl className="vl-datos">
@@ -249,7 +252,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
     <>
       <Encabezado titulo="Ventas locales"
         ayuda="Notas de venta de Yacuiba y Monteagudo en Bs por saco, sin IVA: al contado se cobran antes de cargar; a crédito, dentro del límite.">
-        {(yo.fija_precios || yo.configura || yo.ve) && <Link className="boton secundario" href={`${RUTA}/precios`}>Precios y plantas</Link>}
+        {yo.cobra && <Link className="boton secundario" href={`${RUTA}/caja${unidad ? `?planta=${unidad}` : ''}`}>Caja del día{porCobrar ? ` (${porCobrar})` : ''}</Link>}
+        {(!yo.cobra || yo.fija_precios || yo.configura) && <Link className="boton secundario" href={`${RUTA}/precios`}>Precios y plantas</Link>}
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=nota${unidad ? `&planta=${unidad}` : ''}`}>Nueva nota</Link>}
       </Encabezado>
       <ComoFunciona>

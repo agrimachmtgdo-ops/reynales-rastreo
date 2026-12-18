@@ -17,10 +17,10 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-/** Solo rutas de venta local; se conserva «?id=uuid» para volver a la ficha. */
+/** Solo rutas de venta local; se conserva «?id=uuid» (ficha) o «?planta=uuid» (caja, precios). */
 function destino(f: FormData) {
   const v = texto(f, 'volver');
-  if (v && /^\/erp\/ventas-locales(\/precios)?(\?id=[0-9a-f-]{36})?$/i.test(v)) return v;
+  if (v && /^\/erp\/ventas-locales(\/precios|\/caja)?(\?(id|planta)=[0-9a-f-]{36}(&fecha=\d{4}-\d{2}-\d{2})?)?$/i.test(v)) return v;
   return RUTA;
 }
 /** Con un error se vuelve al formulario enviado (Borrador.tsx recupera lo escrito). */
@@ -118,4 +118,18 @@ export async function guardarPlanta(f: FormData) {
   }
   p.caja_id = uuid(texto(f, 'caja'));
   await llamar(f, 'vl_planta_guardar', { p_unidad: uuid(texto(f, 'unidad')), p }, 'Planta guardada.');
+}
+
+export async function cobrarNota(f: FormData) {
+  const medio = texto(f, 'medio') ?? 'efectivo';
+  await llamar(f, 'vl_cobrar', {
+    p_nota: uuid(texto(f, 'id')),
+    p: { medio, cuenta_id: medio === 'efectivo' ? null : uuid(texto(f, 'cuenta')), referencia: medio === 'efectivo' ? null : texto(f, 'referencia') },
+  }, `${texto(f, 'codigo') ?? 'La nota'} cobrada: queda lista para cargar.`);
+}
+
+export async function cerrarCaja(f: FormData) {
+  await llamar(f, 'vl_caja_cerrar', {
+    p_unidad: uuid(texto(f, 'unidad')), p_fecha: texto(f, 'fecha'), p_contado: leerMonto(texto(f, 'contado')), p_motivo: texto(f, 'motivo'),
+  }, 'Caja del día cerrada.');
 }
