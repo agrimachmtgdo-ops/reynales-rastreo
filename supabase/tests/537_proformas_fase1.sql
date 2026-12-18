@@ -58,7 +58,6 @@ select pg_temp.como(:'com');
 select pg_temp.nueva(:'bo', :'planta', :'p1', 530, (:'base')::jsonb, :'planta') as c1 \gset
 select pg_temp.verificar(public.emitir_cotizacion(:'c1') = 'enviada', 'nacional sobre el piso habitual: se emite');
 select pg_temp.verificar((select precio_piso = 500 from public.cotizacion_lineas where cotizacion_id = :'c1'), 'guarda el piso habitual del Incoterm');
-select pg_temp.verificar(public.contrato_a_precio_lista(:'c1'), 'a precio de lista con la lista habitual');
 
 -- 2 · Producto sin piso: pasa a gerencia; el administrador la autoriza.
 select pg_temp.nueva(:'bo', :'pe', :'p2', 300, (:'base')::jsonb, :'planta') as c2 \gset
@@ -100,6 +99,7 @@ select pg_temp.verificar((select estado = 'aprobada' from public.cotizaciones wh
 reset role;
 
 -- 6 · El contrato de exportación no se firma solo.
+select pg_temp.verificar(public.contrato_a_precio_lista(:'c1'), 'contrato a precio de lista con la lista habitual (función interna, se revisa sin sesión)');
 select pg_temp.verificar(public.cotizacion_es_exportacion(:'c3') and not public.cotizacion_es_exportacion(:'c1'), 'reconoce la exportación por el país del cliente');
 select pg_temp.verificar(position('cotizacion_es_exportacion' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) > 0,
   'emitir_contrato excluye la exportación de la firma automática');
