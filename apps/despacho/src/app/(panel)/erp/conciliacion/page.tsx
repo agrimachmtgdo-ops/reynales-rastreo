@@ -7,14 +7,27 @@ import { Chip, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
 import BotonEnviar from '../Envio';
-import { abrirConciliacion, anotarPendienteConciliacion, cerrarConciliacion, guardarConciliacion, registrarMovBanco } from '../acciones';
+import ArchivoErp from '../ArchivoErp';
+import {
+  abrirConciliacion, anotarPendienteConciliacion, cerrarConciliacion, devolverConciliacion, firmarConciliacion, firmarConciliacionesQueCuadran,
+  guardarConciliacion, registrarMovBanco,
+} from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
-type Conciliacion = { id: string; cuenta: string; moneda: Moneda; mes: string; saldo_extracto: number | null; estado: string; diferencia: number | null; pendientes: number };
+type Conciliacion = {
+  id: string; cuenta: string; moneda: Moneda; mes: string; saldo_extracto: number | null; estado: string; diferencia: number | null; pendientes: number;
+  // 20280329000100: firma del Gerente General y devolución a la contadora.
+  saldo_sistema?: number; cerrada_por?: string | null; cerrada_en?: string | null; firmada_por?: string | null; firmada_en?: string | null;
+  devuelta_motivo?: string | null; devuelta_por?: string | null; devuelta_en?: string | null; con_extracto?: boolean; puedo_firmar?: boolean;
+};
+type Vista = 'por_firmar' | 'firmadas' | 'devueltas';
+const VISTAS: Vista[] = ['por_firmar', 'firmadas', 'devueltas'];
 type Detalle = {
   id: string; cuenta_id: string; cuenta: string; moneda: Moneda; mes: string; saldo_extracto: number | null; estado: string; diferencia_cierre: number | null;
   nota: string | null; saldo_sistema: number; conciliado: number; cerrada_por: string | null;
+  firmada_por?: string | null; firmada_en?: string | null; con_extracto?: boolean; devuelta_motivo?: string | null; devuelta_por?: string | null;
+  devuelta_en?: string | null; puedo_firmar?: boolean;
 };
 type Movimiento = { fecha: string; origen_tipo: string; origen_id: string; concepto: string; entrada: number | null; salida: number | null; saldo: number; conciliado: boolean; conciliacion_mes: string | null };
 type Pendiente = { id: string; conciliacion_id: string; cuenta_id: string; cuenta: string; moneda: Moneda; mes: string; fecha: string; concepto: string; monto: number; resuelto: boolean };
@@ -25,8 +38,9 @@ const finDeMes = (iso: string) => { const [a = 0, m = 1] = iso.split('-').map(Nu
 const mesAnterior = () => { const [a = 0, m = 1] = hoyLaPaz().split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; };
 
 /** ERP › Conciliación bancaria: la contadora marca lo que aparece en el extracto impreso y cierra el mes. */
-export default async function PaginaConciliacion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; id?: string }> }) {
-  const { ok, error, id } = await searchParams;
+export default async function PaginaConciliacion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; id?: string; vista?: string }> }) {
+  const { ok, error, id, vista: vistaCruda } = await searchParams;
+  const vista = VISTAS.find((v) => v === vistaCruda) ?? null;
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
   if (eYo) return <FaltaMigracion titulo="Conciliación bancaria" fase={3} />;
@@ -66,9 +80,19 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
           <div className="erp-cifra"><span>Según el sistema</span><strong>{monto(num(k.saldo_sistema), k.moneda)}</strong><small>Todo lo registrado al cierre del mes</small></div>
         </section>
 
+        {abierta && k.devuelta_motivo ? (
+          <div className="erp-aviso error" role="alert">
+            Devuelta por {k.devuelta_por ?? 'el Gerente General'}{k.devuelta_en ? ` el ${fechaCorta(k.devuelta_en.slice(0, 10))}` : ''}: {k.devuelta_motivo}. Corrija y vuelva a cerrar el mes.
+          </div>
+        ) : null}
         {!abierta && (
-          <div className="erp-aviso" role="status">
-            Mes cerrado por {k.cerrada_por ?? '—'}{num(k.diferencia_cierre) !== 0 ? ` con una diferencia de ${monto(num(k.diferencia_cierre), k.moneda)}: ${k.nota ?? ''}` : ', sin diferencia'}.
+          <div className="erp-aviso" role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ flex: '1 1 320px' }}>
+              Mes cerrado por {k.cerrada_por ?? '—'}{num(k.diferencia_cierre) !== 0 ? ` con una diferencia de ${monto(num(k.diferencia_cierre), k.moneda)}: ${k.nota ?? ''}` : ', sin diferencia'}.
+              {' '}{k.firmada_por ? `Firmada por ${k.firmada_por}${k.firmada_en ? ` el ${fechaCorta(k.firmada_en.slice(0, 10))}` : ''}.` : 'Espera la firma del Gerente General.'}
+              {k.con_extracto ? <> <a href={`/erp/conciliacion/extracto/${k.id}`} target="_blank" rel="noreferrer">Ver extracto</a></> : null}
+            </span>
+            {k.puedo_firmar ? <AccionesFirma id={k.id} cuenta={k.cuenta} mes={k.mes} cuadra={num(k.diferencia_cierre) === 0} /> : null}
           </div>
         )}
 
@@ -134,8 +158,11 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
           <form action={cerrarConciliacion} className="erp-acciones-fila">
             <input type="hidden" name="id" value={k.id} /><input type="hidden" name="volver" value={volver} />
             <Confirmar texto="Cerrar el mes" titulo={`Cerrar la conciliación de ${nombreMes(k.mes)}`} motivo={dif !== null && dif !== 0}
-              detalle={dif === null ? 'Primero guarde el saldo del extracto.' : dif === 0 ? 'Lo marcado cuadra con el extracto.'
-                : `Queda una diferencia de ${monto(dif, k.moneda)}. Escriba la explicación.`} confirmar="Cerrar el mes" />
+              detalle={dif === null ? 'Primero guarde el saldo del extracto.' : dif === 0 ? 'Lo marcado cuadra con el extracto. Pasa a la firma del Gerente General.'
+                : `Queda una diferencia de ${monto(dif, k.moneda)}. Escriba la explicación.`} confirmar="Cerrar el mes">
+              <ArchivoErp carpeta="extractos" nombre="extracto_ruta" etiqueta="Extracto del banco (foto o PDF)" obligatorio={!k.con_extracto}
+                ayuda={k.con_extracto ? 'Ya hay un extracto adjunto; suba otro solo si cambió.' : 'Fotografíe las hojas del extracto impreso o adjunte el PDF.'} />
+            </Confirmar>
           </form>
         )}
       </>
@@ -146,6 +173,93 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   const lista = (ls ?? []) as Conciliacion[];
   const bancos = ((ctas ?? []) as CuentaPropia[]).filter((c) => c.activa && c.clase === 'banco');
   const abiertos = pendientes.filter((p) => !p.resuelto);
+  const porFirmar = lista.filter((c) => c.estado === 'cerrada' && !c.firmada_por);
+  const pestanas = (
+    <nav className="erp-subpestanas" aria-label="Conciliaciones" style={{ padding: 0, borderTop: 0 }}>
+      <Link href="/erp/conciliacion" aria-current={vista === null ? 'page' : undefined}>Meses</Link>
+      <Link href="/erp/conciliacion?vista=por_firmar" aria-current={vista === 'por_firmar' ? 'page' : undefined}>
+        Por firmar{porFirmar.length ? <>&nbsp;<Chip tono="espera">{porFirmar.length}</Chip></> : null}</Link>
+      <Link href="/erp/conciliacion?vista=firmadas" aria-current={vista === 'firmadas' ? 'page' : undefined}>Firmadas</Link>
+      <Link href="/erp/conciliacion?vista=devueltas" aria-current={vista === 'devueltas' ? 'page' : undefined}>Devueltas</Link>
+    </nav>
+  );
+
+  if (vista) {
+    const filas = vista === 'por_firmar' ? porFirmar
+      : vista === 'firmadas' ? lista.filter((c) => !!c.firmada_por)
+        : lista.filter((c) => c.estado === 'abierta' && !!c.devuelta_motivo);
+    const cuadran = porFirmar.filter((c) => c.puedo_firmar && num(c.diferencia) === 0);
+    return (
+      <>
+        <Encabezado titulo="Conciliación bancaria" ayuda="El Gerente General revisa cada cuenta con su extracto y firma, o la devuelve a la contadora con el motivo.">
+          {vista === 'por_firmar' && cuadran.length > 0 ? (
+            <form action={firmarConciliacionesQueCuadran}>
+              {cuadran.map((c) => <input key={c.id} type="hidden" name="ids" value={c.id} />)}
+              <input type="hidden" name="volver" value="/erp/conciliacion?vista=por_firmar" />
+              <Confirmar texto={`Firmar todas las que cuadran (${cuadran.length})`} claseBoton="boton" titulo="Firmar las conciliaciones que cuadran"
+                detalle={`Se firman ${cuadran.length} conciliación${cuadran.length === 1 ? '' : 'es'} con diferencia cero: ${cuadran.map((c) => `${c.cuenta} (${nombreMes(c.mes)})`).join(', ')}. Las que tienen diferencia se revisan una por una.`}
+                confirmar="Firmar" />
+            </form>
+          ) : null}
+        </Encabezado>
+        <ComoFunciona>
+          <p>La contadora cierra cada mes con el extracto del banco adjunto. Usted la firma si la diferencia es cero; si algo no está bien, la devuelve con el motivo y ella la corrige y vuelve a cerrar.</p>
+          <p>Una conciliación con diferencia no se firma: devuélvala para que se aclare. No se firma la que usted mismo cerró.</p>
+        </ComoFunciona>
+        <Resultado ok={ok} error={error} />
+        {pestanas}
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          {filas.length === 0 ? <p className="erp-vacio">{vista === 'por_firmar' ? 'No hay conciliaciones por firmar.' : vista === 'firmadas' ? 'Todavía no hay conciliaciones firmadas.' : 'No hay conciliaciones devueltas.'}</p> : (
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
+                {vista === 'devueltas' ? (
+                  <>
+                    <thead><tr><th>Cuenta</th><th>Mes</th><th>Motivo</th><th>Devolvió</th></tr></thead>
+                    <tbody>
+                      {filas.map((c) => (
+                        <tr key={c.id} className="erp-fila-h8">
+                          <td><Link href={`/erp/conciliacion?id=${c.id}`}><strong>{c.cuenta}</strong></Link></td>
+                          <td>{nombreMes(c.mes)}</td>
+                          <td>{c.devuelta_motivo}</td>
+                          <td>{c.devuelta_por ?? '—'}{c.devuelta_en ? <span className="erp-secundario">{fechaCorta(c.devuelta_en.slice(0, 10))}</span> : null}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                ) : (
+                  <>
+                    <thead><tr><th>Cuenta</th><th className="num">Extracto</th><th className="num">Sistema</th><th className="num">Diferencia</th><th className="num">Pendientes</th>
+                      <th>Cerró</th><th>Extracto</th><th className="num">{vista === 'firmadas' ? 'Firmó' : <span className="sr-only">Acciones</span>}</th></tr></thead>
+                    <tbody>
+                      {filas.map((c) => {
+                        const d = num(c.diferencia);
+                        return (
+                          <tr key={c.id} className="erp-fila-h8">
+                            <td><Link href={`/erp/conciliacion?id=${c.id}`}><strong>{c.cuenta}</strong></Link><span className="erp-secundario">{nombreMes(c.mes)}</span></td>
+                            <td className="num">{c.saldo_extracto === null ? '—' : monto(num(c.saldo_extracto), c.moneda)}</td>
+                            <td className="num">{monto(num(c.saldo_sistema), c.moneda)}</td>
+                            <td className="num"><Chip tono={d === 0 ? 'ok' : 'error'}>{monto(d, c.moneda)}</Chip></td>
+                            <td className="num">{c.pendientes > 0 ? c.pendientes : '—'}</td>
+                            <td>{c.cerrada_por ?? '—'}{c.cerrada_en ? <span className="erp-secundario">{fechaCorta(c.cerrada_en.slice(0, 10))}</span> : null}</td>
+                            <td>{c.con_extracto ? <a href={`/erp/conciliacion/extracto/${c.id}`} target="_blank" rel="noreferrer">Ver</a> : '—'}</td>
+                            <td className="num">
+                              {vista === 'firmadas' ? <>{c.firmada_por}{c.firmada_en ? <span className="erp-secundario">{fechaCorta(c.firmada_en.slice(0, 10))}</span> : null}</>
+                                : c.puedo_firmar ? <AccionesFirma id={c.id} cuenta={c.cuenta} mes={c.mes} cuadra={d === 0} />
+                                  : <Chip tono="espera">Espera firma</Chip>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </>
+                )}
+              </table>
+            </div>
+          )}
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
@@ -155,6 +269,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
         <p>Cuando la diferencia es cero, cierre el mes; si queda una diferencia, se cierra con su explicación. Un mes se abre solo con el anterior cerrado.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
+      {pestanas}
 
       {yo.concilia && (
         <section className="erp-tarjeta">
@@ -191,7 +306,8 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
                     <td>{nombreMes(c.mes)}{c.pendientes > 0 ? <span className="erp-secundario">{c.pendientes} por registrar</span> : null}</td>
                     <td className="num">{c.saldo_extracto === null ? '—' : monto(num(c.saldo_extracto), c.moneda)}</td>
                     <td className="num">{c.diferencia === null ? '—' : monto(num(c.diferencia), c.moneda)}</td>
-                    <td><Chip tono={c.estado === 'abierta' ? 'espera' : tonoEstado(c.estado)}>{ESTADOS_CAJA[c.estado]}</Chip></td>
+                    <td><Chip tono={c.estado === 'abierta' ? (c.devuelta_motivo ? 'error' : 'espera') : c.firmada_por ? 'ok' : tonoEstado(c.estado)}>
+                      {c.estado === 'abierta' && c.devuelta_motivo ? 'Devuelta' : c.estado === 'cerrada' ? (c.firmada_por ? 'Firmada' : 'Por firmar') : ESTADOS_CAJA[c.estado]}</Chip></td>
                   </tr>
                 ))}
               </tbody>
@@ -200,6 +316,25 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
         )}
       </section>
     </>
+  );
+}
+
+/** Devolver (con motivo) y Firmar; Firmar queda desactivado si la diferencia no es cero. */
+function AccionesFirma({ id, cuenta, mes, cuadra }: { id: string; cuenta: string; mes: string; cuadra: boolean }) {
+  return (
+    <div className="erp-acciones-fila">
+      <form action={devolverConciliacion}>
+        <input type="hidden" name="id" value={id} /><input type="hidden" name="volver" value="/erp/conciliacion?vista=por_firmar" />
+        <Confirmar texto="Devolver" titulo={`Devolver ${cuenta} · ${nombreMes(mes)}`} motivo confirmar="Devolver a la contadora"
+          detalle="La conciliación vuelve a quedar abierta y la contadora ve su motivo." />
+      </form>
+      <form action={firmarConciliacion}>
+        <input type="hidden" name="id" value={id} /><input type="hidden" name="volver" value="/erp/conciliacion?vista=por_firmar" />
+        <span title={cuadra ? undefined : 'Tiene diferencia: devuélvala para que se aclare.'}>
+          <BotonEnviar texto="Firmar" className="boton boton-chico" disabled={!cuadra} />
+        </span>
+      </form>
+    </div>
   );
 }
 

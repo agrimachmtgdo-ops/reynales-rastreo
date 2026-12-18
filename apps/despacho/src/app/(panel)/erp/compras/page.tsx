@@ -17,9 +17,10 @@ type Compra = {
   id: string; numero: number; fecha: string; proveedor: string; area: string | null; solicitante: string | null; con_oc: boolean;
   moneda: 'BOB' | 'USD'; forma_pago: string; plazo_dias: number | null; con_factura: boolean; factura_numero: string | null;
   total: number; estado: string; registrado_por: string; motivo: string | null; pagado: number; puedo_aprobar: boolean;
+  tipo?: 'bien' | 'servicio'; recibido?: number;
 };
 
-const FILTROS = [['', 'Todas'], ['registrada', 'Por aprobar'], ['aprobada', 'Por recibir'], ['recibida', 'Recibidas'], ['anulada', 'Anuladas']] as const;
+const FILTROS = [['', 'Todas'], ['registrada', 'Por aprobar'], ['aprobada', 'Por recibir'], ['parcial', 'Parciales'], ['recibida', 'Recibidas'], ['anulada', 'Anuladas']] as const;
 
 /** ERP › Compras de insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y la deuda nace al recibir. */
 export default async function PaginaCompras({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string }> }) {
@@ -41,7 +42,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   if (nuevo === '1' && yo.registra) {
     return (
       <PaginaFormulario volver="/erp/compras" origen="Compras" titulo="Nueva compra" action={registrarCompra}
-        ayuda="Insumos o servicios. La deuda con el proveedor nace cuando se confirma la recepción."
+        ayuda="Insumos o servicios. Un bien lo recibe Producción al llegar a planta (también por partes); la deuda nace por lo que llega."
         resumen={<>
           <h2>Total de la compra</h2>
           <CifraViva modo="lineas" filas={5} campoMoneda="moneda" grande />
@@ -52,6 +53,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
         <input type="hidden" name="volver" value="/erp/compras" />
         <Seccion n={1} titulo="Proveedor y condiciones">
           <div className="erp-rejilla">
+            <div className="ancho"><Segmentado nombre="tipo" etiqueta="Tipo" opciones={[['bien', 'Bien que entra a planta'], ['servicio', 'Servicio']]} valor="bien" /></div>
             <div className="erp-campo ancho"><SelectTercero terceros={terceros} etiqueta="Proveedor" rol="proveedor" /></div>
             <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
             <label className="erp-campo">Área <span className="erp-obligatorio">opcional</span><input name="area" maxLength={80} placeholder="Ej.: Planta, Mantenimiento" /></label>
@@ -103,7 +105,8 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
       </Encabezado>
       <ComoFunciona>
         <p>Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Nadie aprueba lo que registró.</p>
-        <p>Una compra aprobada queda por recibir. La deuda con el proveedor nace cuando se confirma la recepción. Una compra con pagos ya no se puede anular.</p>
+        <p>Una compra aprobada queda por recibir. Un bien lo confirma Producción al llegar a planta; si llega incompleto queda Parcial y la deuda nace solo por lo que llegó. Un servicio lo confirma administración.</p>
+        <p>Si lo que falta ya no llegará, la contadora cierra el saldo pendiente con su motivo (en el detalle de la compra). Una compra con pagos ya no se puede anular.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
 
@@ -123,25 +126,31 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
               <tbody>
                 {compras.map((c) => {
                   const codigo = `${c.con_oc ? 'OC' : 'C'}-${c.numero}`;
-                  const puedeAnular = num(c.pagado) === 0 && ((c.estado === 'registrada' && yo.registra) || (['aprobada', 'recibida'].includes(c.estado) && yo.paga));
+                  const puedeAnular = num(c.pagado) === 0 && ((c.estado === 'registrada' && yo.registra) || (['aprobada', 'parcial', 'recibida'].includes(c.estado) && yo.paga));
                   return (
                     <tr key={c.id}>
-                      <td><Link href={`/erp/compras/${c.id}`}><strong>{codigo}</strong></Link></td>
+                      <td><Link href={`/erp/compras/${c.id}`}><strong>{codigo}</strong></Link>
+                        <span className="erp-secundario">{c.tipo === 'servicio' ? 'Servicio' : 'Bien'}</span></td>
                       <td>{fechaCorta(c.fecha)}</td>
                       <td>{c.proveedor}<span className="erp-secundario">{[c.area, c.solicitante].filter(Boolean).join(' · ') || `Registró ${c.registrado_por}`}</span></td>
                       <td>{FORMAS_PAGO[c.forma_pago] ?? c.forma_pago}{c.plazo_dias ? ` ${c.plazo_dias} días` : ''}
                         <span className="erp-secundario">{c.con_factura ? `Factura${c.factura_numero ? ` ${c.factura_numero}` : ''}` : 'Sin factura'}</span></td>
                       <td className="num"><strong>{monto(num(c.total), c.moneda)}</strong></td>
                       <td className="num">{num(c.pagado) > 0 ? monto(num(c.pagado), c.moneda) : '—'}</td>
-                      <td><Chip tono={tonoEstado(c.estado)}>{ESTADOS[c.estado] ?? c.estado}</Chip>{c.motivo ? <span className="erp-secundario">{c.motivo}</span> : null}</td>
+                      <td><Chip tono={tonoEstado(c.estado)}>{ESTADOS[c.estado] ?? c.estado}</Chip>
+                        {c.estado === 'parcial' ? <span className="erp-secundario">Llegó {monto(num(c.recibido), c.moneda)}</span> : null}{c.motivo ? <span className="erp-secundario">{c.motivo}</span> : null}</td>
                       <td>
                         <div className="erp-acciones-fila">
                           {c.estado === 'registrada' && c.puedo_aprobar && <Decidir clase="compra" id={c.id} volver="/erp/compras" que={`la compra ${codigo}`} />}
-                          {c.estado === 'aprobada' && yo.registra && (
+                          {['aprobada', 'parcial'].includes(c.estado) && yo.registra && (
                             <form action={recibirCompra}>
                               <input type="hidden" name="id" value={c.id} /><input type="hidden" name="volver" value="/erp/compras" />
-                              <Confirmar texto="Recibido" claseBoton="boton boton-chico" titulo={`Confirmar la recepción de ${codigo}`}
-                                detalle={`La compra pasa a ser deuda con ${c.proveedor} por ${monto(num(c.total), c.moneda)}.`} confirmar="Confirmar recepción">
+                              <Confirmar texto={c.estado === 'parcial' ? 'Recibir lo que falta' : 'Recibido'} claseBoton={c.tipo === 'servicio' ? 'boton boton-chico' : 'boton boton-chico secundario'}
+                                titulo={`Confirmar la recepción de ${codigo}`}
+                                detalle={c.estado === 'parcial'
+                                  ? `Llegó todo lo que faltaba: la deuda con ${c.proveedor} sube a ${monto(num(c.total), c.moneda)}.`
+                                  : `Todo llegó: la compra pasa a ser deuda con ${c.proveedor} por ${monto(num(c.total), c.moneda)}.${c.tipo === 'servicio' ? '' : ' Lo usual es que Producción la confirme en Recepciones.'}`}
+                                confirmar="Confirmar recepción">
                                 {c.con_factura ? (
                                   <label className="erp-campo">N° de factura<input name="factura_numero" defaultValue={c.factura_numero ?? ''} maxLength={40} /></label>
                                 ) : null}

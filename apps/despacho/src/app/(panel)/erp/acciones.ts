@@ -16,8 +16,9 @@ const texto = (f: FormData, k: string) => {
 };
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 | 5 = 1) {
+function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 | 5 | 6 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    if (fase === 6) return 'Falta aplicar en Supabase la migración de la recepción parcial y la firma de conciliaciones (20280329000100_erp_recepcion_parcial_firma_conciliacion.sql).';
     if (fase === 5) return 'Falta aplicar en Supabase la migración del saldo inicial por cobrar (20280316000100_erp_menu_contadora_cxc_inicial.sql).';
     if (fase === 4) return 'Falta aplicar en Supabase la migración del ERP fase 4 (20280311000100_erp_fase4_posicion_cierre.sql).';
     if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
@@ -34,6 +35,8 @@ function destino(f: FormData) {
   // Se conserva solo «?id=», «?caja=» o «?cuenta=» con un uuid, para volver al detalle que se estaba viendo.
   if (/^\/erp\/[a-z-]+\?(id|caja|cuenta)=[0-9a-f-]{36}$/i.test(v)) return v;
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
+  if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
+  if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
   return v.split('?')[0] ?? '/erp';
 }
 
@@ -55,7 +58,9 @@ function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): 
 /** Funciones de la fase 2: si faltan, el mensaje nombra su migración. */
 const FASE2 = /^erp_(venta|factura|cobro|nc|credito|despacho|control)_/;
 /** Funciones de la fase 3 (pagos, caja y bancos). */
-const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion|dia_pagos)/;
+const FASE3 = /^erp_(cuenta_propia|saldo_inicial|traspaso|cambio|mov_banco|propuesta|pago_urgente|pago_hacer|cc_|arqueo|conciliacion_(abrir|guardar|pendiente)|dia_pagos)/;
+/** Recepción parcial de compras y firma de conciliaciones (20280329000100). */
+const FASE6 = /^erp_(compra_recibir|compra_cerrar_saldo|conciliacion_(cerrar|devolver|firmar))/;
 /** Funciones de la fase 4 (posición diaria y cierre mensual). */
 const FASE4 = /^erp_(cierre|ajuste_cierre)/;
 /** Saldo inicial por cobrar (deudas de clientes anteriores al ERP). */
@@ -65,7 +70,7 @@ async function llamar(f: FormData, nombre: string, args: Record<string, unknown>
   duplicado?: 'compra' | 'factura' | 'cobro') {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc(nombre, args);
-  if (error) volver(f, { ok: false, texto: mensaje(error, FASE5.test(nombre) ? 5 : FASE4.test(nombre) ? 4 : FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
+  if (error) volver(f, { ok: false, texto: mensaje(error, FASE6.test(nombre) ? 6 : FASE5.test(nombre) ? 5 : FASE4.test(nombre) ? 4 : FASE3.test(nombre) ? 3 : FASE2.test(nombre) ? 2 : 1) });
   // Fase 4: aviso de posible duplicado (mismo tercero, monto y número). Avisa; no bloquea. Sin la fase 4 no dice nada.
   let aviso = '';
   if (duplicado && typeof data === 'string') {
@@ -169,6 +174,7 @@ export async function registrarCompra(f: FormData) {
   }
   const datos = {
     tercero_id: uuid(texto(f, 'tercero')), fecha: texto(f, 'fecha'), area: texto(f, 'area'), solicitante: texto(f, 'solicitante'),
+    tipo: texto(f, 'tipo') === 'servicio' ? 'servicio' : 'bien',
     con_oc: texto(f, 'con_oc') === 'si', moneda: texto(f, 'moneda'), forma_pago: texto(f, 'forma_pago'),
     plazo_dias: texto(f, 'plazo_dias'), con_factura: texto(f, 'con_factura') === 'si', factura_numero: texto(f, 'factura_numero'),
     nota: texto(f, 'nota'), lineas,
@@ -176,9 +182,18 @@ export async function registrarCompra(f: FormData) {
   await llamar(f, 'erp_compra_registrar', { p: datos }, 'Compra registrada. Espera su aprobación.', undefined, 'compra');
 }
 
+/** Administración confirma de una vez todo lo que falta (un servicio o una compra sin pasar por producción). */
 export async function recibirCompra(f: FormData) {
-  await llamar(f, 'erp_compra_recibir', { p_id: uuid(texto(f, 'id')), p_factura_numero: texto(f, 'factura_numero') },
-    'Recepción confirmada: la compra ya es deuda con el proveedor.');
+  await llamar(f, 'erp_compra_recibir', {
+    p_id: uuid(texto(f, 'id')), p_lineas: null, p_factura_numero: texto(f, 'factura_numero'), p_foto_ruta: null, p_nota: null,
+  }, 'Recepción confirmada: la compra ya es deuda con el proveedor.');
+}
+
+/** Lo que no llegó de una compra parcial no se espera más: la compra queda recibida por lo que llegó. */
+export async function cerrarSaldoCompra(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  await llamar(f, 'erp_compra_cerrar_saldo', { p_id: id, p_motivo: texto(f, 'motivo') },
+    'Saldo cerrado: la compra queda recibida por lo que llegó.', () => `/erp/compras/${id}`);
 }
 
 export async function anularCompra(f: FormData) {
@@ -443,7 +458,30 @@ export async function anotarPendienteConciliacion(f: FormData) {
 
 export async function cerrarConciliacion(f: FormData) {
   const id = uuid(texto(f, 'id'));
-  await llamar(f, 'erp_conciliacion_cerrar', { p_id: id, p_nota: texto(f, 'motivo') }, 'Mes cerrado.', () => `/erp/conciliacion?id=${id}`);
+  const ruta = texto(f, 'extracto_ruta');
+  await llamar(f, 'erp_conciliacion_cerrar', {
+    p_id: id, p_nota: texto(f, 'motivo'), p_extracto_ruta: ruta && /^extractos\/[\w.-]+$/.test(ruta) ? ruta : null,
+  }, 'Mes cerrado. Pasa a la firma del Gerente General.', () => `/erp/conciliacion?id=${id}`);
+}
+
+// Firma de conciliaciones (Gerente General) ----------------------------------------------------------------------
+export async function firmarConciliacion(f: FormData) {
+  await llamar(f, 'erp_conciliacion_firmar', { p_id: uuid(texto(f, 'id')) }, 'Conciliación firmada.', () => '/erp/conciliacion?vista=por_firmar');
+}
+
+export async function firmarConciliacionesQueCuadran(f: FormData) {
+  const ids = f.getAll('ids').map((v) => uuid(String(v))).filter(Boolean);
+  if (ids.length === 0) volver(f, { ok: false, texto: 'No hay conciliaciones que cuadren para firmar.' }, '/erp/conciliacion?vista=por_firmar');
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('erp_conciliacion_firmar_varias', { p_ids: ids });
+  if (error) volver(f, { ok: false, texto: mensaje(error, 6) }, '/erp/conciliacion?vista=por_firmar');
+  const n = Number(data ?? 0);
+  volver(f, { ok: true, texto: n === 1 ? '1 conciliación firmada.' : `${n} conciliaciones firmadas.` }, '/erp/conciliacion?vista=por_firmar');
+}
+
+export async function devolverConciliacion(f: FormData) {
+  await llamar(f, 'erp_conciliacion_devolver', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') },
+    'Conciliación devuelta a la contadora con su motivo.', () => '/erp/conciliacion?vista=por_firmar');
 }
 
 // Fase 4 · Cierre mensual ------------------------------------------------------------------------------------------
