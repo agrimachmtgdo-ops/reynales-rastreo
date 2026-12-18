@@ -93,7 +93,8 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
 
       <div className="iot-fila">
         <ListaParadas filas={filasParadas} totales={totalesPorTurno(filasParadas, hoy.turnos)}
-          nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`} />
+          nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`}
+          cortes={hoy.cortes.filter((c) => c.equipo_id === x.equipo_id)} leidoMs={hoy.leidoMs} />
       </div>
 
       <div className="iot-fila">

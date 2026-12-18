@@ -17,7 +17,7 @@ export default async function PaginaAlarmas() {
         <span className="iot-s">La franja de arriba avisa al momento una falla de motor o un equipo sin conexión por más de 45 s.</span>
       </div>
       <div className="iot-fila">
-        <ListaParadas filas={hoy.filas} totales={hoy.totales} nombres={nombres} error={hoy.error} />
+        <ListaParadas filas={hoy.filas} totales={hoy.totales} nombres={nombres} error={hoy.error} cortes={hoy.cortes} leidoMs={hoy.leidoMs} />
       </div>
     </>
   );

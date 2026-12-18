@@ -1,4 +1,7 @@
-import { duracionParada, horaLaPaz, resumenParadas, variacionTexto, type FilaComparacion, type ParadaIot, type TotalTurno } from '@/lib/centroControl';
+import {
+  duracionCorteS, duracionParada, horaLaPaz, resumenParadas, variacionTexto,
+  type CorteSenal, type FilaComparacion, type ParadaIot, type TotalTurno,
+} from '@/lib/centroControl';
 import { Tag } from './Piezas';
 
 /** Texto corto del resumen: «2 paradas · 4 min 55 s». */
@@ -14,9 +17,13 @@ const tiempo = (s: number | null) => (s == null ? '—' : duracionParada(s));
  * Paradas de hoy: el tiempo real que marcó el ESP32, el que reportó el jefe de turno en el módulo Turno (con su motivo)
  * y la variación. Aquí no se registra nada: la parada y su motivo los anota el jefe en el módulo Turno.
  */
-export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy', error = null }: {
+export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy', error = null, cortes = [], leidoMs = 0 }: {
   filas: FilaComparacion[];
   totales: TotalTurno[];
+  /** Tramos sin datos del ESP32 (2 min o más): van en la lista pero no son paradas ni entran en los totales. */
+  cortes?: CorteSenal[];
+  /** Hora de la lectura, para el corte que sigue abierto. */
+  leidoMs?: number;
   /** equipo_id → «Extrusora 1». */
   nombres: Record<string, string>;
   titulo?: string;
@@ -25,19 +32,25 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
   const conExtrusora = Object.keys(nombres).length > 1 || filas.some((f) => f.equipo_id == null);
   const noReportadas = filas.filter((f) => f.estado.clave === 'no-reportada').length;
   const noMarcadas = filas.filter((f) => f.estado.clave === 'no-marcada').length;
+  const renglones = [
+    ...filas.map((f) => ({ tipo: 'parada' as const, f, t: f.inicio ? Date.parse(f.inicio) : -Infinity })),
+    ...cortes.map((c) => ({ tipo: 'corte' as const, c, t: Date.parse(c.inicio) })),
+  ].sort((a, b) => b.t - a.t);
   return (
     <section className="iot-p iot-ancho" id="paradas" aria-label={titulo}>
       <div className="iot-lb">{titulo} · ESP32 contra el turno<Tag e="E1" /></div>
-      {(noReportadas > 0 || noMarcadas > 0) && (
+      {(noReportadas > 0 || noMarcadas > 0 || cortes.length > 0) && (
         <p className="iot-s">
-          {noReportadas > 0 && <b>{noReportadas} {noReportadas === 1 ? 'parada no reportada' : 'paradas no reportadas'} en el turno</b>}
-          {noReportadas > 0 && noMarcadas > 0 && ' · '}
-          {noMarcadas > 0 && <b>{noMarcadas} anotada{noMarcadas === 1 ? '' : 's'} en el turno que el ESP32 no marcó</b>}
+          {[
+            noReportadas > 0 && <b key="nr">{noReportadas} {noReportadas === 1 ? 'parada no reportada' : 'paradas no reportadas'} en el turno</b>,
+            noMarcadas > 0 && <b key="nm">{noMarcadas} anotada{noMarcadas === 1 ? '' : 's'} en el turno que el ESP32 no marcó</b>,
+            cortes.length > 0 && <b key="cs">{cortes.length} {cortes.length === 1 ? 'tramo' : 'tramos'} sin señal del ESP32</b>,
+          ].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}
         </p>
       )}
       {error ? (
         <p className="iot-s iot-texto-error">No se pudieron leer las paradas: {error}</p>
-      ) : filas.length === 0 ? (
+      ) : renglones.length === 0 ? (
         <p className="iot-s">Hoy no hubo paradas de 1 minuto o más, ni paradas anotadas en el turno.</p>
       ) : (
         <div className="iot-tabla-envoltura">
@@ -54,7 +67,19 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
               </tr>
             </thead>
             <tbody>
-              {filas.map((f) => (
+              {renglones.map((r) => r.tipo === 'corte' ? (
+                <tr key={`corte-${r.c.equipo_id}-${r.c.inicio}`} className="iot-fila-sin-senal">
+                  {conExtrusora && <th scope="row">{nombres[r.c.equipo_id] ?? 'Extrusora'}</th>}
+                  <td className="iot-n">{horaLaPaz(r.c.inicio)}</td>
+                  <td className="iot-n">{r.c.fin ? horaLaPaz(r.c.fin) : <b>sigue sin señal</b>}</td>
+                  <td className="iot-n iot-der">{duracionParada(duracionCorteS(r.c, leidoMs))}</td>
+                  <td className="iot-n iot-der">—</td>
+                  <td className="iot-n iot-der">—</td>
+                  <td>
+                    <span className="iot-parada-sin-senal">Sin señal del ESP32{r.c.reinicio ? ' · reinicio del ESP32' : ''}</span>
+                  </td>
+                </tr>
+              ) : ((f) => (
                 <tr key={f.clave}>
                   {conExtrusora && <th scope="row">{f.equipo_id ? (nombres[f.equipo_id] ?? 'Extrusora') : 'Línea, sin extrusora'}</th>}
                   <td className="iot-n">{f.inicio ? horaLaPaz(f.inicio) : '—'}</td>
@@ -72,7 +97,7 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
                   </td>
                   <td><span className={`iot-parada-${f.estado.clave}`}>{f.estado.texto}</span></td>
                 </tr>
-              ))}
+              ))(r.f))}
             </tbody>
           </table>
         </div>
@@ -106,6 +131,8 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
         El jefe de turno anota las paradas y su motivo en el módulo Turno; aquí solo se comparan con lo que marcó el ESP32.
         Variación = tiempo reportado − tiempo del ESP32, en ámbar desde 5 min. Las paradas de menos de 10 min no se anotan en
         el turno, por eso no cuentan en la variación, igual que la que sigue en curso.
+        {cortes.length > 0 && <> «Sin señal del ESP32»: 2 min o más sin datos; no se sabe si la extrusora paró, por eso no
+          cuenta como parada ni en los totales. «Reinicio del ESP32»: el horómetro volvió atrás (por ejemplo, un corte de energía).</>}
       </p>
     </section>
   );

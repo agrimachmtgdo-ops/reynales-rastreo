@@ -58,7 +58,7 @@ export default async function PaginaPlanta() {
         </section>
       </div>
       <div className="iot-fila">
-        <ListaParadas filas={hoy.filas} totales={hoy.totales} nombres={nombres} error={hoy.error} />
+        <ListaParadas filas={hoy.filas} totales={hoy.totales} nombres={nombres} error={hoy.error} cortes={hoy.cortes} leidoMs={hoy.leidoMs} />
       </div>
     </>
   );

@@ -188,5 +188,8 @@
 .iot-parada-comparada { color: #166534; font-weight: 600; }
 .iot-parada-no-reportada, .iot-parada-no-marcada { color: #92400E; font-weight: 600; }
 .iot-parada-corta, .iot-parada-en-curso, .iot-parada-sin-datos, .iot-parada-sin-hora { color: var(--iot-sec); }
+/* Sin señal del ESP32: no es parada; gris con borde a rayas para no confundirla con una parada. */
+.iot-parada-sin-senal { color: var(--iot-sec); font-weight: 600; }
+.iot-fila-sin-senal td, .iot-fila-sin-senal th { border-top: 1px dashed var(--iot-sec); }
 .iot-totales-paradas { margin-top: 12px; }
 .iot-totales-paradas caption { text-align: left; padding: 0 0 6px; }
