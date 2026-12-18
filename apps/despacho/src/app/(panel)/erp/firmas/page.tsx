@@ -16,7 +16,7 @@ const ENLACE: Record<string, string> = {
   ajuste_cierre: '/erp/cierre', cxc_inicial: '/erp/cobros',
 };
 
-/** Avisos que no se aprueban aquí: llevan a su pantalla (20280327000100). */
+/** Avisos que no se aprueban aquí: llevan a su pantalla (20280329000100). */
 const AVISOS: Record<string, { enlace: (id: string) => string; boton: string }> = {
   compra_parcial: { enlace: (id) => `/erp/compras/${id}`, boton: 'Revisar' },
   conciliacion: { enlace: () => '/erp/conciliacion?vista=por_firmar', boton: 'Revisar y firmar' },

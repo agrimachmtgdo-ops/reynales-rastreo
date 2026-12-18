@@ -1,4 +1,4 @@
--- ERP · Recepción parcial de compras por producción y firma de conciliaciones por el Gerente General (20280327000100).
+-- ERP · Recepción parcial de compras por producción y firma de conciliaciones por el Gerente General (20280329000100).
 -- Producción recibe por partes (la deuda nace solo por lo que llegó), no recibe servicios ni más de lo que falta; la
 -- contadora ve el aviso de la compra incompleta y cierra el saldo con motivo. La conciliación se cierra con el extracto
 -- adjunto; el Gerente General la devuelve con motivo (queda en el historial) o firma de una vez las que cuadran.

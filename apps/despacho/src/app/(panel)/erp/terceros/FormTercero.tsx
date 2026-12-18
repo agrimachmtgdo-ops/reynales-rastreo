@@ -12,10 +12,15 @@ export interface DatosTercero {
  * Ficha del tercero: un solo registro para cliente, proveedor, transportista, cuadrilla o chofer.
  * Rediseño dic-2026: página de formulario con secciones numeradas y resumen a la derecha.
  */
-export default function FormTercero({ t, volver, origen = 'Terceros', volverA = '/erp/terceros', titulo, ayuda }: {
+export default function FormTercero({ t, volver, origen = 'Terceros', volverA = '/erp/terceros', titulo, ayuda, soloCliente = false }: {
   t: DatosTercero; volver: string; origen?: string; volverA?: string; titulo?: string; ayuda?: React.ReactNode;
+  /** Comercial sin cargo de finanzas: solo marca o quita el papel «Cliente»; los demás papeles se conservan como están. */
+  soloCliente?: boolean;
 }) {
   const nuevo = !t.id;
+  // Un cliente nuevo registrado por comercial nace con el papel «Cliente» marcado.
+  const marcado = (k: string) => (t.roles?.includes(k) ?? false) || (nuevo && soloCliente && k === 'cliente');
+  const bloqueado = (k: string) => soloCliente && k !== 'cliente';
   return (
     <PaginaFormulario volver={volverA} origen={origen} titulo={titulo ?? (nuevo ? 'Nuevo tercero' : t.nombre ?? 'Tercero')} action={guardarTercero}
       ayuda={ayuda}
@@ -52,10 +57,16 @@ export default function FormTercero({ t, volver, origen = 'Terceros', volverA = 
           <span>Papeles <span className="erp-obligatorio">puede tener varios</span></span>
           <div className="erp-filtros">
             {Object.entries(ROLES_TERCERO).map(([k, v]) => (
-              <label key={k} className="erp-casilla"><input type="checkbox" name="roles" value={k} defaultChecked={t.roles?.includes(k)} /> {v}</label>
+              <label key={k} className="erp-casilla">
+                <input type="checkbox" name={bloqueado(k) ? undefined : 'roles'} value={k} defaultChecked={marcado(k)} disabled={bloqueado(k)} /> {v}
+                {/* Una casilla apagada no se envía: el papel que ya tiene se manda aparte para no borrarlo. */}
+                {bloqueado(k) && marcado(k) && <input type="hidden" name="roles" value={k} />}
+              </label>
             ))}
           </div>
-          <small>Los papeles que ya vienen de despacho (cliente, transportista, cuadrilla) se muestran siempre.</small>
+          <small>{soloCliente
+            ? 'Usted registra clientes. Los otros papeles (proveedor, transportista…) los asigna finanzas.'
+            : 'Los papeles que ya vienen de despacho (cliente, transportista, cuadrilla) se muestran siempre.'}</small>
         </div>
       </Seccion>
       <Seccion n={2} titulo="Contacto">

@@ -200,7 +200,7 @@ export async function registrarLoteApertura(_: Resultado | null, f: FormData): P
   return { ok: true, mensaje: `Lote de apertura registrado con ${cantidad!.toLocaleString('es-BO')} kg.` };
 }
 
-// Compras del ERP que llegan a planta (20280327000100) ------------------------------------------------------------
+// Compras del ERP que llegan a planta (20280329000100) ------------------------------------------------------------
 /**
  * Producción confirma lo que llegó de una compra (todo o una parte). La base decide permisos, que no se reciba de más y
  * el aviso a la contadora si llega incompleto. Sin montos: solo cantidades por renglón (campos «llega_<renglón>»).

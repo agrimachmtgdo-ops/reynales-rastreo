@@ -1,5 +1,7 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerYo } from '@/lib/erp';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { veFinanzasErp } from '@/lib/menu';
 import { FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import FormTercero from '../FormTercero';
 
@@ -12,10 +14,12 @@ export default async function PaginaNuevoTercero({ searchParams }: { searchParam
   if (eYo) return <FaltaMigracion titulo="Nuevo tercero" />;
   const yo = leerYo(yoCrudo);
   if (!yo.terceros) return <SinAcceso titulo="Nuevo tercero" />;
+  const { data: permisos } = await consultarPermisosYModulos(supabase);
+  const soloCliente = !veFinanzasErp(permisos);
   return (
     <>
       <Resultado ok={ok} error={error} />
-      <FormTercero t={{}} volver="/erp/terceros/nuevo"
+      <FormTercero t={{}} volver="/erp/terceros/nuevo" soloCliente={soloCliente} titulo={soloCliente ? 'Nuevo cliente' : undefined}
         ayuda="Una sola ficha por persona o empresa, con todos sus papeles. El NIT o CI es obligatorio." />
     </>
   );

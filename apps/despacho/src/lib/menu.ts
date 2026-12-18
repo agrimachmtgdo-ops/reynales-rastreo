@@ -40,6 +40,12 @@ const apruebaErp = (p: Permisos) => p.esAdmin || p.cargoErp === 'gerente_general
 const despachoErp = (p: Permisos) => p.cargoErp === 'despacho' || (!p.cargoErp && tiene(p, 'logistica'));
 
 /**
+ * Registra terceros con papel «Cliente» (pedido de Ronald 2026-12-17): el perfil comercial o el cargo «comercial» del ERP.
+ * Igual que erp_puede_terceros() en la base. Sin un cargo de finanzas solo ve la pestaña Terceros del ERP.
+ */
+export const registraTercerosCliente = (p: Permisos) => tiene(p, 'comercial') || p.cargoErp === 'comercial';
+
+/**
  * Pantallas del ERP, en los grupos de sus pestañas (NavErp recibe esta lista ya filtrada con erpGruposPara). En el menú
  * lateral hay un solo enlace, «ERP Finanzas»; el buscador Ctrl K sí muestra cada pantalla. La base decide qué hace cada cargo.
  */
@@ -71,7 +77,7 @@ export const ERP_GRUPOS: { titulo: string; enlaces: Def[] }[] = [
     { href: '/erp/cierre', texto: 'Cierre mensual', corto: 'Cierre', icono: 'reportes', claves: 'mes paquete firmas', ver: veFinanzasErp },
   ] },
   { titulo: 'Terceros', enlaces: [
-    { href: '/erp/terceros', texto: 'Terceros', icono: 'usuarios', claves: 'clientes proveedores transportistas nit cuentas bancarias', ver: veFinanzasErp },
+    { href: '/erp/terceros', texto: 'Terceros', icono: 'usuarios', claves: 'clientes proveedores transportistas nit cuentas bancarias', ver: (p) => veFinanzasErp(p) || registraTercerosCliente(p) },
   ] },
 ];
 const ERP_PANTALLAS: Def[] = ERP_GRUPOS.flatMap((g) => g.enlaces);
@@ -91,6 +97,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/comercial/prospectos', modulo: 'comercial', texto: 'Prospectos', icono: 'prospectos', claves: 'clientes nuevos', ver: (p) => p.vePrecios },
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', claves: 'lista de precios', ver: (p) => p.vePrecios },
     { href: '/comercial/tareas', modulo: 'comercial', texto: 'Mis tareas', corto: 'Tareas', icono: 'tareas', claves: 'seguimiento', ver: (p) => p.vePrecios },
+    // Comercial sin cargo de finanzas entra a ERP › Terceros solo por aquí; los de finanzas lo ven dentro del ERP.
+    { href: '/erp/terceros', texto: 'Clientes (terceros)', corto: 'Terceros', icono: 'usuarios', claves: 'clientes terceros nit ci registrar cliente nuevo', ver: (p) => registraTercerosCliente(p) && !veFinanzasErp(p) },
   ] },
   { titulo: 'Despacho', enlaces: [
     { href: '/programa', modulo: 'despacho', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', claves: 'envios calendario', ver: (p) => todo(p) || tiene(p, 'logistica') },
