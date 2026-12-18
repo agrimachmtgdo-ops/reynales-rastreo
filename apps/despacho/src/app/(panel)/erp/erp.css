@@ -339,3 +339,26 @@
 }
 .erp-barra-seleccion[hidden] { display: none; }
 .erp-campo-c.erp-campo-barra { width: auto; font-size: 13px; }
+
+/* Recepción de compras en Producción y firma de conciliaciones (17-dic-2026) -------------------------------- */
+/* El ERP dentro de otra pantalla (Producción · Recepciones): sin fondo ni alto propio. */
+.erp.erp-incrustado { min-height: 0; background: transparent; border-radius: 0; overflow: visible; gap: var(--e-esp); }
+.erp-incrustado > .erp-subpestanas { padding: 0; border-top: 0; }
+.erp-opcional { font-weight: 400; color: var(--e-suave); font-size: 11px; }
+.erp .erp-texto-ok { color: var(--e-marca-700); }
+/* Campo con la ruta del archivo: invisible pero validable (required). */
+.erp-oculto-validable { position: absolute; opacity: 0; width: 1px !important; height: 1px; min-height: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none; }
+.erp-campo { position: relative; }
+/* Panel lateral derecho (?compra=) */
+.erp-panel-fondo { position: fixed; inset: 0; background: rgba(20, 28, 24, .28); z-index: 60; display: block; }
+.erp-panel-lateral { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: #fff; z-index: 61; border-left: 1px solid var(--e-borde); box-shadow: -8px 0 24px rgba(0, 0, 0, .12); display: flex; flex-direction: column; }
+.erp-panel-lateral > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--e-borde); }
+.erp-panel-lateral > header h2 { font-size: 15px; margin: 0; }
+.erp-panel-cuerpo { flex: 1 1 auto; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.erp-panel-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--e-borde); background: #fff; }
+.erp-panel-lateral .erp-lineas td, .erp-panel-lateral .erp-lineas th { height: 32px; }
+.erp-panel-lateral .erp-lineas input { width: 90px; }
+/* Avisos de una línea (llega incompleto, conciliación devuelta) */
+.erp-aviso { margin: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px; border: 1px solid #ecd690; background: var(--e-ambar-50); color: var(--e-ambar-700); }
+.erp-aviso.error { border-color: #f1c7c1; background: var(--e-rojo-50); color: var(--e-rojo-700); }
+.erp-tabla tr.erp-fila-h8 td { height: 32px; padding-top: 2px; padding-bottom: 2px; }

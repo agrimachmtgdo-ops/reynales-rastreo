@@ -29,7 +29,7 @@ export function Decidir({ clase, id, volver, textoAprobar = 'Aprobar', que }: { 
 export type Tono = 'neutral' | 'espera' | 'error' | 'ok';
 
 const TONOS: Record<string, Tono> = {
-  registrada: 'espera', registrado: 'espera', propuesto: 'espera', en_precio: 'espera', en_cartera: 'espera', abierto: 'neutral',
+  registrada: 'espera', parcial: 'espera', registrado: 'espera', propuesto: 'espera', en_precio: 'espera', en_cartera: 'espera', abierto: 'neutral',
   aprobada: 'ok', aprobado: 'ok', recibida: 'ok', pagado: 'ok', confirmado: 'ok', cerrada: 'neutral', liquidada: 'ok',
   rechazada: 'error', rechazado: 'error', vencida: 'error', vencido: 'error', bloqueado: 'error',
   anulada: 'neutral', anulado: 'neutral',

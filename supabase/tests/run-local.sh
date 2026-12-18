@@ -138,6 +138,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280326000100_produccion_auditoria_f1.sql ]] && continue
   # Venta local · VL1 (notas de venta, caja por planta, carga y portería): va al final, después del ERP, con su prueba.
   [[ "$f" == *20280328000100_venta_local_vl1.sql ]] && continue
+  # ERP · recepción parcial de compras (producción) y firma de conciliaciones (Gerente General): después de las correcciones del ERP.
+  [[ "$f" == *20280329000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2985,6 +2987,25 @@ echo "→ ida y vuelta de la reversión (venta local VL1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280328000100_venta_local_vl1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.vl_notas') is null and to_regclass('public.vl_plantas') is null and to_regprocedure('public.vl_nota_registrar(jsonb)') is null and to_regprocedure('public.vl_ve()') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name in ('erp_facturas', 'movimientos_lote') and column_name = 'nota_venta_id') and position('venta_local' in pg_get_functiondef('public.erp_facturas_lista(uuid,boolean)'::regprocedure)) = 0 and position('nota_venta_id' in (select pg_get_constraintdef(oid) from pg_constraint where conname = 'erp_facturas_origen')) = 0 and not exists (select 1 from public.configuracion where clave = 'vl_descuento_max')" | grep -qx t || { echo "FALLÓ: la reversión de venta local VL1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280328000100_venta_local_vl1.sql
+# ERP · recepción parcial de compras por producción (deuda solo por lo que llegó, aviso a la contadora y cierre del saldo) y
+# firma de conciliaciones por el Gerente General (extracto adjunto, devolución con motivo, firmar todas las que cuadran).
+echo "→ ERP · recepción parcial de compras y firma de conciliaciones"
+"${PSQL[@]}" -d "$DB" -f migrations/20280329000100_erp_recepcion_parcial_firma_conciliacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/534_erp_recepcion_parcial_firma.sql
+echo "→ ida y vuelta de la reversión (recepción parcial y firma de conciliaciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280329000100_erp_recepcion_parcial_firma_conciliacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.erp_compra_recibir(uuid,text)') is not null
+  and to_regprocedure('public.erp_compra_recibir(uuid,jsonb,text,text,text)') is null
+  and to_regprocedure('public.erp_conciliacion_cerrar(uuid,text)') is not null
+  and to_regprocedure('public.erp_conciliacion_devolver(uuid,text)') is null
+  and to_regclass('public.erp_compra_recepciones') is null and to_regclass('public.erp_conciliacion_devoluciones') is null
+  and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'erp_compras' and column_name in ('tipo', 'saldo_cerrado_por'))
+  and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'erp_conciliaciones' and column_name in ('extracto_ruta', 'devuelta_motivo'))
+  and position('parcial' in pg_get_functiondef('public.erp_posicion(integer)'::regprocedure)) = 0
+  and position('compra_parcial' in pg_get_functiondef('public.erp_pendientes()'::regprocedure)) = 0
+  and position('conciliacion_devuelta' in pg_get_functiondef('public.erp_pendientes_caja()'::regprocedure)) = 0
+  and not exists (select 1 from pg_policies where schemaname = 'storage' and policyname in ('erp_archivo_leer', 'erp_archivo_subir'))" | grep -qx t || { echo "FALLÓ: la reversión de la recepción parcial y la firma de conciliaciones no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280329000100_erp_recepcion_parcial_firma_conciliacion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -4,6 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { SELECT_RECEPCION, esMateriaPrima, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, placaTexto, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
+import ComprasErp, { PestanasRecepciones, contarPorLlegar } from './ComprasErp';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +15,24 @@ const PERIODOS: Record<string, { titulo: string; dias: number }> = {
 const desdeDias = (hoy: string, dias: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
 
 /** Producción → Recepciones (diseño Subframe «Recepciones - v4 lista con camiones en planta»). */
-export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{ ver?: string; periodo?: string; q?: string; producto?: string; entrada?: string }> }) {
+export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{
+  ver?: string; periodo?: string; q?: string; producto?: string; entrada?: string; vista?: string; compra?: string; ok?: string; error?: string;
+}> }) {
   const sp = await searchParams;
+  // Pestañas (17-dic-2026): «Compras por llegar» y «Recibidas» son las compras del ERP que llegan a planta.
+  if (sp.vista === 'compras' || sp.vista === 'recibidas') {
+    const supabase = await crearClienteServidor();
+    return (
+      <section className="rp-pagina">
+        <div className="rp-cabecera">
+          <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Recepciones</span></p>
+          <h1>Recepciones</h1>
+          <p className="rp-bajada">Compras aprobadas de bienes que entran a planta. Anote lo que llegó; si llega incompleto, la compra queda Parcial y se avisa a la contadora.</p>
+        </div>
+        <ComprasErp supabase={supabase} vista={sp.vista} compra={sp.compra} ok={sp.ok} error={sp.error} />
+      </section>
+    );
+  }
   const ver = FILTROS.some(([c]) => c === sp.ver) ? sp.ver! : 'todas';
   const periodo = PERIODOS[sp.periodo ?? ''] ? sp.periodo! : 'semana';
   const q = (sp.q ?? '').trim().toLowerCase();
@@ -23,7 +40,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const hoy = hoyBolivia();
   const desde = desdeDias(hoy, PERIODOS[periodo]!.dias);
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, silos, bases, { data: planta }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, silos, bases, { data: planta }, porLlegar] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
       .select(SELECT_RECEPCION)
@@ -32,6 +49,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
     basesDescuento(supabase),
     // Camiones en planta: pesaron la entrada y esperan la tara (sin límite de fecha).
     supabase.from('recepciones_planta').select(SELECT_RECEPCION).eq('estado', 'en_planta').is('anulada_en', null).order('fecha').limit(200),
+    contarPorLlegar(supabase),
   ]);
 
   const cabecera = (acciones?: React.ReactNode) => (
@@ -92,6 +110,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
           {permisos.registraRecepciones && <Link className="boton" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>,
       )}
+      {porLlegar !== null && <div className="erp erp-incrustado"><PestanasRecepciones vista="soya" porLlegar={porLlegar} /></div>}
 
       {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {placaTexto(nueva.placa)} quedó en planta con {kg(nueva.bruto_kg)}. Cuando salga vacío, use «Pesar salida».</div>}
       {enPlanta.length > 0 && (
