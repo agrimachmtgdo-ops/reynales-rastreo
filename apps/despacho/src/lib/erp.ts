@@ -35,6 +35,7 @@ export const CLASES_FIRMA: Record<string, string> = {
   saldo_inicial: 'Saldo inicial', cambio: 'Cambio de dólares', rendicion: 'Rendición de caja chica', arqueo: 'Ajuste de arqueo',
   ajuste_cierre: 'Ajuste de cierre', cxc_inicial: 'Saldo inicial por cobrar',
   compra_parcial: 'Compra incompleta', conciliacion: 'Conciliación por firmar', conciliacion_devuelta: 'Conciliación devuelta',
+  nota_venta: 'Nota de venta local', devolucion_vl: 'Devolución de venta local',
 };
 
 export interface Yo {
