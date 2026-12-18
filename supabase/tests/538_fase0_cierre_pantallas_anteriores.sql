@@ -55,7 +55,10 @@ declare
 begin
   foreach t in array nombres loop
     select a.attname into c from pg_attribute a
-     where a.attrelid = format('public.%I', t)::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum limit 1;
+     where a.attrelid = format('public.%I', t)::regclass and a.attnum > 0 and not a.attisdropped
+       -- Una columna «generated always» (identidad o calculada) da otro error antes de revisar el permiso.
+       and a.attidentity <> 'a' and a.attgenerated = ''
+     order by a.attnum limit 1;
     foreach s in array array[format('insert into public.%I default values', t),
                              format('update public.%I set %I = %I where false', t, c, c),
                              format('delete from public.%I where false', t)] loop
@@ -155,10 +158,12 @@ insert into public.erp_cargos (usuario_id, cargo) values (:'jef', 'jefe_adm_fina
 select pg_temp.como(:'jef');
 set role authenticated;
 select pg_temp.verificar(pg_temp.funciones_abiertas(:'fns'::text[]) is null,
-                         'finanzas no ejecuta ninguna de las 114 funciones anteriores (permiso denegado en cada una)');
+                         'finanzas no ejecuta ninguna de las 114 funciones anteriores (permiso denegado en cada una)'
+                           || coalesce(' · abiertas: ' || pg_temp.funciones_abiertas(:'fns'::text[]), ''));
 -- 2. Ni escribe en sus tablas.
 select pg_temp.verificar(pg_temp.tablas_abiertas(:'tabs'::text[]) is null,
-                         'finanzas no inserta, cambia ni borra en las 45 tablas anteriores');
+                         'finanzas no inserta, cambia ni borra en las 45 tablas anteriores'
+                           || coalesce(' · abiertas: ' || pg_temp.tablas_abiertas(:'tabs'::text[]), ''));
 reset role;
 -- También el Gerente General (gerencia) recibe «permiso denegado» en el pago de estiba y en la cuenta del proveedor.
 select pg_temp.como(:'ger');
