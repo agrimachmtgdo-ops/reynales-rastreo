@@ -76,6 +76,7 @@ export const ERP_GRUPOS: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Caja y bancos', enlaces: [
     { href: '/erp/propuestas', texto: 'Propuesta de pagos', corto: 'Propuesta', icono: 'tareas', claves: 'dia de pago', ver: veFinanzasErp },
     { href: '/erp/cuentas', texto: 'Cuentas y movimientos', corto: 'Cuentas', icono: 'cuentas', claves: 'bancos tesoreria saldos iniciales', ver: veFinanzasErp },
+    { href: '/erp/ventas-locales/caja', texto: 'Caja de ventas locales', corto: 'Caja ventas', icono: 'cobranzas', claves: 'cobrar nota contado efectivo qr arqueo cierre del dia contadora', ver: veFinanzasErp },
     { href: '/erp/caja-chica', texto: 'Caja chica', icono: 'cobranzas', claves: 'gastos rendicion arqueo reposicion', ver: veFinanzasErp },
     { href: '/erp/conciliacion', texto: 'Conciliación', icono: 'balance', claves: 'extracto bancario', ver: veFinanzasErp },
   ] },

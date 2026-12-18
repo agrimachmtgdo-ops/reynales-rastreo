@@ -59,3 +59,12 @@
   .vl-tabla th, .vl-total { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .vl-tabla tr, .vl-partes, .vl-pie-montos, .vl-firmas { break-inside: avoid; }
 }
+
+/* Caja del día (VL3) */
+.vl-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--e-esp, 12px); }
+@media (max-width: 900px) { .vl-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.vl-cifras > div { display: flex; flex-direction: column; gap: 2px; }
+.vl-cifras span { font-size: 12px; color: var(--e-suave, #5b655f); }
+.vl-cifras strong { font-size: 20px; }
+.vl-cifras small { color: var(--e-suave, #5b655f); }
+.vl-fecha { display: flex; gap: 6px; align-items: center; }

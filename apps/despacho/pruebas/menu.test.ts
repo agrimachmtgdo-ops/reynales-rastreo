@@ -333,4 +333,7 @@ test('venta local (VL2): vendedor y gerencia la ven en Comercial; finanzas, dent
   const erp = erpGruposPara(con('contadora', 'tesoreria')).flatMap((g) => g.enlaces);
   assert.equal(activoDe('/erp/ventas-locales/precios', erp), '/erp/ventas-locales');
   assert.equal(activoDe('/erp/ventas', erp), '/erp/ventas');
+  // VL3: la caja de ventas locales es su propia pestaña (Caja y bancos) y gana a «Ventas locales».
+  assert.equal(activoDe('/erp/ventas-locales/caja', erp), '/erp/ventas-locales/caja');
+  assert.ok(!erpGruposPara(con(null, 'comercial')).flatMap((g) => g.enlaces).some((e) => e.href === '/erp/ventas-locales/caja'));
 });
