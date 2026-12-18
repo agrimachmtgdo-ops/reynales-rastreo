@@ -104,6 +104,3 @@ select pg_temp.verificar(public.cotizacion_es_exportacion(:'c3') and not public.
 select pg_temp.verificar(position('cotizacion_es_exportacion' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) > 0,
   'emitir_contrato excluye la exportación de la firma automática');
 select pg_temp.verificar(not has_function_privilege('anon', 'public.cotizacion_es_exportacion(uuid)', 'execute'), 'anon no ejecuta la función nueva');
-
--- Limpieza.
-delete from storage.objects where bucket_id = 'comercial' and name = 'cotizaciones/' || :'c3' || '/acepta537.png';
