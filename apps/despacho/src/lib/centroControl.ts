@@ -450,3 +450,69 @@ export function variacionTexto(segundos: number): string {
   if (s === 0) return '0 min';
   return `${s > 0 ? '+' : '−'}${duracionParada(Math.abs(s))}`;
 }
+
+/** Sin datos del ESP32 por 2 minutos o más se muestra como «Sin señal del ESP32» (pedido de Ronald, 17-dic). */
+export const HUECO_SENAL_S = 120;
+
+/** Un minuto del resumen por minuto, con el horómetro que llegó en él. */
+export interface MinutoIot {
+  minuto: string;
+  horometro_s_min: number | null;
+  horometro_s_max: number | null;
+}
+
+/**
+ * Tramo sin datos del ESP32. No es una parada: no se sabe si la extrusora paró. reinicio = el horómetro volvió atrás
+ * (el ESP32 se reinició, por ejemplo por un corte de energía). fin = null: sigue sin señal.
+ */
+export interface CorteSenal {
+  equipo_id: string;
+  inicio: string;
+  fin: string | null;
+  reinicio: boolean;
+}
+
+/**
+ * Tramos sin datos de 2 minutos o más entre minutos seguidos del resumen (ordenados por minuto), contando desde el
+ * último minuto de antes de hoy, y el que sigue abierto si ya no llegan datos. Del más reciente al más antiguo.
+ */
+export function cortesDeSenal(equipoId: string, minutos: MinutoIot[], anterior: MinutoIot | null, ahoraMs: number): CorteSenal[] {
+  const lista = anterior ? [anterior, ...minutos] : minutos;
+  const cortes: CorteSenal[] = [];
+  for (let i = 1; i < lista.length; i++) {
+    const prev = lista[i - 1] as MinutoIot;
+    const sig = lista[i] as MinutoIot;
+    const finPrev = Date.parse(prev.minuto) + 60_000;
+    if ((Date.parse(sig.minuto) - finPrev) / 1000 < HUECO_SENAL_S) continue;
+    cortes.push({
+      equipo_id: equipoId,
+      inicio: new Date(finPrev).toISOString(),
+      fin: new Date(Date.parse(sig.minuto)).toISOString(),
+      reinicio: sig.horometro_s_min != null && prev.horometro_s_max != null && sig.horometro_s_min < prev.horometro_s_max,
+    });
+  }
+  const ultimo = lista[lista.length - 1];
+  if (ultimo) {
+    const finUltimo = Date.parse(ultimo.minuto) + 60_000;
+    if ((ahoraMs - finUltimo) / 1000 >= HUECO_SENAL_S) {
+      cortes.push({ equipo_id: equipoId, inicio: new Date(finUltimo).toISOString(), fin: null, reinicio: false });
+    }
+  }
+  return cortes.sort((a, b) => Date.parse(b.inicio) - Date.parse(a.inicio));
+}
+
+/** Segundos sin señal; si sigue, hasta «ahora». */
+export function duracionCorteS(c: Pick<CorteSenal, 'inicio' | 'fin'>, ahoraMs: number): number {
+  return Math.max(0, ((c.fin ? Date.parse(c.fin) : ahoraMs) - Date.parse(c.inicio)) / 1000);
+}
+
+/**
+ * Tras un corte de señal no se sabe qué pasó en el hueco: el reloj «Desde» vuelve a contar desde el primer dato después
+ * del corte, si el estado actual empezó antes. Devuelve el nuevo inicio o null si no cambia.
+ */
+export function desdeTrasCorte(estadoDesde: string | null, cortes: Pick<CorteSenal, 'fin'>[]): string | null {
+  const finales = cortes.filter((c) => c.fin).map((c) => Date.parse(c.fin as string));
+  if (!finales.length || !estadoDesde) return null;
+  const ultimo = Math.max(...finales);
+  return ultimo > Date.parse(estadoDesde) ? new Date(ultimo).toISOString() : null;
+}

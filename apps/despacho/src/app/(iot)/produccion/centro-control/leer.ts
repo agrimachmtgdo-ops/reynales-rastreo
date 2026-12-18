@@ -1,14 +1,20 @@
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import {
-  arranquesDesdeMinutos, compararParadas, numerarExtrusoras, paradasVisibles, relojDeFila,
-  type EquipoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
+  arranquesDesdeMinutos, compararParadas, cortesDeSenal, desdeTrasCorte, numerarExtrusoras, paradasVisibles, relojDeFila,
+  type CorteSenal, type EquipoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
 } from '@/lib/centroControl';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
 /** Lo que el servidor calculó al leer la base: segundos en el estado actual y de marcha hoy, en ese instante. */
-export type FilaEnVivo = FilaCentro & { enEstadoS: number | null; marchaHoyS: number | null; arranquesHoy: number | null };
+export type FilaEnVivo = FilaCentro & {
+  enEstadoS: number | null;
+  marchaHoyS: number | null;
+  arranquesHoy: number | null;
+  /** El reloj «Desde» volvió a contar tras un corte de señal (estado_desde = primer dato después del corte). */
+  trasCorte: boolean;
+};
 
 /** Una extrusora de la planta, con su ESP32 si ya está dado de alta (fila) o sin él (fila = null). */
 export interface Extrusora {
@@ -57,32 +63,70 @@ function inicioDiaLaPaz(ahoraMs: number): string {
 }
 
 /**
- * Reloj en vivo de cada fila (relojDeFila: sin consultas extra) y arranques de hoy desde el resumen por minuto.
+ * Reloj en vivo de cada fila (relojDeFila), arranques de hoy y, tras un corte de señal, el reloj «Desde» desde el primer
+ * dato después del corte: en el hueco no se sabe si la extrusora paró.
  */
 async function conReloj(supabase: Cliente, filas: FilaCentro[], ahora: number): Promise<FilaEnVivo[]> {
   const desde = inicioDiaLaPaz(ahora);
   return Promise.all(filas.map(async (f) => {
-    const reloj = relojDeFila(f);
-    if (!f.captured_at) return { ...f, ...reloj, arranquesHoy: null };
-    return { ...f, ...reloj, arranquesHoy: await arranques(supabase, f.equipo_id, desde) };
+    if (!f.captured_at) return { ...f, ...relojDeFila(f), arranquesHoy: null, trasCorte: false };
+    const [hoy, cortes] = await Promise.all([minutosHoy(supabase, f.equipo_id, desde), cortesDe(supabase, f.equipo_id, desde, ahora)]);
+    const nuevoDesde = desdeTrasCorte(f.estado_desde, cortes);
+    const fila = nuevoDesde ? { ...f, estado_desde: nuevoDesde } : f;
+    return {
+      ...fila,
+      ...relojDeFila(fila),
+      arranquesHoy: hoy ? arranquesDesdeMinutos(hoy.minutos, hoy.enMarchaAntes) : null,
+      trasCorte: !!nuevoDesde,
+    };
   }));
 }
 
-/** Arranques de hoy: minutos de hoy (en páginas de 1.000) y el último minuto de antes para saber cómo empezó el día. */
-async function arranques(supabase: Cliente, equipoId: string, desde: string): Promise<number | null> {
-  const { data: antes } = await supabase.from('iot_telemetry_minute').select('muestras, muestras_marcha')
+interface MinutoLeido { minuto: string; muestras: number; muestras_marcha: number; horometro_s_min: number | null; horometro_s_max: number | null }
+const COLUMNAS_MINUTO = 'minuto, muestras, muestras_marcha, horometro_s_min, horometro_s_max';
+
+/** Minutos de hoy (en páginas de 1.000) y el último minuto de antes de hoy. Una lectura por pedido y equipo. */
+const minutosHoy = cache(async (supabase: Cliente, equipoId: string, desde: string):
+  Promise<{ minutos: MinutoLeido[]; anterior: MinutoLeido | null; enMarchaAntes: boolean } | null> => {
+  const { data: antes } = await supabase.from('iot_telemetry_minute').select(COLUMNAS_MINUTO)
     .eq('equipo_id', equipoId).lt('minuto', desde).order('minuto', { ascending: false }).limit(1).maybeSingle();
-  const minutos: { muestras: number; muestras_marcha: number }[] = [];
+  const minutos: MinutoLeido[] = [];
   for (let pagina = 0; pagina < 3; pagina++) {
-    const { data, error } = await supabase.from('iot_telemetry_minute').select('muestras, muestras_marcha')
+    const { data, error } = await supabase.from('iot_telemetry_minute').select(COLUMNAS_MINUTO)
       .eq('equipo_id', equipoId).gte('minuto', desde).order('minuto').range(pagina * 1000, pagina * 1000 + 999);
     if (error) return null;
-    minutos.push(...((data ?? []) as { muestras: number; muestras_marcha: number }[]));
+    minutos.push(...((data ?? []) as MinutoLeido[]));
     if (!data || data.length < 1000) break;
   }
-  const enMarchaAntes = !!antes && (antes.muestras_marcha as number) >= (antes.muestras as number) && (antes.muestras as number) > 0;
-  return arranquesDesdeMinutos(minutos, enMarchaAntes);
-}
+  const anterior = (antes as MinutoLeido | null) ?? null;
+  const enMarchaAntes = !!anterior && anterior.muestras_marcha >= anterior.muestras && anterior.muestras > 0;
+  return { minutos, anterior, enMarchaAntes };
+});
+
+/**
+ * Cortes de señal de hoy de un equipo (2 min o más sin datos). Las horas se afinan con el último dato antes del corte y
+ * el primero después (hasta 10 cortes); sin eso quedan al minuto.
+ */
+const cortesDe = cache(async (supabase: Cliente, equipoId: string, desde: string, ahora: number): Promise<CorteSenal[]> => {
+  const hoy = await minutosHoy(supabase, equipoId, desde);
+  if (!hoy) return [];
+  const cortes = cortesDeSenal(equipoId, hoy.minutos, hoy.anterior, ahora);
+  return Promise.all(cortes.map(async (c, i) => {
+    if (i >= 10) return c;
+    const [{ data: ultimo }, { data: primero }] = await Promise.all([
+      supabase.from('iot_telemetry_raw').select('captured_at').eq('equipo_id', equipoId)
+        .gte('captured_at', new Date(Date.parse(c.inicio) - 60_000).toISOString()).lt('captured_at', c.inicio)
+        .order('captured_at', { ascending: false }).limit(1).maybeSingle(),
+      c.fin
+        ? supabase.from('iot_telemetry_raw').select('captured_at').eq('equipo_id', equipoId)
+          .gte('captured_at', c.fin).lt('captured_at', new Date(Date.parse(c.fin) + 60_000).toISOString())
+          .order('captured_at').limit(1).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    const iso = (v: unknown) => (typeof v === 'string' ? new Date(v).toISOString() : null);
+    return { ...c, inicio: iso(ultimo?.captured_at) ?? c.inicio, fin: c.fin ? (iso(primero?.captured_at) ?? c.fin) : null };
+  }));
+});
 
 /** Uno o una lista: PostgREST devuelve la fila relacionada como objeto o como arreglo según el esquema. */
 function unoDe<T>(v: T | T[] | null | undefined): T | null {
@@ -98,6 +142,8 @@ export interface ParadasHoy {
   turnos: TurnoIot[];
   /** Extrusoras con ESP32 y su línea. */
   equipos: EquipoIot[];
+  /** Tramos de 2 min o más sin datos del ESP32: no son paradas y no entran en los totales. */
+  cortes: CorteSenal[];
   leidoMs: number;
   error: string | null;
 }
@@ -135,9 +181,10 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
       return { equipo_id: d.equipo_id as string, linea_id: linea, desde_datos: (primero?.minuto as string | undefined) ?? null };
     })()];
   }));
+  const cortes = (await Promise.all(equipos.map((e) => cortesDe(supabase, e.equipo_id, desde, ahora)))).flat();
   const lineas = [...new Set(equipos.map((e) => e.linea_id))];
   if (!lineas.length) {
-    return { paradas: esp, filas: [], totales: [], turnos: [], equipos, leidoMs: ahora, error: error?.message ?? errDisp?.message ?? null };
+    return { paradas: esp, filas: [], totales: [], turnos: [], equipos, cortes, leidoMs: ahora, error: error?.message ?? errDisp?.message ?? null };
   }
 
   // Turnos de esas líneas que se cruzan con hoy, y las paradas que el jefe anotó en ellos (sin anular).
@@ -181,6 +228,7 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
     totales,
     turnos,
     equipos,
+    cortes,
     leidoMs: ahora,
     error: error?.message ?? errDisp?.message ?? errTurnos?.message ?? errEventos,
   };

@@ -211,3 +211,41 @@ test('reloj de la fila: lo de la base más lo transcurrido, hasta 45 s', () => {
   // Base sin la columna nueva: sin marcha (la pantalla usa horas_hoy).
   assert.equal(relojDeFila({ ...base, marcha_hoy_s: undefined, edad_s: 10 }).marchaHoyS, null);
 });
+
+import { cortesDeSenal, desdeTrasCorte, duracionCorteS, type MinutoIot } from '../src/lib/centroControl.ts';
+
+const min = (hhmm: string, hmin: number | null = null, hmax: number | null = hmin): MinutoIot =>
+  ({ minuto: `2026-12-17T${hhmm}:00.000Z`, horometro_s_min: hmin, horometro_s_max: hmax });
+const T = (hhmm: string) => Date.parse(`2026-12-17T${hhmm}:00.000Z`);
+
+test('cortes de señal: un hueco de 2 min o más es un corte; con horómetro atrás, reinicio', () => {
+  const c = cortesDeSenal('e1', [min('18:36', 148790, 148805), min('23:59', 148770, 148800)], null, T('23:59') + 30_000);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].inicio, '2026-12-17T18:37:00.000Z');
+  assert.equal(c[0].fin, '2026-12-17T23:59:00.000Z');
+  assert.equal(c[0].reinicio, true);
+});
+
+test('cortes de señal: un hueco menor de 2 min no cuenta; sin horómetro atrás no hay reinicio', () => {
+  assert.deepEqual(cortesDeSenal('e1', [min('10:00', 100), min('10:02', 220)], null, T('10:02') + 30_000), []);
+  const c = cortesDeSenal('e1', [min('10:00', 100), min('10:03', 280)], null, T('10:03') + 30_000);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].reinicio, false);
+  assert.equal(duracionCorteS(c[0], 0), 120);
+});
+
+test('cortes de señal: si ya no llegan datos, el corte sigue abierto; cuenta el último minuto de antes de hoy', () => {
+  const abierto = cortesDeSenal('e1', [min('10:00')], null, T('10:03') + 1);
+  assert.equal(abierto.length, 1);
+  assert.equal(abierto[0].fin, null);
+  const desdeAyer = cortesDeSenal('e1', [min('04:30')], min('03:50'), T('04:30') + 20_000);
+  assert.equal(desdeAyer.length, 1);
+  assert.equal(desdeAyer[0].inicio, '2026-12-17T03:51:00.000Z');
+});
+
+test('reloj «Desde» tras un corte: vuelve a contar desde el fin del último corte si el estado empezó antes', () => {
+  const cortes = [{ fin: '2026-12-18T00:26:56.000Z' }, { fin: null }];
+  assert.equal(desdeTrasCorte('2026-12-17T12:54:56.000Z', cortes), '2026-12-18T00:26:56.000Z');
+  assert.equal(desdeTrasCorte('2026-12-18T01:00:00.000Z', cortes), null);
+  assert.equal(desdeTrasCorte('2026-12-17T12:54:56.000Z', [{ fin: null }]), null);
+});

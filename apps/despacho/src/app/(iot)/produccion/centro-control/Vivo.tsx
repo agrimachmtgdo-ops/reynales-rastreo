@@ -49,7 +49,8 @@ export function DesdeVivo({ fila, leidoMs }: { fila: FilaEnVivo; leidoMs: number
   if (vista.clave === 'sin-datos') return <>Esperando la primera lectura del ESP32</>;
   if (!conectado) return <>Último envío hace <b className="iot-n">{reloj(edadS)}</b> · el reloj se detuvo hasta que vuelva la conexión</>;
   const como = vista.clave === 'operando' ? 'sin parar' : vista.clave === 'falla' ? 'detenida por falla' : 'detenida';
-  return <>Desde {desde} · <b className="iot-n">{reloj(enEstadoS)}</b> {como} · dato hace {edadS} s</>;
+  const tras = fila.trasCorte ? ' (tras corte de señal)' : '';
+  return <>Desde {desde}{tras} · <b className="iot-n">{reloj(enEstadoS)}</b> {como} · dato hace {edadS} s</>;
 }
 
 /** Horas de marcha de hoy, hh:mm:ss en vivo. */
