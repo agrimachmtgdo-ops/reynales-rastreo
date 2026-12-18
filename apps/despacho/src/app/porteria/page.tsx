@@ -1,6 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { marcarEntrada, marcarSalida } from './acciones';
+import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +8,12 @@ type CamionPorteria = {
   asignacion_id: string; placa: string; chofer: string | null; transportista: string | null; destino: string | null; mision: string | null;
   presentacion: string | null; llegada: string | null; salida: string | null; salida_autorizada: boolean | null;
   puede_salir: boolean; faltantes: string[];
+};
+
+/** Venta local (VL4): notas del día de cada planta, sin montos. */
+type NotaVl = {
+  id: string; codigo: string; cliente: string; modalidad: string; estado: string; placa: string | null; conductor: string | null;
+  lineas: { producto: string; sacos: number }[] | null; salida_en: string | null;
 };
 
 const ZONA = 'America/La_Paz';
@@ -31,6 +37,11 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const error = hoy.error ?? buscados.error;
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
+  // Venta local: si su migración no está, la sección no aparece.
+  const { data: plantas } = await supabase.rpc('vl_plantas_lista');
+  const notasVl = (await Promise.all(((plantas ?? []) as { unidad_id: string; activa: boolean }[]).filter((p) => p.activa)
+    .map(async (p) => ((await supabase.rpc('vl_carga_dia', { p_unidad: p.unidad_id })).data ?? []) as NotaVl[]))).flat()
+    .filter((n) => !placa || (n.placa ?? '').toUpperCase().includes(placa.toUpperCase()) || n.codigo.toUpperCase().includes(placa.toUpperCase()));
   const porEntrar = camiones.filter((c) => !c.llegada && !c.salida);
   const enPlanta = camiones.filter((c) => c.llegada && !c.salida);
   const salieron = camiones.filter((c) => c.salida);
@@ -57,6 +68,13 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
           {encontrados.length === 0
             ? <p className="pt-vacio">No hay ningún camión con la placa «{placa}» en los últimos 3 días. Llame a logística antes de dejarlo entrar o salir.</p>
             : encontrados.map((c) => <Tarjeta key={c.asignacion_id} c={c} />)}
+        </section>
+      )}
+
+      {notasVl.length > 0 && (
+        <section aria-labelledby="pt-vl" className="pt-hoy">
+          <h2 id="pt-vl">Ventas locales de hoy</h2>
+          {notasVl.map((n) => <FilaVentaLocal key={n.id} n={n} />)}
         </section>
       )}
 
@@ -133,6 +151,34 @@ function Fila({ c }: { c: CamionPorteria }) {
         <span className="pt-fila-estado">{texto}</span>
       </div>
       <Acciones c={c} />
+    </div>
+  );
+}
+
+/** Una nota de venta local: verde si está cargada (puede salir), rojo si falta el cobro o la carga. */
+function FilaVentaLocal({ n }: { n: NotaVl }) {
+  const estado = n.estado === 'salio' ? 'salio' : n.estado === 'cargada' ? 'verde' : 'rojo';
+  const texto = n.estado === 'salio' ? `Salió ${cuando(n.salida_en)}`
+    : n.estado === 'cargada' ? 'Puede salir'
+    : n.estado === 'lista' ? 'No puede salir: falta cargar en almacén' : 'No puede salir: falta el cobro';
+  const productos = (n.lineas ?? []).map((l) => `${l.sacos} ${l.producto}`).join(' · ');
+  return (
+    <div className={`pt-fila ${estado}`}>
+      <span className="pt-luz" aria-hidden="true" />
+      <div className="pt-fila-datos">
+        <strong className="pt-fila-placa">{n.placa ?? n.codigo}</strong>
+        <span>{n.codigo} · {n.cliente}{n.conductor ? ` · ${n.conductor}` : ''}</span>
+        <span>{productos}</span>
+        <span className="pt-fila-estado">{texto}</span>
+      </div>
+      {n.estado === 'cargada' && (
+        <div className="pt-acciones">
+          <FormularioAccion accion={salidaVentaLocal.bind(null, n.id)} boton="Marcar salida">
+            <label>Placa<input name="placa" defaultValue={n.placa ?? ''} required maxLength={12} autoCapitalize="characters" /></label>
+            <label>Conductor o quien retira<input name="conductor" defaultValue={n.conductor ?? ''} required maxLength={80} /></label>
+          </FormularioAccion>
+        </div>
+      )}
     </div>
   );
 }

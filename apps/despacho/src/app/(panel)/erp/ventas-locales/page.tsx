@@ -6,11 +6,12 @@ import { bs, ESTADOS_NOTA, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, 
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
+import BotonEnviar from '../Envio';
 import Condicional from '../Condicional';
 import { BotonesResumen, Fila, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
 import { LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
-import { anularNota, registrarNota } from './acciones';
+import { anularNota, registrarDevolucion, registrarNota } from './acciones';
 import './ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,8 @@ type Detalle = {
   ocasional: boolean; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
   conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total_lista: number; total: number;
   descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
-  registrado_en: string; lineas: Linea[]; cargas: { lote: string; sacos: number; devuelta: boolean }[];
+  registrado_en: string; lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; devuelta: boolean }[];
+  devoluciones: { id: string; sacos: number; monto: number; motivo: string; estado: string; registrado_en: string }[];
   cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string; numero: string | number } | null;
   saldo: number | null; vence: string | null;
   credito: { limite: number | null; deuda: number; vencido: number; libre: number | null } | null;
@@ -179,7 +181,11 @@ export default async function PaginaVentasLocales({ searchParams }: {
               <p className="ayuda">La contadora cobra la nota en la caja de {n.planta}; luego almacén puede cargar.
                 {yo.cobra && <> <Link href={`${RUTA}/caja?planta=${n.unidad_id}`}>Cobrar en la caja del día</Link></>}</p>
             )}
-            {n.estado === 'lista' && <p className="ayuda">{n.forma_pago === 'credito' ? 'A crédito, dentro del límite: ' : 'Cobrada: '}almacén puede cargar.</p>}
+            {n.estado === 'lista' && (
+              <p className="ayuda">{n.forma_pago === 'credito' ? 'A crédito, dentro del límite: ' : 'Cobrada: '}almacén puede cargar.
+                {yo.carga && <> <Link href={`${RUTA}/carga?planta=${n.unidad_id}`}>Cargar en almacén</Link></>}</p>
+            )}
+            {n.estado === 'cargada' && <p className="ayuda">Cargada: portería registra la salida con la placa y el conductor.</p>}
             {n.motivo && <p className="ayuda">Motivo: {n.motivo}</p>}
             <dl className="vl-datos">
               <div><dt>Cliente</dt><dd>{n.cliente}{n.documento ? ` · ${(n.tipo_documento ?? 'doc').toUpperCase()} ${n.documento}` : ''}{n.ocasional ? ' · ocasional' : ''}</dd></div>
@@ -228,6 +234,34 @@ export default async function PaginaVentasLocales({ searchParams }: {
             </div>
             {n.cargas.length > 0 && (
               <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} sacos del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
+            )}
+            {n.devoluciones.length > 0 && (
+              <ul className="erp-lista-simple">
+                {n.devoluciones.map((d) => (
+                  <li key={d.id}>
+                    <span>Devolución de {num(d.sacos).toLocaleString('es-BO')} sacos · {bs(num(d.monto))} · {d.motivo}</span>
+                    <Chip tono={d.estado === 'aprobada' ? 'ok' : d.estado === 'rechazada' ? 'error' : 'espera'}>{d.estado === 'propuesta' ? 'Por aprobar' : d.estado === 'aprobada' ? 'Aprobada' : 'Rechazada'}</Chip>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {n.estado === 'salio' && (yo.vende || yo.cobra) && n.cargas.some((c) => !c.devuelta) && (
+              <details className="vl-devolucion">
+                <summary>Registrar devolución</summary>
+                <form action={registrarDevolucion} className="erp-rejilla">
+                  <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
+                  {n.cargas.filter((c) => !c.devuelta).map((c) => (
+                    <label key={c.id} className="erp-campo">
+                      Lote {c.lote} · salieron {num(c.sacos).toLocaleString('es-BO')}
+                      <input type="hidden" name="carga" value={c.id} />
+                      <input name={`dev_${c.id}`} inputMode="numeric" placeholder="Sacos que vuelven" />
+                    </label>
+                  ))}
+                  <label className="erp-campo ancho">Motivo<input name="motivo" required minLength={3} maxLength={300} /></label>
+                  <div className="erp-campo"><span>&nbsp;</span><BotonEnviar texto="Registrar devolución" /></div>
+                </form>
+                <p className="ayuda">La aprueba gerencia: entonces los sacos vuelven al lote y se emite la nota de crédito por el monto.</p>
+              </details>
             )}
           </section>
         </div>

@@ -132,6 +132,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Báscula y almacén', enlaces: [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', claves: 'bascula pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/almacen', modulo: 'despacho', texto: 'Almacén', icono: 'almacen', claves: 'carga salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    // Venta local (VL4): almacén carga las notas cobradas; sin montos.
+    { href: '/erp/ventas-locales/carga', texto: 'Carga de ventas locales', corto: 'Carga VL', icono: 'almacen', nuevoHasta: NUEVO, claves: 'nota de venta sacos lote retiro mostrador', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { ...ENLACE_PORTERIA, modulo: 'despacho', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/produccion/silos', modulo: 'planta', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', claves: 'existencias stock', ver: (p) => p.veBalance },
     // Fase 1 · A · boletas de acopio y productores de maní (solo donde el módulo «acopio» está prendido: Monteagudo).
