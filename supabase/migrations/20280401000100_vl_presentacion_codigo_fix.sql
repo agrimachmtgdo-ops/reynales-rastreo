@@ -1,5 +1,5 @@
 -- Venta local · corrección de la presentación (pedido de Ronald 2026-12-17).
--- YA APLICADA en la base de Yacuiba (senprobwnznwtmhqcnry) a mano: este archivo la refleja en el repositorio.
+-- YA APLICADA en la base de Yacuiba a mano: este archivo la refleja en el repositorio.
 -- productos.presentacion es texto libre («Sacos de 50 kg»): las funciones de venta local la traducen con
 -- public.presentacion_codigo() (saco_50, saco_40, big_bag_1200) y dejan fuera el expeller.
 --  1) vl_precios_lista: filtra por presentacion_codigo(pr.presentacion) y excluye nombre ilike 'expeller%'.
