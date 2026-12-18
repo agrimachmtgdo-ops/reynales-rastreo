@@ -92,7 +92,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     nombresComerciales(),
     cargarLibres(supabase),
   ]);
-  const c = data as (Cotizacion & { cliente: { razon_social: string; direccion?: string | null; ciudad?: string | null } | null; producto: { nombre: string; partida_arancelaria: string | null } | null; lugar: { nombre: string } | null }) | null;
+  const c = data as (Cotizacion & { cliente: { razon_social: string; direccion?: string | null; ciudad?: string | null; pais?: string | null } | null; producto: { nombre: string; partida_arancelaria: string | null } | null; lugar: { nombre: string } | null }) | null;
   if (!c) notFound();
   const { data: versiones } = c.numero != null
     ? await supabase.from('cotizaciones').select('id, version, estado, emitida_en, creado_en').eq('anio', c.anio!).eq('numero', c.numero).order('version')
@@ -147,7 +147,12 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const pisos = e === 'borrador'
     ? await Promise.all(lineasCargadas.map(async (l) => {
       const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_lugar: c.lugar_id, p_fecha: hoy }).maybeSingle();
-      const pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
+      let pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
+      // Fase 1 · sin precio en el lugar exacto, el habitual del Incoterm (igual que la base al emitir).
+      if (pv == null) {
+        const { data: habitual } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_fecha: hoy }).maybeSingle();
+        pv = (habitual as { precio_piso: number | null } | null)?.precio_piso;
+      }
       return pv != null ? Number(pv) : null;
     }))
     : lineasCargadas.map((l) => l.precio_piso);
@@ -170,6 +175,13 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     if (lib && !l.pedido_id) pideKgBase.set(lib.producto_id, (pideKgBase.get(lib.producto_id) ?? 0) + l.toneladas * 1000);
   }
   const bajoPiso = bajo.length > 0;
+  // Fase 1 · también pasan a gerencia las líneas sin precio piso y toda exportación (cliente fuera de Bolivia).
+  const sinPiso = lineas.filter((l) => l.piso == null);
+  const exportacion = (c.cliente?.pais ?? 'BO').trim().toUpperCase() !== 'BO';
+  const motivosGerencia = [
+    ...(sinPiso.length > 0 ? [`${varios ? sinPiso.map((l) => l.nombre).join(', ') : 'el producto'} no ${sinPiso.length === 1 ? 'tiene' : 'tienen'} precio piso cargado`] : []),
+    ...(exportacion ? ['es una exportación'] : []),
+  ];
   const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${l.revision.texto ?? ''}`).join(' · ');
   // En Bs sin tipo de cambio no se compara con el piso: no se deja emitir (la base de datos lo exige igual).
   const faltaTc = e === 'borrador' && lineas.some((l) => l.revision.faltaTc);
@@ -326,7 +338,11 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         <p className="aviso-cotizacion">Esta versión fue reemplazada. {(versiones ?? []).length > 0 && <Link href={`/pedidos/cotizaciones/${(versiones as { id: string }[]).at(-1)!.id}`}>Ver la versión vigente</Link>}</p>
       )}
       {e === 'pendiente_aprobacion' && (
-        <p className="aviso-cotizacion">{bajo.length === 1 && !varios ? 'El precio neto queda' : bajo.length === 1 ? 'Un producto queda' : `${bajo.length} productos quedan`} bajo el piso: {textoBajo || '—'}. Gerencia o el administrador deben autorizarla antes de enviarla al cliente.</p>
+        <p className="aviso-cotizacion">
+          {bajoPiso && <>{bajo.length === 1 && !varios ? 'El precio neto queda' : bajo.length === 1 ? 'Un producto queda' : `${bajo.length} productos quedan`} bajo el piso: {textoBajo}. </>}
+          {motivosGerencia.length > 0 && <>Pasa a gerencia porque {motivosGerencia.join(' y ')}. </>}
+          Gerencia o el administrador deben autorizarla antes de enviarla al cliente.
+        </p>
       )}
       {c.nota_autorizacion && !c.autorizada_en && <p className="aviso-cotizacion">Devuelta por gerencia: {c.nota_autorizacion}</p>}
       {avisos.length > 0 && (
@@ -679,6 +695,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               ) : (
                 <>
                   {bajoPiso && <p className="ayuda">{varios ? `${bajo.map((l) => l.nombre).join(', ')} ${bajo.length === 1 ? 'queda' : 'quedan'}` : 'El precio queda'} bajo el piso: al emitir pasa a gerencia para su autorización.</p>}
+                  {!permisos.autorizaPrecios && motivosGerencia.length > 0 && <p className="ayuda">Al emitir pasa a gerencia para su autorización: {motivosGerencia.join(' y ')}.</p>}
                   <FormularioAccion accion={emitirCotizacion.bind(null, id)} boton="Emitir proforma" confirmar="Al emitir, los datos quedan fijos. ¿Emitir?">{null}</FormularioAccion>
                 </>
               )}
@@ -710,7 +727,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   <legend>Constancia<Req /></legend>
                   <label className="opcion-radio"><input type="radio" name="tipo" value="documento" defaultChecked={tieneConstancia} required />
                     Documento subido {tieneConstancia ? '(ya está en Documentos)' : '(súbalo primero en Documentos)'}</label>
-                  <label className="opcion-radio"><input type="radio" name="tipo" value="telefono" defaultChecked={!tieneConstancia} />Aprobó por teléfono</label>
+                  <label className="opcion-radio"><input type="radio" name="tipo" value="telefono" defaultChecked={!tieneConstancia} />Aprobó por teléfono{exportacion && !tieneConstancia ? ' (en exportación, suba antes la captura del mensaje en Documentos)' : ''}</label>
                 </fieldset>
                 <div className="fecha-aprobacion-cot">
                   <label>Fecha en que aprobó<Req />

@@ -133,7 +133,7 @@ export async function emitirCotizacion(id: string, _: Resultado | null, f: FormD
   }
   if (data === 'pendiente_aprobacion') {
     refrescar(id);
-    return { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' };
+    return { ok: true, mensaje: 'La cotización espera la autorización de gerencia (precio bajo el piso, producto sin piso o exportación).' };
   }
   const pdf = await pdfAlEmitir(id);
   refrescar(id);

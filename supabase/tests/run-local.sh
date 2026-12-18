@@ -142,6 +142,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280328000100_venta_local_vl1.sql ]] && continue
   # ERP · recepción parcial de compras (producción) y firma de conciliaciones (Gerente General): después de las correcciones del ERP.
   [[ "$f" == *20280329000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
+  # Proformas · Fase 1 (sin piso y exportación pasan por gerencia): redefine funciones de cotizaciones; va al final.
+  [[ "$f" == *20280331000100_proformas_fase1.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3016,6 +3018,15 @@ echo "→ ida y vuelta de la reversión (recepción parcial y firma de conciliac
   and position('conciliacion_devuelta' in pg_get_functiondef('public.erp_pendientes_caja()'::regprocedure)) = 0
   and not exists (select 1 from pg_policies where schemaname = 'storage' and policyname in ('erp_archivo_leer', 'erp_archivo_subir'))" | grep -qx t || { echo "FALLÓ: la reversión de la recepción parcial y la firma de conciliaciones no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280329000100_erp_recepcion_parcial_firma_conciliacion.sql
+# Proformas · Fase 1: piso habitual de respaldo, sin piso y exportación pasan por gerencia, contrato de exportación sin
+# firma automática y captura obligatoria al aprobar por teléfono una exportación.
+echo "→ Proformas · fase 1"
+"${PSQL[@]}" -d "$DB" -f migrations/20280331000100_proformas_fase1.sql
+"${PSQL[@]}" -d "$DB" -f tests/537_proformas_fase1.sql
+echo "→ ida y vuelta de la reversión (proformas fase 1)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280331000100_proformas_fase1.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_es_exportacion(uuid)') is null and position('cotizacion_es_exportacion' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and position('cotizacion_es_exportacion' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de proformas fase 1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280331000100_proformas_fase1.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
