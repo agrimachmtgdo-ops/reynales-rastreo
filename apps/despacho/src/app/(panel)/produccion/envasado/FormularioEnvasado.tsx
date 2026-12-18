@@ -43,10 +43,13 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
   const [unidades, setUnidades] = useState('');
   const [balanza, setBalanza] = useState('');
   const [fecha, setFecha] = useState(ahoraLaPaz);
+  const [vacio, setVacio] = useState(false);
   const p = PRES.find((x) => x.id === pres)!;
   const n = Math.floor(leerCantidad(unidades));
   const kgBalanza = pres === 'big_bag_1200' ? leerCantidad(balanza) : 0;
   const kg = kgBalanza || n * (p.kg ?? 0);
+  // Auditoría fase 2 · conteo a ciegas: el saldo del sistema se muestra recién cuando se escribió lo contado.
+  const contado = kg > 0;
   const saldo = silo ? silo.lotes.reduce((a, l) => a + l.saldo_kg, 0) : 0;
   const fifo = silo && kg > 0 ? repartoFifo(silo.lotes, kg) : null;
   const tope = silo?.tope;
@@ -61,7 +64,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
 
   // Registrado: nuevo identificador y cantidad en blanco para el siguiente envasado.
   useEffect(() => {
-    if (estado?.ok) { setUid(nuevoUid()); setUnidades(''); setBalanza(''); setFecha(ahoraLaPaz()); }
+    if (estado?.ok) { setUid(nuevoUid()); setUnidades(''); setBalanza(''); setFecha(ahoraLaPaz()); setVacio(false); }
   }, [estado]);
 
   return (
@@ -76,13 +79,12 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
           <h2 id="ev-t1" className="ev-titulo"><span className="ev-num">1</span>¿De qué silo sale?</h2>
           <div className="ev-silos">
             {silos.map((s) => {
-              const kgS = s.lotes.reduce((a, l) => a + l.saldo_kg, 0);
               const primero = s.lotes[0];
               return (
                 <button key={s.id} type="button" className={`ev-silo${siloId === s.id ? ' activo' : ''}`} aria-pressed={siloId === s.id}
                   disabled={!s.lotes.length} onClick={() => { setSiloId(s.id); setProductoId(''); }}>
                   <span className="ev-silo-cod">{s.codigo}</span>
-                  <strong>{kgS > 0 ? `${n0(kgS)} kg` : 'Vacío'}</strong>
+                  <strong>{s.lotes.length ? 'Con harina' : 'Vacío'}</strong>
                   <span className="ev-silo-lote">{primero ? `${primero.codigo} · ${fechaCorta(primero.fecha_produccion)}${s.lotes.length > 1 ? ` +${s.lotes.length - 1}` : ''}` : 'Sin lote'}</span>
                 </button>
               );
@@ -90,7 +92,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             {silos.length === 0 && <p className="ev-ayuda">No hay silos de producto de una línea con producción estimada (Catálogos › Planta › Silos).</p>}
           </div>
           {silo && silo.lotes.length > 1 && (
-            <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)}, ${n0(l.saldo_kg)} kg)`).join(' · ')}</p>
+            <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)}${contado ? `, ${n0(l.saldo_kg)} kg` : ''})`).join(' · ')}</p>
           )}
           {deLinea.length > 1 && (
             <div className="ev-grupo">
@@ -117,8 +119,9 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             <label>{p.unidad === 'big bags' ? 'Big bags' : 'Sacos'}
               <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Ej. 20"
                 aria-invalid={situacion === 'excede' || undefined} />
-              {silo && tope && <span className={`ev-ayuda${situacion === 'excede' ? ' ev-mal' : ''}`}>
-                Máximo {n0(maximo)} {p.unidad} con el saldo del silo{tope.activo ? ` (+${pct(tope.tolerancia_pct)} %)` : ''}
+              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó: el saldo del sistema se muestra después.</span>}
+              {silo && tope && contado && <span className={`ev-ayuda${situacion === 'excede' ? ' ev-mal' : ''}`}>
+                Según el sistema: máximo {n0(maximo)} {p.unidad} con el saldo del silo{tope.activo ? ` (+${pct(tope.tolerancia_pct)} %)` : ''}
               </span>}
             </label>
             {pres === 'big_bag_1200' ? (
@@ -132,6 +135,12 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
               <input type="datetime-local" name="envasado_en" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </label>
           </div>
+          {silo && (
+            <label className="ev-vacio">
+              <input type="checkbox" name="silo_vacio" value="1" checked={vacio} onChange={(e) => setVacio(e.target.checked)} />
+              <span><strong>¿El silo quedó vacío?</strong> Márquelo solo si no queda harina en {silo.codigo}: el lote del silo se cierra con lo contado y sale el kg/h real de las extrusoras.</span>
+            </label>
+          )}
         </section>
 
         <section className="ev-tarjeta" aria-labelledby="ev-t3">
@@ -168,7 +177,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             aria-label="Parte del silo que sale">
             <span style={{ width: `${pctSale(kg, saldo)}%` }} />
           </div>
-          {silo && (
+          {silo && contado && (
             <dl className="ev-saldos">
               <div><dt>{silo.codigo} tenía</dt><dd>{n0(saldo)} kg</dd></div>
               <div><dt>Queda</dt><dd>{n0(queda)} kg</dd></div>
@@ -179,7 +188,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
               {fifo.partes.map((x) => <li key={x.codigo}><span className="ev-codigo">{x.codigo} · {fechaCorta(x.fecha)}</span><strong>{n0(x.kg)} kg</strong></li>)}
             </ul>
           )}
-          {tope && silo && (
+          {tope && silo && contado && (
             <p className={`ev-nota-tope ev-nota-${situacion}`}>
               {!tope.activo
                 ? 'Sin tope: lo que pase del saldo se anota como ajuste y se revisa en el corte quincenal.'

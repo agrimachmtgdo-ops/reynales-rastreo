@@ -136,6 +136,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280325000100_registro_tardio.sql ]] && continue
   # Auditoría de producción · Fase 1: redefine terminar_correccion y usa los turnos y el cierre del día; va al final.
   [[ "$f" == *20280326000100_produccion_auditoria_f1.sql ]] && continue
+  # Auditoría de producción · Fase 2: redefine registrar_cierre_lote_silo y usa envasar_desde_silo; va al final.
+  [[ "$f" == *20280330000100_produccion_auditoria_f2.sql ]] && continue
   # Venta local · VL1 (notas de venta, caja por planta, carga y portería): va al final, después del ERP, con su prueba.
   [[ "$f" == *20280328000100_venta_local_vl1.sql ]] && continue
   # ERP · recepción parcial de compras (producción) y firma de conciliaciones (Gerente General): después de las correcciones del ERP.
@@ -2975,6 +2977,14 @@ echo "→ ida y vuelta de la reversión (auditoría de producción fase 1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280326000100_produccion_auditoria_f1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_datos_reales_turno(uuid,text)') is null and to_regprocedure('public.turnos_planta_aprobar_con_datos()') is null and to_regprocedure('public.cierres_dia_silo_de_linea()') is null and position('exigir_datos_reales_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname in ('turnos_planta_aprobar_con_datos', 'cierres_dia_silo_de_linea'))" | grep -qx t || { echo "FALLÓ: la reversión de la auditoría de producción fase 1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280326000100_produccion_auditoria_f1.sql
+# Auditoría de producción · Fase 2: «el silo quedó vacío» al envasar cierra el lote con lo contado; rendimiento de la línea.
+echo "→ Auditoría de producción · fase 2"
+"${PSQL[@]}" -d "$DB" -f migrations/20280330000100_produccion_auditoria_f2.sql
+"${PSQL[@]}" -d "$DB" -f tests/536_produccion_auditoria_f2.sql
+echo "→ ida y vuelta de la reversión (auditoría de producción fase 2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280330000100_produccion_auditoria_f2.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_lote_al_envasar(uuid)') is null and to_regprocedure('public.guardar_rendimiento_linea(uuid,numeric)') is null and to_regprocedure('public.cierre_lote_silo_interno(uuid,text)') is null and position('cierre_lote_silo_interno' in pg_get_functiondef('public.registrar_cierre_lote_silo(uuid,text)'::regprocedure)) = 0 and position('resumen_cierre_lote' in pg_get_functiondef('public.registrar_cierre_lote_silo(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de la auditoría de producción fase 2 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280330000100_produccion_auditoria_f2.sql
 # Venta local · VL1: nota de venta con numeración y caja por planta, precio en Bs por saco, descuento hasta el 5 %, crédito con
 # límite, cobro de la contadora sin confirmación del Gerente General, carga por lote, portería, anulación, devolución y cierre de caja.
 echo "→ Venta local · VL1 · notas de venta"

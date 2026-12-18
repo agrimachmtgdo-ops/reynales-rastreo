@@ -66,13 +66,26 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Encargado inactivo.' : 'Revise el PIN.' };
   if ((r.estado as string) === 'repetido') return { ok: true, mensaje: 'Este envasado ya estaba registrado.' };
+  // Auditoría fase 2: «el silo quedó vacío» cierra el lote del silo con lo contado (kg/h real al historial de factores).
+  let cierre = '';
+  if (f.get('silo_vacio') === '1') {
+    const { data: c, error: ec } = await supabase.rpc('cerrar_lote_al_envasar', { p_uid: uid });
+    if (ec) {
+      cierre = ec.code === 'PGRST202' || ec.code === '42883'
+        ? 'El lote del silo no se cerró: falta aplicar en Supabase la migración 20280330000100_produccion_auditoria_f2.sql. Ciérrelo en Producción › Silos.'
+        : `El envasado quedó registrado, pero el lote del silo no se cerró (${errorBase(ec).mensaje}). Ciérrelo en Producción › Silos.`;
+    } else {
+      const d = Number((c as { diferencia_kg?: number } | null)?.diferencia_kg ?? 0);
+      cierre = `Lote del silo cerrado con lo contado: ${d === 0 ? 'el sistema coincidía.' : d < 0 ? `el sistema tenía ${kgTexto(-d)} más de lo que había.` : `había ${kgTexto(d)} más de lo que tenía el sistema.`}`;
+    }
+  }
   revalidar();
   const partes = (r.partes ?? []).map((p) => `${p.codigo} (${kgTexto(p.kg)})`).join(', ');
   return { ok: true, mensaje: [
     `Envasado registrado desde ${r.silo ?? 'el silo'}: ${partes}${nave ? ` · ${nave}` : ''}.`,
     r.ajuste_kg ? `Con el conteo firmado, ${kgTexto(r.ajuste_kg)} más que el sistema quedaron como ajuste.` : '',
-    `Queda en el silo ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
-    r.propone_cierre_lote ? 'El silo quedó vacío: cuente 0 en Conteo de silos y cierre el lote desde su fila.' : '',
+    cierre || `Queda en el silo ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
+    !cierre && r.propone_cierre_lote ? 'El silo quedó vacío: cuente 0 en Conteo de silos y cierre el lote desde su fila.' : '',
   ].filter(Boolean).join(' ') };
 }
 
