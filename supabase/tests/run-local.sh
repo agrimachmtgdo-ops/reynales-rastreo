@@ -140,6 +140,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280330000100_produccion_auditoria_f2.sql ]] && continue
   # Venta local · VL1 (notas de venta, caja por planta, carga y portería): va al final, después del ERP, con su prueba.
   [[ "$f" == *20280328000100_venta_local_vl1.sql ]] && continue
+  # Venta local · corrección de presentación (texto libre → código): redefine funciones de VL1; va justo después de ella.
+  [[ "$f" == *20280401000100_vl_presentacion_codigo_fix.sql ]] && continue
   # ERP · recepción parcial de compras (producción) y firma de conciliaciones (Gerente General): después de las correcciones del ERP.
   [[ "$f" == *20280329000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
@@ -2997,6 +2999,15 @@ echo "→ ida y vuelta de la reversión (venta local VL1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280328000100_venta_local_vl1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.vl_notas') is null and to_regclass('public.vl_plantas') is null and to_regprocedure('public.vl_nota_registrar(jsonb)') is null and to_regprocedure('public.vl_ve()') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name in ('erp_facturas', 'movimientos_lote') and column_name = 'nota_venta_id') and position('venta_local' in pg_get_functiondef('public.erp_facturas_lista(uuid,boolean)'::regprocedure)) = 0 and position('nota_venta_id' in (select pg_get_constraintdef(oid) from pg_constraint where conname = 'erp_facturas_origen')) = 0 and not exists (select 1 from public.configuracion where clave = 'vl_descuento_max')" | grep -qx t || { echo "FALLÓ: la reversión de venta local VL1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280328000100_venta_local_vl1.sql
+# Venta local · presentación en texto libre («Sacos de 50 kg») leída con presentacion_codigo(); el expeller no se vende por nota.
+echo "→ Venta local · corrección de presentación"
+"${PSQL[@]}" -d "$DB" -f migrations/20280401000100_vl_presentacion_codigo_fix.sql
+"${PSQL[@]}" -d "$DB" -f tests/535_venta_local_vl1.sql
+"${PSQL[@]}" -d "$DB" -f tests/540_vl_presentacion_codigo_fix.sql
+echo "→ ida y vuelta de la reversión (corrección de presentación)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280401000100_vl_presentacion_codigo_fix.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('presentacion_codigo' in pg_get_functiondef('public.vl_nota_registrar(jsonb)'::regprocedure)) = 0 and position('presentacion_codigo' in pg_get_functiondef('public.vl_precios_lista(uuid,date)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de la corrección de presentación no dejó VL1"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280401000100_vl_presentacion_codigo_fix.sql
 # ERP · recepción parcial de compras por producción (deuda solo por lo que llegó, aviso a la contadora y cierre del saldo) y
 # firma de conciliaciones por el Gerente General (extracto adjunto, devolución con motivo, firmar todas las que cuadran).
 echo "→ ERP · recepción parcial de compras y firma de conciliaciones"
