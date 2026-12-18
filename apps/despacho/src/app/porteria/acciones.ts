@@ -29,3 +29,15 @@ export async function marcarSalida(asignacionId: string, _: Resultado | null, f:
     ? { ok: true, mensaje: 'Salida registrada SIN autorización. Se avisó a gerencia, logística y almacén.' }
     : { ok: true, mensaje: 'Salida registrada.' };
 }
+
+/** Salida de una nota de venta local cargada (VL4): placa y conductor de quien retira. */
+export async function salidaVentaLocal(notaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('vl_salida', {
+    p_nota: notaId, p_placa: String(f.get('placa') ?? '').trim() || null, p_conductor: String(f.get('conductor') ?? '').trim() || null,
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  refrescar();
+  revalidatePath('/erp', 'layout');
+  return { ok: true, mensaje: 'Salida de la venta local registrada.' };
+}

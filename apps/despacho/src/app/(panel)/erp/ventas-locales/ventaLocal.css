@@ -68,3 +68,11 @@
 .vl-cifras strong { font-size: 20px; }
 .vl-cifras small { color: var(--e-suave, #5b655f); }
 .vl-fecha { display: flex; gap: 6px; align-items: center; }
+
+/* Carga del día (VL4) */
+.vl-carga .vl-num { width: 96px; text-align: right; }
+.vl-carga select { min-width: 260px; }
+.vl-fila-extra td { border-top: 0; padding-top: 0; }
+.vl-carga-pie { display: flex; justify-content: flex-end; margin-top: 8px; }
+.vl-devolucion { margin-top: 12px; }
+.vl-devolucion summary { cursor: pointer; font-weight: 600; }
