@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Prospectos (W3a): todas las acciones pasan por funciones prospecto_* de la base, que revisan el acceso. */
 
@@ -17,7 +18,7 @@ const numeroDe = (v: string | null): number | null => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de prospectos (W3a).'
-  : m);
+  : mensajeError(m));
 const refrescar = (id?: string | null) => {
   revalidatePath('/comercial/prospectos');
   if (id) revalidatePath(`/comercial/prospectos/${id}`);
@@ -70,7 +71,8 @@ export async function cambiarEtapa(f: FormData): Promise<void> {
   const estado = texto(f, 'estado');
   if (!id || !estado) return;
   const supabase = await crearClienteServidor();
-  await supabase.rpc('prospecto_estado', { p_id: id, p_estado: estado, p_motivo: null, p_nota: null });
+  const { error } = await supabase.rpc('prospecto_estado', { p_id: id, p_estado: estado, p_motivo: null, p_nota: null });
+  if (error) throw new Error(mensajeError(error));
   refrescar(id);
 }
 
@@ -92,7 +94,8 @@ export async function tomarProspecto(f: FormData): Promise<void> {
   const id = texto(f, 'id');
   if (!id) return;
   const supabase = await crearClienteServidor();
-  await supabase.rpc('prospecto_tomar', { p_id: id });
+  const { error } = await supabase.rpc('prospecto_tomar', { p_id: id });
+  if (error) throw new Error(mensajeError(error));
   refrescar(id);
 }
 
@@ -130,7 +133,8 @@ export async function quitarContacto(f: FormData): Promise<void> {
   const id = texto(f, 'contacto');
   if (!id) return;
   const supabase = await crearClienteServidor();
-  await supabase.rpc('prospecto_contacto_quitar', { p_id: id });
+  const { error } = await supabase.rpc('prospecto_contacto_quitar', { p_id: id });
+  if (error) throw new Error(mensajeError(error));
   refrescar(texto(f, 'prospecto'));
 }
 

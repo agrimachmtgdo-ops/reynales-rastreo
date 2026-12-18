@@ -5,13 +5,14 @@ import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo'
 import { leerKg } from '@/lib/pesos';
 import { leerAltura } from '@/lib/conteoSilos';
 import { mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const FALTA_MIGRACION = 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).';
-const limpio = (m: string) => m.replace(/^.*?ERROR:\s*/, '');
+const limpio = (m: string) => mensajeError(m);
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra el conteo de los silos escritos, con la firma del jefe de turno. */
 export async function registrarConteos(_: Resultado | null, f: FormData): Promise<Resultado> {

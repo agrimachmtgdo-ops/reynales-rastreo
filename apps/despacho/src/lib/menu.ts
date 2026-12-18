@@ -147,7 +147,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     // antiguas salen del menú porque el ERP las reemplaza; sus pantallas y datos siguen (muestran una franja que lleva al ERP).
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', claves: 'dolar cotizacion oficial', ver: (p) => todo(p) || tiene(p, 'tesoreria') },
     // Queda hasta que las 4 deudas pasen al ERP como «saldo inicial por cobrar»; luego sale del menú (la pantalla queda).
-    { href: '/cobranzas', texto: 'Cobranzas (anterior)', corto: 'Cobranzas', icono: 'cobranzas', claves: 'cuotas deudas clientes', ver: (p) => p.veCobranzas },
+    { href: '/cobranzas', texto: 'Cobranzas anterior (consulta)', corto: 'Cobranzas', icono: 'cobranzas', claves: 'cuotas deudas clientes', ver: (p) => p.veCobranzas },
     // Fase 1 · D · cuentas por pagar a productores de maní (solo con el módulo «acopio» prendido: Monteagudo).
     { href: '/acopio/cuentas', modulo: 'acopio', texto: 'Pagos a productores', corto: 'Productores', icono: 'cuentas', nuevoHasta: NUEVO, claves: 'anticipos liquidaciones mani', ver: veCuentasAcopio },
   ] },

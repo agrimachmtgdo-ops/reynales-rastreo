@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeLlamada, reglasDesdeFormulario } from '@/lib/atencionComercial';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Atención comercial (encargo v3.1, PR 2): solicitudes, llamadas, rescate y reglas de atención.
@@ -15,7 +16,7 @@ const texto = (f: FormData, k: string) => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de atención comercial (20271006000100).'
-  : m);
+  : mensajeError(m));
 const refrescar = () => {
   for (const r of ['/comercial/whatsapp', '/comercial/atencion', '/comercial/llamadas', '/comercial/rescate', '/comercial/tareas']) revalidatePath(r);
 };

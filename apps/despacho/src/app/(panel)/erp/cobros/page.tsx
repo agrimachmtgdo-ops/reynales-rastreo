@@ -136,12 +136,12 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
                   {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </label>
-              <label className="erp-campo ancho">Referencia <span className="erp-obligatorio">opcional</span><input name="referencia" maxLength={120} placeholder="N° de transferencia o depósito" /></label>
+              <label className="erp-campo ancho">Referencia <span className="erp-obligatorio">opcional</span><input name="referencia" maxLength={80} placeholder="N° de transferencia o depósito" /></label>
             </div>
             <Condicional campo="medio" valores={['cheque']}>
               <div className="erp-rejilla tres">
-                <label className="erp-campo">N° de cheque<input name="cheque_numero" required maxLength={40} /></label>
-                <label className="erp-campo">Banco del cheque<input name="cheque_banco" required maxLength={80} /></label>
+                <label className="erp-campo">N° de cheque<input name="cheque_numero" required maxLength={30} /></label>
+                <label className="erp-campo">Banco del cheque<input name="cheque_banco" required minLength={2} maxLength={60} /></label>
                 <label className="erp-campo">Fecha de cobro<input type="date" name="cheque_fecha" required /></label>
               </div>
               <p className="ayuda">El cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
@@ -171,7 +171,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
           <Seccion n={1} titulo="Cliente y documento">
             <div className="erp-rejilla">
               <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" valor={cliente} />
-              <label className="erp-campo">Documento<input name="documento" required maxLength={60} placeholder="N° de factura o contrato" /></label>
+              <label className="erp-campo">Documento<input name="documento" required maxLength={40} placeholder="N° de factura o contrato" /></label>
               <label className="erp-campo">Fecha del documento<input type="date" name="fecha" required max={hoy} /></label>
               <label className="erp-campo">Vencimiento <span className="erp-obligatorio">opcional</span><input type="date" name="vence" /></label>
             </div>

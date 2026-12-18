@@ -4,6 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerNumero } from '@/lib/mantenimiento';
 import { mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -11,7 +12,7 @@ const texto = (f: FormData, k: string) => {
 };
 const FALTA_MIGRACION = 'Falta aplicar en Supabase la migración de mantenimiento (20270502000100_mantenimiento_t3b.sql).';
 const falla = (error: { code?: string; message: string }): Resultado =>
-  ({ ok: false, mensaje: error.code === 'PGRST202' || error.code === '42883' ? FALTA_MIGRACION : error.message.replace(/^.*?ERROR:\s*/, '') });
+  ({ ok: false, mensaje: error.code === 'PGRST202' || error.code === '42883' ? FALTA_MIGRACION : mensajeError(error) });
 
 /** PRODUCCIÓN O ADMINISTRADOR: crea o cambia una tarea de mantenimiento. */
 export async function guardarTarea(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {

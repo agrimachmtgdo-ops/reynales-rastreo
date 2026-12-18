@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -31,7 +32,7 @@ function mensajeAmable(m: string): string {
   if (completo) return `Envío completo: ${completo}`;
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración del requerimiento de camiones en Supabase.';
   if (m.includes('misiones_envio_vivo')) return 'El envío ya tiene una misión activa.';
-  return m;
+  return mensajeError(m);
 }
 
 /** Camiones necesarios y hora de presentación en fábrica del envío. */

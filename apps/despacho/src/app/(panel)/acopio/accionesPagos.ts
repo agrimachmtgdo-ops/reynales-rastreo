@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { aCentavos } from '@/lib/acopioPagos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Fase 1 · D · Acciones de las cuentas por pagar a productores: registrar pagos y anticipos, aplicarlos a liquidaciones,
@@ -23,8 +24,7 @@ function mensaje(error: { code?: string; message?: string }): string {
     return 'Las cuentas de productores no están disponibles en esta base. Avise al administrador del sistema.';
   }
   if (/row-level security|permission denied/i.test(m)) return 'No tiene permiso para esta acción.';
-  if (/violates|constraint|syntax|invalid input/i.test(m)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
-  return m || 'No se pudo guardar.';
+  return mensajeError(error);
 }
 
 const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });

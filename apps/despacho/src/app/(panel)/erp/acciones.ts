@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
 import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -26,7 +27,7 @@ function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 
       ? 'Falta aplicar en Supabase la migración del ERP fase 2 (20280304000100_erp_fase2_ventas_cobros.sql).'
       : 'Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function destino(f: FormData) {

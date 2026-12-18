@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { mensajeError as traducirError } from '@/lib/errores';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import { revisarNumeros } from '@/lib/numeros';
 
@@ -171,7 +172,7 @@ function mensajeError(error: { code?: string; message: string }): string {
   if (error.code === '23514' && error.message.includes('clientes_dias_recepcion_validos')) return 'Marque al menos un día en que el cliente recibe.';
   if (error.code === '23514') return 'Algún dato no tiene el formato correcto (revise placa, coordenadas o radio).';
   if (error.code === '42501') return 'Su usuario no tiene permiso para modificar catálogos.';
-  return `No se pudo guardar: ${error.message}`;
+  return traducirError(error);
 }
 
 async function hayDuplicado(tabla: Tabla, fila: Record<string, unknown>, exceptoId?: string) {
@@ -256,7 +257,7 @@ export async function registrarOperador(_: Resultado | null, f: FormData): Promi
   const { error } = await supabase.rpc('registrar_operador', {
     p_correo: correo, p_nombre: nombre, p_transportista: transportista, p_telefono: telefono,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: traducirError(error) };
   revalidatePath('/catalogos');
   return { ok: true, mensaje: `Listo: ${nombre} ya puede entrar con su correo y contraseña. Verá la sección «Transbordo» en el celular.` };
 }
@@ -276,7 +277,7 @@ export async function guardarRequisitosCliente(clienteId: string, _: Resultado |
   const supabase = await crearClienteServidor();
   const { data: actuales, error: errorLeer } = await supabase.from('requisitos_documentos')
     .select('documento, requerido').eq('alcance', 'cliente').eq('cliente_id', clienteId);
-  if (errorLeer) return { ok: false, mensaje: `No se pudieron leer los documentos del cliente: ${errorLeer.message}` };
+  if (errorLeer) return { ok: false, mensaje: traducirError(errorLeer, 'No se pudieron leer los documentos del cliente.') };
   const antes = new Map((actuales ?? []).map((r) => [r.documento as string, r.requerido ? 'exige' : 'no_requerido']));
   let cambios = 0;
   for (const clave of CLAVES_REQUISITO) {
@@ -284,7 +285,7 @@ export async function guardarRequisitosCliente(clienteId: string, _: Resultado |
     const nuevo = v === 'exige' || v === 'no_requerido' ? v : null;
     if ((antes.get(clave) ?? null) === nuevo) continue;
     const { error } = await supabase.rpc('fijar_requisito_cliente', { p_cliente: clienteId, p_documento: clave, p_estado: nuevo });
-    if (error) return { ok: false, mensaje: error.message };
+    if (error) return { ok: false, mensaje: traducirError(error) };
     cambios++;
   }
   revalidatePath('/catalogos');
@@ -299,7 +300,7 @@ export async function guardarRequisitoGeneral(_: Resultado | null, f: FormData):
   if (!documento) return { ok: false, mensaje: 'Elija el documento.', campo: 'documento', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: true });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: traducirError(error) };
   revalidatePath('/catalogos');
   return { ok: true, mensaje: 'Regla guardada.' };
 }

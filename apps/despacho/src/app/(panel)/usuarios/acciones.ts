@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombrePerfiles, normalizarPerfiles } from '@/lib/perfiles';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Perfiles marcados en las casillas (uno o más). */
 const perfilesMarcados = (f: FormData) => normalizarPerfiles(f.getAll('perfiles'));
@@ -23,7 +24,7 @@ export async function registrarPersonal(_: Resultado | null, f: FormData): Promi
   if (perfiles.length === 0) return faltaPerfil;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_personal', { p_correo: correo, p_nombre: nombre, p_perfiles: perfiles });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/usuarios');
   return { ok: true, mensaje: `Listo: ${nombre} ya puede entrar al panel con su correo y contraseña, con ${perfiles.length > 1 ? 'los perfiles' : 'el perfil'} ${nombrePerfiles(perfiles)}.` };
 }
@@ -42,7 +43,7 @@ export async function guardarPersonal(id: string, _: Resultado | null, f: FormDa
     if (error.message.startsWith('CARTERA_PENDIENTE: ')) {
       return { ok: false, mensaje: error.message.replace('CARTERA_PENDIENTE: ', '') + ' Use «Reasignar cartera» más abajo.' };
     }
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   revalidatePath('/usuarios');
   return { ok: true, mensaje: `Guardado: ${nombre}, ${nombrePerfiles(perfiles)}${activo ? '' : ' (inactivo)'}.` };
@@ -56,7 +57,7 @@ export async function reasignarCartera(de: string, _: Resultado | null, f: FormD
   const { data, error } = await supabase.rpc('reasignar_cartera', { p_de: de, p_a: a });
   if (error) {
     const falta = error.message.includes('reasignar_cartera') && (error.message.includes('Could not find') || error.message.includes('does not exist'));
-    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de Pedidos · Entrega 2.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de Pedidos · Entrega 2.' : mensajeError(error) };
   }
   revalidatePath('/usuarios');
   revalidatePath('/pedidos');
@@ -76,7 +77,7 @@ export async function fijarEnlaceApp(_: Resultado | null, f: FormData): Promise<
     if (/fijar_enlace_app_chofer|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
       return { ok: false, mensaje: 'Falta aplicar la migración 20270117000100_enlace_app_chofer en Supabase.' };
     }
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   revalidatePath('/usuarios');
   revalidatePath('/instalar');
@@ -95,7 +96,7 @@ export async function fijarEnlaceAppIos(_: Resultado | null, f: FormData): Promi
     if (/fijar_enlace_app_chofer_ios|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
       return { ok: false, mensaje: 'Falta aplicar la migración 20280302000100_enlace_app_chofer_ios en Supabase.' };
     }
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   revalidatePath('/usuarios');
   revalidatePath('/instalar');

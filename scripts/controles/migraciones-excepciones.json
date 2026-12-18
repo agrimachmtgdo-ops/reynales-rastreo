@@ -1,0 +1,5 @@
+{
+  "_nota": "Problemas VIEJOS que ya estaban en supabase/migrations y no se pueden corregir porque esas migraciones ya están aplicadas. Agregue aquí el nombre exacto del archivo y explique el motivo en el PR. Hoy (2026-12-18) no hay ninguno.",
+  "formato": [],
+  "version_repetida": []
+}

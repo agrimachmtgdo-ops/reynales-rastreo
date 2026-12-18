@@ -114,12 +114,12 @@ export default async function PaginaVentasLocales({ searchParams }: {
             <Segmentado nombre="modalidad" etiqueta="Modalidad" opciones={[['retiro', 'Retiro en planta'], ['entrega', 'Entrega en destino']]} />
             <div className="erp-rejilla">
               <Condicional campo="modalidad" valores={['entrega']}>
-                <label className="erp-campo ancho">Destino<input name="destino" required maxLength={160} placeholder="Dirección, ciudad" /></label>
+                <label className="erp-campo ancho">Destino<input name="destino" required minLength={3} maxLength={200} placeholder="Dirección, ciudad" /></label>
                 <label className="erp-campo">Flete, Bs <span className="erp-obligatorio">opcional</span><input name="flete_bs" inputMode="decimal" /></label>
               </Condicional>
               <label className="erp-campo">Fecha de retiro o entrega <span className="erp-obligatorio">opcional</span><input type="date" name="fecha_entrega" min={hoy} /></label>
-              <label className="erp-campo">Placa <span className="erp-obligatorio">opcional</span><input name="placa" maxLength={12} placeholder="1234ABC" /></label>
-              <label className="erp-campo">Conductor <span className="erp-obligatorio">opcional</span><input name="conductor" maxLength={80} /></label>
+              <label className="erp-campo">Placa <span className="erp-obligatorio">opcional</span><input name="placa" minLength={3} maxLength={20} placeholder="1234ABC" /></label>
+              <label className="erp-campo">Conductor <span className="erp-obligatorio">opcional</span><input name="conductor" minLength={3} maxLength={80} title="Nombre del conductor: al menos 3 letras, o déjelo vacío" /></label>
             </div>
           </Seccion>
           <Seccion n={4} titulo="Pago">

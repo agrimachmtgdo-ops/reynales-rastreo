@@ -2,9 +2,10 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const FALTA = 'Falta aplicar en Supabase la migración de P4 de Producción (20271229000100_produccion_p4.sql).';
-const limpio = (m: string) => m.replace(/^.*?ERROR:\s*/, '');
+const limpio = (m: string) => mensajeError(m);
 
 /** P4 · Conciliación: motivo de la diferencia de harina de un turno (vacío = quitarlo). */
 export async function guardarMotivoConciliacion(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {

@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerMonto } from '@/lib/tesoreria';
+import { mensajeError } from '@/lib/errores';
 
 const RUTA = '/tesoreria';
 
@@ -15,7 +16,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración del ERP (20280201000100_erp_e1_base.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 async function rpc(nombre: string, args: Record<string, unknown>, ok: string): Promise<Resultado> {

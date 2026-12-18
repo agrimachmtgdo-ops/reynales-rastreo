@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { mensajeError } from '@/lib/errores';
 
 /** Reglas del centro de alarmas (E2): nivel, plazo y encendido de cada tipo; hora del resumen. */
 export type ResultadoRegla = { ok: boolean; mensaje: string };
@@ -8,7 +9,7 @@ const NIVELES = ['urgente', 'decidir', 'escalada', 'resumen'];
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración del centro de alarmas (E2 o E3).'
-  : m);
+  : mensajeError(m));
 
 export async function guardarRegla(tipo: string, nivel: string, plazo: string, activa: boolean): Promise<ResultadoRegla> {
   if (!NIVELES.includes(nivel)) return { ok: false, mensaje: 'Elija un nivel.' };
@@ -20,7 +21,9 @@ export async function guardarRegla(tipo: string, nivel: string, plazo: string, a
   const { error } = await supabase.rpc('guardar_alarma_tipo', { p_tipo: tipo, p_nivel: nivel, p_plazo_min: p, p_activa: activa });
   if (error) return { ok: false, mensaje: amable(error.message) };
   // Aplica al momento a las alarmas vivas (además de la revisión de cada minuto).
-  await supabase.rpc('alarmas_refrescar');
+  const { error: errorRefrescar } = await supabase.rpc('alarmas_refrescar');
+  // No bloquea: lo principal ya se guardó y la revisión de cada minuto vuelve a aplicarlo.
+  if (errorRefrescar) console.error(`No se refrescaron las alarmas al momento: ${mensajeError(errorRefrescar)}`);
   revalidatePath('/catalogos/alarmas');
   revalidatePath('/pendientes');
   return { ok: true, mensaje: activa ? 'Guardado.' : 'Guardado: este tipo queda apagado y sus alarmas se cierran.' };

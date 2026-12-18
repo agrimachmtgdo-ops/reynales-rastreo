@@ -144,6 +144,11 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280329000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
   # Proformas · Fase 1 (sin piso y exportación pasan por gerencia): redefine funciones de cotizaciones; va al final.
   [[ "$f" == *20280331000100_proformas_fase1.sql ]] && continue
+  # Arreglo de venta local aplicado en producción el 18-12-2026 con una versión anterior a sus dependencias: va al final,
+  # después de la prueba 535 (que usa un producto «Expeller», excluido por el arreglo).
+  [[ "$f" == *20261218015910_vl_presentacion_codigo_fix.sql ]] && continue
+  # Fase 0 · cierre de las pantallas anteriores de dinero: muchas pruebas usan esas funciones; va al final, con su prueba.
+  [[ "$f" == *20280401000100_fase0_cierre_pantallas_anteriores.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3027,6 +3032,16 @@ echo "→ ida y vuelta de la reversión (proformas fase 1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280331000100_proformas_fase1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_es_exportacion(uuid)') is null and position('cotizacion_es_exportacion' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and position('cotizacion_es_exportacion' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de proformas fase 1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280331000100_proformas_fase1.sql
+# Venta local · arreglo de presentacion_codigo (producción, 18-12-2026): precios y notas leen el código de la presentación.
+echo "→ Venta local · arreglo de presentacion_codigo"
+"${PSQL[@]}" -d "$DB" -f migrations/20261218015910_vl_presentacion_codigo_fix.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('public.presentacion_codigo(pr.presentacion)' in pg_get_functiondef('public.vl_precios_lista(uuid,date)'::regprocedure)) > 0 and position('kg_por_unidad(public.presentacion_codigo' in pg_get_functiondef('public.vl_nota_registrar(jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: el arreglo de presentacion_codigo no quedó en vl_precios_lista y vl_nota_registrar"; exit 1; }
+# Fase 0 · cierre de las pantallas anteriores de dinero (Tesorería, Finanzas y Cobranzas anteriores, pagos de estiba de
+# Almacén): se aplica dos veces (debe poder repetirse) y luego su prueba.
+echo "→ Fase 0 · cierre de las pantallas anteriores de dinero"
+"${PSQL[@]}" -d "$DB" -f migrations/20280401000100_fase0_cierre_pantallas_anteriores.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280401000100_fase0_cierre_pantallas_anteriores.sql
+"${PSQL[@]}" -d "$DB" -f tests/538_fase0_cierre_pantallas_anteriores.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
@@ -3039,9 +3054,13 @@ echo "→ guardia de seguridad (base desde cero con los permisos por defecto de 
 "${PSQL[@]}" -d "$DB_SUPABASE" -f tests/00_simular_supabase.sql
 "${PSQL[@]}" -d "$DB_SUPABASE" -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
 for f in migrations/*.sql; do
+  # Su versión (la de producción) es anterior a presentacion_codigo y a la venta local que corrige: va después.
+  [[ "$f" == *20261218015910_vl_presentacion_codigo_fix.sql ]] && continue
   PGOPTIONS="-c client_min_messages=warning" "${PSQL[@]}" -d "$DB_SUPABASE" -f "$f" > /dev/null \
     || { echo "FALLÓ: $f no se aplica en una base desde cero (orden de archivos)"; exit 1; }
 done
+PGOPTIONS="-c client_min_messages=warning" "${PSQL[@]}" -d "$DB_SUPABASE" -f migrations/20261218015910_vl_presentacion_codigo_fix.sql > /dev/null \
+  || { echo "FALLÓ: migrations/20261218015910_vl_presentacion_codigo_fix.sql no se aplica en una base desde cero"; exit 1; }
 "${PSQL[@]}" -d "$DB_SUPABASE" -f tests/900_guardia_seguridad.sql
 echo "→ la guardia detecta cada problema (cada caso debe fallar; no queda nada: se deshace)"
 for caso in \

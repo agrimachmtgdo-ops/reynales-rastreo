@@ -4,12 +4,13 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { COMPONENTES_COSTO, nombreMes } from '@/lib/costoCierre';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Etapa 2B · Costo de cierre: cargar (administración), conciliar (otra persona de administración) y aprobar (gerencia). */
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración del costo de cierre (20271223000100).'
-  : m);
+  : mensajeError(m));
 const refrescar = () => {
   revalidatePath('/precios/costo-cierre');
   revalidatePath('/precios');
@@ -127,6 +128,6 @@ export async function aprobarCosto(id: string, ok: boolean, comentario: string, 
     p_producto: f.producto_id, p_incoterm: 'FCA', p_lugar: f.lugar_id, p_lista: lista != null ? Number(lista) : null, p_piso: piso,
     p_desde: hoy, p_hasta: null, p_nota: `Costo de cierre ${nombreMes(f.mes)}`,
   });
-  if (e2) return { ok: false, mensaje: `Costo aprobado, pero el piso no se pudo fijar: ${e2.message}` };
+  if (e2) return { ok: false, mensaje: `Costo aprobado, pero el piso no se pudo fijar: ${mensajeError(e2)}` };
   return { ok: true, mensaje: `Costo aprobado y piso FCA fijado en USD ${piso.toLocaleString('es-BO', { minimumFractionDigits: 2 })} desde hoy.` };
 }

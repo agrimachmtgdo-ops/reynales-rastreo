@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerMonto } from '@/lib/tesoreria';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * ERP · E3 · arqueo de caja, conciliación de banco, partidas y plazos de control.
@@ -18,7 +19,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de arqueo y conciliación (20280204000100_erp_e3_arqueo_conciliacion.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {

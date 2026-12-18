@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const numero = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -22,7 +23,7 @@ export async function fijarAjustesCumplimiento(_: Resultado | null, f: FormData)
   const { error } = await supabase.rpc('fijar_ajustes_cumplimiento', {
     p_tolerancia_dias: dias, p_tolerancia_pct: pct, p_meta_pct: meta, p_tolerancia_min: min,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Ajustes guardados.' };
 }
@@ -48,7 +49,7 @@ export async function confirmarCausa(_: Resultado | null, f: FormData): Promise<
   const { error } = await supabase.rpc('confirmar_causa_falla', {
     p_envio: envio, p_causa: causa, p_transportista: transportista, p_nota: nota, p_sugerida: sugerida,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Causa guardada.' };
 }
@@ -61,7 +62,7 @@ export async function validarExclusion(_: Resultado | null, f: FormData): Promis
     return { ok: false, mensaje: 'Escriba por qué la falla es propia.', campo: 'nota', errorCampo: 'Explique el rechazo.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('validar_exclusion', { p_envio: texto(f, 'envio'), p_validar: validar, p_nota: nota });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: validar ? 'Exclusión validada.' : 'Exclusión rechazada: la falla queda como propia.' };
 }
@@ -72,7 +73,7 @@ export async function reabrirExclusion(_: Resultado | null, f: FormData): Promis
   if (motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo para reabrirla.', campo: 'motivo', errorCampo: 'Escriba el motivo.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('reabrir_exclusion', { p_envio: texto(f, 'envio'), p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Exclusión reabierta.' };
 }

@@ -25,12 +25,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - run: bash supabase/tests/run-local.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Control automático 3a · run-local.sh deja la base «reynales_prueba» con TODAS las migraciones aplicadas (solo borra
+      # las auxiliares). Aquí solo se LEE su catálogo (largos de las columnas); no se aplica nada nuevo.
+      - name: Pantalla igual a base · leer los largos que acepta la base de prueba
+        run: |
+          psql -X -q -t -A -v ON_ERROR_STOP=1 -d reynales_prueba -f scripts/controles/leer-limites-base.sql > "$RUNNER_TEMP/limites-base.json"
+          echo "Columnas con regla de largo: $(grep -o '"min"' "$RUNNER_TEMP/limites-base.json" | wc -l)"
+      - name: Pantalla igual a base · largos de los formularios iguales a los de la base
+        run: node scripts/controles/control-pantalla-base.mjs --limites "$RUNNER_TEMP/limites-base.json"
 
   aplicaciones:
     name: Tipos y compilación
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Historial completo: los controles 1 y 2 comparan con la rama base (origin/main u otra).
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -77,6 +91,31 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_clave_de_ejemplo
           EXPO_NO_TELEMETRY: 1
           CI: 1
+      # Controles automáticos (scripts/controles): sin dependencias. Van al final y con «if: !cancelled()» para que cada
+      # uno muestre su resultado aunque falle otro paso (o los otros controles).
+      # Base de comparación: en un PR, la rama destino (origin/main); en un push a main, el commit que había antes del
+      # push (github.event.before), así se revisa exactamente lo que entró. Si ese commit ya no existe (push forzado),
+      # se usa HEAD~1.
+      - if: ${{ !cancelled() }}
+        name: Controles automáticos · pruebas de los propios controles
+        run: node --test scripts/controles/*.test.mjs
+      - if: ${{ !cancelled() }}
+        name: Control 1 · Números de migración (no renombrar, borrar ni editar migraciones aplicadas)
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] && ! git cat-file -e "${BASE_REF}^{commit}" 2>/dev/null; then BASE_REF=HEAD~1; fi
+          node scripts/controles/control-migraciones.mjs --base "$BASE_REF"
+      - if: ${{ !cancelled() }}
+        name: Control 2 · Textos fijos del SQL frente a valores reales de la base
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] && ! git cat-file -e "${BASE_REF}^{commit}" 2>/dev/null; then BASE_REF=HEAD~1; fi
+          node scripts/controles/control-textos-sql.mjs --base "$BASE_REF"
+      - if: ${{ !cancelled() }}
+        name: Control 3 · Pantalla igual a base (manifiesto) y errores de la base traducidos con mensajeError
+        run: node scripts/controles/control-pantalla-base.mjs --solo-manifiesto --errores
 
   migraciones-iguales:
     name: Scripts de migraciones (Fase 0 · E)

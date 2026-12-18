@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -14,7 +15,7 @@ function mensaje(error: { code?: string; message: string }) {
     return 'Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).';
   }
   if (error.code === '42501') return 'Solo el administrador, gerencia o tesorería cambian las cuentas bancarias.';
-  return error.message;
+  return mensajeError(error);
 }
 
 /** Crea o corrige una cuenta bancaria de la empresa. Solo se guardan los 4 últimos dígitos. */

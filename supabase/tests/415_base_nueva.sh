@@ -19,6 +19,9 @@ MIA=20271002000100_base_nueva.sql
 # Horario de la SUNAT: cambia la lista de tareas. En la base A se aplica después de la ida y vuelta de la parte C
 # (que compara con las tareas de antes); en la base B va con el resto, como en Supabase.
 HORARIO=20271005000100_mercado_sunat_horario.sql
+# Arreglo de venta local aplicado en producción con una versión anterior a lo que corrige (presentacion_codigo y la venta
+# local): en orden de archivos fallaría; se aplica después de todas.
+ARREGLO_VL=20261218015910_vl_presentacion_codigo_fix.sql
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 
@@ -30,6 +33,7 @@ construir() {
   "${PSQL[@]}" -d "$db" -f tests/411_simular_cron_vault.sql
   for f in migrations/*.sql; do
     [[ "$(basename "$f")" < "$MIA" ]] || break
+    [[ "$(basename "$f")" == "$ARREGLO_VL" ]] && continue
     salida=$("${PSQL[@]}" -d "$db" -f "$f" 2>&1) || { echo "$salida"; echo "FALLÓ: $f en la base $db"; exit 1; }
   done
 }
@@ -41,6 +45,7 @@ resto() {
     [[ -n "$saltar" && "$(basename "$f")" == "$saltar" ]] && continue
     "${PSQL[@]}" -d "$db" -f "$f" 2>&1 || { echo "FALLÓ: $f en la base $db"; return 1; }
   done
+  "${PSQL[@]}" -d "$db" -f "migrations/$ARREGLO_VL" 2>&1 || { echo "FALLÓ: migrations/$ARREGLO_VL en la base $db"; return 1; }
 }
 
 echo "→ base nueva A · la base en uso (Yacuiba): resultado idéntico"

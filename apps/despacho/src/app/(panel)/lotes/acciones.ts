@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -46,7 +47,7 @@ export async function registrarLote(_: Resultado | null, f: FormData): Promise<R
   });
   if (error) {
     const campo = /lote/i.test(error.message) && /existe|admite/.test(error.message) ? 'codigo' : /fecha/i.test(error.message) ? 'fecha_produccion' : undefined;
-    return { ok: false, mensaje: error.message, campo, errorCampo: campo ? error.message : undefined };
+    return { ok: false, mensaje: mensajeError(error), campo, errorCampo: campo ? error.message : undefined }; // control-errores: permitido (detalle bajo el campo; el mensaje general ya pasa por mensajeError)
   }
   revalidatePath('/lotes', 'layout');
   redirect(`/lotes/${data}?nuevo=1`);
@@ -64,7 +65,7 @@ export async function corregirLote(loteId: string, _: Resultado | null, f: FormD
       observaciones: texto(f, 'observaciones') ?? '',
     },
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: 'Datos del lote corregidos.' };
 }
@@ -92,7 +93,7 @@ export async function ajustarLote(loteId: string, granel: boolean, _: Resultado 
   const { data, error } = await supabase.rpc('ajustar_lote', {
     p_lote: loteId, p_cantidad: signo * cantidad, p_motivo_tipo: tipo, p_motivo: motivo,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   const r = data as RespuestaAjuste;
   if (r?.estado === 'pendiente') {
@@ -108,7 +109,7 @@ export async function corregirMovimiento(movimientoId: string, _: Resultado | nu
   if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique por qué se corrige.', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('corregir_movimiento_lote', { p_movimiento: movimientoId, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   const r = data as RespuestaAjuste;
   if (r?.estado === 'pendiente') {
@@ -121,7 +122,7 @@ export async function corregirMovimiento(movimientoId: string, _: Resultado | nu
 export async function aprobarAjusteLote(solicitudId: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('aprobar_ajuste_lote', { p_solicitud: solicitudId });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   revalidatePath('/pendientes');
   return { ok: true, mensaje: 'Aprobado: el saldo del lote ya cambió.' };
@@ -133,7 +134,7 @@ export async function rechazarAjusteLote(solicitudId: string, _: Resultado | nul
   if (!nota || nota.length < 5) return { ok: false, mensaje: 'Escriba por qué se rechaza.', campo: 'nota', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('rechazar_ajuste_lote', { p_solicitud: solicitudId, p_nota: nota });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   revalidatePath('/pendientes');
   return { ok: true, mensaje: 'Rechazado. El saldo no cambia.' };
@@ -143,7 +144,7 @@ export async function rechazarAjusteLote(solicitudId: string, _: Resultado | nul
 export async function registrarRojoFenol(loteId: string, resultado: string, fotos: string[], nota: string | null): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_rojo_fenol', { p_lote: loteId, p_resultado: resultado, p_fotos: fotos, p_nota: nota });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   return {
     ok: true,
@@ -168,7 +169,7 @@ export interface DatosAnalisis {
 export async function registrarAnalisis(loteId: string, tipo: 'planta' | 'laboratorio', d: DatosAnalisis): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_analisis', { p_lote: loteId, p_tipo: tipo, p_datos: d });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   const [{ data: a }, { data: l }] = await Promise.all([
     supabase.from('analisis_lote').select('fuera_limite, fuera_rechazo').eq('id', data).maybeSingle(),
@@ -199,7 +200,7 @@ export async function decidirLote(loteId: string, decision: 'liberar' | 'retener
   const nave = naveElegida(f);
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo, p_nave: decision === 'liberar' ? nave : null });
-  if (error) return errorDecision(error.message);
+  if (error) return errorDecision(mensajeError(error));
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: decision === 'liberar' ? `Lote liberado${nave ? ` en ${nave}` : ''}: ya se puede cargar.` : 'Lote retenido. No se debe cargar hasta liberarlo.' };
 }
@@ -212,7 +213,7 @@ export async function reclasificarLote(loteId: string, liberar: boolean, _: Resu
   const { error } = await supabase.rpc('reclasificar_lote', {
     p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar, p_nave: liberar ? naveElegida(f) : null,
   });
-  if (error) return errorDecision(error.message);
+  if (error) return errorDecision(mensajeError(error));
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: liberar ? 'Lote reclasificado y liberado: ya se puede cargar.' : 'Lote reclasificado. El número de lote no cambia.' };
 }
@@ -246,7 +247,7 @@ export async function guardarParametro(parametroId: string | null, productoId: s
     ? await supabase.from('parametros_analisis').update(fila).eq('id', parametroId)
     : await supabase.from('parametros_analisis').insert(fila);
   if (error) {
-    return { ok: false, mensaje: error.code === '23505' ? 'Ya hay un parámetro con ese nombre para este producto.' : error.code === '42501' ? 'Solo logística o el administrador cambian la plantilla.' : error.message };
+    return { ok: false, mensaje: error.code === '23505' ? 'Ya hay un parámetro con ese nombre para este producto.' : error.code === '42501' ? 'Solo logística o el administrador cambian la plantilla.' : mensajeError(error) };
   }
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: parametroId ? 'Parámetro actualizado.' : 'Parámetro agregado a la plantilla.' };
@@ -256,7 +257,7 @@ export async function guardarParametro(parametroId: string | null, productoId: s
 export async function alternarParametro(parametroId: string, activo: boolean, _?: Resultado | null, __?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from('parametros_analisis').update({ activo }).eq('id', parametroId);
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: activo ? 'Parámetro activado.' : 'Parámetro quitado de la plantilla.' };
 }
@@ -265,7 +266,7 @@ export async function alternarParametro(parametroId: string, activo: boolean, _?
 export async function fijarBloqueoLotes(valor: boolean, _?: Resultado | null, __?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_lotes_bloquear_no_liberado', { p_valor: valor });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: valor ? 'Bloqueo activo: no se cargan lotes no liberados ni vencidos.' : 'Modo alerta: se pueden cargar, con alerta en la misión.' };
