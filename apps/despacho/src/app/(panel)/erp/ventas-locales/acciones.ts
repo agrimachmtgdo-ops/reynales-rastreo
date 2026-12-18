@@ -1,0 +1,121 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { leerMonto } from '@/lib/erp';
+import { lineasDeFormulario } from '@/lib/ventaLocal';
+
+/**
+ * Venta local · VL2 · acciones. Las reglas viven en la base (20280328000100_venta_local_vl1.sql): aquí solo se arman los
+ * datos y se vuelve a la pantalla con el resultado.
+ */
+
+const RUTA = '/erp/ventas-locales';
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+
+/** Solo rutas de venta local; se conserva «?id=uuid» para volver a la ficha. */
+function destino(f: FormData) {
+  const v = texto(f, 'volver');
+  if (v && /^\/erp\/ventas-locales(\/precios)?(\?id=[0-9a-f-]{36})?$/i.test(v)) return v;
+  return RUTA;
+}
+/** Con un error se vuelve al formulario enviado (Borrador.tsx recupera lo escrito). */
+function destinoError(f: FormData) {
+  const v = texto(f, 'volver_error');
+  return v && /^\/erp\/ventas-locales(\/[\w-]+)*(\?[\w-]+=[\w.-]*(&[\w-]+=[\w.-]*)*)?$/.test(v) ? v : null;
+}
+
+function volver(f: FormData, ok: boolean, mensaje: string, ruta?: string): never {
+  const d = (!ok && destinoError(f)) || ruta || destino(f);
+  revalidatePath('/erp', 'layout');
+  redirect(`${d}${d.includes('?') ? '&' : '?'}${ok ? 'ok' : 'error'}=${encodeURIComponent(mensaje)}`);
+}
+
+function mensaje(error: { code?: string; message: string }) {
+  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    return 'Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).';
+  }
+  return error.message;
+}
+
+async function llamar(f: FormData, rpc: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string) {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc(rpc, args);
+  if (error) volver(f, false, mensaje(error));
+  volver(f, true, ok, ruta?.(data));
+}
+
+export async function registrarNota(f: FormData) {
+  const lineas = lineasDeFormulario((k) => texto(f, k));
+  if (!lineas.ok) volver(f, false, lineas.error);
+  const ocasional = texto(f, 'cliente_tipo') === 'ocasional';
+  const credito = texto(f, 'forma_pago') === 'credito';
+  const entrega = texto(f, 'modalidad') === 'entrega';
+  const p: Record<string, unknown> = {
+    unidad_id: uuid(texto(f, 'unidad')),
+    modalidad: entrega ? 'entrega' : 'retiro',
+    destino: entrega ? texto(f, 'destino') : null,
+    fecha_entrega: texto(f, 'fecha_entrega'),
+    flete_bs: entrega ? leerMonto(texto(f, 'flete_bs')) : null,
+    placa: texto(f, 'placa'),
+    conductor: texto(f, 'conductor'),
+    forma_pago: credito ? 'credito' : 'contado',
+    plazo_dias: credito ? Number(texto(f, 'plazo_dias') ?? 30) : 0,
+    factura_numero: texto(f, 'factura_numero'),
+    nota: texto(f, 'nota'),
+    lineas: lineas.ok ? lineas.lineas : [],
+  };
+  if (ocasional) {
+    p.ocasional = {
+      nombre: texto(f, 'oc_nombre'), documento: texto(f, 'oc_documento'), tipo_documento: texto(f, 'oc_tipo_documento'),
+      telefono: texto(f, 'oc_telefono'),
+    };
+  } else {
+    p.tercero_id = uuid(texto(f, 'tercero'));
+  }
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('vl_nota_registrar', { p });
+  if (error) volver(f, false, mensaje(error));
+  const id = String(data);
+  const { data: n } = await supabase.from('vl_notas').select('codigo, estado').eq('id', id).maybeSingle();
+  const codigo = n?.codigo ?? 'La nota';
+  const siguiente = n?.estado === 'por_aprobar' ? 'espera la aprobación de gerencia.'
+    : n?.estado === 'por_cobrar' ? 'pasa a la contadora para el cobro.' : 'queda lista para cargar.';
+  volver(f, true, `${codigo} registrada: ${siguiente}`, `${RUTA}?id=${id}`);
+}
+
+export async function decidirNota(f: FormData) {
+  const id = uuid(texto(f, 'id'));
+  const aprobar = texto(f, 'decision') === 'aprobar';
+  await llamar(f, 'vl_nota_decidir', { p_id: id, p_aprobar: aprobar, p_motivo: texto(f, 'motivo') },
+    aprobar ? 'Nota aprobada.' : 'Nota rechazada.');
+}
+
+export async function anularNota(f: FormData) {
+  await llamar(f, 'vl_nota_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Nota anulada.');
+}
+
+export async function fijarPrecio(f: FormData) {
+  await llamar(f, 'vl_precio_fijar', {
+    p_unidad: uuid(texto(f, 'unidad')), p_producto: uuid(texto(f, 'producto')), p_precio: leerMonto(texto(f, 'precio')),
+    p_desde: texto(f, 'desde'),
+  }, 'Precio guardado.');
+}
+
+export async function guardarPlanta(f: FormData) {
+  const p: Record<string, unknown> = { activa: texto(f, 'activa') === 'si' };
+  const prefijo = texto(f, 'prefijo');
+  if (prefijo) p.prefijo = prefijo;
+  const siguiente = texto(f, 'siguiente');
+  if (siguiente) {
+    const n = leerMonto(siguiente);
+    if (n === null || n < 1 || !Number.isInteger(n)) volver(f, false, 'El siguiente número debe ser un entero mayor a cero.');
+    p.siguiente = n;
+  }
+  p.caja_id = uuid(texto(f, 'caja'));
+  await llamar(f, 'vl_planta_guardar', { p_unidad: uuid(texto(f, 'unidad')), p }, 'Planta guardada.');
+}

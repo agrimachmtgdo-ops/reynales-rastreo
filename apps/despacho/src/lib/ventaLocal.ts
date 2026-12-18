@@ -1,0 +1,106 @@
+/**
+ * Venta local · VL2: textos y cálculos de las pantallas de la nota de venta. Las reglas (numeración por planta, precio de
+ * lista, descuento máximo, crédito, cobro) viven en la base: supabase/migrations/20280328000100_venta_local_vl1.sql.
+ * Aquí solo se calcula lo que el vendedor ve mientras escribe; la base vuelve a calcular todo al guardar.
+ */
+import { leerMonto } from './erp.ts';
+
+export const ESTADOS_NOTA: Record<string, string> = {
+  por_aprobar: 'Por aprobar', por_cobrar: 'Por cobrar', lista: 'Lista para cargar', cargada: 'Cargada', salio: 'Salió',
+  rechazada: 'Rechazada', anulada: 'Anulada',
+};
+
+/** Tono del chip del estado (los tonos de Controles.tsx). */
+export function tonoNota(estado: string): 'neutral' | 'espera' | 'error' | 'ok' {
+  if (estado === 'por_aprobar' || estado === 'por_cobrar') return 'espera';
+  if (estado === 'lista' || estado === 'cargada' || estado === 'salio') return 'ok';
+  if (estado === 'rechazada') return 'error';
+  return 'neutral';
+}
+
+export const PRESENTACIONES: Record<string, string> = { saco_50: 'Saco 50 kg', saco_40: 'Saco 40 kg', big_bag_1200: 'Big bag 1.200 kg' };
+export const MODALIDADES: Record<string, string> = { retiro: 'Retiro en planta', entrega: 'Entrega en destino' };
+export const MEDIOS_COBRO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia' };
+export const RAZONES: Record<string, string> = { descuento: 'Descuento mayor al permitido', credito: 'Crédito fuera del límite' };
+
+/** Hasta cuántos productos lleva una nota (igual que la base). */
+export const MAX_LINEAS = 10;
+
+export interface YoVl {
+  ve: boolean; vende: boolean; cobra: boolean; aprueba: boolean; carga: boolean; porteria: boolean; configura: boolean;
+  fija_precios: boolean; descuento_max: number;
+}
+export const SIN_VL: YoVl = {
+  ve: false, vende: false, cobra: false, aprueba: false, carga: false, porteria: false, configura: false, fija_precios: false, descuento_max: 5,
+};
+export function leerYoVl(data: unknown): YoVl {
+  if (!data || typeof data !== 'object') return SIN_VL;
+  const d = data as Partial<Record<keyof YoVl, unknown>>;
+  const s = (k: keyof YoVl) => d[k] === true;
+  const max = Number(d.descuento_max);
+  return {
+    ve: s('ve'), vende: s('vende'), cobra: s('cobra'), aprueba: s('aprueba'), carga: s('carga'), porteria: s('porteria'),
+    configura: s('configura'), fija_precios: s('fija_precios'), descuento_max: Number.isFinite(max) && max >= 0 ? max : 5,
+  };
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Una línea de la nota: descuento frente a la lista (0 si el precio es igual o mayor) e importe, como los calcula la base. */
+export function calcularLinea(lista: number | null, precio: number | null, sacos: number | null) {
+  const p = precio !== null && precio > 0 ? r2(precio) : lista;
+  const s = sacos !== null && sacos > 0 ? Math.floor(sacos) : 0;
+  const descuento = lista && p !== null && p < lista ? r2(((lista - p) / lista) * 100) : 0;
+  return { precio: p, descuento, importe: p !== null ? r2(s * p) : 0, importeLista: lista !== null ? r2(s * lista) : 0 };
+}
+
+export type LineaEscrita = { lista: number | null; precio: number | null; sacos: number | null };
+
+/** Total, total a precio de lista, mayor descuento y si gerencia debe aprobar por descuento. */
+export function resumenNota(lineas: LineaEscrita[], descuentoMax: number) {
+  let total = 0;
+  let totalLista = 0;
+  let mayor = 0;
+  let sacos = 0;
+  for (const l of lineas) {
+    const c = calcularLinea(l.lista, l.precio, l.sacos);
+    total += c.importe;
+    totalLista += c.importeLista;
+    mayor = Math.max(mayor, c.descuento);
+    sacos += l.sacos && l.sacos > 0 ? Math.floor(l.sacos) : 0;
+  }
+  return { total: r2(total), totalLista: r2(totalLista), descuento: r2(totalLista - total), mayorDescuento: mayor, sacos,
+    aprobacion: mayor > descuentoMax };
+}
+
+/**
+ * Las líneas que llegan del formulario (producto_i, sacos_i, precio_i): sin producto se ignoran; con producto deben traer
+ * sacos enteros. El precio vacío toma el de lista en la base.
+ */
+export function lineasDeFormulario(leer: (k: string) => string | null):
+  { ok: true; lineas: { producto_id: string; sacos: number; precio: number | null }[] } | { ok: false; error: string } {
+  const lineas: { producto_id: string; sacos: number; precio: number | null }[] = [];
+  for (let i = 0; i < MAX_LINEAS; i++) {
+    const producto = leer(`producto_${i}`);
+    if (!producto) continue;
+    if (!/^[0-9a-f-]{36}$/i.test(producto)) return { ok: false, error: 'Elija el producto de la lista.' };
+    const sacos = leerMonto(leer(`sacos_${i}`));
+    if (sacos === null || sacos <= 0 || !Number.isInteger(sacos)) return { ok: false, error: `Escriba los sacos del producto ${lineas.length + 1} (número entero).` };
+    const precioTexto = leer(`precio_${i}`);
+    const precio = precioTexto ? leerMonto(precioTexto) : null;
+    if (precioTexto && (precio === null || precio <= 0)) return { ok: false, error: `El precio del producto ${lineas.length + 1} no es válido.` };
+    lineas.push({ producto_id: producto, sacos, precio });
+  }
+  if (lineas.length === 0) return { ok: false, error: 'Agregue al menos un producto.' };
+  return { ok: true, lineas };
+}
+
+/** Texto del pago para la nota y la lista: «Contado» o «Crédito 30 días». */
+export function textoPago(forma: string, plazo: number | null | undefined): string {
+  return forma === 'credito' ? `Crédito ${plazo ?? 0} días` : 'Contado';
+}
+
+/** Bolivianos con el formato de Bolivia: «Bs 8.000,00». */
+export function bs(n: number | null | undefined): string {
+  return `Bs ${(n ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}

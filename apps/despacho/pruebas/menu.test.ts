@@ -26,7 +26,7 @@ test('plan v2: ocho grupos por proceso, en este orden', () => {
 test('plan v2: cada pantalla en su proceso', () => {
   assert.deepEqual(grupo('Inicio', 'gerente_general', 'administrador'), ['/', '/pendientes', '/reportes']);
   assert.deepEqual(grupo('Comercial', null, 'comercial'),
-    ['/comercial/whatsapp', '/comercial/atencion', '/pedidos', '/pedidos/cotizaciones', '/comercial/compradores', '/comercial/prospectos', '/precios', '/comercial/tareas', '/erp/terceros']);
+    ['/comercial/whatsapp', '/comercial/atencion', '/pedidos', '/pedidos/cotizaciones', '/comercial/compradores', '/comercial/prospectos', '/precios', '/comercial/tareas', '/erp/ventas-locales', '/erp/terceros']);
   // Estiba y Bloqueos de ruta pasan a Despacho; Fletes por pagar aparece para quien liquida fletes sin ver el ERP completo.
   assert.deepEqual(grupo('Despacho', 'despacho', 'logistica'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos', '/erp/fletes']);
   assert.deepEqual(grupo('Despacho', 'gerente_general', 'administrador'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos']);
@@ -88,7 +88,8 @@ test('pestañas del ERP según el cargo', () => {
   assert.deepEqual(pestanas('contadora', 'tesoreria')[0], ['Bandeja', ['/erp']]);
   // Despacho: solo fletes y control de despacho.
   assert.deepEqual(pestanas('despacho', 'logistica'), [['Por pagar', ['/erp/fletes']], ['Por cobrar', ['/erp/despacho']]]);
-  assert.deepEqual(pestanas(null, 'gerencia'), []);
+  // Gerencia sin cargo: solo Ventas locales (aprueba descuentos y créditos de la venta local).
+  assert.deepEqual(pestanas(null, 'gerencia'), [['Por cobrar', ['/erp/ventas-locales']]]);
   // Una ruta por pantalla, sin repetir.
   const todas = ERP_GRUPOS.flatMap((g) => g.enlaces.map((e) => e.href));
   assert.equal(new Set(todas).size, todas.length);
@@ -308,8 +309,8 @@ test('Atención comercial: un enlace; Llamadas y Rescate marcan «Atención»', 
 test('comercial registra terceros clientes (pedido de Ronald 2026-12-17)', () => {
   // Comercial sin cargo de finanzas: «Clientes (terceros)» en su grupo y solo la pestaña Terceros dentro del ERP.
   assert.ok(grupo('Comercial', null, 'comercial').includes('/erp/terceros'));
-  assert.deepEqual(erpGruposPara(con(null, 'comercial')).map((g) => [g.titulo, g.enlaces.map((e) => e.href)]), [['Terceros', ['/erp/terceros']]]);
-  assert.deepEqual(erpGruposPara(con('comercial', 'gerencia')).map((g) => g.titulo), ['Terceros']);
+  assert.deepEqual(erpGruposPara(con(null, 'comercial')).map((g) => [g.titulo, g.enlaces.map((e) => e.href)]), [['Por cobrar', ['/erp/ventas-locales']], ['Terceros', ['/erp/terceros']]]);
+  assert.deepEqual(erpGruposPara(con('comercial', 'gerencia')).map((g) => g.titulo), ['Por cobrar', 'Terceros']);
   assert.equal(veFinanzasErp(con(null, 'comercial')), false, 'no abre el resto del ERP');
   // Quien ya ve el ERP completo no tiene el enlace repetido en Comercial.
   assert.ok(!grupo('Comercial', 'contadora', 'logistica', 'comercial', 'tesoreria').includes('/erp/terceros'));
@@ -320,4 +321,16 @@ test('comercial registra terceros clientes (pedido de Ronald 2026-12-17)', () =>
   const enCtrlK = gruposBuscador(con(null, 'comercial')).flatMap((g) => g.enlaces).filter((e) => e.href === '/erp/terceros');
   assert.equal(enCtrlK.length, 1);
   assert.equal(activoDe('/erp/terceros/nuevo', gruposPara(con(null, 'comercial')).flatMap((g) => g.enlaces)), '/erp/terceros');
+});
+
+test('venta local (VL2): vendedor y gerencia la ven en Comercial; finanzas, dentro del ERP', () => {
+  assert.ok(grupo('Comercial', null, 'comercial').includes('/erp/ventas-locales'));
+  assert.ok(grupo('Comercial', null, 'gerencia').includes('/erp/ventas-locales'));
+  assert.ok(!grupo('Comercial', 'contadora', 'tesoreria', 'comercial').includes('/erp/ventas-locales'), 'finanzas la ve en el ERP');
+  assert.ok(erpGruposPara(con('contadora', 'tesoreria')).flatMap((g) => g.enlaces).some((e) => e.href === '/erp/ventas-locales'));
+  for (const p of ['logistica', 'produccion', 'almacen', 'porteria'] as Perfil[]) assert.ok(!hrefs(p).includes('/erp/ventas-locales'), p);
+  // «Ventas locales» no marca «Ventas y facturas» (la ruta empieza igual).
+  const erp = erpGruposPara(con('contadora', 'tesoreria')).flatMap((g) => g.enlaces);
+  assert.equal(activoDe('/erp/ventas-locales/precios', erp), '/erp/ventas-locales');
+  assert.equal(activoDe('/erp/ventas', erp), '/erp/ventas');
 });

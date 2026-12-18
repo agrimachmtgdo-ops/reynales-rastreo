@@ -1,0 +1,318 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { fechaCorta } from '@/lib/tesoreria';
+import { num } from '@/lib/erp';
+import { bs, ESTADOS_NOTA, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
+import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
+import { Chip, Decidir, Menu } from '../Controles';
+import Confirmar from '../Confirmar';
+import Condicional from '../Condicional';
+import { BotonesResumen, Fila, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
+import SelectTercero from '../SelectTercero';
+import { LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
+import { anularNota, registrarNota } from './acciones';
+import './ventaLocal.css';
+
+export const dynamic = 'force-dynamic';
+
+const RUTA = '/erp/ventas-locales';
+
+type Planta = { unidad_id: string; planta: string; prefijo: string; siguiente: number; proximo: string; caja_id: string | null; caja: string | null; activa: boolean };
+type NotaFila = {
+  id: string; codigo: string; unidad_id: string; planta: string; fecha: string; cliente: string; documento: string | null; ocasional: boolean;
+  modalidad: string; forma_pago: string; plazo_dias: number; sacos: number; total: number; descuento_max_pct: number; razones: string[];
+  estado: string; factura_numero: string | null; vendedor: string | null; registrado_en: string; saldo: number | null;
+};
+type Linea = { id: string; producto: string; presentacion: string; sacos: number; precio_lista: number; precio: number; descuento_pct: number; importe: number };
+type Detalle = {
+  id: string; codigo: string; planta: string; fecha: string; cliente: string; documento: string | null; tipo_documento: string | null; telefono: string | null;
+  ocasional: boolean; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
+  conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total_lista: number; total: number;
+  descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
+  registrado_en: string; lineas: Linea[]; cargas: { lote: string; sacos: number; devuelta: boolean }[];
+  cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string; numero: string | number } | null;
+  saldo: number | null; vence: string | null;
+  credito: { limite: number | null; deuda: number; vencido: number; libre: number | null } | null;
+};
+
+const ABIERTAS = ['por_aprobar', 'por_cobrar', 'lista', 'cargada'];
+
+/** ERP › Ventas locales (VL2): la nota de venta de Yacuiba y Monteagudo, su ficha y su impresión. */
+export default async function PaginaVentasLocales({ searchParams }: {
+  searchParams: Promise<{ ok?: string; error?: string; nuevo?: string; id?: string; planta?: string; ver?: string }>;
+}) {
+  const { ok, error, nuevo, id, planta: plantaElegida, ver } = await searchParams;
+  const supabase = await crearClienteServidor();
+  const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
+  if (eYo) {
+    return (
+      <section className="tarjeta">
+        <h1>Ventas locales</h1>
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+      </section>
+    );
+  }
+  const yo = leerYoVl(yoCrudo);
+  if (!yo.ve && !yo.vende) return <SinAcceso titulo="Ventas locales" />;
+  const { data: pData } = await supabase.rpc('vl_plantas_lista');
+  const plantas = (pData ?? []) as Planta[];
+  const activas = plantas.filter((p) => p.activa);
+
+  // Formulario: nueva nota de venta ----------------------------------------------------------------------------
+  if (nuevo === 'nota' && yo.vende) {
+    const [tercerosR, ...preciosR] = await Promise.all([
+      supabase.rpc('erp_terceros', { p_buscar: null }),
+      ...activas.map((p) => supabase.rpc('vl_precios_lista', { p_unidad: p.unidad_id, p_fecha: null })),
+    ]);
+    const precios: Record<string, PrecioPlanta[]> = {};
+    activas.forEach((p, i) => {
+      precios[p.unidad_id] = ((preciosR[i]?.data ?? []) as PrecioPlanta[])
+        .map((x) => ({ ...x, precio_saco: x.precio_saco === null ? null : Number(x.precio_saco) }));
+    });
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota}
+          ayuda="La nota sale con el número de su planta. Al contado la cobra la contadora antes de cargar; a crédito, dentro del límite del cliente."
+          resumen={<>
+            <h2>Total de la nota</h2>
+            <ResumenNota precios={precios} descuentoMax={yo.descuento_max} />
+            <Fila k="Número" v={activas.length === 1 ? activas[0]!.proximo : 'Según la planta'} />
+            <Fila k="Fecha" v={fechaCorta(hoy)} />
+            <p className="ayuda">La nota no suma IVA. Si el cliente pide factura, se emite en el otro sistema y se anota su número.</p>
+            <BotonesResumen texto="Registrar nota" volver={RUTA} />
+          </>}>
+          <input type="hidden" name="volver" value={RUTA} />
+          <Seccion n={1} titulo="Planta y cliente">
+            {activas.length === 0 ? <p className="erp-nota-firma">Ninguna planta está habilitada para venta local. Configúrela en «Precios y plantas».</p> : (
+              <Segmentado nombre="unidad" etiqueta="Planta que vende" valor={plantaElegida && activas.some((p) => p.unidad_id === plantaElegida) ? plantaElegida : undefined}
+                opciones={activas.map((p) => [p.unidad_id, `${p.planta} · ${p.proximo}`] as const)} />
+            )}
+            <Segmentado nombre="cliente_tipo" etiqueta="Cliente" opciones={[['registrado', 'Cliente registrado'], ['ocasional', 'Cliente ocasional']]} />
+            <Condicional campo="cliente_tipo" valores={['registrado']}>
+              <div className="erp-rejilla">
+                <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+              </div>
+            </Condicional>
+            <Condicional campo="cliente_tipo" valores={['ocasional']}>
+              <div className="erp-rejilla">
+                <label className="erp-campo ancho">Nombre o razón social<input name="oc_nombre" required maxLength={120} /></label>
+                <label className="erp-campo">Documento
+                  <select name="oc_tipo_documento"><option value="ci">CI</option><option value="nit">NIT</option></select>
+                </label>
+                <label className="erp-campo">N° de NIT o CI<input name="oc_documento" required maxLength={20} inputMode="numeric" /></label>
+                <label className="erp-campo">Teléfono <span className="erp-obligatorio">opcional</span><input name="oc_telefono" maxLength={20} inputMode="tel" /></label>
+              </div>
+              <p className="ayuda">Queda registrado como cliente. Si ya existe alguien con ese NIT o CI, la nota se le asigna. El cliente ocasional paga al contado.</p>
+            </Condicional>
+          </Seccion>
+          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco, sin IVA">
+            <LineasNota precios={precios} descuentoMax={yo.descuento_max} />
+          </Seccion>
+          <Seccion n={3} titulo="Entrega">
+            <Segmentado nombre="modalidad" etiqueta="Modalidad" opciones={[['retiro', 'Retiro en planta'], ['entrega', 'Entrega en destino']]} />
+            <div className="erp-rejilla">
+              <Condicional campo="modalidad" valores={['entrega']}>
+                <label className="erp-campo ancho">Destino<input name="destino" required maxLength={160} placeholder="Dirección, ciudad" /></label>
+                <label className="erp-campo">Flete, Bs <span className="erp-obligatorio">opcional</span><input name="flete_bs" inputMode="decimal" /></label>
+              </Condicional>
+              <label className="erp-campo">Fecha de retiro o entrega <span className="erp-obligatorio">opcional</span><input type="date" name="fecha_entrega" min={hoy} /></label>
+              <label className="erp-campo">Placa <span className="erp-obligatorio">opcional</span><input name="placa" maxLength={12} placeholder="1234ABC" /></label>
+              <label className="erp-campo">Conductor <span className="erp-obligatorio">opcional</span><input name="conductor" maxLength={80} /></label>
+            </div>
+          </Seccion>
+          <Seccion n={4} titulo="Pago">
+            <Segmentado nombre="forma_pago" etiqueta="Forma de pago" opciones={[['contado', 'Contado'], ['credito', 'Crédito']]} />
+            <div className="erp-rejilla">
+              <Condicional campo="forma_pago" valores={['credito']}>
+                <label className="erp-campo">Plazo<select name="plazo_dias" defaultValue="30"><option value="15">15 días</option><option value="30">30 días</option></select></label>
+              </Condicional>
+              <label className="erp-campo">N° de factura <span className="erp-obligatorio">opcional</span><input name="factura_numero" maxLength={40} placeholder="Si se emitió en el otro sistema" /></label>
+              <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={500} rows={2} /></label>
+            </div>
+          </Seccion>
+        </PaginaFormulario>
+      </>
+    );
+  }
+
+  // Ficha de la nota --------------------------------------------------------------------------------------------
+  if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+    const { data: dCrudo } = await supabase.rpc('vl_nota_detalle', { p_id: id });
+    const n = dCrudo as Detalle | null;
+    if (!n) {
+      return (
+        <section className="tarjeta">
+          <h1>Nota de venta</h1>
+          <p>La nota no existe o no tiene acceso a ella.</p>
+          <Link href={RUTA}>Volver a Ventas locales</Link>
+        </section>
+      );
+    }
+    const vuelta = `${RUTA}?id=${n.id}`;
+    const { data: { user } } = await supabase.auth.getUser();
+    const propia = n.registrado_por === user?.id;
+    const puedeAnular = !['salio', 'anulada', 'rechazada'].includes(n.estado) && (yo.aprueba || (propia && ['por_aprobar', 'por_cobrar'].includes(n.estado)));
+    const descuento = num(n.total_lista) - num(n.total);
+    return (
+      <>
+        <Resultado ok={ok} error={error} />
+        <Encabezado titulo={`Nota ${n.codigo}`} ayuda={`${n.planta} · ${fechaCorta(n.fecha)} · ${n.cliente}`}>
+          <Link className="boton secundario" href={RUTA}>Volver</Link>
+          {!['anulada', 'rechazada'].includes(n.estado) && <Link className="boton" href={`${RUTA}/${n.id}/imprimir`}>Imprimir nota</Link>}
+        </Encabezado>
+        <div className="vl-ficha">
+          <section className="erp-tarjeta">
+            <div className="erp-tarjeta-cabeza">
+              <h2>Estado</h2>
+              <Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>
+            </div>
+            {n.estado === 'por_aprobar' && (
+              <>
+                <p className="erp-nota-firma">✎ Espera la aprobación de gerencia: {n.razones.map((r) => (r === 'descuento' ? `descuento de ${num(n.descuento_max_pct).toLocaleString('es-BO')} %` : (RAZONES[r] ?? r).toLowerCase())).join(' y ')}.</p>
+                {yo.aprueba && !propia && <Decidir clase="nota_venta" id={n.id} volver={vuelta} que={`la nota ${n.codigo}`} />}
+                {yo.aprueba && propia && <p className="ayuda">Usted la registró: la aprueba otra persona de gerencia.</p>}
+              </>
+            )}
+            {n.estado === 'por_cobrar' && <p className="ayuda">La contadora cobra la nota en la caja de {n.planta}; luego almacén puede cargar.</p>}
+            {n.estado === 'lista' && <p className="ayuda">{n.forma_pago === 'credito' ? 'A crédito, dentro del límite: ' : 'Cobrada: '}almacén puede cargar.</p>}
+            {n.motivo && <p className="ayuda">Motivo: {n.motivo}</p>}
+            <dl className="vl-datos">
+              <div><dt>Cliente</dt><dd>{n.cliente}{n.documento ? ` · ${(n.tipo_documento ?? 'doc').toUpperCase()} ${n.documento}` : ''}{n.ocasional ? ' · ocasional' : ''}</dd></div>
+              <div><dt>Entrega</dt><dd>{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.fecha_entrega ? ` · ${fechaCorta(n.fecha_entrega)}` : ''}</dd></div>
+              <div><dt>Camión</dt><dd>{[n.placa, n.conductor].filter(Boolean).join(' · ') || '—'}</dd></div>
+              <div><dt>Pago</dt><dd>{textoPago(n.forma_pago, n.plazo_dias)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
+              <div><dt>Factura</dt><dd>{n.factura_numero ?? '—'}</dd></div>
+              <div><dt>Vendedor</dt><dd>{n.vendedor ?? '—'}</dd></div>
+              {n.cobro && <div><dt>Cobro</dt><dd>{MEDIOS_COBRO[n.cobro.medio] ?? n.cobro.medio}{n.cobro.cuenta ? ` · ${n.cobro.cuenta}` : ''}{n.cobro.referencia ? ` · op. ${n.cobro.referencia}` : ''} · {fechaCorta(n.cobro.fecha)}</dd></div>}
+              {n.saldo !== null && n.forma_pago === 'credito' && <div><dt>Saldo por cobrar</dt><dd>{bs(num(n.saldo))}</dd></div>}
+              {n.credito && n.estado === 'por_aprobar' && (
+                <div><dt>Crédito del cliente</dt><dd>Límite {n.credito.limite === null ? 'sin fijar' : bs(num(n.credito.limite))} · debe {bs(num(n.credito.deuda))}{num(n.credito.vencido) > 0 ? ` (vencido ${bs(num(n.credito.vencido))})` : ''}</dd></div>
+              )}
+              {n.nota && <div><dt>Nota</dt><dd>{n.nota}</dd></div>}
+            </dl>
+            {puedeAnular && (
+              <form action={anularNota} className="vl-anular">
+                <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
+                <Confirmar texto="Anular nota" titulo={`Anular la nota ${n.codigo}`} confirmar="Anular" peligro motivo
+                  detalle="La nota queda anulada con su número. Si ya se cargó, los sacos vuelven al lote; si tenía cobro o factura, se revierten." />
+              </form>
+            )}
+          </section>
+          <section className="erp-tarjeta erp-tarjeta-tabla">
+            <div className="erp-tarjeta-cabeza"><h2>Productos</h2></div>
+            <div className="erp-tabla-envoltura">
+              <table className="erp-tabla">
+                <thead><tr><th>Producto</th><th className="num">Sacos</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
+                <tbody>
+                  {n.lineas.map((l) => (
+                    <tr key={l.id}>
+                      <td>{l.producto}<span className="erp-secundario">{PRESENTACIONES[l.presentacion] ?? l.presentacion}</span></td>
+                      <td className="num">{num(l.sacos).toLocaleString('es-BO')}</td>
+                      <td className="num">{bs(num(l.precio_lista))}</td>
+                      <td className="num">{num(l.descuento_pct) > 0 ? `${num(l.descuento_pct).toLocaleString('es-BO')} %` : '—'}</td>
+                      <td className="num">{bs(num(l.precio))}</td>
+                      <td className="num"><strong>{bs(num(l.importe))}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  {descuento > 0 && <tr><td colSpan={5}>Descuento frente a la lista</td><td className="num">− {bs(descuento)}</td></tr>}
+                  <tr><td colSpan={5}><strong>Total sin IVA</strong></td><td className="num"><strong>{bs(num(n.total))}</strong></td></tr>
+                </tfoot>
+              </table>
+            </div>
+            {n.cargas.length > 0 && (
+              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} sacos del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
+            )}
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  // Lista -------------------------------------------------------------------------------------------------------
+  const unidad = plantaElegida && plantas.some((p) => p.unidad_id === plantaElegida) ? plantaElegida : null;
+  const desde = new Date(Date.now() - 60 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const { data: nData } = await supabase.rpc('vl_notas_lista', { p_unidad: unidad, p_desde: ver === 'todas' ? desde : null, p_hasta: null, p_estado: null });
+  const todas = (nData ?? []) as NotaFila[];
+  const notas = ver === 'todas' ? todas : todas.filter((n) => ABIERTAS.includes(n.estado));
+  const porAprobar = todas.filter((n) => n.estado === 'por_aprobar').length;
+  const porCobrar = todas.filter((n) => n.estado === 'por_cobrar').length;
+  const enlace = (q: Record<string, string | null>) => {
+    const s = new URLSearchParams(Object.entries({ planta: unidad, ver: ver === 'todas' ? 'todas' : null, ...q }).filter(([, v]) => v) as [string, string][]).toString();
+    return s ? `${RUTA}?${s}` : RUTA;
+  };
+
+  return (
+    <>
+      <Encabezado titulo="Ventas locales"
+        ayuda="Notas de venta de Yacuiba y Monteagudo en Bs por saco, sin IVA: al contado se cobran antes de cargar; a crédito, dentro del límite.">
+        {(yo.fija_precios || yo.configura || yo.ve) && <Link className="boton secundario" href={`${RUTA}/precios`}>Precios y plantas</Link>}
+        {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=nota${unidad ? `&planta=${unidad}` : ''}`}>Nueva nota</Link>}
+      </Encabezado>
+      <ComoFunciona>
+        <p>El vendedor registra la nota con el precio de lista de la planta; puede descontar hasta {yo.descuento_max.toLocaleString('es-BO')} %. Un descuento mayor, o un crédito fuera del límite del cliente, lo aprueba gerencia.</p>
+        <p>Al contado, la contadora cobra (efectivo, QR o transferencia) antes de cargar. A crédito (15 o 30 días), la nota queda como cuenta por cobrar del ERP.</p>
+        <p>Cada planta lleva su numeración (NV-YAC, NV-MON). La nota no suma IVA: la factura, si el cliente la pide, se emite en el otro sistema y se anota su número.</p>
+      </ComoFunciona>
+      <Resultado ok={ok} error={error} />
+
+      <div className="erp-filtros">
+        <div className="segmento-estado">
+          <Link href={enlace({ ver: null })} aria-current={ver !== 'todas' ? 'page' : undefined}>
+            Abiertas{porAprobar ? ` · ${porAprobar} por aprobar` : ''}{porCobrar ? ` · ${porCobrar} por cobrar` : ''}
+          </Link>
+          <Link href={enlace({ ver: 'todas' })} aria-current={ver === 'todas' ? 'page' : undefined}>Últimos 60 días</Link>
+        </div>
+        {plantas.length > 1 && (
+          <div className="segmento-estado">
+            <Link href={enlace({ planta: null })} aria-current={!unidad ? 'page' : undefined}>Todas las plantas</Link>
+            {plantas.map((p) => (
+              <Link key={p.unidad_id} href={enlace({ planta: p.unidad_id })} aria-current={unidad === p.unidad_id ? 'page' : undefined}>{p.planta}</Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        {notas.length === 0 ? <p className="erp-vacio">{ver === 'todas' ? 'No hay notas en los últimos 60 días.' : 'No hay notas abiertas.'}</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Nota</th><th>Cliente</th><th>Entrega y pago</th><th className="num">Sacos</th><th className="num">Total</th><th>Estado</th><th></th></tr></thead>
+              <tbody>
+                {notas.map((n) => (
+                  <tr key={n.id}>
+                    <td><Link href={`${RUTA}?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{n.planta} · {fechaCorta(n.fecha)}</span></td>
+                    <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}{n.ocasional ? ' · ocasional' : ''}</span></td>
+                    <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{n.factura_numero ? ` · factura ${n.factura_numero}` : ''}</span></td>
+                    <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
+                    <td className="num"><strong>{bs(num(n.total))}</strong>{num(n.descuento_max_pct) > 0 ? <span className="erp-secundario">desc. hasta {num(n.descuento_max_pct).toLocaleString('es-BO')} %</span> : null}</td>
+                    <td><Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>{n.vendedor ? <span className="erp-secundario">{n.vendedor}</span> : null}</td>
+                    <td>
+                      <div className="erp-acciones-fila">
+                        <Link className="boton boton-chico secundario" href={`${RUTA}?id=${n.id}`}>Ver</Link>
+                        {!['anulada', 'rechazada'].includes(n.estado) && (
+                          <Menu><Link href={`${RUTA}/${n.id}/imprimir`}>Imprimir nota</Link></Menu>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>{notas.length} {notas.length === 1 ? 'nota' : 'notas'}</td>
+                  <td className="num">{notas.filter((n) => !['anulada', 'rechazada'].includes(n.estado)).reduce((s, n) => s + num(n.sacos), 0).toLocaleString('es-BO')}</td>
+                  <td className="num">{bs(notas.filter((n) => !['anulada', 'rechazada'].includes(n.estado)).reduce((s, n) => s + num(n.total), 0))}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

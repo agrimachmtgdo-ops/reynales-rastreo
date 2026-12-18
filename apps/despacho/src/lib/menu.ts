@@ -46,6 +46,12 @@ const despachoErp = (p: Permisos) => p.cargoErp === 'despacho' || (!p.cargoErp &
 export const registraTercerosCliente = (p: Permisos) => tiene(p, 'comercial') || p.cargoErp === 'comercial';
 
 /**
+ * Venta local (VL2, 17-dic-2026): la ven finanzas, el vendedor (perfil o cargo comercial) y gerencia, que aprueba
+ * descuentos y créditos. Igual que vl_ve() / vl_vende() en la base.
+ */
+export const veVentaLocal = (p: Permisos) => veFinanzasErp(p) || registraTercerosCliente(p) || tiene(p, 'gerencia');
+
+/**
  * Pantallas del ERP, en los grupos de sus pestañas (NavErp recibe esta lista ya filtrada con erpGruposPara). En el menú
  * lateral hay un solo enlace, «ERP Finanzas»; el buscador Ctrl K sí muestra cada pantalla. La base decide qué hace cada cargo.
  */
@@ -63,6 +69,7 @@ export const ERP_GRUPOS: { titulo: string; enlaces: Def[] }[] = [
   ] },
   { titulo: 'Por cobrar', enlaces: [
     { href: '/erp/ventas', texto: 'Ventas y facturas', corto: 'Ventas', icono: 'cotizaciones', claves: 'facturas exportacion clientes', ver: veFinanzasErp },
+    { href: '/erp/ventas-locales', texto: 'Ventas locales', corto: 'Locales', icono: 'precios', claves: 'nota de venta mostrador sacos yacuiba monteagudo bolivianos', ver: veVentaLocal },
     { href: '/erp/cobros', texto: 'Cobros', icono: 'cobranzas', claves: 'cobranzas abonos saldo inicial por cobrar', ver: veFinanzasErp },
     { href: '/erp/despacho', texto: 'Control de despacho', corto: 'Despacho', icono: 'bloqueos', claves: 'salida camion limite credito', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
   ] },
@@ -98,6 +105,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', claves: 'lista de precios', ver: (p) => p.vePrecios },
     { href: '/comercial/tareas', modulo: 'comercial', texto: 'Mis tareas', corto: 'Tareas', icono: 'tareas', claves: 'seguimiento', ver: (p) => p.vePrecios },
     // Comercial sin cargo de finanzas entra a ERP › Terceros solo por aquí; los de finanzas lo ven dentro del ERP.
+    // Venta local: el vendedor y gerencia sin cargo de finanzas entran por aquí; finanzas la ve dentro del ERP.
+    { href: '/erp/ventas-locales', texto: 'Ventas locales', corto: 'Locales', icono: 'precios', nuevoHasta: NUEVO, claves: 'nota de venta mostrador sacos', ver: (p) => veVentaLocal(p) && !veFinanzasErp(p) },
     { href: '/erp/terceros', texto: 'Clientes (terceros)', corto: 'Terceros', icono: 'usuarios', claves: 'clientes terceros nit ci registrar cliente nuevo', ver: (p) => registraTercerosCliente(p) && !veFinanzasErp(p) },
   ] },
   { titulo: 'Despacho', enlaces: [

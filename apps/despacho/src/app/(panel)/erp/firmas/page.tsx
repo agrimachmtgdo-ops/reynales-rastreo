@@ -7,13 +7,13 @@ import { Chip, Decidir } from '../Controles';
 
 export const dynamic = 'force-dynamic';
 
-type Pendiente = { clase: string; id: string; numero: number; tercero: string; descripcion: string; moneda: 'BOB' | 'USD'; monto: number; registrado_por: string | null; registrado_en: string; nivel: string; puedo_aprobar: boolean };
+type Pendiente = { clase: string; id: string; numero: number | string; tercero: string; descripcion: string; moneda: 'BOB' | 'USD'; monto: number; registrado_por: string | null; registrado_en: string; nivel: string; puedo_aprobar: boolean };
 
 const ENLACE: Record<string, string> = {
   soya_precio: '/erp/soya', soya_ajuste: '/erp/soya', compra: '/erp/compras', flete: '/erp/fletes', estiba: '/erp/estiba', pago: '/erp/pagos',
   venta: '/erp/ventas', cobro: '/erp/cobros', nota_credito: '/erp/cobros',
   saldo_inicial: '/erp/cuentas', cambio: '/erp/cuentas', rendicion: '/erp/caja-chica', arqueo: '/erp/caja-chica',
-  ajuste_cierre: '/erp/cierre', cxc_inicial: '/erp/cobros',
+  ajuste_cierre: '/erp/cierre', cxc_inicial: '/erp/cobros', nota_venta: '/erp/ventas-locales', devolucion_vl: '/erp/ventas-locales',
 };
 
 /** ERP › Por aprobar: todo lo que espera firma, primero lo que le toca a quien mira. */
@@ -32,9 +32,17 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
     supabase.rpc('erp_pendientes'), supabase.rpc('erp_pendientes_ventas'), supabase.rpc('erp_pendientes_caja'), supabase.rpc('erp_pagos_fase3'),
     supabase.rpc('erp_pendientes_cierre'), supabase.rpc('erp_posibles_duplicados'),
   ]);
+  // Venta local (VL1): notas con descuento mayor al permitido o crédito fuera del límite, y devoluciones. Sin su migración no aparecen.
+  const { data: vl } = await supabase.rpc('vl_por_aprobar');
+  const ventaLocal: Pendiente[] = ((vl ?? []) as { clase: string; id: string; codigo: string; cliente: string; detalle: string; monto: number;
+    registrado_por: string | null; registrado_en: string; puedo_aprobar: boolean }[]).map((x) => ({
+    clase: x.clase === 'nota' ? 'nota_venta' : 'devolucion_vl', id: x.id, numero: x.codigo, tercero: x.cliente,
+    descripcion: x.detalle, moneda: 'BOB', monto: x.monto, registrado_por: x.registrado_por, registrado_en: x.registrado_en,
+    nivel: 'Gerencia', puedo_aprobar: x.puedo_aprobar,
+  }));
   const parecidos = new Map(((dups ?? []) as { clase: string; id: string; parecido: string }[]).map((d) => [`${d.clase}-${d.id}`, d.parecido]));
   const firmables = new Set(((f3 ?? []) as { id: string; firmable: boolean }[]).filter((x) => x.firmable).map((x) => x.id));
-  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[]), ...((cierre ?? []) as Pendiente[])]
+  const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[]), ...((cierre ?? []) as Pendiente[]), ...ventaLocal]
     .sort((a, b) => Number(b.puedo_aprobar) - Number(a.puedo_aprobar) || a.registrado_en.localeCompare(b.registrado_en));
   const mias = filas.filter((f) => f.puedo_aprobar).length;
 

@@ -121,6 +121,9 @@ const DECIDIR: Record<string, { fn: string; arg: string }> = {
   arqueo: { fn: 'erp_arqueo_decidir', arg: 'p_id' },
   ajuste_cierre: { fn: 'erp_ajuste_cierre_decidir', arg: 'p_id' },
   cxc_inicial: { fn: 'erp_cxc_inicial_decidir', arg: 'p_id' },
+  // Venta local (VL1): descuento mayor al permitido, crédito fuera del límite y devoluciones; las aprueba gerencia.
+  nota_venta: { fn: 'vl_nota_decidir', arg: 'p_id' },
+  devolucion_vl: { fn: 'vl_devolucion_decidir', arg: 'p_id' },
 };
 
 export async function decidir(f: FormData) {
