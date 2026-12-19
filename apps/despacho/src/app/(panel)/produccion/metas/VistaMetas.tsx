@@ -14,6 +14,7 @@ const NOMBRES: Record<keyof ValoresMetas, string> = {
   disponibilidad_bien: 'disponibilidad bien', disponibilidad_bajo: 'disponibilidad bajo', calidad_bien: 'calidad bien', calidad_bajo: 'calidad bajo',
   capacidad_bien: 'producción bien', capacidad_bajo: 'producción bajo', capacidad_revisar: 'revisar kg/h', velocidad_meta: 'velocidad meta',
   factor_atencion: 'desvío atención', factor_bajo: 'desvío bajo', silo_atencion: 'silo atención', silo_bajo: 'silo bajo',
+  hh_t_meta: 'HH por tonelada',
 };
 
 /** «disponibilidad bien 85 → 88» para el historial. */
@@ -57,6 +58,7 @@ const valores = (m: Metas): ValoresMetas => ({
   disponibilidad_bien: m.disponibilidad.bien, disponibilidad_bajo: m.disponibilidad.bajo, calidad_bien: m.calidad.bien, calidad_bajo: m.calidad.bajo,
   capacidad_bien: m.capacidad.bien, capacidad_bajo: m.capacidad.bajo, capacidad_revisar: m.capacidad.revisar, velocidad_meta: m.velocidad,
   factor_atencion: m.factorDesvio.atencion, factor_bajo: m.factorDesvio.bajo, silo_atencion: m.siloDias.atencion, silo_bajo: m.siloDias.bajo,
+  hh_t_meta: m.hhT,
 });
 
 /** Metas y umbrales por línea (diseño Subframe «Producción v2 - Metas y umbrales por línea»). Sin datos de la base: se prueba aparte. */
@@ -162,6 +164,21 @@ export default function VistaMetas({ lineas, todas, velocidades, editable }: {
                 </td>
               ))}
               <td className="pm-lee">Días desde el lote más antiguo del silo</td>
+            </tr>
+            <tr>
+              <td className="pm-ind">Horas-hombre por tonelada</td>
+              {columnas.map(({ l, v }) => (
+                <td key={l.linea_id}>
+                  <div className="pm-par">
+                    <span className="pm-etq verde">▲ hasta</span>
+                    {editable
+                      ? <span className="pm-campo"><input name={`${l.linea_id}__hh_t_meta`} defaultValue={num(v.hh_t_meta ?? null)} placeholder="—" inputMode="decimal" aria-label="Meta de horas-hombre por tonelada" /><small>HH/t</small></span>
+                      : <span className="pm-valor">{v.hh_t_meta == null ? '—' : `${dec(v.hh_t_meta)} HH/t`}</span>}
+                    <small className="pm-nota">{v.hh_t_meta == null ? 'Sin meta: fíjela cuando haya unas semanas de turnos con equipo' : 'Más de un 10 % arriba: ▼'}</small>
+                  </div>
+                </td>
+              ))}
+              <td className="pm-lee">Horas de las personas presentes ÷ toneladas (Reportes → Mano de obra)</td>
             </tr>
           </tbody>
         </table>

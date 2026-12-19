@@ -7,6 +7,7 @@ import {
   CATEGORIAS, kgHoraDudoso, paretoParadas, presentacionTexto, porEquipo, porProducto, rendimientoPorDia, TIPOS_PARADA, totalesTurnos,
   type ParadaProduccion, type TurnoProduccion,
 } from '@/lib/reportesProduccion';
+import { AGRUPAR, agrupar, cuadro, hhParadas, leerAgrupar, totales, type ManoObra } from '@/lib/manoObra';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ export async function GET(peticion: Request) {
   const args = { p_desde: desde, p_hasta: hasta, p_linea: linea };
 
   const supabase = await crearClienteServidor();
+  if (q.get('pestana') === 'manoobra') return manoObraXlsx(supabase, desde, hasta, linea, leerAgrupar(q.get('ver')));
   const [t, p, r] = await Promise.all([
     supabase.rpc('turnos_produccion', args), supabase.rpc('paradas_produccion', args), supabase.rpc('resumen_produccion', args),
   ]);
@@ -103,5 +105,77 @@ export async function GET(peticion: Request) {
       'Content-Disposition': `attachment; filename="reportes-produccion-${desde}-al-${hasta}.xlsx"`,
       'Cache-Control': 'no-store',
     },
+  });
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** J4 · pestaña Mano de obra: una hoja por turno, la agrupación elegida, el cuadro equipo × horario y las HH en paradas. */
+async function manoObraXlsx(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, desde: string, hasta: string, lineaQ: string | null, ver: ReturnType<typeof leerAgrupar>) {
+  let linea = lineaQ;
+  if (!linea) {
+    const { data } = await supabase.from('lineas_planta').select('id').eq('activo', true).order('orden').limit(1);
+    linea = data?.[0]?.id ?? null;
+  }
+  if (!linea) return new Response('No hay líneas de planta activas.', { status: 404 });
+  const { data, error } = await supabase.rpc('mano_obra_turnos', { p_desde: desde, p_hasta: hasta, p_linea: linea });
+  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: error.code === '42501' ? 403 : 500 });
+  const d = (data ?? { ve_costo: false, turnos: [] }) as ManoObra;
+  const ve = d.ve_costo;
+  const nombre = d.turnos[0]?.linea ?? 'Línea';
+  const empresa = (await empresaPublica()).nombre_corto;
+  const periodo = `${fechaTexto(desde)} al ${fechaTexto(hasta)} · ${nombre}`;
+  const q = cuadro(d.turnos);
+  const par = hhParadas(d.turnos);
+  const tot = totales(d.turnos, ve);
+  const costoCols = (x: { costo: number | null; costoT: number | null }) => (ve ? [x.costo, x.costoT] : []);
+  const textoVer = AGRUPAR.find((a) => a.id === ver)?.texto ?? 'Equipo';
+
+  const libro = libroXlsx([
+    {
+      nombre: 'Mano de obra por turno',
+      titulo: [`${empresa} · Mano de obra por turno`, `${periodo} · HH = horas de cada persona presente · bolsas de 50 kg · sin equipo = no entra en HH/t`],
+      encabezado: ['Fecha', 'Horario', 'Equipo', 'Jefe', 'Personas', 'HH', 'Reemplazos', 'Kg', 'Bolsas', 'HH/t', 'HH por bolsa', 'Paradas min', 'Estado',
+        ...(ve ? ['Costo Bs', 'Bs/t', 'Costo completo'] : [])],
+      anchos: [11, 14, 14, 22, 9, 8, 10, 11, 9, 8, 10, 10, 12, ...(ve ? [11, 9, 12] : [])],
+      filas: [
+        ...d.turnos.map((x) => {
+          const t = totales([x], ve);
+          return [fechaTexto(x.fecha), x.horario, x.equipo ?? 'Sin equipo', x.jefe ?? '', Number(x.personas), t.contados ? t.hh : null, Number(x.reemplazos),
+            Number(x.kg), Math.round(Number(x.kg) / 50), t.hhT, t.hhBolsa, Number(x.paradas_min), ESTADO[x.estado] ?? x.estado,
+            ...(ve ? [t.costo, t.costoT, x.costo_completo ? 'Sí' : 'No'] : [])];
+        }),
+        ['Total', `${tot.contados} de ${tot.turnos} turnos`, '', '', '', tot.hh, '', tot.kg, tot.bolsas, tot.hhT, tot.hhBolsa, Math.round(tot.paradasH * 60), '',
+          ...(ve ? [tot.costo, tot.costoT, tot.costoCompleto ? 'Sí' : 'No'] : [])],
+      ],
+    },
+    {
+      nombre: `Por ${textoVer.toLowerCase()}`.slice(0, 31),
+      titulo: [`Mano de obra por ${textoVer.toLowerCase()}`, periodo],
+      encabezado: [textoVer, 'Detalle', 'Turnos contados', 'Turnos', 'HH', 'Toneladas', 'Bolsas', 'HH/t', 'min por bolsa', ...(ve ? ['Costo Bs', 'Bs/t'] : [])],
+      anchos: [22, 24, 10, 8, 9, 10, 9, 8, 10, ...(ve ? [11, 9] : [])],
+      filas: agrupar(d.turnos, ver, ve).map((f) => [ver === 'semana' ? `Semana del ${fechaTexto(f.clave)}` : ver === 'dia' ? fechaTexto(f.etiqueta) : ver === 'turno' ? `${fechaTexto(f.etiqueta)} ${f.horario ?? ''}` : f.etiqueta,
+        f.detalle ?? '', f.contados, f.turnos, f.contados ? f.hh : null, f.contados ? f.t : null, f.contados ? f.bolsas : null, f.hhT, f.minBolsa, ...costoCols(f)]),
+    },
+    {
+      nombre: 'Equipo x horario',
+      titulo: ['HH por tonelada · equipo × horario (entre paréntesis, turnos)', periodo],
+      encabezado: ['Equipo', 'Jefe', ...q.horarios.map((h) => `${h.nombre} ${h.inicio}–${h.fin}`), 'Equipo total'],
+      anchos: [16, 22, ...q.horarios.map(() => 16), 12],
+      filas: [
+        ...q.filas.map((f) => [f.equipo, f.jefe ?? '', ...q.horarios.map((h) => { const c = f.celdas[h.id]; return c && c.n ? `${c.hhT ?? '—'} (${c.n})` : ''; }), f.total.hhT]),
+        ['Horario', '', ...q.horarios.map((h) => q.porHorario[h.id]?.hhT ?? null), q.total.hhT],
+      ],
+    },
+    {
+      nombre: 'HH en paradas',
+      titulo: ['HH perdidas en paradas · minutos × personas presentes', periodo],
+      encabezado: ['Motivo', 'Minutos', 'HH'],
+      anchos: [28, 10, 10],
+      filas: [...par.filas.map((p) => [p.motivo, p.minutos, p.hh]), ['Total', null, par.total]],
+    },
+  ]);
+  return new Response(new Uint8Array(libro), {
+    headers: { 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="mano-de-obra-${desde}-al-${hasta}.xlsx"`, 'Cache-Control': 'no-store' },
   });
 }

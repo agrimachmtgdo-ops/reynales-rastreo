@@ -3,6 +3,9 @@ import {
   TONO, avanceCapacidad, dec, desvioFactor, factorVelocidad, horasTexto, kg, minutosTexto,
   METAS, pctTexto, tonoCalidad, tonoDisponibilidad, tonoSilo, ultimoFactorReal, type Aviso, type FilaDia, type Metas, type ResumenLinea, type Tono,
 } from '@/lib/resumenProduccion';
+import {
+  bs, cuadro as cuadroManoObra, decimal as decimalMo, lecturaSemana, tonoHhT, totales as totalesManoObra, type TurnoManoObra,
+} from '@/lib/manoObra';
 
 /** Piezas del Tablero de producción (sin base de datos, para poder verlas con datos de ejemplo). */
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -182,5 +185,59 @@ export function PorDia({ dias, hayPesada, hayHarina }: { dias: FilaDia[]; hayPes
       ))}
       <p className="tb-pie">Clic en un día abre el Parte diario de ese día.</p>
     </div>
+  );
+}
+
+/**
+ * J4 · tarjeta de mano de obra por línea, últimos 7 días (diseño Subframe «Jefe de turno J4 - Tablero (tarjetas de mano
+ * de obra)», aprobado 19-dic-2026). HH/t con su meta y la semana anterior, HH por bolsa y Bs/t (administración y gerencia).
+ */
+export function TarjetaManoObra({ lineaId, linea, turnos, anteriores, veCosto, meta }: {
+  lineaId: string; linea: string; turnos: TurnoManoObra[]; anteriores: TurnoManoObra[]; veCosto: boolean; meta: number | null;
+}) {
+  const tot = totalesManoObra(turnos, veCosto);
+  const antes = totalesManoObra(anteriores, veCosto);
+  const lectura = lecturaSemana(cuadroManoObra(turnos));
+  const tono = tonoHhT(tot.hhT, meta);
+  const enlace = `/produccion/reportes?pestana=manoobra&linea=${lineaId}`;
+  return (
+    <article className="tb-tarjeta">
+      <header className="tb-tarjeta-cab">
+        <i className="tb-marca oro" aria-hidden />
+        <h2>{linea} · mano de obra</h2>
+        <span>Últimos 7 días · {tot.contados} de {tot.turnos} turnos con equipo</span>
+      </header>
+      {tot.contados === 0 ? (
+        <div className="tb-principal">
+          <small>Horas-hombre por tonelada</small>
+          <span className="tb-nota">Todavía sin turnos con equipo registrado: el indicador aparece cuando el jefe abre su turno con su equipo.</span>
+        </div>
+      ) : (
+        <>
+          <div className="tb-principal">
+            <small>Horas-hombre por tonelada</small>
+            <div className="tb-principal-fila">
+              <ValorTono tono={tono} valor={`${decimalMo(tot.hhT)} HH/t`} />
+              <span>{meta ? `meta ≤ ${decimalMo(meta)}` : 'sin meta (Producción › Metas)'}{antes.hhT !== null ? ` · semana anterior ${decimalMo(antes.hhT)}` : ''}</span>
+            </div>
+            <span className="tb-nota">{decimalMo(tot.hh, 1)} HH ÷ {decimalMo(tot.t, 1)} t</span>
+          </div>
+          <div className="tb-apoyos">
+            <Apoyo titulo="HH por bolsa" nota={tot.minBolsa === null ? '—' : `${decimalMo(tot.minBolsa, 1)} min por bolsa de 50 kg`}>
+              <ValorTono tono="neutro" valor={decimalMo(tot.hhBolsa, 3)} />
+            </Apoyo>
+            {veCosto && (
+              <Apoyo titulo="Costo de mano de obra" nota={tot.costoCompleto ? `${bs(tot.costo)} en 7 días` : 'Falta el costo por hora de alguna categoría'}>
+                <ValorTono tono="neutro" valor={tot.costoT === null ? '—' : `${bs(tot.costoT)}/t`} />
+              </Apoyo>
+            )}
+          </div>
+        </>
+      )}
+      <footer className="tb-pie">
+        <span>{lectura.mejorEquipo ? `Mejor equipo: ${lectura.mejorEquipo.nombre} · ${decimalMo(lectura.mejorEquipo.hhT)} HH/t` : 'Mejor equipo: con 2 o más turnos por equipo'}</span>
+        <Link href={enlace}>Ver cuadro ›</Link>
+      </footer>
+    </article>
   );
 }

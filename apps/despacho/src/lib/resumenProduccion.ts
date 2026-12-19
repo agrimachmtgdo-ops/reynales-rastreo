@@ -58,6 +58,8 @@ export interface Metas {
   /** Desvío del factor en uso frente al último real del corte, en %. */
   factorDesvio: { atencion: number; bajo: number };
   siloDias: { atencion: number; bajo: number };
+  /** J4: horas-hombre por tonelada (menos es mejor); null = sin meta todavía. */
+  hhT: number | null;
 }
 
 /** Metas del plan v2 (aprobado 13-dic-2026): las de cada línea hasta que gerencia las cambie (P4). */
@@ -68,6 +70,7 @@ export const METAS: Metas = {
   velocidad: null,
   factorDesvio: { atencion: 5, bajo: 10 },
   siloDias: { atencion: 7, bajo: 15 },
+  hhT: null,
 };
 
 /** Claves con que se guardan las metas en la base (metas_produccion.valores). */
@@ -75,6 +78,7 @@ export type ValoresMetas = {
   disponibilidad_bien: number; disponibilidad_bajo: number; calidad_bien: number; calidad_bajo: number;
   capacidad_bien: number; capacidad_bajo: number; capacidad_revisar: number; velocidad_meta: number | null;
   factor_atencion: number; factor_bajo: number; silo_atencion: number; silo_bajo: number;
+  hh_t_meta?: number | null;
 };
 
 /** De lo guardado a metas; lo que falta o no es número queda con la meta del plan. */
@@ -87,6 +91,7 @@ export function leerMetas(v: Partial<Record<keyof ValoresMetas, unknown>> | null
     velocidad: num(v?.velocidad_meta),
     factorDesvio: { atencion: x('factor_atencion', METAS.factorDesvio.atencion), bajo: x('factor_bajo', METAS.factorDesvio.bajo) },
     siloDias: { atencion: x('silo_atencion', METAS.siloDias.atencion), bajo: x('silo_bajo', METAS.siloDias.bajo) },
+    hhT: num(v?.hh_t_meta),
   };
 }
 
@@ -99,6 +104,7 @@ export function valoresDe(m: Metas): ValoresMetas {
     velocidad_meta: m.velocidad,
     factor_atencion: m.factorDesvio.atencion, factor_bajo: m.factorDesvio.bajo,
     silo_atencion: m.siloDias.atencion, silo_bajo: m.siloDias.bajo,
+    hh_t_meta: m.hhT,
   };
 }
 

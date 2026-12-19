@@ -7,7 +7,7 @@ import type { ValoresMetas } from '@/lib/resumenProduccion';
 import { mensajeError } from '@/lib/errores';
 
 const CLAVES: (keyof ValoresMetas)[] = ['disponibilidad_bien', 'disponibilidad_bajo', 'calidad_bien', 'calidad_bajo', 'capacidad_bien',
-  'capacidad_bajo', 'capacidad_revisar', 'velocidad_meta', 'factor_atencion', 'factor_bajo', 'silo_atencion', 'silo_bajo'];
+  'capacidad_bajo', 'capacidad_revisar', 'velocidad_meta', 'factor_atencion', 'factor_bajo', 'silo_atencion', 'silo_bajo', 'hh_t_meta'];
 const FALTA = 'Falta aplicar en Supabase la migración de P4 de Producción (20271229000100_produccion_p4.sql).';
 const limpio = (m: string) => mensajeError(m);
 
@@ -24,7 +24,7 @@ export async function guardarMetas(_: Resultado | null, f: FormData): Promise<Re
       const campo = `${id}__${k}`;
       const v = leerNumeroMeta(f.get(campo));
       if (v === undefined) return { ok: false, mensaje: 'Revise los números (use coma para decimales).', campo, errorCampo: 'Número no válido.' };
-      if (v === null && k !== 'velocidad_meta') return { ok: false, mensaje: 'Complete todas las metas.', campo, errorCampo: 'Falta.' };
+      if (v === null && k !== 'velocidad_meta' && k !== 'hh_t_meta') return { ok: false, mensaje: 'Complete todas las metas.', campo, errorCampo: 'Falta.' };
       valores[k] = v;
     }
     const cap = leerNumeroMeta(f.get(`${id}__capacidad`));
