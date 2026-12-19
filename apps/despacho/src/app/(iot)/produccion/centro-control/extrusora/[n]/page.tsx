@@ -1,8 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { horas, numero, PLACAS, totalesPorTurno, vistaEstado } from '@/lib/centroControl';
+import { horas, numero, PLACAS, SIN_SENAL_S, totalesPorTurno, vistaEstado } from '@/lib/centroControl';
 import { anchoBarra, estadoTexto, faltanHoras } from '@/lib/mantenimiento';
-import { leerCentro, leerParadasHoy } from '../../leer';
+import { kgPorHora, puntosMaquina, tramosDelDia } from '@/lib/maquina';
+import { leerCentro, leerParadasHoy, leerVistaMaquina } from '../../leer';
+import { LineaTiempo } from '../../LineaTiempo';
+import { VariadorSimulado } from '../../VariadorSimulado';
+import { VistaMaquina } from '../../VistaMaquina';
 import { ListaParadas } from '../../Paradas';
 import { cargaPct, Dato, Pendiente, placaTexto, Tag } from '../../Piezas';
 import { ChipEstado, DesdeVivo, MarchaHoy, UltimaLectura } from '../../Vivo';
@@ -23,6 +27,10 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
   const x = extrusoras.find((e) => String(e.n) === n);
   if (!x) notFound();
   const f = x.fila;
+  const vista = await leerVistaMaquina(x.equipo_id);
+  const puntos = puntosMaquina(f, vista.rendimiento);
+  const kgh = kgPorHora(vista.rendimiento);
+  const conectado = !!f && f.edad_s != null && f.edad_s <= SIN_SENAL_S;
   const placa = PLACAS[x.n];
   const carga = cargaPct(x);
   // Sus paradas y las que el jefe anotó para la línea sin nombrar extrusora.
@@ -39,6 +47,10 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
             <Link key={e.equipo_id} href={`${BASE}/extrusora/${e.n}`} role="tab" aria-selected={e.n === x.n} className={e.n === x.n ? 'on' : ''}>Extrusora {e.n}</Link>
           ))}
         </div>
+      </div>
+
+      <div className="iot-fila">
+        <VistaMaquina nombre={`Extrusora ${x.n}`} puntos={puntos} />
       </div>
 
       <section className="iot-p iot-heroe" aria-label={`Estado de la Extrusora ${x.n}`}>
@@ -70,25 +82,24 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
         <section className="iot-p"><Dato titulo="Corriente promedio" e="E2" valor={f?.corriente_a} unidad="A" sub={placa ? `de ${placa.corrienteNominalA} A nominales` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Tensión entre fases" e="E2" valor={f?.tension_v} unidad="V" sub={placa ? `red ${placa.tensionV} V 50 Hz` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Energía hoy" e="E2" valor={null} unidad="kWh" /></section>
-        <section className="iot-p"><Dato titulo="Producción" e="E4" falta="pesaje pendiente" valor={null} unidad="kg/h est." /></section>
+        <section className="iot-p"><Dato titulo="Producción · estimada del turno" e="E1" valor={kgh} unidad="kg/h"
+          sub={vista.rendimiento && kgh != null ? `línea ${vista.rendimiento.linea}: kg llenados ÷ horas de marcha` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Consumo específico" e="E4" valor={null} unidad="kWh/t" /></section>
         <section className="iot-p"><Dato titulo="Utilización de carga" e="E2" valor={carga} unidad="%" sub="normal 60–90 %" /></section>
       </div>
 
       <div className="iot-fila">
         <Pendiente titulo="Corriente trifásica" e="E2">Corriente por fase L1, L2 y L3, desbalance (alerta 5 %), factor de potencia y kVA, con el medidor de energía.</Pendiente>
-        <section className="iot-p iot-pendiente" aria-label="Variador del alimentador">
-          <div className="iot-lb">Variador del alimentador<Tag e="E2" /></div>
-          {f?.variador_hz != null
-            ? <div className="iot-n iot-m">{numero(f.variador_hz, 1)}<span className="iot-u">Hz</span></div>
-            : <p className="iot-s">Pendiente E2. Estado, frecuencia real, consigna y corriente del variador, leídos por Modbus.</p>}
-          <p className="iot-s">Solo lectura. El modo y la velocidad se cambian en el tablero, no desde esta pantalla.</p>
-        </section>
+        <VariadorSimulado conectado={conectado} hzReal={f?.variador_hz ?? null} />
       </div>
 
       <div className="iot-fila">
         <Pendiente titulo="Tendencia" e="E2">Carga, potencia, temperatura y alimentador, cada variable con su propia escala, en los últimos 30 min, 2 horas o el turno.</Pendiente>
         <Pendiente titulo="Disponibilidad del turno" e="E4">Disponibilidad, temperatura en banda y tiempo hasta régimen.</Pendiente>
+      </div>
+
+      <div className="iot-fila">
+        <LineaTiempo tramos={tramosDelDia(vista.minutos, vista.desdeMs, vista.leidoMs)} desdeMs={vista.desdeMs} leidoMs={vista.leidoMs} nombre={`Extrusora ${x.n}`} />
       </div>
 
       <div className="iot-fila">

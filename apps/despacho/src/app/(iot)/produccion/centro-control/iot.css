@@ -193,3 +193,75 @@
 .iot-fila-sin-senal td, .iot-fila-sin-senal th { border-top: 1px dashed var(--iot-sec); }
 .iot-totales-paradas { margin-top: 12px; }
 .iot-totales-paradas caption { text-align: left; padding: 0 0 6px; }
+
+/* INDREY IoT 2.0 · Vista de la extrusora (aprobado 19-dic-2026). Verde = real, azul = estimado, morado punteado = simulado,
+   ámbar = desactualizado, gris = no disponible. El color siempre va con su palabra. */
+.iot-maquina-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.iot-maquina-foto { position: relative; margin: 0; width: 100%; background: radial-gradient(ellipse at 50% 55%, #F8FAFC 0%, #E2E8F0 75%); border-radius: 10px; }
+.iot-maquina-foto img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.iot-maquina-lineas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.iot-maquina-lineas line { stroke: #64748B; stroke-width: 1; stroke-dasharray: 3 3; }
+.iot-maquina-lineas line.on { stroke: var(--iot-acento); stroke-width: 2; stroke-dasharray: none; }
+.iot-maquina-punto { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff;
+  font: 700 12px/1 inherit; color: #fff; background: #64748B; cursor: pointer; box-shadow: 0 1px 4px rgba(15, 23, 42, .35); padding: 0; }
+.iot-maquina-punto.on { outline: 3px solid var(--iot-acento); outline-offset: 2px; }
+.iot-maquina-punto.iot-dato-real { background: #16A34A; }
+.iot-maquina-punto.iot-dato-estimado { background: var(--iot-acento); }
+.iot-maquina-punto.iot-dato-desactualizado { background: #B45309; }
+.iot-maquina-etiqueta { position: absolute; transform: translate(-50%, -50%); background: rgba(255, 255, 255, .95); border: 1px solid var(--iot-borde);
+  border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--iot-lb); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 1px; cursor: pointer; box-shadow: 0 1px 3px rgba(15, 35, 64, .1); text-align: left; font-family: inherit; }
+.iot-maquina-etiqueta.on { border-color: var(--iot-acento); }
+.iot-maquina-num { font-weight: 700; color: var(--iot-sec); }
+.iot-maquina-valor { font-size: 14px; }
+.iot-maquina-panel { border-left: 1px solid var(--iot-borde); padding-left: 16px; display: flex; flex-direction: column; gap: 10px; }
+.iot-maquina-panel dl { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.iot-medicion dt { font-size: 12.5px; font-weight: 600; color: var(--iot-sec); }
+.iot-medicion dd { margin: 2px 0 0; }
+.iot-medicion dd.iot-n { font-size: 20px; }
+.iot-dato-estado { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid transparent; }
+.iot-dato-estado.iot-dato-real { background: #DCFCE7; color: #166534; }
+.iot-dato-estado.iot-dato-estimado { background: #DBEAFE; color: #1E40AF; }
+.iot-dato-estado.iot-dato-simulado { background: #F5F3FF; color: #5B21B6; border: 1px dashed #7C3AED; }
+.iot-dato-estado.iot-dato-desactualizado { background: #FEF3C7; color: #92400E; }
+.iot-dato-estado.iot-dato-no-disponible { background: #F1F5F9; color: #475569; }
+.iot-dato-estado.iot-dato-error { background: #FEE2E2; color: #991B1B; }
+.iot-valor-no-disponible { color: var(--iot-sec) !important; font-weight: 600; }
+.iot-valor-simulado { color: #5B21B6 !important; }
+.iot-valor-desactualizado { color: #92400E !important; }
+
+/* Línea de tiempo de hoy */
+.iot-tiempo { position: relative; height: 28px; border-radius: 6px; background: #F8FAFC; border: 1px solid var(--iot-borde); overflow: hidden; }
+.iot-tramo { position: absolute; top: 0; bottom: 0; }
+.iot-tramo-marcha { background: #16A34A; }
+.iot-tramo-parada { background: #94A3B8; }
+.iot-tramo-sin-senal { background: repeating-linear-gradient(135deg, #fff 0 4px, #CBD5E1 4px 6px); }
+.iot-tiempo-ahora { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--iot-texto); }
+.iot-tiempo-horas { position: relative; height: 16px; font-size: 11px; color: var(--iot-sec); }
+.iot-tiempo-horas span { position: absolute; transform: translateX(-50%); }
+.iot-tiempo-horas span:first-child { transform: none; }
+.iot-tiempo-horas span:last-child { transform: translateX(-100%); }
+.iot-tiempo-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.iot-tiempo-leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid #CBD5E1; position: static; }
+
+/* Variador en simulación */
+.iot-variador-datos { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.iot-variador-datos dt { font-size: 12px; font-weight: 600; color: var(--iot-sec); }
+.iot-variador-datos dd { margin: 2px 0 0; font-size: 14px; }
+.iot-variador-modos { display: flex; flex-wrap: wrap; gap: 6px; }
+.iot-variador-modos button, .iot-variador-control button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid #CBD5E1; background: #fff; cursor: pointer; }
+.iot-variador-modos button.on { background: var(--iot-acento); border-color: var(--iot-acento); color: #fff; font-weight: 600; }
+.iot-variador-modos button:disabled, .iot-variador-control button:disabled { opacity: .45; cursor: not-allowed; }
+.iot-variador-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.iot-variador-control input[type='number'] { width: 80px; font: inherit; padding: 6px 8px; border: 1px solid #CBD5E1; border-radius: 8px; }
+.iot-variador-control input[type='range'] { flex: 1 1 160px; }
+.iot-variador-control .iot-boton { background: #5B21B6; border-color: #5B21B6; color: #fff; font-weight: 600; }
+
+@media (max-width: 900px) {
+  .iot-maquina-cuerpo { grid-template-columns: 1fr; }
+  .iot-maquina-panel { border-left: 0; border-top: 1px solid var(--iot-borde); padding: 12px 0 0; }
+  .iot-maquina-etiqueta { display: none; }
+  .iot-maquina-lineas { display: none; }
+}
+.iot-maquina-etiqueta.iot-ancla-izq { transform: translate(0, -50%); }
+.iot-maquina-etiqueta.iot-ancla-der { transform: translate(-100%, -50%); }
