@@ -8,6 +8,8 @@ import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
 import { fechaSugerida as fechaDelTurno, turnoDeAhora, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { ErroresCola } from './PendientesTurno';
+import CamposPersonal from './CamposPersonal';
+import type { OpcionesPersonal } from '@/lib/personalTurno';
 
 interface Linea { id: string; nombre: string }
 interface Equipo { id: string; nombre: string; linea_id: string }
@@ -90,6 +92,10 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
   const fechaSugerida = fechaDelTurno(sugerido, ahora, hoy, ayer);
   const turnoCerrado = cerr.data as unknown as TurnoPlanta | null;
   const entrega = elegida && !atrasado ? await cargarEntrega(supabase, elegida.id) : null;
+  // J2a: equipo precargado (el del jefe que entra con su usuario) y personal de la línea. Sin la migración, no se muestra.
+  const opciones = elegida
+    ? ((await supabase.rpc('personal_turno_opciones', { p_linea: elegida.id })).data as OpcionesPersonal | null)
+    : null;
 
   return (
     <section className="tn-lineas-ahora" aria-labelledby="tn-lineas-titulo">
@@ -206,7 +212,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
               </fieldset>
               <fieldset className="tn4-grupo tn4-g-firma">
                 <legend>{entrega ? 'Jefe que recibe' : 'Firma del jefe de turno'}</legend>
-                <CamposFirma jefes={jefes} />
+                <CamposFirma jefes={jefes} jefe={opciones?.mi_jefe_pin && jefes.some((j) => j.id === opciones.mi_jefe_pin) ? opciones.mi_jefe_pin : undefined} />
               </fieldset>
               {atrasado && (
                 <fieldset className="tn4-grupo tn4-ancho">
@@ -214,6 +220,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                   <textarea name="motivo_tardio" required minLength={5} maxLength={250} rows={2} placeholder="Ej. El turno noche no se abrió a tiempo" />
                 </fieldset>
               )}
+              {opciones && <CamposPersonal opciones={opciones} horarios={turnosLinea} />}
               {equipos.some((e) => e.linea_id === elegida.id) && (
                 <fieldset className="tn4-grupo tn4-ancho tn4-energia">
                   <legend>Lectura inicial del medidor (opcional)</legend>

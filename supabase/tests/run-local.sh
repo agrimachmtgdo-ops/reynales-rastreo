@@ -148,6 +148,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280331000100_proformas_fase1.sql ]] && continue
   # Fase 0 · cierre de las pantallas anteriores de dinero: muchas pruebas usan esas funciones; va al final, con su prueba.
   [[ "$f" == *20280402000100_fase0_cierre_pantallas_anteriores.sql ]] && continue
+  # Jefe de turno J2a (equipo, asistencia y horas del turno): usa equipos_turno de J1; al final, con su prueba y su reversión.
+  [[ "$f" == *20280403000100_turno_personal_j2a.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3046,6 +3048,14 @@ echo "→ Fase 0 · cierre de las pantallas anteriores de dinero"
 "${PSQL[@]}" -d "$DB" -f migrations/20280402000100_fase0_cierre_pantallas_anteriores.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280402000100_fase0_cierre_pantallas_anteriores.sql
 "${PSQL[@]}" -d "$DB" -f tests/538_fase0_cierre_pantallas_anteriores.sql
+# Jefe de turno · J2a: equipo, asistencia y horas-hombre de cada turno.
+echo "→ Jefe de turno J2a · equipo y horas del turno"
+"${PSQL[@]}" -d "$DB" -f migrations/20280403000100_turno_personal_j2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/541_turno_personal_j2a.sql
+echo "→ ida y vuelta de la reversión (equipo y horas del turno)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280403000100_turno_personal_j2a.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.turno_personal') is null and to_regprocedure('public.fijar_personal_turno(uuid,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'equipo_id')" | grep -qx t || { echo "FALLÓ: la reversión de equipo y horas del turno no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280403000100_turno_personal_j2a.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

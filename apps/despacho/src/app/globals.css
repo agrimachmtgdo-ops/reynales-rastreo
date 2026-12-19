@@ -10950,3 +10950,31 @@ a.tb-dia:hover { background: #f8faf8; }
 .etapas-camion-tardio { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--ambar-borde); background: var(--ambar-suave); border-radius: 8px; font-size: 14px; color: var(--aviso-texto); }
 .etapas-camion-app { margin: 8px 0 0; font-size: 13px; color: var(--aviso-texto); }
 .etapas-camion-regularizar { margin-top: 8px; }
+
+/* J2a · Equipo y horas del turno (diseño «Jefe de turno J2 - abrir turno con equipo»). */
+.jt-personal { display: flex; flex-direction: column; gap: 12px; }
+.jt-paso { display: flex; flex-direction: column; gap: 6px; }
+.jt-paso > select { max-width: 420px; }
+.jt-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; background: var(--blanco); }
+.jt-fila + .jt-fila { border-top: 1px solid var(--borde); }
+.jt-fila.aviso { background: var(--ambar-suave); }
+.jt-fila.falto em { color: var(--rojo); }
+.jt-fila-cabeza { display: flex; width: 100%; align-items: center; gap: 12px; padding: 10px 12px; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.jt-fila-cabeza > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.jt-fila-cabeza small { color: var(--gris); }
+.jt-fila-cabeza em { font-style: normal; font-weight: 700; font-size: 12px; color: var(--verde-oscuro); white-space: nowrap; }
+.jt-fila.aviso .jt-fila-cabeza em { color: var(--aviso-texto); }
+.jt-fila-detalle { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.jt-fila-detalle label { display: flex; flex-direction: column; gap: 4px; max-width: 240px; }
+.jt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.jt-chips label { flex-direction: row; align-items: center; max-width: none; padding: 4px 10px; border: 1px solid var(--borde-control); border-radius: 6px; background: var(--blanco); cursor: pointer; font-size: 12px; }
+.jt-chips label.activo { border: 2px solid var(--dorado); font-weight: 700; }
+.jt-chips input { position: absolute; opacity: 0; pointer-events: none; }
+.jt-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+.jt-agregar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.jt-agregar select { flex: 1; min-width: 200px; max-width: 420px; }
+.jt-resumen { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--blanco); }
+.jt-resumen > span { display: flex; flex-direction: column; }
+.jt-resumen small { color: var(--gris); }
+.jt-resumen b { font-size: 18px; line-height: 24px; }
+.jt-errores { margin: 0; padding: 8px 12px 8px 28px; border: 1px solid var(--rojo-borde); border-radius: var(--radio); background: var(--rojo-suave); color: var(--rojo); }
