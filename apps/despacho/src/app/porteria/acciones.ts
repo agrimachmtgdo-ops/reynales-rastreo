@@ -37,7 +37,7 @@ export async function salidaVentaLocal(notaId: string, _: Resultado | null, f: F
   const { error } = await supabase.rpc('vl_salida', {
     p_nota: notaId, p_placa: String(f.get('placa') ?? '').trim() || null, p_conductor: String(f.get('conductor') ?? '').trim() || null,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar();
   revalidatePath('/erp', 'layout');
   return { ok: true, mensaje: 'Salida de la venta local registrada.' };
