@@ -10978,3 +10978,20 @@ a.tb-dia:hover { background: #f8faf8; }
 .jt-resumen small { color: var(--gris); }
 .jt-resumen b { font-size: 18px; line-height: 24px; }
 .jt-errores { margin: 0; padding: 8px 12px 8px 28px; border: 1px solid var(--rojo-borde); border-radius: var(--radio); background: var(--rojo-suave); color: var(--rojo); }
+
+/* J2b · Controles del cierre (diseño «Jefe de turno J2 - cerrar turno con controles»). */
+.jt-controles { display: flex; flex-direction: column; gap: 10px; }
+.jt-controles h2 { font-size: 15px; margin: 0; }
+.jt-tope { margin: 0; color: var(--gris); }
+.jt-tope.tardio { color: var(--aviso-texto); }
+.jt-cifras { display: flex; gap: 8px; }
+.jt-cifras > div { flex: 1; display: flex; flex-direction: column; padding: 8px 12px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--blanco); }
+.jt-cifras b { font-size: 18px; line-height: 24px; }
+.jt-cifras small { color: var(--gris); }
+.jt-tramos-caja { display: flex; flex-direction: column; gap: 6px; }
+.jt-tramos { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.jt-tramos li { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 6px; background: var(--superficie-suave); font-size: 12px; text-align: center; }
+.jt-tramos li.ok { background: var(--verde-suave); color: var(--verde-oscuro); }
+.jt-tramos li.parada { background: var(--ambar-suave); color: var(--aviso-texto); }
+.jt-tramos li.vacio { background: var(--rojo-suave); color: var(--rojo); }
+.jt-marca { font-weight: 700; color: var(--verde-oscuro); width: 16px; }

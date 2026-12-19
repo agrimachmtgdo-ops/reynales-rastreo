@@ -150,6 +150,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280402000100_fase0_cierre_pantallas_anteriores.sql ]] && continue
   # Jefe de turno J2a (equipo, asistencia y horas del turno): usa equipos_turno de J1; al final, con su prueba y su reversión.
   [[ "$f" == *20280403000100_turno_personal_j2a.sql ]] && continue
+  # Jefe de turno J2b (controles del cierre, cierre tardío, aviso de envasado): va después de J2a, al final.
+  [[ "$f" == *20280404000100_turno_controles_j2b.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3056,6 +3058,14 @@ echo "→ ida y vuelta de la reversión (equipo y horas del turno)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280403000100_turno_personal_j2a.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.turno_personal') is null and to_regprocedure('public.fijar_personal_turno(uuid,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'equipo_id')" | grep -qx t || { echo "FALLÓ: la reversión de equipo y horas del turno no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280403000100_turno_personal_j2a.sql
+# Jefe de turno · J2b: controles del cierre, cierre tardío y aviso de 2 h 30 sin registrar envasado.
+echo "→ Jefe de turno J2b · controles del cierre"
+"${PSQL[@]}" -d "$DB" -f migrations/20280404000100_turno_controles_j2b.sql
+"${PSQL[@]}" -d "$DB" -f tests/542_turno_controles_j2b.sql
+echo "→ ida y vuelta de la reversión (controles del cierre)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280404000100_turno_controles_j2b.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.controles_cierre_turno(uuid)') is null and position('controles_cierre' in pg_get_functiondef('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)'::regprocedure)) = 0 and position('turnos_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_tardio')" | grep -qx t || { echo "FALLÓ: la reversión de los controles del cierre no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280404000100_turno_controles_j2b.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
