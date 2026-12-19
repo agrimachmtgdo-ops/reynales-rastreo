@@ -87,3 +87,13 @@ test('aprobar: con un punto en rojo que bloquea no aprueba nadie, tampoco el adm
   assert.equal(s.bloquean.length, 1);
   assert.equal(s.avisos.length, 2);
 });
+
+test('J2c: lo registró el supervisor → lo aprueba gerencia', () => {
+  const b = { cerrado: true, correccion: false, porDia: false, apruebaTurnos: true, esAdmin: false, propio: false, rojas: [] };
+  assert.equal(decisionAprobar({ ...b, porSupervisor: true }).puede, false);
+  assert.match(decisionAprobar({ ...b, porSupervisor: true }).razon ?? '', /gerencia/);
+  const g = decisionAprobar({ ...b, apruebaTurnos: false, porSupervisor: true, esGerencia: true });
+  assert.deepEqual([g.muestra, g.puede], [true, true]);
+  assert.equal(decisionAprobar({ ...b, apruebaTurnos: false, esGerencia: true }).muestra, false, 'gerencia no ve la decisión de los demás turnos');
+  assert.equal(decisionAprobar({ ...b, porSupervisor: true, esAdmin: true }).puede, true);
+});

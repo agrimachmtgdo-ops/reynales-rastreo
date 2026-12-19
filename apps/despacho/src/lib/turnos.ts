@@ -22,6 +22,8 @@ export interface TurnoPlanta {
   turno?: { nombre: string; hora_inicio: string; hora_fin: string; linea_id?: string | null } | null;
   /** Turnos por línea: horario con que se abrió el turno (no cambia si después se corrige la plantilla). */
   hora_inicio?: string | null; hora_fin?: string | null;
+  /** J2b y J2c: cierre tardío y devolución del supervisor con su observación. */
+  cierre_tardio?: boolean | null; devuelto_en?: string | null; observacion_devolucion?: string | null;
   jefe_apertura?: { nombre: string } | null;
   jefe_cierre?: { nombre: string } | null;
   aprobador?: { nombre: string } | null;
