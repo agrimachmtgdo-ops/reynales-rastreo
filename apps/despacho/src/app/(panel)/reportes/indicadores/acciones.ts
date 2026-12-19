@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const numero = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -31,7 +32,7 @@ export async function fijarMetas(_: Resultado | null, f: FormData): Promise<Resu
   });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de reportes en Supabase.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de reportes en Supabase.' : mensajeError(error) };
   }
   revalidatePath('/reportes', 'layout');
   revalidatePath('/cumplimiento');
@@ -62,7 +63,7 @@ export async function fijarMetasAdopcion(_: Resultado | null, f: FormData): Prom
   });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del tablero de adopción en Supabase.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del tablero de adopción en Supabase.' : mensajeError(error) };
   }
   revalidatePath('/reportes', 'layout');
   return { ok: true, mensaje: 'Metas del piloto guardadas.' };
@@ -82,7 +83,7 @@ export async function fijarMetasRecepcion(_: Resultado | null, f: FormData): Pro
   const { error } = await supabase.rpc('fijar_metas_recepcion', { p_grado: grado, p_rechazos: rechazos, p_condicion: condicion, p_planta_min: planta });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de recepción en Supabase.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de recepción en Supabase.' : mensajeError(error) };
   }
   revalidatePath('/reportes', 'layout');
   return { ok: true, mensaje: 'Metas de recepción guardadas.' };

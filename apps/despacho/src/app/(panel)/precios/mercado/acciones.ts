@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Precios → Mercado: comercial, gerencia o administración marcan como revisado el análisis de la IA. */
 export async function revisarAnalisis(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -13,7 +14,7 @@ export async function revisarAnalisis(id: string, _: Resultado | null, f: FormDa
   if (error) {
     const m = error.message.includes('Could not find') || error.message.includes('does not exist')
       ? 'Falta aplicar en Supabase la migración del análisis de mercado (M2).'
-      : error.message;
+      : mensajeError(error);
     return { ok: false, mensaje: m };
   }
   revalidatePath('/precios/mercado');
@@ -33,7 +34,7 @@ export async function clasificarMarca(marca: string, _: Resultado | null, f: For
   const { error } = await supabase.rpc('mercado_clasificar_marca', {
     p_marca: marca, p_exportador: exportador, p_tipo: tipo, p_confirmada: tipo !== 'por_confirmar',
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/precios/mercado');
   return { ok: true, mensaje: `«${marca}» quedó como ${exportador}.` };
 }

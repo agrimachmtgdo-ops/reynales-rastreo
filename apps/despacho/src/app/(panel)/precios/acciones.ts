@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Módulo Precios · fase 2: propuestas del comercial y su respuesta (aprobar o devolver). */
 
@@ -17,7 +18,7 @@ const numero = (v: string | null): number | null => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de precios por lugar (M4a).'
-  : m);
+  : mensajeError(m));
 const refrescar = () => {
   revalidatePath('/precios');
   revalidatePath('/');

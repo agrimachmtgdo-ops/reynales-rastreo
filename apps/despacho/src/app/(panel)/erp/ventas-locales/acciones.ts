@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
 import { lineasDeFormulario } from '@/lib/ventaLocal';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Venta local · VL2 · acciones. Las reglas viven en la base (20280328000100_venta_local_vl1.sql): aquí solo se arman los
@@ -39,7 +40,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 async function llamar(f: FormData, rpc: string, args: Record<string, unknown>, ok: string, ruta?: (data: unknown) => string) {

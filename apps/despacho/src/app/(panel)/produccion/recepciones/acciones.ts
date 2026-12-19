@@ -8,6 +8,7 @@ import {
   type Pesada, type RubroRecepcion, type TipoRecepcion,
 } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -25,9 +26,7 @@ function mensaje(error: { code?: string; message: string }) {
     return 'La recepción no está disponible en este momento. Avise al administrador del sistema.';
   }
   if (error.code === '23505') return error.message.startsWith('Ya existe') ? error.message : 'Ese número de lote ya existe. Deje el número vacío para que el sistema lo asigne.';
-  if (error.code === '42501') return error.message;
-  if (/violates|constraint|syntax|invalid input/i.test(error.message)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
-  return error.message;
+  return mensajeError(error);
 }
 
 /**

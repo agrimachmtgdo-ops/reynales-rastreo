@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerDecimal } from '@/lib/acopioCalidad';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Fase 1 · C · Acciones de los precios de compra, las reglas y las liquidaciones del acopio. Todo pasa por las funciones
@@ -22,8 +23,7 @@ function mensaje(error: { code?: string; message?: string }): string {
     return 'Los precios y las liquidaciones del acopio no están disponibles en esta base. Avise al administrador del sistema.';
   }
   if (/row-level security|permission denied/i.test(m)) return 'No tiene permiso para esta acción.';
-  if (/violates|constraint|syntax|invalid input/i.test(m)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
-  return m || 'No se pudo guardar.';
+  return mensajeError(error);
 }
 
 const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });

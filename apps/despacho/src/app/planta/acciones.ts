@@ -16,6 +16,7 @@ import { SELECT_EVENTO, kgTexto, leerEnProceso, leerHorometros, leerLecturas, me
 import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -33,7 +34,7 @@ function errorBase(error: { code?: string; message: string }): Resultado {
   if (sinPermisoGenerico || error.code === 'PGRST301' || error.code === 'PGRST303' || /jwt/i.test(error.message)) {
     return { ok: false, mensaje: 'La sesión venció o no tiene permiso: inicie sesión de nuevo.', sinSesion: true };
   }
-  return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  return { ok: false, mensaje: mensajeError(error) };
 }
 
 /** ¿El PIN se puede volver a pedir (incorrecto o firma vencida)? Bloqueado o jefe inactivo no. */

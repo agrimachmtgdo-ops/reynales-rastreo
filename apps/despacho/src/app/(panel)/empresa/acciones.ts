@@ -4,6 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { ETIQUETA_EMPRESA } from '@/lib/empresa';
 import { LOGO_SITIO, NOMBRE_LOGO, datosFormularioEmpresa } from '@/lib/empresaDatos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Campo del formulario al que apunta cada mensaje de la base (para marcarlo en rojo). */
 const CAMPO_DEL_ERROR: [RegExp, string][] = [
@@ -25,7 +26,7 @@ async function guardar(datos: Record<string, string | null>): Promise<Resultado 
     return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de datos de la empresa (Fase 0 B).' };
   }
   const campo = CAMPO_DEL_ERROR.find(([re]) => re.test(error.message))?.[1];
-  return { ok: false, mensaje: error.message, ...(campo ? { campo, errorCampo: error.message } : {}) };
+  return { ok: false, mensaje: mensajeError(error), ...(campo ? { campo, errorCampo: error.message } : {}) }; // control-errores: permitido (detalle bajo el campo; el mensaje general ya pasa por mensajeError)
 }
 
 /** Configuración → Datos de la empresa (solo el administrador; la base vuelve a revisar el permiso). */

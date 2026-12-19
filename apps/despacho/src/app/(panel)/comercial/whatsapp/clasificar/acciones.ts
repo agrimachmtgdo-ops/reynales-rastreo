@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { paisDe } from '@/lib/whatsapp';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Clasificar conversaciones (W3b): una por una; al terminar vuelve a la pantalla con la siguiente. */
 
@@ -13,7 +14,7 @@ const texto = (f: FormData, k: string) => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración W3b (20270503000100_whatsapp_w3b).'
-  : m);
+  : mensajeError(m));
 
 /** Vuelve a Clasificar conservando las saltadas; con error, lo muestra arriba. */
 function volver(f: FormData, error?: string): never {

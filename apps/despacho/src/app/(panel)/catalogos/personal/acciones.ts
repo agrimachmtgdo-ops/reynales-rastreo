@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const MIGRACION = 'Falta aplicar en Supabase la migración de personal (20280324000100_personal_equipos_turno.sql).';
 
@@ -18,7 +19,7 @@ function numero(f: FormData, k: string): number | null {
 }
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') return MIGRACION;
-  return error.message;
+  return mensajeError(error);
 }
 
 /** Crea o corrige un trabajador del catálogo Personal. */

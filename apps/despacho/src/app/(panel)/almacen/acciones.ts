@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -28,7 +29,7 @@ export async function registrarInspeccion(asignacionId: string, misionId: string
     p_asignacion: asignacionId, p_puntos: d.puntos, p_carga_anterior: d.cargaAnterior, p_resultado: d.resultado,
     p_motivo: d.motivo, p_fotos: d.fotos,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar(misionId);
   return {
     ok: true,
@@ -71,7 +72,7 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
     p_precintos: precintos, p_muestra: d.muestra,
     p_fotos_precinto: d.fotosPrecinto, p_fotos_carga: d.fotosCarga,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar(misionId);
   revalidatePath('/almacen/precintos');
   revalidatePath('/almacen/estiba');
@@ -90,7 +91,7 @@ export async function verificarIdentidad(
   const { error } = await supabase.rpc('verificar_identidad', {
     p_asignacion: asignacionId, p_coincide: d.coincide, p_nota: d.nota, p_foto: d.foto,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar(misionId);
   return {
     ok: true,
@@ -106,7 +107,7 @@ export async function anularPrecinto(asignacionId: string | null, misionId: stri
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('anular_precinto', { p_numero: numero, p_motivo: motivo, p_asignacion: asignacionId });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   if (misionId) refrescar(misionId);
   revalidatePath('/almacen/precintos');
   return { ok: true, mensaje: `Precinto ${numero.replace(/\s/g, '').toUpperCase()} anulado. Su número ya no se puede usar.` };
@@ -122,7 +123,7 @@ export async function registrarTalonario(_: Resultado | null, f: FormData): Prom
   const { error } = await supabase.rpc('registrar_talonario', {
     p_prefijo: texto(f, 'prefijo') ?? '', p_desde: desde, p_hasta: hasta, p_recibido: texto(f, 'recibido'), p_nota: texto(f, 'nota'),
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/precintos');
   return { ok: true, mensaje: 'Talonario registrado.' };
 }
@@ -131,7 +132,7 @@ export async function registrarTalonario(_: Resultado | null, f: FormData): Prom
 export async function fijarTalonarioActivo(talonarioId: string, activo: boolean, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_talonario_activo', { p_talonario: talonarioId, p_activo: activo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/precintos');
   return { ok: true, mensaje: activo ? 'Talonario activo.' : 'Talonario marcado como terminado.' };
 }
@@ -140,7 +141,7 @@ export async function fijarTalonarioActivo(talonarioId: string, activo: boolean,
 export async function descartarMuestra(asignacionId: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('descartar_muestra', { p_asignacion: asignacionId });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/precintos');
   return { ok: true, mensaje: 'Muestra marcada como descartada.' };
 }
@@ -151,7 +152,7 @@ export async function fijarAjustesCierre(_: Resultado | null, f: FormData): Prom
   if (!Number.isInteger(dias)) return { ok: false, mensaje: 'Escriba los días de guarda.', campo: 'dias', errorCampo: 'Número entero.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_ajustes_cierre', { p_fotos_obligatorias: f.get('fotos') === 'on', p_retencion_dias: dias });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Ajustes del cierre guardados.' };
 }
@@ -164,7 +165,7 @@ export async function fijarAjustesTara(_: Resultado | null, f: FormData): Promis
   if (!Number.isInteger(viajes)) return { ok: false, mensaje: 'Escriba los viajes mínimos.', campo: 'viajes', errorCampo: 'Número entero.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_ajustes_tara', { p_tolerancia_pct: tol, p_viajes_minimos: viajes });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Ajustes de la tara guardados.' };
 }
@@ -181,7 +182,7 @@ export async function fijarAjustesAlmacen(_: Resultado | null, f: FormData): Pro
     p_sin_liberar: Math.round(valores.sin_liberar), p_sin_muestra: Math.round(valores.sin_muestra),
     p_turno_dia: texto(f, 'turno_dia'), p_turno_noche: texto(f, 'turno_noche'),
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/reportes/calidad');
   return { ok: true, mensaje: 'Metas y turnos guardados.' };
 }
@@ -192,7 +193,7 @@ export async function liberarCamion(asignacionId: string, misionId: string, _: R
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la excepción.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('liberar_camion', { p_asignacion: asignacionId, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar(misionId);
   return { ok: true, mensaje: 'Camión liberado por excepción. Queda registrado en el historial.' };
 }
@@ -202,7 +203,7 @@ export async function fijarInspeccionObligatoria(_: Resultado | null, f: FormDat
   const valor = f.get('valor') === 'true';
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_inspeccion_obligatoria', { p_valor: valor });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return {
     ok: true,
@@ -223,7 +224,7 @@ export async function registrarLlegadaFabrica(asignacionId: string, _: Resultado
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_llegada', { p_asignacion: asignacionId, p_momento: momento });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   revalidatePath('/programa', 'layout');
   revalidatePath('/misiones', 'layout');
@@ -237,7 +238,7 @@ export async function fijarEsperaAlmacen(_: Resultado | null, f: FormData): Prom
   if (!amarilla || !roja) return { ok: false, mensaje: 'Escriba las dos horas.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_espera_almacen', { p_amarilla: amarilla, p_roja: roja });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Semáforo actualizado.' };
 }
@@ -258,7 +259,7 @@ export async function guardarCuadrilla(id: string | null, _: Resultado | null, f
     p_id: id, p_nombre: nombre, p_jefe: jefe, p_telefono: texto(f, 'telefono'), p_activa: id ? f.get('activa') === 'on' : true,
     p_tipo: f.get('tipo') === 'planta' ? 'planta' : f.get('tipo') === 'externa' ? 'externa' : null,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: id ? 'Cuadrilla guardada.' : `Cuadrilla ${nombre} registrada.` };
 }
@@ -283,7 +284,7 @@ export async function fijarTarifaDesde(_: Resultado | null, f: FormData): Promis
   const { error } = await supabase.rpc('fijar_tarifa_estiba_desde', {
     p_presentacion: trabajo ? null : que, p_trabajo: trabajo, p_monto: monto, p_desde: desde,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Tarifa guardada. Cada camión se paga con la tarifa vigente el día de su cierre de carga.' };
 }
@@ -292,7 +293,7 @@ export async function fijarTarifaDesde(_: Resultado | null, f: FormData): Promis
 export async function quitarTarifaEstiba(id: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('quitar_tarifa_estiba', { p_id: id });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Tarifa quitada. Rige la anterior.' };
 }
@@ -312,10 +313,10 @@ export async function guardarTrabajoEstiba(id: string | null, _: Resultado | nul
   const { data, error } = await supabase.rpc('guardar_trabajo_estiba', {
     p_id: id, p_nombre: nombre, p_unidad: unidad, p_activo: id ? f.get('activo') === 'on' : true,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   if (monto != null) {
     const { error: e } = await supabase.rpc('fijar_tarifa_estiba_desde', { p_presentacion: null, p_trabajo: data as string, p_monto: monto, p_desde: desde });
-    if (e) return { ok: false, mensaje: `Trabajo guardado, pero el precio no: ${e.message}` };
+    if (e) return { ok: false, mensaje: `Trabajo guardado, pero el precio no: ${mensajeError(e)}` };
   }
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: id ? 'Trabajo guardado.' : `Trabajo ${nombre} creado${monto != null ? ' con su precio' : ''}.` };
@@ -325,7 +326,7 @@ export async function guardarTrabajoEstiba(id: string | null, _: Resultado | nul
 export async function fijarEstibaObligatoria(_: Resultado | null, f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_estiba_obligatoria', { p_obligatoria: f.get('obligatoria') === 'on' });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: f.get('obligatoria') === 'on' ? 'Desde ahora no se cierra la carga sin cuadrilla.' : 'La cuadrilla queda opcional (con alerta si falta).' };
 }
@@ -336,7 +337,7 @@ export async function asignarCuadrilla(asignacionId: string, misionId: string, _
   if (!cuadrilla) return { ok: false, mensaje: 'Elija la cuadrilla.', campo: 'cuadrilla', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: asignacionId, p_cuadrilla: cuadrilla });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar(misionId);
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: 'Cuadrilla guardada.' };
@@ -352,7 +353,7 @@ export async function asignarCuadrillaVarios(_: Resultado | null, f: FormData): 
   const fallos: string[] = [];
   for (const id of camiones) {
     const { error } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: id, p_cuadrilla: cuadrilla });
-    if (error) fallos.push(error.message);
+    if (error) fallos.push(mensajeError(error));
   }
   revalidatePath('/almacen', 'layout');
   revalidatePath('/almacen/estiba');
@@ -375,7 +376,7 @@ export async function agregarAjusteEstiba(semana: string, cuadrilla: string, _: 
   if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('agregar_ajuste_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_monto: monto, p_motivo: motivo, p_tipo: tipo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   const suma = tipo === 'extra' || (tipo === 'otro' && monto > 0);
   return { ok: true, mensaje: suma ? 'Extra agregado.' : 'Descuento agregado.' };
@@ -384,7 +385,7 @@ export async function agregarAjusteEstiba(semana: string, cuadrilla: string, _: 
 export async function quitarAjusteEstiba(id: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('quitar_ajuste_estiba', { p_id: id });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: 'Ajuste quitado.' };
 }
@@ -393,7 +394,7 @@ export async function quitarAjusteEstiba(id: string): Promise<Resultado> {
 export async function cerrarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cerrar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: 'Semana cerrada: el detalle quedó congelado y falta la aprobación.' };
 }
@@ -402,7 +403,7 @@ export async function cerrarEstiba(semana: string, cuadrilla: string): Promise<R
 export async function aprobarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('aprobar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: 'Semana aprobada: lista para pagar.' };
 }
@@ -413,7 +414,7 @@ export async function reabrirEstiba(semana: string, cuadrilla: string, _: Result
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo para reabrir.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('reabrir_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba');
   return { ok: true, mensaje: 'Semana reabierta: vuelve a calcularse en vivo.' };
 }
@@ -437,7 +438,7 @@ export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: 
     p_semana: semana, p_cuadrilla: cuadrilla, p_fecha: d.fecha, p_medio: d.medio, p_referencia: d.referencia,
     p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota, p_cuenta: d.cuenta ?? null,
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   const r = data as { numero?: string; id?: string } | null;
   return { ok: true, id: r?.id, numero: r?.numero, mensaje: `Pago registrado${r?.numero ? ` con el recibo ${r.numero}` : ''}. La semana quedó pagada.${d.comprobante ? '' : ' Imprima el recibo, hágalo firmar y suba la foto.'}` };
@@ -458,8 +459,8 @@ export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEst
     p_cuenta: d.cuenta ?? null,
   });
   if (error) {
-    if (error.message.startsWith('TOPE:')) return { ok: false, tope: true, mensaje: error.message.slice(5).trim() };
-    return { ok: false, mensaje: error.message };
+    if (error.message.startsWith('TOPE:')) return { ok: false, tope: true, mensaje: error.message.slice(5).trim() }; // control-errores: permitido (texto TOPE propio de la función)
+    return { ok: false, mensaje: mensajeError(error) };
   }
   revalidatePath('/almacen/estiba', 'layout');
   const r = data as { id: string; numero: string; supera_tope: boolean; por_aprobar?: boolean };
@@ -474,7 +475,7 @@ export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEst
 export async function aprobarAnticipoEstiba(anticipo: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('aprobar_anticipo_estiba', { p_anticipo: anticipo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Anticipo aprobado: ya se puede entregar y se descuenta en su semana.' };
 }
@@ -485,7 +486,7 @@ export async function rechazarAnticipoEstiba(anticipo: string, _: Resultado | nu
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo del rechazo.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('rechazar_anticipo_estiba', { p_anticipo: anticipo, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Anticipo rechazado: no se entrega ni se descuenta.' };
 }
@@ -495,7 +496,7 @@ export async function subirComprobanteEstiba(tipo: 'anticipo' | 'pago', id: stri
   if (tipo !== 'anticipo' && tipo !== 'pago') return { ok: false, mensaje: 'Recibo desconocido.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('subir_comprobante_estiba', { p_tipo: tipo, p_id: id, p_comprobante: ruta });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Comprobante guardado: el recibo quedó firmado.' };
 }
@@ -506,7 +507,7 @@ export async function fijarAnticipoAprobarDesde(_: Resultado | null, f: FormData
   if (!Number.isFinite(monto) || monto < 0) return { ok: false, mensaje: 'Escriba el monto en bolivianos.', campo: 'monto', errorCampo: 'Ej. 1000' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_anticipo_aprobar_desde', { p_monto: monto });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Listo: los anticipos de más de ese monto pasan a aprobación.' };
 }
@@ -517,7 +518,7 @@ export async function anularAnticipoEstiba(anticipo: string, _: Resultado | null
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('anular_anticipo_estiba', { p_anticipo: anticipo, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Anticipo anulado: ya no se descuenta.' };
 }
@@ -528,7 +529,7 @@ export async function anularPagoEstiba(pago: string, _: Resultado | null, f: For
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('anular_pago_estiba', { p_pago: pago, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen/estiba', 'layout');
   return { ok: true, mensaje: 'Pago anulado: la semana volvió a «Aprobada».' };
 }
@@ -539,7 +540,7 @@ export async function regularizarCamion(asignacionId: string, _: Resultado | nul
   if (motivo.length < 10) return { ok: false, mensaje: 'Escriba qué pasó (al menos 10 letras): queda en el historial del camión.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('regularizar_camion', { p_asignacion: asignacionId, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/almacen', 'layout');
   revalidatePath('/misiones', 'layout');
   return { ok: true, mensaje: 'Camión en regularización: registre ahora la llegada, los lotes, la balanza, la cuadrilla y el cierre.' };

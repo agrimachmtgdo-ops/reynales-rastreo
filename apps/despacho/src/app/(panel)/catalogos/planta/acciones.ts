@@ -6,6 +6,7 @@ import { esRubroFijo, NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { SeccionPlanta } from './secciones';
 import { leerTablaAltura } from '@/lib/conteoSilos';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -124,7 +125,7 @@ function mensaje(error: { code?: string; message: string }, seccion?: SeccionPla
   if (error.code === '23505') return seccion === 'turnos' ? 'Esa línea ya tiene un turno con ese nombre.' : 'Ya existe un registro con ese código o nombre.';
   if (error.code === 'P0001') return error.message;
   if (error.code === '23514') return 'Algún dato está fuera de lo permitido. Revise códigos, números y horas.';
-  return error.message;
+  return mensajeError(error);
 }
 
 /** Agrega (id null) o corrige un registro de un catálogo de planta. */

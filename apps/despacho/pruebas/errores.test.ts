@@ -4,7 +4,10 @@ import { mensajeError } from '../src/lib/errores.ts';
 import { leerKg } from '../src/lib/pesos.ts';
 
 test('los errores de permiso salen en español', () => {
-  assert.match(mensajeError({ code: '42501', message: 'No tiene permiso' }), /No tiene permiso para esta acción/);
+  assert.match(mensajeError({ code: '42501', message: 'permission denied for function x' }), /No tiene permiso para esta acción/);
+  // Los avisos de permiso que escriben nuestras funciones (raise … using errcode = '42501') ya están en español y salen tal cual.
+  assert.equal(mensajeError({ code: '42501', message: 'Solo el administrador anula un anticipo de estiba.' }),
+    'Solo el administrador anula un anticipo de estiba.');
   assert.match(mensajeError({ message: 'new row violates row-level security policy for table "misiones"' }), /No tiene permiso/);
   assert.match(mensajeError({ message: 'permission denied for table misiones' }), /No tiene permiso/);
 });

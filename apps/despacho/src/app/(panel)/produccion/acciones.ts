@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
 import { cargarPlan, repartirPorLinea } from '@/lib/planServidor';
+import { mensajeError } from '@/lib/errores';
 
 /** Error de la base en palabras: los avisos propios de las funciones pasan tal cual; los técnicos, con un texto claro. */
 function textoError(error: { code?: string; message: string }, sinPermiso: string): string {
@@ -12,9 +13,9 @@ function textoError(error: { code?: string; message: string }, sinPermiso: strin
     case '22003': return 'Un número es demasiado grande.';
     case '22007': case '22008': return 'Esa fecha no existe.';
     case '22P02': return 'Un dato no tiene el formato esperado. Vuelva a elegirlo.';
-    case '23514': return 'Un valor está fuera de lo permitido.';
+    case '23514': return mensajeError(error, 'Un valor está fuera de lo permitido.');
     case '23503': return 'Lo elegido ya no existe. Recargue la página.';
-    default: return 'No se pudo guardar. Intente de nuevo.';
+    default: return mensajeError(error, 'No se pudo guardar. Intente de nuevo.');
   }
 }
 

@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
+import { mensajeError } from '@/lib/errores';
 
 export interface Resultado {
   ok: boolean;
@@ -21,7 +22,7 @@ const numero = (f: FormData, k: string) => {
 };
 
 /** Mensaje del servidor sin detalles técnicos. */
-const limpio = (m: string) => m.replace(/^.*?ERROR:\s*/, '');
+const limpio = (m: string) => mensajeError(m);
 
 /**
  * Agrega un camión al tramo del operador. El camión y el chofer pueden ser nuevos:

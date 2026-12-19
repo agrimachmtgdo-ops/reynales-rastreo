@@ -2,9 +2,10 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const FALTA = 'Falta aplicar en Supabase la migración de la fase 1 de producción (20280210000100_produccion_f1_medicion.sql).';
-const limpio = (m: string) => m.replace(/^.*?ERROR:\s*/, '');
+const limpio = (m: string) => mensajeError(m);
 
 /** ADMINISTRADOR: enciende o apaga un control de la revisión de producción, con motivo (queda en el historial). */
 export async function fijarControl(clave: string, activo: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {

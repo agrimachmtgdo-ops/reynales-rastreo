@@ -6,6 +6,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { esPresentacion, type Plazo, type Presentacion } from '@/lib/nuevoPedido';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -203,7 +204,7 @@ export async function cambiarFechaCarga(envio: string, pedido: string, _: Result
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
   if (error) {
-    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : error.message };
+    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : mensajeError(error) };
   }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/programa');
@@ -342,7 +343,7 @@ function mensajeAmable(m: string): string {
   if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
-  return m;
+  return mensajeError(m);
 }
 
 /** R2b: dónde se mide la entrega del pedido (OTIF). Pide motivo si se aparta del sugerido o cambia uno fijado. */

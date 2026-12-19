@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -14,7 +15,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de Cobranzas R4 (20270803000100_cobranzas_r4.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {
@@ -310,7 +311,7 @@ export async function armarCuotasConSaldo(pedido: string, _: Resultado | null, f
   });
   if (error) {
     if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de Cobranzas K1 (20280101000100_cobranzas_k1.sql).' };
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   refrescar();
   revalidatePath(`/cobranzas/pedido/${pedido}`);

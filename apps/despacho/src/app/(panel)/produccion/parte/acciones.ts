@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const fechaValida = (f: string) => /^\d{4}-\d{2}-\d{2}$/.test(f);
 
@@ -11,7 +12,7 @@ export async function aprobarParte(fecha: string, metas: Record<string, number |
   const novedades = [1, 2, 3].map((i) => String(f.get(`novedad${i}`) ?? '').trim().slice(0, 300));
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('aprobar_parte_diario', { p_fecha: fecha, p_novedades: novedades, p_metas: metas });
-  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo aprobar. Vuelva a intentar.' };
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo aprobar. Vuelva a intentar.') };
   revalidatePath('/produccion/parte');
   revalidatePath('/produccion/turnos');
   const n = Number((data as { turnos_aprobados?: number } | null)?.turnos_aprobados ?? 0);
@@ -24,7 +25,7 @@ export async function reabrirParte(fecha: string, _: Resultado | null, f: FormDa
   if (motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el parte.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('reabrir_parte_diario', { p_fecha: fecha, p_motivo: motivo.slice(0, 300) });
-  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo reabrir.' };
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo reabrir.') };
   revalidatePath('/produccion/parte');
   return { ok: true, mensaje: 'Parte reabierto. Corrija y vuelva a aprobar.' };
 }

@@ -1,0 +1,7 @@
+{
+  "_nota": "Valores reales de columnas de TEXTO LIBRE en la base de producción (Yacuiba), leídos el 2026-12-18 con «select distinct presentacion from productos». NULL también existe. Si la base cambia de verdad, actualice esta lista. convertir_con: función que pasa el texto a código (saco_50, saco_40, big_bag_1200, granel).",
+  "productos.presentacion": {
+    "valores": ["Granel", "Sacos de 40 kg", "Sacos de 50 kg"],
+    "convertir_con": "presentacion_codigo"
+  }
+}

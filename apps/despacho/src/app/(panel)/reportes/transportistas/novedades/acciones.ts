@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -22,7 +23,7 @@ export async function fijarResponsableNovedad(_: Resultado | null, f: FormData):
   });
   if (error) {
     if (error.message.includes('Could not find the function')) return { ok: false, mensaje: 'Falta aplicar la migración R3a de reportes en Supabase.' };
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   const mision = texto(f, 'mision');
   if (mision) revalidatePath(`/misiones/${mision}`);
