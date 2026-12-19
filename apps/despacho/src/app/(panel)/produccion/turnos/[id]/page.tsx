@@ -15,7 +15,7 @@ import {
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
   presentacionTexto, resumenEventos, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
-import { aprobarTurno, reabrirTurno, terminarCorreccion } from '@/app/planta/acciones';
+import { aprobarTurno, devolverTurno, reabrirTurno, terminarCorreccion } from '@/app/planta/acciones';
 import type { Balance } from '@/lib/balance';
 import TarjetaBalance from '../TarjetaBalance';
 import TarjetaOee from '../TarjetaOee';
@@ -58,7 +58,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: rend }, { data: alr }, { data: ene }, { data: dur }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: porSup }, { data: rend }, { data: alr }, { data: ene }, { data: dur }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
@@ -67,6 +67,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
     // Turnos E0: ¿el usuario registró este turno?
     supabase.rpc('registro_turno', { p_turno: id }),
+    // J2c: ¿lo registró el supervisor en reemplazo del jefe? (lo aprueba gerencia)
+    supabase.rpc('turno_por_supervisor', { p_turno: id }),
     supabase.rpc('rendimiento_turno', { p_turno: id }),
     // Alertas rojas (horómetro mayor que el turno, OEE imposible, balance en rojo) y avisos.
     supabase.rpc('alertas_turno', { p_turno: id }),
@@ -136,6 +138,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const decision = decisionAprobar({
     cerrado: t.estado === 'cerrado', correccion, porDia, apruebaTurnos: permisos.apruebaTurnos, esAdmin: permisos.reabreTurnos, propio,
     rojas, propiaSinRojas: !!alertas?.propia_sin_rojas, otrosMotivos: dif.fuera || rendRevisar || alertaRevisar,
+    porSupervisor: porSup === true, esGerencia: permisos.perfiles.includes('gerencia'),
   });
   const limite = t.estado === 'cerrado' && t.cerrado_en ? Date.parse(t.cerrado_en) + 2 * 3_600_000 : null;
 
@@ -398,9 +401,16 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           <p className="rv-nota">{permisos.reabreTurnos
             ? 'El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar» al terminar la corrección.'
             : `Producción puede corregirlo hasta ${plazoTurnoH(t)} horas después del fin del turno (${venc.fin != null ? horaConDia(new Date(venc.fin + plazoTurnoH(t) * 3_600_000).toISOString(), t.fecha) : ''}). El turno sigue cerrado y acepta registros 2 horas, sin parar la línea.`}</p>
-          <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Corregir (reabrir)" claseBoton="boton secundario">
-            <label>Motivo <Req /><textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. El horómetro de la extrusora 1 está mal" /></label>
-          </FormularioAccion>
+          {t.estado === 'cerrado' ? (
+            /* J2c: el supervisor no cambia datos; devuelve con la observación y el jefe corrige en 12 h. */
+            <FormularioAccion accion={devolverTurno.bind(null, t.id)} boton="Devolver al jefe (12 h para corregir)" claseBoton="boton secundario">
+              <label>Observación para el jefe <Req /><textarea name="observacion" required minLength={10} rows={2} maxLength={500} placeholder="Ej.: falta registrar la salida de Carlos a las 17:00" /></label>
+            </FormularioAccion>
+          ) : (
+            <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Corregir (reabrir)" claseBoton="boton secundario">
+              <label>Motivo <Req /><textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. El horómetro de la extrusora 1 está mal" /></label>
+            </FormularioAccion>
+          )}
           <Link href={`/produccion/turnos/${t.id}`} className="rv-cancelar">Cancelar</Link>
         </div>
       )}

@@ -158,8 +158,13 @@ export function separarAlertas(alertas: AlertaTurno[] | null | undefined) {
 export function decisionAprobar(x: {
   cerrado: boolean; correccion: boolean; porDia: boolean; apruebaTurnos: boolean; esAdmin: boolean; propio: boolean;
   rojas: AlertaTurno[]; propiaSinRojas?: boolean; otrosMotivos?: boolean;
+  /** J2c: lo registró el supervisor en reemplazo del jefe; lo aprueba gerencia (o el administrador). */
+  porSupervisor?: boolean; esGerencia?: boolean;
 }): { muestra: boolean; puede: boolean; pideMotivo: boolean; razon: string | null } {
-  const muestra = x.cerrado && !x.correccion && !x.porDia && x.apruebaTurnos;
+  const muestra = x.cerrado && !x.correccion && !x.porDia && (x.apruebaTurnos || (!!x.porSupervisor && !!x.esGerencia));
+  if (muestra && x.porSupervisor && !x.esAdmin && !x.esGerencia) {
+    return { muestra, puede: false, pideMotivo: false, razon: 'Este turno lo registró el supervisor en reemplazo del jefe: lo aprueba gerencia.' };
+  }
   if (!muestra) return { muestra, puede: false, pideMotivo: false, razon: null };
   const bloquean = x.rojas.filter((a) => a.bloquea);
   if (bloquean.length) {

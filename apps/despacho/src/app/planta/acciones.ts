@@ -273,6 +273,20 @@ export async function reabrirTurno(turnoId: string, _: Resultado | null, f: Form
 }
 
 /** T2a: termina la corrección antes de las 2 horas; el turno queda «Por aprobar». */
+/** J2c · SUPERVISOR: devuelve un turno cerrado al jefe con una observación; el jefe tiene 12 h para corregir. */
+export async function devolverTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const obs = texto(f, 'observacion');
+  if (!obs || obs.length < 10) return { ok: false, mensaje: 'Escriba la observación para el jefe (al menos 10 letras).', campo: 'observacion', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('devolver_turno', { p_turno: turnoId, p_observacion: obs.slice(0, 500) });
+  if (error) return errorBase(error);
+  const hasta = (data as { hasta?: string } | null)?.hasta;
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: `Devuelto al jefe${hasta ? `: tiene hasta las ${new Date(hasta).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })} para corregir` : ''}.` };
+}
+
 export async function terminarCorreccion(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('terminar_correccion', { p_turno: turnoId });

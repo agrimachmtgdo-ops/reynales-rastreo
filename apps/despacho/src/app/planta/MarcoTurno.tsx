@@ -264,10 +264,14 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
           {admite ? <Link href={`${base}/registrar?tipo=aditivo`}>+ Agregar aditivo</Link> : 'Pida a producción que reabra el turno para registrarlo.'}</p>
       )}
     </div>);
+  // J2c: la última corrección es una devolución del supervisor (con su observación).
+  const devuelto = !!t.devuelto_en && (!t.reabierto_en || Date.parse(t.devuelto_en) >= Date.parse(t.reabierto_en));
   if (correccion) avisos.push(
     <div key="correccion" role="status" className="tn-correccion">
       <div>
-        <strong>Reabierto para corregir{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
+        {devuelto
+          ? <strong>Devuelto por el supervisor · {horaConDia(t.devuelto_en!, t.fecha)} · «{t.observacion_devolucion}»</strong>
+          : <strong>Reabierto para corregir{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>}
         <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros de este turno; después vuelve a «Por aprobar».</p>
       </div>
       <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario" clase="tn-correccion-form">{null}</FormularioAccion>
