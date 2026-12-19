@@ -4,6 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombrePerfiles, normalizarPerfiles } from '@/lib/perfiles';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
+import { correoDeIngreso, mostrarCuenta } from '@/lib/ingresoCarnet';
 
 /** Perfiles marcados en las casillas (uno o más). */
 const perfilesMarcados = (f: FormData) => normalizarPerfiles(f.getAll('perfiles'));
@@ -16,17 +17,20 @@ const texto = (f: FormData, k: string) => {
 
 /** ADMINISTRADOR: convierte una cuenta creada en Supabase en personal activo con sus perfiles. */
 export async function registrarPersonal(_: Resultado | null, f: FormData): Promise<Resultado> {
-  const correo = texto(f, 'correo');
+  const escrito = texto(f, 'correo');
   const nombre = texto(f, 'nombre');
   const perfiles = perfilesMarcados(f);
-  if (!correo) return { ok: false, mensaje: 'Escriba el correo de la cuenta.', campo: 'correo', errorCampo: 'Dato obligatorio.' };
+  if (!escrito) return { ok: false, mensaje: 'Escriba el correo o el carnet de la cuenta.', campo: 'correo', errorCampo: 'Dato obligatorio.' };
+  // Personal de planta sin correo: el carnet se convierte en su correo interno.
+  const correo = correoDeIngreso(escrito);
+  if (!correo) return { ok: false, mensaje: 'Escriba un correo (con @) o un carnet (solo números).', campo: 'correo', errorCampo: 'Correo o carnet no válido.' };
   if (!nombre) return { ok: false, mensaje: 'Escriba el nombre.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
   if (perfiles.length === 0) return faltaPerfil;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_personal', { p_correo: correo, p_nombre: nombre, p_perfiles: perfiles });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/usuarios');
-  return { ok: true, mensaje: `Listo: ${nombre} ya puede entrar al panel con su correo y contraseña, con ${perfiles.length > 1 ? 'los perfiles' : 'el perfil'} ${nombrePerfiles(perfiles)}.` };
+  return { ok: true, mensaje: `Listo: ${nombre} ya puede entrar al panel con ${mostrarCuenta(correo) !== correo ? `su ${mostrarCuenta(correo).toLowerCase()}` : 'su correo'} y contraseña, con ${perfiles.length > 1 ? 'los perfiles' : 'el perfil'} ${nombrePerfiles(perfiles)}.` };
 }
 
 /** ADMINISTRADOR: cambia nombre, perfiles y estado de una persona. */

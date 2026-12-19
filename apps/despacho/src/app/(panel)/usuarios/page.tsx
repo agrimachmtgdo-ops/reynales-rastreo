@@ -8,6 +8,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { obtenerEnlaceApp, obtenerEnlaceAppIos } from '@/lib/enlaceApp';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fijarEnlaceApp, fijarEnlaceAppIos, guardarPersonal, reasignarCartera, registrarPersonal } from './acciones';
+import { DOMINIO_CARNET, mostrarCuenta } from '@/lib/ingresoCarnet';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,23 +94,23 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
         <details className="agregar">
           <summary>+ Agregar usuario</summary>
           <ol className="ayuda">
-            <li>En Supabase, Authentication → Users → Add user: escriba su correo y una contraseña, y marque «Auto Confirm User».</li>
-            <li>Complete aquí el mismo correo, su nombre y sus perfiles (uno o más).</li>
-            <li>Envíele el enlace del panel, su correo y su contraseña.</li>
+            <li>En Supabase, Authentication → Users → Add user: escriba su correo y una contraseña, y marque «Auto Confirm User». Personal de planta sin correo (jefes de turno): en el correo escriba <code>carnet@{DOMINIO_CARNET}</code>, por ejemplo <code>10308711@{DOMINIO_CARNET}</code>.</li>
+            <li>Complete aquí el mismo correo (o solo el número de carnet), su nombre y sus perfiles (uno o más).</li>
+            <li>Envíele el enlace del panel, su correo o carnet y su contraseña.</li>
           </ol>
           <FormularioCatalogo accion={registrarPersonal} boton="Agregar usuario">
-            <label>Correo de la cuenta <Req /><input name="correo" type="email" required autoComplete="off" /></label>
+            <label>Correo o carnet de la cuenta <Req /><input name="correo" required autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
             <label>Nombre <Req /><input name="nombre" required /></label>
             <CasillasPerfiles />
           </FormularioCatalogo>
         </details>
         {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
         <div className="tabla-desplazable"><table>
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Perfiles</th><th>Estado</th><th>Último ingreso</th><th>Clientes</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Correo o carnet</th><th>Perfiles</th><th>Estado</th><th>Último ingreso</th><th>Clientes</th><th></th></tr></thead>
           <tbody>{personas.map((p) => (
             <tr key={p.id} className={p.activo ? undefined : 'inactivo'}>
               <td>{p.nombre}</td>
-              <td>{p.correo}</td>
+              <td>{mostrarCuenta(p.correo)}</td>
               <td>{p.activo ? nombrePerfiles(perfilesDe(p)) : '—'}</td>
               <td>{p.activo ? 'Activo' : 'Pendiente o inactivo'}</td>
               <td>{p.ultimo_ingreso ? formatoHora(p.ultimo_ingreso) : 'Nunca'}</td>
