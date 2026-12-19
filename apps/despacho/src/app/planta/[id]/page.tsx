@@ -1,10 +1,12 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
+import { horarioTurno, kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
+import { ASISTENCIA, ROL, hhTexto, type FilaPersonal, type OpcionesPersonal } from '@/lib/personalTurno';
+import CamposPersonal from '../CamposPersonal';
 import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
-import { guardarEnProcesoApertura } from '../acciones';
+import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +17,7 @@ type Fila = { etapa_id: string; kg: number };
  * tipos de registro y lo registrado. T0: aviso amarillo desde 15 min después de la hora de fin; vencido a las 2 h.
  * T1b: producto en proceso al abrir (por etapa); si no se anota, vale lo que dejó el turno anterior al cerrar.
  */
-export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
+export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; personal?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
@@ -23,6 +25,33 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
   const t = datos.t;
 
   let extra: React.ReactNode = null;
+  // J2a: equipo y horas del turno (se corrige mientras el turno no esté aprobado).
+  const [{ data: pt }, { data: op }] = await Promise.all([
+    supabase.rpc('personal_turno', { p_turno: id }),
+    t.estado === 'aprobado' ? Promise.resolve({ data: null }) : supabase.rpc('personal_turno_opciones', { p_linea: t.linea_id }),
+  ]);
+  const personal = pt as { equipo: { id: string; nombre: string } | null; horas_hombre: number; personas: number; filas: FilaPersonal[] } | null;
+  const opciones = op as OpcionesPersonal | null;
+  const horario = horarioTurno(t);
+  const seccionPersonal = personal ? (
+    <details className="pl-apertura" open={!!sp.personal || (personal.filas.length === 0 && !!opciones)}>
+      <summary>Equipo y horas
+        <small>{personal.filas.length
+          ? `${personal.equipo?.nombre ?? 'Sin equipo'} · ${personal.personas} ${personal.personas === 1 ? 'persona' : 'personas'} · ${hhTexto(Number(personal.horas_hombre))}`
+          : 'Sin anotar'}</small>
+      </summary>
+      {sp.personal && <div className="mensaje-error" role="alert">El turno se abrió, pero no se guardó el equipo: {sp.personal}. Corríjalo aquí.</div>}
+      {opciones && horario ? (
+        <FormularioAccion accion={guardarPersonalTurno.bind(null, id)} boton="Guardar equipo y horas" claseBoton="boton secundario">
+          <CamposPersonal opciones={opciones} fijo={horario} iniciales={personal.filas} equipoInicial={personal.equipo?.id ?? null} />
+        </FormularioAccion>
+      ) : (
+        <ul className="jt-lista">{personal.filas.map((f) => (
+          <li key={f.trabajador} className="jt-fila"><div className="jt-fila-cabeza"><span><b>{f.nombre}</b><small>{ROL[f.rol]} · {ASISTENCIA[f.asistencia]}</small></span><em>{String(f.horas).replace('.', ',')} h</em></div></li>
+        ))}</ul>
+      )}
+    </details>
+  ) : null;
   if (turnoAdmiteEventos(t)) {
     const [etapas, { data: ape }, { data: prev }] = await Promise.all([
       etapasEnProceso(supabase, t.linea_id),
@@ -54,5 +83,5 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       );
     }
   }
-  return <MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={extra} />;
+  return <MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{extra}</>} />;
 }

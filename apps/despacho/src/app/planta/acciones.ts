@@ -17,6 +17,7 @@ import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 import { mensajeError } from '@/lib/errores';
+import { resumenPersonal, type FilaPersonal } from '@/lib/personalTurno';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -64,6 +65,14 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   }
 
   const supabase = await crearClienteServidor();
+  // J2a: revisa la asistencia antes de abrir (así un dato que falta no deja el turno abierto sin su equipo).
+  const personal = leerPersonal(f);
+  if (personal && personal.lista.length) {
+    const { data: pl } = await supabase.from('turnos_plantilla').select('hora_inicio, hora_fin').eq('id', turno).maybeSingle();
+    const h = pl as { hora_inicio: string; hora_fin: string } | null;
+    const errores = h ? resumenPersonal(personal.lista as FilaPersonal[], h.hora_inicio.slice(0, 5), h.hora_fin.slice(0, 5)).errores : [];
+    if (errores.length) return { ok: false, mensaje: `Revise el equipo y las horas: ${errores[0]}` };
+  }
   const { data, error } = await supabase.rpc('abrir_turno', {
     p_linea: lineaId, p_turno: turno, p_fecha: texto(f, 'fecha'), p_jefe: fir.jefe, p_pin: fir.pin, p_lecturas: lecturas,
     // T2a: el jefe que abre recibe la línea del turno anterior (leyó las novedades).
@@ -76,7 +85,37 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
+  // J2a: equipo y asistencia del turno. El turno ya quedó abierto: si esto falla, se corrige en la ficha del turno.
+  if (personal && personal.lista.length) {
+    const { error: errPer } = await supabase.rpc('fijar_personal_turno', { p_turno: r.turno_id, p_equipo: personal.equipo, p_personal: personal.lista });
+    if (errPer) redirect(`/planta/${r.turno_id}?personal=${encodeURIComponent(mensajeError(errPer).slice(0, 200))}`);
+  }
   redirect(`/planta/${r.turno_id}`);
+}
+
+/** J2a: equipo (equipo_id) y lista de personas (personal, JSON) del formulario. Null si el formulario no los trae. */
+function leerPersonal(f: FormData): { equipo: string | null; lista: unknown[] } | null {
+  const crudo = texto(f, 'personal');
+  if (crudo == null) return null;
+  try {
+    const lista = JSON.parse(crudo) as unknown;
+    return Array.isArray(lista) ? { equipo: texto(f, 'equipo_id'), lista } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** J2a: corrige el equipo y la asistencia de un turno (abierto, o cerrado en corrección / por producción). */
+export async function guardarPersonalTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const personal = leerPersonal(f);
+  if (!personal || !personal.lista.length) return { ok: false, mensaje: 'Anote al menos una persona en el turno.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('fijar_personal_turno', { p_turno: turnoId, p_equipo: personal.equipo, p_personal: personal.lista });
+  if (error) return errorBase(error);
+  const r = data as { personas: number; horas_hombre: number };
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: `Guardado: ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}, ${String(r.horas_hombre).replace('.', ',')} horas-hombre.` };
 }
 
 /**
