@@ -32,7 +32,7 @@ test('plan v2: cada pantalla en su proceso', () => {
   assert.deepEqual(grupo('Despacho', 'gerente_general', 'administrador'), ['/programa', '/misiones', '/almacen/estiba', '/misiones/bloqueos']);
   // Producción: plan, turnos, centro de control (IoT E1), envasado, parte diario, lotes, trazabilidad y mantenimiento.
   assert.deepEqual(grupo('Producción', null, 'produccion'),
-    ['/produccion', '/produccion/turnos', '/produccion/centro-control', '/produccion/envasado', '/produccion/parte', '/lotes', '/produccion/trazabilidad', '/produccion/mantenimiento']);
+    ['/produccion', '/produccion/turnos', '/produccion/por-aprobar', '/produccion/centro-control', '/produccion/envasado', '/produccion/parte', '/lotes', '/produccion/trazabilidad', '/produccion/mantenimiento']);
   // Báscula y almacén: recepciones, almacén, portería, conteo de silos y el acopio (solo con su módulo prendido).
   assert.deepEqual(grupo('Báscula y almacén', null, 'produccion'), ['/produccion/recepciones', '/almacen', '/erp/ventas-locales/carga', '/porteria', '/produccion/silos', '/acopio']);
   assert.deepEqual(grupo('Control de producción', null, 'gerencia'), ['/produccion/tablero', '/produccion/balance', '/produccion/reportes']);
@@ -45,7 +45,7 @@ test('plan v2: cada pantalla en su proceso', () => {
 
 test('equipo de Yacuiba con sus perfiles y cargos del plan v2', () => {
   // Ronald: administrador y gerente general (todo).
-  assert.equal(hrefsCon('gerente_general', 'administrador').length, 40); // + Centro de control (IoT E1) + Portería + Carga de ventas locales
+  assert.equal(hrefsCon('gerente_general', 'administrador').length, 41); // + Centro de control (IoT E1) + Portería + Carga de ventas locales + Bandeja de aprobación
   // Maribel (jefa adm. financiera) y Rosalía (contadora): tesorería con cargo del ERP.
   assert.deepEqual(hrefsCon('jefe_adm_financiero', 'tesoreria'), ['/reportes', '/pedidos', '/erp/firmas', '/tipo-cambio', '/cobranzas', '/acopio/cuentas']);
   assert.deepEqual(hrefsCon('contadora', 'tesoreria'), ['/reportes', '/pedidos', '/erp', '/tipo-cambio', '/cobranzas', '/acopio/cuentas']);

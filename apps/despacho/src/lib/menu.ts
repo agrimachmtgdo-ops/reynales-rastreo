@@ -121,6 +121,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Producción', enlaces: [
     { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', claves: 'programa planta', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', claves: 'linea operadores', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/produccion/por-aprobar', modulo: 'planta', texto: 'Bandeja de aprobación', corto: 'Aprobar', icono: 'turnos', nuevoHasta: NUEVO, claves: 'bandeja pendientes aprobacion cierres lotes en analisis atrasados', ver: (p) => p.veBalance || p.apruebaTurnos },
     // INDREY IoT · E1 (16-dic-2026): estado en vivo de las extrusoras desde su ESP32.
     { href: '/produccion/centro-control', modulo: 'planta', texto: 'Centro de control', corto: 'En vivo', icono: 'mantenimiento', nuevoHasta: NUEVO, claves: 'extrusoras iot en vivo motores', ver: (p) => p.veBalance || p.operaPlanta },
     { href: '/produccion/envasado', modulo: 'planta', texto: 'Envasado', icono: 'envasado', claves: 'embolsado silo sacos', ver: (p) => p.operaPlanta },

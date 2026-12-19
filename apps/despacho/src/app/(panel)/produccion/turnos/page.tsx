@@ -53,6 +53,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <p className="rp-bajada">{periodo} · {lista.opciones.lineas.map((l) => l.nombre).join(' y ') || 'Sin líneas'}</p>
       </div>
       <div className="rp-acciones t3-acciones">
+        {(permisos.veBalance || permisos.apruebaTurnos) && <Link className="boton secundario" href="/produccion/por-aprobar">Por aprobar</Link>}
         {permisos.veBalance && <Link className="boton secundario" href={`/produccion/parte?fecha=${hoy}`}>Parte diario</Link>}
         {permisos.veBalance && (balanceFrenado
           ? <span className="boton secundario t3-apagado" aria-disabled="true" title={`Faltan ${silosSinContar.length} conteos de silos de esta semana: regístrelos para ver el Balance oficial.`}>Balance oficial</span>
