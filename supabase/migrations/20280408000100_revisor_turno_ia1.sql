@@ -20,7 +20,7 @@
 --  6. Al cerrar el turno: se guardan las diferencias y queda pendiente la nota (disparador).
 --  7. Funciones de la nota para el servidor (solo service_role) y tarea programada cada 5 minutos.
 --  8. Alarma turno_con_diferencias (turnos_alarmas_fuentes: igual que J2c + la nueva).
--- Reversión: supabase/revertir/20280407000100_revisor_turno_ia1.sql
+-- Reversión: supabase/revertir/20280408000100_revisor_turno_ia1.sql
 
 -- 1. Interruptor ------------------------------------------------------------------------------------------------
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos) values

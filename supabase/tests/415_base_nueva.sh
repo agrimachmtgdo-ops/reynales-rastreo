@@ -20,7 +20,7 @@ MIA=20271002000100_base_nueva.sql
 # (que compara con las tareas de antes); en la base B va con el resto, como en Supabase.
 HORARIO=20271005000100_mercado_sunat_horario.sql
 # Revisor del cierre de turno (IA1): agrega una tarea (apagada) a la lista. En la base A se aplica al final.
-IA1=20280407000100_revisor_turno_ia1.sql
+IA1=20280408000100_revisor_turno_ia1.sql
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 
