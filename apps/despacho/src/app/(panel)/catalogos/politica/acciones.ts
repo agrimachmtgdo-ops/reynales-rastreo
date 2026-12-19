@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -13,7 +14,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883') {
     return 'Falta aplicar en Supabase la migración de la política v2 (20270104000100_politica_v2.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 /** Guarda (o crea) una versión en borrador. El resumen va una frase por línea. */

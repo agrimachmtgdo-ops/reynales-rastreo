@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -13,7 +14,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de E4b (20280206000100_erp_e4b_credito_gestion.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {

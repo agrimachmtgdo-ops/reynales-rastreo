@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Bandeja de WhatsApp (W2b): acciones del equipo. Todas pasan por funciones de la base que revisan el acceso. */
 
@@ -13,7 +14,7 @@ const texto = (f: FormData, k: string) => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de la bandeja de WhatsApp (W2a).'
-  : m);
+  : mensajeError(m));
 const refrescar = () => revalidatePath('/comercial/whatsapp');
 
 async function llamar(fn: string, args: Record<string, unknown>): Promise<Resultado> {
@@ -70,7 +71,8 @@ export async function agregarNota(_: Resultado | null, datos: FormData): Promise
 /** Al abrir una conversación con mensajes sin leer. */
 export async function marcarLeida(conversacion: string): Promise<void> {
   const supabase = await crearClienteServidor();
-  await supabase.rpc('wa_marcar_leida', { p_conversacion: conversacion });
+  const { error } = await supabase.rpc('wa_marcar_leida', { p_conversacion: conversacion });
+  if (error) console.error(`No se marcó la conversación como leída: ${mensajeError(error)}`);
 }
 
 /** Botón «Ausente»: mientras está activo, lo nuevo y los avisos van al respaldo. */
@@ -81,7 +83,8 @@ export async function cambiarAusente(datos: FormData): Promise<void> {
 /** El aviso ya se mostró (no vuelve a sonar). */
 export async function alertaVista(id: number): Promise<void> {
   const supabase = await crearClienteServidor();
-  await supabase.rpc('wa_alerta_vista', { p_alerta: id });
+  const { error } = await supabase.rpc('wa_alerta_vista', { p_alerta: id });
+  if (error) console.error(`No se marcó el aviso como visto: ${mensajeError(error)}`);
 }
 
 // ── W2c: responder desde el panel (función «whatsapp-enviar», 360dialog) ─────────────────────
@@ -253,7 +256,8 @@ export async function quitarCambioTurno(datos: FormData): Promise<void> {
   const fecha = texto(datos, 'fecha');
   if (!fecha) return;
   const supabase = await crearClienteServidor();
-  await supabase.rpc('wa_guardar_cambio_turno', { p_fecha: fecha, p_responsable: null, p_respaldo: null, p_motivo: null });
+  const { error } = await supabase.rpc('wa_guardar_cambio_turno', { p_fecha: fecha, p_responsable: null, p_respaldo: null, p_motivo: null });
+  if (error) throw new Error(mensajeError(error));
   revalidatePath('/comercial/whatsapp/reglas');
   refrescar();
 }
@@ -287,7 +291,7 @@ export async function noRequiereRespuesta(_: Resultado | null, datos: FormData):
   const { error } = await supabase.rpc('wa_no_requiere_respuesta', { p_conversacion: conv, p_motivo: motivo, p_detalle: detalle });
   if (error) {
     return { ok: false, mensaje: error.message.includes('Could not find') || error.message.includes('does not exist')
-      ? 'Falta aplicar en Supabase la migración del paquete 1 de WhatsApp (20270528000100_whatsapp_p1).' : error.message };
+      ? 'Falta aplicar en Supabase la migración del paquete 1 de WhatsApp (20270528000100_whatsapp_p1).' : mensajeError(error) };
   }
   refrescar();
   return { ok: true, mensaje: 'Quitada de pendientes.' };
@@ -368,7 +372,7 @@ export async function cotizarDesdeWhatsapp(_: Resultado | null, datos: FormData)
       return { ok: false, mensaje: 'Primero guarde el prospecto (empresa y país) aquí abajo, o una la conversación a un cliente del catálogo. Luego pulse de nuevo «Cotizar con estos datos».' };
     }
     const { error } = await supabase.rpc('prospecto_cotizar', { p_id: prospecto });
-    if (error) return { ok: false, mensaje: error.message };
+    if (error) return { ok: false, mensaje: mensajeError(error) };
   }
   refrescar();
   redirect(`/pedidos/cotizaciones/nueva?conversacion=${conv}`);

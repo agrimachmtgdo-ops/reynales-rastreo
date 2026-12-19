@@ -146,6 +146,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280329000100_erp_recepcion_parcial_firma_conciliacion.sql ]] && continue
   # Proformas · Fase 1 (sin piso y exportación pasan por gerencia): redefine funciones de cotizaciones; va al final.
   [[ "$f" == *20280331000100_proformas_fase1.sql ]] && continue
+  # Fase 0 · cierre de las pantallas anteriores de dinero: muchas pruebas usan esas funciones; va al final, con su prueba.
+  [[ "$f" == *20280402000100_fase0_cierre_pantallas_anteriores.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3038,6 +3040,12 @@ echo "→ ida y vuelta de la reversión (proformas fase 1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280331000100_proformas_fase1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_es_exportacion(uuid)') is null and position('cotizacion_es_exportacion' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and position('cotizacion_es_exportacion' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de proformas fase 1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280331000100_proformas_fase1.sql
+# Fase 0 · cierre de las pantallas anteriores de dinero (Tesorería, Finanzas y Cobranzas anteriores, pagos de estiba de
+# Almacén): se aplica dos veces (debe poder repetirse) y luego su prueba.
+echo "→ Fase 0 · cierre de las pantallas anteriores de dinero"
+"${PSQL[@]}" -d "$DB" -f migrations/20280402000100_fase0_cierre_pantallas_anteriores.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280402000100_fase0_cierre_pantallas_anteriores.sql
+"${PSQL[@]}" -d "$DB" -f tests/538_fase0_cierre_pantallas_anteriores.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

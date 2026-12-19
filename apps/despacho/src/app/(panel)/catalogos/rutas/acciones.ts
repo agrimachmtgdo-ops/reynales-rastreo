@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const RUTA = '/catalogos/rutas';
 const texto = (f: FormData, k: string) => {
@@ -68,7 +69,7 @@ export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Re
 
 function mensajeRpc(error: { code?: string; message: string }) {
   if (error.code === '42501') return 'Su usuario no tiene permiso para cambiar rutas.';
-  return error.message;
+  return mensajeError(error);
 }
 
 export async function aprobarRuta(id: string): Promise<Resultado> {

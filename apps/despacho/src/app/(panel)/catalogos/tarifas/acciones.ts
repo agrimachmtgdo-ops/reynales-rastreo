@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -20,7 +21,7 @@ function mensaje(error: { code?: string; message: string }) {
   }
   if (error.code === '23505') return 'Ya existe una forma de cobro con ese nombre y esos kg.';
   if (error.code === '42501') return 'Solo el administrador o logística cambian las tarifas.';
-  return error.message;
+  return mensajeError(error);
 }
 function refrescar() {
   revalidatePath('/catalogos/tarifas');

@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Finanzas · F4 · acciones de la propuesta de pagos semanal. Las reglas (quién firma, cambio de cuenta, bancarización)
@@ -18,7 +19,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function volver(ruta: string, r: { ok: boolean; texto: string }): never {

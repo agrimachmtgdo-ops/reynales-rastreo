@@ -13,6 +13,7 @@ import { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
 import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
 import { empresaPublica } from '@/lib/empresa';
+import { mensajeError } from '@/lib/errores';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -27,7 +28,7 @@ const numero = (v: string | null): number | null => {
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
-  return m.replace(/^(BAJO_PISO|SIN_TC|PUERTO_EMBARQUE|LUGAR_CARGA):\s*/, '');
+  return mensajeError(m.replace(/^(BAJO_PISO|SIN_TC|PUERTO_EMBARQUE|LUGAR_CARGA):\s*/, ''));
 }
 /** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
 async function pdfAlEmitir(id: string): Promise<string> {
@@ -80,7 +81,8 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   const nuevo = data as string;
   // Corrección 1: nacida de un chat, recuerda la conversación y quién la pidió (queda como contacto del cliente).
   if (conversacion && /^[0-9a-f-]{36}$/i.test(conversacion)) {
-    await supabase.rpc('cotizacion_desde_chat', { p_cotizacion: nuevo, p_conversacion: conversacion });
+    const { error: e1 } = await supabase.rpc('cotizacion_desde_chat', { p_cotizacion: nuevo, p_conversacion: conversacion });
+    if (e1) return { ok: false, mensaje: `Se guardó el borrador, pero no quedó ligado a la conversación de WhatsApp: ${amable(e1.message)}`, id: nuevo };
   }
   // Corrección 3: lo que pidió el cliente y la decisión «Mantener» (antes de emitir, cuando aún se puede cambiar).
   if (lugar && (lugar.pedido || lugar.mantener || id)) {
@@ -240,7 +242,7 @@ export async function registrarAnticipo(cotizacion: string, _: Resultado | null,
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('anticipo_registrar', { p_documento: documento, p_monto: monto, p_fecha: fecha });
   if (error) {
-    return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración E6 (20270819000100_requisitos_pedido).' : error.message };
+    return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración E6 (20270819000100_requisitos_pedido).' : mensajeError(error) };
   }
   refrescar(cotizacion);
   return { ok: true, mensaje: 'Anticipo registrado.' };
@@ -391,7 +393,7 @@ export async function guardarFichaEspecificacion(producto: string, _: Resultado 
     if (error.message.includes('Could not find') || error.message.includes('does not exist')) {
       return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de fichas técnicas (V1b).' };
     }
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   revalidatePath('/pedidos/cotizaciones/fichas');
   revalidatePath('/pedidos/cotizaciones/configuracion');
@@ -457,7 +459,7 @@ const textoContrato = async (auto: boolean) => {
   const empresa = (await empresaPublica()).nombre_corto;
   return auto ? ` El contrato quedó generado y firmado por ${empresa} (precio de lista o mayor).` : ` El contrato quedó generado: falta la firma de ${empresa} con PIN.`;
 };
-const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : m);
+const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : mensajeError(m));
 
 export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const r = await asegurarContrato(id);
@@ -566,7 +568,7 @@ export async function guardarReglasContrato(_: Resultado | null, f: FormData): P
 // ---------------------------------------------------------------------------
 // W5b · Firma del cliente: enlace por WhatsApp, foto en papel, copia guardada
 // ---------------------------------------------------------------------------
-const errorW5b = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración de la firma del cliente (W5b).' : m);
+const errorW5b = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración de la firma del cliente (W5b).' : mensajeError(m));
 
 /** Guarda la copia en PDF del contrato si su estado cambió (la llama la ficha al mostrarse, fuera del dibujo de la página). */
 export async function guardarCopiaContrato(id: string): Promise<void> {

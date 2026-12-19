@@ -396,7 +396,7 @@ export async function registrarDocumentoDespacho(misionId: string, d: DatosDocum
   if (error || !data) return { ok: false, mensaje: `No se pudo guardar el documento: ${mensajeError(error)}` };
   if (d.reemplaza) {
     const { error: errorReemplazo } = await supabase.rpc('reemplazar_documento', { p_anterior: d.reemplaza, p_nuevo: data.id });
-    if (errorReemplazo) return { ok: false, mensaje: `Se guardó el documento, pero no se marcó el reemplazo: ${errorReemplazo.message}` };
+    if (errorReemplazo) return { ok: false, mensaje: `Se guardó el documento, pero no se marcó el reemplazo: ${mensajeError(errorReemplazo)}` };
   }
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Documento guardado.' };
@@ -440,7 +440,7 @@ export async function cargarLoteInventario(asignacionId: string, misionId: strin
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: lote, p_cantidad: cantidad });
-  if (error) return { ok: false, mensaje: error.message, campo: /quedan|enteros/.test(error.message) ? 'cantidad' : undefined, errorCampo: /quedan|enteros/.test(error.message) ? error.message : undefined };
+  if (error) return { ok: false, mensaje: mensajeError(error), campo: /quedan|enteros/.test(error.message) ? 'cantidad' : undefined, errorCampo: /quedan|enteros/.test(error.message) ? error.message : undefined };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   revalidatePath('/lotes', 'layout');
@@ -480,7 +480,7 @@ export async function cargarInventario(asignacionId: string, misionId: string, p
       revalidatePath('/almacen', 'layout');
       revalidatePath('/lotes', 'layout');
       const previos = hechos.length ? ` Ya se cargaron: ${hechos.join(', ')}.` : '';
-      return { ok: false, mensaje: `No se pudo cargar el lote ${l.codigo}: ${error.message}.${previos}` };
+      return { ok: false, mensaje: `No se pudo cargar el lote ${l.codigo}: ${mensajeError(error)}${previos}` };
     }
     hechos.push(`${l.codigo} (${l.cantidad.toLocaleString('es-BO')})`);
   }
@@ -523,8 +523,8 @@ export async function registrarBalanza(asignacionId: string, misionId: string, _
   const { data, error } = await supabase.rpc('registrar_balanza', {
     p_asignacion: asignacionId, p_ticket: texto(f, 'ticket_balanza'), p_bruto_kg: bruto, p_tara_kg: tara, p_neto_t: bruto === null ? neto : null,
   });
-  if (error?.message.includes('bruto debe ser mayor')) return { ok: false, mensaje: error.message, campo: 'peso_bruto_kg', errorCampo: 'Debe ser mayor que la tara.' };
-  if (error?.message.includes('entre 0 y 60')) return { ok: false, mensaje: error.message, campo: bruto === null ? 'neto_t' : 'peso_bruto_kg', errorCampo: 'Revise el peso.' };
+  if (error?.message.includes('bruto debe ser mayor')) return { ok: false, mensaje: mensajeError(error), campo: 'peso_bruto_kg', errorCampo: 'Debe ser mayor que la tara.' };
+  if (error?.message.includes('entre 0 y 60')) return { ok: false, mensaje: mensajeError(error), campo: bruto === null ? 'neto_t' : 'peso_bruto_kg', errorCampo: 'Revise el peso.' };
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerMonto } from '@/lib/tesoreria';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * ERP · E2a · acciones del libro de tesorería. Las reglas (quién revisa, quién aprueba, límites, caja sin negativo,
@@ -19,7 +20,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de tesorería (20280202000100_erp_e2a_libro.sql o 20280203000100_erp_e2b_modulos.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {

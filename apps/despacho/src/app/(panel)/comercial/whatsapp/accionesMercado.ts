@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Panel «Mercado» (Etapa 1): el vendedor confirma que la conversación es de un importador de la SUNAT.
@@ -13,7 +14,7 @@ export async function unirImportador(conversacion: string, ruc: string, _: Resul
   const { error } = await supabase.rpc('mercado_unir_importador', { p_conversacion: conversacion, p_ruc: ruc });
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
-    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración del panel Mercado (20271013000100).' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración del panel Mercado (20271013000100).' : mensajeError(error) };
   }
   revalidatePath('/comercial/whatsapp');
   return { ok: true, mensaje: `RUC ${ruc} anotado en el prospecto de la conversación.` };

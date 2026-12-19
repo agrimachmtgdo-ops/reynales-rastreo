@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerDecimal, repartirMicrolotes, type ParteTexto } from '@/lib/acopioCalidad';
 import { leerKg } from '@/lib/pesos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Fase 1 · B · Acciones de la calidad, los microlotes y la aflatoxina del acopio. Todo pasa por las funciones de la
@@ -23,8 +24,7 @@ function mensaje(error: { code?: string; message?: string }): string {
     return 'La calidad y los microlotes del acopio no están disponibles en esta base. Avise al administrador del sistema.';
   }
   if (/row-level security|permission denied/i.test(m)) return 'No tiene permiso para esta acción.';
-  if (/violates|constraint|syntax|invalid input/i.test(m)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
-  return m || 'No se pudo guardar.';
+  return mensajeError(error);
 }
 
 const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });

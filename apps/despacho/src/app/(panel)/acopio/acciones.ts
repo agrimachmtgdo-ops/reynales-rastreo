@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cuentaBoleta, leerTaraSaco, MAX_FILAS_PRODUCTORES, type EstadoFila, type FilaProductor, type PesadaTexto } from '@/lib/acopio';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -17,8 +18,7 @@ function mensaje(error: { code?: string; message?: string }): string {
     return 'El acopio no está disponible en esta base. Avise al administrador del sistema.';
   }
   if (/row-level security|permission denied/i.test(m)) return 'No tiene permiso para esta acción.';
-  if (/violates|constraint|syntax|invalid input/i.test(m)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
-  return m || 'No se pudo guardar.';
+  return mensajeError(error);
 }
 
 const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });

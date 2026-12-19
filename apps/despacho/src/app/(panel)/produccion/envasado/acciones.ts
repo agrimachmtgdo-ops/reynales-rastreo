@@ -4,6 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { kgTexto, mensajePin, type RespuestaPin } from '@/lib/turnos';
 import { leerKg } from '@/lib/pesos';
+import { mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -18,7 +19,7 @@ function errorBase(error: { code?: string; message: string }): Resultado {
   if (sinPermisoGenerico || error.code === 'PGRST301' || error.code === 'PGRST303' || /jwt/i.test(error.message)) {
     return { ok: false, mensaje: 'La sesión venció o no tiene permiso: inicie sesión de nuevo.' };
   }
-  return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  return { ok: false, mensaje: mensajeError(error) };
 }
 
 function revalidar() {

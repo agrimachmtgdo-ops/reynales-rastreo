@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { deCampoLocal } from '@/lib/tareas';
+import { mensajeError } from '@/lib/errores';
 
 /** Tareas de seguimiento (W3c): todo pasa por las funciones tarea_* de la base, que revisan el acceso. */
 
@@ -12,7 +13,7 @@ const texto = (f: FormData, k: string) => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de tareas (W3c).'
-  : m);
+  : mensajeError(m));
 const refrescar = (prospecto?: string | null) => {
   revalidatePath('/comercial/tareas');
   revalidatePath('/comercial/prospectos');
@@ -67,14 +68,16 @@ export async function posponerTarea(f: FormData): Promise<void> {
   if (!id) return;
   const minutos = Number(texto(f, 'minutos') ?? '60');
   const supabase = await crearClienteServidor();
-  await supabase.rpc('tarea_posponer', { p_id: id, p_minutos: Number.isFinite(minutos) ? minutos : 60 });
+  const { error } = await supabase.rpc('tarea_posponer', { p_id: id, p_minutos: Number.isFinite(minutos) ? minutos : 60 });
+  if (error) throw new Error(mensajeError(error));
   refrescar(texto(f, 'prospecto_id'));
 }
 
 /** Posponer desde el aviso del panel (componente de cliente). */
 export async function posponerDesdeAviso(id: string): Promise<void> {
   const supabase = await crearClienteServidor();
-  await supabase.rpc('tarea_posponer', { p_id: id, p_minutos: 60 });
+  const { error } = await supabase.rpc('tarea_posponer', { p_id: id, p_minutos: 60 });
+  if (error) throw new Error(mensajeError(error));
   refrescar();
 }
 
@@ -82,12 +85,14 @@ export async function cancelarTarea(f: FormData): Promise<void> {
   const id = texto(f, 'id');
   if (!id) return;
   const supabase = await crearClienteServidor();
-  await supabase.rpc('tarea_cancelar', { p_id: id, p_motivo: texto(f, 'motivo') });
+  const { error } = await supabase.rpc('tarea_cancelar', { p_id: id, p_motivo: texto(f, 'motivo') });
+  if (error) throw new Error(mensajeError(error));
   refrescar(texto(f, 'prospecto_id'));
 }
 
 /** El aviso del panel ya sonó: no vuelve a sonar. */
 export async function tareaAvisada(id: string): Promise<void> {
   const supabase = await crearClienteServidor();
-  await supabase.rpc('tarea_avisada', { p_id: id });
+  const { error } = await supabase.rpc('tarea_avisada', { p_id: id });
+  if (error) console.error(`No se marcó la tarea como avisada: ${mensajeError(error)}`);
 }

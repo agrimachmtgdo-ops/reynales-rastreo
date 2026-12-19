@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerMonto } from '@/lib/tesoreria';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * ERP · E6b · acciones de fondos por rendir y caja chica. Las reglas (aprobación, rendición que cuadra, tope por gasto,
@@ -20,7 +21,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de fondos y caja chica (20280220000100_erp_e6b_fondos_caja_chica.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {

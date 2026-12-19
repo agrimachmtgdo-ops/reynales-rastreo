@@ -136,7 +136,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           confirmar={`¿Aprobar ${bs(f.total)} para ${f.nombre}?`}><></></FormularioAccion>
       ) : <small className="motivo-paso">Falta aprobar: gerencia o administrador, no quien cerró</small>;
     }
-    if (estado === 'aprobada') return <Link className="boton" href={`/almacen/estiba/pagar?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Registrar pago</Link>;
+    // Fase 0: el pago de la estiba se registra solo en ERP › Estiba (evita pagar dos veces la misma semana).
+    if (estado === 'aprobada') return <Link className="boton" href="/erp/estiba">Pagar en ERP › Estiba</Link>;
     return <Link className="boton secundario" href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Ver recibo</Link>;
   };
 
@@ -206,7 +207,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <div className="pie-cuadrilla-semana">
           {abierta && semana <= hoy && (
             <span className="anticipo-cuadrilla-semana">
-              <Link className="boton boton-chico boton-anticipo" href={`/almacen/estiba/anticipo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>+ Anticipo</Link>
+              <Link className="boton boton-chico boton-anticipo" href="/erp/estiba">Anticipo en ERP › Estiba</Link>
               {disp && <small>Disponible {bs(disp.disponible)} · más de {bs(disp.aprobar_desde, 0)} pasa a gerencia para aprobar</small>}
             </span>
           )}
@@ -450,7 +451,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                       {s.sin_cuadrilla.length > 0 && edita && <Link className="boton boton-chico dorado" href={url('semana', s.semana)}>Elegir cuadrilla</Link>}
                       {ve && s.por_cerrar.length > 0 && <Link className="boton boton-chico" href={url('semana', s.semana)}>Cerrar semana</Link>}
                       {ve && !s.por_cerrar.length && (s.por_aprobar.length > 0 || s.por_pagar.length > 0) && (
-                        <Link className="boton boton-chico" href={url('semana', s.semana)}>{s.por_aprobar.length ? 'Aprobar' : 'Pagar'}</Link>
+                        <Link className="boton boton-chico" href={url('semana', s.semana)}>{s.por_aprobar.length ? 'Aprobar' : 'Ver semana'}</Link>
                       )}
                       {!edita && !ve && <Link className="boton boton-chico secundario" href={url('semana', s.semana)}>Ver semana</Link>}
                     </span>
@@ -550,7 +551,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
               <p className="nota-estimado">Una tarifa cambió a mitad de semana: cada camión se paga con la tarifa del día de su cierre de carga.</p>
             )}
             {ve && semana <= hoy && (
-              <p className="nota-estimado no-imprimir">¿Anticipo a una cuadrilla que todavía no cargó esta semana? <Link href={`/almacen/estiba/anticipo?semana=${semana}`}>Registrar anticipo</Link></p>
+              <p className="nota-estimado no-imprimir">Los anticipos y pagos de estiba se registran en <Link href="/erp/estiba">ERP › Estiba</Link>.</p>
             )}
           </section>
         </>

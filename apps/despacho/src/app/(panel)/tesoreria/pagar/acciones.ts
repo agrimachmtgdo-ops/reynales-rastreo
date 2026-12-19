@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Prioridad, TipoDocumentoCxp, TipoRetencion } from '@/lib/cxp';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * ERP · E5a · acciones de cuentas por pagar. Las reglas (quién aprueba, retención validada, bancarización,
@@ -19,7 +20,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de cuentas por pagar (20280207000100_erp_e5a_cxp.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function refrescar() {
@@ -141,7 +142,7 @@ export async function pagarCuotasCxp(datos: DatosPagoCxp): Promise<{ ok: true; m
     if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
       return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de pagos (20280208000100_erp_e5b_pagos_cxp.sql).' };
     }
-    return { ok: false, mensaje: error.message };
+    return { ok: false, mensaje: mensajeError(error) };
   }
   const pagos = (data ?? []) as { numero: string; tercero: string; operacion_id: string | null }[];
   refrescar();

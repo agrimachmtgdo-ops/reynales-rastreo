@@ -3,13 +3,14 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { autorizarCotizacion } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { responderPropuesta } from '@/app/(panel)/precios/acciones';
+import { mensajeError } from '@/lib/errores';
 
 /** Centro de alarmas (E1–E2): tomar, posponer, marcar vista y la acción directa de «Por decidir». */
 export type ResultadoAlarma = { ok: boolean; mensaje: string };
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración del centro de alarmas (E1).'
-  : m);
+  : mensajeError(m));
 
 function refrescar() {
   revalidatePath('/pendientes');
@@ -64,7 +65,9 @@ export async function accionDirecta(id: string): Promise<ResultadoAlarma> {
   else return { ok: false, mensaje: 'Esta alarma se resuelve en su pantalla.' };
   if (r.ok) {
     // Cierra la alarma al momento (sin esperar el minuto de la revisión automática).
-    await supabase.rpc('alarmas_refrescar');
+    const { error: errorRefrescar } = await supabase.rpc('alarmas_refrescar');
+    // No bloquea: lo principal ya se guardó y la revisión de cada minuto vuelve a aplicarlo.
+    if (errorRefrescar) console.error(`No se refrescaron las alarmas al momento: ${mensajeError(errorRefrescar)}`);
     refrescar();
   }
   return { ok: r.ok, mensaje: r.mensaje };
@@ -75,7 +78,7 @@ export async function suscribirAvisos(s: { endpoint: string; p256dh: string; aut
   if (!/^https:\/\//.test(s.endpoint) || !s.p256dh || !s.auth) return { ok: false, mensaje: 'El navegador no entregó una suscripción válida.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('alarmas_suscribir', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_agente: s.agente.slice(0, 200) });
-  if (error) return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración del centro de alarmas E3.' : error.message };
+  if (error) return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración del centro de alarmas E3.' : mensajeError(error) };
   return { ok: true, mensaje: 'Avisos activos en este celular.' };
 }
 

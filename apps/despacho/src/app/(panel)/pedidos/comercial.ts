@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
 import { DOCUMENTOS_MODO, esTipoDocumento, SALDO_DESDE, SALDO_VENCE, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Flujo comercial V0 · condiciones y documentos del pedido (solo administrador y comercial del cliente). */
 
@@ -20,7 +21,7 @@ const numero = (v: string | null): number | null => {
 
 function mensajeComercial(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración del flujo comercial (V0).';
-  return m;
+  return mensajeError(m);
 }
 
 export async function guardarCondiciones(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {

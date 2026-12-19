@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { mensajeError } from '@/lib/errores';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODIGO = /^[A-Z0-9][A-Z0-9-]{1,19}$/;
@@ -32,7 +33,7 @@ export async function altaDispositivo(_: ResultadoAlta | null, f: FormData): Pro
   if (typeof datos === 'string') return { ok: false, mensaje: datos };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('iot_alta_dispositivo', { p_equipo: equipo, p_codigo: codigo });
-  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo dar de alta. Intente de nuevo.' };
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo dar de alta. Intente de nuevo.') };
   const r = data as { id: string; codigo: string; clave: string };
   const motor = await supabase.rpc('iot_datos_motor', { p_device: r.id, p_datos: datos });
   revalidatePath('/produccion/centro-control', 'layout');
@@ -40,7 +41,7 @@ export async function altaDispositivo(_: ResultadoAlta | null, f: FormData): Pro
   return {
     ok: true, mensaje: 'Listo. Copie la clave al ESP32 ahora: no se vuelve a mostrar.', codigo: r.codigo, clave: r.clave,
     aviso: motor.error
-      ? `El ESP32 quedó dado de alta, pero los datos del motor no se guardaron: ${motor.error.code === 'P0001' || motor.error.code === '42501' ? motor.error.message : 'intente de nuevo'}. Cárguelos en la fila del dispositivo.`
+      ? `El ESP32 quedó dado de alta, pero los datos del motor no se guardaron: ${mensajeError(motor.error, 'intente de nuevo')}. Cárguelos en la fila del dispositivo.`
       : undefined,
   };
 }
@@ -55,7 +56,7 @@ export async function guardarDatosMotor(_: ResultadoDatosMotor, f: FormData): Pr
   if (typeof datos === 'string') return { ok: false, mensaje: datos };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('iot_datos_motor', { p_device: id, p_datos: datos });
-  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo guardar. Intente de nuevo.' };
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo guardar. Intente de nuevo.') };
   revalidatePath('/produccion/centro-control', 'layout');
   revalidatePath('/produccion/mantenimiento');
   return { ok: true, mensaje: 'Datos del motor guardados.' };
@@ -69,7 +70,7 @@ export async function activarDispositivo(_: ResultadoActivar, f: FormData): Prom
   if (!UUID.test(id)) return { ok: false, mensaje: 'Dispositivo no válido: actualice la pantalla.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('iot_activar_dispositivo', { p_id: id, p_activo: f.get('activo') === 'si' });
-  if (error) return { ok: false, mensaje: error.code === 'P0001' || error.code === '42501' ? error.message : 'No se pudo cambiar. Intente de nuevo.' };
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo cambiar. Intente de nuevo.') };
   revalidatePath('/produccion/centro-control/dispositivos');
   revalidatePath('/produccion/centro-control');
   return { ok: true, mensaje: '' };

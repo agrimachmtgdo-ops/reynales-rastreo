@@ -2,9 +2,10 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 const FALTA = 'Falta aplicar en Supabase la migración del historial de factores (20280305000100_horas_efectivas_extrusora.sql).';
-const limpio = (m: string) => m.replace(/^.*?ERROR:\s*/, '');
+const limpio = (m: string) => mensajeError(m);
 
 /** PRODUCCIÓN O ADMINISTRADOR: aplica o descarta (con motivo) un factor propuesto al cierre de un lote. */
 export async function resolverFactor(id: string, aplicar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {

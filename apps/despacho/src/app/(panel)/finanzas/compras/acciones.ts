@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/compras';
+import { mensajeError } from '@/lib/errores';
 
 /**
  * Finanzas · F2 · acciones de compras. Las reglas (quién firma, tolerancias, cotejo) viven en la base:
@@ -19,7 +20,7 @@ function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de compras (20280226000100_fin_f2_compras.sql).';
   }
-  return error.message;
+  return mensajeError(error);
 }
 
 function volver(id: string, r: { ok: boolean; texto: string }): never {

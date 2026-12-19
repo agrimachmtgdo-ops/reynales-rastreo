@@ -77,7 +77,7 @@ test('ERP Finanzas: lo ve el administrador o un cargo de finanzas, no el perfil 
   }
   // Finanzas: ERP primero, Tipo de cambio se queda, Cobranzas como «anterior».
   assert.deepEqual(gruposPara(con('gerente_general', 'administrador')).find((g) => g.titulo === 'Finanzas')!.enlaces.map((e) => e.texto),
-    ['ERP Finanzas', 'Tipo de cambio', 'Cobranzas (anterior)', 'Pagos a productores']);
+    ['ERP Finanzas', 'Tipo de cambio', 'Cobranzas anterior (consulta)', 'Pagos a productores']);
 });
 
 test('pestañas del ERP según el cargo', () => {

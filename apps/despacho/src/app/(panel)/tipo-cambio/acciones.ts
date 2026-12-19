@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerTc } from '@/lib/tipoCambio';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 function refrescar() {
   revalidatePath('/tipo-cambio');
@@ -26,7 +27,7 @@ export async function guardarTipoCambio(_: Resultado | null, f: FormData): Promi
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_tipo_cambio_dia', { p_fecha: fecha, p_valor: valor, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar();
   return { ok: true, mensaje: 'Guardado. Este valor manda: la lectura del BCB ya no lo cambia.' };
 }
@@ -37,7 +38,7 @@ export async function aceptarRevision(_: Resultado | null, f: FormData): Promise
   if (typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Falta el día.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('confirmar_tipo_cambio_revision', { p_fecha: fecha });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescar();
   return { ok: true, mensaje: 'Aceptado: el valor del BCB ya se usa.' };
 }
@@ -56,7 +57,7 @@ export async function leerAhora(_: Resultado | null, _f: FormData): Promise<Resu
     if (!texto && ctx && typeof ctx.json === 'function') {
       try { texto = ((await ctx.json()) as { error?: string }).error ?? ''; } catch { /* sin cuerpo */ }
     }
-    return { ok: false, mensaje: `No se pudo leer el BCB: ${texto || error?.message || 'sin respuesta'}` };
+    return { ok: false, mensaje: `No se pudo leer el BCB: ${texto || (error ? mensajeError(error, 'sin respuesta') : 'sin respuesta')}` };
   }
   const partes = [`${data.nuevos ?? 0} días nuevos`];
   if (data.actualizados) partes.push(`${data.actualizados} corregidos`);

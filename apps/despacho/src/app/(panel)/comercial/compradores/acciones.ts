@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeError } from '@/lib/errores';
 
 /** Compradores del Perú (F1b): todo pasa por funciones mercado_* de la base, que revisan el acceso. */
 
@@ -12,7 +13,7 @@ const texto = (f: FormData, k: string) => {
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
   ? 'Falta aplicar en Supabase la migración de Compradores (F1a).'
-  : m);
+  : mensajeError(m));
 const refrescar = (ruc?: string | null) => {
   revalidatePath('/comercial/compradores');
   if (ruc) revalidatePath(`/comercial/compradores/${ruc}`);
