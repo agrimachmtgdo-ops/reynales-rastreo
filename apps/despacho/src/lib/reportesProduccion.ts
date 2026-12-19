@@ -4,7 +4,7 @@
  */
 import type { ResumenLinea } from './resumenProduccion';
 
-export type PestanaReporte = 'produccion' | 'paradas' | 'rendimiento' | 'silos' | 'conciliacion';
+export type PestanaReporte = 'produccion' | 'paradas' | 'rendimiento' | 'silos' | 'conciliacion' | 'manoobra';
 export type TipoParada = 'planificada' | 'no_planificada' | 'externa';
 
 export interface ProductoTurno { producto: string; presentacion: string | null; kg: number; unidades: number }
@@ -29,7 +29,7 @@ export const CATEGORIAS: Record<string, string> = {
 export const TIPOS_PARADA: Record<TipoParada, string> = { no_planificada: 'No planificada', externa: 'Externa', planificada: 'Planificada' };
 
 export function leerPestana(v: string | undefined): PestanaReporte {
-  return v === 'paradas' || v === 'rendimiento' || v === 'silos' || v === 'conciliacion' ? v : 'produccion';
+  return v === 'paradas' || v === 'rendimiento' || v === 'silos' || v === 'conciliacion' || v === 'manoobra' ? v : 'produccion';
 }
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
