@@ -29,7 +29,7 @@ export async function guardarAcuerdosSemana(lineaId: string, semana: string, _: 
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_acuerdos_semana', { p_linea: lineaId, p_semana: semana, p_acuerdos: acuerdos });
-  if (error) return { ok: false, mensaje: error.code === 'PGRST202' ? FALTA_J4 : limpio(error.message) };
+  if (error) return { ok: false, mensaje: error.code === 'PGRST202' ? FALTA_J4 : mensajeError(error) };
   revalidatePath('/produccion/reportes');
   return { ok: true, mensaje: acuerdos.some(Boolean) ? 'Acuerdos guardados.' : 'Acuerdos quitados.' };
 }
@@ -38,7 +38,7 @@ export async function guardarAcuerdosSemana(lineaId: string, semana: string, _: 
 export async function marcarAcuerdoSemana(id: string, cumplido: boolean, _?: Resultado | null): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('marcar_acuerdo_semana', { p_id: id, p_cumplido: cumplido });
-  if (error) return { ok: false, mensaje: error.code === 'PGRST202' ? FALTA_J4 : limpio(error.message) };
+  if (error) return { ok: false, mensaje: error.code === 'PGRST202' ? FALTA_J4 : mensajeError(error) };
   revalidatePath('/produccion/reportes');
   return { ok: true, mensaje: cumplido ? 'Marcado como cumplido.' : 'Marcado como pendiente.' };
 }
