@@ -34,7 +34,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
   const opciones = op as OpcionesPersonal | null;
   const horario = horarioTurno(t);
   const seccionPersonal = personal ? (
-    <details className="pl-apertura" open={!!sp.personal || (personal.filas.length === 0 && !!opciones)}>
+    <details className="pl-apertura" id="equipo" open={!!sp.personal || (personal.filas.length === 0 && !!opciones)}>
       <summary>Equipo y horas
         <small>{personal.filas.length
           ? `${personal.equipo?.nombre ?? 'Sin equipo'} · ${personal.personas} ${personal.personas === 1 ? 'persona' : 'personas'} · ${hhTexto(Number(personal.horas_hombre))}`

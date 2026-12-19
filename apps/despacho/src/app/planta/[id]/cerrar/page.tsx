@@ -5,6 +5,7 @@ import { SELECT_EVENTO, SELECT_TURNO, leerPlazoRegistroH, plazoTurnoH, kgTexto, 
 import CierreConCola from '../../CierreConCola';
 import CamposFirma from '../../CamposFirma';
 import CamposEnProceso from '../../CamposEnProceso';
+import ControlesCierre, { type Controles } from '../../ControlesCierre';
 import { SinPendientes } from '../../PendientesTurno';
 import type { EnergiaTurno } from '@/lib/estimado';
 import { cargarVivoHarina, etapasEnProceso } from '../../MarcoTurno';
@@ -46,6 +47,12 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     supabase.from('equipos_planta').select('id, nombre, capacidad_kg_h, potencia_kw').eq('linea_id', t.linea_id).eq('activo', true).gt('capacidad_kg_h', 0).order('nombre'),
     harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
+  // J2b: controles del cierre (equipo, paradas del sensor, tramos de 2 h, cierre tardío) y horas-hombre.
+  const [{ data: ctl }, { data: hhT }] = await Promise.all([
+    supabase.rpc('controles_cierre_turno', { p_turno: id }),
+    supabase.rpc('horas_hombre_turno', { p_turno: id }),
+  ]);
+  const controles = (ctl ?? null) as Controles | null;
   const eventos = ((ev ?? []) as unknown as (EventoTurno & { etapa_id?: string | null })[]);
   const vivos = eventos.filter((e) => !e.anulado_en);
   const procCierre = new Map(((proc ?? []) as { etapa_id: string; kg: number }[]).map((x) => [x.etapa_id, Number(x.kg)]));
@@ -152,6 +159,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
         </div>
       </div>
 
+      {controles && <ControlesCierre turnoId={id} c={controles} envasadoKg={r.envasadoKg} bolsas={r.sacos} hh={Number(hhT ?? 0)} />}
       <SinPendientes turnoId={id}>
         <CierreConCola turnoId={id} titulo={tituloTurno(t)} datos={datos}
           aditivos={harina ? (
