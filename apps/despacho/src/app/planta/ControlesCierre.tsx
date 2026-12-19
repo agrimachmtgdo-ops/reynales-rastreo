@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { hhTexto } from '@/lib/personalTurno';
 import { kgTexto } from '@/lib/turnos';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { guardarMotivoRevisor } from './acciones';
 
 export interface Controles {
   inicio: string; fin: string; tope_sin_tardio: string; tardio: boolean; registra_envasado: boolean;
@@ -55,6 +57,8 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
         {c.items.map((i) => {
           const mal = !i.ok && i.bloquea;
           const href = enlace(i.clave);
+          // IA1: una diferencia de horas con el ESP32 que pasa el margen se justifica aquí mismo.
+          const pideMotivo = mal && i.clave.startsWith('revisor_horas_');
           return (
             <li key={i.clave} className={`jt-fila${mal ? ' falto' : ''}`}>
               <div className="jt-fila-cabeza">
@@ -62,6 +66,13 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
                 <span><b>{i.texto}</b><small>{i.detalle}</small></span>
                 {mal && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : 'Poner motivo'}</Link>}
               </div>
+              {pideMotivo && (
+                <FormularioAccion accion={guardarMotivoRevisor.bind(null, turnoId, i.clave)} boton="Guardar motivo" claseBoton="boton secundario boton-chico" clase="jt-motivo-revisor">
+                  <label>Motivo de la diferencia
+                    <input name="motivo" autoComplete="off" minLength={5} maxLength={300} required placeholder="Por ejemplo: la extrusora siguió en vacío al final" />
+                  </label>
+                </FormularioAccion>
+              )}
             </li>
           );
         })}

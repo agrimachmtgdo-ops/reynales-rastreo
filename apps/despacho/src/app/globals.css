@@ -10980,6 +10980,9 @@ a.tb-dia:hover { background: #f8faf8; }
 .jt-paso { display: flex; flex-direction: column; gap: 6px; }
 .jt-paso > select { max-width: 420px; }
 .jt-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; background: var(--blanco); }
+/* IA1 · Revisor del cierre de turno: motivo de una diferencia de horas con el ESP32, debajo de su fila. */
+.jt-motivo-revisor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0 0 28px; }
+.jt-motivo-revisor label { display: grid; gap: 4px; font-size: 13px; flex: 1 1 260px; }
 .jt-fila + .jt-fila { border-top: 1px solid var(--borde); }
 .jt-fila.aviso { background: var(--ambar-suave); }
 .jt-fila.falto em { color: var(--rojo); }
