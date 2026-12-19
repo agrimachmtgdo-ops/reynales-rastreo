@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
+import { correoDeIngreso } from '@/lib/ingresoCarnet';
 
 type CampoConError = 'correo' | 'clave' | null;
 
@@ -24,11 +25,18 @@ export default function PaginaLogin() {
 
   async function ingresar(e: React.FormEvent) {
     e.preventDefault();
-    const correoLimpio = correo.trim().toLowerCase();
     setError(null);
     setCampoError(null);
+    if (!correo.trim()) {
+      setError('Escriba su correo o su número de carnet.');
+      setCampoError('correo');
+      refCorreo.current?.focus();
+      return;
+    }
+    // El personal de planta sin correo entra con su carnet (se convierte en su correo interno).
+    const correoLimpio = correoDeIngreso(correo);
     if (!correoLimpio) {
-      setError('Escriba su correo.');
+      setError('Escriba un correo (con @) o su número de carnet, solo números.');
       setCampoError('correo');
       refCorreo.current?.focus();
       return;
@@ -50,7 +58,7 @@ export default function PaginaLogin() {
       } else if (error.status === 429) {
         setError('Demasiados intentos. Espere unos minutos y vuelva a intentar.');
       } else if (error.code === 'invalid_credentials') {
-        setError('Correo o contraseña incorrectos. Revise que el correo esté bien escrito y vuelva a intentar.');
+        setError('Correo, carnet o contraseña incorrectos. Revise que estén bien escritos y vuelva a intentar.');
         setCampoError('clave');
         setClave('');
         refClave.current?.focus();
@@ -69,7 +77,7 @@ export default function PaginaLogin() {
       <form onSubmit={ingresar} className="tarjeta login-tarjeta" noValidate aria-busy={cargando}>
         <LogoEmpresa className="login-logo" width={610} height={194} />
         <h1>Panel de despacho</h1>
-        <p className="login-ayuda">Ingrese con su correo de trabajo y su contraseña.</p>
+        <p className="login-ayuda">Ingrese con su correo de trabajo (o su número de carnet, si es personal de planta) y su contraseña.</p>
 
         <div role="alert" aria-live="assertive" className="login-alerta">
           {error && (
@@ -80,13 +88,12 @@ export default function PaginaLogin() {
         </div>
 
         <div className="login-campo">
-          <label htmlFor="login-correo">Correo</label>
+          <label htmlFor="login-correo">Correo o carnet</label>
           <input
             ref={refCorreo}
             id="login-correo"
             name="email"
-            type="email"
-            inputMode="email"
+            type="text"
             autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
@@ -98,7 +105,7 @@ export default function PaginaLogin() {
             onChange={(e) => setCorreo(e.target.value)}
             aria-invalid={campoError === 'correo'}
             aria-describedby={campoError === 'correo' ? 'login-error' : undefined}
-            placeholder="nombre@ejemplo.com"
+            placeholder="nombre@ejemplo.com o n.º de carnet"
           />
         </div>
 
