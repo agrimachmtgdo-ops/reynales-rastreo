@@ -1,0 +1,189 @@
+/**
+ * INDREY IoT 2.0 · Vista de la extrusora (aprobado por Ronald el 19-dic-2026): la foto real de la extrusora con puntos
+ * sobre cada parte. Cada dato dice de dónde viene y si es real, estimado, simulado, viejo o todavía no existe: nunca se
+ * muestra un número inventado como medición.
+ */
+import { duracion, horas, numero, SIN_SENAL_S, type FilaCentro } from './centroControl.ts';
+
+/** Cómo es el dato que se muestra. */
+export type EstadoDato = 'real' | 'estimado' | 'simulado' | 'desactualizado' | 'no-disponible' | 'error';
+
+export const TEXTO_ESTADO_DATO: Record<EstadoDato, string> = {
+  real: 'Real',
+  estimado: 'Estimado',
+  simulado: 'Simulado',
+  desactualizado: 'Desactualizado',
+  'no-disponible': 'No disponible',
+  error: 'Error de comunicación',
+};
+
+/** Una medición dentro de un punto. */
+export interface Medicion {
+  nombre: string;
+  valor: string;
+  estado: EstadoDato;
+  origen: string;
+  /** ISO de la última actualización, si hay. */
+  actualizado: string | null;
+  nota?: string;
+}
+
+/** Un punto sobre la foto: x, y = la pieza; ex, ey = la etiqueta. En % del ancho y del alto de la imagen. */
+export interface PuntoMaquina {
+  clave: string;
+  nombre: string;
+  x: number; y: number; ex: number; ey: number;
+  /** Lo que se lee en la etiqueta. */
+  resumen: string;
+  estado: EstadoDato;
+  mediciones: Medicion[];
+}
+
+/** Posiciones sobre extrusora-indrey (1536 × 1024 px), medidas sobre la foto. */
+export const GEOMETRIA: Record<string, { nombre: string; x: number; y: number; ex: number; ey: number }> = {
+  motor: { nombre: 'Motor principal', x: 33, y: 56, ex: 2, ey: 18 },
+  transmision: { nombre: 'Transmisión', x: 43, y: 31, ex: 34, ey: 7 },
+  'motor-alimentador': { nombre: 'Motor del alimentador', x: 66, y: 12, ex: 98, ey: 7 },
+  alimentador: { nombre: 'Alimentador', x: 57, y: 37, ex: 98, ey: 24 },
+  cuerpo: { nombre: 'Cuerpo de extrusión', x: 71, y: 61, ex: 70, ey: 93 },
+  descarga: { nombre: 'Descarga de producto', x: 93, y: 78, ex: 98, ey: 52 },
+  general: { nombre: 'Extrusora', x: 22, y: 82, ex: 2, ey: 93 },
+};
+
+/** Rendimiento de la línea en el turno: kg llenados que anotó el jefe ÷ horas de marcha que midió el ESP32. */
+export interface RendimientoTurno {
+  turno: string;
+  linea: string;
+  kgLlenado: number;
+  horasMarcha: number;
+  /** Extrusoras que aportaron horas («Extrusora 1»). */
+  extrusoras: string[];
+  /** Mientras alguna extrusora de la línea no tenga ESP32, el dato es de la línea entera. */
+  lineaCompleta: boolean;
+  abierto: string;
+}
+
+/** kg/h del turno; null si no hay kg anotados o casi no hubo marcha (menos de 6 min). */
+export function kgPorHora(r: Pick<RendimientoTurno, 'kgLlenado' | 'horasMarcha'> | null): number | null {
+  if (!r || !(r.kgLlenado > 0) || !(r.horasMarcha >= 0.1)) return null;
+  return r.kgLlenado / r.horasMarcha;
+}
+
+const NO_DISP = (nombre: string, entrega: string, origen: string): Medicion =>
+  ({ nombre, valor: `— llega con ${entrega}`, estado: 'no-disponible', origen, actualizado: null });
+
+/** Datos de la fila en el momento de la lectura: real si llegó hace 45 s o menos; si no, el último valor marcado viejo. */
+function estadoEsp32(f: Pick<FilaCentro, 'edad_s' | 'state'> | null): EstadoDato {
+  if (!f || f.state == null || f.edad_s == null) return 'no-disponible';
+  return f.edad_s <= SIN_SENAL_S ? 'real' : 'desactualizado';
+}
+
+const TEXTO_MARCHA: Record<string, string> = { RUNNING: 'En marcha', STOPPED: 'Detenida', FAULT: 'Falla de motor' };
+
+/**
+ * Los 7 puntos de la foto con lo que hay hoy: marcha y horómetro del ESP32 (contacto auxiliar del contactor, GPIO32),
+ * kg/h estimado del turno y el resto «no disponible» con la entrega que lo trae.
+ */
+export function puntosMaquina(
+  f: (Pick<FilaCentro, 'state' | 'edad_s' | 'captured_at' | 'horas_total' | 'dispositivo'> & { marchaHoyS?: number | null; horas_motor?: number | null }) | null,
+  rend: RendimientoTurno | null,
+): PuntoMaquina[] {
+  const est = estadoEsp32(f);
+  const marcha = f?.state ? (TEXTO_MARCHA[f.state] ?? f.state) : '—';
+  const marchaTexto = est === 'desactualizado' ? `${marcha} (último dato hace ${duracion(f?.edad_s ?? 0)})` : marcha;
+  const origenEsp = `ESP32 ${f?.dispositivo ?? ''} · contacto auxiliar del contactor (GPIO32)`.replace('  ', ' ');
+  const act = f?.captured_at ?? null;
+  const estadoMarcha: Medicion = { nombre: 'Estado', valor: f ? marchaTexto : '— sin ESP32', estado: est, origen: origenEsp, actualizado: act };
+  const kgh = kgPorHora(rend);
+
+  const def = (clave: string, resumen: string, estado: EstadoDato, mediciones: Medicion[]): PuntoMaquina =>
+    ({ clave, ...GEOMETRIA[clave]!, resumen, estado, mediciones });
+
+  return [
+    def('motor', f ? marcha : 'Sin ESP32', est, [
+      estadoMarcha,
+      NO_DISP('Corriente promedio', 'E2', 'Medidor CHINT PD666-2S3 (Modbus RTU)'),
+      NO_DISP('Potencia activa', 'E2', 'Medidor CHINT PD666-2S3 (Modbus RTU)'),
+      { ...NO_DISP('Uso de la corriente nominal', 'E2', 'Corriente medida ÷ corriente de placa'),
+        nota: 'Es el % de la corriente de placa, no la carga mecánica real del motor.' },
+    ]),
+    def('transmision', f ? marcha : 'Sin ESP32', est, [
+      { ...estadoMarcha, nota: 'Se deduce de la marcha del motor principal: no hay sensor en la transmisión.' },
+    ]),
+    def('motor-alimentador', '— E2', 'no-disponible', [
+      NO_DISP('Estado', 'E2', 'Variador del alimentador (lectura Modbus)'),
+      NO_DISP('Corriente', 'E2', 'Variador del alimentador (lectura Modbus)'),
+      NO_DISP('Velocidad', 'E2', 'Variador del alimentador, si la entrega'),
+    ]),
+    def('alimentador', '— Hz · E2', 'no-disponible', [
+      NO_DISP('Frecuencia real', 'E2', 'Variador del alimentador (lectura Modbus)'),
+      NO_DISP('Frecuencia de consigna', 'E2', 'Variador del alimentador (lectura Modbus)'),
+    ]),
+    def('cuerpo', '— °C · E3', 'no-disponible', [NO_DISP('Temperatura del proceso', 'E3', 'Sensor de temperatura del cuerpo')]),
+    def('descarga', kgh != null ? `${numero(kgh)} kg/h` : '— kg/h', kgh != null ? 'estimado' : 'no-disponible', [
+      kgh != null && rend
+        ? {
+            nombre: 'Producción',
+            valor: `${numero(kgh)} kg/h`,
+            estado: 'estimado',
+            origen: `Turno ${rend.turno}: ${numero(rend.kgLlenado)} kg llenados ÷ ${numero(rend.horasMarcha, 1)} h de marcha (${rend.extrusoras.join(' y ')})`,
+            actualizado: null,
+            nota: rend.lineaCompleta
+              ? `Es de la línea ${rend.linea}: los kg son de toda la línea y las horas, de la extrusora con ESP32.`
+              : `Promedio por extrusora de la línea ${rend.linea}.`,
+          }
+        : { nombre: 'Producción', valor: '— sin kg anotados en el turno', estado: 'no-disponible', origen: 'Llenados que anota el jefe en el módulo Turno ÷ horas de marcha del ESP32', actualizado: null },
+    ]),
+    def('general', f ? horas(f.horas_total) : 'Sin ESP32', est, [
+      estadoMarcha,
+      { nombre: 'Horómetro acumulado (ESP32)', valor: f ? horas(f.horas_total) : '—', estado: est, origen: 'Horómetro retentivo del ESP32 (NVS)', actualizado: act },
+      { nombre: 'Horas en marcha hoy', valor: f?.marchaHoyS != null ? duracion(f.marchaHoyS) : '—', estado: f?.marchaHoyS != null ? est : 'no-disponible', origen: 'Resumen por minuto del ESP32', actualizado: act },
+    ]),
+  ];
+}
+
+/** Un tramo de la línea de tiempo de hoy. */
+export interface Tramo {
+  tipo: 'marcha' | 'parada' | 'sin-senal';
+  inicioMs: number;
+  finMs: number;
+}
+
+/**
+ * Línea de tiempo del día: cada minuto con datos es marcha (la mitad o más de las muestras en marcha) o parada; los
+ * minutos sin datos son «sin señal». Los tramos iguales seguidos se juntan. El último minuto con datos cuenta hasta
+ * «ahora» solo si llegó hace menos de 2 min.
+ */
+export function tramosDelDia(minutos: { minuto: string; muestras: number; muestras_marcha: number }[], desdeMs: number, ahoraMs: number): Tramo[] {
+  const tramos: Tramo[] = [];
+  const agregar = (tipo: Tramo['tipo'], ini: number, fin: number) => {
+    if (fin <= ini) return;
+    const ultimo = tramos[tramos.length - 1];
+    if (ultimo && ultimo.tipo === tipo && ultimo.finMs >= ini) ultimo.finMs = Math.max(ultimo.finMs, fin);
+    else tramos.push({ tipo, inicioMs: ini, finMs: fin });
+  };
+  let cursor = desdeMs;
+  for (const m of minutos) {
+    const ini = Math.max(Date.parse(m.minuto), desdeMs);
+    if (ini > cursor) agregar('sin-senal', cursor, ini);
+    const fin = Math.min(Date.parse(m.minuto) + 60_000, ahoraMs);
+    agregar(m.muestras > 0 && m.muestras_marcha * 2 >= m.muestras ? 'marcha' : 'parada', ini, fin);
+    cursor = Math.max(cursor, fin);
+  }
+  if (ahoraMs > cursor) {
+    const ultimo = tramos[tramos.length - 1];
+    if (ultimo && ahoraMs - cursor < 120_000) ultimo.finMs = ahoraMs;
+    else agregar('sin-senal', cursor, ahoraMs);
+  }
+  return tramos;
+}
+
+/** Límites de prueba del panel del variador en simulación (no son los del variador real). */
+export const SIM_HZ_MIN = 0;
+export const SIM_HZ_MAX = 50;
+
+/** Consigna simulada: redondeada a 0,1 Hz y dentro de 0–50 Hz. */
+export function consignaSimulada(hz: number): number {
+  if (!Number.isFinite(hz)) return SIM_HZ_MIN;
+  return Math.round(Math.min(SIM_HZ_MAX, Math.max(SIM_HZ_MIN, hz)) * 10) / 10;
+}

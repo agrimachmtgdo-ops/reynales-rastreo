@@ -249,3 +249,42 @@ test('reloj «Desde» tras un corte: vuelve a contar desde el fin del último co
   assert.equal(desdeTrasCorte('2026-12-18T01:00:00.000Z', cortes), null);
   assert.equal(desdeTrasCorte('2026-12-17T12:54:56.000Z', [{ fin: null }]), null);
 });
+
+import { consignaSimulada, kgPorHora, puntosMaquina, tramosDelDia } from '../src/lib/maquina.ts';
+
+test('vista de la extrusora: sin medidor ni sensor, nada se inventa; la marcha es real si el dato es de hace 45 s o menos', () => {
+  const f = { state: 'RUNNING', edad_s: 10, captured_at: '2026-12-19T16:00:00Z', horas_total: 41.3, dispositivo: 'EXT-001', marchaHoyS: 3600 };
+  const p = puntosMaquina(f, null);
+  assert.equal(p.length, 7);
+  assert.equal(p.find((x) => x.clave === 'motor')?.estado, 'real');
+  for (const clave of ['cuerpo', 'alimentador', 'motor-alimentador', 'descarga']) assert.equal(p.find((x) => x.clave === clave)?.estado, 'no-disponible');
+  assert.ok(p.find((x) => x.clave === 'motor')!.mediciones.slice(1).every((m) => m.estado === 'no-disponible'));
+  assert.equal(puntosMaquina({ ...f, edad_s: 300 }, null).find((x) => x.clave === 'motor')?.estado, 'desactualizado');
+  assert.equal(puntosMaquina(null, null).find((x) => x.clave === 'general')?.estado, 'no-disponible');
+});
+
+test('vista de la extrusora: kg/h estimado = kg llenados del turno ÷ horas de marcha', () => {
+  const rend = { turno: 'Noche', linea: 'Harina integral', kgLlenado: 20400, horasMarcha: 12, extrusoras: ['Extrusora 1'], lineaCompleta: true, abierto: '' };
+  assert.equal(kgPorHora(rend), 1700);
+  assert.equal(kgPorHora({ kgLlenado: 0, horasMarcha: 5 }), null);
+  assert.equal(kgPorHora({ kgLlenado: 500, horasMarcha: 0.05 }), null);
+  const d = puntosMaquina(null, rend).find((x) => x.clave === 'descarga')!;
+  assert.equal(d.estado, 'estimado');
+  assert.equal(d.resumen, '1.700 kg/h');
+});
+
+test('línea de tiempo: minutos de marcha y parada se juntan; los huecos son «sin señal»', () => {
+  const d = Date.parse('2026-12-19T04:00:00Z');
+  const m = (min: number, marcha: number) => ({ minuto: new Date(d + min * 60_000).toISOString(), muestras: 12, muestras_marcha: marcha });
+  const t = tramosDelDia([m(0, 12), m(1, 12), m(2, 0), m(10, 12)], d, d + 11 * 60_000 + 30_000);
+  assert.deepEqual(t.map((x) => [x.tipo, (x.finMs - x.inicioMs) / 60_000]), [['marcha', 2], ['parada', 1], ['sin-senal', 7], ['marcha', 1.5]]);
+  const abierto = tramosDelDia([m(0, 12)], d, d + 10 * 60_000);
+  assert.equal(abierto[abierto.length - 1]!.tipo, 'sin-senal');
+});
+
+test('variador en simulación: la consigna queda en 0–50 Hz y a 0,1 Hz', () => {
+  assert.equal(consignaSimulada(51), 50);
+  assert.equal(consignaSimulada(-3), 0);
+  assert.equal(consignaSimulada(32.47), 32.5);
+  assert.equal(consignaSimulada(Number.NaN), 0);
+});

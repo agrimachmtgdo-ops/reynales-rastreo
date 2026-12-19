@@ -4,6 +4,7 @@ import {
   arranquesDesdeMinutos, compararParadas, cortesDeSenal, desdeTrasCorte, numerarExtrusoras, paradasVisibles, relojDeFila,
   type CorteSenal, type EquipoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
 } from '@/lib/centroControl';
+import type { RendimientoTurno } from '@/lib/maquina';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -231,5 +232,68 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
     cortes,
     leidoMs: ahora,
     error: error?.message ?? errDisp?.message ?? errTurnos?.message ?? errEventos,
+  };
+});
+
+/** Lo que necesita la vista de la extrusora: los minutos de hoy (línea de tiempo) y el rendimiento del turno de su línea. */
+export interface VistaMaquinaDatos {
+  minutos: { minuto: string; muestras: number; muestras_marcha: number }[];
+  desdeMs: number;
+  leidoMs: number;
+  rendimiento: RendimientoTurno | null;
+}
+
+/**
+ * Solo lectura. Rendimiento = kg «llenado» del turno abierto (o el último de hoy) de la línea de la extrusora, que anota
+ * el jefe en el módulo Turno, ÷ horas de marcha que midieron los ESP32 de esa línea en el mismo turno.
+ */
+export const leerVistaMaquina = cache(async (equipoId: string): Promise<VistaMaquinaDatos> => {
+  const supabase = await crearClienteServidor();
+  const ahora = Date.now();
+  const desde = inicioDiaLaPaz(ahora);
+  const [hoy, { data: equipo }] = await Promise.all([
+    minutosHoy(supabase, equipoId, desde),
+    supabase.from('equipos_planta').select('linea_id, linea:lineas_planta(nombre)').eq('id', equipoId).maybeSingle(),
+  ]);
+  const base = { minutos: hoy?.minutos ?? [], desdeMs: Date.parse(desde), leidoMs: ahora, rendimiento: null };
+  const lineaId = (equipo?.linea_id as string | null) ?? null;
+  if (!lineaId) return base;
+
+  const [{ data: turno }, { data: hermanas }] = await Promise.all([
+    supabase.from('turnos_planta').select('id, abierto_en, cerrado_en, turno:turnos_plantilla!turnos_planta_turno_id_fkey(nombre)')
+      .eq('linea_id', lineaId).not('abierto_en', 'is', null).lte('abierto_en', new Date(ahora).toISOString())
+      .or(`cerrado_en.is.null,cerrado_en.gte.${desde}`).order('abierto_en', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('equipos_planta').select('id, nombre').eq('linea_id', lineaId).ilike('nombre', 'extrusora%').eq('activo', true),
+  ]);
+  if (!turno) return base;
+  const abierto = turno.abierto_en as string;
+  const hasta = (turno.cerrado_en as string | null) ?? new Date(ahora).toISOString();
+  const ids = (hermanas ?? []).map((h) => h.id as string);
+  const [{ data: eventos }, { data: dispositivos }] = await Promise.all([
+    supabase.from('eventos_turno').select('kg').eq('turno_id', turno.id as string).eq('tipo', 'llenado').is('anulado_en', null).limit(1000),
+    supabase.from('iot_devices').select('equipo_id').in('equipo_id', ids.length ? ids : [equipoId]).eq('activo', true),
+  ]);
+  const conEsp = [...new Set((dispositivos ?? []).map((d) => d.equipo_id as string))];
+  let segundos = 0;
+  for (const id of conEsp) {
+    for (let pagina = 0; pagina < 2; pagina++) {
+      const { data } = await supabase.from('iot_telemetry_minute').select('marcha_s').eq('equipo_id', id)
+        .gte('minuto', abierto).lt('minuto', hasta).order('minuto').range(pagina * 1000, pagina * 1000 + 999);
+      segundos += (data ?? []).reduce((t, m) => t + Number(m.marcha_s ?? 0), 0);
+      if (!data || data.length < 1000) break;
+    }
+  }
+  const nombreDe = new Map((hermanas ?? []).map((h) => [h.id as string, (h.nombre as string).replace(/\s*-\s*/, ' ')]));
+  return {
+    ...base,
+    rendimiento: {
+      turno: unoDe(turno.turno as { nombre: string } | { nombre: string }[] | null)?.nombre ?? 'actual',
+      linea: unoDe(equipo?.linea as { nombre: string } | { nombre: string }[] | null)?.nombre ?? 'de la extrusora',
+      kgLlenado: (eventos ?? []).reduce((t, e) => t + Number(e.kg ?? 0), 0),
+      horasMarcha: segundos / 3600,
+      extrusoras: conEsp.map((id) => nombreDe.get(id) ?? 'Extrusora'),
+      lineaCompleta: conEsp.length < Math.max(ids.length, 1),
+      abierto,
+    },
   };
 });
