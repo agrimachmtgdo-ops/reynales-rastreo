@@ -17,17 +17,17 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon, service_role;
 
-insert into auth.users (email) values ('pro545@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('pro546@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
-insert into public.lineas_planta (codigo, nombre, orden) values ('harina_revisor', 'Harina 545', 545) returning id as lin \gset
-insert into public.equipos_planta (linea_id, nombre) values (:'lin', 'Extrusora 545') returning id as maq \gset
-insert into public.iot_devices (codigo, equipo_id, clave_hash) values ('ESP545', :'maq', repeat('b', 64)) returning id as dev \gset
+insert into public.lineas_planta (codigo, nombre, orden) values ('harina_revisor', 'Harina 546', 546) returning id as lin \gset
+insert into public.equipos_planta (linea_id, nombre) values (:'lin', 'Extrusora 546') returning id as maq \gset
+insert into public.iot_devices (codigo, equipo_id, clave_hash) values ('ESP546', :'maq', repeat('b', 64)) returning id as dev \gset
 insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, orden, linea_id)
-values ('Día 545', '00:00', '23:59', 1, :'lin') returning id as pl \gset
+values ('Día 546', '00:00', '23:59', 1, :'lin') returning id as pl \gset
 
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.guardar_jefe_turno(null, 'Jefe 545', '5451', true) as jefe \gset
+select public.guardar_jefe_turno(null, 'Jefe 546', '5461', true) as jefe \gset
 reset role;
 
 -- Turno abierto hace 3 h (duración única, marcha anotada al minuto): 180 minutos del ESP32, 150 en marcha (2,5 h).
@@ -66,8 +66,8 @@ select pg_temp.verificar((select (x ->> 'bloquea')::boolean and not (x ->> 'ok')
                             from jsonb_array_elements(:'c'::jsonb -> 'items') x where x ->> 'clave' = :'clave'),
   'horas fuera de margen: bloquea sin motivo');
 select pg_temp.verificar((select x ->> 'texto' from jsonb_array_elements(:'c'::jsonb -> 'items') x where x ->> 'clave' = :'clave')
-                         = 'Horas de Extrusora 545: 30 min más que el ESP32', 'texto con la diferencia en minutos');
-select pg_temp.verificar(:'c'::jsonb -> 'bloqueos' ? 'Horas de Extrusora 545: 30 min más que el ESP32', 'la diferencia está entre los bloqueos');
+                         = 'Horas de Extrusora 546: 30 min más que el ESP32', 'texto con la diferencia en minutos');
+select pg_temp.verificar(:'c'::jsonb -> 'bloqueos' ? 'Horas de Extrusora 546: 30 min más que el ESP32', 'la diferencia está entre los bloqueos');
 select pg_temp.verificar((select not (x ->> 'ok')::boolean and not (x ->> 'bloquea')::boolean and x ->> 'texto' = '1 parada corta del sensor sin registrar'
                             from jsonb_array_elements(:'c'::jsonb -> 'items') x where x ->> 'clave' = 'revisor_paradas_cortas'),
   'parada de 7 min: aviso que no bloquea (la de 3 min no cuenta)');
@@ -83,7 +83,7 @@ select public.controles_cierre_turno(:'t1') as c \gset
 select pg_temp.verificar((select (x ->> 'ok')::boolean and x ->> 'detalle' like '%motivo: Corte de luz de 30 min%'
                             from jsonb_array_elements(:'c'::jsonb -> 'items') x where x ->> 'clave' = :'clave'),
   'con motivo: el control queda bien y muestra el motivo');
-select pg_temp.verificar(not (:'c'::jsonb -> 'bloqueos' ? 'Horas de Extrusora 545: 30 min más que el ESP32'), 'con motivo: ya no bloquea');
+select pg_temp.verificar(not (:'c'::jsonb -> 'bloqueos' ? 'Horas de Extrusora 546: 30 min más que el ESP32'), 'con motivo: ya no bloquea');
 select pg_temp.verificar(pg_temp.error_de('select public.revision_turno_tomar(5)') like 'permission denied%', 'la sesión no toma notas de la IA');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.revisor_items_turno(%L)$$, :'t1')) like 'permission denied%', 'revisor_items_turno es solo interna');
 reset role;
@@ -102,15 +102,15 @@ select pg_temp.verificar(public.revision_turno_hay_pendientes(), 'hay notas pend
 
 -- 5. Nota de la IA: tomar, error que se reintenta, guardar y alarma.
 select public.revision_turno_tomar(5) as lote \gset
-select pg_temp.verificar(jsonb_array_length(:'lote'::jsonb) = 1 and (:'lote'::jsonb -> 0 ->> 'linea') = 'Harina 545'
-                         and jsonb_array_length(:'lote'::jsonb -> 0 -> 'controles') = 2 and (:'lote'::jsonb -> 0 ->> 'jefe') = 'Jefe 545',
+select pg_temp.verificar(jsonb_array_length(:'lote'::jsonb) = 1 and (:'lote'::jsonb -> 0 ->> 'linea') = 'Harina 546'
+                         and jsonb_array_length(:'lote'::jsonb -> 0 -> 'controles') = 2 and (:'lote'::jsonb -> 0 ->> 'jefe') = 'Jefe 546',
   'tomar: línea, jefe y los dos controles');
 select pg_temp.verificar(position(:'t1' in :'lote') > 0 and position(:'pro' in :'lote') = 0, 'tomar: no manda el usuario que anotó el motivo');
 select pg_temp.verificar((select intentos from public.revision_turno where turno_id = :'t1') = 1, 'tomar cuenta un intento');
 select public.revision_turno_error(:'t1', 'La IA está saturada');
 select pg_temp.verificar((select estado = 'pendiente' and error = 'La IA está saturada' from public.revision_turno where turno_id = :'t1'), 'un error con intentos libres se reintenta');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.revision_turno_guardar(%L, ' ', 'm', 1, 1, 0)$$, :'t1')) = 'La nota de la IA llegó vacía.', 'nota vacía');
-select public.revision_turno_guardar(:'t1', 'Horas de Extrusora 545 con 30 min de más frente al ESP32; el jefe lo explica por un corte de luz.', 'claude-opus-5-5', 900, 120, 0.006);
+select public.revision_turno_guardar(:'t1', 'Horas de Extrusora 546 con 30 min de más frente al ESP32; el jefe lo explica por un corte de luz.', 'claude-opus-5-5', 900, 120, 0.006);
 select pg_temp.verificar((select estado = 'hecha' and error is null and redactada_en is not null from public.revision_turno where turno_id = :'t1'), 'nota guardada');
 select pg_temp.verificar((select count(*) from public.turnos_alarmas_fuentes() f where f.tipo = 'turno_con_diferencias' and f.ref_id = :'t1') = 1,
   'alarma «turno con diferencias» mientras no se aprueba');
