@@ -7,6 +7,8 @@ import CamposPersonal from '../CamposPersonal';
 import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
+import SeccionBorrador from '../SeccionBorrador';
+import type { BorradorTurno } from '@/lib/borradorMermas';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +28,13 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
 
   let extra: React.ReactNode = null;
   // J2a: equipo y horas del turno (se corrige mientras el turno no esté aprobado).
-  const [{ data: pt }, { data: op }] = await Promise.all([
+  const [{ data: pt }, { data: op }, { data: bm }] = await Promise.all([
     supabase.rpc('personal_turno', { p_turno: id }),
     t.estado === 'aprobado' ? Promise.resolve({ data: null }) : supabase.rpc('personal_turno_opciones', { p_linea: t.linea_id }),
+    // J3: borrador de mermas (líneas con cierre del día).
+    supabase.rpc('borrador_mermas_turno', { p_turno: id }),
   ]);
+  const borrador = bm as BorradorTurno | null;
   const personal = pt as { equipo: { id: string; nombre: string } | null; horas_hombre: number; personas: number; filas: FilaPersonal[] } | null;
   const opciones = op as OpcionesPersonal | null;
   const horario = horarioTurno(t);
@@ -83,5 +88,5 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       );
     }
   }
-  return <MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{extra}</>} />;
+  return <MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} />;
 }

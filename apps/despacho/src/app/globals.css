@@ -9819,6 +9819,30 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cd-turno { grid-template-columns: 1fr auto; }
   .cd-turno > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* J3 · borrador de mermas por turno (tableta) y reparto en el cierre del día */
+.jb-seccion .jb-borrador { margin-top: 12px; }
+.jb-borrador { display: flex; flex-direction: column; gap: 14px; }
+.jb-grupo { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.jb-grupo legend { display: flex; gap: 8px; align-items: baseline; padding: 0 4px; }
+.jb-grupo legend small { color: var(--gris); font-weight: 400; }
+.jb-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.jb-nombre { font-size: 15px; }
+.jb-contador { display: flex; align-items: center; gap: 6px; }
+.jb-contador button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--borde-control); background: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.jb-contador button:disabled { opacity: .4; cursor: default; }
+.jb-valor { min-width: 104px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.jb-fila.ancha .jb-valor { min-width: 120px; }
+.jb-valor.cero { color: var(--gris); font-weight: 500; }
+.jb-tabla-envoltura { overflow-x: auto; }
+.jb-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.jb-tabla th, .jb-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--borde); text-align: right; vertical-align: top; }
+.jb-tabla th:first-child { text-align: left; font-weight: 500; }
+.jb-tabla thead th { font-weight: 700; color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .02em; }
+.jb-tabla td small, .jb-tabla th small { display: block; color: var(--gris); font-size: 12px; font-weight: 400; }
+.jb-tabla tr.jb-total th, .jb-tabla tr.jb-total td { font-weight: 700; border-bottom: 0; }
+.jb-pesaje { grid-template-columns: 1fr 220px; }
+@media (max-width: 640px) { .jb-pesaje { grid-template-columns: 1fr; } }
 /* Turnos · E3b: harina asentada y silos de producto (diseño D3). */
 .he-dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
 .he-dos > .he-tarjeta { margin-bottom: 0; }

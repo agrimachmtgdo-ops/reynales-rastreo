@@ -16,6 +16,7 @@ import { SELECT_EVENTO, kgTexto, leerEnProceso, leerHorometros, leerLecturas, me
 import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
+import { horaLocalAIso } from '@/lib/borradorMermas';
 import { mensajeError } from '@/lib/errores';
 import { resumenPersonal, type FilaPersonal } from '@/lib/personalTurno';
 
@@ -116,6 +117,27 @@ export async function guardarPersonalTurno(turnoId: string, _: Resultado | null,
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: `Guardado: ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}, ${String(r.horas_hombre).replace('.', ',')} horas-hombre.` };
+}
+
+/**
+ * J3: borrador de mermas del turno (líneas con cierre del día). Campos borrador_<motivo_id> con la cantidad
+ * (big bag por cuartos o n.º de bolsas). No mueve inventario: reparte el peso del cierre del día entre los turnos.
+ */
+export async function guardarBorradorMermas(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const items: { motivo_id: string; cantidad: number }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('borrador_') || typeof v !== 'string') continue;
+    const n = Number(v.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0) return { ok: false, mensaje: 'Revise las cantidades del borrador.' };
+    items.push({ motivo_id: k.slice(9), cantidad: n });
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_borrador_mermas', { p_turno: turnoId, p_items: items });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}/cerrar`);
+  revalidatePath('/produccion/turnos/cierre');
+  return { ok: true, mensaje: 'Borrador de mermas guardado. Se puede corregir hasta que se registre el cierre del día.' };
 }
 
 /**
@@ -487,19 +509,27 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   if ('ok' in fir) return { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'jefe de día') };
   const uid = texto(f, 'uid');
   if (!uid) return { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' };
+  // J3: quién pesó las mermas del día y a qué hora (hora de La Paz).
+  const pesadoPor = texto(f, 'pesado_por');
+  const pesadoEn = horaLocalAIso(texto(f, 'pesado_en'));
+  if (f.has('pesado_por') && !pesadoPor) return { ok: false, mensaje: 'Elija quién pesó las mermas del día.', campo: 'pesado_por', errorCampo: 'Dato obligatorio.' };
+  if (f.has('pesado_en') && !pesadoEn) return { ok: false, mensaje: 'Anote la hora del pesaje.', campo: 'pesado_en', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_cierre_dia', {
     p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_mermas: mermas, p_jefe: fir.jefe, p_pin: fir.pin,
     p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid, p_consumo: consumo,
+    p_pesaje: pesadoPor ? { pesado_por: pesadoPor, pesado_en: pesadoEn } : null,
   });
   if (error) return errorBase(error);
-  const r = data as RespuestaPin & { salida_kg?: number; merma_no_explicada_kg?: number | null; aviso_silo?: string | null };
+  const r = data as RespuestaPin & { salida_kg?: number; merma_no_explicada_kg?: number | null; aviso_silo?: string | null; reparto_por?: string | null; misma_persona_pesaje?: boolean };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
   // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
   const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (merma no explicada).` : '';
-  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
+  const reparto = r.reparto_por === 'borrador' ? ' Mermas repartidas por el borrador de cada jefe.' : r.reparto_por === 'envasado' ? ' Algún turno no dejó borrador: las mermas se repartieron por lo envasado.' : '';
+  const misma = r.misma_persona_pesaje ? ' Pesó y registró la misma persona: lo aprueba gerencia o el administrador.' : '';
+  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${reparto}${misma}${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */

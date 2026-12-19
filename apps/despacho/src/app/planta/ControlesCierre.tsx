@@ -19,7 +19,7 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
   turnoId: string; c: Controles; envasadoKg: number; bolsas: number; hh: number;
 }) {
   const t = envasadoKg / 1000;
-  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : null;
+  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : clave === 'borrador_mermas' ? '#borrador' : null;
   return (
     <section className="tarjeta jt-controles" aria-labelledby="jt-controles-titulo">
       <p className={c.tardio ? 'jt-tope tardio' : 'jt-tope'}>
@@ -60,7 +60,7 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
               <div className="jt-fila-cabeza">
                 <span aria-hidden="true" className={mal ? 'jt-marca rojo-texto' : 'jt-marca'}>{i.ok ? '✓' : '✕'}</span>
                 <span><b>{i.texto}</b><small>{i.detalle}</small></span>
-                {mal && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : 'Poner motivo'}</Link>}
+                {mal && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : 'Poner motivo'}</Link>}
               </div>
             </li>
           );
