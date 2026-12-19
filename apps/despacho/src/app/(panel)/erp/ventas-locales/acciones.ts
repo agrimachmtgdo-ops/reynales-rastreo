@@ -21,7 +21,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 /** Solo rutas de venta local; se conserva «?id=uuid» (ficha) o «?planta=uuid» (caja, precios). */
 function destino(f: FormData) {
   const v = texto(f, 'volver');
-  if (v && /^\/erp\/ventas-locales(\/precios|\/caja)?(\?(id|planta)=[0-9a-f-]{36}(&fecha=\d{4}-\d{2}-\d{2})?)?$/i.test(v)) return v;
+  if (v && /^\/erp\/ventas-locales(\/precios|\/caja|\/carga)?(\?(id|planta)=[0-9a-f-]{36}(&fecha=\d{4}-\d{2}-\d{2})?)?$/i.test(v)) return v;
   return RUTA;
 }
 /** Con un error se vuelve al formulario enviado (Borrador.tsx recupera lo escrito). */
@@ -133,4 +133,38 @@ export async function cerrarCaja(f: FormData) {
   await llamar(f, 'vl_caja_cerrar', {
     p_unidad: uuid(texto(f, 'unidad')), p_fecha: texto(f, 'fecha'), p_contado: leerMonto(texto(f, 'contado')), p_motivo: texto(f, 'motivo'),
   }, 'Caja del día cerrada.');
+}
+
+/** Carga en almacén: por cada producto, hasta dos lotes con sus sacos contados (lote_<línea>_<n>, sacos_<línea>_<n>). */
+export async function cargarNota(f: FormData) {
+  const cargas: { linea_id: string; lote_id: string; sacos: number }[] = [];
+  for (const linea of f.getAll('linea').map(String)) {
+    if (!uuid(linea)) continue;
+    for (const k of [0, 1]) {
+      const lote = uuid(texto(f, `lote_${linea}_${k}`));
+      const sacos = leerMonto(texto(f, `sacos_${linea}_${k}`));
+      if (!lote && sacos === null) continue;
+      if (!lote) volver(f, false, 'Elija el lote de cada producto.');
+      if (sacos === null || sacos <= 0 || !Number.isInteger(sacos)) volver(f, false, 'Escriba los sacos contados de cada lote (número entero).');
+      cargas.push({ linea_id: linea, lote_id: lote!, sacos: sacos! });
+    }
+  }
+  if (cargas.length === 0) volver(f, false, 'Indique el lote y los sacos de cada producto.');
+  await llamar(f, 'vl_cargar', { p_nota: uuid(texto(f, 'id')), p_cargas: cargas },
+    `${texto(f, 'codigo') ?? 'La nota'} cargada: portería ya puede dejarla salir.`);
+}
+
+/** Devolución después de la salida: sacos por lote que vuelven; la aprueba gerencia (nota de crédito y vuelta al lote). */
+export async function registrarDevolucion(f: FormData) {
+  const cargas: { carga_id: string; sacos: number }[] = [];
+  for (const carga of f.getAll('carga').map(String)) {
+    if (!uuid(carga)) continue;
+    const sacos = leerMonto(texto(f, `dev_${carga}`));
+    if (sacos === null || sacos === 0) continue;
+    if (sacos < 0 || !Number.isInteger(sacos)) volver(f, false, 'Los sacos que vuelven deben ser un número entero.');
+    cargas.push({ carga_id: carga, sacos });
+  }
+  if (cargas.length === 0) volver(f, false, 'Escriba cuántos sacos vuelven de al menos un lote.');
+  await llamar(f, 'vl_devolucion_registrar', { p_nota: uuid(texto(f, 'id')), p: { cargas, motivo: texto(f, 'motivo') } },
+    'Devolución registrada: espera la aprobación de gerencia.');
 }

@@ -8,16 +8,16 @@
 --   1. Comprueba que el historial está EXACTAMENTE como se revisó el 18-12-2026 (142 filas, versión y nombre); si no,
 --      se detiene sin cambiar nada.
 --   2. Borra 4 filas vacías (sin sentencias) que ocupan la versión correcta de 4 migraciones registradas dos veces.
---   3. Cambia versión y nombre de 60 filas registradas con otra versión (la del día en que se aplicaron) o con el
+--   3. Cambia versión y nombre de 61 filas registradas con otra versión (la del día en que se aplicaron) o con el
 --      nombre del archivo dentro del nombre; conserva sus sentencias.
 --   4. Agrega 184 filas de migraciones cuyo efecto se comprobó en la base pero que no quedaron registradas
 --      (sentencias vacías; created_by = 'alinear_historial_yacuiba').
 --   5. Verifica que el historial quedó IGUAL a los 322 archivos del repositorio (versión y nombre); si no, se deshace.
---   La migración 20280401000100_fase0_cierre_pantallas_anteriores NO se registra: todavía no está aplicada.
+--   La migración 20280402000100_fase0_cierre_pantallas_anteriores NO se registra: todavía no está aplicada.
 --
 -- Cómo correrlo: en el SQL Editor de Supabase del proyecto de Yacuiba, todo el archivo de una vez, con la autorización
 -- del Gerente General. Después: node scripts/comparar-migraciones.mjs con la lista nueva debe decir «al día» salvo las
--- migraciones nuevas (por ahora solo 20280401000100).
+-- migraciones nuevas (por ahora solo 20280402000100).
 --
 -- Cómo deshacerlo (vuelve exactamente a lo de antes):
 --   begin;
@@ -206,7 +206,7 @@ end $$;
 delete from supabase_migrations.schema_migrations s using alinear_dobles d
  where s.version = d.version and s.name = d.name;
 
--- 3. Sesenta filas con otra versión u otro nombre: se renumeran y renombran como el archivo (se conservan las sentencias).
+-- 3. Sesenta y una filas con otra versión u otro nombre: se renumeran y renombran como el archivo (se conservan las sentencias).
 create temp table alinear_renombrar (version_antes text primary key, name_antes text not null,
                                      version text not null unique, name text not null) on commit drop;
 insert into alinear_renombrar (version_antes, name_antes, version, name) values
@@ -269,7 +269,8 @@ insert into alinear_renombrar (version_antes, name_antes, version, name) values
   ('20261212140452', '20271001000100_empresa', '20271001000100', 'empresa'),
   ('20261212143002', '20271002000100_base_nueva', '20271002000100', 'base_nueva'),
   ('20261212174329', 'mercado_sunat_horario', '20271005000100', 'mercado_sunat_horario'),
-  ('20261218012225', 'produccion_auditoria_f2', '20280330000100', 'produccion_auditoria_f2');
+  ('20261218012225', 'produccion_auditoria_f2', '20280330000100', 'produccion_auditoria_f2'),
+  ('20261218015910', 'vl_presentacion_codigo_fix', '20280401000100', 'vl_presentacion_codigo_fix');
 
 update supabase_migrations.schema_migrations s
    set version = r.version, name = r.name
@@ -494,7 +495,6 @@ insert into alinear_esperado (version, name) values
   ('20261216000100', 'productos'),
   ('20261217000100', 'lotes_balanza'),
   ('20261218000100', 'inspeccion_precinto'),
-  ('20261218015910', 'vl_presentacion_codigo_fix'),
   ('20261219000100', 'requisitos_documentos'),
   ('20261220000100', 'prueba_entrega'),
   ('20261221000100', 'metas_reportes'),
@@ -787,7 +787,8 @@ insert into alinear_esperado (version, name) values
   ('20280328000100', 'venta_local_vl1'),
   ('20280329000100', 'erp_recepcion_parcial_firma_conciliacion'),
   ('20280330000100', 'produccion_auditoria_f2'),
-  ('20280331000100', 'proformas_fase1');
+  ('20280331000100', 'proformas_fase1'),
+  ('20280401000100', 'vl_presentacion_codigo_fix');
 
 do $$
 declare

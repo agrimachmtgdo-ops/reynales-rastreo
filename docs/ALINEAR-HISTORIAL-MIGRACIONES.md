@@ -11,7 +11,7 @@ coincide con la carpeta `supabase/migrations`:
 |---|---|
 | Filas en el historial de Yacuiba | 142 |
 | Archivos en el repositorio (sin la Fase 0) | 322 |
-| Filas con otra versión o nombre (se aplicaron con la fecha del día) | 60 |
+| Filas con otra versión o nombre (se aplicaron con la fecha del día) | 61 |
 | Archivos sin fila (aplicados por el editor SQL u otro camino) | 184 |
 | Filas vacías duplicadas | 4 |
 
@@ -39,7 +39,7 @@ está exactamente como se revisó, y al final verifica que quedó igual a los 32
 archivo explica cómo volver atrás.
 
 Se corre una sola vez, en el SQL Editor de Yacuiba, con la autorización del Gerente General. La migración
-`20280401000100_fase0_cierre_pantallas_anteriores` se aplica aparte y queda registrada normalmente.
+`20280402000100_fase0_cierre_pantallas_anteriores` se aplica aparte y queda registrada normalmente.
 
 ## Para que no vuelva a pasar
 

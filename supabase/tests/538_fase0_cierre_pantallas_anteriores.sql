@@ -1,4 +1,4 @@
--- Fase 0 · Cierre de las pantallas anteriores de dinero (20280401000100): Tesorería, Finanzas anterior, Cobranzas
+-- Fase 0 · Cierre de las pantallas anteriores de dinero (20280402000100): Tesorería, Finanzas anterior, Cobranzas
 -- anterior y los pagos de estiba de Almacén ya no escriben. Un usuario de finanzas no ejecuta sus funciones ni escribe
 -- en sus tablas, pero sigue leyendo (cxc_cuotas). Lo compartido sigue abierto, y en el ERP la estiba se liquida y se
 -- aprueba y la cuenta bancaria del proveedor la registra solo el Jefe administrativo financiero.

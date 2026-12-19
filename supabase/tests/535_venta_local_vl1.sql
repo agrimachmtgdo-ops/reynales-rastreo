@@ -38,10 +38,11 @@ insert into public.erp_cargos (usuario_id, cargo) values (:'ger', 'gerente_gener
 update public.configuracion set valor = 'false'::jsonb where clave = 'lotes_bloquear_no_liberado';
 select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
 select id as mon from public.unidades_negocio where nombre = 'Monteagudo' \gset
+select public.erp__hoy() as hoy \gset
 insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias)
 values ('Harina Integral 535', 'terminado', 'HI', 'saco_50', 180) returning id as hi \gset
 insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias)
-values ('Expeller 535', 'terminado', 'EX', 'saco_40', 180) returning id as ex \gset
+values ('Torta 535', 'terminado', 'EX', 'saco_40', 180) returning id as ex \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos)
 values (:'hi', 'HI-535-01', current_date, current_date + 180, 'saco_50', 'liberado', 'inventario_inicial', 100, 5000) returning id as lote \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'lote', 'inventario_inicial', 100, 5000);
@@ -74,11 +75,11 @@ select pg_temp.verificar(pg_temp.falla(format('select public.vl_precio_fijar(%L,
 reset role;
 select pg_temp.como(:'ger');
 set role authenticated;
-select pg_temp.verificar(pg_temp.falla(format('select public.vl_precio_fijar(%L, %L, 210, %L)', :'yac', :'hi', current_date - 1)) like '%hacia atrás%',
+select pg_temp.verificar(pg_temp.falla(format('select public.vl_precio_fijar(%L, %L, 210, %L)', :'yac', :'hi', :'hoy'::date - 1)) like '%hacia atrás%',
                          'el precio no se fija hacia atrás');
 select public.vl_precio_fijar(:'yac', :'hi', 200, null);
 select public.vl_precio_fijar(:'yac', :'hi', 210, null);
-select public.vl_precio_fijar(:'yac', :'hi', 220, current_date + 10);
+select public.vl_precio_fijar(:'yac', :'hi', 220, :'hoy'::date + 10);
 select pg_temp.verificar((select precio_saco = 210 and proximo = 220 from public.vl_precios_lista(:'yac') where producto_id = :'hi'),
                          'precio vigente Bs 210 (el del mismo día se reemplaza) y el próximo Bs 220 desde dentro de 10 días');
 reset role;
@@ -160,7 +161,7 @@ select public.vl_cobrar(:'n1', '{"medio":"efectivo"}') as k1 \gset
 select public.vl_cobrar(:'n2', jsonb_build_object('medio', 'qr', 'cuenta_id', :'banco', 'referencia', 'OP-77')) as k2 \gset
 reset role;
 select pg_temp.verificar((select n.estado = 'lista' and k.estado = 'confirmado' and k.confirmado_por = :'con'::uuid and k.cuenta_id = :'caja'::uuid
-                                 and f.numero = 'NV-YAC-000001' and f.nota_venta_id = n.id and f.total = 8000 and f.vence_fijo = current_date
+                                 and f.numero = 'NV-YAC-000001' and f.nota_venta_id = n.id and f.total = 8000 and f.vence_fijo = :'hoy'::date
                                  and f.kg = 2000 and f.sacos = 40 and public.erp__saldo_factura(f.id) = 0
                             from public.vl_notas n join public.erp_cobros k on k.id = n.cobro_id join public.erp_facturas f on f.id = n.factura_id
                            where n.id = :'n1'),
@@ -240,7 +241,7 @@ select public.vl_nota_registrar(jsonb_build_object('unidad_id', :'yac', 'tercero
 select public.vl_nota_registrar(jsonb_build_object('unidad_id', :'yac', 'tercero_id', :'t2', 'forma_pago', 'credito', 'plazo_dias', 15,
   'lineas', jsonb_build_array(jsonb_build_object('producto_id', :'hi', 'sacos', 10)))) as n6 \gset
 reset role;
-select pg_temp.verificar((select n.estado = 'lista' and n.factura_numero = 'F-0099' and f.total = 4200 and f.vence_fijo = current_date + 30
+select pg_temp.verificar((select n.estado = 'lista' and n.factura_numero = 'F-0099' and f.total = 4200 and f.vence_fijo = :'hoy'::date + 30
                                  and public.erp__saldo_factura(f.id) = 4200
                             from public.vl_notas n join public.erp_facturas f on f.id = n.factura_id where n.id = :'n5'),
                          'crédito dentro del límite: lista para cargar y deuda de Bs 4.200 que vence en 30 días');
