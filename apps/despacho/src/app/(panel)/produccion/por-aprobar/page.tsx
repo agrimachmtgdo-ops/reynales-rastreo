@@ -1,0 +1,142 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { hoyBolivia } from '@/lib/reportes';
+import { mensajeError } from '@/lib/errores';
+import { armarBandeja, diaCorto, haceDias, type CierreBandeja, type LineaBandeja, type LoteBandeja, type TurnoBandeja } from '@/lib/porAprobar';
+
+export const dynamic = 'force-dynamic';
+
+const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
+const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-BO')} ${n === 1 ? uno : varios}`;
+
+/**
+ * Auditoría de producción · fase 3: bandeja «Por aprobar». Lo que espera a Producción, en un solo lugar y del más
+ * antiguo al más nuevo. Aquí no se aprueba: cada fila abre la pantalla donde ya se revisa y aprueba.
+ */
+export default async function PaginaPorAprobar() {
+  const hoy = hoyBolivia();
+  const supabase = await crearClienteServidor();
+  const [{ data: permisos }, lineasR, turnosR, cierresR, lotesR, productosR] = await Promise.all([
+    consultarPermisos(supabase),
+    supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').eq('activo', true).order('orden'),
+    supabase.from('turnos_planta').select('id, linea_id, fecha, estado, correccion_hasta, registro_tardio, turno:turnos_plantilla(nombre)')
+      .eq('estado', 'cerrado').order('fecha').limit(500),
+    supabase.from('cierres_dia_planta').select('id, linea_id, fecha, estado').eq('estado', 'registrado').order('fecha').limit(500),
+    supabase.from('lotes_producidos').select('id, codigo, producto_id, estado, fecha_produccion, saldo_kg, producto:productos(nombre)')
+      .eq('estado', 'en_analisis').eq('clase', 'terminado').order('fecha_produccion').limit(500),
+    supabase.from('productos').select('id, producto_base_id, dias_liberacion'),
+  ]);
+
+  const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Bandeja de aprobación</span></p>;
+  if (!permisos.veBalance && !permisos.apruebaTurnos) {
+    return <section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><p className="vacio-catalogo">Esta bandeja es para Producción, gerencia y el administrador.</p></section>;
+  }
+  const error = [lineasR, turnosR, cierresR, lotesR, productosR].find((r) => r.error)?.error;
+  if (error) {
+    return <section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><div className="mensaje-error">{mensajeError(error, 'No se pudo leer la bandeja.')}</div></section>;
+  }
+
+  // Los turnos de las líneas «por día» se aprueban con su cierre: hace falta saber qué días ya tienen cierre.
+  const turnosData = (turnosR.data ?? []) as unknown as (Omit<TurnoBandeja, 'nombre'> & { turno: { nombre: string } | null })[];
+  const lineas = (lineasR.data ?? []) as LineaBandeja[];
+  const lineasDia = lineas.filter((l) => l.registro_consumo === 'dia').map((l) => l.id);
+  const fechasDia = [...new Set(turnosData.filter((t) => lineasDia.includes(t.linea_id)).map((t) => t.fecha))];
+  const { data: cierresDias } = lineasDia.length && fechasDia.length
+    ? await supabase.from('cierres_dia_planta').select('id, linea_id, fecha, estado').in('linea_id', lineasDia).in('fecha', fechasDia).neq('estado', 'anulado')
+    : { data: [] };
+  const cierres = [...((cierresR.data ?? []) as CierreBandeja[]), ...((cierresDias ?? []) as CierreBandeja[])]
+    .filter((c, i, a) => a.findIndex((d) => d.id === c.id) === i);
+
+  type ProductoDias = { id: string; producto_base_id: string | null; dias_liberacion: number | null };
+  const productos = new Map(((productosR.data ?? []) as ProductoDias[]).map((p) => [p.id, p]));
+  const diasLiberacion = (id: string) => {
+    const p = productos.get(id);
+    return Number(p?.dias_liberacion) || Number(productos.get(p?.producto_base_id ?? '')?.dias_liberacion) || 0;
+  };
+  const lotes = ((lotesR.data ?? []) as unknown as (Omit<LoteBandeja, 'producto'> & { producto: { nombre: string } | null })[])
+    .map((l) => ({ ...l, producto: l.producto?.nombre ?? null }));
+
+  const b = armarBandeja({ lineas, turnos: turnosData.map((t) => ({ ...t, nombre: t.turno?.nombre ?? null })), cierres, lotes, diasLiberacion }, hoy);
+  const antiguo = (fechas: string[]) => (fechas.length ? `desde el ${diaCorto(fechas[0]!)}` : 'al día');
+  const kgLotes = b.lotes.reduce((s, l) => s + l.kg, 0);
+
+  return (
+    <section className="rp-pagina">
+      <div className="rp-cabecera">
+        {migas}
+        <h1>Bandeja de aprobación</h1>
+        <p className="rp-bajada">{b.total ? 'Del más antiguo al más nuevo. Cada fila abre la pantalla donde se revisa y aprueba.' : 'No hay nada pendiente.'}</p>
+      </div>
+
+      <div className="rp-cifras">
+        <div><small>Turnos por aprobar</small><strong className={b.turnos.length ? 'ambar' : 'verde'}>{b.turnos.length}</strong><span>{antiguo(b.turnos.map((t) => t.fecha))}</span></div>
+        <div><small>Cierres del día</small><strong className={b.cierres.length ? 'ambar' : 'verde'}>{b.cierres.length}</strong><span>{antiguo(b.cierres.map((c) => c.fecha))}</span></div>
+        <div><small>Lotes en análisis atrasados</small><strong className={b.lotes.length ? 'rojo' : 'verde'}>{b.lotes.length}</strong><span>{b.lotes.length ? `${kg(kgLotes)} · ${antiguo(b.lotes.map((l) => l.fecha))}` : 'al día'}</span></div>
+      </div>
+
+      <h2 className="rp-seccion-titulo">Turnos por aprobar</h2>
+      <div className="tabla-desplazable">
+        <table className="tabla-importar tabla-tarjetas">
+          <thead><tr><th>Turno</th><th>Línea</th><th>Fecha</th><th>Espera</th><th></th></tr></thead>
+          <tbody>
+            {b.turnos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">No hay turnos cerrados sin aprobar.</td></tr>}
+            {b.turnos.map((t) => (
+              <tr key={t.id}>
+                <td>{t.nombre}{t.tardio ? <small> · registrado tarde</small> : null}</td>
+                <td data-etiqueta="Línea">{t.linea}</td>
+                <td data-etiqueta="Fecha">{diaCorto(t.fecha)}</td>
+                <td data-etiqueta="Espera">{haceDias(t.dias)}</td>
+                <td>{permisos.apruebaTurnos ? <Link className="boton secundario boton-chico" href={`/produccion/turnos/${t.id}`}>Revisar ›</Link> : <Link href={`/produccion/turnos/${t.id}`}>Ver</Link>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 className="rp-seccion-titulo">Cierres del día</h2>
+      <p className="rp-ayuda">En las líneas que cierran por día, al aprobar el cierre quedan aprobados sus turnos.</p>
+      <div className="tabla-desplazable">
+        <table className="tabla-importar tabla-tarjetas">
+          <thead><tr><th>Día</th><th>Línea</th><th>Estado</th><th>Espera</th><th></th></tr></thead>
+          <tbody>
+            {b.cierres.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">No hay cierres del día pendientes.</td></tr>}
+            {b.cierres.map((c) => (
+              <tr key={`${c.lineaId}${c.fecha}`}>
+                <td>{diaCorto(c.fecha)}</td>
+                <td data-etiqueta="Línea">{c.linea}</td>
+                <td data-etiqueta="Estado">
+                  <span className={`etiqueta-estado ${c.falta ? 'alerta' : 'pendiente'}`}>{c.falta ? 'Falta registrar el cierre' : 'Por aprobar'}</span>
+                  {c.turnos ? <small> · {plural(c.turnos, 'turno', 'turnos')}</small> : null}
+                </td>
+                <td data-etiqueta="Espera">{haceDias(c.dias)}</td>
+                <td><Link className="boton secundario boton-chico" href={`/produccion/turnos/cierre?linea=${c.lineaId}&fecha=${c.fecha}`}>{c.falta ? 'Registrar ›' : 'Revisar ›'}</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 className="rp-seccion-titulo">Lotes en análisis atrasados</h2>
+      <p className="rp-ayuda">Pasaron su plazo de liberación (Catálogos › Productos; sin dato, al día siguiente de producidos).</p>
+      <div className="tabla-desplazable">
+        <table className="tabla-importar tabla-tarjetas">
+          <thead><tr><th>Lote</th><th>Producto</th><th>Producido</th><th>Atraso</th><th className="numero">Saldo</th><th></th></tr></thead>
+          <tbody>
+            {b.lotes.length === 0 && <tr><td colSpan={6} className="vacio-catalogo">Ningún lote está atrasado en análisis.</td></tr>}
+            {b.lotes.map((l) => (
+              <tr key={l.id}>
+                <td>{l.codigo}</td>
+                <td data-etiqueta="Producto">{l.producto}</td>
+                <td data-etiqueta="Producido">{diaCorto(l.fecha)}</td>
+                <td data-etiqueta="Atraso"><span className="etiqueta-estado alerta">{plural(l.atraso, 'día', 'días')}</span></td>
+                <td data-etiqueta="Saldo" className="numero">{kg(l.kg)}</td>
+                <td><Link className="boton secundario boton-chico" href={`/lotes?q=${encodeURIComponent(l.codigo)}`}>Ver lote ›</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
