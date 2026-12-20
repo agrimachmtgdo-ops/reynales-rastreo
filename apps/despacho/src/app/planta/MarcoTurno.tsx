@@ -333,8 +333,8 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
       {estimada ? (
         <div className="tn-cifras t4-cifras-turno pt-cifras">
           <div className="pt-cifra-marca"><small>Producción estimada a silo{vivo?.est?.silo_llenado ? ` · ${vivo.est.silo_llenado.codigo}` : ''}</small>
-            <strong className="verde">{kgTexto(Number(vivo?.est?.total_kg ?? 0))}</strong>
-            <span>{duracion ? `Por ${horasCortas(Number(vivo?.est?.turno_h ?? duracion.horas))} de turno desde las ${horaLaPaz(duracion.desde)}` : 'Por horas de extrusora'} · se asienta al cerrar</span></div>
+            <strong>{kgTexto(Number(vivo?.est?.total_kg ?? 0))}</strong>
+            <span>{duracion ? `Supuesta con ${horasCortas(Number(vivo?.est?.turno_h ?? duracion.horas))} de turno desde las ${horaLaPaz(duracion.desde)}` : 'Por horas de extrusora'} · entra al stock al cerrar, con las horas anotadas</span></div>
           <div><small>Materia prima usada</small>
             <strong>{vivo?.est?.materia_prima_kg != null ? kgTexto(Number(vivo.est.materia_prima_kg)) : '—'}</strong>
             <span>{materiaPrimaDe || 'Por receta, al cerrar'}</span></div>

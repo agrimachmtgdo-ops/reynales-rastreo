@@ -44,12 +44,17 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
   const [balanza, setBalanza] = useState('');
   const [fecha, setFecha] = useState(ahoraLaPaz);
   const [vacio, setVacio] = useState(false);
+  // Auditoría de turnos · Fase A · conteo a ciegas: el número se confirma (y queda fijo) antes de ver el saldo del sistema.
+  const [confirmado, setConfirmado] = useState(false);
+  const [primerConteo, setPrimerConteo] = useState<string | null>(null);
+  const [recuentos, setRecuentos] = useState(0);
   const p = PRES.find((x) => x.id === pres)!;
   const n = Math.floor(leerCantidad(unidades));
   const kgBalanza = pres === 'big_bag_1200' ? leerCantidad(balanza) : 0;
   const kg = kgBalanza || n * (p.kg ?? 0);
-  // Auditoría fase 2 · conteo a ciegas: el saldo del sistema se muestra recién cuando se escribió lo contado.
-  const contado = kg > 0;
+  // Auditoría de turnos · Fase A: el saldo del sistema se muestra recién cuando el conteo está confirmado (antes bastaba
+  // con escribir un dígito y se veía el saldo, y los sacos terminaban copiando el estimado).
+  const contado = confirmado && kg > 0;
   const saldo = silo ? silo.lotes.reduce((a, l) => a + l.saldo_kg, 0) : 0;
   const fifo = silo && kg > 0 ? repartoFifo(silo.lotes, kg) : null;
   const tope = silo?.tope;
@@ -59,12 +64,15 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
   const codigoNuevo = codigoPtActivo && origen ? codigoPt(origen.codigo, codigosPt) : null;
   const queda = Math.max(0, saldo - kg);
   const unidadTxt = p.unidad === 'big bags' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos';
-  const listo = Boolean(silo && producto && kg > 0 && situacion !== 'excede');
-  const textoBoton = pendiente ? 'Registrando…' : kg > 0 ? `Registrar envasado · ${n0(kg)} kg` : 'Registrar envasado';
+  const listo = Boolean(silo && producto && contado && situacion !== 'excede');
+  const textoBoton = pendiente ? 'Registrando…' : kg > 0 && !confirmado ? 'Confirme el conteo primero' : kg > 0 ? `Registrar envasado · ${n0(kg)} kg` : 'Registrar envasado';
 
   // Registrado: nuevo identificador y cantidad en blanco para el siguiente envasado.
   useEffect(() => {
-    if (estado?.ok) { setUid(nuevoUid()); setUnidades(''); setBalanza(''); setFecha(ahoraLaPaz()); setVacio(false); }
+    if (estado?.ok) {
+      setUid(nuevoUid()); setUnidades(''); setBalanza(''); setFecha(ahoraLaPaz()); setVacio(false);
+      setConfirmado(false); setPrimerConteo(null); setRecuentos(0);
+    }
   }, [estado]);
 
   return (
@@ -73,6 +81,9 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
       <input type="hidden" name="silo_id" value={siloId} />
       <input type="hidden" name="producto_id" value={producto?.id ?? ''} />
       <input type="hidden" name="presentacion" value={pres} />
+      <input type="hidden" name="conteo_confirmado" value={confirmado ? '1' : ''} />
+      <input type="hidden" name="primer_conteo" value={primerConteo ?? ''} />
+      <input type="hidden" name="recuentos" value={recuentos} />
 
       <div className="ev-columna">
         <section className="ev-tarjeta" aria-labelledby="ev-t1">
@@ -112,21 +123,21 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
           <div className="ev-alternar" role="group" aria-label="Presentación">
             {PRES.map((x) => (
               <button key={x.id} type="button" className={pres === x.id ? 'activo' : undefined} aria-pressed={pres === x.id}
-                onClick={() => setPres(x.id)}>{x.texto}</button>
+                disabled={confirmado} onClick={() => setPres(x.id)}>{x.texto}</button>
             ))}
           </div>
           <div className="ev-campos3">
             <label>{p.unidad === 'big bags' ? 'Big bags' : 'Sacos'}
               <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Ej. 20"
-                aria-invalid={situacion === 'excede' || undefined} />
-              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó: el saldo del sistema se muestra después.</span>}
+                readOnly={confirmado} aria-invalid={situacion === 'excede' || undefined} />
+              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó y confirme: el saldo del sistema se muestra después.</span>}
               {silo && tope && contado && <span className={`ev-ayuda${situacion === 'excede' ? ' ev-mal' : ''}`}>
                 Según el sistema: máximo {n0(maximo)} {p.unidad} con el saldo del silo{tope.activo ? ` (+${pct(tope.tolerancia_pct)} %)` : ''}
               </span>}
             </label>
             {pres === 'big_bag_1200' ? (
               <label>Peso real de balanza (kg)
-                <input name="kg_balanza" inputMode="decimal" value={balanza} onChange={(e) => setBalanza(e.target.value)} placeholder="Opcional · ej. 2.410" />
+                <input name="kg_balanza" inputMode="decimal" value={balanza} onChange={(e) => setBalanza(e.target.value)} placeholder="Opcional · ej. 2.410" readOnly={confirmado} />
               </label>
             ) : (
               <label>Peso por saco<input value={`${p.kg} kg`} readOnly tabIndex={-1} className="ev-solo-lectura" /></label>
@@ -135,6 +146,21 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
               <input type="datetime-local" name="envasado_en" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </label>
           </div>
+          {silo && (
+            <div className="ev-conteo">
+              {!confirmado ? (
+                <button type="button" className="boton secundario" disabled={!(kg > 0)}
+                  onClick={() => { setConfirmado(true); if (primerConteo == null) setPrimerConteo(unidades.trim()); }}>
+                  Confirmar conteo{n > 0 ? ` · ${n.toLocaleString('es-BO')} ${unidadTxt}` : ''}
+                </button>
+              ) : (
+                <p className="ev-ayuda">Conteo confirmado: {n.toLocaleString('es-BO')} {unidadTxt}.{' '}
+                  <button type="button" className="enlace-archivo" onClick={() => { setConfirmado(false); setUnidades(''); setBalanza(''); setRecuentos((x) => x + 1); }}>
+                    Volver a contar</button>
+                  {' '}(queda anotado el primer conteo)</p>
+              )}
+            </div>
+          )}
           {silo && (
             <label className="ev-vacio">
               <input type="checkbox" name="silo_vacio" value="1" checked={vacio} onChange={(e) => setVacio(e.target.checked)} />
@@ -173,17 +199,19 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             <strong>{n0(kg)} kg</strong>
             <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg`}` : 'Escriba la cantidad'}</span>
           </div>
-          <div className={`ev-barra ev-barra-${situacion}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctSale(kg, saldo)}
-            aria-label="Parte del silo que sale">
-            <span style={{ width: `${pctSale(kg, saldo)}%` }} />
-          </div>
+          {contado && (
+            <div className={`ev-barra ev-barra-${situacion}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctSale(kg, saldo)}
+              aria-label="Parte del silo que sale">
+              <span style={{ width: `${pctSale(kg, saldo)}%` }} />
+            </div>
+          )}
           {silo && contado && (
             <dl className="ev-saldos">
               <div><dt>{silo.codigo} tenía</dt><dd>{n0(saldo)} kg</dd></div>
               <div><dt>Queda</dt><dd>{n0(queda)} kg</dd></div>
             </dl>
           )}
-          {fifo && fifo.partes.length > 1 && (
+          {contado && fifo && fifo.partes.length > 1 && (
             <ul className="ev-fifo">
               {fifo.partes.map((x) => <li key={x.codigo}><span className="ev-codigo">{x.codigo} · {fechaCorta(x.fecha)}</span><strong>{n0(x.kg)} kg</strong></li>)}
             </ul>
