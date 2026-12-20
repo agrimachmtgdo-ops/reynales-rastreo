@@ -30,6 +30,7 @@ import { jefesParaAnular } from '@/lib/anulacionFirma';
 import {
   balanceSimple, decisionAprobar, oeeImposible, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
   producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type DuracionBase, type Semaforo,
+  compararSensor, horasTexto, textoFaltantes, type Faltantes, type SensorTurno,
 } from '@/lib/revisionTurno';
 import '../revision.css';
 
@@ -115,6 +116,13 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { data: est3 } = await supabase.rpc('estimado_turno', { p_turno: t.id });
   const estimado = (est3 as EstimadoTurno | null)?.aplica ? (est3 as EstimadoTurno) : null;
   const silosProducto = estimado ? ((await supabase.rpc('silos_producto_linea', { p_linea: t.linea_id })).data as SiloProducto[] | null) : null;
+  // Auditoría de turnos · Fase A: lo que falta anotar (bloquea «Aprobar» en pantalla, como en la base) y las horas
+  // de marcha que midió el sensor (ESP32) en el horario del turno, para compararlas con las anotadas.
+  const [{ data: falt }, { data: sens }] = estimado
+    ? await Promise.all([supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }), supabase.rpc('marcha_sensor_turno', { p_turno: t.id })])
+    : [{ data: null }, { data: null }];
+  const faltanDatos = textoFaltantes(falt as Faltantes | null);
+  const sensor = new Map(((sens as SensorTurno[] | null) ?? []).map((x) => [x.equipo_id, x]));
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const cerrado = t.estado !== 'abierto';
   const rendRevisar = cerrado && !!rendimiento?.pide_motivo;
@@ -142,7 +150,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const decision = decisionAprobar({
     cerrado: t.estado === 'cerrado', correccion, porDia, apruebaTurnos: permisos.apruebaTurnos, esAdmin: permisos.reabreTurnos, propio,
     rojas, propiaSinRojas: !!alertas?.propia_sin_rojas, otrosMotivos: dif.fuera || rendRevisar || alertaRevisar,
-    porSupervisor: porSup === true, esGerencia: permisos.perfiles.includes('gerencia'),
+    porSupervisor: porSup === true, esGerencia: permisos.perfiles.includes('gerencia'), faltanDatos,
   });
   const limite = t.estado === 'cerrado' && t.cerrado_en ? Date.parse(t.cerrado_en) + 2 * 3_600_000 : null;
 
@@ -242,14 +250,19 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     <div className="rv-tarjeta">
       <div className="rv-tarjeta-cabeza"><h3>Producción por extrusora</h3><span className="rv-nota">Turno de {duracion}</span></div>
       <div className="rv-tabla-envoltura"><table className="rv-tabla">
-        <thead><tr><th>Extrusora</th><th className="num">Horómetro</th><th className="num">Paradas</th><th className="num">Al silo</th><th className="num">Energía</th></tr></thead>
+        <thead><tr><th>Extrusora</th><th className="num">Horas anotadas</th><th className="num">Sensor</th><th className="num">Horómetro</th><th className="num">Paradas</th><th className="num">Al silo</th><th className="num">Energía</th></tr></thead>
         <tbody>{extrusoras.map((x) => {
           const p = paradasDe(x.id);
           const kwh = energiaDe(x.id);
           const rojo = horometroRojo && horasRojas.has(x.nombre);
+          const sen = sensor.get(x.id);
+          const comp = compararSensor(x.horas_efectivas ?? null, sen ?? null);
           return (
             <tr key={x.id}>
               <td><strong>{x.nombre}</strong></td>
+              <td data-etiqueta="Horas anotadas" className={`num${x.horas_efectivas == null ? ' rojo' : ''}`}>{x.horas_efectivas != null ? horasTexto(Number(x.horas_efectivas)) : 'Sin anotar'}</td>
+              <td data-etiqueta="Sensor" className={`num${comp.aviso ? ' oro' : ''}`}>{sen ? horasTexto(sen.marcha_h) : '—'}
+                {comp.texto && <small>{comp.texto}</small>}</td>
               <td data-etiqueta="Horómetro" className={`num${rojo ? ' rojo' : ''}`}>{x.horometro_h != null ? `${Number(x.horometro_h).toLocaleString('es-BO', { maximumFractionDigits: 2 })} h` : x.horometro ? 'Sin lectura' : '—'}
                 {rojo && <small>más que el turno ({duracion})</small>}</td>
               <td data-etiqueta="Paradas" className="num">{p.registrados ? (p.dentro === p.registrados ? `${p.dentro} min` : `${p.dentro} de ${p.registrados} min`) : '—'}</td>

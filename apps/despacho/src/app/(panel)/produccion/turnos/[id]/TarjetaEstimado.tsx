@@ -18,6 +18,8 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
   const abierto = e.estado_turno === 'abierto';
   const ext = e.extrusoras ?? [];
   const fuera = aditivosFuera(e);
+  // Auditoría de turnos · Fase A: una extrusora sin horas anotadas (fuente «horario») no asienta producción.
+  const sinHoras = ext.some((x) => x.fuente === 'horario');
   return (
     <div className="tarjeta he-tarjeta">
       <div className="bl-tabla-cabeza"><h2>Producción estimada por extrusoras</h2>
@@ -46,19 +48,20 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
           </tbody>
         </table></div>
       )}
-      <div className="he-total"><span>Producción estimada del turno</span><strong>{kgTexto(Number(e.total_kg ?? 0))}</strong></div>
+      <div className="he-total"><span>Producción estimada del turno{sinHoras ? ' (supuesta con el horario)' : ''}</span><strong>{kgTexto(Number(e.total_kg ?? 0))}</strong></div>
+      {sinHoras && <p className="ayuda oro">Faltan las horas anotadas de {ext.filter((x) => x.fuente === 'horario').map((x) => x.nombre).join(', ')}: esta cifra es supuesta y no entra al stock hasta anotarlas.</p>}
       {e.marcha_desde ? <p className="ayuda">La línea corrió desde las {horaLaPaz(e.marcha_desde)} (anotado al cerrar): las horas cuentan desde ahí.</p>
         : e.abierto_tarde && e.abierto_en ? <p className="ayuda oro">El turno se abrió a las {horaLaPaz(e.abierto_en)}, pero el estimado cuenta todo el horario. Si la línea corrió menos, anote la hora de marcha al cerrar.</p> : null}
       {opera && turnoId && ext.length > 0 && e.estado_turno !== 'aprobado' && (
         <details className="he-horas" open={ext.some((x) => x.fuente === 'horario')}>
           <summary>Horas efectivas de las extrusoras</summary>
-          <p className="ayuda">Anote las horas que trabajó cada extrusora en este turno. La producción se calcula con esas horas; si deja una vacía, se usa el horario menos las paradas.{abierto ? '' : ' Al guardar, el silo y la materia prima del turno se vuelven a asentar.'}</p>
+          <p className="ayuda">Anote las horas que trabajó cada extrusora en este turno. La producción se calcula con esas horas: sin las horas de cada extrusora, el turno no entra al stock.{abierto ? '' : ' En un turno cerrado se cambian solo en corrección (cargado tarde o devuelto al jefe) y cada cambio queda en el historial.'}</p>
           <FormularioAccion accion={fijarHorasEfectivas.bind(null, turnoId)} boton="Guardar horas" claseBoton="boton secundario boton-chico">
             {ext.map((x) => (
               <label key={x.id}>{x.nombre}
                 <input name={`horas_${x.id}`} inputMode="decimal" autoComplete="off" maxLength={6}
                   defaultValue={x.horas_efectivas != null ? String(x.horas_efectivas).replace('.', ',') : ''}
-                  placeholder={`${String(Number(x.horario_h ?? x.marcha_h)).replace('.', ',')} (horario)`} />
+                  placeholder="Ej. 11,5" required />
               </label>
             ))}
           </FormularioAccion>
@@ -104,7 +107,8 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
       ) : Number(e.total_kg ?? 0) > 0 ? (
         <div className="he-sin-asentar">
           <p className="ayuda oro">Este turno no se asentó en el stock{e.silo_llenado ? '' : ': la línea no tiene silos de producto'}.</p>
-          {opera && turnoId && e.silo_llenado && (
+          {sinHoras && <p className="ayuda">Anote las horas de cada extrusora: con ellas la producción entra sola al stock.</p>}
+          {opera && turnoId && e.silo_llenado && !sinHoras && (
             <FormularioAccion accion={asentarEstimado.bind(null, turnoId)} boton={`Asentar desde ${e.silo_llenado.codigo}`} claseBoton="boton secundario boton-chico">{null}</FormularioAccion>
           )}
         </div>

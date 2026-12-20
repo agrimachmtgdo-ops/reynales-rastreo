@@ -160,12 +160,17 @@ export function decisionAprobar(x: {
   rojas: AlertaTurno[]; propiaSinRojas?: boolean; otrosMotivos?: boolean;
   /** J2c: lo registró el supervisor en reemplazo del jefe; lo aprueba gerencia (o el administrador). */
   porSupervisor?: boolean; esGerencia?: boolean;
+  /** Auditoría de turnos · Fase A: lo que falta anotar (horas, aditivos). Con algo pendiente nadie aprueba. */
+  faltanDatos?: string | null;
 }): { muestra: boolean; puede: boolean; pideMotivo: boolean; razon: string | null } {
   const muestra = x.cerrado && !x.correccion && !x.porDia && (x.apruebaTurnos || (!!x.porSupervisor && !!x.esGerencia));
   if (muestra && x.porSupervisor && !x.esAdmin && !x.esGerencia) {
     return { muestra, puede: false, pideMotivo: false, razon: 'Este turno lo registró el supervisor en reemplazo del jefe: lo aprueba gerencia.' };
   }
   if (!muestra) return { muestra, puede: false, pideMotivo: false, razon: null };
+  if (x.faltanDatos) {
+    return { muestra, puede: false, pideMotivo: false, razon: `Faltan datos para aprobar: ${x.faltanDatos}. Devuélvalo al jefe para que los anote.` };
+  }
   const bloquean = x.rojas.filter((a) => a.bloquea);
   if (bloquean.length) {
     return { muestra, puede: false, pideMotivo: false,
@@ -176,4 +181,41 @@ export function decisionAprobar(x: {
     return { muestra, puede: false, pideMotivo: false, razon: 'Usted registró este turno y tiene alertas rojas: corríjalo o pida que lo apruebe otra persona.' };
   }
   return { muestra, puede: true, pideMotivo: x.propio || x.rojas.length > 0 || !!x.otrosMotivos, razon: null };
+}
+
+/** Respuesta de faltantes_cierre_turno: horas de extrusoras y aditivos pesados que faltan anotar. */
+export interface Faltantes { aplica?: boolean; horas?: { nombre: string }[]; aditivos?: { producto?: string; codigo?: string }[] }
+
+/** Auditoría de turnos · Fase A: «horas de Extrusora - 1 y peso de Aditivo (GL-01)», o null si no falta nada. */
+export function textoFaltantes(f: Faltantes | null | undefined): string | null {
+  if (!f?.aplica) return null;
+  const partes: string[] = [];
+  const horas = (f.horas ?? []).map((h) => h.nombre);
+  const adit = (f.aditivos ?? []).map((a) => (a.codigo ? `${a.producto ?? a.codigo} (${a.codigo})` : a.producto ?? ''));
+  if (horas.length) partes.push(`horas de ${horas.join(', ')}`);
+  if (adit.length) partes.push(`peso de ${adit.join(', ')}`);
+  return partes.length ? partes.join(' y ') : null;
+}
+
+/** Horas de marcha que midió el sensor (ESP32) en el horario del turno (marcha_sensor_turno). */
+export interface SensorTurno { equipo_id: string; marcha_h: number; con_senal_h: number; turno_h: number }
+
+export const horasTexto = (h: number) => `${Number(h).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} h`;
+
+/** Diferencia aceptada entre horas anotadas y sensor (15 min, el margen de horas que fijó Ronald). */
+export const MARGEN_SENSOR_H = 0.25;
+
+/**
+ * Auditoría de turnos · Fase A: compara las horas anotadas con las del sensor. Avisa si difieren más de 15 min o si el
+ * sensor no tuvo señal parte del turno (entonces su cifra es un piso, no el total).
+ */
+export function compararSensor(anotadas: number | null, s: SensorTurno | null): { aviso: boolean; texto: string | null } {
+  if (!s) return { aviso: false, texto: null };
+  const sinSenal = Number(s.turno_h) - Number(s.con_senal_h);
+  const corte = sinSenal > MARGEN_SENSOR_H ? `sin señal ${horasTexto(sinSenal)}` : null;
+  if (anotadas == null) return { aviso: !!corte, texto: corte };
+  const dif = Number(anotadas) - Number(s.marcha_h);
+  if (Math.abs(dif) <= MARGEN_SENSOR_H) return { aviso: !!corte, texto: corte ?? 'coincide' };
+  const t = `${dif > 0 ? 'anotó' : 'sensor'} ${horasTexto(Math.abs(dif))} más`;
+  return { aviso: true, texto: corte ? `${t} · ${corte}` : t };
 }

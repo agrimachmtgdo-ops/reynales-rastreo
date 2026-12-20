@@ -159,6 +159,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280407000100_mano_obra_j4.sql ]] && continue
   # IA1 · Revisor del cierre de turno: redefine controles_cierre_turno (J3) y turnos_alarmas_fuentes (J2c); al final.
   [[ "$f" == *20280408000100_revisor_turno_ia1.sql ]] && continue
+  # Auditoría de turnos · Fase A (asiento solo con horas, horas en corrección, cierre con horas): al final, después de J4.
+  [[ "$f" == *20280410000100_turnos_auditoria_fase_a.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3105,6 +3107,14 @@ echo "→ ida y vuelta de la reversión (revisor del cierre de turno)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280408000100_revisor_turno_ia1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.revision_turno') is null and to_regprocedure('public.revisor_items_turno(uuid)') is null and position('revisor_items_turno' in pg_get_functiondef('public.controles_cierre_turno(uuid)'::regprocedure)) = 0 and position('borrador_mermas' in pg_get_functiondef('public.controles_cierre_turno(uuid)'::regprocedure)) > 0 and position('turno_con_diferencias' in pg_get_functiondef('public.turnos_alarmas_fuentes(boolean)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave = 'revisor_turno')" | grep -qx t || { echo "FALLÓ: la reversión del revisor no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280408000100_revisor_turno_ia1.sql
+# Auditoría de turnos · Fase A: sin horas no entra producción, horas y marcha solo en corrección, cierre con horas.
+echo "→ Auditoría de turnos · Fase A"
+"${PSQL[@]}" -d "$DB" -f migrations/20280410000100_turnos_auditoria_fase_a.sql
+"${PSQL[@]}" -d "$DB" -f tests/548_turnos_auditoria_fase_a.sql
+echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase A)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280410000100_turnos_auditoria_fase_a.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.asentar_estimado_turno_base(uuid,boolean)') is null and to_regprocedure('public.cerrar_turno_con_horas(uuid,uuid,text,text,jsonb,uuid,jsonb,boolean,time,jsonb)') is null and to_regprocedure('public.marcha_sensor_turno(uuid)') is null and position('faltan_horas' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0 and position('turno_editable_datos' in pg_get_functiondef('public.fijar_horas_efectivas_turno(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de la Fase A de turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280410000100_turnos_auditoria_fase_a.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -175,28 +175,25 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
     if ((previo as { cierre_uid?: string | null } | null)?.cierre_uid === uid) return { ok: true, mensaje: 'Turno cerrado.' };
   }
   // E3 (M1): turno de harina abierto tarde → hora desde la que corrió la línea (el estimado cuenta desde ahí).
-  if (f.has('marcha_desde')) {
-    const hora = texto(f, 'marcha_desde');
-    if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo: 'marcha_desde', errorCampo: 'Hora HH:MM.' };
-    const { error: errMarcha } = await supabase.rpc('fijar_marcha_turno', { p_turno: turnoId, p_hora: hora || null });
-    if (errMarcha) return { ...errorBase(errMarcha), campo: 'marcha_desde', errorCampo: 'Revise la hora.' };
-  }
+  const fijaMarcha = f.has('marcha_desde');
+  const hora = fijaMarcha ? texto(f, 'marcha_desde') : null;
+  if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo: 'marcha_desde', errorCampo: 'Hora HH:MM.' };
   // Plan de datos reales (16-dic): horas efectivas de cada extrusora anotadas al cerrar (mientras no funcione el
-  // horómetro automático). Se guardan antes de cerrar; la base no cierra el turno si falta alguna.
+  // horómetro automático).
   const horas = leerHorasEfectivas(f);
   if ('ok' in horas) return horas;
-  if (horas.length) {
-    const { error: errHoras } = await supabase.rpc('fijar_horas_efectivas_turno', { p_turno: turnoId, p_horas: horas });
-    if (errHoras) return errorBase(errHoras);
-  }
-  // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente. Se guarda DENTRO del
-  // cierre (después del PIN y solo si el turno sigue abierto): un cierre en cola que llega tarde, con el turno ya
-  // cerrado por otro equipo, no reescribe nada.
-  const { data, error } = await supabase.rpc('cerrar_turno', {
+  // Auditoría de turnos · Fase A: la base verifica el PIN y que el turno siga abierto ANTES de guardar la marcha y las
+  // horas, y todo va en una sola operación: con un PIN incorrecto, un cierre que falla o un cierre en cola que llega
+  // tarde (turno ya cerrado por otro equipo) no queda nada guardado. Lo «en proceso» también se guarda dentro (T1b).
+  const { data, error } = await supabase.rpc('cerrar_turno_con_horas', {
     p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas, p_uid: uid || null,
     p_en_proceso: proceso.anotado ? proceso.items : null,
+    p_fijar_marcha: fijaMarcha, p_marcha: hora || null, p_horas: horas.length ? horas : null,
   });
-  if (error) return errorBase(error);
+  if (error) {
+    const r = errorBase(error);
+    return /hora de marcha/i.test(error.message) ? { ...r, campo: 'marcha_desde', errorCampo: 'Revise la hora.' } : r;
+  }
   const r = data as RespuestaPin;
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.', pidePin: repidePin(r) };
@@ -563,12 +560,17 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
   const { data, error } = await supabase.rpc('asentar_estimado', { p_turno: turnoId });
   if (error) return errorBase(error);
   revalidatePath(`/produccion/turnos/${turnoId}`);
-  const r = data as { falta_silo?: boolean } | null;
+  const r = data as { falta_silo?: boolean; faltan_horas?: boolean; equipos?: string } | null;
   if (r?.falta_silo) return { ok: false, mensaje: 'La línea no tiene silos de producto: márquelos en Catálogos → Planta → Silos.' };
+  // Auditoría de turnos · Fase A: sin horas anotadas no entra producción al stock.
+  if (r?.faltan_horas) return { ok: false, mensaje: `Faltan las horas de ${r.equipos ?? 'las extrusoras'}: anótelas y la producción entra sola al stock.` };
   return { ok: true, mensaje: 'Estimado asentado en el stock.' };
 }
 
-/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora (vacío = vuelve al horario). */
+/**
+ * TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora. Con el plan de datos reales no se
+ * aceptan vacías, y en un turno cerrado solo se cambian en corrección (queda en el historial).
+ */
 /** Campos `horas_<equipo>` del formulario (horas efectivas de cada extrusora, «11,5»). */
 function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[] | Resultado {
   const horas: { equipo_id: string; horas: string }[] = [];

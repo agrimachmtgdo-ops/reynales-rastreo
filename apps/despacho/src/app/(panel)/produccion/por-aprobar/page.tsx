@@ -3,6 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { mensajeError } from '@/lib/errores';
+import { textoFaltantes, type Faltantes } from '@/lib/revisionTurno';
 import { armarBandeja, diaCorto, haceDias, type CierreBandeja, type LineaBandeja, type LoteBandeja, type TurnoBandeja } from '@/lib/porAprobar';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,11 @@ export default async function PaginaPorAprobar() {
     .map((l) => ({ ...l, producto: l.producto?.nombre ?? null }));
 
   const b = armarBandeja({ lineas, turnos: turnosData.map((t) => ({ ...t, nombre: t.turno?.nombre ?? null })), cierres, lotes, diasLiberacion }, hoy);
+  // Auditoría de turnos · Fase A: los turnos a los que les faltan horas o aditivos no se pueden aprobar; se marcan aquí.
+  const faltan = new Map(await Promise.all(b.turnos.slice(0, 60).map(async (t) => {
+    const { data } = await supabase.rpc('faltantes_cierre_turno', { p_turno: t.id });
+    return [t.id, textoFaltantes(data as Faltantes | null)] as const;
+  })));
   const antiguo = (fechas: string[]) => (fechas.length ? `desde el ${diaCorto(fechas[0]!)}` : 'al día');
   const kgLotes = b.lotes.reduce((s, l) => s + l.kg, 0);
 
@@ -83,7 +89,8 @@ export default async function PaginaPorAprobar() {
             {b.turnos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">No hay turnos cerrados sin aprobar.</td></tr>}
             {b.turnos.map((t) => (
               <tr key={t.id}>
-                <td>{t.nombre}{t.tardio ? <small> · registrado tarde</small> : null}</td>
+                <td>{t.nombre}{t.tardio ? <small> · registrado tarde</small> : null}
+                  {faltan.get(t.id) ? <small className="rojo"> · Faltan datos: {faltan.get(t.id)}</small> : null}</td>
                 <td data-etiqueta="Línea">{t.linea}</td>
                 <td data-etiqueta="Fecha">{diaCorto(t.fecha)}</td>
                 <td data-etiqueta="Espera">{haceDias(t.dias)}</td>
