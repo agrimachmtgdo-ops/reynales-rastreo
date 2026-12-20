@@ -1,4 +1,4 @@
--- Reversión de 20280408000100_iot_ingesta_auditoria.sql: vuelven iot_recibir_lote (20280318000100) e
+-- Reversión de 20280411000100_iot_ingesta_auditoria.sql: vuelven iot_recibir_lote (20280318000100) e
 -- iot_detectar_paradas (20280321000100) como estaban; se quitan la función auxiliar y el contador de lotes.
 
 create or replace function public.iot_recibir_lote(p_codigo text, p_clave text, p_lote jsonb)

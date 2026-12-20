@@ -5,6 +5,7 @@ import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo'
 import { kgTexto, mensajePin, type RespuestaPin } from '@/lib/turnos';
 import { leerKg } from '@/lib/pesos';
 import { mensajeError } from '@/lib/errores';
+import { notaConteo } from '@/lib/envasadoSilo';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -53,10 +54,18 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   const pin = texto(f, 'pin');
   if (!pin || !/^[0-9]{4,8}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del encargado (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
   const nave = (texto(f, 'nave') ?? '').slice(0, 40) || null;
+  // Auditoría de turnos · Fase A: conteo a ciegas. El número se confirma antes de ver el saldo; si se volvió a contar,
+  // el primer conteo queda en la nota del envasado.
+  const conteo = notaConteo({ confirmado: f.get('conteo_confirmado') === '1', recuentos: f.get('recuentos'), primero: f.get('primer_conteo') }, unidades);
+  if (!conteo.confirmado) {
+    return { ok: false, mensaje: 'Confirme el conteo de sacos antes de registrar.', campo: 'unidades', errorCampo: 'Falta confirmar el conteo.' };
+  }
+  const notaUsuario = texto(f, 'nota');
+  const nota = [conteo.nota, notaUsuario].filter(Boolean).join(' · ').slice(0, 500) || null;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('envasar_desde_silo', { p_datos: {
     uid, silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, envasado_en: envasadoEn,
-    destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota: (texto(f, 'nota') ?? '').slice(0, 500) || null,
+    destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota,
     nave, jefe_id: jefe, pin,
   } });
   if (error) {

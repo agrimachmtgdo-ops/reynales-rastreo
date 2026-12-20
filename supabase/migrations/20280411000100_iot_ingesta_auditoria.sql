@@ -2,7 +2,7 @@
 --  1. Solo se aceptan muestras de hasta 48 h atrás (antes 7 días).
 --  2. Las paradas que terminaron en un turno ya cerrado no se crean, cambian ni borran con datos atrasados.
 --  3. Como máximo 30 lotes por minuto y dispositivo (rechazo pasajero: el ESP32 reintenta).
--- Reversión: supabase/revertir/20280408000100_iot_ingesta_auditoria.sql
+-- Reversión: supabase/revertir/20280411000100_iot_ingesta_auditoria.sql
 
 -- 1. Contador de lotes por minuto (solo lo usa iot_recibir_lote; la app no lo lee).
 alter table public.iot_devices add column if not exists lotes_desde timestamptz;

@@ -157,8 +157,10 @@ for f in migrations/*.sql; do
   # Jefe de turno J3 (borrador de mermas y reparto del peso del día): redefine controles_cierre_turno y el cierre del día; al final.
   [[ "$f" == *20280406000100_mermas_borrador_j3.sql ]] && continue
   [[ "$f" == *20280407000100_mano_obra_j4.sql ]] && continue
+  # Auditoría de turnos · Fase A (asiento solo con horas, horas en corrección, cierre con horas): al final, después de J4.
+  [[ "$f" == *20280410000100_turnos_auditoria_fase_a.sql ]] && continue
   # INDREY IoT · auditoría (48 h, límite de lotes, paradas de turnos cerrados): al final, con su prueba y su reversión.
-  [[ "$f" == *20280408000100_iot_ingesta_auditoria.sql ]] && continue
+  [[ "$f" == *20280411000100_iot_ingesta_auditoria.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3097,14 +3099,22 @@ echo "→ ida y vuelta de la reversión (mano de obra)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280407000100_mano_obra_j4.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.acuerdos_semana_planta') is null and to_regprocedure('public.mano_obra_turnos(date,date,uuid)') is null and position('hh_t_meta' in pg_get_functiondef('public.guardar_metas_produccion(uuid,jsonb,numeric,text)'::regprocedure)) = 0 and not exists (select 1 from public.metas_produccion where valores ? 'hh_t_meta')" | grep -qx t || { echo "FALLÓ: la reversión de mano de obra no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280407000100_mano_obra_j4.sql
+# Auditoría de turnos · Fase A: sin horas no entra producción, horas y marcha solo en corrección, cierre con horas.
+echo "→ Auditoría de turnos · Fase A"
+"${PSQL[@]}" -d "$DB" -f migrations/20280410000100_turnos_auditoria_fase_a.sql
+"${PSQL[@]}" -d "$DB" -f tests/548_turnos_auditoria_fase_a.sql
+echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase A)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280410000100_turnos_auditoria_fase_a.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.asentar_estimado_turno_base(uuid,boolean)') is null and to_regprocedure('public.cerrar_turno_con_horas(uuid,uuid,text,text,jsonb,uuid,jsonb,boolean,time,jsonb)') is null and to_regprocedure('public.marcha_sensor_turno(uuid)') is null and position('faltan_horas' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0 and position('turno_editable_datos' in pg_get_functiondef('public.fijar_horas_efectivas_turno(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de la Fase A de turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280410000100_turnos_auditoria_fase_a.sql
 # INDREY IoT · auditoría del 20-dic: muestras de hasta 48 h, 30 lotes por minuto y paradas de turnos cerrados intactas.
 echo "→ INDREY IoT · auditoría de la ingesta"
-"${PSQL[@]}" -d "$DB" -f migrations/20280408000100_iot_ingesta_auditoria.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280411000100_iot_ingesta_auditoria.sql
 "${PSQL[@]}" -d "$DB" -f tests/546_iot_ingesta_auditoria.sql
 echo "→ ida y vuelta de la reversión (auditoría de la ingesta)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280408000100_iot_ingesta_auditoria.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280411000100_iot_ingesta_auditoria.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_parada_congelada(uuid,timestamptz)') is null and not exists (select 1 from information_schema.columns where table_name = 'iot_devices' and column_name in ('lotes_desde','lotes_minuto')) and position('7 days' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de la auditoría de la ingesta no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280408000100_iot_ingesta_auditoria.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280411000100_iot_ingesta_auditoria.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

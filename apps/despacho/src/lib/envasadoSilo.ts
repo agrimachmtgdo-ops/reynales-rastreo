@@ -59,3 +59,16 @@ export function leerCantidad(t: string): number {
   const n = Number(t.trim().replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
+
+/**
+ * Auditoría de turnos · Fase A · conteo a ciegas: el envasado se registra solo con el conteo confirmado (antes de ver el
+ * saldo del sistema). Si se volvió a contar, la nota guarda el primer conteo y cuántas veces se recontó.
+ */
+export function notaConteo(d: { confirmado: boolean; recuentos: unknown; primero: unknown }, unidades: number): { confirmado: boolean; nota: string | null } {
+  if (!d.confirmado) return { confirmado: false, nota: null };
+  const recuentos = Math.max(0, Math.min(99, Math.floor(Number(d.recuentos ?? 0)) || 0));
+  if (!recuentos) return { confirmado: true, nota: null };
+  const primero = Number(String(d.primero ?? '').replace(/\./g, ''));
+  const primeroTxt = Number.isInteger(primero) && primero > 0 ? primero.toLocaleString('es-BO') : 'sin dato';
+  return { confirmado: true, nota: `Conteo a ciegas: primer conteo ${primeroTxt}, registrado ${unidades.toLocaleString('es-BO')} (recontado ${recuentos} ${recuentos === 1 ? 'vez' : 'veces'})` };
+}
