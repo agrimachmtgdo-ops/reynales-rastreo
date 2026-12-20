@@ -25,6 +25,8 @@ for (const cab of [{}, { 'x-device-key': 'corta' }]) {
   assert.equal((await manejar(pedir('{roto'), dependencias(ENV_BASE, { servicio }))).status, 400);
   assert.equal((await manejar(pedir({ schema_version: 1, samples: [] }), dependencias(ENV_BASE, { servicio }))).status, 400);
   assert.equal((await manejar(pedir('x'.repeat(70 * 1024)), dependencias(ENV_BASE, { servicio }))).status, 413);
+  // 64 KB en caracteres de 2 bytes: se mide en bytes.
+  assert.equal((await manejar(pedir('ñ'.repeat(40 * 1024)), dependencias(ENV_BASE, { servicio }))).status, 413);
   assert.equal(servicio.llamadas.length, 0);
 }
 // Lote válido: pasa código, clave y lote a iot_recibir_lote con la clave de servicio, y devuelve el resumen.
@@ -43,7 +45,7 @@ for (const cab of [{}, { 'x-device-key': 'corta' }]) {
   assert.equal(deps.creados[0]!.clave, ENV_BASE.SUPABASE_SERVICE_ROLE_KEY);
 }
 // Errores de la base → 401 / 403 / 400; error de conexión → 500.
-for (const [codigo, estado] of [['clave', 401], ['inactivo', 403], ['formato', 400]] as const) {
+for (const [codigo, estado] of [['clave', 401], ['inactivo', 403], ['formato', 400], ['frecuencia', 429]] as const) {
   const servicio = clienteFalso({ iot_recibir_lote: { data: { error: codigo, mensaje: 'x' } } });
   assert.equal((await manejar(pedir(), dependencias(ENV_BASE, { servicio }))).status, estado);
 }
