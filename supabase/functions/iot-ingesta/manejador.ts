@@ -19,8 +19,8 @@ function json(cuerpo: Record<string, unknown>, estado = 200): Response {
     { status: estado, headers: { 'Content-Type': 'application/json' } });
 }
 
-/** Errores de la base → código HTTP. clave: 401 · inactivo: 403 · formato: 400. */
-const ESTADO: Record<string, number> = { clave: 401, inactivo: 403, formato: 400 };
+/** Errores de la base → código HTTP. clave: 401 · inactivo: 403 · formato: 400 · frecuencia: 429 (más de 30 lotes por minuto). */
+const ESTADO: Record<string, number> = { clave: 401, inactivo: 403, formato: 400, frecuencia: 429 };
 
 export async function manejar(req: Request, deps: Dependencias): Promise<Response> {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
@@ -31,8 +31,11 @@ export async function manejar(req: Request, deps: Dependencias): Promise<Respons
   const clave = req.headers.get('x-device-key') ?? '';
   if (clave.length < 16 || clave.length > 128) return json({ error: 'No autorizado.' }, 401);
 
+  // El tamaño declarado se revisa antes de leer el cuerpo; el leído se mide en bytes, no en caracteres (auditoría 20-dic).
+  const declarado = Number(req.headers.get('content-length') ?? 0);
+  if (declarado > MAX_BYTES) return json({ error: 'Lote demasiado grande.' }, 413);
   const texto = await req.text();
-  if (texto.length > MAX_BYTES) return json({ error: 'Lote demasiado grande.' }, 413);
+  if (new TextEncoder().encode(texto).length > MAX_BYTES) return json({ error: 'Lote demasiado grande.' }, 413);
   let lote: unknown;
   try {
     lote = JSON.parse(texto);

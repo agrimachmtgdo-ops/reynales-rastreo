@@ -32,6 +32,8 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
   const conExtrusora = Object.keys(nombres).length > 1 || filas.some((f) => f.equipo_id == null);
   const noReportadas = filas.filter((f) => f.estado.clave === 'no-reportada').length;
   const noMarcadas = filas.filter((f) => f.estado.clave === 'no-marcada').length;
+  // Inicio del día de La Paz (UTC−4) de la lectura: un corte que viene de ayer muestra «ayer» delante de la hora.
+  const inicioDia = Math.floor((leidoMs - 4 * 3_600_000) / 86_400_000) * 86_400_000 + 4 * 3_600_000;
   const renglones = [
     ...filas.map((f) => ({ tipo: 'parada' as const, f, t: f.inicio ? Date.parse(f.inicio) : -Infinity })),
     ...cortes.map((c) => ({ tipo: 'corte' as const, c, t: Date.parse(c.inicio) })),
@@ -70,7 +72,7 @@ export function ListaParadas({ filas, totales, nombres, titulo = 'Paradas de hoy
               {renglones.map((r) => r.tipo === 'corte' ? (
                 <tr key={`corte-${r.c.equipo_id}-${r.c.inicio}`} className="iot-fila-sin-senal">
                   {conExtrusora && <th scope="row">{nombres[r.c.equipo_id] ?? 'Extrusora'}</th>}
-                  <td className="iot-n">{horaLaPaz(r.c.inicio)}</td>
+                  <td className="iot-n">{Date.parse(r.c.inicio) < inicioDia ? 'ayer ' : ''}{horaLaPaz(r.c.inicio)}</td>
                   <td className="iot-n">{r.c.fin ? horaLaPaz(r.c.fin) : <b>sigue sin señal</b>}</td>
                   <td className="iot-n iot-der">{duracionParada(duracionCorteS(r.c, leidoMs))}</td>
                   <td className="iot-n iot-der">—</td>
