@@ -103,3 +103,8 @@
   .ev-boton { min-height: 48px; font-size: 15px; }
   .ev-recientes li { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* Auditoría de turnos · Fase A: conteo a ciegas confirmado antes de ver el saldo. */
+.ev-conteo { margin-top: 12px; }
+.ev-conteo .boton { min-height: 44px; }
+.ev-conteo .enlace-archivo { background: none; border: 0; padding: 0; font: inherit; }
