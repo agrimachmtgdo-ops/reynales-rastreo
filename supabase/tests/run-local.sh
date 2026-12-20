@@ -159,6 +159,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280407000100_mano_obra_j4.sql ]] && continue
   # Auditoría de turnos · Fase A (asiento solo con horas, horas en corrección, cierre con horas): al final, después de J4.
   [[ "$f" == *20280410000100_turnos_auditoria_fase_a.sql ]] && continue
+  # INDREY IoT · auditoría (48 h, límite de lotes, paradas de turnos cerrados): al final, con su prueba y su reversión.
+  [[ "$f" == *20280411000100_iot_ingesta_auditoria.sql ]] && continue
   # Fase 0 · seguridad de seis lecturas y orden de las alarmas: redefine funciones de migraciones que van al final; al final.
   [[ "$f" == *20280412000100_fase0_seguridad_alarmas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
@@ -3107,6 +3109,14 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase A)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280410000100_turnos_auditoria_fase_a.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.asentar_estimado_turno_base(uuid,boolean)') is null and to_regprocedure('public.cerrar_turno_con_horas(uuid,uuid,text,text,jsonb,uuid,jsonb,boolean,time,jsonb)') is null and to_regprocedure('public.marcha_sensor_turno(uuid)') is null and position('faltan_horas' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0 and position('turno_editable_datos' in pg_get_functiondef('public.fijar_horas_efectivas_turno(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de la Fase A de turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280410000100_turnos_auditoria_fase_a.sql
+# INDREY IoT · auditoría del 20-dic: muestras de hasta 48 h, 30 lotes por minuto y paradas de turnos cerrados intactas.
+echo "→ INDREY IoT · auditoría de la ingesta"
+"${PSQL[@]}" -d "$DB" -f migrations/20280411000100_iot_ingesta_auditoria.sql
+"${PSQL[@]}" -d "$DB" -f tests/546_iot_ingesta_auditoria.sql
+echo "→ ida y vuelta de la reversión (auditoría de la ingesta)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280411000100_iot_ingesta_auditoria.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_parada_congelada(uuid,timestamptz)') is null and not exists (select 1 from information_schema.columns where table_name = 'iot_devices' and column_name in ('lotes_desde','lotes_minuto')) and position('7 days' in pg_get_functiondef('public.iot_recibir_lote(text,text,jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de la auditoría de la ingesta no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280411000100_iot_ingesta_auditoria.sql
 # Fase 0 · seguridad de seis lecturas (revisión del 19-dic) y alarmas con responsable, plazo y cierre solo.
 echo "→ Fase 0 · seguridad de seis lecturas y orden de las alarmas"
 "${PSQL[@]}" -d "$DB" -f migrations/20280412000100_fase0_seguridad_alarmas.sql
