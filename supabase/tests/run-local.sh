@@ -165,6 +165,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280411000100_iot_ingesta_auditoria.sql ]] && continue
   # Fase 0 · seguridad de seis lecturas y orden de las alarmas: redefine funciones de migraciones que van al final; al final.
   [[ "$f" == *20280421000100_fase0_seguridad_alarmas.sql ]] && continue
+  # Conteo semanal de los silos de harina: redefine conteo_silos, registrar_conteo_silo y alarmas_fuentes; al final.
+  [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3135,6 +3137,14 @@ echo "→ ida y vuelta de la reversión (seguridad y alarmas)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280421000100_fase0_seguridad_alarmas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'alarma_tipos' and column_name = 'cierre_horas') and has_function_privilege('authenticated', 'public.erp_saldo(uuid,text)', 'execute') and position('vl_ve' in pg_get_functiondef('public.vl_plantas_lista()'::regprocedure)) = 0 and (select nivel = 'decidir' and plazo_min is null from public.alarma_tipos where tipo = 'estiba_sin_cuadrilla') and (select activa from public.alarma_tipos where tipo = 'parte_sin_aprobar') and (select plazo_min from public.alarma_tipos where tipo = 'lote_sin_liberar') = 240" | grep -qx t || { echo "FALLÓ: la reversión de seguridad y alarmas no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280421000100_fase0_seguridad_alarmas.sql
+# Conteo semanal de los silos de harina: margen de 5 % y aviso «Silo de harina sin contar».
+echo "→ Conteo semanal de los silos de harina"
+"${PSQL[@]}" -d "$DB" -f migrations/20280422000100_conteo_silos_harina.sql
+"${PSQL[@]}" -d "$DB" -f tests/562_conteo_silos_harina.sql
+echo "→ ida y vuelta de la reversión (conteo de los silos de harina)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280422000100_conteo_silos_harina.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.tolerancia_conteo_silo(uuid)') is null and to_regprocedure('public.silos_alarmas_fuentes(boolean)') is null and not exists (select 1 from public.alarma_tipos where tipo = 'silo_harina_sin_contar') and position('silos_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('tolerancia_conteo_silo(s.id)' in pg_get_functiondef('public.registrar_conteo_silo(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión del conteo de los silos de harina no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280422000100_conteo_silos_harina.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
