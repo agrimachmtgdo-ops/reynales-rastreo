@@ -265,3 +265,6 @@
 }
 .iot-maquina-etiqueta.iot-ancla-izq { transform: translate(0, -50%); }
 .iot-maquina-etiqueta.iot-ancla-der { transform: translate(-100%, -50%); }
+/* Auditoría 20-dic: aviso «en marcha sin turno abierto» (ámbar con figura y palabra). */
+.iot-aviso-turno { border-left: 4px solid #B45309; background: #FFFBEB; }
+.iot-aviso-turno b { color: #92400E; }
