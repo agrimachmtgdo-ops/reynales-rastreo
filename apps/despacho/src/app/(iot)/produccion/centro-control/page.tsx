@@ -16,12 +16,24 @@ const BASE = '/produccion/centro-control';
 export default async function PaginaPlanta() {
   const [{ extrusoras, leidoMs }, hoy] = await Promise.all([leerCentro(), leerParadasHoy()]);
   const nombres = Object.fromEntries(extrusoras.map((x) => [x.equipo_id, `Extrusora ${x.n}`]));
+  // En marcha sin turno abierto en su línea: no hay comparación de paradas ni producción del turno (auditoría 20-dic).
+  const sinTurno = extrusoras.filter((x) => {
+    if (!x.fila || vistaEstado(x.fila).clave !== 'operando') return false;
+    const linea = hoy.equipos.find((e) => e.equipo_id === x.equipo_id)?.linea_id;
+    return !!linea && !hoy.turnos.some((t) => t.linea_id === linea && t.cerrado_en == null);
+  });
   return (
     <>
       <div className="iot-titular">
         <h1>Planta · Línea de extrusión de soya</h1>
         <span className="iot-s">Dos extrusoras lado a lado. Tocar una tarjeta abre su pantalla completa.</span>
       </div>
+      {sinTurno.length > 0 && (
+        <section className="iot-p iot-aviso-turno" role="status" aria-label="En marcha sin turno abierto">
+          <b>◆ {sinTurno.map((x) => `Extrusora ${x.n}`).join(' y ')} en marcha sin turno abierto</b>
+          <p className="iot-s">Sin turno abierto no hay comparación de paradas ni producción del turno. El jefe de turno lo abre en el módulo Turno.</p>
+        </section>
+      )}
       {extrusoras.length === 0 ? (
         <div className="iot-p">No hay extrusoras activas en el catálogo de equipos de planta.</div>
       ) : (

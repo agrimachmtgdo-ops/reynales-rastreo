@@ -28,8 +28,10 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
   if (!x) notFound();
   const f = x.fila;
   const vista = await leerVistaMaquina(x.equipo_id);
-  const puntos = puntosMaquina(f, vista.rendimiento);
-  const kgh = kgPorHora(vista.rendimiento);
+  const puntos = puntosMaquina(f, vista.produccion);
+  const kgh = kgPorHora(vista.produccion);
+  const prod = vista.produccion;
+  const sinTurno = !!f && vistaEstado(f).clave === 'operando' && !vista.turnoAbierto;
   const conectado = !!f && f.edad_s != null && f.edad_s <= SIN_SENAL_S;
   const placa = PLACAS[x.n];
   const carga = cargaPct(x);
@@ -49,6 +51,13 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
         </div>
       </div>
 
+      {sinTurno && (
+        <section className="iot-p iot-aviso-turno" role="status" aria-label="En marcha sin turno abierto">
+          <b>◆ En marcha sin turno abierto</b>
+          <p className="iot-s">La Extrusora {x.n} está en marcha y la línea {vista.linea ?? ''} no tiene un turno abierto: no hay comparación de paradas ni producción del turno. El jefe de turno lo abre en el módulo Turno.</p>
+        </section>
+      )}
+
       <div className="iot-fila">
         <VistaMaquina nombre={`Extrusora ${x.n}`} puntos={puntos} />
       </div>
@@ -67,7 +76,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
           <div className="iot-s">{f ? <DesdeVivo fila={f} leidoMs={leidoMs} /> : 'Todavía no tiene su ESP32 dado de alta.'}</div>
         </div>
         <dl className="iot-e1">
-          <div><dt>Horómetro acumulado<Tag e="E1" /></dt><dd className="iot-n">{f ? horas(f.horas_total) : '—'}</dd></div>
+          <div><dt>Horas del ESP32 desde la instalación<Tag e="E1" /></dt><dd className="iot-n">{f ? horas(f.horasDesdeInstalacion ?? f.horas_total) : '—'}</dd></div>
           <div><dt>Horas en marcha hoy<Tag e="E1" /></dt><dd className="iot-n">{f ? <MarchaHoy fila={f} leidoMs={leidoMs} /> : '—'}</dd></div>
           <div><dt>Arranques hoy<Tag e="E1" /></dt><dd className="iot-n">{f?.arranquesHoy ?? '—'}</dd></div>
           <div><dt>Última lectura del equipo</dt><dd className="iot-n">{f ? <UltimaLectura fila={f} leidoMs={leidoMs} /> : '—'}</dd></div>
@@ -82,8 +91,18 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
         <section className="iot-p"><Dato titulo="Corriente promedio" e="E2" valor={f?.corriente_a} unidad="A" sub={placa ? `de ${placa.corrienteNominalA} A nominales` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Tensión entre fases" e="E2" valor={f?.tension_v} unidad="V" sub={placa ? `red ${placa.tensionV} V 50 Hz` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Energía hoy" e="E2" valor={null} unidad="kWh" /></section>
-        <section className="iot-p"><Dato titulo="Producción · estimada del turno" e="E1" valor={kgh} unidad="kg/h"
-          sub={vista.rendimiento && kgh != null ? `línea ${vista.rendimiento.linea}: kg llenados ÷ horas de marcha` : undefined} /></section>
+        <section className="iot-p">
+          {kgh != null && prod ? (
+            <Dato titulo={`Producción de la línea · turno ${prod.turno}`} e="Turno" valor={kgh} unidad="kg/h"
+              sub={`${numero(prod.sacos)} sacos · ${numero(prod.kgEnvasado)} kg envasados en ${numero(prod.horasTurno, 1)} h`} />
+          ) : (
+            <div className="iot-dato">
+              <div className="iot-lb">Producción de la línea<Tag e="Turno" /></div>
+              <div className="iot-n iot-vacio iot-g">— sin dato</div>
+              <div className="iot-s">{prod ? 'Sin sacos contados en el envasado de este turno.' : 'Sin turno en curso en la línea.'}</div>
+            </div>
+          )}
+        </section>
         <section className="iot-p"><Dato titulo="Consumo específico" e="E4" valor={null} unidad="kWh/t" /></section>
         <section className="iot-p"><Dato titulo="Utilización de carga" e="E2" valor={carga} unidad="%" sub="normal 60–90 %" /></section>
       </div>
@@ -98,6 +117,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
         <Pendiente titulo="Disponibilidad del turno" e="E4">Disponibilidad, temperatura en banda y tiempo hasta régimen.</Pendiente>
       </div>
 
+      {f ? (<>
       <div className="iot-fila">
         <LineaTiempo tramos={tramosDelDia(vista.minutos, vista.desdeMs, vista.leidoMs)} desdeMs={vista.desdeMs} leidoMs={vista.leidoMs} nombre={`Extrusora ${x.n}`} />
       </div>
@@ -107,6 +127,14 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
           nombres={{ [x.equipo_id]: `Extrusora ${x.n}` }} error={hoy.error} titulo={`Paradas de hoy · Extrusora ${x.n}`}
           cortes={hoy.cortes.filter((c) => c.equipo_id === x.equipo_id)} leidoMs={hoy.leidoMs} />
       </div>
+      </>) : (
+      <div className="iot-fila">
+        <section className="iot-p iot-ancho" aria-label="Sin ESP32">
+          <div className="iot-lb">Hoy, hora por hora · paradas</div>
+          <p className="iot-s">Sin ESP32: esta extrusora todavía no tiene sensor, así que no hay línea de tiempo ni paradas medidas. Las paradas que anote el jefe en el módulo Turno siguen allí.</p>
+        </section>
+      </div>
+      )}
 
       <div className="iot-fila">
         <section className="iot-p iot-ancho" aria-label="Mantenimiento preventivo">

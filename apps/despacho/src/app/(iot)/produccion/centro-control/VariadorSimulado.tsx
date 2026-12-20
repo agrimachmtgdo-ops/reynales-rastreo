@@ -73,7 +73,7 @@ export function VariadorSimulado({ conectado, hzReal }: { conectado: boolean; hz
         <div className="iot-variador-control">
           <button type="button" onClick={() => fijar(solicitada - 0.5)} disabled={!editable} aria-label="Bajar 0,5 Hz">−</button>
           <input type="number" inputMode="decimal" step={0.1} min={SIM_HZ_MIN} max={SIM_HZ_MAX} value={solicitada}
-            onChange={(e) => fijar(Number(e.target.value))} disabled={!editable} aria-label="Consigna en Hz" />
+            onChange={(e) => { if (e.target.value !== '') fijar(Number(e.target.value)); }} disabled={!editable} aria-label="Consigna en Hz" />
           <button type="button" onClick={() => fijar(solicitada + 0.5)} disabled={!editable} aria-label="Subir 0,5 Hz">+</button>
           <input type="range" min={SIM_HZ_MIN} max={SIM_HZ_MAX} step={0.1} value={solicitada}
             onChange={(e) => fijar(Number(e.target.value))} disabled={!editable} aria-label="Consigna" />
