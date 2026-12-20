@@ -1,13 +1,120 @@
 /* Venta local · VL2: nota de venta (formulario, ficha e impresión). Colores del tema; nada escrito a mano fuera de él. */
 
-/* Formulario: filas de productos */
-.vl-lineas { display: flex; flex-direction: column; gap: var(--e-esp-s, 8px); align-items: flex-start; }
-.vl-lineas .erp-tabla-envoltura { width: 100%; }
-.vl-tabla-lineas select { min-width: 220px; width: 100%; }
-.vl-tabla-lineas .vl-num { width: 96px; text-align: right; }
-.vl-tabla-lineas tr[hidden] { display: none; }
-.vl-fuera { color: var(--e-rojo-700, #a3271b); font-weight: 700; }
-.vl-resumen { display: flex; flex-direction: column; gap: 4px; }
+/* Formulario «Nueva nota de venta» · diseño v2 (Subframe, aprobado 20-dic-2026) ---------------------------------------
+   Secciones como tarjetas amplias, opciones en tarjetas, resumen con línea dorada. Todo bajo .vl-form. */
+.vl-form { --vl-verde: #00963f; --vl-verde-o: #007a33; --vl-oro: #e2a900; --vl-oro-50: #fff8e1; --vl-cafe: #5a371b; --vl-cafe-100: #f1e8df; }
+.vl-form .erp-form-h1 { font-size: 22px; color: var(--vl-cafe); }
+.vl-form .erp-form-cuerpo { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+.vl-form .erp-form-secciones { gap: 16px; }
+.vl-form .erp-seccion { border-radius: 12px; padding: 18px 22px 20px; gap: 14px; box-shadow: 0 1px 2px rgba(16, 24, 20, .05); }
+.vl-form .erp-seccion-cabeza { gap: 10px; }
+.vl-form .erp-seccion-cabeza h2 { font-size: 16px; color: var(--vl-cafe); font-family: var(--fuente-titulo, Montserrat, sans-serif); }
+.vl-form .erp-num { width: 28px; height: 28px; font-size: 13px; background: #fff; border: 2px solid var(--vl-verde); color: var(--vl-verde-o); }
+.vl-form .erp-seccion-nota { font-size: 12.5px; }
+.vl-form .erp-formulario input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), .vl-form select, .vl-form textarea { border-radius: 8px; }
+.vl-form .ayuda { margin: 0; color: var(--e-suave); font-size: 12.5px; }
+
+/* Planta fija */
+.vl-planta { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #bfe2cb; background: var(--e-marca-50); border-radius: 10px; color: var(--vl-verde-o); }
+.vl-planta strong { flex: 1; color: var(--vl-cafe); font-size: 14px; }
+.vl-planta span { font-size: 12px; color: var(--e-suave); }
+.vl-planta b { font-size: 14px; color: var(--e-marca-700); font-variant-numeric: tabular-nums; }
+
+/* Cliente */
+.vl-cliente { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--e-tenue); }
+.vl-cliente-fila { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.vl-cliente-fila > .erp-condicional:not([hidden]) { flex: 1 1 320px; min-width: 0; }
+.vl-cliente-buscar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px; align-items: end; }
+.vl-buscador { position: relative; }
+.vl-buscador svg { position: absolute; left: 10px; bottom: 8px; color: var(--e-suave); pointer-events: none; }
+.vl-form .vl-buscador input { padding-left: 32px !important; }
+.vl-ficha-cliente { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--e-borde); background: #fafbfa; border-radius: 10px; flex-wrap: wrap; }
+.vl-avatar { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--vl-cafe-100); color: var(--vl-cafe); font-weight: 700; flex: none; }
+.vl-ficha-texto { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.vl-ficha-texto strong { color: var(--vl-cafe); font-size: 14px; }
+.vl-ficha-texto small { color: var(--e-suave); font-size: 12px; }
+.vl-etiquetas { display: flex; gap: 6px; flex-wrap: wrap; }
+.vl-etiqueta { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--e-tenue); color: var(--e-texto); border: 1px solid var(--e-borde); white-space: nowrap; }
+.vl-etiqueta.ok { background: var(--e-marca-50); color: var(--e-marca-700); border-color: #bfe2cb; }
+.vl-etiqueta.espera { background: var(--e-ambar-50); color: var(--e-ambar-700); border-color: #ecd690; }
+.vl-sin-cliente { padding: 2px 0; }
+
+/* Productos: grilla de líneas */
+.vl-lineas { display: flex; flex-direction: column; gap: 12px; }
+.vl-grilla { display: flex; flex-direction: column; width: 100%; }
+.vl-fila { display: grid; grid-template-columns: minmax(220px, 1fr) 96px 84px 120px 72px 110px 32px; gap: 12px; align-items: start; padding: 12px 4px; border-top: 1px solid var(--e-tenue); }
+.vl-fila[hidden] { display: none; }
+.vl-fila-cabeza { padding: 0 4px 8px; border-top: 0; border-bottom: 1px solid var(--e-borde); align-items: end; }
+.vl-fila-cabeza span { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--e-suave); }
+.vl-fila-cabeza + .vl-fila { border-top: 0; }
+.vl-fila .num { text-align: right; }
+.vl-celda-producto, .vl-celda-input { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vl-celda-producto small, .vl-celda-input small { font-size: 11.5px; color: var(--e-suave); }
+.vl-celda-input small { text-align: right; }
+.vl-falta { color: var(--e-rojo-700) !important; font-weight: 600; }
+.vl-fila .vl-num { width: 100%; }
+.vl-lista, .vl-importe, .vl-fila > .num > .vl-etiqueta, .vl-guion { line-height: var(--e-control); }
+.vl-lista { color: var(--e-suave); font-variant-numeric: tabular-nums; }
+.vl-importe { font-weight: 700; color: var(--vl-cafe); font-variant-numeric: tabular-nums; }
+.vl-guion { color: #a6ada8; }
+.vl-quitar { width: 32px; height: var(--e-control); display: grid; place-items: center; border: 0; background: transparent; color: var(--e-suave); border-radius: 6px; cursor: pointer; }
+.vl-quitar:hover { background: var(--e-rojo-50); color: var(--e-rojo-700); }
+.vl-quitar[hidden] { display: none; }
+.vl-agregar { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 1px dashed var(--e-borde-fuerte); border-radius: 10px; background: #fff; color: var(--vl-verde-o); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.vl-agregar:hover { background: var(--e-marca-50); border-color: var(--vl-verde); }
+.vl-agregar small { color: var(--e-suave); font-weight: 400; }
+.vl-aviso-oro { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--vl-oro-50); color: var(--vl-cafe); font-size: 12.5px; line-height: 1.45; }
+.vl-aviso-oro svg { color: #9a7200; flex: none; margin-top: 1px; }
+@media (max-width: 900px) {
+  .vl-fila-cabeza { display: none; }
+  .vl-fila { grid-template-columns: 1fr 1fr 32px; }
+  .vl-celda-producto { grid-column: 1 / -1; }
+  .vl-lista::before { content: 'Lista '; } .vl-importe::before { content: 'Importe '; font-weight: 400; color: var(--e-suave); }
+}
+
+/* Opciones en tarjetas (entrega, pago) */
+.vl-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.vl-tarjeta { position: relative; display: block; cursor: pointer; }
+.vl-tarjeta input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.vl-tarjeta-cuerpo { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; min-height: 64px; border: 1px solid var(--e-borde); border-radius: 10px; background: #fff; transition: border-color .12s, background-color .12s; }
+.vl-tarjeta:hover .vl-tarjeta-cuerpo { border-color: var(--e-borde-fuerte); }
+.vl-tarjeta input:checked + .vl-tarjeta-cuerpo { border: 2px solid var(--vl-verde); background: var(--e-marca-50); padding: 11px 15px; }
+.vl-tarjeta input:focus-visible + .vl-tarjeta-cuerpo { outline: 2px solid var(--foco, #9a7200); outline-offset: 2px; }
+.vl-tarjeta-icono { color: #a6ada8; display: flex; margin-top: 1px; }
+.vl-tarjeta input:checked + .vl-tarjeta-cuerpo .vl-tarjeta-icono { color: var(--vl-verde-o); }
+.vl-tarjeta-texto { display: flex; flex-direction: column; gap: 2px; }
+.vl-tarjeta-texto strong { font-size: 14px; color: var(--vl-cafe); }
+.vl-tarjeta-texto small { font-size: 12.5px; color: var(--e-suave); }
+
+/* Resumen con línea dorada */
+.vl-form .erp-resumen { border-radius: 12px; padding: 0 18px 18px; gap: 12px; overflow: hidden; box-shadow: 0 4px 14px rgba(16, 24, 20, .08); border-top: 4px solid var(--vl-oro); }
+.vl-resumen { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+.vl-resumen hr { border: 0; border-top: 1px solid var(--e-borde); margin: 2px 0; width: 100%; }
+.vl-resumen-cabeza { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--e-suave); }
+.vl-resumen-cabeza span:first-child { font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.vl-resumen-total { display: flex; flex-direction: column; gap: 2px; }
+.vl-form .vl-resumen .erp-total { font-size: 32px; color: var(--vl-cafe); line-height: 1.15; }
+.vl-resumen-total small { color: var(--e-suave); font-size: 12px; }
+.vl-menos { color: var(--e-rojo-700); }
+.vl-estado { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; }
+.vl-estado svg { flex: none; margin-top: 1px; }
+.vl-estado b { display: block; font-size: 13px; }
+.vl-estado.ok { background: var(--e-marca-50); color: var(--e-marca-700); }
+.vl-estado.espera { background: var(--e-ambar-50); color: var(--e-ambar-700); }
+.vl-pasos { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.vl-pasos b { color: var(--vl-cafe); }
+.vl-pasos ol { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: 6px; }
+.vl-pasos li { counter-increment: paso; display: flex; gap: 8px; align-items: center; color: var(--e-suave); }
+.vl-pasos li::before { content: counter(paso); width: 20px; height: 20px; flex: none; border-radius: 999px; background: var(--e-tenue); color: var(--vl-cafe); font-weight: 700; font-size: 11px; display: grid; place-items: center; }
+.vl-form .erp-resumen-botones { display: flex; flex-direction: column; gap: 6px; }
+.vl-form .erp-resumen-botones .boton { min-height: 44px; font-size: 15px; }
+@media (max-width: 1100px) {
+  .vl-form .erp-form-cuerpo { grid-template-columns: 1fr; }
+  .vl-form .erp-resumen { border-top-width: 3px; padding: 8px 12px; }
+  .vl-resumen { padding-top: 0; flex-direction: row; align-items: center; gap: 12px; }
+  .vl-resumen > :not(.vl-resumen-total) { display: none; }
+  .vl-form .vl-resumen .erp-total { font-size: 20px; }
+}
 
 /* Ficha de la nota */
 .vl-ficha { display: grid; grid-template-columns: minmax(280px, 1fr) 2fr; gap: var(--e-esp, 12px); align-items: start; }
@@ -18,45 +125,49 @@
 .vl-datos dd { margin: 0; }
 .vl-anular { margin-top: 12px; }
 
-/* Nota impresa (hoja carta) */
+/* Nota impresa (hoja carta) · revisada 20-dic-2026 */
 .vl-impresa { color: var(--tinta, #2b1d10); }
-.vl-hoja { background: var(--blanco, #fff); border: 1px solid var(--borde, #e6dccb); border-radius: 10px; padding: 28px; margin: 0 0 16px;
-  display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
-.vl-cabeza { display: flex; justify-content: space-between; gap: 16px; border-bottom: 3px solid var(--dorado, #e2a900); padding-bottom: 10px; }
-.vl-empresa { display: flex; gap: 12px; align-items: center; }
+.vl-hoja { position: relative; background: var(--blanco, #fff); border: 1px solid var(--borde, #e6dccb); border-radius: 10px; padding: 28px 32px; margin: 0 0 16px;
+  display: flex; flex-direction: column; gap: 16px; font-size: 13px; overflow: hidden; }
+.vl-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 3px solid var(--dorado, #e2a900); padding-bottom: 12px; }
+.vl-empresa { display: flex; gap: 14px; align-items: center; }
 .vl-empresa > div, .vl-numero { display: flex; flex-direction: column; gap: 2px; }
-.vl-empresa strong { font-size: 15px; color: var(--cafe, #5a371b); }
+.vl-empresa strong { font-size: 16px; color: var(--cafe, #5a371b); }
 .vl-empresa span, .vl-numero span { color: var(--gris, #6b6b6b); font-size: 12px; }
-.vl-logo { height: 46px; width: auto; }
+.vl-logo { height: 52px; width: auto; }
 .vl-numero { text-align: right; }
-.vl-numero > span:first-child { text-transform: uppercase; letter-spacing: 1px; font-weight: 700; color: var(--verde-oscuro, #007a33); }
-.vl-numero strong { font-size: 18px; }
-.vl-numero em { color: var(--rojo, #c0392b); font-style: normal; font-weight: 800; letter-spacing: 2px; }
-.vl-partes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.vl-partes > div { border: 1px solid var(--borde, #e6dccb); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-.vl-partes span { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--gris, #6b6b6b); }
-.vl-partes small { color: var(--gris, #6b6b6b); }
+.vl-numero > span:first-child { text-transform: uppercase; letter-spacing: 1.5px; font-weight: 800; font-size: 16px; color: var(--cafe, #5a371b); }
+.vl-numero strong { font-size: 15px; color: var(--verde-oscuro, #007a33); font-variant-numeric: tabular-nums; }
+.vl-partes { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 10px; }
+.vl-partes > div { border: 1px solid var(--borde, #e6dccb); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+.vl-partes span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--gris, #6b6b6b); font-weight: 700; }
+.vl-partes strong { font-size: 13.5px; }
+.vl-partes small { color: var(--gris, #6b6b6b); font-size: 12px; }
 .vl-tabla { width: 100%; border-collapse: collapse; }
-.vl-tabla th { background: var(--verde-oscuro, #007a33); color: var(--blanco, #fff); text-align: left; font-size: 12px; padding: 6px 8px; }
-.vl-tabla td { border-bottom: 1px solid var(--borde, #e6dccb); padding: 6px 8px; }
-.vl-tabla .num { text-align: right; white-space: nowrap; }
-.vl-tabla small { color: var(--gris, #6b6b6b); }
-.vl-pie-montos { display: grid; grid-template-columns: 1fr 240px; gap: 16px; align-items: start; }
-.vl-letras p { margin: 0 0 4px; }
-.vl-total { border: 2px solid var(--verde-oscuro, #007a33); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; text-align: right; }
-.vl-total span { font-size: 11px; text-transform: uppercase; color: var(--gris, #6b6b6b); }
-.vl-total strong { font-size: 20px; }
-.vl-total small { color: var(--gris, #6b6b6b); }
-.vl-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 36px; }
+.vl-tabla th { background: var(--verde-oscuro, #007a33); color: var(--blanco, #fff); text-align: left; font-size: 11.5px; font-weight: 700; padding: 7px 10px; }
+.vl-tabla td { border-bottom: 1px solid var(--borde, #e6dccb); padding: 8px 10px; }
+.vl-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vl-tabla tfoot td { border-bottom: 0; border-top: 2px solid var(--cafe, #5a371b); font-weight: 700; padding-top: 8px; }
+.vl-pie-montos { display: grid; grid-template-columns: 1fr 250px; gap: 20px; align-items: start; }
+.vl-letras p { margin: 0 0 5px; color: var(--tinta, #2b1d10); }
+.vl-total { border: 2px solid var(--cafe, #5a371b); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; text-align: right; }
+.vl-total.pagado { border-color: var(--verde-oscuro, #007a33); background: #eef7f1; }
+.vl-total span { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--gris, #6b6b6b); font-weight: 700; }
+.vl-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.vl-total small { color: var(--gris, #6b6b6b); font-size: 12px; }
+.vl-total.pagado small { color: var(--verde-oscuro, #007a33); font-weight: 600; }
+.vl-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 40px; }
 .vl-firmas > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .vl-linea { display: block; width: 100%; border-top: 1px solid var(--tinta, #2b1d10); margin-bottom: 4px; }
 .vl-firmas small { color: var(--gris, #6b6b6b); }
 .vl-pie { display: flex; justify-content: space-between; border-top: 1px solid var(--borde, #e6dccb); padding-top: 6px; font-size: 11px; color: var(--gris, #6b6b6b); }
 .vl-pie strong { color: var(--tinta, #2b1d10); text-transform: uppercase; letter-spacing: .5px; }
+.vl-sello { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); font-size: 72px; font-weight: 900; letter-spacing: 8px;
+  color: rgba(192, 57, 43, .16); border: 6px solid rgba(192, 57, 43, .16); border-radius: 12px; padding: 4px 24px; pointer-events: none; }
 
 @media print {
   .vl-hoja { border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; gap: 12px; }
-  .vl-tabla th, .vl-total { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .vl-tabla th, .vl-total, .vl-sello { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .vl-tabla tr, .vl-partes, .vl-pie-montos, .vl-firmas { break-inside: avoid; }
 }
 
@@ -76,3 +187,12 @@
 .vl-carga-pie { display: flex; justify-content: flex-end; margin-top: 8px; }
 .vl-devolucion { margin-top: 12px; }
 .vl-devolucion summary { cursor: pointer; font-weight: 600; }
+
+/* Nota de venta v2 en celular */
+@media (max-width: 640px) {
+  .vl-form .erp-seccion { padding: 14px 14px 16px; }
+  .vl-form .erp-seccion-nota { display: none; }
+  .vl-cliente-buscar { grid-template-columns: 1fr; }
+  .vl-planta { flex-wrap: wrap; }
+  .vl-planta strong { flex: 1 1 100%; }
+}

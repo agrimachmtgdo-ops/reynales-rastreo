@@ -8,9 +8,11 @@ import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
 import BotonEnviar from '../Envio';
 import Condicional from '../Condicional';
-import { BotonesResumen, Fila, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
-import SelectTercero from '../SelectTercero';
+import { BotonesResumen, PaginaFormulario, Seccion } from '../Formulario';
 import { LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
+import { ClienteNota, Tarjetas, type ClienteVl, type CreditoVl } from './ClienteNota';
+import { ICONOS_VL } from './iconos';
+import IconoTrazo from '@/componentes/IconoTrazo';
 import { anularNota, registrarDevolucion, registrarNota } from './acciones';
 import './ventaLocal.css';
 
@@ -60,78 +62,93 @@ export default async function PaginaVentasLocales({ searchParams }: {
   const plantas = (pData ?? []) as Planta[];
   const activas = plantas.filter((p) => p.activa);
 
-  // Formulario: nueva nota de venta ----------------------------------------------------------------------------
+  // Formulario: nueva nota de venta (diseño v2, 20-dic-2026: solo vende la planta de Yacuiba) ---------------------
   if (nuevo === 'nota' && yo.vende) {
-    const [tercerosR, ...preciosR] = await Promise.all([
+    const planta = activas.find((p) => /yacuiba/i.test(p.planta)) ?? null;
+    const [tercerosR, preciosR, creditoR] = await Promise.all([
       supabase.rpc('erp_terceros', { p_buscar: null }),
-      ...activas.map((p) => supabase.rpc('vl_precios_lista', { p_unidad: p.unidad_id, p_fecha: null })),
+      planta ? supabase.rpc('vl_precios_lista', { p_unidad: planta.unidad_id, p_fecha: null }) : Promise.resolve({ data: [] }),
+      // Límite y plazo de crédito (lo ve quien tiene acceso al ERP; si no, la ficha muestra solo los datos del cliente).
+      supabase.from('erp_credito').select('tercero_id, moneda, limite, plazo_dias'),
     ]);
     const precios: Record<string, PrecioPlanta[]> = {};
-    activas.forEach((p, i) => {
-      precios[p.unidad_id] = ((preciosR[i]?.data ?? []) as PrecioPlanta[])
+    if (planta) {
+      precios[planta.unidad_id] = ((preciosR.data ?? []) as PrecioPlanta[])
         .map((x) => ({ ...x, precio_saco: x.precio_saco === null ? null : Number(x.precio_saco) }));
-    });
+    }
+    // Sacos disponibles por producto y presentación: lotes liberados, sin vencer y con saldo.
+    const disponibles: Record<string, number> = {};
+    const productos = [...new Set((precios[planta?.unidad_id ?? ''] ?? []).map((x) => x.producto_id))];
+    if (productos.length > 0) {
+      const { data: lotes } = await supabase.from('lotes_producidos').select('producto_id, presentacion, saldo_unidades, estado, vence')
+        .in('producto_id', productos).gt('saldo_unidades', 0);
+      if (lotes) {
+        // Con lotes legibles, todo producto de la lista muestra su disponible (0 si no hay); sin permiso no se muestra.
+        for (const x of precios[planta!.unidad_id] ?? []) disponibles[`${x.producto_id}|${x.presentacion}`] = 0;
+        const hoyLp = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+        for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number; estado: string; vence: string | null }[]) {
+          if (l.estado !== 'liberado' || (l.vence && l.vence < hoyLp)) continue;
+          const k = `${l.producto_id}|${l.presentacion ?? ''}`;
+          if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.saldo_unidades));
+        }
+      }
+    }
+    const creditos: Record<string, CreditoVl> = {};
+    for (const c of (creditoR.data ?? []) as { tercero_id: string; moneda: string; limite: number; plazo_dias: number }[]) {
+      creditos[c.tercero_id] = { moneda: c.moneda, limite: num(c.limite), plazo_dias: c.plazo_dias };
+    }
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
     return (
       <>
         <Resultado ok={ok} error={error} />
-        <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota}
-          ayuda="La nota sale con el número de su planta. Al contado la cobra la contadora antes de cargar; a crédito, dentro del límite del cliente."
+        <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota} clase="vl-form"
+          ayuda="Planta Yacuiba · precios en Bs por saco, sin IVA."
           resumen={<>
-            <h2>Total de la nota</h2>
-            <ResumenNota precios={precios} descuentoMax={yo.descuento_max} />
-            <Fila k="Número" v={activas.length === 1 ? activas[0]!.proximo : 'Según la planta'} />
-            <Fila k="Fecha" v={fechaCorta(hoy)} />
+            <ResumenNota precios={precios} descuentoMax={yo.descuento_max} numero={planta?.proximo ?? '—'} fecha={fechaCorta(hoy)} />
+            <BotonesResumen texto="Registrar nota de venta" volver={RUTA} />
             <p className="ayuda">La nota no suma IVA. Si el cliente pide factura, se emite en el otro sistema y se anota su número.</p>
-            <BotonesResumen texto="Registrar nota" volver={RUTA} />
           </>}>
           <input type="hidden" name="volver" value={RUTA} />
-          <Seccion n={1} titulo="Planta y cliente">
-            {activas.length === 0 ? <p className="erp-nota-firma">Ninguna planta está habilitada para venta local. Configúrela en «Precios y plantas».</p> : (
-              <Segmentado nombre="unidad" etiqueta="Planta que vende" valor={plantaElegida && activas.some((p) => p.unidad_id === plantaElegida) ? plantaElegida : undefined}
-                opciones={activas.map((p) => [p.unidad_id, `${p.planta} · ${p.proximo}`] as const)} />
-            )}
-            <Segmentado nombre="cliente_tipo" etiqueta="Cliente" opciones={[['registrado', 'Cliente registrado'], ['ocasional', 'Cliente ocasional']]} />
-            <Condicional campo="cliente_tipo" valores={['registrado']}>
-              <div className="erp-rejilla">
-                <SelectTercero terceros={(tercerosR.data ?? []) as never[]} etiqueta="Cliente" rol="cliente" />
+          {planta ? <input type="hidden" name="unidad" value={planta.unidad_id} /> : null}
+          <Seccion n={1} titulo="Cliente" nota="Registrado en Terceros u ocasional con NIT o CI">
+            {planta ? (
+              <div className="vl-planta">
+                <IconoTrazo d={ICONOS_VL.lugar} tamano={18} />
+                <strong>Vende Planta {planta.planta}</strong>
+                <span>Nota N°</span><b>{planta.proximo}</b>
               </div>
-            </Condicional>
-            <Condicional campo="cliente_tipo" valores={['ocasional']}>
-              <div className="erp-rejilla">
-                <label className="erp-campo ancho">Nombre o razón social<input name="oc_nombre" required maxLength={120} /></label>
-                <label className="erp-campo">Documento
-                  <select name="oc_tipo_documento"><option value="ci">CI</option><option value="nit">NIT</option></select>
-                </label>
-                <label className="erp-campo">N° de NIT o CI<input name="oc_documento" required maxLength={20} inputMode="numeric" /></label>
-                <label className="erp-campo">Teléfono <span className="erp-obligatorio">opcional</span><input name="oc_telefono" maxLength={20} inputMode="tel" /></label>
-              </div>
-              <p className="ayuda">Queda registrado como cliente. Si ya existe alguien con ese NIT o CI, la nota se le asigna. El cliente ocasional paga al contado.</p>
-            </Condicional>
+            ) : <p className="erp-nota-firma">La planta de Yacuiba no está habilitada para venta local. Configúrela en «Precios y plantas».</p>}
+            <ClienteNota clientes={(tercerosR.data ?? []) as ClienteVl[]} creditos={creditos} />
           </Seccion>
-          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco, sin IVA">
-            <LineasNota precios={precios} descuentoMax={yo.descuento_max} />
+          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco · sin IVA · deje el precio vacío para vender a precio de lista">
+            <LineasNota precios={precios} descuentoMax={yo.descuento_max} disponibles={disponibles} />
           </Seccion>
           <Seccion n={3} titulo="Entrega">
-            <Segmentado nombre="modalidad" etiqueta="Modalidad" opciones={[['retiro', 'Retiro en planta'], ['entrega', 'Entrega en destino']]} />
+            <Tarjetas nombre="modalidad" etiqueta="Modalidad" opciones={[
+              { valor: 'retiro', titulo: 'Retiro en planta', texto: 'El cliente recoge con su vehículo.', icono: ICONOS_VL.paquete },
+              { valor: 'entrega', titulo: 'Entrega en destino', texto: 'Llevamos la carga; pide destino y flete.', icono: ICONOS_VL.camion },
+            ]} />
             <div className="erp-rejilla">
               <Condicional campo="modalidad" valores={['entrega']}>
-                <label className="erp-campo ancho">Destino<input name="destino" required minLength={3} maxLength={200} placeholder="Dirección, ciudad" /></label>
+                <label className="erp-campo doble">Destino<input name="destino" required minLength={3} maxLength={200} placeholder="Dirección, ciudad" /></label>
                 <label className="erp-campo">Flete, Bs <span className="erp-obligatorio">opcional</span><input name="flete_bs" inputMode="decimal" /></label>
               </Condicional>
               <label className="erp-campo">Fecha de retiro o entrega <span className="erp-obligatorio">opcional</span><input type="date" name="fecha_entrega" min={hoy} /></label>
               <label className="erp-campo">Placa <span className="erp-obligatorio">opcional</span><input name="placa" minLength={3} maxLength={20} placeholder="1234ABC" /></label>
-              <label className="erp-campo">Conductor <span className="erp-obligatorio">opcional</span><input name="conductor" minLength={3} maxLength={80} title="Nombre del conductor: al menos 3 letras, o déjelo vacío" /></label>
+              <label className="erp-campo doble">Conductor <span className="erp-obligatorio">opcional</span><input name="conductor" minLength={3} maxLength={80} placeholder="Nombre de quien recoge" title="Nombre del conductor: al menos 3 letras, o déjelo vacío" /></label>
             </div>
           </Seccion>
-          <Seccion n={4} titulo="Pago">
-            <Segmentado nombre="forma_pago" etiqueta="Forma de pago" opciones={[['contado', 'Contado'], ['credito', 'Crédito']]} />
+          <Seccion n={4} titulo="Pago y factura">
+            <Tarjetas nombre="forma_pago" etiqueta="Forma de pago" opciones={[
+              { valor: 'contado', titulo: 'Contado', texto: 'La contadora cobra en Caja del día antes de cargar.', icono: ICONOS_VL.billete },
+              { valor: 'credito', titulo: 'Crédito · 15 o 30 días', texto: 'Dentro del límite libre del cliente; si no, aprueba gerencia.', icono: ICONOS_VL.reloj },
+            ]} />
             <div className="erp-rejilla">
               <Condicional campo="forma_pago" valores={['credito']}>
                 <label className="erp-campo">Plazo<select name="plazo_dias" defaultValue="30"><option value="15">15 días</option><option value="30">30 días</option></select></label>
               </Condicional>
-              <label className="erp-campo">N° de factura <span className="erp-obligatorio">opcional</span><input name="factura_numero" maxLength={40} placeholder="Si se emitió en el otro sistema" /></label>
-              <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={500} rows={2} /></label>
+              <label className="erp-campo">N° de factura (otro sistema) <span className="erp-obligatorio">opcional</span><input name="factura_numero" maxLength={40} placeholder="Solo si pidió factura" /></label>
+              <label className="erp-campo doble">Nota interna <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={500} rows={2} placeholder="Ej.: recoge el lunes a primera hora" /></label>
             </div>
           </Seccion>
         </PaginaFormulario>

@@ -104,3 +104,14 @@ export function textoPago(forma: string, plazo: number | null | undefined): stri
 export function bs(n: number | null | undefined): string {
   return `Bs ${(n ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/**
+ * N° de factura que se imprime en la nota: null si está vacío o si se escribió a mano que no hay factura
+ * («SIN FACTURA», «s/f», «no», «ninguna», «—»), para imprimir «Sin factura» en vez del texto.
+ */
+export function facturaDeNota(numero: string | null | undefined): string | null {
+  const t = (numero ?? '').trim();
+  if (!t) return null;
+  if (/^(sin(\s+factura)?|s\s*\/\s*f|sf|no|ninguna?|n\/?a|[-—–.]+|0+)$/i.test(t)) return null;
+  return t;
+}
