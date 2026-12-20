@@ -105,6 +105,17 @@ export function bs(n: number | null | undefined): string {
   return `Bs ${(n ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * N° de factura que se imprime en la nota: null si está vacío o si se escribió a mano que no hay factura
+ * («SIN FACTURA», «s/f», «no», «ninguna», «—»), para imprimir «Sin factura» en vez del texto.
+ */
+export function facturaDeNota(numero: string | null | undefined): string | null {
+  const t = (numero ?? '').trim();
+  if (!t) return null;
+  if (/^(sin(\s+factura)?|s\s*\/\s*f|sf|no|ninguna?|n\/?a|[-—–.]+|0+)$/i.test(t)) return null;
+  return t;
+}
+
 /** Datos de la nota que usa la barra de pasos (columnas de vl_notas). */
 export type NotaPasos = {
   estado: string; forma_pago: string; razones: string[] | null;
@@ -149,9 +160,7 @@ export function pasosNota(n: NotaPasos): PasoNota[] {
 
 /** «sin factura», «S/F», «no», «-»… no son números de factura: se guardan vacíos. */
 export function numeroFactura(texto: string | null | undefined): string | null {
-  const t = (texto ?? '').trim();
-  if (!t || /^(sin\s*factura|s\s*\/\s*f|no|ninguna?|-+|—)$/i.test(t)) return null;
-  return t;
+  return facturaDeNota(texto);
 }
 
 /** Texto de la factura en la ficha y la nota impresa. */

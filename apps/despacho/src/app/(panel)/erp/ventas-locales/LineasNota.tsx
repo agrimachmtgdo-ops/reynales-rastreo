@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { leerMonto } from '@/lib/erp';
 import { bs, calcularLinea, MAX_LINEAS, PRESENTACIONES, resumenNota, type LineaEscrita } from '@/lib/ventaLocal';
+import IconoTrazo from '@/componentes/IconoTrazo';
+import { ICONOS_VL } from './iconos';
 
 export type PrecioPlanta = { producto_id: string; producto: string; presentacion: string; precio_saco: number | null };
 
@@ -11,12 +13,24 @@ const valorDe = (form: HTMLFormElement, n: string) => {
   return el && 'value' in el ? String((el as unknown as { value: string }).value) : '';
 };
 
+/** Kilos por saco de cada presentación (para mostrar las toneladas de la línea). */
+const KG: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200 };
+const toneladas = (sacos: number, presentacion: string) => {
+  const kg = KG[presentacion];
+  return kg && sacos > 0 ? `= ${((sacos * kg) / 1000).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : '';
+};
+const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /**
- * Productos de la nota (hasta 10 filas). El precio de lista sale de la planta elegida (campo «unidad»); el vendedor puede
- * bajar el precio y ve el descuento al instante. Las 10 filas existen siempre (las vacías ocultas) para que el borrador
- * recupere lo escrito si el servidor devuelve un error.
+ * Productos de la nota (hasta 10 filas; diseño v2, 20-dic-2026). El precio de lista sale de la planta (campo «unidad»);
+ * el vendedor puede bajar el precio y ve el descuento al instante. Las 10 filas existen siempre (las vacías ocultas)
+ * para que el borrador recupere lo escrito si el servidor devuelve un error. «Quitar» corre las filas de abajo hacia arriba.
  */
-export function LineasNota({ precios, descuentoMax }: { precios: Record<string, PrecioPlanta[]>; descuentoMax: number }) {
+export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
+  precios: Record<string, PrecioPlanta[]>; descuentoMax: number;
+  /** Sacos disponibles por «producto_id|presentacion» (lotes liberados con saldo); vacío si no se pudo leer. */
+  disponibles?: Record<string, number>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [unidad, setUnidad] = useState('');
   const [visibles, setVisibles] = useState(1);
@@ -41,76 +55,118 @@ export function LineasNota({ precios, descuentoMax }: { precios: Record<string, 
   }, []);
 
   const lista = precios[unidad] ?? [];
-  const precioDe = (id: string) => lista.find((p) => p.producto_id === id)?.precio_saco ?? null;
+  const deProducto = (id: string) => lista.find((p) => p.producto_id === id);
   const conPrecio = lista.filter((p) => p.precio_saco !== null);
+
+  /** Quita la fila i: sube los valores de las filas de abajo y vacía la última. */
+  const quitar = (i: number) => {
+    const form = ref.current?.closest('form');
+    if (!form) return;
+    const campo = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null;
+    for (let j = i; j < MAX_LINEAS; j++) {
+      for (const k of ['producto', 'sacos', 'precio']) {
+        const a = campo(`${k}_${j}`);
+        const b = j + 1 < MAX_LINEAS ? campo(`${k}_${j + 1}`) : null;
+        if (a) a.value = b ? b.value : '';
+      }
+    }
+    setVisibles((v) => Math.max(1, v - 1));
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+  };
 
   return (
     <div ref={ref} className="vl-lineas">
-      {!unidad ? <p className="ayuda">Elija primero la planta: cada planta tiene su lista de precios.</p>
-        : conPrecio.length === 0 ? <p className="erp-nota-firma">Esta planta todavía no tiene precios de lista. Gerencia los carga en «Precios y plantas».</p> : null}
-      <div className="erp-tabla-envoltura">
-        <table className="erp-tabla vl-tabla-lineas">
-          <thead>
-            <tr><th>Producto</th><th className="num">Sacos</th><th className="num">Precio de lista</th><th className="num">Precio por saco</th><th className="num">Descuento</th><th className="num">Importe</th></tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: MAX_LINEAS }, (_, i) => {
-              const f = filas[i] ?? { producto: '', sacos: '', precio: '' };
-              const l = precioDe(f.producto);
-              const c = calcularLinea(l, leerMonto(f.precio), leerMonto(f.sacos));
-              const fuera = c.descuento > descuentoMax;
-              return (
-                <tr key={i} hidden={i >= visibles}>
-                  <td>
-                    <select name={`producto_${i}`} aria-label={`Producto ${i + 1}`} defaultValue="" disabled={!unidad}>
-                      <option value="">{i === 0 ? 'Elija…' : '—'}</option>
-                      {lista.map((p) => (
-                        <option key={p.producto_id} value={p.producto_id} disabled={p.precio_saco === null}>
-                          {p.producto} · {PRESENTACIONES[p.presentacion] ?? p.presentacion}{p.precio_saco === null ? ' (sin precio)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="num"><input name={`sacos_${i}`} inputMode="numeric" aria-label={`Sacos ${i + 1}`} className="vl-num" required={i === 0} /></td>
-                  <td className="num">{l !== null ? bs(l) : '—'}</td>
-                  <td className="num">
-                    <input name={`precio_${i}`} inputMode="decimal" aria-label={`Precio por saco ${i + 1}`} className="vl-num"
-                      placeholder={l !== null ? String(l).replace('.', ',') : ''} data-lista={l ?? ''} />
-                  </td>
-                  <td className="num">{c.descuento > 0 ? <span className={fuera ? 'vl-fuera' : undefined}>{c.descuento.toLocaleString('es-BO')} %</span> : '—'}</td>
-                  <td className="num"><strong>{f.producto && c.importe ? bs(c.importe) : '—'}</strong></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {!unidad ? <p className="erp-nota-firma">No hay planta habilitada para vender.</p>
+        : conPrecio.length === 0 ? <p className="erp-nota-firma">La planta todavía no tiene precios de lista. Gerencia los carga en «Precios y plantas».</p> : null}
+      <div className="vl-grilla" role="table" aria-label="Productos de la nota">
+        <div className="vl-fila vl-fila-cabeza" role="row">
+          <span role="columnheader">Producto</span><span role="columnheader" className="num">Sacos</span>
+          <span role="columnheader" className="num">Lista</span><span role="columnheader" className="num">Precio</span>
+          <span role="columnheader" className="num">Desc.</span><span role="columnheader" className="num">Importe</span><span aria-hidden="true" />
+        </div>
+        {Array.from({ length: MAX_LINEAS }, (_, i) => {
+          const f = filas[i] ?? { producto: '', sacos: '', precio: '' };
+          const p = deProducto(f.producto);
+          const l = p?.precio_saco ?? null;
+          const sacos = leerMonto(f.sacos);
+          const c = calcularLinea(l, leerMonto(f.precio), sacos);
+          const fuera = c.descuento > descuentoMax;
+          const disp = p ? disponibles[`${p.producto_id}|${p.presentacion}`] : undefined;
+          const falta = disp !== undefined && sacos !== null && sacos > disp;
+          return (
+            <div key={i} className="vl-fila" role="row" hidden={i >= visibles}>
+              <div role="cell" className="vl-celda-producto">
+                <select name={`producto_${i}`} aria-label={`Producto ${i + 1}`} defaultValue="" disabled={!unidad}>
+                  <option value="">{i === 0 ? 'Elija el producto…' : '—'}</option>
+                  {lista.map((x) => (
+                    <option key={x.producto_id} value={x.producto_id} disabled={x.precio_saco === null}>
+                      {x.producto} · {PRESENTACIONES[x.presentacion] ?? x.presentacion}{x.precio_saco === null ? ' (sin precio)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {p && disp !== undefined ? <small className={falta ? 'vl-falta' : undefined}>Disponible: {disp.toLocaleString('es-BO')} sacos{falta ? ' · no alcanza' : ''}</small> : null}
+              </div>
+              <div role="cell" className="num vl-celda-input">
+                <input name={`sacos_${i}`} inputMode="numeric" aria-label={`Sacos ${i + 1}`} className="vl-num" required={i === 0} />
+                {p && sacos ? <small>{toneladas(sacos, p.presentacion)}</small> : null}
+              </div>
+              <div role="cell" className="num vl-lista">{l !== null ? cifra(l) : '—'}</div>
+              <div role="cell" className="num vl-celda-input">
+                <input name={`precio_${i}`} inputMode="decimal" aria-label={`Precio por saco ${i + 1}`} className="vl-num"
+                  placeholder={l !== null ? cifra(l) : ''} data-lista={l ?? ''} />
+                {p && l !== null && !f.precio ? <small>A precio de lista</small> : null}
+              </div>
+              <div role="cell" className="num">
+                {c.descuento > 0 ? <span className={`vl-etiqueta ${fuera ? 'espera' : 'ok'}`}>{c.descuento.toLocaleString('es-BO')} %</span> : <span className="vl-guion">—</span>}
+              </div>
+              <div role="cell" className="num vl-importe">{f.producto && c.importe ? cifra(c.importe) : '—'}</div>
+              <div role="cell">
+                <button type="button" className="vl-quitar" onClick={() => quitar(i)} aria-label={`Quitar producto ${i + 1}`} title="Quitar"
+                  hidden={visibles === 1 && !f.producto && !f.sacos && !f.precio}>
+                  <IconoTrazo d={ICONOS_VL.basura} tamano={16} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
       {visibles < MAX_LINEAS && (
-        <button type="button" className="boton secundario boton-chico" onClick={() => setVisibles((v) => Math.min(MAX_LINEAS, v + 1))}>+ Agregar producto</button>
+        <button type="button" className="vl-agregar" onClick={() => setVisibles((v) => Math.min(MAX_LINEAS, v + 1))}>
+          <IconoTrazo d={ICONOS_VL.mas} tamano={16} /> Agregar producto <small>(hasta {MAX_LINEAS})</small>
+        </button>
       )}
-      <p className="ayuda">Deje el precio vacío para vender al precio de lista. Precios en Bs por saco, sin IVA. Hasta {descuentoMax.toLocaleString('es-BO')} % de descuento lo decide el vendedor; más, lo aprueba gerencia.</p>
+      <p className="vl-aviso-oro"><IconoTrazo d={ICONOS_VL.info} tamano={16} />
+        <span>Hasta {descuentoMax.toLocaleString('es-BO')} % de descuento lo decide el vendedor. Si una línea pasa del {descuentoMax.toLocaleString('es-BO')} %, la nota espera la aprobación de gerencia antes de ir a caja.</span>
+      </p>
     </div>
   );
 }
 
-/** Resumen de la nota en el panel derecho: total, descuento y si gerencia debe aprobar. */
-export function ResumenNota({ precios, descuentoMax }: { precios: Record<string, PrecioPlanta[]>; descuentoMax: number }) {
+/** Resumen de la nota en el panel derecho (diseño v2): total grande, desglose, si va directo a caja o espera a gerencia, y los pasos. */
+export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
+  precios: Record<string, PrecioPlanta[]>; descuentoMax: number; numero: string; fecha: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [r, setR] = useState(resumenNota([], descuentoMax));
   const [credito, setCredito] = useState(false);
+  const [toneladasTotal, setToneladas] = useState(0);
   useEffect(() => {
     const form = ref.current?.closest('form');
     if (!form) return;
     const calcular = () => {
       const lista = precios[valorDe(form, 'unidad')] ?? [];
       const lineas: LineaEscrita[] = [];
+      let kg = 0;
       for (let i = 0; i < MAX_LINEAS; i++) {
         const prod = valorDe(form, `producto_${i}`);
         if (!prod) continue;
-        lineas.push({ lista: lista.find((p) => p.producto_id === prod)?.precio_saco ?? null,
-          precio: leerMonto(valorDe(form, `precio_${i}`)), sacos: leerMonto(valorDe(form, `sacos_${i}`)) });
+        const p = lista.find((x) => x.producto_id === prod);
+        const sacos = leerMonto(valorDe(form, `sacos_${i}`));
+        lineas.push({ lista: p?.precio_saco ?? null, precio: leerMonto(valorDe(form, `precio_${i}`)), sacos });
+        if (p && sacos && sacos > 0) kg += Math.floor(sacos) * (KG[p.presentacion] ?? 0);
       }
       setR(resumenNota(lineas, descuentoMax));
+      setToneladas(kg / 1000);
       setCredito(valorDe(form, 'forma_pago') === 'credito');
     };
     calcular();
@@ -118,17 +174,32 @@ export function ResumenNota({ precios, descuentoMax }: { precios: Record<string,
     form.addEventListener('change', calcular);
     return () => { form.removeEventListener('input', calcular); form.removeEventListener('change', calcular); };
   }, [precios, descuentoMax]);
+  const max = descuentoMax.toLocaleString('es-BO');
   return (
     <div ref={ref} className="vl-resumen">
-      <span className="erp-total">{bs(r.total)}</span>
-      <p className="ayuda">Total sin IVA · {r.sacos.toLocaleString('es-BO')} sacos</p>
+      <div className="vl-resumen-cabeza"><span>Total de la nota</span><span>{numero}</span></div>
+      <div className="vl-resumen-total">
+        <span className="erp-total">{bs(r.total)}</span>
+        <small>Sin IVA · {r.sacos.toLocaleString('es-BO')} sacos{toneladasTotal > 0 ? ` · ${toneladasTotal.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : ''}</small>
+      </div>
+      <hr />
       <div className="erp-resumen-fila"><span>A precio de lista</span><span>{bs(r.totalLista)}</span></div>
-      <div className="erp-resumen-fila"><span>Descuento</span><span>{r.descuento > 0 ? `${bs(r.descuento)} · hasta ${r.mayorDescuento.toLocaleString('es-BO')} %` : '—'}</span></div>
+      <div className="erp-resumen-fila"><span>Descuento{r.descuento > 0 ? ` (máx. ${r.mayorDescuento.toLocaleString('es-BO')} %)` : ''}</span>
+        <span className={r.descuento > 0 ? 'vl-menos' : undefined}>{r.descuento > 0 ? `− ${bs(r.descuento)}` : '—'}</span></div>
+      <div className="erp-resumen-fila"><span>Fecha</span><span>{fecha}</span></div>
       {r.aprobacion
-        ? <p className="erp-nota-firma">✎ El descuento pasa del {descuentoMax.toLocaleString('es-BO')} %: la nota espera la aprobación de gerencia.</p>
+        ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.espera} tamano={16} /><span><b>Espera aprobación de gerencia</b>El descuento pasa del {max} %. No va a caja ni a carga hasta que gerencia apruebe.</span></div>
         : credito
-          ? <p className="erp-nota-firma">✎ A crédito: si el cliente no tiene límite libre, la nota espera la aprobación de gerencia.</p>
-          : <p className="ayuda">Al contado: la contadora cobra antes de cargar.</p>}
+          ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.reloj} tamano={16} /><span><b>A crédito</b>Si el cliente no tiene límite libre o tiene deuda vencida, espera la aprobación de gerencia.</span></div>
+          : <div className="vl-estado ok"><IconoTrazo d={ICONOS_VL.listo} tamano={16} /><span><b>Pasa directo a Caja del día</b>{r.descuento > 0 ? `Descuento dentro del ${max} %. ` : ''}No necesita aprobación.</span></div>}
+      <div className="vl-pasos">
+        <b>Qué pasa al registrar</b>
+        <ol>
+          <li>{credito ? 'Queda la cuenta por cobrar del cliente.' : 'La contadora cobra en Caja del día.'}</li>
+          <li>Almacén carga los sacos.</li>
+          <li>Portería revisa la nota y deja salir.</li>
+        </ol>
+      </div>
     </div>
   );
 }
