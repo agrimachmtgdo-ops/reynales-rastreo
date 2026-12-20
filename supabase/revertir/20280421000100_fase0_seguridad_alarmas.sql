@@ -1,4 +1,4 @@
--- Reversión de 20280412000100_fase0_seguridad_alarmas.sql: deja las seis lecturas, los tipos de alarma y el
+-- Reversión de 20280421000100_fase0_seguridad_alarmas.sql: deja las seis lecturas, los tipos de alarma y el
 -- sincronizador como estaban el 19-dic-2026. Las alarmas que la migración ya cerró quedan cerradas (su historial dice
 -- por qué); las que sigan en su origen vuelven a abrirse en la siguiente vuelta.
 

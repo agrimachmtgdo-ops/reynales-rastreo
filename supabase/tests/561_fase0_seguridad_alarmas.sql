@@ -20,8 +20,8 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.como(uuid, boolean), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('tes547@reynales.test') returning id as tes \gset
-insert into auth.users (email) values ('por547@reynales.test') returning id as por \gset
+insert into auth.users (email) values ('tes561@reynales.test') returning id as tes \gset
+insert into auth.users (email) values ('por561@reynales.test') returning id as por \gset
 insert into auth.users (is_anonymous) values (true) returning id as chofer \gset
 update public.usuarios set activo = true, perfiles = '{tesoreria}' where id = :'tes';
 update public.usuarios set activo = true, perfiles = '{porteria}' where id = :'por';
@@ -94,18 +94,18 @@ select pg_temp.verificar((select count(*) from public.alarmas where tipo = 'sin_
 
 -- Manuales sin plazo propio: siguen cerrándose a las 24 h desde que se crearon.
 insert into public.alarmas (tipo, ref_id, nivel, area, titulo, desde, creada_en)
-values ('whatsapp_apertura', 'prueba547', 'decidir', 'comercial', 'Prueba 547', now() - interval '30 hours', now() - interval '2 hours');
+values ('whatsapp_apertura', 'prueba561', 'decidir', 'comercial', 'Prueba 561', now() - interval '30 hours', now() - interval '2 hours');
 select public.alarmas_sincronizar() \g /dev/null
-select pg_temp.verificar((select estado <> 'resuelta' from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = 'prueba547'),
+select pg_temp.verificar((select estado <> 'resuelta' from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = 'prueba561'),
   'manual sin plazo propio: a las 2 h sigue abierta');
-update public.alarmas set creada_en = now() - interval '25 hours' where tipo = 'whatsapp_apertura' and ref_id = 'prueba547';
+update public.alarmas set creada_en = now() - interval '25 hours' where tipo = 'whatsapp_apertura' and ref_id = 'prueba561';
 select public.alarmas_sincronizar() \g /dev/null
-select pg_temp.verificar((select resuelta_como = 'vencida' from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = 'prueba547'),
+select pg_temp.verificar((select resuelta_como = 'vencida' from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = 'prueba561'),
   'manual sin plazo propio: a las 24 h se cierra sola');
 -- Tipo apagado: sus alarmas se cierran.
-insert into public.alarmas (tipo, ref_id, nivel, area, titulo) values ('parte_sin_aprobar', '2000-01-01', 'resumen', 'produccion', 'Prueba 547');
+insert into public.alarmas (tipo, ref_id, nivel, area, titulo) values ('parte_sin_aprobar', '2000-01-01', 'resumen', 'produccion', 'Prueba 561');
 select public.alarmas_sincronizar() \g /dev/null
 select pg_temp.verificar((select resuelta_como = 'tipo_apagado' from public.alarmas where tipo = 'parte_sin_aprobar' and ref_id = '2000-01-01'),
   'parte diario sin aprobar: las abiertas se cierran por tipo apagado');
 update public.controles_produccion set activo = :'ctl_antes'::boolean where clave = 'cierre_con_datos_reales';
-delete from public.alarmas where ref_id in ('prueba547', '2000-01-01') or (tipo = 'sin_contacto' and ref_id = :'asig');
+delete from public.alarmas where ref_id in ('prueba561', '2000-01-01') or (tipo = 'sin_contacto' and ref_id = :'asig');

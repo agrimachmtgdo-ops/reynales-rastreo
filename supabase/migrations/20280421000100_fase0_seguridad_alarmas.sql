@@ -12,7 +12,7 @@
 --    · Plazos y responsables según la tabla aprobada; «Parte diario sin aprobar» se apaga: lo cubre «Turno sin
 --      aprobar a las 24 h» (J2c), turno por turno.
 --    · La primera vuelta del sincronizador, al aplicar, cierra las que ya pasaron su nuevo plazo.
--- Reversión: supabase/revertir/20280412000100_fase0_seguridad_alarmas.sql
+-- Reversión: supabase/revertir/20280421000100_fase0_seguridad_alarmas.sql
 
 -- 1. Seguridad ------------------------------------------------------------------------------------------------------
 create or replace function public.vl_plantas_lista()
