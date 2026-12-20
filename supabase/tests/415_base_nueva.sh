@@ -19,6 +19,8 @@ MIA=20271002000100_base_nueva.sql
 # Horario de la SUNAT: cambia la lista de tareas. En la base A se aplica después de la ida y vuelta de la parte C
 # (que compara con las tareas de antes); en la base B va con el resto, como en Supabase.
 HORARIO=20271005000100_mercado_sunat_horario.sql
+# Revisor del cierre de turno (IA1): agrega una tarea (apagada) a la lista. En la base A se aplica al final.
+IA1=20280420000100_revisor_turno_ia1.sql
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 
@@ -33,12 +35,13 @@ construir() {
     salida=$("${PSQL[@]}" -d "$db" -f "$f" 2>&1) || { echo "$salida"; echo "FALLÓ: $f en la base $db"; exit 1; }
   done
 }
-# Aplica en la base $1 la migración $MIA y las que vengan después, salvo $2 si se indica; imprime lo que dijeron.
+# Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
+# indican; imprime lo que dijeron.
 resto() {
   local db=$1 saltar=${2:-} f
   for f in migrations/*.sql; do
     [[ "$(basename "$f")" < "$MIA" ]] && continue
-    [[ -n "$saltar" && "$(basename "$f")" == "$saltar" ]] && continue
+    [[ -n "$saltar" && " $saltar " == *" $(basename "$f") "* ]] && continue
     "${PSQL[@]}" -d "$db" -f "$f" 2>&1 || { echo "FALLÓ: $f en la base $db"; return 1; }
   done
 }
@@ -57,7 +60,7 @@ with c as (insert into public.clientes (razon_social, pais) values ('Cliente en 
      d as (insert into public.ubicaciones (nombre, pais, tipo, lat, lon) values ('Destino en uso', 'PE', 'destino', -15.8, -70.0) returning id)
 insert into public.misiones (cliente_id, origen_id, destino_id) select c.id, o.id, d.id from c, o, d;
 SQL
-SALIDA=$(resto "$A" "$HORARIO") || { echo "$SALIDA"; exit 1; }
+SALIDA=$(resto "$A" "$HORARIO $IA1") || { echo "$SALIDA"; exit 1; }
 [[ "$SALIDA" == *'Se guardó la dirección de esta base'* ]] \
   || { echo "$SALIDA"; echo "FALLÓ: la migración no guardó la dirección de la base en uso"; exit 1; }
 "${PSQL[@]}" -d "$A" -f tests/412_base_en_uso.sql
@@ -87,6 +90,10 @@ echo "→ base nueva A · horario de la SUNAT con pg_cron (martes cada 2 horas y
        or a.command <> regexp_replace(j.command, 'public\.url_proyecto\(\) \|\| ''', '''' || public.url_proyecto(), 'g')" | grep -qx 0 \
   || { echo "FALLÓ: la reversión del horario de la SUNAT no dejó las tareas como antes"; exit 1; }
 "${PSQL[@]}" -d "$A" -f "migrations/$HORARIO" >/dev/null
+"${PSQL[@]}" -d "$A" -f "migrations/$IA1" >/dev/null
+"${PSQL[@]}" -d "$A" -tAc "select not encendida from public.tareas_programadas where nombre = 'revisor-turno-5-min'
+    and not exists (select 1 from cron.job where jobname = 'revisor-turno-5-min')" | grep -qx t \
+  || { echo "FALLÓ: el revisor del cierre de turno debía quedar apagado y sin programar en la base en uso"; exit 1; }
 
 echo "→ base nueva B · una base recién creada (Monteagudo) con usuarios, desde cero + preparar.sql"
 construir "$B"

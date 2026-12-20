@@ -294,3 +294,6 @@ summary:focus-visible { outline: 3px solid var(--foco, #1d6b3a); outline-offset:
 .pti-firmas span { font-size: 9.5px; color: #737373; }
 .pti-firmas i { display: block; height: 1px; margin-top: 30px; background: #737373; }
 .pti-pie { display: flex; justify-content: space-between; gap: 12px; padding-top: 6px; border-top: 1px solid #d4d4d4; font-size: 9px; color: #737373; }
+/* IA1 · Revisor del cierre de turno: diferencias con el ESP32 y nota de la IA. */
+.rv-revisor-lista { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.rv-revisor-lista small { color: var(--gris); }

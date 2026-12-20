@@ -99,3 +99,8 @@ verify_jwt = false
 # x-device-key, y iot_recibir_lote compara su hash con el del dispositivo dado de alta en el panel.
 [functions.iot-ingesta]
 verify_jwt = false
+
+# Revisor del cierre de turno (IA1). La llama pg_cron con la cabecera x-clave-tarea (como wa-analizar); la
+# función comprueba ella misma la clave, la clave de servicio o una sesión de administrador.
+[functions.revisor-turno]
+verify_jwt = false
