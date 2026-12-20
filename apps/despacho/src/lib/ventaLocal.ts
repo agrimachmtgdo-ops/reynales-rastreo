@@ -115,3 +115,53 @@ export function facturaDeNota(numero: string | null | undefined): string | null 
   if (/^(sin(\s+factura)?|s\s*\/\s*f|sf|no|ninguna?|n\/?a|[-—–.]+|0+)$/i.test(t)) return null;
   return t;
 }
+
+/** Datos de la nota que usa la barra de pasos (columnas de vl_notas). */
+export type NotaPasos = {
+  estado: string; forma_pago: string; razones: string[] | null;
+  registrado_en: string | null; decidido_en?: string | null; cobrado_en?: string | null; cargada_en?: string | null; salida_en?: string | null;
+};
+export type PasoNota = {
+  clave: 'registrada' | 'aprobada' | 'cobrada' | 'cargada' | 'salio';
+  nombre: string; quien: string; hora: string | null; estado: 'hecha' | 'actual' | 'pendiente';
+};
+
+/**
+ * Pasos de una nota de venta local, en orden: registrada → (aprobada por gerencia, si hizo falta) → cobrada (o crédito)
+ * → cargada en almacén → salió por portería. El primero sin hacer es el «actual». Una nota anulada o rechazada no
+ * tiene paso actual: lo hecho queda marcado y el resto pendiente.
+ */
+export function pasosNota(n: NotaPasos): PasoNota[] {
+  const credito = n.forma_pago === 'credito';
+  const aprobacion = (n.razones ?? []).length > 0;
+  const orden = ['por_aprobar', 'por_cobrar', 'lista', 'cargada', 'salio'];
+  const nivel = orden.indexOf(n.estado); // -1 si está anulada o rechazada
+  const hecho = (desde: string, hora: string | null | undefined) => (nivel >= orden.indexOf(desde)) || Boolean(hora);
+  const base: Omit<PasoNota, 'estado'>[] = [
+    { clave: 'registrada', nombre: 'Registrada', quien: 'Vendedor', hora: n.registrado_en },
+  ];
+  const listaHechos: boolean[] = [true];
+  if (aprobacion) {
+    base.push({ clave: 'aprobada', nombre: 'Aprobada', quien: 'Gerencia', hora: n.decidido_en ?? null });
+    listaHechos.push(hecho('por_cobrar', n.decidido_en) || (credito && hecho('lista', n.decidido_en)));
+  }
+  base.push(credito
+    ? { clave: 'cobrada', nombre: 'Crédito', quien: 'Se cobra en Cobros', hora: n.decidido_en ?? n.registrado_en }
+    : { clave: 'cobrada', nombre: 'Cobrada', quien: 'Contadora', hora: n.cobrado_en ?? null });
+  listaHechos.push(hecho('lista', n.cobrado_en));
+  base.push({ clave: 'cargada', nombre: 'Cargada', quien: 'Almacén', hora: n.cargada_en ?? null });
+  listaHechos.push(hecho('cargada', n.cargada_en));
+  base.push({ clave: 'salio', nombre: 'Salió', quien: 'Portería', hora: n.salida_en ?? null });
+  listaHechos.push(hecho('salio', n.salida_en));
+  const viva = nivel >= 0;
+  const actual = viva ? listaHechos.findIndex((h) => !h) : -1;
+  return base.map((p, i) => ({ ...p, estado: listaHechos[i] ? 'hecha' : i === actual ? 'actual' : 'pendiente' }));
+}
+
+/** «sin factura», «S/F», «no», «-»… no son números de factura: se guardan vacíos. */
+export function numeroFactura(texto: string | null | undefined): string | null {
+  return facturaDeNota(texto);
+}
+
+/** Texto de la factura en la ficha y la nota impresa. */
+export const textoFactura = (n: string | null | undefined) => numeroFactura(n) ?? 'Sin factura';

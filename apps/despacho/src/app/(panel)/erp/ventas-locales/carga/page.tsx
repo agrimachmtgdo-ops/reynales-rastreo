@@ -124,7 +124,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
                                 ))}
                               </select>
                             </td>
-                            <td className="num"><input name={`sacos_${l.linea_id}_${k}`} inputMode="numeric" className="vl-num" defaultValue={k === 0 ? l.sacos : ''} required={k === 0} aria-label={`Sacos contados de ${l.producto}`} /></td>
+                            <td className="num"><input name={`sacos_${l.linea_id}_${k}`} inputMode="numeric" className="vl-num" placeholder={k === 0 ? `de ${l.sacos}` : ''} required={k === 0} aria-label={`Sacos contados de ${l.producto}`} /></td>
                           </tr>
                         ));
                       })}

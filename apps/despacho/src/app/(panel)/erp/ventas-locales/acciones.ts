@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
-import { lineasDeFormulario } from '@/lib/ventaLocal';
+import { lineasDeFormulario, numeroFactura } from '@/lib/ventaLocal';
 import { mensajeError } from '@/lib/errores';
 
 /**
@@ -66,7 +66,7 @@ export async function registrarNota(f: FormData) {
     conductor: texto(f, 'conductor'),
     forma_pago: credito ? 'credito' : 'contado',
     plazo_dias: credito ? Number(texto(f, 'plazo_dias') ?? 30) : 0,
-    factura_numero: texto(f, 'factura_numero'),
+    factura_numero: numeroFactura(texto(f, 'factura_numero')),
     nota: texto(f, 'nota'),
     lineas: lineas.ok ? lineas.lineas : [],
   };

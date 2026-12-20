@@ -166,8 +166,8 @@ function FilaVentaLocal({ n }: { n: NotaVl }) {
     <div className={`pt-fila ${estado}`}>
       <span className="pt-luz" aria-hidden="true" />
       <div className="pt-fila-datos">
-        <strong className="pt-fila-placa">{n.placa ?? n.codigo}</strong>
-        <span>{n.codigo} · {n.cliente}{n.conductor ? ` · ${n.conductor}` : ''}</span>
+        <strong className="pt-fila-placa">{n.placa ?? n.cliente}</strong>
+        <span>{n.codigo}{n.placa ? ` · ${n.cliente}` : ''}{n.conductor ? ` · ${n.conductor}` : ''}</span>
         <span>{productos}</span>
         <span className="pt-fila-estado">{texto}</span>
       </div>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularLinea, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
+import { calcularLinea, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, numeroFactura, pasosNota, textoFactura, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
 
 const P = '11111111-1111-1111-1111-111111111111';
 
@@ -40,6 +40,38 @@ test('VL2 · permisos leídos de vl_yo y textos', () => {
   assert.equal(textoPago('contado', 0), 'Contado');
   assert.equal(tonoNota('por_aprobar'), 'espera');
   assert.equal(tonoNota('lista'), 'ok');
+});
+
+test('pasosNota: contado por cobrar → el paso actual es el cobro', () => {
+  const p = pasosNota({ estado: 'por_cobrar', forma_pago: 'contado', razones: [], registrado_en: '2026-12-20T10:44:00Z' });
+  assert.deepEqual(p.map((x) => x.clave), ['registrada', 'cobrada', 'cargada', 'salio']);
+  assert.deepEqual(p.map((x) => x.estado), ['hecha', 'actual', 'pendiente', 'pendiente']);
+  assert.equal(p[1].quien, 'Contadora');
+});
+
+test('pasosNota: cargada → falta la salida', () => {
+  const p = pasosNota({ estado: 'cargada', forma_pago: 'contado', razones: [], registrado_en: 'a', cobrado_en: 'b', cargada_en: 'c' });
+  assert.deepEqual(p.map((x) => x.estado), ['hecha', 'hecha', 'hecha', 'actual']);
+  assert.equal(p[2].hora, 'c');
+});
+
+test('pasosNota: con aprobación de gerencia agrega el paso Aprobada', () => {
+  const p = pasosNota({ estado: 'por_aprobar', forma_pago: 'credito', razones: ['credito'], registrado_en: 'a' });
+  assert.deepEqual(p.map((x) => x.clave), ['registrada', 'aprobada', 'cobrada', 'cargada', 'salio']);
+  assert.deepEqual(p.map((x) => x.estado), ['hecha', 'actual', 'pendiente', 'pendiente', 'pendiente']);
+  assert.equal(p[2].nombre, 'Crédito');
+});
+
+test('pasosNota: salió → todo hecho; anulada → sin paso actual', () => {
+  assert.ok(pasosNota({ estado: 'salio', forma_pago: 'contado', razones: [], registrado_en: 'a' }).every((x) => x.estado === 'hecha'));
+  const an = pasosNota({ estado: 'anulada', forma_pago: 'contado', razones: [], registrado_en: 'a', cobrado_en: 'b' });
+  assert.deepEqual(an.map((x) => x.estado), ['hecha', 'hecha', 'pendiente', 'pendiente']);
+});
+
+test('numeroFactura: «SIN FACTURA» y parecidos no son número', () => {
+  for (const t of ['SIN  FACTURA', 'sin factura', 'S/F', 'no', '-', '', null]) assert.equal(numeroFactura(t), null);
+  assert.equal(numeroFactura(' 1234 '), '1234');
+  assert.equal(textoFactura('SIN FACTURA'), 'Sin factura');
 });
 
 test('factura de la nota: «SIN FACTURA» escrito a mano no se imprime como número', () => {
