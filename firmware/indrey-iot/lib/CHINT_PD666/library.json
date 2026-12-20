@@ -1,0 +1,7 @@
+{
+  "name": "CHINT_PD666",
+  "version": "0.1.0",
+  "description": "INDREY IoT E2: lectura del analizador CHINT PD666-2S3 por Modbus RTU (solo lectura).",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

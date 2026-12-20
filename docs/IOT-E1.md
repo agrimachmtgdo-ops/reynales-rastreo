@@ -49,6 +49,7 @@ El ESP32 de cada extrusora manda su estado (marcha, falla, horómetro) y el pane
   `motor_voltage_v`, `motor_power_kw`, `motor_pf`, `motor_energy_kwh`, `extruder_temp_c`, `feeder_hz`,
   `feeder_setpoint_hz`. También se aceptan agrupados (`motor.current_a`, `extruder.temp_c`, `feeder.hz`…). Un valor
   fuera de rango se guarda vacío y queda marcado en `quality`.
+  Los campos `motor_*` los llena el analizador CHINT PD666-2S3: ver `docs/IOT-E2-CHINT-PD666.md`.
 - Respuesta 200: `{ "aceptados": [...], "repetidos": [...], "rechazados": [{ "message_id", "motivo", "definitivo" }],
   "server_time": "2026-12-16T14:05:12.345Z" }`. El ESP32 borra de su respaldo los `aceptados`, los `repetidos` y los
   `rechazados` con `definitivo: true` (no van a pasar nunca: sin `message_id`, sin hora, de hace más de 48 h o
