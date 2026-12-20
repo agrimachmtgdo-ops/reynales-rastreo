@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularLinea, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, numeroFactura, pasosNota, textoFactura, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
+import { calcularLinea, clavePresentacion, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, numeroFactura, pasosNota, textoFactura, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
 
 const P = '11111111-1111-1111-1111-111111111111';
 
@@ -80,4 +80,11 @@ test('factura de la nota: «SIN FACTURA» escrito a mano no se imprime como núm
   }
   assert.equal(facturaDeNota(' 001234 '), '001234');
   assert.equal(facturaDeNota('F-5587'), 'F-5587');
+});
+
+test('clavePresentacion: «Sacos de 50 kg» del catálogo cruza con saco_50 de los lotes', () => {
+  assert.equal(clavePresentacion('p', 'Sacos de 50 kg'), clavePresentacion('p', 'saco_50'));
+  assert.equal(clavePresentacion('p', 'Sacos de 40 kg'), 'p|saco_40');
+  assert.equal(clavePresentacion('p', 'Big bag de 1.200 kg'), 'p|big_bag_1200');
+  assert.notEqual(clavePresentacion('p', 'Sacos de 50 kg'), clavePresentacion('p', 'saco_40'));
 });

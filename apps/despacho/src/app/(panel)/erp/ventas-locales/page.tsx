@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { num } from '@/lib/erp';
-import { bs, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
+import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -85,11 +85,11 @@ export default async function PaginaVentasLocales({ searchParams }: {
         .in('producto_id', productos).gt('saldo_unidades', 0);
       if (lotes) {
         // Con lotes legibles, todo producto de la lista muestra su disponible (0 si no hay); sin permiso no se muestra.
-        for (const x of precios[planta!.unidad_id] ?? []) disponibles[`${x.producto_id}|${x.presentacion}`] = 0;
+        for (const x of precios[planta!.unidad_id] ?? []) disponibles[clavePresentacion(x.producto_id, x.presentacion)] = 0;
         const hoyLp = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
         for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number; estado: string; vence: string | null }[]) {
           if (l.estado !== 'liberado' || (l.vence && l.vence < hoyLp)) continue;
-          const k = `${l.producto_id}|${l.presentacion ?? ''}`;
+          const k = clavePresentacion(l.producto_id, l.presentacion);
           if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.saldo_unidades));
         }
       }
