@@ -64,6 +64,9 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   if (f.has('motivo_tardio') && (!motivoTardio || motivoTardio.length < 5)) {
     return { ok: false, mensaje: 'Escriba por qué se registra tarde el turno.', campo: 'motivo_tardio', errorCampo: 'Al menos 5 letras.' };
   }
+  if (f.has('motivo_tardio') && !/^\d{4}-\d{2}-\d{2}$/.test(texto(f, 'fecha') ?? '')) {
+    return { ok: false, mensaje: 'Elija la fecha del turno atrasado.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  }
 
   const supabase = await crearClienteServidor();
   // J2a: revisa la asistencia antes de abrir (así un dato que falta no deja el turno abierto sin su equipo).
@@ -363,6 +366,9 @@ export async function registrarEvento(turnoId: string, evento: EventoNuevo, cont
       });
     }
   }
+  // Auditoría de turnos · Fase B: el aditivo pesado pasó el saldo del sistema; se avisa cuánto falta registrar.
+  const aviso = (data as { aviso?: string } | null)?.aviso;
+  if (aviso) mensaje = `${mensaje} ${aviso}`;
   return { ok: true, mensaje };
 }
 

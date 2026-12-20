@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { mensajeError } from '@/lib/errores';
-import { textoFaltantes, type Faltantes } from '@/lib/revisionTurno';
+import { textoControles, textoFaltantes, unirFaltantes, type Faltantes } from '@/lib/revisionTurno';
 import { armarBandeja, diaCorto, haceDias, type CierreBandeja, type LineaBandeja, type LoteBandeja, type TurnoBandeja } from '@/lib/porAprobar';
 
 export const dynamic = 'force-dynamic';
@@ -59,10 +59,14 @@ export default async function PaginaPorAprobar() {
     .map((l) => ({ ...l, producto: l.producto?.nombre ?? null }));
 
   const b = armarBandeja({ lineas, turnos: turnosData.map((t) => ({ ...t, nombre: t.turno?.nombre ?? null })), cierres, lotes, diasLiberacion }, hoy);
-  // Auditoría de turnos · Fase A: los turnos a los que les faltan horas o aditivos no se pueden aprobar; se marcan aquí.
+  // Auditoría de turnos · Fases A y B: los turnos a los que les faltan horas, aditivos o los controles del cierre no se
+  // pueden aprobar; se marcan aquí.
   const faltan = new Map(await Promise.all(b.turnos.slice(0, 60).map(async (t) => {
-    const { data } = await supabase.rpc('faltantes_cierre_turno', { p_turno: t.id });
-    return [t.id, textoFaltantes(data as Faltantes | null)] as const;
+    const [{ data }, { data: ctrl }] = await Promise.all([
+      supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }),
+      supabase.rpc('controles_pendientes_turno', { p_turno: t.id }),
+    ]);
+    return [t.id, unirFaltantes(textoFaltantes(data as Faltantes | null), textoControles(ctrl))] as const;
   })));
   const antiguo = (fechas: string[]) => (fechas.length ? `desde el ${diaCorto(fechas[0]!)}` : 'al día');
   const kgLotes = b.lotes.reduce((s, l) => s + l.kg, 0);

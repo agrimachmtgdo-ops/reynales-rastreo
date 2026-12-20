@@ -167,6 +167,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280421000100_fase0_seguridad_alarmas.sql ]] && continue
   # Conteo semanal de los silos de harina: redefine conteo_silos, registrar_conteo_silo y alarmas_fuentes; al final.
   [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
+  # Auditoría de turnos · Fase B (renombra abrir_turno y registrar_evento_turno, controles al aprobar): al final.
+  [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3145,6 +3147,15 @@ echo "→ ida y vuelta de la reversión (conteo de los silos de harina)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280422000100_conteo_silos_harina.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.tolerancia_conteo_silo(uuid)') is null and to_regprocedure('public.silos_alarmas_fuentes(boolean)') is null and not exists (select 1 from public.alarma_tipos where tipo = 'silo_harina_sin_contar') and position('silos_alarmas_fuentes' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('tolerancia_conteo_silo(s.id)' in pg_get_functiondef('public.registrar_conteo_silo(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión del conteo de los silos de harina no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280422000100_conteo_silos_harina.sql
+# Auditoría de turnos · Fase B: turno atrasado con fecha y sin cruces, controles al terminar la corrección y al
+# aprobar, consumo desde los silos de la línea y aditivo con su peso real.
+echo "→ Auditoría de turnos · Fase B"
+"${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
+"${PSQL[@]}" -d "$DB" -f tests/563_turnos_auditoria_fase_b.sql
+echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280423000100_turnos_auditoria_fase_b.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.abrir_turno_base(uuid,uuid,date,uuid,text,jsonb,boolean,text)') is null and to_regprocedure('public.registrar_evento_turno_base(uuid,jsonb)') is null and to_regprocedure('public.controles_pendientes_turno(uuid)') is null and position('exigir_controles_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and position('exigir_controles_turno' in pg_get_functiondef('public.turnos_planta_aprobar_con_datos()'::regprocedure)) = 0 and not exists (select 1 from public.configuracion where clave = 'turnos_fase_b_desde')" | grep -qx t || { echo "FALLÓ: la reversión de la Fase B de turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

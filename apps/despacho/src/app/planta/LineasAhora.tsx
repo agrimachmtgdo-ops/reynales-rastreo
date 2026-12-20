@@ -53,6 +53,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
 }) {
   const hoy = hoyBolivia();
   const ayer = new Date(Date.parse(`${hoy}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const haceUnaSemana = new Date(Date.parse(`${hoy}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
   const supabase = await crearClienteServidor();
   const [lin, pla, jef, equ, tur] = await Promise.all([
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
@@ -203,13 +204,21 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                   {turnosLinea.length === 0 && <p className="ayuda">Esta línea no tiene turnos. Producción los carga en Catálogos → Planta → Turnos.</p>}
                 </div>
               </fieldset>
-              <fieldset className="tn4-grupo tn4-g-fecha">
-                <legend>Fecha</legend>
-                <div className="tn4-chips">
-                  <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
-                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Cruzó la medianoche'}</small></span></label>
-                </div>
-              </fieldset>
+              {atrasado ? (
+                // Auditoría de turnos · Fase B: la fecha del turno atrasado es obligatoria (no se supone hoy).
+                <fieldset className="tn4-grupo tn4-g-fecha">
+                  <legend>Fecha del turno <Req /></legend>
+                  <input type="date" name="fecha" required min={haceUnaSemana} max={hoy} aria-label="Fecha del turno atrasado" />
+                </fieldset>
+              ) : (
+                <fieldset className="tn4-grupo tn4-g-fecha">
+                  <legend>Fecha</legend>
+                  <div className="tn4-chips">
+                    <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
+                    <label><input type="radio" name="fecha" value={ayer} defaultChecked={fechaSugerida === ayer} /><span><strong>Ayer</strong><small>Cruzó la medianoche</small></span></label>
+                  </div>
+                </fieldset>
+              )}
               <fieldset className="tn4-grupo tn4-g-firma">
                 <legend>{entrega ? 'Jefe que recibe' : 'Firma del jefe de turno'}</legend>
                 <CamposFirma jefes={jefes} jefe={opciones?.mi_jefe_pin && jefes.some((j) => j.id === opciones.mi_jefe_pin) ? opciones.mi_jefe_pin : undefined} />
