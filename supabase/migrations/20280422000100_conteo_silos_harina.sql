@@ -4,7 +4,7 @@
 --   2. Aviso «Silo de harina sin contar»: desde las 12:00 del lunes, por cada silo de harina sin conteo de la semana, a
 --      producción; si nadie lo cuenta en 4 horas laborales sube a gerencia. Se cierra solo al registrar el conteo.
 -- No usa IA. La pantalla Producción → Conteo de silos no cambia, salvo que muestra el margen de cada silo.
--- Reversión: supabase/revertir/20280413000100_conteo_silos_harina.sql
+-- Reversión: supabase/revertir/20280422000100_conteo_silos_harina.sql
 
 -- 1. Margen de cada silo ------------------------------------------------------------------------------------------
 create or replace function public.es_silo_harina(p_silo uuid)

@@ -16,28 +16,28 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('adm549@reynales.test') returning id as adm \gset
-insert into auth.users (email) values ('pro549@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('adm562@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('pro562@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.guardar_jefe_turno(null, 'Jefe 549', '5491', true) as jefe \gset
+select public.guardar_jefe_turno(null, 'Jefe 562', '5621', true) as jefe \gset
 reset role;
 
 insert into public.productos (nombre, tipo_material, prefijo_lote, se_planifica, vida_util_dias, rendimiento_teorico_kg_t)
-values ('Harina 549', 'terminado', 'HC', true, 90, 970) returning id as prod \gset
-insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Soya 549', 'materia_prima', 'SC') returning id as psoya \gset
+values ('Harina 562', 'terminado', 'HC', true, 90, 970) returning id as prod \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Soya 562', 'materia_prima', 'SC') returning id as psoya \gset
 insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id, capacidad_kg_h, registro_produccion, factor_capacidad)
-values ('harina_conteo_prueba', 'Harina 549', 549, true, :'prod', 1000, 'estimado', 1.00) returning id as lin \gset
-insert into public.silos (codigo, nombre, capacidad_kg, producto_id, linea_id) values ('EX-549', 'Harina 549', 60000, :'prod', :'lin') returning id as hx \gset
-insert into public.silos (codigo, nombre, capacidad_kg, linea_id) values ('SV-549', 'Soya 549', 60000, :'lin') returning id as sx \gset
+values ('harina_conteo_prueba', 'Harina 562', 562, true, :'prod', 1000, 'estimado', 1.00) returning id as lin \gset
+insert into public.silos (codigo, nombre, capacidad_kg, producto_id, linea_id) values ('EX-562', 'Harina 562', 60000, :'prod', :'lin') returning id as hx \gset
+insert into public.silos (codigo, nombre, capacidad_kg, linea_id) values ('SV-562', 'Soya 562', 60000, :'lin') returning id as sx \gset
 update public.lineas_planta set silo_materia_prima_id = :'sx' where id = :'lin';
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, clase, kg_producidos, silo_id)
-values (:'prod', 'HC-549-A', current_date - 3, 'granel', 'liberado', 'inventario_inicial', 'terminado', 40000, :'hx') returning id as lh \gset
+values (:'prod', 'HC-562-A', current_date - 3, 'granel', 'liberado', 'inventario_inicial', 'terminado', 40000, :'hx') returning id as lh \gset
 insert into public.movimientos_lote (lote_id, tipo, kg) values (:'lh', 'inventario_inicial', 40000);
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, clase, kg_producidos, silo_id)
-values (:'psoya', 'SC-549-A', current_date - 3, 'granel', 'liberado', 'inventario_inicial', 'materia_prima', 40000, :'sx') returning id as ls \gset
+values (:'psoya', 'SC-562-A', current_date - 3, 'granel', 'liberado', 'inventario_inicial', 'materia_prima', 40000, :'sx') returning id as ls \gset
 insert into public.movimientos_lote (lote_id, tipo, kg) values (:'ls', 'inventario_inicial', 40000);
 
 -- 1. Margen de cada silo.
@@ -59,8 +59,8 @@ select pg_temp.verificar((select perfiles = '{produccion}' and plazo_min = 240 a
 -- 3. Conteo del jefe: 38.500 kg frente a 40.000 (3,75 %).
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.registrar_conteo_silo(:'hx', jsonb_build_object('kg', 38500, 'jefe_id', :'jefe', 'pin', '5491')) as ch \gset
-select public.registrar_conteo_silo(:'sx', jsonb_build_object('kg', 38500, 'jefe_id', :'jefe', 'pin', '5491')) as cs \gset
+select public.registrar_conteo_silo(:'hx', jsonb_build_object('kg', 38500, 'jefe_id', :'jefe', 'pin', '5621')) as ch \gset
+select public.registrar_conteo_silo(:'sx', jsonb_build_object('kg', 38500, 'jefe_id', :'jefe', 'pin', '5621')) as cs \gset
 select pg_temp.verificar(:'ch'::jsonb ->> 'estado' = 'ok' and (:'ch'::jsonb ->> 'tolerancia_pct')::numeric = 5, 'harina: 3,75 % queda al día (margen 5 %)');
 select pg_temp.verificar(:'cs'::jsonb ->> 'estado' = 'por_aprobar', 'soya: 3,75 % queda por aprobar (margen 0,5 %)');
 select pg_temp.verificar((select (x ->> 'tolerancia_pct')::numeric = 5 from jsonb_array_elements(public.conteo_silos() -> 'silos') x where x ->> 'id' = :'hx'),

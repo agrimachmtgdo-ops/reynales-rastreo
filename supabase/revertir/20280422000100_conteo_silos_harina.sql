@@ -1,4 +1,4 @@
--- Reversión de 20280413000100_conteo_silos_harina.sql: todos los silos vuelven a 0,5 % y se quita el aviso de silo de
+-- Reversión de 20280422000100_conteo_silos_harina.sql: todos los silos vuelven a 0,5 % y se quita el aviso de silo de
 -- harina sin contar (sus alarmas se borran). Los conteos ya registrados quedan como están.
 create or replace function public.alarmas_fuentes(p_todas boolean default false)
 returns table (tipo text, ref_id text, titulo text, detalle text, quien text, enlace text, desde timestamptz, datos jsonb)
