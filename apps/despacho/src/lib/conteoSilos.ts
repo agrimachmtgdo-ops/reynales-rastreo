@@ -23,6 +23,8 @@ export interface SiloConteo {
   id: string; codigo: string; nombre: string | null; tipo: string; producto: string | null;
   saldo_kg: number; lotes: LoteSilo[]; conteo: ConteoSilo | null;
   capacidad_kg?: number | null; tabla?: FilaAltura[]; desde_cierre?: DesdeCierre; ultimo_cierre?: UltimoCierre | null;
+  /** Margen del silo (%): los silos de harina aceptan 5 %; el resto, el general de la semana. */
+  tolerancia_pct?: number;
 }
 export interface ConteoSemana {
   semana: string; hasta: string; tolerancia_pct: number; silos: SiloConteo[];

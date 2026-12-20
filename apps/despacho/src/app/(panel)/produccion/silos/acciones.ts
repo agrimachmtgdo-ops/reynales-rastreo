@@ -51,18 +51,18 @@ export async function registrarConteos(_: Resultado | null, f: FormData): Promis
       revalidatePath('/produccion/silos');
       return { ok: false, mensaje: limpio(error.message), campo: `${'altura_m' in d.p ? 'alt' : 'kg'}_${d.silo}`, errorCampo: 'Revise este conteo.' };
     }
-    const r = data as RespuestaPin & { silo?: string; solo_anotar?: boolean; diferencia_pct?: number | null };
+    const r = data as RespuestaPin & { silo?: string; solo_anotar?: boolean; diferencia_pct?: number | null; tolerancia_pct?: number };
     const m = mensajePin(r);
     if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
     if ((r.estado as string) === 'por_aprobar') porAprobar.push(r.silo ?? '');
-    else if (r.solo_anotar && r.diferencia_pct != null && Math.abs(Number(r.diferencia_pct)) > 0.5) anotados.push(r.silo ?? '');
+    else if (r.solo_anotar && r.diferencia_pct != null && Math.abs(Number(r.diferencia_pct)) > Number(r.tolerancia_pct ?? 0.5)) anotados.push(r.silo ?? '');
     else alDia += 1;
   }
   revalidatePath('/produccion/silos');
   revalidatePath('/produccion/turnos');
   const partes = [alDia ? `${alDia === 1 ? '1 silo al día' : `${alDia} silos al día`}` : '',
     anotados.length ? `${anotados.join(', ')} anotado por altura (aproximado, sin ajuste; se corrige en el cierre de lote)` : '',
-    porAprobar.length ? `${porAprobar.join(', ')} fuera de ±0,5 %: queda para que producción apruebe el ajuste` : ''].filter(Boolean);
+    porAprobar.length ? `${porAprobar.join(', ')} fuera de su margen: queda para que producción apruebe el ajuste` : ''].filter(Boolean);
   return { ok: true, mensaje: `Conteo registrado. ${partes.join('. ')}.` };
 }
 
