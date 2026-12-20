@@ -76,3 +76,10 @@
 .vl-carga-pie { display: flex; justify-content: flex-end; margin-top: 8px; }
 .vl-devolucion { margin-top: 12px; }
 .vl-devolucion summary { cursor: pointer; font-weight: 600; }
+
+/* Pasos del registro en la ficha de la nota (usa .barra-etapas de globals.css) */
+.vl-pasos { margin-bottom: var(--e-esp, 12px); }
+.vl-pasos .barra-etapas { margin-bottom: 8px; }
+.vl-paso-actual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  border-top: 1px solid var(--e-borde, #e3e5e3); padding-top: 10px; }
+.vl-paso-actual p { margin: 0; flex: 1 1 320px; }

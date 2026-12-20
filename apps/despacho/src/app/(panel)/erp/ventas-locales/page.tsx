@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { num } from '@/lib/erp';
-import { bs, ESTADOS_NOTA, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
+import { bs, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -30,7 +30,8 @@ type Detalle = {
   ocasional: boolean; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
   conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total_lista: number; total: number;
   descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
-  registrado_en: string; lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; devuelta: boolean }[];
+  registrado_en: string; decidido_en: string | null; cobrado_en: string | null; cargada_en: string | null; salida_en: string | null;
+  lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; devuelta: boolean }[];
   devoluciones: { id: string; sacos: number; monto: number; motivo: string; estado: string; registrado_en: string }[];
   cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string; numero: string | number } | null;
   saldo: number | null; vence: string | null;
@@ -130,7 +131,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
               <Condicional campo="forma_pago" valores={['credito']}>
                 <label className="erp-campo">Plazo<select name="plazo_dias" defaultValue="30"><option value="15">15 días</option><option value="30">30 días</option></select></label>
               </Condicional>
-              <label className="erp-campo">N° de factura <span className="erp-obligatorio">opcional</span><input name="factura_numero" maxLength={40} placeholder="Si se emitió en el otro sistema" /></label>
+              <label className="erp-campo">N° de factura <span className="erp-obligatorio">opcional</span><input name="factura_numero" maxLength={40} placeholder="Vacío si no lleva factura" /></label>
               <label className="erp-campo ancho">Nota <span className="erp-obligatorio">opcional</span><textarea name="nota" maxLength={500} rows={2} /></label>
             </div>
           </Seccion>
@@ -164,6 +165,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
           <Link className="boton secundario" href={RUTA}>Volver</Link>
           {!['anulada', 'rechazada'].includes(n.estado) && <Link className="boton" href={`${RUTA}/${n.id}/imprimir`}>Imprimir nota</Link>}
         </Encabezado>
+        <PasosNota n={n} yo={yo} />
         <div className="vl-ficha">
           <section className="erp-tarjeta">
             <div className="erp-tarjeta-cabeza">
@@ -177,22 +179,13 @@ export default async function PaginaVentasLocales({ searchParams }: {
                 {yo.aprueba && propia && <p className="ayuda">Usted la registró: la aprueba otra persona de gerencia.</p>}
               </>
             )}
-            {n.estado === 'por_cobrar' && (
-              <p className="ayuda">La contadora cobra la nota en la caja de {n.planta}; luego almacén puede cargar.
-                {yo.cobra && <> <Link href={`${RUTA}/caja?planta=${n.unidad_id}`}>Cobrar en la caja del día</Link></>}</p>
-            )}
-            {n.estado === 'lista' && (
-              <p className="ayuda">{n.forma_pago === 'credito' ? 'A crédito, dentro del límite: ' : 'Cobrada: '}almacén puede cargar.
-                {yo.carga && <> <Link href={`${RUTA}/carga?planta=${n.unidad_id}`}>Cargar en almacén</Link></>}</p>
-            )}
-            {n.estado === 'cargada' && <p className="ayuda">Cargada: portería registra la salida con la placa y el conductor.</p>}
             {n.motivo && <p className="ayuda">Motivo: {n.motivo}</p>}
             <dl className="vl-datos">
               <div><dt>Cliente</dt><dd>{n.cliente}{n.documento ? ` · ${(n.tipo_documento ?? 'doc').toUpperCase()} ${n.documento}` : ''}{n.ocasional ? ' · ocasional' : ''}</dd></div>
               <div><dt>Entrega</dt><dd>{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.fecha_entrega ? ` · ${fechaCorta(n.fecha_entrega)}` : ''}</dd></div>
               <div><dt>Camión</dt><dd>{[n.placa, n.conductor].filter(Boolean).join(' · ') || '—'}</dd></div>
               <div><dt>Pago</dt><dd>{textoPago(n.forma_pago, n.plazo_dias)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
-              <div><dt>Factura</dt><dd>{n.factura_numero ?? '—'}</dd></div>
+              <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}</dd></div>
               <div><dt>Vendedor</dt><dd>{n.vendedor ?? '—'}</dd></div>
               {n.cobro && <div><dt>Cobro</dt><dd>{MEDIOS_COBRO[n.cobro.medio] ?? n.cobro.medio}{n.cobro.cuenta ? ` · ${n.cobro.cuenta}` : ''}{n.cobro.referencia ? ` · op. ${n.cobro.referencia}` : ''} · {fechaCorta(n.cobro.fecha)}</dd></div>}
               {n.saldo !== null && n.forma_pago === 'credito' && <div><dt>Saldo por cobrar</dt><dd>{bs(num(n.saldo))}</dd></div>}
@@ -287,6 +280,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
       <Encabezado titulo="Ventas locales"
         ayuda="Notas de venta de Yacuiba y Monteagudo en Bs por saco, sin IVA: al contado se cobran antes de cargar; a crédito, dentro del límite.">
         {yo.cobra && <Link className="boton secundario" href={`${RUTA}/caja${unidad ? `?planta=${unidad}` : ''}`}>Caja del día{porCobrar ? ` (${porCobrar})` : ''}</Link>}
+        {yo.carga && <Link className="boton secundario" href={`${RUTA}/carga${unidad ? `?planta=${unidad}` : ''}`}>Carga de almacén</Link>}
+        {yo.porteria && <Link className="boton secundario" href="/porteria#pt-vl">Portería</Link>}
         {(!yo.cobra || yo.fija_precios || yo.configura) && <Link className="boton secundario" href={`${RUTA}/precios`}>Precios y plantas</Link>}
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=nota${unidad ? `&planta=${unidad}` : ''}`}>Nueva nota</Link>}
       </Encabezado>
@@ -324,7 +319,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
                   <tr key={n.id}>
                     <td><Link href={`${RUTA}?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{n.planta} · {fechaCorta(n.fecha)}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}{n.ocasional ? ' · ocasional' : ''}</span></td>
-                    <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{n.factura_numero ? ` · factura ${n.factura_numero}` : ''}</span></td>
+                    <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{numeroFactura(n.factura_numero) ? ` · factura ${numeroFactura(n.factura_numero)}` : ''}</span></td>
                     <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong>{num(n.descuento_max_pct) > 0 ? <span className="erp-secundario">desc. hasta {num(n.descuento_max_pct).toLocaleString('es-BO')} %</span> : null}</td>
                     <td><Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>{n.vendedor ? <span className="erp-secundario">{n.vendedor}</span> : null}</td>
@@ -352,5 +347,48 @@ export default async function PaginaVentasLocales({ searchParams }: {
         )}
       </section>
     </>
+  );
+}
+
+const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', {
+  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz',
+}) : null);
+
+/** Avance de la nota: los pasos del registro, quién hace cada uno y el botón del paso que sigue (si le toca a usted). */
+function PasosNota({ n, yo }: { n: Detalle; yo: YoVl }) {
+  const pasos = pasosNota(n);
+  const actual = pasos.find((p) => p.estado === 'actual');
+  const enlace = !actual ? null
+    : actual.clave === 'cobrada' && yo.cobra ? { href: `${RUTA}/caja?planta=${n.unidad_id}`, texto: 'Cobrar en la caja del día' }
+    : actual.clave === 'cargada' && yo.carga ? { href: `${RUTA}/carga?planta=${n.unidad_id}`, texto: 'Registrar la carga' }
+    : actual.clave === 'salio' && yo.porteria ? { href: '/porteria#pt-vl', texto: 'Dar salida en portería' }
+    : null;
+  const quePasa: Record<string, string> = {
+    aprobada: 'Gerencia aprueba o rechaza la nota en Pendientes (descuento mayor al permitido o crédito fuera del límite).',
+    cobrada: `La contadora cobra la nota en la caja de ventas locales de ${n.planta}. Hasta entonces almacén no la carga.`,
+    cargada: 'Almacén elige el lote, cuenta los sacos y registra la carga. Los sacos se descuentan del lote.',
+    salio: 'Portería escribe la placa y el conductor (o quien retira) y marca la salida.',
+  };
+  return (
+    <section className="erp-tarjeta vl-pasos" aria-labelledby="vl-pasos-titulo">
+      <div className="erp-tarjeta-cabeza"><h2 id="vl-pasos-titulo">Pasos del registro</h2></div>
+      <ol className="barra-etapas" aria-label="Pasos de la nota">
+        {pasos.map((p, i) => (
+          <li key={p.clave} className={p.estado} aria-current={p.estado === 'actual' ? 'step' : undefined}>
+            <span className="marca" aria-hidden="true">{p.estado === 'hecha' ? '✓' : i + 1}</span>
+            <span className="nombre">{p.nombre}</span>
+            <span className="hora">{p.estado === 'hecha' ? (p.clave === 'cobrada' && n.forma_pago === 'credito' ? 'A crédito' : hora(p.hora) ?? 'Hecho') : p.quien}</span>
+            <span className="visualmente-oculto">{p.estado === 'hecha' ? ' (hecho)' : p.estado === 'actual' ? ' (paso actual)' : ' (pendiente)'}</span>
+          </li>
+        ))}
+      </ol>
+      {actual && actual.clave !== 'registrada' && (
+        <div className="vl-paso-actual">
+          <p><strong>Ahora: {actual.quien}.</strong> {quePasa[actual.clave]}</p>
+          {enlace && <Link className="boton" href={enlace.href}>{enlace.texto}</Link>}
+        </div>
+      )}
+      {!actual && n.estado === 'salio' && <p className="ayuda">Registro completo: la mercadería salió de planta.</p>}
+    </section>
   );
 }
