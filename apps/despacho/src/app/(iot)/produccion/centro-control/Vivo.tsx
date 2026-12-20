@@ -24,9 +24,11 @@ export function RelojIot({ leidoMs, children }: { leidoMs: number; children: Rea
 
 function useTranscurrido(leidoMs: number): number {
   const ahora = useContext(Ahora);
-  const [base, setBase] = useState<number | null>(null);
-  useEffect(() => { setBase(Date.now()); }, [leidoMs]);
-  return base == null ? 0 : Math.max(0, (ahora - base) / 1000);
+  // La base va junto con la lectura que la creó: con una lectura nueva, hasta que el efecto corra, el tiempo
+  // transcurrido es 0 (antes se usaba el de la lectura anterior y por un instante podía marcar «Sin conexión»).
+  const [marca, setMarca] = useState<{ leido: number; base: number } | null>(null);
+  useEffect(() => { setMarca({ leido: leidoMs, base: Date.now() }); }, [leidoMs]);
+  return !marca || marca.leido !== leidoMs ? 0 : Math.max(0, (ahora - marca.base) / 1000);
 }
 
 function useEstado(fila: FilaEnVivo, leidoMs: number) {
