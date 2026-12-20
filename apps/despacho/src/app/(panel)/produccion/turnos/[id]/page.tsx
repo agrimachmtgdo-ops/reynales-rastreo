@@ -83,6 +83,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const alertas = (alr as AlertasTurno | null) ?? null;
   const energia = (ene as EnergiaTurno | null) ?? null;
   const jefesAnula = permisos.operaPlanta ? await jefesParaAnular(supabase) : null;
+  // IA1 · Revisor del cierre de turno: diferencias con el ESP32 (con el motivo del jefe) y la nota de la IA.
+  const { data: revisionDatos } = await supabase.from('revision_turno').select('estado, nota, diferencias').eq('turno_id', id).maybeSingle();
+  const revision = revisionDatos as { estado: string; nota: string | null; diferencias: { clave: string; ok: boolean; texto: string; detalle: string }[] | null } | null;
+  const revisionFueraMargen = (revision?.diferencias ?? []).filter((d) => !d.ok);
   const costo = permisos.veCostoPlanta ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
   const historial = (his.error ? [] : his.data ?? []) as unknown as Historial[];
@@ -485,6 +489,20 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
             {pestana === 'resumen' && decisionTarjeta}
             {firmas}
             <div className="rv-tarjeta"><h3>Novedades</h3><p className="rv-nota">{t.novedades ?? 'Sin novedades.'}</p></div>
+            {revision && (revision.nota || revisionFueraMargen.length > 0) && (
+              <div className="rv-tarjeta" id="revisor">
+                <div className="rv-tarjeta-cabeza"><h3>Revisión del cierre</h3><span className="rv-nota">Frente al ESP32</span></div>
+                {revisionFueraMargen.length > 0 && (
+                  <ul className="rv-revisor-lista">
+                    {revisionFueraMargen.map((d) => <li key={d.clave}><b>{d.texto}</b>{d.detalle ? <small> · {d.detalle}</small> : null}</li>)}
+                  </ul>
+                )}
+                {revision.nota
+                  ? <p className="rv-nota" style={{ whiteSpace: 'pre-line' }}>{revision.nota}</p>
+                  : revision.estado === 'pendiente' ? <p className="rv-nota">La nota de la IA se está preparando.</p> : null}
+                {revision.nota && <small className="rv-nota">Nota escrita por IA a partir de los datos del turno; no cambia ningún dato.</small>}
+              </div>
+            )}
           </aside>
         </div>
       </div>

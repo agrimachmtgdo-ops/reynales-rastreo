@@ -16,7 +16,7 @@ const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString(
 /**
  * Producción → Conteo de silos (obs. 45, 46 y 47; diseño Subframe «Conteo de silos»): conteo físico semanal de cada silo
  * frente al saldo de sus lotes, en una tabla compacta agrupada con el semáforo al escribir y la firma a la derecha.
- * Fuera de ±0,5 % producción aprueba el ajuste con motivo; se reparte del lote más nuevo al más antiguo.
+ * Fuera de ±0,5 % (±5 % en los silos de harina) producción aprueba el ajuste con motivo; se reparte del lote más nuevo al más antiguo.
  * El envasado ya no sale de aquí: Producción › Envasado o el menú ⋮ de la fila del silo.
  */
 export default async function PaginaConteoSilos() {
@@ -37,7 +37,7 @@ export default async function PaginaConteoSilos() {
           {c && <span className={`cn-etiqueta ${c.contados >= c.total ? 'verde' : 'oro'}`}>{c.contados} de {c.total} contados</span>}
         </div>
         {c && <div className="cn-progreso" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Silos contados"><span style={{ width: `${pct}%` }} /></div>}
-        <p className="cn-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % queda al día; fuera, producción aprueba el ajuste con un motivo. Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote.</p>
+        <p className="cn-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % (±5 % en los silos de harina) queda al día; fuera, producción aprueba el ajuste con un motivo. Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote.</p>
       </header>
     );
   };

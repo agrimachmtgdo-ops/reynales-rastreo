@@ -598,6 +598,23 @@ export async function fijarHorasEfectivas(turnoId: string, _: Resultado | null, 
   return { ok: true, mensaje: 'Horas guardadas: la producción del turno se calculó con ellas.' };
 }
 
+/**
+ * IA1 · Revisor del cierre de turno: el jefe de turno escribe el motivo de una diferencia de horas con el ESP32 que
+ * pasa el margen; sin motivo, el turno no se cierra.
+ */
+export async function guardarMotivoRevisor(turnoId: string, clave: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5 || motivo.length > 300) {
+    return { ok: false, mensaje: 'Escriba el motivo (de 5 a 300 letras).', campo: 'motivo', errorCampo: 'De 5 a 300 letras.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_motivo_revisor', { p_turno: turnoId, p_clave: clave, p_texto: motivo });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}/cerrar`);
+  return { ok: true, mensaje: 'Motivo guardado.' };
+}
+
 // ---------------------------------------------------------------------------
 // Harina · envasado desde silo, sin turno de producción abierto (sale el lote más antiguo primero).
 // ---------------------------------------------------------------------------

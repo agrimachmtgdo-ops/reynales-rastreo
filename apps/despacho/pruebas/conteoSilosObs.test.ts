@@ -39,3 +39,10 @@ test('obs. 47: cerrar lote solo con el silo contado en 0 y sin cerrarlo dos vece
   const cerrado = { id: 'k', hasta: '2026-12-14T13:00:00Z', diferencia_kg: -1190, diferencia_pct: null, recibido_kg: 1190, motivo: 'x', registrado_por: null };
   assert.equal(puedeCerrarLote(silo({ desde_cierre: desde, conteo: conteo({}), ultimo_cierre: cerrado })), false, 'ya cerrado después del conteo');
 });
+
+test('conteo semanal de harina: margen propio de 5 %', () => {
+  // El sistema dice 40.000 kg y el jefe estima 38.500 kg: 3,75 % de diferencia.
+  assert.equal(semaforoConteo(40000, 38500, 5), 'dentro', 'silo de harina (±5 %)');
+  assert.equal(semaforoConteo(40000, 38500, 0.5), 'fuera', 'silo de soya (±0,5 %)');
+  assert.equal(semaforoConteo(40000, 37900, 5), 'fuera', '5,25 %: fuera también en harina');
+});

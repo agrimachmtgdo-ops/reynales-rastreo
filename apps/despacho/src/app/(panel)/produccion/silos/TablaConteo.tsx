@@ -61,9 +61,11 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
   const filas = silos.map((s) => {
     const sistema = Number(s.conteo && s.conteo.estado !== 'recontar' ? s.conteo.kg_sistema : s.saldo_kg);
     const ahora = contadoAhora(s);
-    return { s, sistema, ahora, semaforo: semaforoConteo(Number(s.saldo_kg), ahora, tolerancia), estado: estadoSilo(s), grupo: grupoSilo(s, productos.has(s.id)) };
+    return { s, sistema, ahora, semaforo: semaforoConteo(Number(s.saldo_kg), ahora, Number(s.tolerancia_pct ?? tolerancia)), estado: estadoSilo(s), grupo: grupoSilo(s, productos.has(s.id)) };
   });
   const r = resumenConteo(filas);
+  // Los silos de harina tienen su propio margen (5 %); si hay más de uno, el resumen no repite un solo número.
+  const margenes = [...new Set(silos.map((s) => Number(s.tolerancia_pct ?? tolerancia)))];
   const hayEditables = silos.some(editable);
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
@@ -90,7 +92,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
                 <tbody key={g.id}>
                   <tr className="cn-grupo"><th colSpan={6} scope="colgroup">{g.texto}<span>{contadosG} de {delGrupo.length}</span></th></tr>
                   {visibles.map((f) => (
-                    <FilaSilo key={`${f.s.id}-${vuelta}`} f={f} est={estimados[f.s.id]} tolerancia={tolerancia} editable={editable(f.s)}
+                    <FilaSilo key={`${f.s.id}-${vuelta}`} f={f} est={estimados[f.s.id]} tolerancia={Number(f.s.tolerancia_pct ?? tolerancia)} editable={editable(f.s)}
                       escrito={escrito[f.s.id] ?? ''} onEscribir={(t) => setEscrito((x) => ({ ...x, [f.s.id]: t }))} onAltura={fijarAltura}
                       operaPlanta={operaPlanta} apruebaTurnos={apruebaTurnos} esAdmin={esAdmin} deProducto={productos.has(f.s.id)}
                       onCerrar={() => setModal({ tipo: 'cierre', silo: f.s })} onAnular={() => setModal({ tipo: 'anular', silo: f.s })} />
@@ -113,7 +115,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
           <section className="cn-tarjeta" aria-labelledby="cn-res">
             <h2 id="cn-res" className="cn-sobretitulo">Resultado del conteo</h2>
             <ul className="cn-resultado">
-              <li><span className="cn-punto verde" />Dentro de ±{tolerancia.toLocaleString('es-BO')} %<strong>{r.dentro}</strong></li>
+              <li><span className="cn-punto verde" />{margenes.length > 1 ? 'Dentro del margen de cada silo' : `Dentro de ±${tolerancia.toLocaleString('es-BO')} %`}<strong>{r.dentro}</strong></li>
               <li><span className="cn-punto rojo" />Fuera: producción aprueba el ajuste con motivo<strong>{r.fuera}</strong></li>
               <li><span className="cn-punto gris" />Sin contar<strong>{r.sinContar}</strong></li>
             </ul>
