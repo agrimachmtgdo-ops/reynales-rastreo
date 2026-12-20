@@ -19,6 +19,21 @@ export function tonoNota(estado: string): 'neutral' | 'espera' | 'error' | 'ok' 
 }
 
 export const PRESENTACIONES: Record<string, string> = { saco_50: 'Saco 50 kg', saco_40: 'Saco 40 kg', big_bag_1200: 'Big bag 1.200 kg' };
+
+/**
+ * Clave para cruzar el disponible de almacén con la lista de precios: el catálogo trae la presentación en texto
+ * libre («Sacos de 50 kg») y los lotes en código (saco_50). Ambos se llevan al código, igual que
+ * public.presentacion_codigo() en la base.
+ */
+export function clavePresentacion(productoId: string, presentacion: string | null | undefined): string {
+  const t = (presentacion ?? '').trim().toLowerCase();
+  let codigo = t;
+  if (t in PRESENTACIONES) codigo = t;
+  else if (t.includes('big') || t.includes('1200') || t.includes('1.200')) codigo = 'big_bag_1200';
+  else if (/\b40\b/.test(t)) codigo = 'saco_40';
+  else if (/\b50\b/.test(t)) codigo = 'saco_50';
+  return `${productoId}|${codigo}`;
+}
 export const MODALIDADES: Record<string, string> = { retiro: 'Retiro en planta', entrega: 'Entrega en destino' };
 export const MEDIOS_COBRO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia' };
 export const RAZONES: Record<string, string> = { descuento: 'Descuento mayor al permitido', credito: 'Crédito fuera del límite' };

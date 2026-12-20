@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { leerMonto } from '@/lib/erp';
-import { bs, calcularLinea, MAX_LINEAS, PRESENTACIONES, resumenNota, type LineaEscrita } from '@/lib/ventaLocal';
+import { bs, calcularLinea, clavePresentacion, MAX_LINEAS, PRESENTACIONES, resumenNota, type LineaEscrita } from '@/lib/ventaLocal';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { ICONOS_VL } from './iconos';
 
@@ -91,7 +91,7 @@ export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
           const sacos = leerMonto(f.sacos);
           const c = calcularLinea(l, leerMonto(f.precio), sacos);
           const fuera = c.descuento > descuentoMax;
-          const disp = p ? disponibles[`${p.producto_id}|${p.presentacion}`] : undefined;
+          const disp = p ? disponibles[clavePresentacion(p.producto_id, p.presentacion)] : undefined;
           const falta = disp !== undefined && sacos !== null && sacos > disp;
           return (
             <div key={i} className="vl-fila" role="row" hidden={i >= visibles}>
