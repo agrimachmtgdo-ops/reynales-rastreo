@@ -125,45 +125,49 @@
 .vl-datos dd { margin: 0; }
 .vl-anular { margin-top: 12px; }
 
-/* Nota impresa (hoja carta) */
+/* Nota impresa (hoja carta) · revisada 20-dic-2026 */
 .vl-impresa { color: var(--tinta, #2b1d10); }
-.vl-hoja { background: var(--blanco, #fff); border: 1px solid var(--borde, #e6dccb); border-radius: 10px; padding: 28px; margin: 0 0 16px;
-  display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
-.vl-cabeza { display: flex; justify-content: space-between; gap: 16px; border-bottom: 3px solid var(--dorado, #e2a900); padding-bottom: 10px; }
-.vl-empresa { display: flex; gap: 12px; align-items: center; }
+.vl-hoja { position: relative; background: var(--blanco, #fff); border: 1px solid var(--borde, #e6dccb); border-radius: 10px; padding: 28px 32px; margin: 0 0 16px;
+  display: flex; flex-direction: column; gap: 16px; font-size: 13px; overflow: hidden; }
+.vl-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 3px solid var(--dorado, #e2a900); padding-bottom: 12px; }
+.vl-empresa { display: flex; gap: 14px; align-items: center; }
 .vl-empresa > div, .vl-numero { display: flex; flex-direction: column; gap: 2px; }
-.vl-empresa strong { font-size: 15px; color: var(--cafe, #5a371b); }
+.vl-empresa strong { font-size: 16px; color: var(--cafe, #5a371b); }
 .vl-empresa span, .vl-numero span { color: var(--gris, #6b6b6b); font-size: 12px; }
-.vl-logo { height: 46px; width: auto; }
+.vl-logo { height: 52px; width: auto; }
 .vl-numero { text-align: right; }
-.vl-numero > span:first-child { text-transform: uppercase; letter-spacing: 1px; font-weight: 700; color: var(--verde-oscuro, #007a33); }
-.vl-numero strong { font-size: 18px; }
-.vl-numero em { color: var(--rojo, #c0392b); font-style: normal; font-weight: 800; letter-spacing: 2px; }
-.vl-partes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.vl-partes > div { border: 1px solid var(--borde, #e6dccb); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-.vl-partes span { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--gris, #6b6b6b); }
-.vl-partes small { color: var(--gris, #6b6b6b); }
+.vl-numero > span:first-child { text-transform: uppercase; letter-spacing: 1.5px; font-weight: 800; font-size: 16px; color: var(--cafe, #5a371b); }
+.vl-numero strong { font-size: 15px; color: var(--verde-oscuro, #007a33); font-variant-numeric: tabular-nums; }
+.vl-partes { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 10px; }
+.vl-partes > div { border: 1px solid var(--borde, #e6dccb); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+.vl-partes span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--gris, #6b6b6b); font-weight: 700; }
+.vl-partes strong { font-size: 13.5px; }
+.vl-partes small { color: var(--gris, #6b6b6b); font-size: 12px; }
 .vl-tabla { width: 100%; border-collapse: collapse; }
-.vl-tabla th { background: var(--verde-oscuro, #007a33); color: var(--blanco, #fff); text-align: left; font-size: 12px; padding: 6px 8px; }
-.vl-tabla td { border-bottom: 1px solid var(--borde, #e6dccb); padding: 6px 8px; }
-.vl-tabla .num { text-align: right; white-space: nowrap; }
-.vl-tabla small { color: var(--gris, #6b6b6b); }
-.vl-pie-montos { display: grid; grid-template-columns: 1fr 240px; gap: 16px; align-items: start; }
-.vl-letras p { margin: 0 0 4px; }
-.vl-total { border: 2px solid var(--verde-oscuro, #007a33); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; text-align: right; }
-.vl-total span { font-size: 11px; text-transform: uppercase; color: var(--gris, #6b6b6b); }
-.vl-total strong { font-size: 20px; }
-.vl-total small { color: var(--gris, #6b6b6b); }
-.vl-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 36px; }
+.vl-tabla th { background: var(--verde-oscuro, #007a33); color: var(--blanco, #fff); text-align: left; font-size: 11.5px; font-weight: 700; padding: 7px 10px; }
+.vl-tabla td { border-bottom: 1px solid var(--borde, #e6dccb); padding: 8px 10px; }
+.vl-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vl-tabla tfoot td { border-bottom: 0; border-top: 2px solid var(--cafe, #5a371b); font-weight: 700; padding-top: 8px; }
+.vl-pie-montos { display: grid; grid-template-columns: 1fr 250px; gap: 20px; align-items: start; }
+.vl-letras p { margin: 0 0 5px; color: var(--tinta, #2b1d10); }
+.vl-total { border: 2px solid var(--cafe, #5a371b); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; text-align: right; }
+.vl-total.pagado { border-color: var(--verde-oscuro, #007a33); background: #eef7f1; }
+.vl-total span { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--gris, #6b6b6b); font-weight: 700; }
+.vl-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.vl-total small { color: var(--gris, #6b6b6b); font-size: 12px; }
+.vl-total.pagado small { color: var(--verde-oscuro, #007a33); font-weight: 600; }
+.vl-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 40px; }
 .vl-firmas > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .vl-linea { display: block; width: 100%; border-top: 1px solid var(--tinta, #2b1d10); margin-bottom: 4px; }
 .vl-firmas small { color: var(--gris, #6b6b6b); }
 .vl-pie { display: flex; justify-content: space-between; border-top: 1px solid var(--borde, #e6dccb); padding-top: 6px; font-size: 11px; color: var(--gris, #6b6b6b); }
 .vl-pie strong { color: var(--tinta, #2b1d10); text-transform: uppercase; letter-spacing: .5px; }
+.vl-sello { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); font-size: 72px; font-weight: 900; letter-spacing: 8px;
+  color: rgba(192, 57, 43, .16); border: 6px solid rgba(192, 57, 43, .16); border-radius: 12px; padding: 4px 24px; pointer-events: none; }
 
 @media print {
   .vl-hoja { border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; gap: 12px; }
-  .vl-tabla th, .vl-total { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .vl-tabla th, .vl-total, .vl-sello { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .vl-tabla tr, .vl-partes, .vl-pie-montos, .vl-firmas { break-inside: avoid; }
 }
 

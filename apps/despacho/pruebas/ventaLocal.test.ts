@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularLinea, leerYoVl, lineasDeFormulario, resumenNota, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
+import { calcularLinea, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
 
 const P = '11111111-1111-1111-1111-111111111111';
 
@@ -40,4 +40,12 @@ test('VL2 · permisos leídos de vl_yo y textos', () => {
   assert.equal(textoPago('contado', 0), 'Contado');
   assert.equal(tonoNota('por_aprobar'), 'espera');
   assert.equal(tonoNota('lista'), 'ok');
+});
+
+test('factura de la nota: «SIN FACTURA» escrito a mano no se imprime como número', () => {
+  for (const v of [null, '', '  ', 'SIN FACTURA', 'sin factura', 'Sin', 's/f', 'S / F', 'no', 'Ninguna', '—', '-', '0']) {
+    assert.equal(facturaDeNota(v), null, String(v));
+  }
+  assert.equal(facturaDeNota(' 001234 '), '001234');
+  assert.equal(facturaDeNota('F-5587'), 'F-5587');
 });
