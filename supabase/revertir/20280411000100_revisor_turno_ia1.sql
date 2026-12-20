@@ -1,4 +1,4 @@
--- Reversión de 20280408000100_revisor_turno_ia1: vuelve controles_cierre_turno (J3) y turnos_alarmas_fuentes (J2c) a sus
+-- Reversión de 20280411000100_revisor_turno_ia1: vuelve controles_cierre_turno (J3) y turnos_alarmas_fuentes (J2c) a sus
 -- definiciones anteriores y quita el revisor del cierre de turno (tabla, funciones, disparador, tarea, alarma e interruptor).
 -- Se pierden los motivos y las notas guardadas por el revisor.
 
