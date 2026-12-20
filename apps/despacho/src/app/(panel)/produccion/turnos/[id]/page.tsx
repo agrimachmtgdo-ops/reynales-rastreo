@@ -30,7 +30,7 @@ import { jefesParaAnular } from '@/lib/anulacionFirma';
 import {
   balanceSimple, decisionAprobar, oeeImposible, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
   producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type DuracionBase, type Semaforo,
-  compararSensor, horasTexto, textoFaltantes, type Faltantes, type SensorTurno,
+  compararSensor, horasTexto, textoControles, textoFaltantes, unirFaltantes, type Faltantes, type SensorTurno,
 } from '@/lib/revisionTurno';
 import '../revision.css';
 
@@ -121,7 +121,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const [{ data: falt }, { data: sens }] = estimado
     ? await Promise.all([supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }), supabase.rpc('marcha_sensor_turno', { p_turno: t.id })])
     : [{ data: null }, { data: null }];
-  const faltanDatos = textoFaltantes(falt as Faltantes | null);
+  // Fase B: los controles del cierre (equipo, paradas del sensor, borrador de mermas) también se piden para aprobar.
+  const { data: ctrl } = t.estado === 'cerrado' ? await supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : { data: null };
+  const faltanDatos = unirFaltantes(textoFaltantes(falt as Faltantes | null), textoControles(ctrl));
   const sensor = new Map(((sens as SensorTurno[] | null) ?? []).map((x) => [x.equipo_id, x]));
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const cerrado = t.estado !== 'abierto';

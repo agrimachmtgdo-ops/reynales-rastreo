@@ -197,6 +197,18 @@ export function textoFaltantes(f: Faltantes | null | undefined): string | null {
   return partes.length ? partes.join(' y ') : null;
 }
 
+/**
+ * Auditoría de turnos · Fase B: controles del cierre que faltan (controles_pendientes_turno: equipo y horas, paradas
+ * del sensor sin motivo, borrador de mermas). Sin ellos no se termina la corrección ni se aprueba.
+ */
+export function textoControles(c: unknown): string | null {
+  const lista = Array.isArray(c) ? c.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
+  return lista.length ? lista.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join('; ') : null;
+}
+
+/** Une lo que falta anotar (horas y aditivos) con los controles pendientes en una sola frase. */
+export const unirFaltantes = (...partes: (string | null | undefined)[]) => partes.filter(Boolean).join('; ') || null;
+
 /** Horas de marcha que midió el sensor (ESP32) en el horario del turno (marcha_sensor_turno). */
 export interface SensorTurno { equipo_id: string; marcha_h: number; con_senal_h: number; turno_h: number }
 

@@ -16,8 +16,6 @@ export const dynamic = 'force-dynamic';
 const esId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 const esFecha = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const kg = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
-/** Ahora en La Paz como valor de datetime-local («2026-12-19T07:20»). */
-const ahoraLocal = () => new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 16);
 const ayer = (hoy: string) => new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 interface TurnoDia { id: string; estado: string; hora_inicio: string | null; correccion_hasta: string | null; turno: { nombre: string } | null }
@@ -202,10 +200,13 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                     </section>
                   );
                 })}
+                {/* Auditoría de turnos · Fase B: la soya de la leche no se mide (se calcula al 98 %); la sección aparece solo
+                    si producción enciende «Cierre del día con soya medida». */}
+                {medir && (
                 <section className="cd-tarjeta">
-                  <h2>5. Soya medida {medir ? <small>· obligatoria</small> : <small>· recomendada</small>}</h2>
+                  <h2>5. Soya medida <small>· obligatoria</small></h2>
                   <label>Kg de soya que salieron del silo
-                    <span className="cd-kg"><input name="consumo_kg" inputMode="decimal" autoComplete="off" placeholder="Ej. 36.100" required={medir} /><small>kg</small></span>
+                    <span className="cd-kg"><input name="consumo_kg" inputMode="decimal" autoComplete="off" placeholder="Ej. 36.100" required /><small>kg</small></span>
                     <small>Lo medido es lo que se descuenta del silo. Si es más que lo envasado y las mermas, la diferencia queda como merma no explicada.</small>
                   </label>
                   <label>Cómo se midió
@@ -218,6 +219,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                   </label>
                   <label>Nota de la medición (opcional)<input name="consumo_nota" maxLength={300} autoComplete="off" placeholder="Ej. Lectura de tolva 06:00 a 06:00" /></label>
                 </section>
+                )}
                 {conPesaje && (
                   <RepartoVivo formId="cierre-dia" motivos={Object.fromEntries(motivos.map((m) => [m.id, { nombre: m.nombre, unidad: unidadDe(m.destino), reproceso: grupoMerma(m.destino) === 'reproceso' }]))}
                     turnos={turnos.map((t) => {
@@ -227,21 +229,21 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                 )}
                 {conPesaje && (
                   <section className="cd-tarjeta">
-                    <h2>6. Pesaje del día <small>· obligatorio</small></h2>
+                    <h2>{medir ? 6 : 5}. Pesaje del día <small>· obligatorio</small></h2>
                     <div className="cd-firma jb-pesaje">
                       <label>Quién pesó las mermas
-                        <select name="pesado_por" required defaultValue={opciones?.mi_trabajador ?? ''}>
+                        <select name="pesado_por" required defaultValue="">
                           <option value="">Elija…</option>
                           {personal.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.puesto ? ` · ${p.puesto}` : ''}</option>)}
                         </select>
                       </label>
-                      <label>Hora del pesaje<input type="datetime-local" name="pesado_en" required defaultValue={ahoraLocal()} min={`${fecha}T00:00`} /></label>
+                      <label>Hora del pesaje<input type="datetime-local" name="pesado_en" required min={`${fecha}T00:00`} /></label>
                     </div>
                     <small className="ayuda">Si la misma persona pesó y registra este cierre, el día lo aprueba gerencia o el administrador.</small>
                   </section>
                 )}
                 <section className="cd-tarjeta">
-                  <h2>{conPesaje ? 7 : 6}. Silo de soya y firma del jefe de día</h2>
+                  <h2>{5 + (medir ? 1 : 0) + (conPesaje ? 1 : 0)}. Silo de soya y firma del jefe de día</h2>
                   <label>Silo del que salió la soya
                     <select name="silo_id" defaultValue={siloPorDefecto} required>
                       <option value="">Elija…</option>
@@ -273,7 +275,9 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
               : listoParaCerrar && permisos.operaPlanta && <ResumenVivo formId="cierre-dia" envasadoKg={envasadoKg} planPct={planPct} grupos={Object.fromEntries(motivos.map((m) => [m.id, grupoMerma(m.destino)]))} />}
             <div className="cd-control">
               <strong>Control real</strong>
-              <p>Sin soya medida, la salida se calcula y el día siempre cuadra. Con la báscula de tolva o el nivel del silo, la diferencia real aparece el mismo día como merma no explicada.</p>
+              {medir
+                ? <p>Con la soya medida, la diferencia real con lo envasado y las mermas aparece el mismo día como merma no explicada.</p>
+                : <p>La soya usada se calcula con lo envasado y las mermas pesadas (rendimiento de la línea); se compara al cerrar el lote.</p>}
               <p><Link href={`/produccion/rechazos?linea=${linea.id}`}>Rechazos por punto</Link> · <Link href="/produccion/controles">Controles de producción</Link> · <Link href="/produccion/trazabilidad">Trazabilidad de un lote</Link></p>
             </div>
           </aside>

@@ -33,6 +33,8 @@ export interface DatosTurno {
   vivo?: VivoHarina | null;
   /** Auditoría 17-dic: turno de harina cerrado (o en corrección) al que le faltan horas de extrusora o aditivos pesados. */
   faltantes?: FaltantesTurno | null;
+  /** Auditoría de turnos · Fase B: controles del cierre que faltan en un turno cerrado (equipo, paradas, borrador). */
+  controles?: string[];
 }
 export interface FaltantesTurno {
   horas: { equipo_id: string; nombre: string }[];
@@ -93,7 +95,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   // T3b: sin la migración de mantenimiento, no hay aviso.
   const estimada = t.linea_producto?.registro_produccion === 'estimado';
   const pideDatos = estimada && t.estado !== 'abierto' && t.estado !== 'aprobado';
-  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo, { data: fal }] = await Promise.all([
+  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo, { data: fal }, { data: ctl }] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
@@ -101,7 +103,9 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     supabase.rpc('duracion_turno', { p_turno: t.id }),
     estimada ? cargarVivoHarina(supabase, t) : Promise.resolve(null),
     pideDatos ? supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }) : Promise.resolve({ data: null }),
+    t.estado === 'cerrado' ? supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : Promise.resolve({ data: null }),
   ]);
+  const controles = Array.isArray(ctl) ? (ctl as unknown[]).filter((x): x is string => typeof x === 'string') : [];
   const f = fal as ({ aplica?: boolean } & Partial<FaltantesTurno>) | null;
   const faltantes: FaltantesTurno | null = f?.aplica && ((f.horas?.length ?? 0) + (f.aditivos?.length ?? 0)) > 0
     ? { horas: f.horas ?? [], aditivos: f.aditivos ?? [] } : null;
@@ -130,7 +134,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
     pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula,
-    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo, faltantes };
+    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo, faltantes, controles };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -164,7 +168,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null, controles = [] } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -263,6 +267,13 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         <p>Peso real de {faltantes.aditivos.map((a) => `${a.producto} (${a.codigo})`).join(', ')}.{' '}
           {admite ? <Link href={`${base}/registrar?tipo=aditivo`}>+ Agregar aditivo</Link> : 'Pida a producción que reabra el turno para registrarlo.'}</p>
       )}
+    </div>);
+  // Auditoría de turnos · Fase B: lo que pide el cierre (equipo, paradas del sensor, borrador de mermas) también se pide
+  // para terminar la corrección y para aprobar.
+  if (controles.length) avisos.push(
+    <div key="controles" role="alert" className="tn-faltantes">
+      <strong>Faltan controles del turno{correccion ? ': sin ellos no se termina la corrección' : ': sin ellos no se aprueba (devuélvalo al jefe)'}.</strong>
+      <ul>{controles.map((c) => <li key={c}>{c}</li>)}</ul>
     </div>);
   // J2c: la última corrección es una devolución del supervisor (con su observación).
   const devuelto = !!t.devuelto_en && (!t.reabierto_en || Date.parse(t.devuelto_en) >= Date.parse(t.reabierto_en));

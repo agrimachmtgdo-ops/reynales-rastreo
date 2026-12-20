@@ -29,8 +29,21 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   let silos: SiloConsumo[] = [];
   let motivos: Opcion[] = [];
   if (consumo) {
-    const { data: s } = await supabase.rpc('silos_para_consumo');
-    silos = ((s ?? []) as SiloConsumo[]).filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')));
+    const [{ data: s }, { data: cfg }] = await Promise.all([
+      supabase.rpc('silos_para_consumo'),
+      supabase.from('lineas_planta').select('silo_materia_prima_id, silos_aditivos').eq('id', t.linea_id).maybeSingle(),
+    ]);
+    // Auditoría de turnos · Fase B: la soya sale del silo de la línea y los aditivos de sus silos (si están configurados);
+    // un silo de subproducto (rechazo para reprocesar) sigue disponible. La base hace el mismo control.
+    const linea = cfg as { silo_materia_prima_id?: string | null; silos_aditivos?: string[] | null } | null;
+    const deLaLinea = (x: SiloConsumo) => {
+      if (tipo === 'aditivo') return !linea?.silos_aditivos?.length || linea.silos_aditivos.includes(x.id);
+      const soloSubproducto = !x.lotes.some((l) => l.clase === 'materia_prima');
+      return soloSubproducto || !linea?.silo_materia_prima_id || x.id === linea.silo_materia_prima_id;
+    };
+    silos = ((s ?? []) as SiloConsumo[])
+      .filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')))
+      .filter(deLaLinea);
   }
   const usos: Record<string, number> = {};
   if (tipo === 'merma' || tipo === 'parada') {

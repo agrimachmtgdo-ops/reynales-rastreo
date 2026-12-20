@@ -35,6 +35,7 @@ const mostrar = (t: string) => {
   return Number(ent || 0).toLocaleString('es-BO') + (dec !== undefined ? `,${dec}` : '');
 };
 const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
+const kg1 = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
 const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
@@ -112,6 +113,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   // Aviso (no bloquea): el tipo de este silo está marcado para otras líneas.
   const ajenos = lineaId ? [...new Set(usables.filter((l) => l.lineas?.length && !l.lineas.includes(lineaId)).map((l) => l.producto))] : [];
   const n = numero(valor);
+  // Auditoría de turnos · Fase B: el aditivo se pesa en planta; su peso real se registra aunque pase el saldo del
+  // sistema (sale lo que hay y queda el aviso de cuánto falta registrar en la recepción).
+  const pasaSaldo = tipo === 'aditivo' && !loteId && disponible > 0 && !!n && n > disponible;
 
   // Qué lotes salen: el más antiguo primero, o el elegido a mano.
   const salen = useMemo(() => {
@@ -145,7 +149,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     }
     if (esConsumo && !silo) return 'Elija el silo.';
     if (!n || n <= 0) return `Escriba ${u.etiqueta.toLowerCase()}.`;
-    if (esConsumo && n > (loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)) return `Máximo ${kg(loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)}.`;
+    if (esConsumo && !pasaSaldo && n > (loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)) return `Máximo ${kg(loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)}.`;
     if (tipo === 'merma' && !motivoId) return 'Elija el motivo.';
     if (tipo === 'merma' && etapaObligatoria && !etapaId) return 'Indique la etapa donde salió la merma.';
     if (tipo === 'humedad' && puntos.length && !puntoSel) return '¿Dónde midió? Elija entrada o salida.';
@@ -382,7 +386,8 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : tipo === 'nota' ? 'Registrar nota' : tipo === 'parada' ? 'Registrar parada' : `Registrar ${n ? `${mostrar(valor)} ${u.sufijo}` : ''}`}
         </button>
-        {esConsumo && silo && <p className="ayuda">Máximo {kg(disponible)} (saldo disponible del silo).</p>}
+        {esConsumo && silo && !pasaSaldo && <p className="ayuda">{tipo === 'aditivo' ? `Saldo en el sistema: ${kg1(disponible)}. Escriba el peso real aunque sea mayor.` : `Máximo ${kg(disponible)} (saldo disponible del silo).`}</p>}
+        {pasaSaldo && n != null && <p role="status" className="pt-aviso-oro">El peso real pasa el saldo del sistema en {kg1(n - disponible)}: sale lo que hay ({kg1(disponible)}) y queda el aviso para registrar la recepción del aditivo.</p>}
         <Link href={`/planta/${turnoId}`} className="enlace-cancelar">Cancelar</Link>
       </aside>
     </div>
