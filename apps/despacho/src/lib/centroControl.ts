@@ -38,6 +38,28 @@ export interface FilaCentro {
   mantenimiento?: TareaMant[];
 }
 
+/**
+ * Lectura del analizador CHINT (E2): con el medidor sin conectar o sin tensión llega ~2 V y 0 A como si fuera real
+ * (auditoría del 21-dic: 14 h así). Por debajo de esta tensión entre fases la lectura no se muestra ni se usa.
+ */
+export const TENSION_MIN_V = 300;
+
+/** ok = lectura creíble · sin-tension = el medidor marca menos de TENSION_MIN_V · sin-dato = no llegó lectura eléctrica. */
+export type EstadoMedidor = 'ok' | 'sin-tension' | 'sin-dato';
+
+export function estadoMedidor(f: Pick<FilaCentro, 'tension_v' | 'corriente_a' | 'potencia_actual_kw' | 'fp'>): EstadoMedidor {
+  if (f.tension_v == null && f.corriente_a == null && f.potencia_actual_kw == null && f.fp == null) return 'sin-dato';
+  if (f.tension_v == null || !(f.tension_v >= TENSION_MIN_V)) return 'sin-tension';
+  return 'ok';
+}
+
+/** La fila con sus lecturas eléctricas solo si el medidor tiene tensión; si no, vacías: nunca 0 A como si fuera real. */
+export function conLecturaValida<T extends FilaCentro>(f: T): T & { medidor: EstadoMedidor } {
+  const medidor = estadoMedidor(f);
+  if (medidor === 'ok') return { ...f, medidor };
+  return { ...f, medidor, corriente_a: null, tension_v: null, potencia_actual_kw: null, fp: null };
+}
+
 /** Sin un envío nuevo en este tiempo se muestra «Sin conexión» y el reloj se detiene (el ESP32 manda cada 15 s). */
 export const SIN_SENAL_S = 45;
 
