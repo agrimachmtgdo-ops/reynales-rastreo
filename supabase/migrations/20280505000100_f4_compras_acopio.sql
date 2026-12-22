@@ -205,6 +205,12 @@ alter table public.erp_docs_proveedor enable row level security;
 alter table public.erp_doc_asignaciones enable row level security;
 revoke all on public.erp_docs_proveedor, public.erp_doc_asignaciones from anon, authenticated;
 
+-- Importe con el formato que se lee en pantalla.
+create function public.erp__importe(p numeric) returns text language sql immutable set search_path = '' as $$
+  select translate(to_char(coalesce(p, 0), 'FM999,999,999,990.00'), ',.', '.,');
+$$;
+revoke all on function public.erp__importe(numeric) from public, anon, authenticated;
+
 -- La obligación con proveedor que respalda un documento.
 create function public.erp__obligacion(p_tipo text, p_id uuid) returns table (tercero_id uuid, moneda text, vigente boolean, numero text)
 language sql stable security definer set search_path = public as $$
@@ -243,7 +249,7 @@ begin
     if o.tercero_id <> d.tercero_id then raise exception '% es de otro proveedor.', o.numero; end if;
     v_total := v_total + r.monto;
   end loop;
-  if v_total > d.monto then raise exception 'La distribución suma % y el documento es de %: sobran %.', public.erp__cant(v_total), public.erp__cant(d.monto), public.erp__cant(v_total - d.monto); end if;
+  if v_total > d.monto then raise exception 'La distribución suma % y el documento es de %: sobran %.', public.erp__importe(v_total), public.erp__importe(d.monto), public.erp__importe(v_total - d.monto); end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 and exists (select 1 from public.erp_doc_asignaciones a where a.doc_id = p_doc and a.quitado_en is null
        and not exists (select 1 from jsonb_to_recordset(v) x (tipo text, id uuid, monto numeric) where x.tipo = a.origen_tipo and x.id = a.origen_id and x.monto = a.monto)) then
     raise exception 'Escriba el motivo del cambio en la distribución.';
@@ -452,7 +458,7 @@ begin
   if not found then return new; end if;
   select coalesce(sum(g.monto), 0) into v_tramite from public.erp_pagos g where tg_op = 'INSERT' and g.tipo = 'pago' and g.origen_tipo = new.origen_tipo and g.origen_id = new.origen_id and g.estado in ('registrado', 'aprobado');
   if new.monto + v_tramite > coalesce(v_saldo, 0) then
-    raise exception 'El pago supera el saldo de % (%, con lo que ya está en trámite). Revise si ya se pagó o ligue el resto a otra obligación.', v_doc, public.erp__cant(greatest(coalesce(v_saldo, 0) - v_tramite, 0));
+    raise exception 'El pago supera el saldo de % (%, con lo que ya está en trámite). Revise si ya se pagó o ligue el resto a otra obligación.', v_doc, public.erp__importe(greatest(coalesce(v_saldo, 0) - v_tramite, 0));
   end if;
   return new;
 end $$;

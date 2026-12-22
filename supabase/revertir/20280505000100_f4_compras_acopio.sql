@@ -43,7 +43,7 @@ drop trigger erp_soya_historial_parte on public.erp_lotes_soya;
 drop trigger erp_soya_historial_cambio on public.erp_lotes_soya;
 drop function public.erp__pago_cabe(), public.erp__soya_anotar(), public.erp_doc_proveedor_ver(uuid), public.erp_docs_proveedor_lista(), public.erp_compras_obligacion(text, uuid), public.erp_compras_recorrido(date, date),
   public.erp__compras_recorrido(), public.erp_doc_proveedor_anular(uuid, text), public.erp_doc_proveedor_corregir(uuid, jsonb, text), public.erp_doc_proveedor_distribuir(uuid, jsonb, text),
-  public.erp_doc_proveedor_registrar(jsonb, jsonb), public.erp__doc_guardar(jsonb, uuid, uuid), public.erp__doc_repartir(uuid, jsonb, text), public.erp__ve_obligacion(text), public.erp__doc_asignado(uuid), public.erp__obligacion(text, uuid),
+  public.erp_doc_proveedor_registrar(jsonb, jsonb), public.erp__doc_guardar(jsonb, uuid, uuid), public.erp__doc_repartir(uuid, jsonb, text), public.erp__ve_obligacion(text), public.erp__doc_asignado(uuid), public.erp__obligacion(text, uuid), public.erp__importe(numeric),
   public.erp_soya_referencia(uuid, date, numeric, text, text), public.erp_soya_parte_proponer(uuid, numeric, text, numeric, boolean, text), public.erp__soya_parte_cabe(uuid), public.erp__soya_kilos(uuid);
 drop table public.erp_doc_asignaciones, public.erp_docs_proveedor, public.erp_soya_historial;
 drop index public.erp_lotes_soya_origen;
