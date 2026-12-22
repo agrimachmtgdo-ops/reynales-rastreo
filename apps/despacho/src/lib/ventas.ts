@@ -3,6 +3,7 @@
  * La factura es un documento propio que se une a las cuotas de Cobranzas: nunca crea deuda nueva.
  */
 import type { Moneda } from './cobranzas';
+import { centavos } from './centavos.ts';
 
 export type TipoDocumento = 'factura' | 'nota_credito';
 export type EstadoDocumento = 'vigente' | 'por_aprobar' | 'aprobada' | 'rechazada' | 'anulada';
@@ -106,7 +107,7 @@ export function resumenFacturasPedido(valor: number, documentos: DocumentoPedido
     valor, facturado, facturas: vigentes.length, notas, porFacturar: Math.round(porFacturar * 100) / 100, despachado,
     enviosSinFactura: sinFactura.length, toneladasSinFactura: Math.round(sinFactura.reduce((s, e) => s + e.despachado, 0) * 1000) / 1000,
     /** Control: lo facturado más lo que falta facturar es el valor de las cuotas del pedido. */
-    cuadra: Math.abs(facturado + porFacturar - valor) < 0.01,
+    cuadra: centavos(facturado) + centavos(porFacturar) === centavos(valor),
   };
 }
 

@@ -174,6 +174,9 @@ for f in migrations/*.sql; do
   # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
   [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
+  [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
+  # Documentos antes de cargar: cambia los requisitos del pedido que revisan pruebas anteriores; va al final, con su prueba.
+  [[ "$f" == *20280503000100_documentos_antes_de_cargar.sql ]] && continue
   # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
   [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
@@ -3194,6 +3197,24 @@ echo "→ ida y vuelta de la reversión (F2)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280430000100_f2_apertura_consolidacion.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f2-antes.sql - || { echo "FALLÓ: la reversión de F2 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280430000100_f2_apertura_consolidacion.sql
+# Plan Maestro · F3: ciclo comercial (pedido, despacho, factura y cobro). La reversión debe dejar la base como estaba.
+echo "→ F3 · ciclo comercial"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f3-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280501000100_f3_ciclo_comercial.sql
+"${PSQL[@]}" -d "$DB" -f tests/569_f3_ciclo_comercial.sql
+echo "→ ida y vuelta de la reversión (F3)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280501000100_f3_ciclo_comercial.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f3-antes.sql - || { echo "FALLÓ: la reversión de F3 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280501000100_f3_ciclo_comercial.sql
+# Pedido al aceptar la proforma: contrato y anticipo se exigen antes de cargar. La reversión debe dejar la base como estaba.
+echo "→ documentos antes de cargar"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/doc-carga-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+"${PSQL[@]}" -d "$DB" -f tests/570_documentos_antes_de_cargar.sql
+echo "→ ida y vuelta de la reversión (documentos antes de cargar)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280503000100_documentos_antes_de_cargar.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-antes.sql - || { echo "FALLÓ: la reversión de documentos antes de cargar no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
 # Gestión documental · GD-01: base privada y depósito. La reversión debe dejar la base como estaba.
 echo "→ GD-01 · gestión documental"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd_antes"

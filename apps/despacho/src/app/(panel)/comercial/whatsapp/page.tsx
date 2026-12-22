@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -110,7 +111,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const hoy = fechaLaPaz(new Date().toISOString());
 
   const [{ data: activasData, error }, { data: estadoData, error: errEstado }, { data: equipoData }, { data: esperasData }, { data: resumenData }, { data: aperturaData }] = await Promise.all([
-    supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).limit(1000),
+    // Todas las abiertas, por páginas: una antigua pendiente cuenta aunque haya más de 1.000.
+    completas((d, h) => supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).order('id').range(d, h)),
     supabase.rpc('wa_estado_bandeja'),
     supabase.rpc('wa_equipo'),
     supabase.rpc('wa_esperas'),
@@ -122,8 +124,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const [{ data: analisisEstadoData }, { data: cerradoData }, { data: analisisData }, { data: horarioData }] = await Promise.all([
     supabase.rpc('wa_analisis_estado'),
     supabase.rpc('wa_resumen_cerrado'),
-    supabase.from('wa_analisis').select(COLUMNAS_ANALISIS).eq('estado', 'hecho')
-      .gte('hasta_momento', new Date(Date.now() - 14 * 86400_000).toISOString()).order('hasta_momento', { ascending: false }).limit(3000),
+    completas((d, h) => supabase.from('wa_analisis').select(COLUMNAS_ANALISIS).eq('estado', 'hecho')
+      .gte('hasta_momento', new Date(Date.now() - 14 * 86400_000).toISOString()).order('hasta_momento', { ascending: false }).order('conversacion_id').range(d, h)),
     supabase.from('configuracion').select('valor').eq('clave', 'whatsapp_horario').maybeSingle(),
   ]);
   // Entrega 2: lo que la IA no pudo leer tras 3 intentos (sin la migración falla y no se muestra).

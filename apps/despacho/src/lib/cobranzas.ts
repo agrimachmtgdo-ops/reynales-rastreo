@@ -3,6 +3,7 @@
  * Las cuotas vienen de cuotas_cxc (cargos desde el pedido confirmado o saldos iniciales) y los abonos
  * de cxc_abonos con sus aplicaciones. Los montos de cada movimiento van en la moneda de la cuota.
  */
+import { centavos } from './centavos.ts';
 
 export type Moneda = 'USD' | 'BOB';
 export type EstadoCuota = 'pagada' | 'por_confirmar' | 'sin_vencimiento' | 'vencida' | 'por_vencer';
@@ -511,7 +512,7 @@ export function estadoCuenta(
 }
 
 /** ¿Cuadra el saldo final de la tabla (hasta hoy) con por cobrar − a favor? Solo vale cuando el período llega a hoy. */
-export const cuadraEstado = (e: Pick<EstadoCuenta, 'final' | 'porCobrar' | 'aFavor'>) => Math.abs(e.final - (e.porCobrar - e.aFavor)) <= 0.01;
+export const cuadraEstado = (e: Pick<EstadoCuenta, 'final' | 'porCobrar' | 'aFavor'>) => centavos(e.final) === centavos(e.porCobrar) - centavos(e.aFavor);
 
 /* ------------------------------------------------------------------------------------------------
  * R4 · Tesorería (diseño «Cobranzas - R4 abonos por confirmar»)
