@@ -174,6 +174,8 @@ for f in migrations/*.sql; do
   # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
   [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
+  # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
+  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3192,6 +3194,24 @@ echo "→ ida y vuelta de la reversión (F2)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280430000100_f2_apertura_consolidacion.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f2-antes.sql - || { echo "FALLÓ: la reversión de F2 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280430000100_f2_apertura_consolidacion.sql
+# Gestión documental · GD-01: base privada y depósito. La reversión debe dejar la base como estaba.
+echo "→ GD-01 · gestión documental"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd_antes"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(x::text, '|' order by x::text)) from (select to_jsonb(m) from public.configuracion_modulos m union all select to_jsonb(c) from public.configuracion c) x" > "/tmp/$DB.gd_config"
+"${PSQL[@]}" -d "$DB" -f migrations/20280601000100_gd_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280602000100_gd_deposito.sql
+"${PSQL[@]}" -d "$DB" -f tests/600_gd_base.sql
+echo "→ GD-01 · cargas simultáneas"
+bash tests/601_gd_concurrencia.sh "$DB"
+echo "→ ida y vuelta de la reversión (GD-01)"
+# Con datos, la reversión se detiene.
+{ echo "begin;"; echo "insert into public.gd_documentos (corporativo, tipo) values (true, 'otro');"; cat revertir/20280602000100_gd_deposito.sql revertir/20280601000100_gd_base.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" >/dev/null 2>&1 && { echo "FALLÓ: la reversión de GD-01 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280602000100_gd_deposito.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280601000100_gd_base.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd_antes" - || { echo "FALLÓ: la reversión de GD-01 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(x::text, '|' order by x::text)) from (select to_jsonb(m) from public.configuracion_modulos m union all select to_jsonb(c) from public.configuracion c) x" | cmp -s - "/tmp/$DB.gd_config" || { echo "FALLÓ: la reversión de GD-01 no dejó la configuración como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280601000100_gd_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280602000100_gd_deposito.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
