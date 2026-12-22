@@ -86,7 +86,7 @@ function Camiones({ todos, q, dias, mision }: { todos: CamionExportacion[]; q: {
               const av = advertencias(c);
               return (
                 <tr key={c.asignacion_id}>
-                  <td><strong>{c.placa ?? '—'}</strong> · {mision(c.mision_id, c.mision)}<span className="erp-secundario">{c.cliente ?? '—'}</span>
+                  <td><strong>{c.placa ?? '—'}</strong><span className="erp-secundario">{mision(c.mision_id, c.mision)}</span><span className="erp-secundario">{c.cliente ?? '—'}</span>
                     <span className="erp-secundario">{etapa(c.etapa)} · {fechaCorta(c.fecha.slice(0, 10))}</span></td>
                   <td>{c.pedido_id ? <><Link href={`/pedidos/${c.pedido_id}`}>{c.pedido}</Link>{c.envio ? ` · envío ${c.envio}` : ''}
                     <span className="erp-secundario">{c.proforma ? `Proforma ${c.proforma}` : 'Sin proforma'}</span></>
