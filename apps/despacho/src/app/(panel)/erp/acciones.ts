@@ -40,6 +40,8 @@ function destino(f: FormData) {
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
   if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
+  // F4: el lote de soya o la obligación que se estaba viendo.
+  if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=)[0-9a-f-]{36}$/i.test(v)) return v;
   // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
   if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
   // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
@@ -169,6 +171,31 @@ export async function registrarAjuste(f: FormData) {
   await llamar(f, 'erp_soya_ajuste_registrar', {
     p_lote: uuid(texto(f, 'lote')), p_tipo: texto(f, 'tipo'), p_valor: leerMonto(texto(f, 'valor')), p_motivo: texto(f, 'motivo'),
   }, 'Ajuste registrado. Espera la aprobación del Gerente General.');
+}
+
+// F4: parte de un lote con precio, estimación aparte y documentos que el proveedor entrega después.
+export async function proponerParte(f: FormData) {
+  await llamar(f, 'erp_soya_parte_proponer', {
+    p_lote: uuid(texto(f, 'lote')), p_kilos: leerMonto(texto(f, 'kilos')), p_moneda: texto(f, 'moneda'), p_precio_t: leerMonto(texto(f, 'precio')), p_rau: texto(f, 'rau') === 'si', p_nota: texto(f, 'nota'),
+  }, 'Precio de la parte registrado. Espera la aprobación del Gerente General; el resto del lote sigue sin precio.');
+}
+
+export async function fijarReferencia(f: FormData) {
+  const precio = leerMonto(texto(f, 'precio'));
+  await llamar(f, 'erp_soya_referencia', {
+    p_lote: uuid(texto(f, 'lote')), p_revisar: texto(f, 'revisar'), p_precio_t: precio, p_moneda: precio === null ? null : texto(f, 'moneda'), p_fuente: texto(f, 'fuente'),
+  }, 'Referencia guardada. Es una estimación: no crea deuda.');
+}
+
+export async function registrarDocProveedor(f: FormData) {
+  await llamar(f, 'erp_doc_proveedor_registrar', {
+    p_tipo: texto(f, 'origen_tipo'), p_origen: uuid(texto(f, 'origen')),
+    p: { tipo: texto(f, 'tipo'), numero: texto(f, 'numero'), autorizacion: texto(f, 'autorizacion'), fecha: texto(f, 'fecha'), moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), nota: texto(f, 'nota') },
+  }, 'Documento del proveedor registrado. La deuda no cambia.');
+}
+
+export async function anularDocProveedor(f: FormData) {
+  await llamar(f, 'erp_doc_proveedor_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Documento anulado. Se conserva a la vista.');
 }
 
 // Compras ----------------------------------------------------------------------------------------------------------
