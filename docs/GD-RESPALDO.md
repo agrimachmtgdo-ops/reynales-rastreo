@@ -1,7 +1,7 @@
 # Respaldo externo de los documentos y su restauración
 
-**Estado: diseño.** No hay copia automática funcionando. Mientras no exista un ensayo de restauración registrado, la base no deja
-guardar archivos en el depósito `gd`.
+**Estado: diseño, con el procedimiento probado en un Supabase aislado.** No hay copia automática funcionando en la empresa. Mientras no exista un
+ensayo de restauración registrado, la base no deja guardar archivos en el depósito `gd`.
 
 ## Por qué hace falta
 
@@ -47,6 +47,10 @@ En un proyecto aislado, nunca sobre producción:
 4. Comprobar huellas, versiones y permisos.
 5. El Gerente General registra el resultado con `gd_respaldo_registrar(fecha, archivos, responsable, evidencia)`.
 
+**Ya probado con archivos ficticios** (`supabase/integracion/gd/probar.mjs`): se copiaron los originales a una carpeta externa comparando cada huella, se vació
+el depósito, se restauraron en su misma ruta y todas las huellas y los permisos coincidieron. Una copia alterada se detectó. Demuestra que los
+pasos funcionan; **no reemplaza el ensayo obligatorio** con el proveedor que se elija, y no se registró como tal.
+
 El registro vence a los 180 días: si no se repite el ensayo, el depósito deja de recibir archivos. La lectura no se interrumpe.
 
 ## Alternativas de respaldo externo
@@ -69,6 +73,17 @@ original y firmada, unos 0,8 GB al mes. Son unos 10 GB al terminar el primer añ
 cuenta robada puede borrar las copias. Un disco propio sirve como segunda copia, no como única.
 
 El límite no es el costo sino la custodia: la cuenta debe ser de la empresa, con dos personas y verificación en dos pasos.
+
+### Custodia
+
+| Qué | Quién | Regla |
+|---|---|---|
+| Cuenta del proveedor | A nombre de la empresa, con un correo que no sea personal | Verificación en dos pasos y factura a la empresa |
+| Titular | Gerencia | Único que cambia la retención o cierra la cuenta |
+| Suplente | Una segunda persona que designe Gerencia; se propone Contabilidad | Puede restaurar, no borrar |
+| Clave de cifrado | Las mismas dos personas | Una copia impresa en sobre cerrado, fuera de la oficina. **Sin esa clave la copia no sirve** |
+| Credencial de la tarea | Solo la tarea | Escribe copias nuevas; no borra ni modifica. Se renueva cada año |
+| Control | Contabilidad | Revisa el aviso mensual: archivos en origen, en la copia y diferencias |
 
 ### Automatización
 

@@ -216,6 +216,87 @@ select public.gd_expediente_abrir(jsonb_build_object('titulo', 'Sin guía', 'uni
 select pg_temp.verificar(not exists (select 1 from public.gd_requisitos_estado(:'s2') where tipo = 'guia') and exists (select 1 from public.gd_requisitos_estado(:'n1') where tipo = 'guia'), 'un documento que ya no se pide no aparece en los nuevos y sigue en los anteriores');
 rollback to savepoint guia;
 
+-- 4b · Vigencia de los certificados a la fecha de la operación. El camión de esta misión salió por portería el 18/06/2026 --------------------
+savepoint vigencia;
+create function pg_temp.dmy(d date) returns text language sql as $$ select to_char(d, 'DD/MM/YYYY') $$;
+create function pg_temp.hoy() returns date language sql as $$ select (now() at time zone 'America/La_Paz')::date $$;
+create function pg_temp.est(p_exp uuid, p_tipo text default 'certificado_origen') returns text language sql as $$ select concat_ws(' | ', estado, detalle, alerta, evaluado_por || ' ' || pg_temp.dmy(evaluado)) from public.gd_requisitos_estado(p_exp) where tipo = p_tipo $$;
+create function pg_temp.cert(p_exp uuid, p_desde date, p_hasta date, p_tipo text default 'certificado_origen') returns uuid language plpgsql as $$
+declare d uuid := public.gd_documento_crear(jsonb_build_object('expediente_id', p_exp, 'tipo', p_tipo, 'numero', 'V-' || left(gen_random_uuid()::text, 8), 'vigente_desde', p_desde, 'vigente_hasta', p_hasta)); begin perform pg_temp.carga(d, d::text); return d; end $$;
+create function pg_temp.abre(p_titulo text) returns uuid language sql as $$ select public.gd_expediente_abrir(jsonb_build_object('titulo', p_titulo, 'unidad_id', (select unidad_id from public.gd_expedientes where titulo = 'Harina a Perú'), 'mercado', 'exportacion', 'pais', 'PE', 'cliente_id', (select cliente_id from public.gd_expedientes where titulo = 'Harina a Perú'))) $$;
+select pg_temp.abre('Vigencia: con salida') as h1 \gset
+select public.gd_vincular(:'h1', 'mision', :'m1');
+savepoint caso;
+select pg_temp.cert(:'h1', '2026-01-01', '2026-12-31');
+select pg_temp.verificar(pg_temp.est(:'h1') = 'cubierto | ' || case when pg_temp.hoy() > '2026-12-31' then 'Venció el 31/12/2026. Era válido en la fecha de la operación. | ' else '' end || 'salida 18/06/2026', 'certificado vigente el día de la salida: cubre');
+rollback to savepoint caso;
+select pg_temp.cert(:'h1', '2025-06-01', '2026-06-17');
+select pg_temp.verificar(pg_temp.est(:'h1') = 'vencido | Venció el 17/06/2026, antes de la operación (18/06/2026). | salida 18/06/2026' and public.gd_expediente_faltantes(:'h1') <> '{}', 'certificado vencido un día antes de la salida: no cubre');
+rollback to savepoint caso;
+select pg_temp.cert(:'h1', '2026-06-19', '2027-06-19');
+select pg_temp.verificar(pg_temp.est(:'h1') = 'futuro | Rige desde el 19/06/2026, después de la operación (18/06/2026). | salida 18/06/2026', 'certificado que empieza a regir después de la salida: no cubre, aunque hoy esté vigente');
+rollback to savepoint caso;
+select pg_temp.cert(:'h1', '2026-06-18', '2026-06-18');
+select pg_temp.verificar(pg_temp.est(:'h1') = 'cubierto | Venció el 18/06/2026. Era válido en la fecha de la operación. | salida 18/06/2026', 'el primer y el último día de vigencia cuentan; que haya vencido después es solo una alerta');
+rollback to savepoint caso;
+select pg_temp.cert(:'h1', '2025-01-01', '2025-12-31'); select pg_temp.cert(:'h1', '2026-06-01', '2026-06-30'); select pg_temp.cert(:'h1', '2026-07-01', '2027-06-30');
+select pg_temp.verificar(pg_temp.est(:'h1') like 'cubierto | Venció el 30/06/2026.%', 'entre varios certificados elige el que regía en la operación, no el más nuevo');
+rollback to savepoint caso;
+select pg_temp.cert(:'h1', null, null);
+select pg_temp.verificar(pg_temp.est(:'h1') = 'cubierto | salida 18/06/2026', 'un documento sin vencimiento cubre');
+rollback to savepoint caso;
+-- Un segundo camión sale en julio: el certificado debe cubrir las dos salidas.
+select pg_temp.cert(:'h1', '2026-06-01', '2026-06-30');
+reset role; set local session_replication_role = replica;
+insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, etapa, tramo, salida_porteria, salida_porteria_autorizada) values (:'m1', :'tr', :'k1', :'v1', 'en_ruta', 1, '2026-07-02 23:30-04', true);
+set local session_replication_role = origin; select pg_temp.como(:'gg'); set local role authenticated;
+select pg_temp.verificar(pg_temp.est(:'h1') = 'vencido | Venció el 30/06/2026, antes de la operación (02/07/2026). | salida 02/07/2026', 'con varias salidas debe regir en todas; el día se cuenta en hora de Bolivia');
+rollback to savepoint caso;
+-- El GPS no fija la salida: sin portería vale la fecha de la DEX y, sin ella, la de la factura.
+reset role; set local session_replication_role = replica; update public.asignaciones set salida_porteria = null, salida_porteria_autorizada = null where id = :'a1';
+insert into public.eventos (asignacion_id, tipo, etapa_nueva, ocurrido_en, origen) values (:'a1', 'cambio_etapa', 'en_ruta', '2026-06-18 09:00-04', 'geocerca');
+set local session_replication_role = origin; select pg_temp.como(:'gg'); set local role authenticated;
+select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | hoy ' || pg_temp.dmy(pg_temp.hoy()), 'el GPS «en ruta» no fija la fecha de la operación');
+select pg_temp.registrar(:'h1', jsonb_build_object('cuf', pg_temp.cuf(301), 'numero', '301', 'moneda', 'USD', 'total', 900));
+select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | factura 14/06/2026', 'sin salida ni DEX vale la emisión de la factura');
+select public.gd_documento_crear(jsonb_build_object('expediente_id', :'h1', 'tipo', 'dex', 'numero', 'DEX-F-2', 'fecha', '2026-06-16'));
+select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | dex 16/06/2026', 'y la fecha de la DEX gana a la de la factura');
+rollback to savepoint caso;
+-- Expediente histórico: usa un certificado de la empresa que después venció, se reemplazó y se anuló.
+select pg_temp.cert(null, '2026-01-01', '2026-06-30') as v0 \gset
+select public.gd_vincular(:'h1', 'documento_corporativo', :'v0') ->> 'id' as lh \gset
+select version_id as vh from public.gd_vinculos where id = :'lh' \gset
+select pg_temp.carga(:'v0', 'copia-mejor', 'escaneo', 'Copia más legible');
+select pg_temp.cert(null, '2026-07-01', '2027-06-30') as v1n \gset
+select pg_temp.verificar(pg_temp.est(:'h1') = 'cubierto | Certificado de la empresa. | Venció el 30/06/2026. Era válido en la fecha de la operación. | salida 18/06/2026' and (select version_id = :'vh' from public.gd_vinculos where id = :'lh'), 'expediente histórico: el certificado venció y se renovó, y sigue cubriendo con la versión que se usó');
+savepoint abierto;
+select public.gd_documento_anular(:'v0', 'Lo reemplaza el de julio');
+select pg_temp.verificar(pg_temp.est(:'h1') like 'falta%', 'anulado con el expediente todavía abierto: deja de cubrir');
+rollback to savepoint abierto;
+select public.gd_requisito_ajustar(id, '{"no_aplica":"Caso ficticio de prueba"}') from public.gd_requisitos where expediente_id = :'h1' and obligatorio and tipo <> 'certificado_origen';
+select public.gd_expediente_cambiar(:'h1', 1, '{"estado":"cerrado"}', 'Operación histórica');
+select public.gd_documento_anular(:'v0', 'Lo reemplaza el de julio');
+select pg_temp.verificar(pg_temp.est(:'h1') like 'cubierto | Certificado de la empresa. | El certificado se anuló después de cerrar este expediente. |%' and public.gd_expediente_faltantes(:'h1') = '{}' and (public.gd_version_abrir(:'vh') ->> 'permitido')::boolean, 'anulado después del cierre: conserva la validez histórica, avisa y el archivo usado se sigue abriendo');
+rollback to savepoint caso;
+-- Sin operación todavía: se juzga con hoy y se avisa lo que está por vencer.
+select pg_temp.abre('Vigencia: sin salida') as h2 \gset
+savepoint futuro;
+select pg_temp.cert(:'h2', pg_temp.hoy() - 300, pg_temp.hoy() + 20);
+select pg_temp.verificar(pg_temp.est(:'h2') = 'cubierto | Vence el ' || pg_temp.dmy(pg_temp.hoy() + 20) || '. Si la salida es posterior, no cubrirá. | hoy ' || pg_temp.dmy(pg_temp.hoy()), 'sin fecha de operación cubre hoy, y avisa que está por vencer');
+rollback to savepoint futuro;
+select pg_temp.cert(:'h2', pg_temp.hoy() - 300, pg_temp.hoy() - 1);
+select pg_temp.verificar(pg_temp.est(:'h2') like 'vencido | Venció el ' || pg_temp.dmy(pg_temp.hoy() - 1) || '. | hoy%', 'sin fecha de operación, uno ya vencido no cubre');
+rollback to savepoint futuro;
+select pg_temp.cert(:'h2', pg_temp.hoy() + 1, pg_temp.hoy() + 300);
+select pg_temp.verificar(pg_temp.est(:'h2') like 'futuro | Rige desde el ' || pg_temp.dmy(pg_temp.hoy() + 1) || ': todavía no cubre. | hoy%', 'ni uno que todavía no empezó a regir');
+rollback to savepoint futuro;
+-- Cerrado sin salida, DEX ni factura: queda fijo el día del cierre.
+select pg_temp.cert(:'h2', pg_temp.hoy() - 300, pg_temp.hoy() + 20);
+select public.gd_requisito_ajustar(id, '{"no_aplica":"Caso ficticio de prueba"}') from public.gd_requisitos where expediente_id = :'h2' and obligatorio and tipo <> 'certificado_origen';
+select public.gd_expediente_cambiar(:'h2', 1, '{"estado":"cerrado"}', 'Cierre ficticio');
+select pg_temp.verificar(pg_temp.est(:'h2') = 'cubierto | cierre ' || pg_temp.dmy(pg_temp.hoy()), 'cerrado sin ninguna fecha: la vigencia queda juzgada al día del cierre');
+rollback to savepoint vigencia;
+
 -- 5 · Buscador ---------------------------------------------------------------------------------------------------------------------------
 create function pg_temp.busca(p jsonb) returns text language sql as $$ select coalesce(string_agg(x ->> 'titulo', ', ' order by x ->> 'titulo'), '') from jsonb_array_elements(public.gd_bandeja('{"estado":"todos"}'::jsonb || p) -> 'filas') x $$;
 select pg_temp.verificar(pg_temp.busca('{"q":"0101"}') = 'Harina para Balanceados' and pg_temp.busca('{"q":"dex-ficticia"}') = 'Harina a Perú' and pg_temp.busca('{"q":"ficti602"}') = 'Harina a Perú' and pg_temp.busca('{"q":"PERÚ"}') = 'Harina a Perú' and pg_temp.busca('{"q":"peru"}') = 'Harina a Perú'

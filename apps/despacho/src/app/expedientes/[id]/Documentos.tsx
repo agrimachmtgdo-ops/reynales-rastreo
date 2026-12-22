@@ -2,7 +2,7 @@ import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { AREA, estadoRequisito, tipoDocumento, TIPOS_CARGA, VARIANTE, type Requisito } from '@/lib/gd/textos';
+import { AREA, estadoRequisito, tipoDocumento, textoVigencia, TIPOS_CARGA, TIPOS_CON_VIGENCIA, VARIANTE, type Requisito } from '@/lib/gd/textos';
 import { hoyLaPaz } from '@/lib/erp';
 import { Chip } from '../../(panel)/erp/Controles';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
@@ -23,6 +23,7 @@ export default async function Documentos({ c, nombre }: { c: Contexto; nombre: N
     certificados.length ? supabase.from('gd_versiones').select('id, numero, mime, documento_id').in('id', certificados.map((x) => x.version_id!)) : Promise.resolve({ data: [] }),
   ]);
   const libres = (corporativos ?? []).filter((d) => d.gd_versiones.length && !certificados.some((x) => x.destino_id === d.id));
+  const juzgado = c.requisitos.find((r) => TIPOS_CON_VIGENCIA.includes(r.tipo));
   const accion = (r: Requisito) => {
     if (r.tipo === 'factura_sin') return <Link className="boton secundario boton-chico erp-boton-link" href={`/expedientes/${e.id}?ver=facturas`}>Ir a facturas</Link>;
     if (r.tipo === 'reporte_sin') return yo.ve_todo ? (editable && r.estado !== 'cubierto' ? <Cargar c={c} tipos={['reporte_sin']} boton="Cargar consulta" /> : null) : r.estado === 'cubierto' ? null : <small>La registra Contabilidad</small>;
@@ -31,6 +32,7 @@ export default async function Documentos({ c, nombre }: { c: Contexto; nombre: N
     return (<>
       {propio && v ? <VerArchivo version={v.id} mime={v.mime} titulo={`${tipoDocumento(r.tipo)} ${propio.numero ?? ''}`} /> : u ? <VerArchivo version={u.id} mime={u.mime} titulo={`${tipoDocumento(r.tipo)} ${cert?.detalle ?? ''}`} /> : null}
       {editable && !v && !u && r.estado !== 'no_aplica' ? (propio ? <Dialogo boton="Cargar" titulo={tipoDocumento(r.tipo)} clase="boton boton-chico"><CargarArchivo expediente={e.id} documento={propio.id} recibe={yo.recibe_archivos} /></Dialogo> : <Cargar c={c} tipos={[r.tipo]} boton="Cargar" />) : null}
+      {editable && (r.estado === 'vencido' || r.estado === 'futuro') ? <Cargar c={c} tipos={[r.tipo]} boton="Cargar el que regía" /> : null}
     </>);
   };
   return (
@@ -46,13 +48,14 @@ export default async function Documentos({ c, nombre }: { c: Contexto; nombre: N
               return (
                 <tr key={r.id}>
                   <td><strong>{tipoDocumento(r.tipo)}</strong>{r.obligatorio ? null : <span className="erp-secundario">Si corresponde</span>}</td>
-                  <td><Chip tono={!r.obligatorio && r.estado === 'falta' ? 'neutral' : s.tono}>{!r.obligatorio && r.estado === 'falta' ? 'Sin cargar' : s.texto}</Chip><span className="erp-secundario">{r.no_aplica ?? r.detalle}</span></td>
+                  <td><Chip tono={!r.obligatorio && r.estado === 'falta' ? 'neutral' : s.tono}>{!r.obligatorio && r.estado === 'falta' ? 'Sin cargar' : s.texto}</Chip><span className="erp-secundario">{r.no_aplica ?? r.detalle}</span>{r.alerta ? <span className="erp-secundario gd-alerta">{r.alerta}</span> : null}</td>
                   <td>{r.responsable_id ? nombre(r.responsable_id) : AREA[r.area] ?? r.area}</td>
                   <td className={r.vence ? undefined : 'gd-solo-pc'}>{r.vence ? <span className={pendiente && r.vence < hoy ? 'erp-vencido' : undefined}>{fechaBo(r.vence)}</span> : '—'}</td>
                   <td><span className="gd-fila-acciones">{accion(r)}{editable ? <Ajustar r={r} c={c} /> : null}</span></td>
                 </tr>);
             })}</tbody>
           </table></div>)}
+        {juzgado ? <p className="gd-pie">{textoVigencia(juzgado.evaluado_por, fechaBo(juzgado.evaluado))}</p> : null}
       </section>
       <div className="gd-dos">
         <section className="erp-tarjeta erp-tarjeta-tabla">

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cambios, condicionFiscal, estadoVinculacion, frase, importe, leerYo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS } from '../src/lib/gd/textos.ts';
+import { cambios, condicionFiscal, estadoRequisito, estadoVinculacion, frase, importe, leerYo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, textoVigencia, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS } from '../src/lib/gd/textos.ts';
 import { modulosPara, ubicacionDe } from '../src/lib/menu.ts';
 import { permisosDe, modulosApagadosDe } from '../src/lib/perfiles.ts';
 
@@ -48,5 +48,9 @@ test('un paso, una línea: la validación explica el cambio que la acompaña', (
   const e = (tipo: string, tabla: string, campos: string[] | null, en = 't1', que: string | null = null) => ({ id: 1, en, actor: '', tipo, tabla, que, campos, motivo: null, antes: null, despues: null });
   assert.deepEqual(resumir([e('validacion', 'gd_facturas', null), e('cambio', 'gd_facturas', ['etapa']), e('cambio', 'gd_facturas', ['total'], 't2'), e('cambio', 'gd_vinculos', ['huella']), e('alta', 'gd_documentos', null, 't1', 'factura_sin 1'), e('alta', 'gd_documentos', null, 't1', 'dex 1')]).map((x) => `${x.tipo} ${x.que ?? x.en}`),
     ['validacion t1', 'cambio t2', 'alta dex 1']);
+});
+test('la vigencia dice con qué fecha se juzgó', () => {
+  assert.equal(textoVigencia('salida', '18/06/2026'), 'Vigencia de los certificados evaluada al 18/06/2026, fecha de la salida física.');
+  assert.match(textoVigencia('hoy', '22/12/2026'), /todavía no tiene fecha/); assert.equal(estadoRequisito('futuro').tono, 'error');
 });
 test('lo que se puede cargar tiene nombre', () => { for (const t of [...TIPOS_CARGA, ...TIPOS_CORPORATIVOS]) assert.ok(TIPO_DOCUMENTO[t], t); });

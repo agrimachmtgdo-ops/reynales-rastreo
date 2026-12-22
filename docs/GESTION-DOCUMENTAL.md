@@ -198,12 +198,62 @@ Migración `20280605000100_gd_expediente.sql` (agrega a GD-01, no la edita) y pa
 - Las reglas se copian al abrir el expediente: cambiarlas no altera los que ya están abiertos.
 - No se da por completo ni se cierra con un obligatorio sin cubrir o una observación que bloquea.
 - Un obligatorio lo exceptúa Contabilidad o Gerencia, con motivo. La factura y su comprobación ante el SIN, solo Gerencia.
-- Un certificado de la empresa queda enlazado con la versión de ese momento: renovarlo no cambia los expedientes anteriores. Vencido, no cubre.
+- Un certificado de la empresa queda enlazado con la versión de ese momento: renovarlo no cambia los expedientes anteriores.
 
-### Tablas nuevas
+### Vigencia: a la fecha de la operación, no a la de hoy
 
-`gd_requisitos` (reglas generales y lo pedido a cada expediente) y `gd_avisos` (uno por persona, expediente y clase mientras no se vea). Además,
-`gd_expedientes.pais` y `gd_vinculos.version_id`. El plan preveía 14 tablas para todo el módulo; con estas dos serán 16.
+`gd__fecha_operacion` elige la primera que exista: **salida física** (portería o salida de almacén; nunca el GPS), **fecha de la DEX**, **emisión de la
+factura**. Sin ninguna se usa la de hoy; y si el expediente se cerró sin ninguna, la del día en que se dio por completo. Con varias salidas, el certificado
+debe regir en todas. Los días se cuentan en hora de Bolivia y el primero y el último de la vigencia cuentan.
+
+| Lo que ocurre | `estado` | `alerta` |
+|---|---|---|
+| Regía el día de la operación y sigue vigente | `cubierto` | |
+| Regía ese día y venció después | `cubierto` | «Venció el … Era válido en la fecha de la operación.» |
+| Venció antes de la operación | `vencido`: no cubre | |
+| Empezó a regir después de la operación | `futuro`: no cubre, aunque hoy esté vigente | |
+| Todavía no hay operación y vence en 30 días o menos | `cubierto` | «Vence el … Si la salida es posterior, no cubrirá.» |
+| Certificado de la empresa anulado después del cierre | `cubierto`: conserva la validez histórica | «El certificado se anuló después de cerrar este expediente.» |
+
+`estado` no cambia porque pase el tiempo; `alerta` dice lo que ocurre hoy. Si hay varios certificados, se usa el que regía en la operación, no el más nuevo.
+Las fechas de un documento no se editan: una vigencia nueva es un certificado nuevo, y una versión nueva es otra copia del mismo certificado. La regla
+vale igual para lo cargado en el expediente y para los certificados de la empresa.
+
+### Por qué 16 tablas y no 14
+
+El plan resumido de GD-00 no tenía lugar para dos cosas que GD-02 necesita guardar. Además se agregan las columnas `gd_expedientes.pais` y
+`gd_vinculos.version_id`.
+
+| Tabla | Qué guarda que no está en otra | Alternativas revisadas |
+|---|---|---|
+| `gd_requisitos` | Lo pedido a **cada** expediente: a cargo de quién, para cuándo, y la excepción con su motivo y autor. También las reglas iniciales | `requisitos_documentos` exige una misión, no guarda responsable, plazo ni excepción, y sus archivos los ve el cliente con su PIN. Una lista dentro del expediente perdería la relación con la persona, el historial por documento y los cambios simultáneos. `gd_observaciones` se cierra a mano; un requisito se calcula |
+| `gd_avisos` | Qué aviso vio cada persona | El centro de alarmas avisa por perfil, no por persona, y no lo ve quien solo entra a este módulo. La bitácora no admite marcar «visto» porque solo permite agregar |
+
+- **`gd_requisitos` es indispensable. `gd_avisos` es prescindible:** sin ella se pierden los avisos, pero queda «Mis pendientes», que se calcula.
+- **Se apartó de GD-00 en un punto:** aquel diagnóstico pedía consultar `requisitos_documentos` para país y cliente, y las reglas iniciales de GD-02 no lo
+  hacen. La propuesta siguiente lo corrige.
+- **Puede volver a 15:** la tabla 14 (`caipj_archivos`) quizá no haga falta, porque `gd_documentos` ya admite el tipo «Informe CAIPJ» con versiones. Se
+  decide en CA-01.
+
+### Propuesta: requisitos por mercado, país, producto, cliente y operación (sin programar)
+
+| Condición | Hoy | Propuesta |
+|---|---|---|
+| Mercado | Sí | Igual |
+| País | Sí, con reglas propias | Leer también `requisitos_documentos`, que ya se configura en el ERP |
+| Cliente | No | Leer `requisitos_documentos`; lo que esa tabla no conoce, con `gd_requisitos.cliente_id` |
+| Producto | No | `gd_requisitos.producto_id` y `gd_expedientes.producto_id` (el principal) |
+| Tipo de operación | Solo nacional o exportación | `modalidad` en ambas tablas: terrestre, marítima, aérea o muestra |
+
+- **Una regla, varias condiciones.** Lo vacío vale para todos. Para un mismo documento gana la regla más específica: cliente, producto, modalidad, país y,
+  al final, mercado. Cada regla dice obligatorio, si corresponde o no se pide.
+- **La pantalla dirá por qué se pide:** «Lo exige este cliente», «Por el destino Perú».
+- **Un documento extra para un solo expediente**, sin crear una regla.
+- **Informe técnico de inspección.** Tipo nuevo, a cargo de Almacén. Propuesto: obligatorio en exportaciones a Perú, como prevé el Plan Maestro; si
+  corresponde en las demás; y obligatorio para el cliente o producto que lo exija. No es la inspección del camión, que ya existe: esa se mostraría como
+  referencia cuando haya misión.
+- **Tamaño:** ninguna tabla nueva; cinco columnas, un tipo de documento y una función que cambia. Solo lee de los demás módulos. Los expedientes abiertos
+  no cambian.
 
 ### Relación con «Control de exportaciones»
 
@@ -220,12 +270,48 @@ la base comprueba el permiso, anota quién abrió y entrega un enlace de 60 segu
 `lib/perfiles.ts` (registra el módulo `gestion_documental`, que cuenta como apagado si su fila no dice lo contrario), `lib/menu.ts` (dos entradas) y la prueba que
 enumera los módulos apagados. Nada más fuera de `gd`.
 
-### Comercio Exterior: decisión pendiente
+### Propuesta: perfil de Comercio Exterior (sin programar, toca Usuarios)
 
-Un usuario necesita al menos un perfil, y casi todos abren consultas del ERP. No existe uno para Comercio Exterior; crearlo toca el módulo Usuarios, fuera de esta
-entrega. Hasta decidirlo **no dar de alta** a esa persona en producción. Las pruebas usan un perfil aislado y la asignación de Gerencia.
+Un usuario necesita al menos un perfil y casi todos leen el resto del ERP. Hoy la Gerencia asigna la función en una lista y las pruebas usan el perfil de
+Portería, que está aislado pero deja a la persona en la pantalla del guardia. Hasta decidirlo, **no dar de alta** a esa persona en producción.
+
+| Puede | No puede |
+|---|---|
+| Ver y abrir las exportaciones que crea o se le asignan | Ver ventas nacionales ni exportaciones de otros |
+| Cargar DEX, certificados, CRT, MIC/DTA, BL y sus versiones | Cambiar o borrar un archivo guardado |
+| Registrar y usar certificados de la empresa | Anular los que cargó otra persona |
+| Anotar, asignar y responder observaciones | Cerrar las que bloquean |
+| Ver la factura de su exportación, con sus importes | Confirmar vínculos, abrir la comprobación del SIN o exceptuar un obligatorio |
+| Dar por completo si no falta nada | Cerrar o anular el expediente |
+| | Entrar a pedidos, precios, clientes, misiones, Finanzas, inventario o usuarios |
+
+Medido en el Supabase aislado con el perfil de prueba: de todas las tablas y vistas del ERP lee solo las de este módulo, su propio usuario, los datos de la
+empresa y los nombres de las plantas.
+
+**Cambios necesarios.** Perfil nuevo `comercio_exterior`, que va solo, igual que Portería:
+
+| Dónde | Qué |
+|---|---|
+| Migración de Usuarios | Aceptarlo en `usuarios_perfiles_validos`, `normalizar_perfiles` y `guardar_personal`; excluirlo de `es_personal()`, para que no lea el resto |
+| Migración de este módulo | `gd__es_comex()` pasa a mirar el perfil y se retira la lista aparte: una sola forma de darlo |
+| Panel | `lib/perfiles.ts`, `lib/menu.ts`, `lib/menuAnterior.ts`, `lib/accesoPantallas.ts`, `(panel)/layout.tsx` y `(panel)/pendientes`: entra directo a Expedientes |
+| Pruebas | Qué lee tabla por tabla, menú, accesos directos y que los demás perfiles no cambien |
+
+Por confirmar: si ve solo las exportaciones asignadas (hoy) o todas, y si le sirve consultar el programa de exportaciones.
 
 ### Pruebas
 
 `supabase/tests/602_gd_expediente.sql` recorre ambas operaciones con cada persona; `run-local.sh` la ejecuta, repite la de GD-01 con GD-02 aplicada y comprueba que la
 reversión deje la base igual. `pruebas/gdTextos.test.ts` cubre textos, importes, menú e historial.
+
+**Sobre Supabase real, aislado.** `supabase/integracion/gd/` levanta en contenedores los servicios oficiales (Postgres 17, Auth, PostgREST y Storage), aplica
+todas las migraciones y trabaja con cuentas, archivos y datos ficticios. No usa la nube ni conoce ninguna base de la empresa. No corre en GitHub Actions.
+
+```bash
+bash supabase/integracion/gd/levantar.sh          # unos 25 s
+bash supabase/integracion/gd/pruebas-sql.sh       # 600 y 602 en Postgres 17
+. /tmp/gd-integracion/entorno && node supabase/integracion/gd/probar.mjs
+```
+
+`probar.mjs` entra con usuario y contraseña y comprueba depósito privado, permisos, versiones, descargas, aislamiento entre personas, CUF, copia externa y
+restauración.

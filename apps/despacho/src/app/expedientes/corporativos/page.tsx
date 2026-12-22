@@ -39,7 +39,7 @@ export default async function PaginaCorporativos() {
                 return (
                   <tr key={d.id}>
                     <td><strong>{tipoDocumento(d.tipo)}</strong><span className="erp-secundario">{d.numero}</span></td>
-                    <td>{h ? <><Chip tono={h < hoy ? 'error' : h <= pronto ? 'espera' : 'ok'}>{h < hoy ? 'Vencido' : h <= pronto ? 'Por vencer' : 'Vigente'}</Chip>hasta el {fechaBo(h)}</> : 'Sin vencimiento'}</td>
+                    <td>{d.vigente_desde && d.vigente_desde > hoy ? <><Chip tono="espera">Todavía no rige</Chip>desde el {fechaBo(d.vigente_desde)}</> : h ? <><Chip tono={h < hoy ? 'error' : h <= pronto ? 'espera' : 'ok'}>{h < hoy ? 'Vencido' : h <= pronto ? 'Por vencer' : 'Vigente'}</Chip>hasta el {fechaBo(h)}</> : 'Sin vencimiento'}</td>
                     <td>{v ? v.numero : 'Sin archivo'}</td>
                     <td><span className="gd-fila-acciones">{v ? <VerArchivo version={v.id} mime={v.mime} titulo={titulo} /> : null}
                       <Dialogo boton={v ? 'Renovar archivo' : 'Cargar archivo'} titulo={titulo}><p className="ayuda">Los expedientes que ya lo usan conservan la versión anterior. Si cambia la vigencia, cargue un certificado nuevo.</p><CargarArchivo expediente={null} documento={d.id} hayVersion={!!v} recibe={yo.recibe_archivos} /></Dialogo>

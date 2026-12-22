@@ -4,7 +4,8 @@
 -- Qué trae:
 --   · País de destino del expediente y requisitos documentales según la operación (nacional, exportación y país). Al abrir el
 --     expediente se copian las reglas vigentes: cambiar una regla no altera los expedientes ya abiertos.
---   · Estado de cada requisito calculado con lo que hay (archivo, factura, certificado corporativo vigente), nunca marcado a mano.
+--   · Estado de cada requisito calculado con lo que hay (archivo, factura, certificado de la empresa), nunca marcado a mano.
+--     La vigencia se juzga a la fecha de la operación; lo que venza después solo genera una alerta.
 --     Una excepción («no aplica») exige motivo y queda con su autor.
 --   · Un expediente no pasa a «completo» ni se cierra con requisitos obligatorios u observaciones que bloquean.
 --   · Observaciones escritas por personas, con responsable y vencimiento. El responsable debe poder ver el expediente.
@@ -188,36 +189,72 @@ begin
 end $$;
 create trigger gd_expedientes_requisitos after insert or update of mercado, pais on public.gd_expedientes for each row execute function public.gd__requisitos_generar();
 
--- Estado de cada documento pedido, calculado con lo que hay.
-create function public.gd__requisitos(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text)
+-- Fecha con la que se juzga la vigencia de un certificado: la de la operación, no la de hoy. En orden: salida física comprobada
+-- (portería o salida de almacén, nunca el GPS), fecha de la DEX, emisión de la factura. Si todavía no hay ninguna, hoy; y si el
+-- expediente ya se cerró sin ninguna, el día en que se dio por completo. Con varias salidas, el certificado debe cubrirlas todas.
+create function public.gd__fecha_operacion(p_expediente uuid) returns table (desde date, hasta date, base text)
+language sql stable security definer set search_path = public as $$
+  with destinos as (select destino_tipo as tipo, destino_id as id from public.gd_vinculos where expediente_id = p_expediente and activo),
+  c as (
+    select 1 as orden, 'salida' as base, min((x.en at time zone 'America/La_Paz')::date) as desde, max((x.en at time zone 'America/La_Paz')::date) as hasta from (
+      select a.salida_porteria as en from public.asignaciones a where a.id in (select id from destinos where tipo = 'camion') or a.mision_id in (select id from destinos where tipo = 'mision')
+      union all select n.salida_en from public.vl_notas n where n.id in (select id from destinos where tipo = 'nota_local')) x
+    union all select 2, 'dex', min(d.fecha), max(d.fecha) from public.gd_documentos d where d.expediente_id = p_expediente and d.tipo = 'dex' and d.estado = 'activo'
+    union all select 3, 'factura', min(f.fecha_emision), max(f.fecha_emision) from public.gd_facturas f where f.expediente_id = p_expediente and f.etapa in ('registrada', 'validada') and f.estado_sin <> 'anulada'
+    union all select 4, 'cierre', max((v.en at time zone 'America/La_Paz')::date), max((v.en at time zone 'America/La_Paz')::date) from public.gd_eventos v join public.gd_expedientes e on e.id = p_expediente and e.estado in ('completo', 'cerrado')
+                where v.expediente_id = p_expediente and v.tabla = 'gd_expedientes' and v.antes ->> 'estado' = 'abierto' and v.despues ->> 'estado' in ('completo', 'cerrado')
+    union all select 5, 'hoy', (now() at time zone 'America/La_Paz')::date, (now() at time zone 'America/La_Paz')::date)
+  select c.desde, c.hasta, c.base from c where c.desde is not null order by c.orden limit 1
+$$;
+
+-- Estado de cada documento pedido, calculado con lo que hay. «estado» dice si cubre la operación en su fecha y no cambia porque pase el
+-- tiempo; «alerta» avisa lo que ocurre hoy con ese mismo documento (venció, está por vencer o se anuló) sin quitarle validez histórica.
+create function public.gd__requisitos(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado date, evaluado_por text)
 language sql stable security definer set search_path = public as $$
   select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica,
     case when r.no_aplica is not null then 'no_aplica'
          when r.tipo = 'factura_sin' then case when f.total = 0 then 'falta' when f.provisionales > 0 or f.sin_archivo > 0 then 'observado' when f.sin_validar > 0 then 'por_validar' else 'cubierto' end
          when r.tipo = 'reporte_sin' then case when f.total = 0 then 'falta' when f.sin_confirmar > 0 then 'falta' else 'cubierto' end
-         when d.id is not null then 'cubierto' when k.id is not null and not k.vencido then 'cubierto' when k.id is not null then 'vencido' when s.id is not null then 'sin_archivo' else 'falta' end,
-    case when r.tipo not in ('factura_sin', 'reporte_sin') then coalesce(d.id, k.id, s.id) end,
+         when c.id is not null then case c.vigencia when 0 then 'cubierto' when 1 then 'vencido' else 'futuro' end when s.id is not null then 'sin_archivo' else 'falta' end,
+    case when r.tipo not in ('factura_sin', 'reporte_sin') then coalesce(c.id, s.id) end,
     case when r.no_aplica is not null then null
          when r.tipo = 'factura_sin' and f.provisionales > 0 then 'Hay una factura sin CUF comprobado.' when r.tipo = 'factura_sin' and f.sin_archivo > 0 then 'Falta el archivo de una factura.'
          when r.tipo = 'factura_sin' and f.sin_validar > 0 then 'Hay una factura por validar.'
          when r.tipo = 'reporte_sin' and f.sin_confirmar > 0 then 'Facturas pendientes de comprobación ante el SIN: ' || f.sin_confirmar || '.'
-         when d.id is null and k.id is not null then 'Certificado corporativo' || case when k.vencido then ' vencido.' else '.' end when d.id is null and s.id is not null then 'Registrado, sin archivo.' end
+         when c.vigencia = 1 then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || case o.base when 'hoy' then '.' else ', antes de la operación (' || to_char(o.hasta, 'DD/MM/YYYY') || ').' end
+         when c.vigencia = 2 then 'Rige desde el ' || to_char(c.vigente_desde, 'DD/MM/YYYY') || case o.base when 'hoy' then ': todavía no cubre.' else ', después de la operación (' || to_char(o.desde, 'DD/MM/YYYY') || ').' end
+         when c.corporativo then 'Certificado de la empresa.' when c.id is null and s.id is not null then 'Registrado, sin archivo.' end,
+    case when r.no_aplica is not null or c.vigencia is distinct from 0 then null
+         when c.anulado then 'El certificado se anuló después de cerrar este expediente.'
+         when o.base <> 'hoy' and c.vigente_hasta < h.hoy then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Era válido en la fecha de la operación.'
+         when o.base = 'hoy' and c.vigente_hasta <= h.hoy + 30 then 'Vence el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Si la salida es posterior, no cubrirá.' end,
+    o.hasta, o.base
     from public.gd_requisitos r
+    cross join lateral (select (now() at time zone 'America/La_Paz')::date as hoy) h
+    cross join lateral public.gd__fecha_operacion(p_expediente) o
     cross join lateral (select count(*) as total, count(*) filter (where x.etapa = 'provisional') as provisionales, count(*) filter (where x.etapa = 'registrada') as sin_validar,
                                count(*) filter (where not exists (select 1 from public.gd_versiones v join public.gd_facturas y on y.documento_id = v.documento_id where y.id = x.id or (y.sustituida_por = x.id and y.etapa = 'descartada'))) as sin_archivo,
                                count(*) filter (where not (x.etapa = 'validada' and x.estado_sin = 'vigente' and x.respaldo_id is not null)) as sin_confirmar
                           from public.gd_facturas x where x.expediente_id = p_expediente and x.etapa <> 'descartada' and x.estado_sin <> 'anulada') f
-    left join lateral (select x.id from public.gd_documentos x where x.expediente_id = p_expediente and x.tipo = r.tipo and x.estado = 'activo' and exists (select 1 from public.gd_versiones v where v.documento_id = x.id) order by x.creado_en desc limit 1) d on true
+    -- Con archivo: lo propio del expediente y los certificados de la empresa que usa, con la versión enlazada. Gana el que cubre la fecha de
+    -- la operación. Anular un certificado de la empresa no deja sin respaldo a un expediente que ya se había dado por completo.
+    left join lateral (
+      select x.id, x.corporativo, x.vigente_desde, x.vigente_hasta, x.estado = 'anulado' as anulado,
+             case when x.vigente_hasta < o.hasta then 1 when x.vigente_desde > o.desde then 2 else 0 end as vigencia
+        from public.gd_documentos x join public.gd_expedientes e on e.id = p_expediente
+       where x.tipo = r.tipo
+         and ((x.expediente_id = p_expediente and x.estado = 'activo' and exists (select 1 from public.gd_versiones v where v.documento_id = x.id))
+           or (x.corporativo and (x.estado = 'activo' or e.estado in ('completo', 'cerrado'))
+               and exists (select 1 from public.gd_vinculos v where v.expediente_id = p_expediente and v.activo and v.destino_tipo = 'documento_corporativo' and v.destino_id = x.id and v.version_id is not null)))
+       order by vigencia, x.estado = 'anulado', x.corporativo, x.vigente_hasta desc nulls first, x.creado_en desc limit 1) c on true
     left join lateral (select x.id from public.gd_documentos x where x.expediente_id = p_expediente and x.tipo = r.tipo and x.estado = 'activo' order by x.creado_en desc limit 1) s on true
-    left join lateral (select x.id, coalesce(x.vigente_hasta < (now() at time zone 'America/La_Paz')::date, false) as vencido from public.gd_vinculos v join public.gd_documentos x on x.id = v.destino_id
-                        where v.expediente_id = p_expediente and v.activo and v.destino_tipo = 'documento_corporativo' and v.version_id is not null and x.tipo = r.tipo and x.estado = 'activo' order by 2, x.vigente_hasta desc nulls first limit 1) k on true
    where r.expediente_id = p_expediente and r.activo
 $$;
-create function public.gd_requisitos_estado(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text)
+create function public.gd_requisitos_estado(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado date, evaluado_por text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.gd_ve_expediente(p_expediente) then raise exception 'El expediente no existe o no le corresponde.' using errcode = '42501'; end if;
-  return query select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica, r.estado, case when public.gd_ve_documento(r.documento_id) then r.documento_id end, r.detalle
+  return query select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica, r.estado, case when public.gd_ve_documento(r.documento_id) then r.documento_id end, r.detalle, r.alerta, r.evaluado, r.evaluado_por
     from public.gd__requisitos(p_expediente) r order by r.orden, r.tipo;
 end $$;
 
@@ -531,7 +568,7 @@ do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('gd__ve_usuario', 'gd__ve_almacen', 'gd_yo', 'gd__area_mia', 'gd__avisar', 'gd__avisar_contabilidad', 'gd__avisos', 'gd_avisos_vistos', 'gd__requisitos_generar', 'gd__requisitos', 'gd_requisitos_estado', 'gd_requisito_regla',
+     and p.proname in ('gd__ve_usuario', 'gd__ve_almacen', 'gd_yo', 'gd__area_mia', 'gd__avisar', 'gd__avisar_contabilidad', 'gd__avisos', 'gd_avisos_vistos', 'gd__requisitos_generar', 'gd__fecha_operacion', 'gd__requisitos', 'gd_requisitos_estado', 'gd_requisito_regla',
                        'gd_requisito_ajustar', 'gd_expediente_abrir', 'gd_expediente_destino', 'gd__faltantes', 'gd_expediente_faltantes', 'gd__expediente_completo', 'gd__responsable_ve', 'gd__vinculo_version', 'gd_observacion_crear', 'gd_observacion_asignar',
                        'gd_personas', 'gd_enlaces', 'gd_enlazables', 'gd_comercio_exterior', 'gd__buscable', 'gd_bandeja', 'gd_historial', 'gd_panel', 'gd_almacen', 'gd_almacen_observar') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);

@@ -29,6 +29,8 @@ export interface FilaBandeja {
 export interface Bandeja { total: number; mias: number; pagina: number; por_pagina: number; filas: FilaBandeja[] }
 export interface Requisito {
   id: string; tipo: string; area: string; obligatorio: boolean; orden: number; responsable_id: string | null; vence: string | null; no_aplica: string | null; estado: string; documento_id: string | null; detalle: string | null;
+  /** Lo que pasa hoy con el documento que ya cubre (venció, por vencer, anulado). No cambia el estado. */
+  alerta: string | null; evaluado: string; evaluado_por: 'salida' | 'dex' | 'factura' | 'cierre' | 'hoy';
 }
 
 export const TIPO_DOCUMENTO: Record<string, string> = {
@@ -39,6 +41,8 @@ export const TIPO_DOCUMENTO: Record<string, string> = {
 export const tipoDocumento = (t: string | null | undefined) => (t && TIPO_DOCUMENTO[t]) || 'Documento';
 /** Lo que se carga a mano desde el expediente. La factura entra por su propio formulario. */
 export const TIPOS_CARGA = ['lista_empaque', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'dex', 'contrato', 'orden_compra', 'guia', 'crt', 'mic_dta', 'bl', 'comprobante', 'otro'];
+/** Documentos con plazo: al cargarlos se pregunta desde y hasta cuándo rigen. */
+export const TIPOS_CON_VIGENCIA = ['certificado_origen', 'fitosanitario', 'certificado_analisis'];
 export const TIPOS_CORPORATIVOS = ['certificado_origen', 'fitosanitario', 'certificado_analisis', 'contrato', 'otro'];
 export const VARIANTE: Record<string, string> = { original_digital: 'Original digital', firmado: 'Firmado', escaneo: 'Escaneado', copia: 'Copia', rectificacion: 'Rectificación', anexo: 'Anexo' };
 export const AREA: Record<string, string> = { comercial: 'Comercialización', comercio_exterior: 'Comercio Exterior', contabilidad: 'Contabilidad', almacen: 'Almacén', gerencia: 'Gerencia' };
@@ -47,7 +51,7 @@ const de = (t: Record<string, Texto>, x: string | null | undefined): Texto => (x
 const ESTADO_EXPEDIENTE: Record<string, Texto> = { abierto: { texto: 'En trabajo', tono: 'espera' }, completo: { texto: 'Completo', tono: 'ok' }, cerrado: { texto: 'Cerrado', tono: 'neutral' }, anulado: { texto: 'Anulado', tono: 'error' } };
 const ESTADO_REQUISITO: Record<string, Texto> = {
   cubierto: { texto: 'Cubierto', tono: 'ok' }, no_aplica: { texto: 'No corresponde', tono: 'neutral' }, falta: { texto: 'Falta', tono: 'error' }, observado: { texto: 'Observado', tono: 'error' },
-  por_validar: { texto: 'Por validar', tono: 'espera' }, vencido: { texto: 'Vencido', tono: 'error' }, sin_archivo: { texto: 'Sin archivo', tono: 'espera' },
+  por_validar: { texto: 'Por validar', tono: 'espera' }, vencido: { texto: 'Vencido', tono: 'error' }, futuro: { texto: 'Todavía no regía', tono: 'error' }, sin_archivo: { texto: 'Sin archivo', tono: 'espera' },
 };
 const VINCULACION: Record<string, Texto> = {
   pendiente: { texto: 'Pendiente de vinculación', tono: 'espera' }, provisional: { texto: 'Vinculación provisional', tono: 'espera' }, observada: { texto: 'Vinculación observada', tono: 'error' },
@@ -60,6 +64,9 @@ const FISCAL: Record<string, Texto> = {
 const GRAVEDAD: Record<string, Texto> = { aviso: { texto: 'Aviso', tono: 'neutral' }, importante: { texto: 'Importante', tono: 'espera' }, bloquea: { texto: 'Bloquea', tono: 'error' }, critica: { texto: 'Crítica', tono: 'error' } };
 export const estadoExpediente = (x?: string | null) => de(ESTADO_EXPEDIENTE, x);
 export const estadoRequisito = (x?: string | null) => de(ESTADO_REQUISITO, x);
+const EVALUADO: Record<string, string> = { salida: 'la salida física', dex: 'la DEX', factura: 'la emisión de la factura', cierre: 'el cierre del expediente' };
+/** Con qué fecha se juzgó la vigencia de los certificados. La recibe ya escrita para mostrar. */
+export const textoVigencia = (por: string, fecha: string) => (EVALUADO[por] ? `Vigencia de los certificados evaluada al ${fecha}, fecha de ${EVALUADO[por]}.` : 'La operación todavía no tiene fecha: la vigencia de los certificados se evalúa con la de hoy.');
 export const estadoVinculacion = (x?: string | null) => de(VINCULACION, x);
 export const condicionFiscal = (x?: string | null) => de(FISCAL, x);
 export const gravedad = (x?: string | null) => de(GRAVEDAD, x);

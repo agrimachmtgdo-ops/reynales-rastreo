@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { mensajeExcepcion } from '@/lib/errores';
-import { TIPO_DOCUMENTO, VARIANTE } from '@/lib/gd/textos';
+import { TIPO_DOCUMENTO, TIPOS_CON_VIGENCIA, VARIANTE } from '@/lib/gd/textos';
 import CampoFecha from '../(panel)/erp/CampoFecha';
 import { crearDocumento, pedirRuta, registrarVersion } from './acciones';
 
@@ -20,6 +20,8 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
 }) {
   const router = useRouter();
   const creado = useRef<string | null>(null);
+  const [tipo, setTipo] = useState((tipos?.length === 1 && tipos[0]) || '');
+  const vigencia = !documento && (conVigencia || TIPOS_CON_VIGENCIA.includes(tipo));
   const [fase, setFase] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   if (!recibe) return <p className="erp-aviso espera">El depósito todavía no recibe originales: falta el ensayo de restauración del respaldo. Puede registrar los datos y cargar el archivo después.</p>;
@@ -59,12 +61,12 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
       <div className="erp-rejilla tres">
         {!documento && tipos ? (
           <label className="erp-campo">Documento
-            <select name="tipo" required defaultValue={tipos.length === 1 ? tipos[0] : ''}>{tipos.length > 1 ? <option value="" disabled>Elija</option> : null}{tipos.map((x) => <option key={x} value={x}>{TIPO_DOCUMENTO[x]}</option>)}</select>
+            <select name="tipo" required value={tipo} onChange={(e) => setTipo(e.target.value)}>{tipos.length > 1 ? <option value="" disabled>Elija</option> : null}{tipos.map((x) => <option key={x} value={x}>{TIPO_DOCUMENTO[x]}</option>)}</select>
           </label>) : null}
         {!documento ? <label className="erp-campo">Número<input name="numero" maxLength={60} /></label> : null}
         {!documento ? <CampoFecha nombre="fecha" etiqueta="Fecha" obligatorio={false} /> : null}
-        {!documento && conVigencia ? <CampoFecha nombre="vigente_desde" etiqueta="Vigente desde" obligatorio={false} /> : null}
-        {!documento && conVigencia ? <CampoFecha nombre="vigente_hasta" etiqueta="Vigente hasta" obligatorio={false} /> : null}
+        {vigencia ? <CampoFecha nombre="vigente_desde" etiqueta="Vigente desde" obligatorio={false} /> : null}
+        {vigencia ? <CampoFecha nombre="vigente_hasta" etiqueta="Vigente hasta" obligatorio={false} /> : null}
         <label className="erp-campo doble">Archivo<input type="file" name="archivo" required accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,.xlsx" /><small>PDF, foto, XML o Excel. Hasta 20 MB.</small></label>
         <label className="erp-campo">Qué es<select name="variante" defaultValue="original_digital">{Object.entries(VARIANTE).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label>
         {hayVersion ? <label className="erp-campo ancho">Motivo de la versión nueva<input name="motivo" required minLength={5} maxLength={300} placeholder="Copia firmada por el cliente" /></label> : null}
