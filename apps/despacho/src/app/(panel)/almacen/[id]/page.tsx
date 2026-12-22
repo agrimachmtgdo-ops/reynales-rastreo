@@ -8,7 +8,7 @@ import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
-import { compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
+import { cantidadLote, compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import { avancePasos, pasosFicha, textoDiferencia, type EstadoPaso, type IdPaso, type PasoFicha } from '@/lib/fichaCamion';
 import {
   bs, fechaBolivia, montoCuadrilla, montoTrabajos, textoTrabajos, textoUnidades, unidadesEstiba, type TarifasEn, type TipoCuadrilla,
@@ -29,6 +29,7 @@ import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/Tarje
 import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA, textoPosicion, type Posicion } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
+import { quitarLote } from '@/app/(panel)/misiones/acciones';
 import { hoyBolivia } from '@/lib/reportes';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -279,6 +280,26 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       )}
       {!enFabrica && !cancelado && <p className="nota-estimado">Este camión ya salió de fábrica.</p>}
       {cancelado && <p className="nota-estimado">Este viaje está cancelado.</p>}
+      {cancelado && lotes.length > 0 && (
+        <section className="tarjeta" aria-labelledby="por-descargar">
+          <h3 id="por-descargar">Lotes que siguen en el camión</h3>
+          <p>Descargue los sacos y quite cada lote: recién ahí vuelven al saldo y a la reserva de su pedido.</p>
+          <div className="tabla-desplazable"><table className="tabla-lotes">
+            <thead><tr><th>Lote</th><th>Producto</th><th>Cantidad</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
+            <tbody>{lotes.map((l) => (
+              <tr key={l.id}>
+                <td data-etiqueta="Lote"><strong>{l.lote}</strong></td>
+                <td data-etiqueta="Producto">{l.producto?.nombre ?? '—'}</td>
+                <td data-etiqueta="Cantidad">{cantidadLote(l)}</td>
+                <td>{puedeCargar && (
+                  <FormularioAccion accion={quitarLote.bind(null, l.id, c.mision_id)} boton="Descargado: quitar" claseBoton="boton boton-chico secundario"
+                    confirmar={{ titulo: `¿El lote ${l.lote} ya se descargó?`, texto: `Vuelven al saldo ${cantidadLote(l)}. Si el camión ya se fue con la carga, no lo quite.`, accion: 'Sí, quitar' }}><></></FormularioAccion>
+                )}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
 
       <div className="cuerpo-ficha">
         <div className="columna-pasos">

@@ -119,7 +119,10 @@ language sql stable security definer set search_path = public as $$
   ), carga as (
     select x.lote, sum(x.kg) as kg from (
       select c.lote_producido_id as lote, c.kg from public.cargas_lote c join public.asignaciones a on a.id = c.asignacion_id
-       where c.lote_producido_id is not null and a.etapa in ('programado', 'cargado') and a.salida_porteria is null
+       where c.lote_producido_id is not null and a.salida_porteria is null
+         -- Un camión cancelado antes de salir sigue cargado en planta hasta que Almacén lo descarga y quita sus lotes.
+         and (a.etapa in ('programado', 'cargado') or (a.etapa = 'cancelado' and not exists (
+               select 1 from public.eventos v where v.asignacion_id = a.id and v.etapa_nueva in ('en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado'))))
       union all
       select c.lote_id, c.kg from public.vl_cargas c join public.vl_notas n on n.id = c.nota_id where n.estado = 'cargada' and not c.devuelta) x
      group by 1
@@ -654,7 +657,7 @@ language sql stable security definer set search_path = public as $$
     select 'sin_lote', a.mision || coalesce(' · ' || a.placa, ''), a.mision_id, null, 'Salió sin lotes registrados', coalesce(a.peso_bruto_kg - a.tara_kg, a.toneladas_cargadas * 1000), a.cuando
       from a where a.etapa not in ('programado', 'cancelado') and not exists (select 1 from public.cargas_lote c where c.asignacion_id = a.id)
     union all
-    select 'carga_cancelada', a.mision || coalesce(' · ' || a.placa, ''), a.mision_id, c.lote_producido_id, 'Camión cancelado con el lote ' || c.lote || ' todavía cargado', c.kg, a.cuando
+    select 'carga_cancelada', a.mision || coalesce(' · ' || a.placa, ''), a.mision_id, c.lote_producido_id, 'Camión cancelado con el lote ' || c.lote || ' todavía cargado: descárguelo y quítelo en Preparación y carga', c.kg, a.cuando
       from a join public.cargas_lote c on c.asignacion_id = a.id where a.etapa = 'cancelado' and c.lote_producido_id is not null
     union all
     select 'saldo', l.codigo, null, l.id, 'El saldo no coincide con la suma de sus movimientos', l.saldo_kg - s.kg, l.actualizado_en

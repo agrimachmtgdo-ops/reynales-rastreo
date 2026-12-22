@@ -250,6 +250,12 @@ select pg_temp.verificar((select kg = 500 from public.exi_eventos where lote_id 
 select public.quitar_lote(:'cm5');
 select pg_temp.verificar((select count(*) = 1 from public.exi_vinculos() where caso = 'vuelve_tras_salida' and lote_id = :'m5' and kg = 500), 'quitar el lote de un camión que ya salió repone el saldo y queda señalado para contarlo');
 rollback to sale;
+update public.asignaciones set etapa = 'cancelado' where id = :'aq';
+select pg_temp.verificar((select en_carga_kg = 500 and fisico_kg = 2000 from public.exi_existencias() where lote_id = :'m5'), 'cancelar el camión en planta no borra existencias: siguen en carga hasta descargarlo');
+select public.quitar_lote(:'cm5');
+select pg_temp.verificar((select en_carga_kg = 0 and fisico_kg = 2000 from public.exi_existencias() where lote_id = :'m5')
+  and not exists (select 1 from public.exi_eventos where lote_id = :'m5' and accion = 'vuelve_tras_salida'), 'al descargarlo, los sacos vuelven al saldo');
+rollback to sale;
 select public.quitar_lote(:'cm5');
 update public.configuracion set valor = 'true'::jsonb where clave = 'lotes_bloquear_no_liberado';
 select pg_temp.verificar(public.exi_calidad_obligatoria() and pg_temp.intento(:'aq', :'m1', 900) like 'no: %', 'el interruptor anterior también cubre la parte retenida');
