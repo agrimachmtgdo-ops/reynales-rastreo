@@ -9,6 +9,7 @@ create table public.erp_doc_politica (
   dias_habiles integer not null default 5 check (dias_habiles between 1 and 60),
   horas_urgente integer not null default 48 check (horas_urgente between 1 and 720),
   dias_fraccion integer not null default 7 check (dias_fraccion between 1 and 60),
+  compras_fraccion integer not null default 2 check (compras_fraccion between 2 and 50),
   gerencia_por uuid references public.usuarios (id) on delete restrict, gerencia_en timestamptz,
   contabilidad_por uuid references public.usuarios (id) on delete restrict, contabilidad_en timestamptz,
   vigente_desde timestamptz,
@@ -176,11 +177,15 @@ create function public.erp__doc_anotar(p_ambito text, p_ref uuid, p_accion text,
   insert into public.erp_doc_eventos (ambito, ref, accion, detalle) values (p_ambito, p_ref, p_accion, left(p_detalle, 600))
 $$;
 
--- Compras del mismo proveedor en pocos días que juntas pasan el límite de compra menor.
+-- Compras menores del mismo proveedor que dentro de la ventana configurada (7 días) juntas pasan el límite. Es una señal para revisar.
 create function public.erp__compra_menor(p_id uuid) returns text language sql stable security definer set search_path = public as $$
   select case when public.erp_bs(c.moneda, c.total) > p.compra_menor_bs then null
-              when (select sum(public.erp_bs(o.moneda, o.total)) from public.erp_compras o
-                     where o.tercero_id = c.tercero_id and o.estado not in ('rechazada', 'anulada') and abs(o.fecha - c.fecha) <= p.dias_fraccion) > p.compra_menor_bs then 'fraccionada'
+              when exists (select 1 from public.erp_compras f
+                            cross join lateral (select count(*) as n, sum(public.erp_bs(o.moneda, o.total)) as bs from public.erp_compras o
+                                                 where o.tercero_id = c.tercero_id and o.estado not in ('rechazada', 'anulada') and o.fecha > f.fecha - p.dias_fraccion and o.fecha <= f.fecha
+                                                   and public.erp_bs(o.moneda, o.total) <= p.compra_menor_bs) v
+                            where f.tercero_id = c.tercero_id and f.estado not in ('rechazada', 'anulada') and f.fecha >= c.fecha and f.fecha < c.fecha + p.dias_fraccion
+                              and v.n >= p.compras_fraccion and v.bs > p.compra_menor_bs) then 'fraccionada'
               else 'menor' end
     from public.erp_compras c cross join public.erp_doc_politica p where c.id = p_id
 $$;
@@ -307,7 +312,7 @@ $$;
 create function public.erp_doc_politica_ver() returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.exigir_permiso(public.erp_registra(), 'El control documental lo ve administración.');
-  return (select jsonb_build_object('compra_menor_bs', p.compra_menor_bs, 'dias_habiles', p.dias_habiles, 'horas_urgente', p.horas_urgente, 'dias_fraccion', p.dias_fraccion,
+  return (select jsonb_build_object('compra_menor_bs', p.compra_menor_bs, 'dias_habiles', p.dias_habiles, 'horas_urgente', p.horas_urgente, 'dias_fraccion', p.dias_fraccion, 'compras_fraccion', p.compras_fraccion,
       'gerencia_en', p.gerencia_en, 'gerencia', (select nombre from public.usuarios where id = p.gerencia_por), 'contabilidad_en', p.contabilidad_en, 'contabilidad', (select nombre from public.usuarios where id = p.contabilidad_por),
       'vigente_desde', p.vigente_desde, 'configura', public.erp__doc_configura(), 'cargo', public.erp_cargo(),
       'categorias', (select jsonb_agg(jsonb_build_object('codigo', c.codigo, 'nombre', c.nombre, 'fuente', c.fuente, 'responsable', c.responsable, 'nota', c.nota,
@@ -325,15 +330,15 @@ begin
   perform public.erp__doc_anotar('politica', null, 'cambio', p_detalle);
 end $$;
 
-create function public.erp_doc_politica_guardar(p_menor numeric, p_dias integer, p_horas integer, p_fraccion integer) returns void language plpgsql security definer set search_path = public as $$
+create function public.erp_doc_politica_guardar(p_menor numeric, p_dias integer, p_horas integer, p_fraccion integer, p_compras integer) returns void language plpgsql security definer set search_path = public as $$
 declare a public.erp_doc_politica;
 begin
   perform public.exigir_permiso(public.erp__doc_configura(), 'La política documental la cambian Gerencia General o Contabilidad.');
   select * into a from public.erp_doc_politica where id for update;
-  if p_menor is null or p_dias is null or p_horas is null or p_fraccion is null then raise exception 'Complete los cuatro valores.'; end if;
-  if (a.compra_menor_bs, a.dias_habiles, a.horas_urgente, a.dias_fraccion) is not distinct from (round(p_menor, 2), p_dias, p_horas, p_fraccion) then return; end if;
-  update public.erp_doc_politica set compra_menor_bs = round(p_menor, 2), dias_habiles = p_dias, horas_urgente = p_horas, dias_fraccion = p_fraccion where id;
-  perform public.erp__doc_politica_cambio(format('Compra menor Bs %s → %s; regularización %s → %s días hábiles; urgentes %s → %s horas; fraccionamiento %s → %s días', a.compra_menor_bs, round(p_menor, 2), a.dias_habiles, p_dias, a.horas_urgente, p_horas, a.dias_fraccion, p_fraccion));
+  if p_menor is null or p_dias is null or p_horas is null or p_fraccion is null or p_compras is null then raise exception 'Complete los cinco valores.'; end if;
+  if (a.compra_menor_bs, a.dias_habiles, a.horas_urgente, a.dias_fraccion, a.compras_fraccion) is not distinct from (round(p_menor, 2), p_dias, p_horas, p_fraccion, p_compras) then return; end if;
+  update public.erp_doc_politica set compra_menor_bs = round(p_menor, 2), dias_habiles = p_dias, horas_urgente = p_horas, dias_fraccion = p_fraccion, compras_fraccion = p_compras where id;
+  perform public.erp__doc_politica_cambio(format('Compra menor Bs %s → %s; regularización %s → %s días hábiles; urgentes %s → %s horas; compras seguidas desde %s en %s días → desde %s en %s días', a.compra_menor_bs, round(p_menor, 2), a.dias_habiles, p_dias, a.horas_urgente, p_horas, a.compras_fraccion, a.dias_fraccion, p_compras, p_fraccion));
 end $$;
 
 create function public.erp_doc_requisito_guardar(p_id uuid, p_si_falta text, p_activo boolean) returns void language plpgsql security definer set search_path = public as $$
@@ -463,6 +468,36 @@ begin
    order by b.pend = '[]', b.lim, b.numero;
 end $$;
 
+-- Compras seguidas al mismo proveedor: cuántas, cuánto suman y qué documentos les faltan. Informa para revisar: no frena nada ni afirma una irregularidad.
+-- «posible» solo se marca cuando las compras menores de esos días pasan juntas el límite de compra menor.
+create function public.erp_compras_seguidas(p_dias integer default 90) returns table (tercero_id uuid, tercero text, desde date, hasta date, operaciones integer, importe_bs numeric, menores integer, menores_bs numeric, posible boolean, compras jsonb)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.exigir_permiso(public.erp_registra(), 'Las compras seguidas las ve administración.');
+  return query
+    with p as (select * from public.erp_doc_politica), k as (
+      select c.*, public.erp_bs(c.moneda, c.total) as bs from public.erp_compras c, p
+       where c.estado not in ('rechazada', 'anulada') and c.fecha > public.erp__hoy() - greatest(1, least(coalesce(p_dias, 90), 730)) - p.dias_fraccion
+    ), v as (
+      select f.tercero_id as ter, f.fecha as fin, min(o.fecha) as ini, count(*)::integer as n, sum(o.bs) as bs,
+             (count(*) filter (where o.bs <= p.compra_menor_bs))::integer as nm, coalesce(sum(o.bs) filter (where o.bs <= p.compra_menor_bs), 0) as mbs
+        from (select distinct k.tercero_id, k.fecha from k) f cross join p join k o on o.tercero_id = f.tercero_id and o.fecha > f.fecha - p.dias_fraccion and o.fecha <= f.fecha
+       group by 1, 2, p.compras_fraccion having count(*) >= p.compras_fraccion
+    )
+    select v.ter, t.nombre, v.ini, v.fin, v.n, round(v.bs, 2), v.nm, round(v.mbs, 2), v.nm >= p.compras_fraccion and v.mbs > p.compra_menor_bs,
+      (select jsonb_agg(jsonb_build_object('id', o.id, 'numero', o.numero, 'fecha', o.fecha, 'moneda', o.moneda, 'total', o.total, 'menor', o.bs <= p.compra_menor_bs,
+           'responsable', coalesce(nullif(btrim(o.solicitante), ''), u.nombre), 'registro', u.nombre,
+           'pendientes', coalesce((select jsonb_agg(q.titulo order by q.titulo) from public.erp_doc_requisitos q
+              where q.categoria = public.erp__compra_categoria((select x from public.erp_compras x where x.id = o.id)) and q.activo and not q.manual and q.etapa in ('registrar', 'solicitar', 'aprobar', 'ejecutar')
+                and q.codigo not in ('operacion_origen', 'concepto', 'comprobante')
+                and not exists (select 1 from jsonb_array_elements(q.acepta) a where public.erp__doc_hechos('compra', o.id) @> array(select jsonb_array_elements_text(a)))), '[]')) order by o.fecha, o.numero)
+         from k o left join public.usuarios u on u.id = o.registrado_por where o.tercero_id = v.ter and o.fecha between v.ini and v.fin)
+      from v cross join p join public.terceros t on t.id = v.ter
+     where v.fin > public.erp__hoy() - greatest(1, least(coalesce(p_dias, 90), 730))
+       and not exists (select 1 from v m where m.ter = v.ter and m.fin > v.fin and m.ini <= v.ini)
+     order by 9 desc, v.fin desc, t.nombre;
+end $$;
+
 -- Anticipos entregados sin aplicar: lo mismo que ya lee la cartera de proveedores.
 create function public.erp_anticipos_pendientes(p_tercero uuid default null) returns table (tercero_id uuid, tercero text, moneda text, documento text, fecha date, importe numeric, saldo numeric) language plpgsql stable security definer set search_path = public as $$
 begin
@@ -557,7 +592,7 @@ begin
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
   end loop;
   for f in select oid::regprocedure::text from pg_proc where pronamespace = 'public'::regnamespace and proname in ('erp_doc_politica_ver', 'erp_doc_politica_guardar', 'erp_doc_requisito_guardar', 'erp_doc_politica_firmar', 'erp_doc_politica_vigencia', 'erp_pagos_documental', 'erp_regularizacion_guardar',
-      'erp_doc_cumplir', 'erp_doc_descumplir', 'erp_regularizacion_lista', 'erp_anticipos_pendientes', 'erp_compra_clasificar', 'erp_compra_opciones') loop
+      'erp_doc_cumplir', 'erp_doc_descumplir', 'erp_regularizacion_lista', 'erp_anticipos_pendientes', 'erp_compras_seguidas', 'erp_compra_clasificar', 'erp_compra_opciones') loop
     execute 'revoke all on function ' || f || ' from public, anon';
     execute 'grant execute on function ' || f || ' to authenticated';
   end loop;

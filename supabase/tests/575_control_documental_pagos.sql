@@ -37,10 +37,10 @@ select id as cc from public.centros_costo where codigo = 'MAN-001' \gset
 
 -- Registrar, aprobar y pagar como lo hace cada cargo.
 create function pg_temp.comprar(p_t uuid, p_total numeric, p jsonb default '{}') returns uuid language sql as $$
-  select public.erp_compra_registrar(jsonb_build_object('tercero_id', p_t, 'moneda', 'BOB', 'forma_pago', 'contado', 'lineas', jsonb_build_array(jsonb_build_object('descripcion', 'Rodamiento', 'cantidad', 1, 'precio', p_total))) || p)
+  select public.erp_compra_registrar(jsonb_build_object('tercero_id', p_t, 'moneda', coalesce(p ->> 'moneda', 'BOB'), 'forma_pago', 'contado', 'lineas', jsonb_build_array(jsonb_build_object('descripcion', 'Rodamiento', 'cantidad', 1, 'precio', p_total))) || p)
 $$;
-create function pg_temp.pagar(p_t uuid, p_monto numeric, p_compra uuid, p_tipo text default 'pago') returns uuid language sql as $$
-  select public.erp_pago_registrar(jsonb_strip_nulls(jsonb_build_object('tipo', p_tipo, 'tercero_id', p_t, 'moneda', 'BOB', 'monto', p_monto, 'medio', 'efectivo', 'origen_tipo', case when p_compra is not null then 'compra' end, 'origen_id', p_compra)))
+create function pg_temp.pagar(p_t uuid, p_monto numeric, p_compra uuid, p_tipo text default 'pago', p_moneda text default 'BOB') returns uuid language sql as $$
+  select public.erp_pago_registrar(jsonb_strip_nulls(jsonb_build_object('tipo', p_tipo, 'tercero_id', p_t, 'moneda', p_moneda, 'monto', p_monto, 'medio', 'efectivo', 'origen_tipo', case when p_compra is not null then 'compra' end, 'origen_id', p_compra)))
 $$;
 create temp table u as select :'gg'::uuid gg, :'jaf'::uuid jaf, :'con'::uuid con, :'ba'::uuid ba;
 grant select on u to authenticated;
@@ -119,6 +119,82 @@ select pg_temp.verificar(count(*) = 1 and sum(saldo) = 200, 'el anticipo figura 
 select pg_temp.pagar(:'t', 100, null, 'anticipo') as a2 \gset
 select pg_temp.verificar((x ->> 'otros_anticipos')::numeric = 200 and x -> 'faltan' @> '["Sin otro anticipo por aplicar"]', 'antes de autorizar otro anticipo se ve el que falta aplicar') from pg_temp.d(:'a2') x;
 
+-- Compras seguidas: informa cuántas, cuánto y qué falta; solo marca posible fraccionamiento cuando las menores pasan juntas el límite.
+reset role;
+insert into public.terceros (nombre, documento) values ('Seguidas 575', '5750005') returning id as ts \gset
+insert into public.terceros (nombre, documento) values ('Grandes 575', '5750006') returning id as tg \gset
+insert into public.terceros (nombre, documento) values ('Espaciadas 575', '5750007') returning id as te \gset
+create function pg_temp.s(p uuid) returns jsonb language sql as $$ select jsonb_agg(to_jsonb(x)) from public.erp_compras_seguidas() x where x.tercero_id = p $$;
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.comprar(:'ts', 200) as s1, pg_temp.comprar(:'ts', 200) as s2, pg_temp.comprar(:'ts', 200) as s3, pg_temp.comprar(:'tg', 5000) as g1, pg_temp.comprar(:'tg', 7000) as g2, pg_temp.comprar(:'te', 400) as e1, pg_temp.comprar(:'te', 400) as e2 \gset
+reset role;
+update public.erp_compras set fecha = public.erp__hoy() - 6 where id = :'s1'; update public.erp_compras set fecha = public.erp__hoy() - 3 where id = :'s2'; update public.erp_compras set fecha = public.erp__hoy() - 7 where id = :'e1';
+set local role authenticated;
+select pg_temp.verificar(jsonb_array_length(x) = 1 and (x #>> '{0,operaciones}')::int = 3 and (x #>> '{0,importe_bs}')::numeric = 600 and (x #>> '{0,posible}')::boolean and (x #>> '{0,hasta}')::date - (x #>> '{0,desde}')::date = 6
+  and jsonb_array_length(x #> '{0,compras}') = 3 and x #>> '{0,compras,0,registro}' is not null and x #> '{0,compras,0,pendientes}' @> '["Compra aprobada"]', 'tres compras de Bs 200 en siete días: una sola alerta con fechas, importe, responsable y documentos pendientes') from pg_temp.s(:'ts') x;
+select pg_temp.verificar(jsonb_array_length(x) = 1 and not (x #>> '{0,posible}')::boolean and (x #>> '{0,menores}')::int = 0, 'compras grandes seguidas se informan sin señalarlas como fraccionamiento') from pg_temp.s(:'tg') x;
+select pg_temp.verificar(pg_temp.s(:'te') is null, 'con más de siete días de por medio no se suman');
+select public.erp_doc_politica_guardar(500, 5, 48, 8, 2);
+select pg_temp.verificar((pg_temp.s(:'te') #>> '{0,posible}')::boolean, 'los días se configuran');
+select public.erp_doc_politica_guardar(500, 5, 48, 7, 4);
+select pg_temp.verificar(pg_temp.s(:'ts') is null, 'la cantidad de compras también');
+select public.erp_doc_politica_guardar(500, 5, 48, 7, 2);
+select pg_temp.como(:'gg'); select public.erp_compra_decidir(:'s1', true, null), public.erp_compra_decidir(:'s2', true, null), public.erp_compra_decidir(:'s3', true, null);
+select pg_temp.verificar(true, 'la alerta no frena ninguna aprobación');
+select pg_temp.como(:'alm'); select pg_temp.verificar(pg_temp.error_de('select * from public.erp_compras_seguidas()') like '42501%', 'Almacén no la ve');
+
+-- Los pagos de siempre siguen su curso con estos controles: parciales, aprobados, anulados, anticipos, dólares y conciliación.
+reset role;
+insert into public.terceros (nombre, documento) values ('Repuestos previos 575', '5750003') returning id as pt \gset
+insert into public.terceros (nombre, documento) values ('Anticipos previos 575', '5750004') returning id as ptp \gset
+insert into public.cuentas_bancarias (banco, moneda, tipo, clase) values ('Caja USD 575', 'USD', 'efectivo', 'caja') returning id as bu \gset
+insert into public.erp_saldos_iniciales (cuenta_id, fecha, monto, estado) values (:'bu', public.erp__hoy() - 30, 100000, 'aprobado');
+create function pg_temp.compra_ok(p_t uuid, p_total numeric, p jsonb default '{}') returns uuid language plpgsql as $$ declare v uuid; begin
+ perform pg_temp.como((select con from u)); v := pg_temp.comprar(p_t, p_total, p); perform pg_temp.como((select gg from u)); perform public.erp_compra_decidir(v, true, null);
+ perform pg_temp.como((select con from u)); perform public.erp_compra_recibir(v, null, null, null, null); return v; end $$;
+select pg_temp.compra_ok(:'pt', 1000) as pc1 \gset
+select pg_temp.compra_ok(:'pt', 2000) as pc2 \gset
+select pg_temp.compra_ok(:'pt', 500, '{"moneda":"USD"}') as pc3 \gset
+select pg_temp.compra_ok(:'pt', 800) as pc4 \gset
+select pg_temp.pagar(:'pt', 300, :'pc1') as r1 \gset
+select pg_temp.pagar(:'pt', 1200, :'pc2') as ap1 \gset
+select pg_temp.pagar(:'pt', 800, :'pc2') as ap2 \gset
+select pg_temp.pagar(:'pt', 200, :'pc3', 'pago', 'USD') as us1 \gset
+select pg_temp.pagar(:'pt', 800, :'pc4') as h1 \gset
+select pg_temp.pagar(:'ptp', 150, null, 'anticipo') as an1 \gset
+select pg_temp.pagar(:'ptp', 250, null, 'anticipo') as an2 \gset
+select pg_temp.firmar(:'ap1'), pg_temp.firmar(:'ap2'), pg_temp.firmar(:'us1'), pg_temp.firmar(:'h1'), pg_temp.firmar(:'an1'), pg_temp.firmar(:'an2');
+select public.erp_pago_hacer(:'h1', :'ba', 'R-1'), public.erp_pago_hacer(:'an1', :'ba', null);
+select pg_temp.firmar(:'r1'); select public.erp_pago_hacer(:'r1', :'ba', null);
+select pg_temp.como(:'con'); select pg_temp.pagar(:'pt', 700, :'pc1') as r2 \gset
+select pg_temp.firmar(:'r2'); select public.erp_pago_hacer(:'r2', :'ba', null);
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pagar(%L, 1, %L)', :'pt', :'pc1')) like '%supera%', 'registrado: se aprueba, se paga en dos partes y no pasa del saldo');
+select pg_temp.verificar(bool_and(pg_temp.error_de(format('update public.erp_pagos set %s where id = %L', x, :'ap1')) like '%no se modifica%'), 'aprobado: no cambia importe, moneda, proveedor, beneficiario, tipo ni operación')
+  from unnest(array['monto = 1', 'moneda = ''USD''', format('tercero_id = %L', :'ptp'), format('beneficiario_id = %L', :'ptp'), 'tipo = ''anticipo''', format('origen_id = %L', :'pc1')]) x;
+select public.erp_pago_hacer(:'ap1', :'ba', null);
+select pg_temp.como(:'con'); select public.erp_pago_anular(:'ap2', 'Importe equivocado');
+select pg_temp.pagar(:'pt', 750, :'pc2') as ap3 \gset
+select pg_temp.firmar(:'ap3'); select public.erp_pago_hacer(:'ap3', :'ba', null);
+select pg_temp.verificar((select estado from public.erp_pagos where id = :'ap2') = 'anulado' and (select estado from public.erp_pagos where id = :'ap3') = 'pagado', 'un aprobado con error se anula y se registra otro');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_pago_hacer(%L, %L, null)', :'us1', :'ba')) like '%debe ser en USD%', 'un pago en dólares no sale de una cuenta en bolivianos');
+select public.erp_pago_hacer(:'us1', :'bu', null);
+select pg_temp.verificar(public.erp_saldo(:'pt', 'USD') = 300 and public.erp_saldo(:'pt', 'BOB') = 50, 'cada moneda conserva su propio saldo');
+select public.erp_pago_hacer(:'an2', :'ba', null);
+select pg_temp.verificar(sum(saldo) = 400 and count(*) = 2, 'los anticipos aprobados se pagan y siguen por aplicar') from public.erp_anticipos_pendientes(:'ptp');
+reset role; insert into public.cuentas_bancarias (banco, moneda, ultimos4, uso) values ('Banco 575', 'BOB', '5750', 'pagos') returning id as bb \gset
+insert into public.erp_saldos_iniciales (cuenta_id, fecha, monto, estado) values (:'bb', date_trunc('month', public.erp__hoy())::date, 1000, 'aprobado');
+select pg_temp.como(:'con');
+select public.erp_pago_registrar(jsonb_build_object('tipo', 'pago', 'tercero_id', :'pt', 'moneda', 'BOB', 'monto', 50, 'medio', 'cheque', 'origen_tipo', 'compra', 'origen_id', :'pc2')) as ch \gset
+select pg_temp.firmar(:'ch'); select public.erp_pago_hacer(:'ch', :'bb', 'CH-1');
+select pg_temp.como(:'con'); select public.erp_conciliacion_abrir(:'bb', public.erp__hoy()) as k \gset
+select array_agg(origen_tipo || '|' || origen_id) as marcas from public.erp_movimientos_cuenta(:'bb', null, null) \gset
+insert into storage.objects (bucket_id, name) values ('erp', 'extractos/575.pdf');
+select public.erp_conciliacion_guardar(:'k', 950, :'marcas'); select public.erp_conciliacion_cerrar(:'k', null, 'extractos/575.pdf');
+select pg_temp.verificar((select estado = 'cerrada' and diferencia_cierre = 0 from public.erp_conciliacion_ver(:'k')) and public.erp__conciliado('pago', :'ch'), 'el pago por banco se concilia y el mes cierra sin diferencia');
+select pg_temp.verificar(pg_temp.error_de(format('update public.erp_pagos set monto = 5 where id = %L', :'h1')) like '%no se modifica%' and pg_temp.error_de(format('update public.erp_pagos set referencia = ''R-2'' where id = %L', :'h1')) is null, 'pagado: el importe no cambia y la referencia sí se completa');
+
+reset role; select pg_temp.como(:'con'); set local role authenticated;
+
 -- Vigencia: dos firmas distintas y nunca hacia atrás.
 select pg_temp.comprar(:'t', 900, jsonb_build_object('categoria', 'insumos')) as c3 \gset
 select pg_temp.comprar(:'t', 800, jsonb_build_object('categoria', 'insumos')) as c4 \gset
@@ -131,9 +207,9 @@ select pg_temp.como(:'gg'); select public.erp_doc_politica_firmar();
 select pg_temp.verificar(pg_temp.error_de('select public.erp_doc_politica_vigencia(true)') like '%Primero firman%', 'con una sola firma no entra en vigencia');
 select pg_temp.como(:'con'); select public.erp_doc_politica_firmar();
 select pg_temp.verificar(pg_temp.error_de('select public.erp_doc_politica_vigencia(true)') like '42501%', 'la vigencia la decide el Gerente General');
-select public.erp_doc_politica_guardar(500, 6, 48, 7);
+select public.erp_doc_politica_guardar(500, 6, 48, 7, 2);
 select pg_temp.verificar(p ->> 'gerencia_en' is null and p ->> 'contabilidad_en' is null, 'cambiar un parámetro anula las firmas') from public.erp_doc_politica_ver() p;
-select public.erp_doc_politica_guardar(500, 5, 48, 7); select public.erp_doc_politica_firmar();
+select public.erp_doc_politica_guardar(500, 5, 48, 7, 2); select public.erp_doc_politica_firmar();
 select pg_temp.como(:'gg'); select public.erp_doc_politica_firmar(); select public.erp_doc_politica_vigencia(true);
 reset role; update public.erp_doc_politica set vigente_desde = now() where id; update public.erp_pagos set registrado_en = now() - interval '1 hour' where id = :'antes'; set local role authenticated;
 select pg_temp.firmar(:'antes'); select public.erp_pago_hacer(:'antes', :'ba', null);

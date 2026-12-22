@@ -61,7 +61,8 @@ export default async function PaginaPolitica({ searchParams }: { searchParams: P
           <label className="erp-campo">Compra menor, hasta Bs<input name="menor" required inputMode="decimal" defaultValue={num(p.compra_menor_bs).toLocaleString('es-BO', { minimumFractionDigits: 2 })} /></label>
           <label className="erp-campo">Regularización, en días hábiles<input name="dias" type="number" required min={1} max={60} defaultValue={p.dias_habiles} /></label>
           <label className="erp-campo">Pagos urgentes, en horas<input name="horas" type="number" required min={1} max={720} defaultValue={p.horas_urgente} /></label>
-          <label className="erp-campo">Fraccionamiento, días que se suman<input name="fraccion" type="number" required min={1} max={60} defaultValue={p.dias_fraccion} /><small>Compras al mismo proveedor dentro de estos días cuentan juntas.</small></label>
+          <label className="erp-campo">Compras seguidas, días que se suman<input name="fraccion" type="number" required min={1} max={60} defaultValue={p.dias_fraccion} /><small>Compras al mismo proveedor dentro de estos días cuentan juntas.</small></label>
+          <label className="erp-campo">Compras seguidas, desde cuántas avisa<input name="compras" type="number" required min={2} max={50} defaultValue={p.compras_fraccion} /><small>Avisa para revisar. No frena ninguna compra.</small></label>
           {p.configura ? <div><BotonEnviar texto="Guardar valores" className="boton" /></div> : null}
         </fieldset>
         <p className="ayuda" style={{ padding: '0 12px 12px' }}>Autoriza la excepción: Gerente General. Valida lo tributario y concilia: Contabilidad. Paga: Tesorería. Las retenciones no se calculan aquí.</p>

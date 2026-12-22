@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { avisosPago, filtrarRegularizacion, porMoneda, resumenRegularizacion, type AnticipoPendiente, type DocPago, type Regularizacion } from '../src/lib/controlDocumental.ts';
+import { avisosPago, filtrarRegularizacion, porMoneda, resumenRegularizacion, resumenSeguidas, type AnticipoPendiente, type ComprasSeguidas, type DocPago, type Regularizacion } from '../src/lib/controlDocumental.ts';
 
 const fila = (x: Partial<Regularizacion>): Regularizacion => ({
   pago_id: '1', codigo: 'P-1', fecha: '2026-12-22', tercero_id: 't', tercero: 'Tornería Núñez', categoria: 'Repuestos', operacion: 'Compra 7', origen_tipo: 'compra', origen_id: 'c', pendientes: [], cumplidos: [], moneda: 'BOB', monto: 10,
@@ -27,4 +27,10 @@ test('antes de aprobar se avisan el anticipo previo, la repetición y el fraccio
   assert.match(avisosPago(d, 'BOB', (v, m) => `${m} ${v}`)[0]!, /BOB 200/);
   assert.deepEqual(avisosPago({ otros_anticipos: 0, repetido: null, menor: 'menor' } as DocPago, 'BOB', String), []);
   assert.deepEqual(avisosPago(undefined, 'BOB', String), []);
+});
+
+test('compras seguidas: resume quién compró y qué documentos faltan', () => {
+  const c = (responsable: string | null, pendientes: string[]) => ({ responsable, registro: 'Ana', pendientes });
+  const x = { compras: [c('Luis', ['Factura', 'Compra aprobada']), c(null, ['Factura']), c('Luis', [])] } as unknown as ComprasSeguidas;
+  assert.deepEqual(resumenSeguidas(x), { responsables: ['Luis', 'Ana'], pendientes: [['Factura', 2], ['Compra aprobada', 1]] });
 });

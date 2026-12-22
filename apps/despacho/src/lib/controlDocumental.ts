@@ -27,7 +27,7 @@ export interface Regularizacion {
 export interface AnticipoPendiente { tercero_id: string; tercero: string; moneda: Moneda; documento: string; fecha: string; importe: number; saldo: number }
 export interface Requisito { id: string; codigo: string; titulo: string; etapa: Etapa; si_falta: Exclude<Nivel, 'normal'>; activo: boolean }
 export interface Politica {
-  compra_menor_bs: number; dias_habiles: number; horas_urgente: number; dias_fraccion: number; gerencia: string | null; gerencia_en: string | null; contabilidad: string | null; contabilidad_en: string | null;
+  compra_menor_bs: number; dias_habiles: number; horas_urgente: number; dias_fraccion: number; compras_fraccion: number; gerencia: string | null; gerencia_en: string | null; contabilidad: string | null; contabilidad_en: string | null;
   vigente_desde: string | null; configura: boolean; cargo: string | null;
   categorias: { codigo: string; nombre: string; fuente: string | null; responsable: string; nota: string | null; centro_costo: string | null; requisitos: Requisito[] }[];
   historial: { accion: string; detalle: string; en: string; quien: string | null }[];
@@ -75,3 +75,15 @@ export function avisosPago(d: DocPago | undefined, moneda: Moneda, dinero: (v: n
   return a;
 }
 export const enMinuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+/** Una racha de compras al mismo proveedor dentro de los días configurados. `posible` pide revisar; no afirma una irregularidad. */
+export interface ComprasSeguidas {
+  tercero_id: string; tercero: string; desde: string; hasta: string; operaciones: number; importe_bs: number; menores: number; menores_bs: number; posible: boolean;
+  compras: { id: string; numero: number; fecha: string; moneda: Moneda; total: number; menor: boolean; responsable: string | null; registro: string | null; pendientes: string[] }[];
+}
+/** Quiénes compraron, sin repetir, y los documentos que faltan con la cantidad de compras a las que les faltan. */
+export function resumenSeguidas(x: ComprasSeguidas): { responsables: string[]; pendientes: [string, number][] } {
+  const n = new Map<string, number>();
+  for (const c of x.compras) for (const p of c.pendientes) n.set(p, (n.get(p) ?? 0) + 1);
+  return { responsables: [...new Set(x.compras.map((c) => c.responsable ?? c.registro).filter((r): r is string => !!r))], pendientes: [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) };
+}

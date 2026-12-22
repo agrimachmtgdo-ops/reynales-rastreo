@@ -312,7 +312,7 @@ export async function descumplirDocumento(f: FormData) {
 }
 const entero = (v: string | null) => (v && /^\d{1,4}$/.test(v) ? Number(v) : null);
 export async function guardarPolitica(f: FormData) {
-  await llamar(f, 'erp_doc_politica_guardar', { p_menor: leerMontoBolivia(texto(f, 'menor')), p_dias: entero(texto(f, 'dias')), p_horas: entero(texto(f, 'horas')), p_fraccion: entero(texto(f, 'fraccion')) }, 'Valores guardados. Si cambió alguno, la política vuelve a esperar las firmas.');
+  await llamar(f, 'erp_doc_politica_guardar', { p_menor: leerMontoBolivia(texto(f, 'menor')), p_dias: entero(texto(f, 'dias')), p_horas: entero(texto(f, 'horas')), p_fraccion: entero(texto(f, 'fraccion')), p_compras: entero(texto(f, 'compras')) }, 'Valores guardados. Si cambió alguno, la política vuelve a esperar las firmas.');
 }
 export async function guardarRequisito(f: FormData) {
   const nivel = texto(f, 'nivel');

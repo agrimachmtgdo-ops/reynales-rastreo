@@ -5,7 +5,7 @@ import { mensajeError } from '@/lib/errores';
 import { fechaHoraBo } from '@/lib/fechas';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { leerYo, num } from '@/lib/erp';
-import { enMinuscula, filtrarRegularizacion, resumenRegularizacion, VISTAS_REGULARIZACION, type AnticipoPendiente, type OpcionesCompra, type Politica, type Regularizacion } from '@/lib/controlDocumental';
+import { enMinuscula, filtrarRegularizacion, resumenRegularizacion, resumenSeguidas, VISTAS_REGULARIZACION, type AnticipoPendiente, type ComprasSeguidas, type OpcionesCompra, type Politica, type Regularizacion } from '@/lib/controlDocumental';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip, Menu } from '../../Controles';
 import Confirmar from '../../Confirmar';
@@ -20,8 +20,8 @@ const ESTADO = { pendiente: ['espera', 'Pendiente'], vencido: ['error', 'Vencida
 export default async function PaginaRegularizacion({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; ok?: string; error?: string }> }) {
   const q = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, ant, pol, opc, yoB] = await Promise.all([
-    supabase.rpc('erp_regularizacion_lista'), supabase.rpc('erp_anticipos_pendientes'), supabase.rpc('erp_doc_politica_ver'), supabase.rpc('erp_compra_opciones'), supabase.rpc('erp_yo'),
+  const [{ data, error }, ant, pol, opc, yoB, seg] = await Promise.all([
+    supabase.rpc('erp_regularizacion_lista'), supabase.rpc('erp_anticipos_pendientes'), supabase.rpc('erp_doc_politica_ver'), supabase.rpc('erp_compra_opciones'), supabase.rpc('erp_yo'), supabase.rpc('erp_compras_seguidas'),
   ]);
   if (error?.code === 'PGRST202') return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
   if (error?.code === '42501') return <><AvisoLectura /><SinAcceso titulo={TITULO} /></>;
@@ -29,6 +29,7 @@ export default async function PaginaRegularizacion({ searchParams }: { searchPar
   const todas = (data ?? []) as Regularizacion[];
   const filas = filtrarRegularizacion(todas, q);
   const anticipos = (ant.data ?? []) as AnticipoPendiente[];
+  const seguidas = (seg.data ?? []) as ComprasSeguidas[];
   const politica = pol.data as Politica | null;
   const usuarios = (opc.data as OpcionesCompra | null)?.usuarios ?? [];
   const esGerente = leerYo(yoB.data).cargo === 'gerente_general';
@@ -115,6 +116,29 @@ export default async function PaginaRegularizacion({ searchParams }: { searchPar
           </table></div>
         </section>
       )}
+      <section className="erp-tarjeta erp-tarjeta-tabla" id="seguidas">
+        <div className="erp-tarjeta-cabeza"><h2>Compras seguidas al mismo proveedor</h2>{politica ? <span className="erp-secundario">Desde {politica.compras_fraccion} compras en {politica.dias_fraccion} días · últimos 90 días</span> : null}</div>
+        {seg.error ? <p className="erp-aviso error" role="alert">{mensajeError(seg.error)}</p> : seguidas.length === 0 ? <p className="erp-vacio">No hay compras seguidas.</p> : (
+          <div className="erp-tabla-envoltura"><table className="erp-tabla">
+            <thead><tr><th>Proveedor</th><th>Fechas</th><th className="num">Compras</th><th className="num">Suman</th><th>Compró</th><th>Documentos pendientes</th></tr></thead>
+            <tbody>{seguidas.map((x) => {
+              const s = resumenSeguidas(x);
+              return (
+                <tr key={`${x.tercero_id}${x.hasta}`}>
+                  <td><Link href={`/erp/terceros/${x.tercero_id}`}>{x.tercero}</Link>
+                    {x.posible ? <span className="erp-linea"><Chip tono="espera">Posible fraccionamiento: revisar</Chip></span> : null}
+                    <details className="erp-detalle"><summary>Ver las compras</summary>{x.compras.map((c) => <span key={c.id} className="erp-secundario"><Link href={`/erp/compras/${c.id}`}>Compra {c.numero}</Link> · {fechaCorta(c.fecha)} · {monto(num(c.total), c.moneda)}</span>)}</details></td>
+                  <td>{fechaCorta(x.desde)}{x.desde === x.hasta ? null : ` al ${fechaCorta(x.hasta)}`}</td>
+                  <td className="num">{x.operaciones}</td>
+                  <td className="num"><strong>{monto(num(x.importe_bs), 'BOB')}</strong>{x.posible ? <span className="erp-secundario">Menores: {monto(num(x.menores_bs), 'BOB')}</span> : null}</td>
+                  <td>{s.responsables.join(', ') || '—'}</td>
+                  <td>{s.pendientes.length ? s.pendientes.map(([t, n]) => <span key={t} className="erp-linea">{t}{x.operaciones > 1 ? ` (${n})` : ''}</span>) : 'Ninguno'}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table></div>
+        )}
+      </section>
     </>
   );
 }
