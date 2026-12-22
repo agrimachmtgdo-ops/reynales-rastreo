@@ -3217,7 +3217,7 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-
 "${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
 # Plan Maestro · F0-E: accesos a facturas, registro de aperturas y funciones auxiliares.
 echo "→ F0-E · accesos"
-HUELLA_F0E="select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '|' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('abrir_documento', 'horas_hombre_turno', 'oc_linea_recibido', 'oc_linea_facturado', 'erp_roles_tercero', 'fin_tercero_roles', 'tipo_cuadrilla_en') union all select md5(string_agg(polname || pg_get_expr(polqual, polrelid), '|' order by polname)) from pg_policy where polname in ('documentos_archivo_leer', 'vl_plantas_leer')"
+HUELLA_F0E="select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '|' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') union all select md5(string_agg(polrelid::regclass::text || polname || coalesce(pg_get_expr(polqual, polrelid), ''), '|' order by polrelid::regclass::text, polname)) from pg_policy"
 "${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" > "/tmp/$DB.accesos_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
 "${PSQL[@]}" -d "$DB" -f tests/567_accesos_f0e.sql
