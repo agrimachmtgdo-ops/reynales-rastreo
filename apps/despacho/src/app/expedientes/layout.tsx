@@ -30,9 +30,10 @@ export default async function LayoutExpedientes({ children }: { children: React.
   ]);
   const yo = leerYo(crudo);
   const secciones = seccionesDe(yo);
-  if (!perfil?.activo || secciones.length === 0) redirect('/');
-  const cuerpo = <div className="erp"><div className="erp-contenido">{children}</div></div>;
-  if (!permisos.soloPorteria && !permisos.soloPlanta) return <MarcoPanel nombre={perfil.nombre ?? ''} permisos={permisos}>{cuerpo}</MarcoPanel>;
+  // Quien solo tiene Comercio Exterior no va a ningún otro lado: con el módulo apagado se le dice, en lugar de mandarlo de vuelta sin fin.
+  if (!perfil?.activo || (secciones.length === 0 && !permisos.soloComex)) redirect('/');
+  const cuerpo = <div className="erp"><div className="erp-contenido">{secciones.length ? children : <section className="erp-tarjeta"><h1>Expedientes</h1><p>La gestión documental está apagada en esta planta. La enciende el administrador.</p></section>}</div></div>;
+  if (!permisos.soloComex) return <MarcoPanel nombre={perfil.nombre ?? ''} permisos={permisos}>{cuerpo}</MarcoPanel>;
   return (
     <div className="gd-marco">
       <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>

@@ -23,6 +23,8 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   if (perfil?.activo && permisos.soloPlanta) redirect('/planta');
   // El guardia de la puerta solo ve Portería.
   if (perfil?.activo && permisos.soloPorteria) redirect('/porteria');
+  // Comercio Exterior solo ve sus expedientes.
+  if (perfil?.activo && permisos.soloComex) redirect('/expedientes');
   // El operador de transbordo (El Alto) tiene su propia sección para celular.
   if (!perfil?.activo) {
     const { data: operador } = await supabase.rpc('mi_operador');

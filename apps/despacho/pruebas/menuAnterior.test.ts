@@ -102,6 +102,11 @@ test('la cuenta del guardia solo ve Portería; comercial no la ve', () => {
   assert.ok(hrefs('almacen').includes('/porteria'));
 });
 
+test('Comercio Exterior solo ve Expedientes en el menú anterior', () => {
+  assert.deepEqual(hrefs('comercio_exterior'), ['/expedientes']);
+  assert.deepEqual(barraPara(de('comercio_exterior')).map((e) => e.href), ['/expedientes']);
+});
+
 test('la cuenta planta solo ve Turnos y Envasado', () => {
   assert.deepEqual(hrefs('planta'), ['/planta', '/planta/envasar-silo']);
   assert.equal(activoDe('/planta/turno/3', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta');

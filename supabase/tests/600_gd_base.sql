@@ -65,7 +65,9 @@ update public.usuarios set activo = true, perfiles = '{comercial}' where id in (
 update public.usuarios set activo = true, perfiles = '{almacen}' where id = :'alm';
 update public.usuarios set activo = true, perfiles = '{logistica}' where id = :'log';
 -- El de Comercio Exterior se prueba con un perfil que no abre nada más: lo que vea aquí viene solo de este módulo.
-update public.usuarios set activo = true, perfiles = '{porteria}' where id in (:'por', :'cex');
+-- Con el PR de Usuarios aplicado tiene su propio perfil (prueba 603); sin él, se le asigna con la lista del módulo.
+select to_regprocedure('public.gd_comercio_exterior_asignar(uuid, boolean)') is not null as por_lista \gset
+update public.usuarios set activo = true, perfiles = case when id = :'por' or :'por_lista' then '{porteria}' else '{comercio_exterior}' end::text[] where id in (:'por', :'cex');
 insert into public.erp_cargos (usuario_id, cargo) values (:'gg', 'gerente_general'), (:'con', 'contadora'), (:'conb', 'contadora') on conflict (usuario_id) do update set cargo = excluded.cargo;
 insert into public.unidades_negocio (nombre, orden) values ('Planta A 600', 901) returning id as pa \gset
 insert into public.unidades_negocio (nombre, orden) values ('Planta B 600', 902) returning id as pb \gset
@@ -110,7 +112,9 @@ update public.configuracion_modulos set activo = true where modulo = 'gestion_do
 
 -- 2 · Comercio Exterior lo asigna la Gerencia; los expedientes no exigen pedido, misión ni factura ---------------------------
 select pg_temp.como(:'com'); set local role authenticated;
+\if :por_lista
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_comercio_exterior_asignar(%L, true)', :'com')) like '42501%', 'nadie se asigna Comercio Exterior');
+\endif
 select public.gd_expediente_crear(jsonb_build_object('titulo', 'Exportación ficticia', 'unidad_id', :'pa', 'mercado', 'exportacion', 'cliente_id', :'c1', 'clave', '60000000-0000-4000-8000-000000000001')) as e1 \gset
 select pg_temp.verificar(public.gd_expediente_crear(jsonb_build_object('titulo', 'Exportación ficticia', 'unidad_id', :'pa', 'clave', '60000000-0000-4000-8000-000000000001')) = :'e1', 'repetir el envío devuelve el mismo expediente');
 select public.gd_expediente_crear(jsonb_build_object('titulo', 'Venta sin pedido ni cliente registrado', 'unidad_id', :'pa')) as e2 \gset
@@ -118,7 +122,9 @@ select pg_temp.verificar((select cliente_id is null and mercado = 'pendiente' fr
   'un expediente existe solo: sin cliente, pedido, misión ni registro financiero');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.gd_expediente_crear('{"titulo":"Ajeno","unidad_id":"%s","cliente_id":"%s"}')$$, :'pa', :'c2')) like '42501%', 'comercial no abre expedientes de un cliente ajeno');
 reset role; select pg_temp.como(:'gg'); set local role authenticated;
+\if :por_lista
 select public.gd_comercio_exterior_asignar(:'cex', true);
+\endif
 
 -- 3 · El depósito no recibe nada sin un ensayo de restauración vigente -----------------------------------------------------------
 reset role; select pg_temp.como(:'com'); set local role authenticated;
@@ -459,7 +465,7 @@ insert into public.gd_eventos (tipo, version_id, factura_id, detalle) values
   ('extraccion', :'v1', :'f1', '{"motor":"texto_pdf","version_motor":"1","campos":[{"campo":"total","leido":"15.000,00","pagina":1}]}'),
   ('ejecucion', null, null, '{"proceso":"caipj_preparar","clave":"2026-06-Q1-r1","estado":"terminada"}'),
   ('remision', null, null, '{"periodo":"2026-06-Q1","revision":1,"canal":"ficticio","acuse":null}');
-select pg_temp.verificar((select count(distinct tipo) from public.gd_eventos) = 13, 'la bitácora recibió sus trece tipos de hecho, incluidos extracción, ejecución y remisión');
+select pg_temp.verificar((select count(distinct tipo) from public.gd_eventos) = case when :'por_lista' then 13 else 12 end, 'la bitácora recibió todos sus tipos de hecho, incluidos extracción, ejecución y remisión');
 select pg_temp.verificar((select count(*) from public.gd_manifiesto()) = (select count(*) from public.gd_versiones) and (select array_agg(ruta) from public.gd_archivos_sueltos()) = array[:'r_rep'], 'el manifiesto lista cada versión y el archivo repetido aparece como suelto');
 
 -- 11 · Sin efectos en Finanzas ni en inventario ------------------------------------------------------------------------------------------------------------

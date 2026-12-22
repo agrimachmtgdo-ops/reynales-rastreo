@@ -115,7 +115,6 @@ export async function simularRequisitos(p: Record<string, string>): Promise<{ fi
   return error ? { error: mensajeError(error) } : { filas: data as Pedido[] };
 }
 
-export const asignarComercioExterior = async (_: R | null, d: FormData) => llamar('gd_comercio_exterior_asignar', { p_usuario: t(d, 'usuario'), p_asignado: t(d, 'asignado') === 'si' }, 'Guardado.');
 export async function registrarEnsayo(_: R | null, d: FormData): Promise<R> {
   return llamar('gd_respaldo_registrar', { p_ensayado_en: nulo(d, 'fecha'), p_archivos: Number(t(d, 'archivos')) || 0, p_responsable: t(d, 'responsable'), p_evidencia: t(d, 'evidencia') }, 'Ensayo registrado. El depósito ya recibe originales.');
 }
