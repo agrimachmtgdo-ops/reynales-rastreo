@@ -7,6 +7,7 @@ import { leerMonto } from '@/lib/erp';
 import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 import { esFuncionFaltante, mensajeError } from '@/lib/errores';
 import type { FilaLeida, ResultadoCarga } from '@/lib/apertura';
+import { partesReparto } from '@/lib/recorridoCompras';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -41,7 +42,7 @@ function destino(f: FormData) {
   if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
   if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
   // F4: el lote de soya o la obligación que se estaba viendo.
-  if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=)[0-9a-f-]{36}$/i.test(v)) return v;
+  if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=|compras\/documentos\?doc=)[0-9a-f-]{36}$/i.test(v)) return v;
   // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
   if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
   // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
@@ -188,10 +189,25 @@ export async function fijarReferencia(f: FormData) {
 }
 
 export async function registrarDocProveedor(f: FormData) {
-  await llamar(f, 'erp_doc_proveedor_registrar', {
-    p_tipo: texto(f, 'origen_tipo'), p_origen: uuid(texto(f, 'origen')),
-    p: { tipo: texto(f, 'tipo'), numero: texto(f, 'numero'), autorizacion: texto(f, 'autorizacion'), fecha: texto(f, 'fecha'), moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), nota: texto(f, 'nota') },
-  }, 'Documento del proveedor registrado. La deuda no cambia.');
+  const total = leerMonto(texto(f, 'monto'));
+  const parte = leerMonto(texto(f, 'parte')) ?? total;
+  const falta = total !== null && parte !== null && parte < total;
+  await llamar(f, 'erp_doc_proveedor_registrar', { p: datosDoc(f), p_partes: [{ tipo: texto(f, 'origen_tipo'), id: uuid(texto(f, 'origen')), monto: parte }] },
+    falta ? 'Documento registrado. Distribuya aquí el importe que falta.' : 'Documento registrado. La deuda no cambia.', falta ? (id) => `/erp/compras/documentos?doc=${String(id)}` : undefined);
+}
+
+const datosDoc = (f: FormData) => ({
+  tipo: texto(f, 'tipo'), numero: texto(f, 'numero'), cuf: texto(f, 'cuf'), autorizacion: texto(f, 'autorizacion'), sin_codigo: texto(f, 'sin_codigo'), fecha: texto(f, 'fecha'), moneda: texto(f, 'moneda'),
+  monto: leerMonto(texto(f, 'monto')), nota: texto(f, 'nota'),
+});
+
+export async function distribuirDocProveedor(f: FormData) {
+  const filas = Array.from({ length: Math.min(Number(texto(f, 'filas')) || 0, 500) }, (_, i) => ({ obligacion: texto(f, `oblig_${i}`), monto: leerMonto(texto(f, `asig_${i}`)) }));
+  await llamar(f, 'erp_doc_proveedor_distribuir', { p_id: uuid(texto(f, 'id')), p_partes: partesReparto(filas), p_motivo: texto(f, 'motivo') }, 'Distribución guardada. La deuda no cambia.');
+}
+
+export async function corregirDocProveedor(f: FormData) {
+  await llamar(f, 'erp_doc_proveedor_corregir', { p_id: uuid(texto(f, 'id')), p: datosDoc(f), p_motivo: texto(f, 'motivo') }, 'Documento corregido. El anterior queda anulado y a la vista.', (id) => `/erp/compras/documentos?doc=${String(id)}`);
 }
 
 export async function anularDocProveedor(f: FormData) {

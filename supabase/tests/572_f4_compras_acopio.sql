@@ -165,20 +165,124 @@ select pg_temp.verificar((x ->> 'deuda')::numeric = 100000 and (x ->> 'anticipos
 reset role;
 select pg_temp.verificar(public.erp__saldo_cuenta(:'ba', :'hoy') = 1000000 - 15000 - 40000, 'A08: de la caja salieron 55.000');
 
--- La factura llega después: se enlaza, muestra su diferencia y no mueve la deuda.
-select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') as libro from public.erp_libro t \gset
+-- Un pago ligado a la compra no pasa de su saldo, aunque al proveedor se le deba más por otra.
 select pg_temp.como(:'con'); set local role authenticated;
-select public.erp_doc_proveedor_registrar('compra', :'co', jsonb_build_object('tipo', 'factura', 'numero', 'F-88', 'fecha', :'hoy', 'moneda', 'BOB', 'monto', 99500)) as d1 \gset
+select public.erp_compra_registrar(format('{"tercero_id":"%s","area":"Mantenimiento","moneda":"BOB","forma_pago":"credito","plazo_dias":30,"lineas":[{"descripcion":"Otros","cantidad":100,"unidad":"u","precio":1000}]}', :'tc')::jsonb) as c2 \gset
+reset role;
+select pg_temp.como(:'gg'); set local role authenticated;
+select public.erp_compra_decidir(:'c2', true, null);
+reset role;
+select pg_temp.como(:'con'); set local role authenticated;
+select public.erp_compra_recibir(:'c2', null, null, null, null) as x \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_pago_registrar(%L)', format('{"tipo":"pago","tercero_id":"%s","moneda":"BOB","monto":45001,"medio":"efectivo","origen_tipo":"compra","origen_id":"%s"}', :'tc', :'co'))) like '%supera el saldo de Compra%', 'no se paga dos veces la misma compra');
+
+-- La factura llega después: se enlaza, muestra su diferencia y no mueve la deuda.
+reset role;
+select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') as libro from public.erp_libro t \gset
+create function pg_temp.doc(numero text, monto numeric, extra jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('tipo', 'factura', 'numero', numero, 'fecha', (now() at time zone 'America/La_Paz')::date, 'moneda', 'BOB', 'monto', monto, 'sin_codigo', 'pendiente') || extra $$;
+create function pg_temp.parte(tipo text, id uuid, monto numeric) returns jsonb language sql as $$ select jsonb_build_object('tipo', tipo, 'id', id, 'monto', monto) $$;
+select pg_temp.como(:'con'); set local role authenticated;
+select public.erp_doc_proveedor_registrar(pg_temp.doc('F-88', 99500), jsonb_build_array(pg_temp.parte('compra', :'co', 99500))) as d1 \gset
 select pg_temp.verificar((x ->> 'docs')::int = 1 and (x ->> 'docs_monto')::numeric = 99500 and (x ->> 'deuda')::numeric = 100000, 'la factura posterior respalda la compra y deja ver la diferencia') from pg_temp.r(:'co') x;
-select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(''compra'', %L, %L)', :'co', jsonb_build_object('tipo', 'factura', 'numero', ' f-88 ', 'fecha', :'hoy', 'moneda', 'BOB', 'monto', 1))) like '%ya está registrado%', 'el mismo documento no se registra dos veces');
-select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(''compra'', %L, %L)', :'co', jsonb_build_object('tipo', 'factura', 'numero', '9', 'fecha', :'hoy'::date + 1, 'moneda', 'BOB', 'monto', 1))) like '%hasta hoy%', 'un documento no lleva fecha futura');
-select public.erp_doc_proveedor_registrar('soya', :'pa', jsonb_build_object('tipo', 'liquidacion', 'numero', '88', 'fecha', :'hoy', 'moneda', 'BOB', 'monto', 297000)) as d2 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(%L, 1), jsonb_build_array(pg_temp.parte(''compra'', %L, 1)))', ' f-88 ', :'c2')) like '%ya está registrado%', 'el mismo documento no se registra otra vez desde otra compra');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(''9'', 1, %L), jsonb_build_array(pg_temp.parte(''compra'', %L, 1)))', jsonb_build_object('fecha', :'hoy'::date + 1), :'co')) like '%hasta hoy%', 'un documento no lleva fecha futura');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(''9'', 1, ''{"sin_codigo":""}''), jsonb_build_array(pg_temp.parte(''compra'', %L, 1)))', :'co')) like '%CUF%', 'una factura lleva CUF, autorización o el motivo de no tenerlos');
 select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_anular(%L, ''x'')', :'d1')) like '%motivo%', 'anular un documento exige motivo');
 select public.erp_doc_proveedor_anular(:'d1', 'Número mal anotado');
-select public.erp_doc_proveedor_registrar('compra', :'co', jsonb_build_object('tipo', 'factura', 'numero', 'F-88', 'fecha', :'hoy', 'moneda', 'BOB', 'monto', 100000)) as d3 \gset
+select public.erp_doc_proveedor_registrar(pg_temp.doc('F-88', 100000), jsonb_build_array(pg_temp.parte('compra', :'co', 100000))) as d3 \gset
 select pg_temp.verificar(jsonb_array_length(o -> 'docs') = 2, 'el documento anulado se conserva a la vista') from public.erp_compras_obligacion('compra', :'co') o;
 reset role;
 select pg_temp.verificar((select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from public.erp_libro t) = :'libro', 'los documentos no escriben en el libro');
+
+-- Una factura para tres recepciones: Lote 001 Bs 120.000, Lote 002 Bs 100.000 y Lote 003 Bs 80.000; factura única de Bs 300.000.
+insert into public.terceros (nombre, documento) values ('Productor D 572', '5720004') returning id as td \gset
+set local session_replication_role = replica;
+create temp table lt as select gen_random_uuid() id, n, kg, precio from (values (1, 40000.0, 3000), (2, 40000.0, 2500), (3, 32000.0, 2500)) v (n, kg, precio);
+create temp table cl as select gen_random_uuid() rec, id lote, n, kg from lt;
+insert into public.erp_lotes_soya (id, tercero_id, producto_id, estado) select id, :'td', :'soya', 'en_precio' from lt;
+insert into public.recepciones_planta (id, fecha, proveedor_id, producto_id, placa, bruto_kg, tara_kg, descuento_kg, humedad_pct, impurezas_pct, humedad_base, impurezas_base, silo_id, lote_id, estado, tipo)
+  select rec, now() - interval '1 day', :'prv', :'soya', '572D' || n, kg + 15000 + 500, 15000, 500, 12, 1, 13, 1, gen_random_uuid(), gen_random_uuid(), 'cerrada', 'materia_prima' from cl;
+insert into public.erp_lote_camiones (recepcion_id, lote_id) select rec, lote from cl;
+set local session_replication_role = origin;
+grant select on lt to authenticated;
+select id as l1 from lt where n = 1 \gset
+select id as l2 from lt where n = 2 \gset
+select id as l3 from lt where n = 3 \gset
+select pg_temp.como(:'con'); set local role authenticated;
+select count(public.erp_soya_proponer_precio(id, 'BOB', precio, true, null, 'Prueba 572')) as x from lt \gset
+reset role;
+select pg_temp.como(:'gg'); set local role authenticated;
+select count(public.erp_soya_decidir_precio(id, true, null)) as x from lt \gset
+select pg_temp.verificar((select array_agg(l.monto order by lt.n) = array[120000, 100000, 80000]::numeric[] from public.erp_soya_lotes() l join lt on lt.id = l.id), 'tres obligaciones de 120.000, 100.000 y 80.000, con el descuento de calidad aplicado una sola vez');
+select pg_temp.verificar((select saldo_bob = 300000 from public.erp_saldos() where tercero_id = :'td'), 'la deuda del proveedor es Bs 300.000');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_soya_decidir_precio(%L, true, null)', :'l1')) like '%no tiene un precio por aprobar%', 'un lote aprobado no vuelve a generar deuda');
+reset role;
+select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') as libro from public.erp_libro t \gset
+select repeat('A1B2C3D4E5', 6) as cuf \gset
+select pg_temp.como(:'con'); set local role authenticated;
+-- Distribución parcial: lo que falta queda a la vista.
+select public.erp_doc_proveedor_registrar(pg_temp.doc('1001', 300000, jsonb_build_object('cuf', :'cuf')), jsonb_build_array(pg_temp.parte('soya', :'l1', 120000))) as fu \gset
+select pg_temp.verificar((v ->> 'asignado')::numeric = 120000 and (v ->> 'pendiente')::numeric = 180000 and jsonb_array_length(v -> 'obligaciones') = 3, 'distribución parcial: 120.000 asignados y 180.000 pendientes') from public.erp_doc_proveedor_ver(:'fu') v;
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(''2002'', 5, %L), jsonb_build_array(pg_temp.parte(''compra'', %L, 5)))', jsonb_build_object('cuf', lower(:'cuf')), :'co')) like '%ya está registrado%', 'el mismo CUF no entra dos veces, ni con otro número ni con otro proveedor');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(''1001'', 5), jsonb_build_array(pg_temp.parte(''soya'', %L, 5)))', :'l2')) like '%ya está registrado%', 'el mismo número sin CUF tampoco entra');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(pg_temp.doc(''7'', 5, ''{"cuf":"ABC123"}''), jsonb_build_array(pg_temp.parte(''soya'', %L, 5)))', :'l2')) like '%no está completo%', 'un CUF incompleto se rechaza');
+-- Completa.
+select public.erp_doc_proveedor_distribuir(:'fu', jsonb_build_array(pg_temp.parte('soya', :'l1', 120000), pg_temp.parte('soya', :'l2', 100000), pg_temp.parte('soya', :'l3', 80000)), null);
+select pg_temp.verificar((v ->> 'pendiente')::numeric = 0 and jsonb_array_length(v -> 'cambios') = 3, 'la factura única respalda las tres obligaciones') from public.erp_doc_proveedor_ver(:'fu') v;
+select pg_temp.verificar((pg_temp.r(:'l1') ->> 'docs_monto')::numeric = 120000 and (pg_temp.r(:'l2') ->> 'docs_monto')::numeric = 100000 and (pg_temp.r(:'l3') ->> 'docs_monto')::numeric = 80000, 'cada obligación muestra solo su parte');
+select pg_temp.verificar((select count(*) = 1 from jsonb_array_elements(public.erp_docs_proveedor_lista()) x where x ->> 'tercero_id' = :'td'), 'hay un solo documento');
+-- Exceso y errores de reparto.
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_distribuir(%L, jsonb_build_array(pg_temp.parte(''soya'', %L, 200000), pg_temp.parte(''soya'', %L, 100001)), ''Prueba de exceso'')', :'fu', :'l1', :'l2')) like '%sobran 1%', 'la distribución no excede el documento');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_distribuir(%L, jsonb_build_array(pg_temp.parte(''soya'', %L, 1), pg_temp.parte(''soya'', %L, 1)), ''Prueba repetida'')', :'fu', :'l1', :'l1')) like '%dos veces%', 'una obligación no se repite en el reparto');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_distribuir(%L, jsonb_build_array(pg_temp.parte(''compra'', %L, 1)), ''Prueba de otro'')', :'fu', :'co')) like '%otro proveedor%', 'no se asigna a otro proveedor');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_distribuir(%L, jsonb_build_array(pg_temp.parte(''soya'', %L, -1)), ''Prueba negativa'')', :'fu', :'l1')) like '%mayor que cero%', 'no hay importes negativos');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_distribuir(%L, ''[]'', null)', :'fu')) like '%motivo%', 'cambiar lo asignado exige motivo');
+-- Cambio de reparto y corrección de un dato: todo queda en el historial.
+select public.erp_doc_proveedor_distribuir(:'fu', jsonb_build_array(pg_temp.parte('soya', :'l1', 120000), pg_temp.parte('soya', :'l2', 90000), pg_temp.parte('soya', :'l3', 80000)), 'Diferencia por aclarar');
+select pg_temp.verificar((v ->> 'pendiente')::numeric = 10000 and jsonb_array_length(v -> 'cambios') = 4 and (select count(*) = 1 from jsonb_array_elements(v -> 'cambios') c where c ->> 'motivo' = 'Diferencia por aclarar' and (c ->> 'monto')::numeric = 100000), 'el cambio de reparto conserva el importe anterior y su motivo') from public.erp_doc_proveedor_ver(:'fu') v;
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_doc_proveedor_corregir(%L, pg_temp.doc(''1001'', 200000, %L), ''Importe mal anotado'')', :'fu', jsonb_build_object('cuf', :'cuf'))) like '%sobran%', 'corregir a un importe menor que lo asignado se rechaza');
+select public.erp_doc_proveedor_corregir(:'fu', pg_temp.doc('1010', 300000, jsonb_build_object('cuf', :'cuf')), 'Número mal copiado') as f2 \gset
+select pg_temp.verificar(v ->> 'anulado_en' is not null and v ->> 'corregido_en' = :'f2', 'el documento corregido queda anulado y enlazado al nuevo') from public.erp_doc_proveedor_ver(:'fu') v;
+select pg_temp.verificar(v ->> 'numero' = '1010' and v ->> 'corrige_a' = :'fu' and (v ->> 'asignado')::numeric = 290000, 'la corrección conserva la distribución') from public.erp_doc_proveedor_ver(:'f2') v;
+select public.erp_doc_proveedor_distribuir(:'f2', jsonb_build_array(pg_temp.parte('soya', :'l1', 120000), pg_temp.parte('soya', :'l2', 100000), pg_temp.parte('soya', :'l3', 80000)), 'Diferencia aclarada');
+-- Varias facturas para una obligación.
+select public.erp_doc_proveedor_registrar(pg_temp.doc('50', 60000, '{"sin_codigo":"manual"}'), jsonb_build_array(pg_temp.parte('compra', :'c2', 60000))) as v1 \gset
+select public.erp_doc_proveedor_registrar(pg_temp.doc('51', 40000, '{"autorizacion":"123456789"}'), jsonb_build_array(pg_temp.parte('compra', :'c2', 40000))) as v2 \gset
+select pg_temp.verificar((x ->> 'docs')::int = 2 and (x ->> 'docs_monto')::numeric = 100000, 'dos facturas respaldan una misma compra') from pg_temp.r(:'c2') x;
+reset role;
+select pg_temp.verificar((select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from public.erp_libro t) = :'libro', 'registrar, repartir y corregir no crea ni cambia deuda');
+-- Una compra anulada devuelve su parte a lo pendiente.
+savepoint compra_anulada;
+update public.erp_compras set estado = 'anulada' where id = :'c2';
+select pg_temp.verificar(public.erp__doc_asignado(:'v1') = 0, 'si la obligación se anula, su importe vuelve a quedar por distribuir');
+rollback to compra_anulada;
+
+-- Pagos parciales y anticipo sobre las tres obligaciones de la misma factura.
+select pg_temp.como(:'con'); set local role authenticated;
+select public.erp_pago_registrar(format('{"tipo":"anticipo","tercero_id":"%s","moneda":"BOB","monto":20000,"medio":"efectivo","nota":"Anticipo"}', :'td')::jsonb) as a2 \gset
+select public.erp_pago_registrar(format('{"tipo":"pago","tercero_id":"%s","moneda":"BOB","monto":30000,"medio":"efectivo","origen_tipo":"soya","origen_id":"%s"}', :'td', :'l2')::jsonb) as p2 \gset
+select public.erp_pago_urgente(:'a2', 'Prueba 572'); select public.erp_pago_urgente(:'p2', 'Prueba 572');
+reset role;
+select pg_temp.como(:'gg'); set local role authenticated;
+select public.erp_pago_decidir(:'a2', true, null); select public.erp_pago_decidir(:'p2', true, null);
+select public.erp_pago_hacer(:'a2', :'ba', 'T-3'); select public.erp_pago_hacer(:'p2', :'ba', 'T-4');
+reset role;
+select pg_temp.como(:'con'); set local role authenticated;
+select public.fin_anticipo_aplicar(:'a2', :'l1', 20000) as x \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.fin_anticipo_aplicar(%L, %L, 20000)', :'a2', :'l3')) like '%ya no tiene saldo%', 'el mismo anticipo no se aplica dos veces');
+select pg_temp.verificar((pg_temp.r(:'l1') ->> 'saldo')::numeric = 100000 and (pg_temp.r(:'l2') ->> 'saldo')::numeric = 70000 and (pg_temp.r(:'l3') ->> 'saldo')::numeric = 80000, 'cada obligación baja solo por su pago o su anticipo: 100.000, 70.000 y 80.000');
+select pg_temp.verificar((select saldo_bob = 250000 from public.erp_saldos() where tercero_id = :'td')  and (select sum((pg_temp.r(id) ->> 'saldo')::numeric) = 250000 from lt), 'quedan Bs 250.000 por pagar');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_pago_registrar(%L)', format('{"tipo":"pago","tercero_id":"%s","moneda":"BOB","monto":45000,"medio":"efectivo","origen_tipo":"soya","origen_id":"%s"}', :'td', :'l2'))) is null
+  and pg_temp.error_de(format('select public.erp_pago_registrar(%L)', format('{"tipo":"pago","tercero_id":"%s","moneda":"BOB","monto":45000,"medio":"efectivo","origen_tipo":"soya","origen_id":"%s"}', :'td', :'l2'))) like '%en trámite%', 'un segundo pago del mismo lote cuenta lo que ya está en trámite');
+select public.erp_doc_proveedor_anular(:'f2', 'Factura devuelta al proveedor');
+select pg_temp.verificar((pg_temp.r(:'l1') ->> 'docs')::int = 0 and (pg_temp.r(:'l1') ->> 'saldo')::numeric = 100000, 'anular la factura quita el respaldo, no la deuda ni los pagos');
+select public.erp_doc_proveedor_registrar(pg_temp.doc('1010', 300000, jsonb_build_object('cuf', :'cuf')), jsonb_build_array(pg_temp.parte('soya', :'l1', 120000))) as f3 \gset
+select pg_temp.verificar(:'f3' <> :'f2', 'una factura anulada puede volver a registrarse');
+-- Historial del precio de la parte: dos rechazos, sus correcciones y la aprobación.
+select pg_temp.verificar((select count(*) filter (where h ->> 'accion' = 'rechazado') = 2 and count(*) filter (where h ->> 'accion' = 'propuesto') = 3 and count(*) filter (where h ->> 'accion' = 'aprobado') = 1
+   and bool_or((h ->> 'kilos')::numeric = 474640 and h ->> 'accion' = 'propuesto') from jsonb_array_elements(o -> 'historial') h), 'cada cambio de precio queda con su valor anterior') from public.erp_compras_obligacion('soya', :'pa') o;
+reset role;
 
 -- El recorrido dice lo mismo que el saldo por documento de Finanzas.
 select pg_temp.verificar(not exists (
@@ -194,9 +298,19 @@ select pg_temp.verificar(public.fin__unidad('soya', :'pa') = :'pla' and public.f
 -- Accesos.
 select pg_temp.como(:'alm'); set local role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.erp_compras_recorrido(%L, %L)', :'hoy', :'hoy')) like '42501%' and pg_temp.error_de(format('select public.erp_soya_parte_proponer(%L, 1, ''BOB'', 1)', :'lb')) like '42501%'
-  and pg_temp.error_de(format('select public.erp_doc_proveedor_registrar(''soya'', %L, ''{}'')', :'lb')) like '42501%' and pg_temp.error_de(format('select public.erp_compras_obligacion(''soya'', %L)', :'lb')) like '42501%', 'Almacén no ve ni registra importes de compras');
+  and pg_temp.error_de('select public.erp_doc_proveedor_registrar(''{}'', ''[]'')') like '42501%' and pg_temp.error_de('select public.erp_docs_proveedor_lista()') like '42501%' and pg_temp.error_de(format('select public.erp_compras_obligacion(''soya'', %L)', :'lb')) like '42501%', 'Almacén no ve ni registra importes de compras');
+reset role;
+update public.erp_cargos set cargo = 'comercial' where usuario_id = :'jaf';
+select pg_temp.como(:'jaf'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_compras_recorrido(%L, %L)', :'hoy', :'hoy')) like '42501%' and pg_temp.error_de(format('select public.erp_compras_obligacion(''soya'', %L)', :'l1')) like '42501%' and pg_temp.error_de('select public.erp_docs_proveedor_lista()') like '42501%',
+  'el cargo Comercial no ve precios de compra, deudas ni facturas de proveedores');
+reset role;
+update public.erp_cargos set cargo = 'despacho' where usuario_id = :'jaf';
+select pg_temp.como(:'jaf'); set local role authenticated;
+select pg_temp.verificar((select bool_and(x ->> 'tipo' in ('flete', 'estiba')) is not false from jsonb_array_elements(public.erp_compras_recorrido(:'hoy'::date - 60, :'hoy')) x) and pg_temp.error_de(format('select public.erp_compras_obligacion(''soya'', %L)', :'l1')) like '42501%',
+  'el cargo Despacho solo ve fletes y estiba');
 select pg_temp.verificar(pg_temp.error_de('select 1 from public.erp_docs_proveedor') like '42501%' and pg_temp.error_de('select public.erp__soya_kilos(null)') like '42501%', 'la tabla y las funciones internas no se consultan directo');
 reset role;
-select pg_temp.verificar(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('erp_soya_parte_proponer', 'erp_soya_referencia', 'erp_doc_proveedor_registrar', 'erp_doc_proveedor_anular', 'erp_compras_recorrido', 'erp_compras_obligacion')
+select pg_temp.verificar(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('erp_soya_parte_proponer', 'erp_soya_referencia', 'erp_doc_proveedor_registrar', 'erp_doc_proveedor_distribuir', 'erp_doc_proveedor_corregir', 'erp_doc_proveedor_anular', 'erp_docs_proveedor_lista', 'erp_doc_proveedor_ver', 'erp_compras_recorrido', 'erp_compras_obligacion')
    and has_function_privilege('anon', p.oid, 'execute')), 'sin sesión no se ejecuta nada de esto');
 rollback;

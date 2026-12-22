@@ -113,32 +113,97 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 2. Documentos del proveedor: llegan después y se enlazan a la obligación que ya existe
+-- 2. Historial del precio de la soya: el lote guarda el último dato; aquí queda cada cambio con quién y cuándo
+-- ---------------------------------------------------------------------------------------------------------------------
+create table public.erp_soya_historial (
+  id        bigint generated always as identity primary key,
+  lote_id   uuid not null references public.erp_lotes_soya (id) on delete restrict,
+  accion    text not null check (accion in ('parte', 'propuesto', 'rechazado', 'aprobado', 'referencia', 'otro')),
+  kilos     numeric(14, 1),
+  moneda    text,
+  precio_t  numeric(14, 4),
+  monto     numeric(14, 2),
+  detalle   text,
+  quien     uuid references public.usuarios (id) on delete set null default auth.uid(),
+  en        timestamptz not null default clock_timestamp()
+);
+create index erp_soya_historial_lote on public.erp_soya_historial (lote_id, id);
+comment on table public.erp_soya_historial is 'Cada precio propuesto, rechazado, aprobado o de referencia de un lote o de su parte. Solo se agrega.';
+alter table public.erp_soya_historial enable row level security;
+revoke all on public.erp_soya_historial from anon, authenticated;
+
+create function public.erp__soya_anotar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.erp_soya_historial (lote_id, accion, kilos) values (new.id, 'parte', new.parte_kg);
+  elsif (new.ref_precio_t, new.ref_moneda, new.ref_fuente, new.revisar_el) is distinct from (old.ref_precio_t, old.ref_moneda, old.ref_fuente, old.revisar_el) then
+    insert into public.erp_soya_historial (lote_id, accion, moneda, precio_t, detalle)
+    values (new.id, 'referencia', new.ref_moneda, new.ref_precio_t, nullif(concat_ws(' · ', new.ref_fuente, 'revisar el ' || to_char(new.revisar_el, 'DD/MM/YYYY')), ''));
+  else
+    insert into public.erp_soya_historial (lote_id, accion, kilos, moneda, precio_t, monto, detalle)
+    values (new.id, case when new.estado = 'aprobado' and old.estado <> 'aprobado' then 'aprobado' when new.precio_t is null and old.precio_t is not null then 'rechazado'
+                         when new.estado = 'en_precio' and new.precio_t is not null then 'propuesto' when new.parte_kg is distinct from old.parte_kg then 'parte' else 'otro' end,
+            coalesce(new.kilos, new.parte_kg), coalesce(new.moneda, old.moneda), coalesce(new.precio_t, old.precio_t), new.monto, coalesce(new.rechazo_motivo, new.nota));
+  end if;
+  return null;
+end $$;
+create trigger erp_soya_historial_parte after insert on public.erp_lotes_soya for each row when (new.lote_origen_id is not null) execute function public.erp__soya_anotar();
+create trigger erp_soya_historial_cambio after update on public.erp_lotes_soya for each row
+  when ((old.estado, old.precio_t, old.moneda, old.kilos, old.monto, old.parte_kg, old.precio_registrado_en, old.ref_precio_t, old.ref_moneda, old.ref_fuente, old.revisar_el)
+        is distinct from (new.estado, new.precio_t, new.moneda, new.kilos, new.monto, new.parte_kg, new.precio_registrado_en, new.ref_precio_t, new.ref_moneda, new.ref_fuente, new.revisar_el))
+  execute function public.erp__soya_anotar();
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 3. Documentos del proveedor: uno solo, con su importe repartido entre las obligaciones que respalda
 -- ---------------------------------------------------------------------------------------------------------------------
 create table public.erp_docs_proveedor (
   id             uuid primary key default gen_random_uuid(),
-  origen_tipo    text not null check (origen_tipo in ('compra', 'soya', 'flete', 'estiba')),
-  origen_id      uuid not null,
   tercero_id     uuid not null references public.terceros (id) on delete restrict,
   tipo           text not null check (tipo in ('factura', 'liquidacion', 'recibo', 'retencion')),
   numero         text not null check (length(btrim(numero)) between 1 and 40),
+  cuf            text check (cuf ~ '^[0-9A-Z]{40,100}$'),
   autorizacion   text check (autorizacion ~ '^[0-9A-Za-z-]{6,100}$'),
+  sin_codigo     text check (sin_codigo in ('manual', 'exterior', 'pendiente')),
   fecha          date not null,
   moneda         text not null check (moneda in ('BOB', 'USD')),
   monto          numeric(14, 2) not null check (monto > 0),
   nota           text check (length(nota) <= 300),
+  corrige_a      uuid unique references public.erp_docs_proveedor (id) on delete restrict,
   registrado_por uuid references public.usuarios (id) on delete set null default auth.uid(),
   registrado_en  timestamptz not null default now(),
   anulado_por    uuid references public.usuarios (id) on delete set null,
   anulado_en     timestamptz,
   anulado_motivo text check (length(btrim(anulado_motivo)) between 5 and 300),
-  check ((anulado_en is null) = (anulado_motivo is null))
+  check ((anulado_en is null) = (anulado_motivo is null)),
+  -- Una factura se identifica por su CUF; si no lo tiene, por su autorización; si tampoco, se dice por qué.
+  constraint erp_docs_proveedor_codigo check (tipo <> 'factura' or cuf is not null or autorizacion is not null or sin_codigo is not null)
 );
-create index erp_docs_proveedor_origen on public.erp_docs_proveedor (origen_tipo, origen_id);
-create unique index erp_docs_proveedor_unico on public.erp_docs_proveedor (tercero_id, tipo, lower(btrim(numero)), lower(coalesce(autorizacion, ''))) where anulado_en is null;
-comment on table public.erp_docs_proveedor is 'Facturas y liquidaciones recibidas después. Respaldan la obligación; no la crean ni la cambian. Se anulan, no se borran.';
+create index erp_docs_proveedor_tercero on public.erp_docs_proveedor (tercero_id);
+create unique index erp_docs_proveedor_cuf on public.erp_docs_proveedor (cuf) where anulado_en is null;
+create unique index erp_docs_proveedor_unico on public.erp_docs_proveedor (tercero_id, tipo, lower(btrim(numero)), lower(coalesce(cuf, autorizacion, ''))) where anulado_en is null;
+comment on table public.erp_docs_proveedor is 'Facturas y liquidaciones del proveedor, una sola vez cada una. Respaldan obligaciones; no las crean ni las cambian. Se anulan, no se borran.';
+comment on column public.erp_docs_proveedor.sin_codigo is 'Por qué la factura no tiene CUF ni autorización: manual, del exterior o pendiente de completar.';
+
+create table public.erp_doc_asignaciones (
+  id           uuid primary key default gen_random_uuid(),
+  doc_id       uuid not null references public.erp_docs_proveedor (id) on delete restrict,
+  origen_tipo  text not null check (origen_tipo in ('compra', 'soya', 'flete', 'estiba')),
+  origen_id    uuid not null,
+  monto        numeric(14, 2) not null check (monto > 0),
+  asignado_por uuid references public.usuarios (id) on delete set null default auth.uid(),
+  asignado_en  timestamptz not null default clock_timestamp(),
+  quitado_por  uuid references public.usuarios (id) on delete set null,
+  quitado_en   timestamptz,
+  quitado_motivo text check (length(btrim(quitado_motivo)) between 5 and 300),
+  check ((quitado_en is null) = (quitado_motivo is null))
+);
+create unique index erp_doc_asignaciones_unica on public.erp_doc_asignaciones (doc_id, origen_tipo, origen_id) where quitado_en is null;
+create index erp_doc_asignaciones_origen on public.erp_doc_asignaciones (origen_tipo, origen_id);
+comment on table public.erp_doc_asignaciones is 'Qué parte del importe de un documento respalda a cada obligación, en la moneda del documento. Un cambio cierra el renglón y abre otro.';
 alter table public.erp_docs_proveedor enable row level security;
-revoke all on public.erp_docs_proveedor from anon, authenticated;
+alter table public.erp_doc_asignaciones enable row level security;
+revoke all on public.erp_docs_proveedor, public.erp_doc_asignaciones from anon, authenticated;
 
 -- La obligación con proveedor que respalda un documento.
 create function public.erp__obligacion(p_tipo text, p_id uuid) returns table (tercero_id uuid, moneda text, vigente boolean, numero text)
@@ -149,33 +214,109 @@ language sql stable security definer set search_path = public as $$
   union all select e.tercero_id, 'BOB', e.estado not in ('rechazada', 'anulada', 'rechazado', 'anulado'), 'Estiba E-' || e.numero from public.erp_estiba e where p_tipo = 'estiba' and e.id = p_id
 $$;
 
-create function public.erp_doc_proveedor_registrar(p_tipo text, p_origen uuid, p jsonb) returns uuid
+-- Lo asignado de un documento. Una obligación anulada devuelve su parte a lo pendiente.
+create function public.erp__doc_asignado(p_doc uuid) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(a.monto), 0) from public.erp_doc_asignaciones a cross join lateral public.erp__obligacion(a.origen_tipo, a.origen_id) o where a.doc_id = p_doc and a.quitado_en is null and o.vigente
+$$;
+
+-- Quién ve qué: administración y gerencia, todo; Despacho, solo fletes y estiba. Comercial y Almacén no ven compras ni su respaldo.
+create function public.erp__ve_obligacion(p_tipo text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when p_tipo in ('flete', 'estiba') then public.erp_liquida_fletes() else public.erp_registra() end
+$$;
+
+-- Deja el reparto del documento como se pide: [{tipo, id, monto}]. Lo que cambia se cierra con su motivo y se vuelve a abrir.
+create function public.erp__doc_repartir(p_doc uuid, p_partes jsonb, p_motivo text) returns void
 language plpgsql security definer set search_path = public as $$
-declare o record; v_num text := btrim(p ->> 'numero'); v_aut text := nullif(btrim(p ->> 'autorizacion'), ''); v_fecha date := nullif(p ->> 'fecha', '')::date; v_monto numeric := round(nullif(p ->> 'monto', '')::numeric, 2);
-        v_mon text := p ->> 'moneda'; v_otro text; v_id uuid;
+declare d public.erp_docs_proveedor; r record; o record; v jsonb; v_total numeric := 0;
 begin
-  if not public.erp_registra() then raise exception 'Los documentos del proveedor los registra administración.' using errcode = '42501'; end if;
-  select * into o from public.erp__obligacion(p_tipo, p_origen);
-  if not found or not o.vigente then raise exception 'Esa obligación no existe o no está vigente.'; end if;
-  if coalesce(p ->> 'tipo', '') not in ('factura', 'liquidacion', 'recibo', 'retencion') then raise exception 'Elija el tipo de documento.'; end if;
+  select * into d from public.erp_docs_proveedor where id = p_doc for update;
+  if not found or d.anulado_en is not null then raise exception 'Ese documento no existe o está anulado.'; end if;
+  if jsonb_typeof(coalesce(p_partes, '[]')) <> 'array' then raise exception 'La distribución no es válida.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('tipo', x.tipo, 'id', x.id, 'monto', round(x.monto, 2))), '[]') into v from jsonb_to_recordset(coalesce(p_partes, '[]')) x (tipo text, id uuid, monto numeric);
+  if exists (select 1 from jsonb_to_recordset(v) x (tipo text, id uuid) group by x.tipo, x.id having count(*) > 1) then raise exception 'La misma obligación está dos veces en la distribución.'; end if;
+  for r in select * from jsonb_to_recordset(v) x (tipo text, id uuid, monto numeric) loop
+    if coalesce(r.monto, 0) <= 0 then raise exception 'Cada importe asignado debe ser mayor que cero.'; end if;
+    select * into o from public.erp__obligacion(r.tipo, r.id);
+    if not found or not o.vigente then raise exception 'Una de las obligaciones no existe o no está vigente.'; end if;
+    if o.tercero_id <> d.tercero_id then raise exception '% es de otro proveedor.', o.numero; end if;
+    v_total := v_total + r.monto;
+  end loop;
+  if v_total > d.monto then raise exception 'La distribución suma % y el documento es de %: sobran %.', public.erp__cant(v_total), public.erp__cant(d.monto), public.erp__cant(v_total - d.monto); end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 5 and exists (select 1 from public.erp_doc_asignaciones a where a.doc_id = p_doc and a.quitado_en is null
+       and not exists (select 1 from jsonb_to_recordset(v) x (tipo text, id uuid, monto numeric) where x.tipo = a.origen_tipo and x.id = a.origen_id and x.monto = a.monto)) then
+    raise exception 'Escriba el motivo del cambio en la distribución.';
+  end if;
+  update public.erp_doc_asignaciones a set quitado_en = clock_timestamp(), quitado_por = auth.uid(), quitado_motivo = btrim(p_motivo)
+   where a.doc_id = p_doc and a.quitado_en is null
+     and not exists (select 1 from jsonb_to_recordset(v) x (tipo text, id uuid, monto numeric) where x.tipo = a.origen_tipo and x.id = a.origen_id and x.monto = a.monto);
+  insert into public.erp_doc_asignaciones (doc_id, origen_tipo, origen_id, monto)
+  select p_doc, x.tipo, x.id, x.monto from jsonb_to_recordset(v) x (tipo text, id uuid, monto numeric)
+   where not exists (select 1 from public.erp_doc_asignaciones a where a.doc_id = p_doc and a.quitado_en is null and a.origen_tipo = x.tipo and a.origen_id = x.id);
+end $$;
+
+-- Valida los datos del documento y lo guarda. p_corrige: el documento que reemplaza, ya anulado.
+create function public.erp__doc_guardar(p jsonb, p_tercero uuid, p_corrige uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_tipo text := p ->> 'tipo'; v_num text := btrim(p ->> 'numero'); v_cuf text := upper(nullif(regexp_replace(coalesce(p ->> 'cuf', ''), '\s', '', 'g'), '')); v_aut text := nullif(btrim(p ->> 'autorizacion'), '');
+        v_sin text := nullif(p ->> 'sin_codigo', ''); v_fecha date := nullif(p ->> 'fecha', '')::date; v_monto numeric := round(nullif(p ->> 'monto', '')::numeric, 2); v_mon text := p ->> 'moneda'; v_otro record; v_id uuid;
+begin
+  if coalesce(v_tipo, '') not in ('factura', 'liquidacion', 'recibo', 'retencion') then raise exception 'Elija el tipo de documento.'; end if;
   if coalesce(v_num, '') = '' or length(v_num) > 40 then raise exception 'Escriba el número del documento (hasta 40 caracteres).'; end if;
+  if v_cuf !~ '^[0-9A-Z]{40,100}$' then raise exception 'El CUF no está completo: cópielo entero de la factura.'; end if;
   if v_aut !~ '^[0-9A-Za-z-]{6,100}$' then raise exception 'El código de autorización lleva solo letras, números y guiones.'; end if;
+  if v_tipo = 'factura' and v_cuf is null and v_aut is null and coalesce(v_sin, '') not in ('manual', 'exterior', 'pendiente') then
+    raise exception 'Escriba el CUF de la factura o su autorización; si no los tiene, indique por qué.'; end if;
   if v_fecha is null or v_fecha > public.erp__hoy() then raise exception 'Escriba la fecha del documento, hasta hoy.'; end if;
   if coalesce(v_monto, 0) <= 0 then raise exception 'Escriba el importe del documento.'; end if;
   if coalesce(v_mon, '') not in ('BOB', 'USD') then raise exception 'Elija la moneda.'; end if;
-  perform pg_advisory_xact_lock(hashtext('erp_doc_proveedor'), hashtext(o.tercero_id::text));
-  -- El mismo documento no respalda dos obligaciones: ni entre estos registros ni con la factura anotada en otra compra.
-  select x.numero into v_otro from public.erp_docs_proveedor d cross join lateral public.erp__obligacion(d.origen_tipo, d.origen_id) x
-   where d.anulado_en is null and d.tercero_id = o.tercero_id and d.tipo = p ->> 'tipo' and lower(btrim(d.numero)) = lower(v_num)
-     and (v_aut is null or d.autorizacion is null or lower(d.autorizacion) = lower(v_aut)) limit 1;
-  if v_otro is null and p ->> 'tipo' = 'factura' then
-    select 'Compra ' || c.numero into v_otro from public.erp_compras c
-     where c.tercero_id = o.tercero_id and c.estado not in ('rechazada', 'anulada') and not (p_tipo = 'compra' and c.id = p_origen)
-       and (lower(btrim(c.factura_numero)) = lower(v_num) or exists (select 1 from public.erp_compra_recepciones r where r.compra_id = c.id and lower(btrim(r.factura_numero)) = lower(v_num))) limit 1;
-  end if;
-  if v_otro is not null then raise exception 'El documento % ya está registrado en %.', v_num, v_otro; end if;
-  insert into public.erp_docs_proveedor (origen_tipo, origen_id, tercero_id, tipo, numero, autorizacion, fecha, moneda, monto, nota)
-  values (p_tipo, p_origen, o.tercero_id, p ->> 'tipo', v_num, v_aut, v_fecha, v_mon, v_monto, nullif(btrim(p ->> 'nota'), '')) returning id into v_id;
+  perform pg_advisory_xact_lock(hashtext('erp_doc_proveedor'), 0);
+  -- El CUF es único en el país; sin él, cuenta el proveedor con el tipo y el número, salvo que ambos tengan códigos distintos.
+  select d.numero, t.nombre into v_otro from public.erp_docs_proveedor d join public.terceros t on t.id = d.tercero_id
+   where d.anulado_en is null and (d.cuf = v_cuf or (d.tercero_id = p_tercero and d.tipo = v_tipo and lower(btrim(d.numero)) = lower(v_num)
+          and not coalesce(d.cuf <> v_cuf, false) and not coalesce(lower(d.autorizacion) <> lower(v_aut), false))) limit 1;
+  if found then raise exception 'El documento % de % ya está registrado: abra ese documento y distribuya su importe.', v_otro.numero, v_otro.nombre; end if;
+  insert into public.erp_docs_proveedor (tercero_id, tipo, numero, cuf, autorizacion, sin_codigo, fecha, moneda, monto, nota, corrige_a)
+  values (p_tercero, v_tipo, v_num, v_cuf, v_aut, case when v_tipo = 'factura' and v_cuf is null and v_aut is null then v_sin end, v_fecha, v_mon, v_monto, nullif(btrim(p ->> 'nota'), ''), p_corrige) returning id into v_id;
+  return v_id;
+end $$;
+
+-- Registra un documento una sola vez y lo reparte entre una o varias obligaciones del mismo proveedor. Lo que falte queda pendiente de distribuir.
+create function public.erp_doc_proveedor_registrar(p jsonb, p_partes jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_ter uuid; v_id uuid;
+begin
+  if not public.erp_registra() then raise exception 'Los documentos del proveedor los registra administración.' using errcode = '42501'; end if;
+  select o.tercero_id into v_ter from public.erp__obligacion(p_partes -> 0 ->> 'tipo', (p_partes -> 0 ->> 'id')::uuid) o where o.vigente;
+  if v_ter is null then raise exception 'Elija al menos una obligación vigente para este documento.'; end if;
+  v_id := public.erp__doc_guardar(p, v_ter, null);
+  perform public.erp__doc_repartir(v_id, p_partes, null);
+  return v_id;
+end $$;
+
+create function public.erp_doc_proveedor_distribuir(p_id uuid, p_partes jsonb, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.erp_registra() then raise exception 'Los documentos del proveedor los registra administración.' using errcode = '42501'; end if;
+  perform public.erp__doc_repartir(p_id, p_partes, p_motivo);
+end $$;
+
+-- Un dato mal anotado: el documento anterior queda anulado y a la vista, y el corregido conserva la distribución.
+create function public.erp_doc_proveedor_corregir(p_id uuid, p jsonb, p_motivo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare d public.erp_docs_proveedor; v_id uuid; v_partes jsonb;
+begin
+  if not public.erp_registra() then raise exception 'Los documentos del proveedor los registra administración.' using errcode = '42501'; end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
+  select * into d from public.erp_docs_proveedor where id = p_id for update;
+  if not found or d.anulado_en is not null then raise exception 'Ese documento no existe o está anulado.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('tipo', a.origen_tipo, 'id', a.origen_id, 'monto', a.monto)), '[]') into v_partes
+    from public.erp_doc_asignaciones a cross join lateral public.erp__obligacion(a.origen_tipo, a.origen_id) o where a.doc_id = p_id and a.quitado_en is null and o.vigente;
+  if p ->> 'moneda' is distinct from d.moneda and v_partes <> '[]' then raise exception 'Para cambiar la moneda, quite primero la distribución: los importes asignados están en %.', d.moneda; end if;
+  update public.erp_docs_proveedor set anulado_en = now(), anulado_por = auth.uid(), anulado_motivo = left('Corregido: ' || btrim(p_motivo), 300) where id = p_id;
+  v_id := public.erp__doc_guardar(p, d.tercero_id, p_id);
+  perform public.erp__doc_repartir(v_id, v_partes, null);
   return v_id;
 end $$;
 
@@ -189,7 +330,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 3. Recorrido de la compra: de lo recibido a lo pagado
+-- 4. Recorrido de la compra: de lo recibido a lo pagado
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Un renglón por obligación. La deuda, los pagos y los anticipos salen del libro del proveedor, con el mismo criterio que el saldo por
 -- documento de Finanzas. Lo recibido sin precio no lleva importe.
@@ -231,14 +372,15 @@ $$;
 create function public.erp_compras_recorrido(p_desde date, p_hasta date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if not public.erp_acceso() then raise exception 'El recorrido de las compras lo ven administración y gerencia.' using errcode = '42501'; end if;
+  if not public.erp_liquida_fletes() then raise exception 'El recorrido de las compras lo ven administración y gerencia.' using errcode = '42501'; end if;
   if p_desde is null or p_hasta is null or p_desde > p_hasta then raise exception 'Elija un período válido.'; end if;
-  return (select coalesce(jsonb_agg(to_jsonb(r) || jsonb_build_object('docs', d.n, 'docs_monto', d.monto, 'docs_otra_moneda', coalesce(d.otra, false), 'docs_numeros', d.numeros, 'factura_recepcion', c.factura_numero, 'vence', c.fecha + c.plazo_dias,
+  return (select coalesce(jsonb_agg(to_jsonb(r) || jsonb_build_object('docs', d.n, 'docs_monto', d.monto, 'docs_otra_moneda', coalesce(d.otra, false), 'docs_numeros', d.numeros, 'docs_tipos', coalesce(d.tipos, '[]'), 'factura_recepcion', c.factura_numero, 'vence', c.fecha + c.plazo_dias,
              'revisar_el', s.revisar_el, 'ref_moneda', s.ref_moneda, 'estimado', round(r.pendiente_kg / 1000 * s.ref_precio_t, 2), 'precio_propuesto', coalesce(s.estado = 'en_precio' and s.precio_t is not null, false)) order by r.fecha desc, r.documento), '[]')
             from public.erp__compras_recorrido() r left join public.erp_compras c on r.tipo = 'compra' and c.id = r.id left join public.erp_lotes_soya s on r.tipo = 'soya' and s.id = r.id
-            left join lateral (select count(*) n, sum(x.monto) filter (where x.moneda = r.moneda and x.tipo <> 'retencion') monto, bool_or(x.moneda <> r.moneda) otra, string_agg(x.numero, ', ' order by x.fecha, x.numero) numeros
-                                 from public.erp_docs_proveedor x where x.origen_tipo = r.tipo and x.origen_id = r.id and x.anulado_en is null) d on true
-           where (r.tipo <> 'estiba' or public.erp_liquida_fletes())
+            left join lateral (select count(*) n, sum(a.monto) filter (where x.moneda = r.moneda and x.tipo <> 'retencion') monto, bool_or(x.moneda <> r.moneda) otra, string_agg(x.numero, ', ' order by x.fecha, x.numero) numeros,
+                                      jsonb_agg(distinct x.tipo) tipos
+                                 from public.erp_doc_asignaciones a join public.erp_docs_proveedor x on x.id = a.doc_id where a.origen_tipo = r.tipo and a.origen_id = r.id and a.quitado_en is null and x.anulado_en is null) d on true
+           where public.erp__ve_obligacion(r.tipo)
              and (r.fecha between p_desde and p_hasta or r.saldo <> 0 or r.pendiente_kg is not null));
 end $$;
 
@@ -247,27 +389,84 @@ create function public.erp_compras_obligacion(p_tipo text, p_id uuid) returns js
 language plpgsql stable security definer set search_path = public as $$
 declare r record; l public.erp_lotes_soya;
 begin
-  if not public.erp_acceso() or (p_tipo = 'estiba' and not public.erp_liquida_fletes()) then raise exception 'El recorrido de las compras lo ven administración y gerencia.' using errcode = '42501'; end if;
+  if not coalesce(public.erp__ve_obligacion(p_tipo), false) then raise exception 'El recorrido de las compras lo ven administración y gerencia.' using errcode = '42501'; end if;
   select * into r from public.erp__compras_recorrido() x where x.tipo = p_tipo and x.id = p_id;
   if not found then raise exception 'Esa obligación no existe.'; end if;
   if p_tipo = 'soya' then select * into l from public.erp_lotes_soya where erp_lotes_soya.id = p_id; end if;
   return to_jsonb(r) || jsonb_build_object(
-    'docs', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'tipo', d.tipo, 'numero', d.numero, 'autorizacion', d.autorizacion, 'fecha', d.fecha, 'moneda', d.moneda, 'monto', d.monto, 'nota', d.nota,
-               'quien', u.nombre, 'en', d.registrado_en, 'anulado_en', d.anulado_en, 'motivo', d.anulado_motivo) order by d.anulado_en is not null, d.fecha, d.numero), '[]')
-               from public.erp_docs_proveedor d left join public.usuarios u on u.id = d.registrado_por where d.origen_tipo = p_tipo and d.origen_id = p_id),
+    'docs', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'tipo', d.tipo, 'numero', d.numero, 'cuf', d.cuf, 'autorizacion', d.autorizacion, 'sin_codigo', d.sin_codigo, 'fecha', d.fecha, 'moneda', d.moneda, 'monto', d.monto,
+               'asignado', a.monto, 'pendiente', d.monto - public.erp__doc_asignado(d.id), 'nota', d.nota, 'quien', u.nombre, 'en', d.registrado_en, 'anulado_en', coalesce(d.anulado_en, a.quitado_en), 'motivo', coalesce(d.anulado_motivo, a.quitado_motivo))
+               order by coalesce(d.anulado_en, a.quitado_en) is not null, d.fecha, d.numero, a.asignado_en), '[]')
+               from public.erp_doc_asignaciones a join public.erp_docs_proveedor d on d.id = a.doc_id left join public.usuarios u on u.id = d.registrado_por where a.origen_tipo = p_tipo and a.origen_id = p_id),
     -- La factura que ya se anotó al comprar o al recibir: se muestra, no se copia.
     'facturas_recepcion', (select coalesce(jsonb_agg(distinct x.f), '[]') from (select c.factura_numero f from public.erp_compras c where p_tipo = 'compra' and c.id = p_id
                union select q.factura_numero from public.erp_compra_recepciones q where p_tipo = 'compra' and q.compra_id = p_id) x where x.f is not null),
     'origen_id', l.lote_origen_id, 'revisar_el', l.revisar_el, 'ref_precio_t', l.ref_precio_t, 'ref_moneda', l.ref_moneda, 'ref_fuente', l.ref_fuente,
+    'historial', (select coalesce(jsonb_agg(jsonb_build_object('accion', x.accion, 'kilos', x.kilos, 'moneda', x.moneda, 'precio_t', x.precio_t, 'monto', x.monto, 'detalle', x.detalle, 'quien', u.nombre, 'en', x.en) order by x.id desc), '[]')
+                    from public.erp_soya_historial x left join public.usuarios u on u.id = x.quien where p_tipo = 'soya' and x.lote_id = p_id),
     'partes', (select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'numero', h.numero, 'kilos', public.erp__soya_kilos(h.id), 'estado', h.estado, 'rechazada', h.estado = 'en_precio' and h.precio_t is null,
                'moneda', h.moneda, 'precio_t', h.precio_t, 'monto', h.monto) order by h.numero), '[]') from public.erp_lotes_soya h where h.lote_origen_id = p_id));
 end $$;
+
+-- Documentos con su importe repartido y lo que falta distribuir.
+create function public.erp_docs_proveedor_lista() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.erp_registra() then raise exception 'Los documentos del proveedor los ven administración y gerencia.' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'tercero_id', d.tercero_id, 'tercero', t.nombre, 'tipo', d.tipo, 'numero', d.numero, 'cuf', d.cuf, 'autorizacion', d.autorizacion, 'sin_codigo', d.sin_codigo, 'fecha', d.fecha,
+             'moneda', d.moneda, 'monto', d.monto, 'asignado', s.v, 'pendiente', d.monto - s.v, 'obligaciones', coalesce(o.l, '[]'), 'anulado_en', d.anulado_en, 'motivo', d.anulado_motivo) order by d.fecha desc, d.registrado_en desc), '[]')
+            from public.erp_docs_proveedor d join public.terceros t on t.id = d.tercero_id cross join lateral (select public.erp__doc_asignado(d.id) v) s
+            left join lateral (select jsonb_agg(x.numero order by x.numero) l from public.erp_doc_asignaciones a cross join lateral public.erp__obligacion(a.origen_tipo, a.origen_id) x where a.doc_id = d.id and a.quitado_en is null and x.vigente) o on true);
+end $$;
+
+-- Un documento con su reparto, los cambios anteriores y las obligaciones del mismo proveedor que puede respaldar.
+create function public.erp_doc_proveedor_ver(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare d public.erp_docs_proveedor;
+begin
+  if not public.erp_registra() then raise exception 'Los documentos del proveedor los ven administración y gerencia.' using errcode = '42501'; end if;
+  select * into d from public.erp_docs_proveedor where id = p_id;
+  if not found then raise exception 'Ese documento no existe.'; end if;
+  return to_jsonb(d) || jsonb_build_object('tercero', (select nombre from public.terceros where id = d.tercero_id), 'quien', (select nombre from public.usuarios where id = d.registrado_por), 'anulo', (select nombre from public.usuarios where id = d.anulado_por),
+    'asignado', public.erp__doc_asignado(p_id), 'pendiente', d.monto - public.erp__doc_asignado(p_id), 'corregido_en', (select id from public.erp_docs_proveedor where corrige_a = p_id),
+    'obligaciones', (select coalesce(jsonb_agg(jsonb_build_object('tipo', r.tipo, 'id', r.id, 'documento', r.documento, 'detalle', r.detalle, 'fecha', r.fecha, 'moneda', r.moneda, 'importe', coalesce(r.deuda, r.importe), 'deuda', r.deuda, 'saldo', r.saldo,
+                        'asignado', a.monto, 'otros', x.v) order by a.monto is null, r.fecha, r.documento), '[]')
+                      from public.erp__compras_recorrido() r left join public.erp_doc_asignaciones a on a.doc_id = p_id and a.quitado_en is null and a.origen_tipo = r.tipo and a.origen_id = r.id
+                      left join lateral (select sum(b.monto) v from public.erp_doc_asignaciones b join public.erp_docs_proveedor e on e.id = b.doc_id
+                                          where b.origen_tipo = r.tipo and b.origen_id = r.id and b.quitado_en is null and e.anulado_en is null and e.id <> p_id and e.moneda = d.moneda and e.tipo <> 'retencion') x on true
+                     where r.tercero_id = d.tercero_id),
+    'cambios', (select coalesce(jsonb_agg(jsonb_build_object('obligacion', o.numero, 'monto', a.monto, 'asignado_en', a.asignado_en, 'asigno', u.nombre, 'quitado_en', a.quitado_en, 'quito', q.nombre, 'motivo', a.quitado_motivo, 'anulada', not o.vigente) order by a.asignado_en desc), '[]')
+                  from public.erp_doc_asignaciones a cross join lateral public.erp__obligacion(a.origen_tipo, a.origen_id) o left join public.usuarios u on u.id = a.asignado_por left join public.usuarios q on q.id = a.quitado_por where a.doc_id = p_id));
+end $$;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 5. Pagar dos veces lo mismo: un pago ligado a una obligación no pasa del saldo de esa obligación
+-- ---------------------------------------------------------------------------------------------------------------------
+-- El control que ya existe mira el saldo total del proveedor: con otra deuda abierta, dejaba pagar de más un documento ya pagado.
+create function public.erp__pago_cabe() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_saldo numeric; v_tramite numeric; v_doc text;
+begin
+  perform pg_advisory_xact_lock(hashtext('erp_pago_obligacion'), hashtext(new.origen_id::text));
+  select r.saldo, r.documento into v_saldo, v_doc from public.erp__compras_recorrido() r where r.tipo = new.origen_tipo and r.id = new.origen_id;
+  if not found then return new; end if;
+  select coalesce(sum(g.monto), 0) into v_tramite from public.erp_pagos g where tg_op = 'INSERT' and g.tipo = 'pago' and g.origen_tipo = new.origen_tipo and g.origen_id = new.origen_id and g.estado in ('registrado', 'aprobado');
+  if new.monto + v_tramite > coalesce(v_saldo, 0) then
+    raise exception 'El pago supera el saldo de % (%, con lo que ya está en trámite). Revise si ya se pagó o ligue el resto a otra obligación.', v_doc, public.erp__cant(greatest(coalesce(v_saldo, 0) - v_tramite, 0));
+  end if;
+  return new;
+end $$;
+create trigger erp_pagos_cabe_registro before insert on public.erp_pagos for each row
+  when (new.tipo = 'pago' and new.origen_tipo in ('soya', 'compra', 'flete', 'estiba')) execute function public.erp__pago_cabe();
+create trigger erp_pagos_cabe_pago before update of estado on public.erp_pagos for each row
+  when (new.tipo = 'pago' and new.origen_tipo in ('soya', 'compra', 'flete', 'estiba') and new.estado = 'pagado' and old.estado <> 'pagado') execute function public.erp__pago_cabe();
 
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('erp__soya_kilos', 'erp__soya_parte_cabe', 'erp_soya_parte_proponer', 'erp_soya_referencia', 'erp__obligacion', 'erp_doc_proveedor_registrar', 'erp_doc_proveedor_anular',
+     and p.proname in ('erp__soya_kilos', 'erp__soya_parte_cabe', 'erp__soya_anotar', 'erp_soya_parte_proponer', 'erp_soya_referencia', 'erp__obligacion', 'erp__doc_asignado', 'erp__ve_obligacion', 'erp__doc_repartir', 'erp__doc_guardar',
+                       'erp_doc_proveedor_registrar', 'erp_doc_proveedor_distribuir', 'erp_doc_proveedor_corregir', 'erp_doc_proveedor_anular', 'erp_docs_proveedor_lista', 'erp_doc_proveedor_ver', 'erp__pago_cabe',
                        'erp__compras_recorrido', 'erp_compras_recorrido', 'erp_compras_obligacion') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text !~ '^(public\.)?erp__' then execute format('grant execute on function %s to authenticated', f); end if;

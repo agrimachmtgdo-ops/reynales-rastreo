@@ -33,10 +33,11 @@ export default async function PaginaRecorrido({ searchParams }: { searchParams: 
       <AvisoLectura />
       <Encabezado titulo={TITULO} ayuda={`Del ${fechaCorta(desde)} al ${fechaCorta(hasta)}, más todo lo que sigue abierto.`}>
         <Link className="boton secundario erp-boton-link" href="/erp/compras">Compras y órdenes</Link>
+        <Link className="boton secundario erp-boton-link" href="/erp/compras/documentos">Documentos de proveedores</Link>
         <Link className="boton secundario erp-boton-link" href="/erp/soya">Soya por lote</Link>
       </Encabezado>
       <ComoFunciona>
-        <p>La deuda nace al aprobar el precio de la soya, al recibir una compra o al aprobar una liquidación. La factura que llega después la respalda, no la crea.</p>
+        <p>La deuda nace al aprobar el precio de la soya, al recibir una compra o al aprobar una liquidación. La factura que llega después la respalda, no la crea; una sola factura puede distribuirse entre varias compras.</p>
         <p>La soya sin precio se cuenta en kilos. Un precio de referencia es una estimación y no entra en la deuda.</p>
       </ComoFunciona>
       {error && <p className="erp-aviso error" role="alert">{mensajeError(error)}</p>}

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, hoyLaPaz, kilos, num } from '@/lib/erp';
-import type { FichaObligacion } from '@/lib/recorridoCompras';
+import { fechaHoraBo } from '@/lib/fechas';
+import { ACCIONES_PRECIO, type FichaObligacion } from '@/lib/recorridoCompras';
 import { Chip, tonoEstado } from '../Controles';
 import { Fila, NotaFirma, Segmentado } from '../Formulario';
 import CampoFecha from '../CampoFecha';
@@ -66,6 +67,14 @@ export default function Partes({ o, numero, abierto, corrige, registra }: { o: F
             <NotaFirma>Es una estimación: no crea deuda ni entra en los saldos.</NotaFirma>
             <div><BotonEnviar texto="Guardar referencia" className="boton secundario" /></div>
           </form>
+        </details>
+      )}
+      {o.historial.length > 0 && (
+        <details style={separador}><summary>Historial del precio</summary>
+          <ul className="erp-lista-simple" style={{ marginTop: 8 }}>{o.historial.map((h, i) => (
+            <li key={i}><span><strong>{ACCIONES_PRECIO[h.accion]}</strong>{[h.kilos && kilos(num(h.kilos)), h.precio_t && h.moneda && `${monto(num(h.precio_t), h.moneda)} por tonelada`, h.monto && h.moneda && monto(num(h.monto), h.moneda)].filter(Boolean).map((x) => ` · ${String(x)}`)}
+              <span className="erp-secundario">{[fechaHoraBo(h.en), h.quien, h.detalle].filter(Boolean).join(' · ')}</span></span></li>
+          ))}</ul>
         </details>
       )}
     </>

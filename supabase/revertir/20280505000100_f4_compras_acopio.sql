@@ -37,10 +37,15 @@ begin
   end loop;
 end $$;
 drop function public.erp__cambiar_texto(regprocedure, text, text, integer);
-drop function public.erp_compras_obligacion(text, uuid), public.erp_compras_recorrido(date, date), public.erp__compras_recorrido(), public.erp_doc_proveedor_anular(uuid, text),
-  public.erp_doc_proveedor_registrar(text, uuid, jsonb), public.erp__obligacion(text, uuid), public.erp_soya_referencia(uuid, date, numeric, text, text),
-  public.erp_soya_parte_proponer(uuid, numeric, text, numeric, boolean, text), public.erp__soya_parte_cabe(uuid), public.erp__soya_kilos(uuid);
-drop table public.erp_docs_proveedor;
+drop trigger erp_pagos_cabe_registro on public.erp_pagos;
+drop trigger erp_pagos_cabe_pago on public.erp_pagos;
+drop trigger erp_soya_historial_parte on public.erp_lotes_soya;
+drop trigger erp_soya_historial_cambio on public.erp_lotes_soya;
+drop function public.erp__pago_cabe(), public.erp__soya_anotar(), public.erp_doc_proveedor_ver(uuid), public.erp_docs_proveedor_lista(), public.erp_compras_obligacion(text, uuid), public.erp_compras_recorrido(date, date),
+  public.erp__compras_recorrido(), public.erp_doc_proveedor_anular(uuid, text), public.erp_doc_proveedor_corregir(uuid, jsonb, text), public.erp_doc_proveedor_distribuir(uuid, jsonb, text),
+  public.erp_doc_proveedor_registrar(jsonb, jsonb), public.erp__doc_guardar(jsonb, uuid, uuid), public.erp__doc_repartir(uuid, jsonb, text), public.erp__ve_obligacion(text), public.erp__doc_asignado(uuid), public.erp__obligacion(text, uuid),
+  public.erp_soya_referencia(uuid, date, numeric, text, text), public.erp_soya_parte_proponer(uuid, numeric, text, numeric, boolean, text), public.erp__soya_parte_cabe(uuid), public.erp__soya_kilos(uuid);
+drop table public.erp_doc_asignaciones, public.erp_docs_proveedor, public.erp_soya_historial;
 drop index public.erp_lotes_soya_origen;
 alter table public.erp_lotes_soya drop constraint erp_lotes_soya_referencia, drop constraint erp_lotes_soya_parte, drop column ref_fuente, drop column ref_moneda, drop column ref_precio_t,
   drop column revisar_el, drop column parte_kg, drop column lote_origen_id;
