@@ -62,6 +62,13 @@ select pg_temp.verificar(pg_temp.abre((select id from u where perfil = 'gerencia
 update public.configuracion set valor = 'false' where clave = 'facturas_ve_logistica';
 select pg_temp.verificar(pg_temp.abre((select id from u where perfil = 'logistica'), :'df', :'rf') = 'false,42501'
                          and pg_temp.abre((select id from u where perfil = 'logistica'), :'dg', :'rg') = 'true,abre', 'con el interruptor apagado, logística deja de abrir facturas y conserva las guías');
+-- Restricción por planta: con plantas asignadas en Finanzas, el alcance se reduce también por enlace directo.
+insert into public.unidades_negocio (nombre) values ('Planta 567') returning id as pla \gset
+insert into public.fin_usuario_unidades (usuario_id, unidad_id) select id, :'pla' from u where perfil in ('tesoreria', 'almacen_con_cargo');
+select pg_temp.verificar((select bool_and(pg_temp.abre(id, :'df', :'rf') = 'false,42501' and pg_temp.abre(id, :'dg', :'rg') = 'true,abre') from u where perfil in ('tesoreria', 'almacen_con_cargo')),
+                         'quien está limitado a otra planta no abre la factura; conserva las guías de su perfil');
+select pg_temp.verificar((select bool_and(pg_temp.abre(id, :'df', :'rf') = 'true,abre') from u where perfil in ('administrador', 'gerencia')), 'Administrador y Gerencia conservan su acceso');
+delete from public.fin_usuario_unidades where unidad_id = :'pla';
 select pg_temp.como((select id from u where perfil = 'almacen'));
 set local role authenticated;
 select pg_temp.verificar((select numero from public.documentos where id = :'df') = 'F-567', 'almacén sigue viendo que la factura existe: los controles de documentos no cambian');

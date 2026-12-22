@@ -30,7 +30,9 @@ language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.usuarios u
      where u.id = auth.uid() and u.activo
-       and (u.perfiles && array['administrador', 'gerencia', 'tesoreria']::text[]
+       and (u.perfiles && array['administrador', 'gerencia']::text[]
+            -- Tesorería limitada a una planta (F2) no abre facturas de la operación general.
+            or ('tesoreria' = any(u.perfiles) and not public.fin__restringido())
             or public.erp_cargo() is not null
             or ('comercial' = any(u.perfiles) and public.mision_propia(p_mision))
             or ('logistica' = any(u.perfiles)
