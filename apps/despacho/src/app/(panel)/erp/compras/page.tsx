@@ -30,7 +30,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compras" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
   const [{ data }, { data: ters }] = await Promise.all([
     supabase.rpc('erp_compras_lista', { p_estado: estado || null }),
     yo.registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),

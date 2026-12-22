@@ -30,7 +30,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Anticipos y pagos" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
   const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas, f2] = await Promise.all([
     supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),

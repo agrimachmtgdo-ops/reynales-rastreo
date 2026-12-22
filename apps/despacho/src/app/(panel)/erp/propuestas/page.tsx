@@ -37,7 +37,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Propuesta de pagos" /></>;
   const yo = leerYoCaja(yoCrudo);
   const { data: yoBase } = await supabase.rpc('erp_yo');
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Propuesta de pagos" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Propuesta de pagos" /></>;
   const dia = yo.dia_pagos ? DIAS_SEMANA[String(yo.dia_pagos)] : null;
 
   if (nuevo === '1' && yo.registra) {

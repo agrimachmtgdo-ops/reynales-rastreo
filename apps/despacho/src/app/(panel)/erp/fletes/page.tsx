@@ -22,7 +22,7 @@ export default async function PaginaFletes({ searchParams }: { searchParams: Pro
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Liquidación de fletes" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Liquidación de fletes" /></>;
+  if (!yo.fletes) return <><AvisoLectura /><SinAcceso titulo="Liquidación de fletes" /></>;
   const [pend, lista] = await Promise.all([
     yo.fletes ? supabase.rpc('erp_fletes_pendientes') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_fletes_lista'),

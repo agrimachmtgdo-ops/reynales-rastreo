@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { modulosApagadosDe, permisosDe, type Permisos } from '@/lib/perfiles';
 
@@ -43,3 +44,6 @@ export async function consultarPermisosYModulos(supabase?: ClienteServidor): Pro
   if (cargo.error?.code === 'PGRST202' && !apagados.includes('erp')) apagados.push('erp');
   return { data: permisosDe(data, apagados, cargoErp, restringido(fin)) };
 }
+
+/** Permisos y módulos del usuario, leídos una sola vez por página (los usan el aviso de acceso y los enlaces). */
+export const misPermisos = cache(() => consultarPermisosYModulos());

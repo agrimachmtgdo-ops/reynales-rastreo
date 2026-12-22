@@ -37,7 +37,7 @@ export default async function PaginaCuentas({ searchParams }: {
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }, { data: yoVentas }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo'), supabase.rpc('erp_yo_ventas')]);
   const ventasYo = leerYoVentas(yoVentas);
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Tesorería" /></>;
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Tesorería" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Tesorería" /></>;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
   const [{ data: ctas, error: eCtas }, { data: trs, error: eTrs }, concil, arqueosR, firmas] = await Promise.all([

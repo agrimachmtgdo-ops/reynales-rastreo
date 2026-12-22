@@ -45,7 +45,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Conciliación bancaria" /></>;
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Conciliación bancaria" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Conciliación bancaria" /></>;
   const yo = leerYoCaja(yoCrudo);
   const { data: pend } = await supabase.rpc('erp_conciliacion_pendientes_lista');
   const pendientes = (pend ?? []) as Pendiente[];

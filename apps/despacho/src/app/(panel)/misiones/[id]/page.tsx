@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
@@ -305,6 +306,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string; camion?: string; eventos?: string; pag?: string }>;
 }) {
   const { id } = await params;
+  const sinAcceso = await avisoSinAcceso(`/misiones/${id}`);
+  if (sinAcceso) return sinAcceso;
   const { transbordo: abrirTransbordo, camion: camionEnlace, eventos: verEventos, pag } = await searchParams;
   const supabase = await crearClienteServidor();
 

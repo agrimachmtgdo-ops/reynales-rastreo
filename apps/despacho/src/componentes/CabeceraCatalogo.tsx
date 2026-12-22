@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { puedeAbrir } from '@/lib/accesoPantallas';
+import { misPermisos } from '@/lib/permisosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
 export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
@@ -94,7 +96,9 @@ export default async function CabeceraCatalogo({ activa, titulo, descripcion, ac
   /** Paso dentro de la pestaña (p. ej. «Editar»): se agrega a la ruta de arriba con un enlace a la lista. */
   paso?: string;
 }) {
-  const grupo = GRUPOS.find((g) => g.pestanas.some((p) => p.id === activa))!;
+  const { data: permisos } = await misPermisos();
+  const grupos = GRUPOS.map((g) => ({ ...g, pestanas: g.pestanas.filter((p) => p.id === activa || puedeAbrir(p.href, permisos)) })).filter((g) => g.pestanas.length > 0);
+  const grupo = grupos.find((g) => g.pestanas.some((p) => p.id === activa))!;
   const supabase = await crearClienteServidor();
   const ids = Object.keys(TABLA) as PestanaCatalogo[];
   const resultados = await Promise.all(ids.map((id) => {
@@ -122,7 +126,7 @@ export default async function CabeceraCatalogo({ activa, titulo, descripcion, ac
         {acciones && <div className="acciones-reporte botones">{acciones}</div>}
       </div>
       <nav className="grupos-reportes" aria-label="Grupos de catálogos">
-        {GRUPOS.map((g) => (
+        {grupos.map((g) => (
           <Link key={g.id} href={g.pestanas[0]!.href} className={g === grupo ? 'activo' : undefined} aria-current={g === grupo ? 'true' : undefined}>
             {g.icono}<span>{g.titulo}</span>
             <small className="conteo-grupo" aria-hidden="true">{g.pestanas.length}</small>

@@ -177,6 +177,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
   # Documentos antes de cargar: cambia los requisitos del pedido que revisan pruebas anteriores; va al final, con su prueba.
   [[ "$f" == *20280503000100_documentos_antes_de_cargar.sql ]] && continue
+  # Plan Maestro · F0-E (accesos): va después de F2, al final, con su prueba.
+  [[ "$f" == *20280502000100_accesos_f0e.sql ]] && continue
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
@@ -3214,6 +3216,17 @@ echo "→ ida y vuelta de la reversión (documentos antes de cargar)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280503000100_documentos_antes_de_cargar.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-antes.sql - || { echo "FALLÓ: la reversión de documentos antes de cargar no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+# Plan Maestro · F0-E: accesos a facturas, registro de aperturas y funciones auxiliares.
+echo "→ F0-E · accesos"
+HUELLA_F0E="select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '|' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') union all select md5(string_agg(polrelid::regclass::text || polname || coalesce(pg_get_expr(polqual, polrelid), ''), '|' order by polrelid::regclass::text, polname)) from pg_policy"
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" > "/tmp/$DB.accesos_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f tests/567_accesos_f0e.sql
+echo "→ ida y vuelta de la reversión (accesos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" | cmp -s - "/tmp/$DB.accesos_antes" || { echo "FALLÓ: la reversión de F0-E no dejó las reglas y funciones como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
 # Plan Maestro · F4: compras y acopio hasta el pago. La reversión debe dejar la base como estaba.
 echo "→ F4 · compras y acopio"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f4-antes.sql
@@ -3223,6 +3236,12 @@ echo "→ ida y vuelta de la reversión (F4)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280505000100_f4_compras_acopio.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f4-antes.sql - || { echo "FALLÓ: la reversión de F4 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
+# Integración F0-E + F4: con las dos aplicadas siguen pasando las pruebas de accesos, compras, ciclo comercial y carga.
+echo "→ integración F0-E + F4"
+"${PSQL[@]}" -d "$DB" -f tests/567_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f tests/572_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f tests/569_f3_ciclo_comercial.sql
+"${PSQL[@]}" -d "$DB" -f tests/570_documentos_antes_de_cargar.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
