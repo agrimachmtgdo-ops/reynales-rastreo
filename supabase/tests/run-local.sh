@@ -169,6 +169,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
   # Auditoría de turnos · Fase B (renombra abrir_turno y registrar_evento_turno, controles al aprobar): al final.
   [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
+  # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
+  [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3156,6 +3158,17 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280423000100_turnos_auditoria_fase_b.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.abrir_turno_base(uuid,uuid,date,uuid,text,jsonb,boolean,text)') is null and to_regprocedure('public.registrar_evento_turno_base(uuid,jsonb)') is null and to_regprocedure('public.controles_pendientes_turno(uuid)') is null and position('exigir_controles_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and position('exigir_controles_turno' in pg_get_functiondef('public.turnos_planta_aprobar_con_datos()'::regprocedure)) = 0 and not exists (select 1 from public.configuracion where clave = 'turnos_fase_b_desde')" | grep -qx t || { echo "FALLÓ: la reversión de la Fase B de turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
+# Plan Maestro · F0-D: diagnóstico de integridad entre módulos (solo lectura).
+echo "→ F0-D · integridad de operaciones"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" > "/tmp/$DB.integridad_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/566_integridad_operaciones.sql
+echo "→ ida y vuelta de la reversión (integridad de operaciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" | cmp -s - "/tmp/$DB.integridad_antes" || { echo "FALLÓ: la reversión de F0-D no dejó alarmas_fuentes como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.integridad_base()') is null and not exists (select 1 from public.alarma_tipos where tipo = 'integridad')" | grep -qx t || { echo "FALLÓ: la reversión de F0-D no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
