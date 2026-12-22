@@ -181,6 +181,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280502000100_accesos_f0e.sql ]] && continue
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
+  [[ "$f" == *20280507000100_control_documental_pagos.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
