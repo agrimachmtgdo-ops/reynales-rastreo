@@ -4,7 +4,7 @@ import { anularContacto, asignarSeguimiento, cambiarSeguimientoManual, registrar
 import {
   FUENTES_CONTACTO, HORAS_VERIFICACION, nombreOpcion, pideAtencion, RESULTADOS_CONTACTO, SITUACION, type ContactoCamion, type SeguimientoCamion as Datos,
 } from '@/lib/seguimiento';
-import { formatoHora } from '@/lib/tipos';
+import { fechaHoraBolivia } from '@/lib/programa';
 
 const Verificacion = ({ porDefecto = 4 }: { porDefecto?: number }) => (
   <label>Volver a verificar en<Req />
@@ -45,14 +45,14 @@ export default function SeguimientoCamion({
         <p className="ayuda">{SITUACION[datos.situacion].ayuda}{manual && datos.manual_motivo ? ` Motivo: ${datos.manual_motivo}.` : ''}</p>
       )}
       <dl className="seguimiento-horas">
-        <div><dt>Última posición GPS</dt><dd>{datos.ultima_posicion ? formatoHora(datos.ultima_posicion) : 'Nunca'}</dd></div>
-        <div><dt>Última comunicación del teléfono</dt><dd>{datos.ultima_comunicacion ? formatoHora(datos.ultima_comunicacion) : 'Nunca'}</dd></div>
-        <div><dt>Último contacto con respuesta</dt><dd>{datos.ultimo_contacto ? formatoHora(datos.ultimo_contacto) : 'Sin registrar'}</dd></div>
-        <div><dt>Último cambio de etapa</dt><dd>{datos.ultima_etapa ? formatoHora(datos.ultima_etapa) : 'Sin registrar'}</dd></div>
+        <div><dt>Última posición GPS</dt><dd>{datos.ultima_posicion ? fechaHoraBolivia(datos.ultima_posicion) : 'Nunca'}</dd></div>
+        <div><dt>Última comunicación del teléfono</dt><dd>{datos.ultima_comunicacion ? fechaHoraBolivia(datos.ultima_comunicacion) : 'Nunca'}</dd></div>
+        <div><dt>Último contacto con respuesta</dt><dd>{datos.ultimo_contacto ? fechaHoraBolivia(datos.ultimo_contacto) : 'Sin registrar'}</dd></div>
+        <div><dt>Último cambio de etapa</dt><dd>{datos.ultima_etapa ? fechaHoraBolivia(datos.ultima_etapa) : 'Sin registrar'}</dd></div>
         <div><dt>Responsable</dt><dd>{datos.responsable ?? 'Sin asignar'}</dd></div>
         <div className={datos.verificacion_vencida ? 'vencida' : undefined}>
           <dt>Próxima verificación</dt>
-          <dd>{datos.proxima_verificacion ? `${formatoHora(datos.proxima_verificacion)}${datos.verificacion_vencida ? ' · vencida' : ''}` : 'Sin programar'}</dd>
+          <dd>{datos.proxima_verificacion ? `${fechaHoraBolivia(datos.proxima_verificacion)}${datos.verificacion_vencida ? ' · vencida' : ''}` : 'Sin programar'}</dd>
         </div>
       </dl>
       {contactos.length > 0 && (
@@ -62,14 +62,14 @@ export default function SeguimientoCamion({
             {contactos.map((c) => (
               <li key={c.id} className={c.anulado_en ? 'anulado' : undefined}>
                 <p>
-                  <strong>{formatoHora(c.contactado_en)} · {nombreOpcion(RESULTADOS_CONTACTO, c.resultado)}</strong>
+                  <strong>{fechaHoraBolivia(c.contactado_en)} · {nombreOpcion(RESULTADOS_CONTACTO, c.resultado)}</strong>
                   {c.lugar ? ` en ${c.lugar}` : ''}
                 </p>
                 <p className="ayuda">
-                  {[nombreOpcion(FUENTES_CONTACTO, c.fuente), c.con_quien, `registró ${c.registro ?? 'un usuario'} ${formatoHora(c.registrado_en)}`].filter(Boolean).join(' · ')}
+                  {[nombreOpcion(FUENTES_CONTACTO, c.fuente), c.con_quien, `registró ${c.registro ?? 'un usuario'} ${fechaHoraBolivia(c.registrado_en)}`].filter(Boolean).join(' · ')}
                 </p>
                 {c.nota && <p>{c.nota}</p>}
-                {c.anulado_en && <p className="ayuda">Anulado por {c.anulo ?? 'un usuario'} {formatoHora(c.anulado_en)}: {c.anulado_motivo}</p>}
+                {c.anulado_en && <p className="ayuda">Anulado por {c.anulo ?? 'un usuario'} {fechaHoraBolivia(c.anulado_en)}: {c.anulado_motivo}</p>}
                 {!c.anulado_en && puedeEditar && (c.es_mio || esAdmin) && (
                   <FormularioAccion accion={anularContacto.bind(null, c.id, misionId)} boton="Anular" claseBoton="boton-texto no-imprimir"
                     confirmar={{ titulo: '¿Anular este contacto?', texto: 'Queda en la historia como anulado, con su motivo.', accion: 'Sí, anular', motivo: { etiqueta: '¿Por qué se anula?', minimo: 10 } }}>
