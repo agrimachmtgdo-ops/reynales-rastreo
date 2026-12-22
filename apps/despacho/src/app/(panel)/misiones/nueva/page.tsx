@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -13,6 +14,8 @@ import { cargarProductos } from '@/lib/productosServidor';
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaNuevaMision() {
+  const sinAcceso = await avisoSinAcceso('/misiones/nueva');
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
   const [clientes, ubicaciones, catalogos, productos] = await Promise.all([
     supabase.from('clientes').select('id, razon_social').order('razon_social'),

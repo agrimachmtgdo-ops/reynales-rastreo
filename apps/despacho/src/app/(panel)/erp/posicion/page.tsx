@@ -32,7 +32,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
   const [{ data: yoBase }, { data: crudo, error: eP }] = await Promise.all([
     supabase.rpc('erp_yo'), supabase.rpc('erp_posicion', { p_dias: dias === '30' ? 30 : 7 }),
   ]);
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Resumen financiero" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Resumen financiero" /></>;
   if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <><AvisoLectura /><FaltaMigracion error={eP} titulo="Resumen financiero" /></>;
   if (eP || !crudo) return <><AvisoLectura /><Encabezado titulo="Resumen financiero" /><Resultado error={eP ? detalleError(eP) : 'No se pudo leer la posición.'} /></>;
   const p = crudo as Posicion;

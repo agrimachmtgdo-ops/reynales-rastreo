@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -108,6 +109,8 @@ function CamposCuenta({ c }: { c?: Cuenta }) {
 export default async function PaginaCuentasBancarias({ searchParams }: {
   searchParams: Promise<{ nueva?: string; editar?: string; guardado?: string }>;
 }) {
+  const sinAcceso = await avisoSinAcceso('/catalogos/cuentas-bancarias');
+  if (sinAcceso) return sinAcceso;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);

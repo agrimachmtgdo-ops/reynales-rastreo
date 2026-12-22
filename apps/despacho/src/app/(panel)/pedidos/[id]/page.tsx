@@ -1,3 +1,4 @@
+import { avisoSinAcceso, EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -45,6 +46,8 @@ const opcionesCausa = (conCliente: boolean) => CAUSAS.filter((c) => conCliente |
 
 export default async function PaginaPedido({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cambiar?: string; aviso?: string }> }) {
   const { id } = await params;
+  const sinAcceso = await avisoSinAcceso(`/pedidos/${id}`);
+  if (sinAcceso) return sinAcceso;
   const { cambiar, aviso } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
@@ -465,7 +468,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                     );
                   })()}</td>
                   <td className="acciones-fila-envio">
-                    {e.estado !== 'planificado' && e.estado !== 'cancelado' && <Link className="boton secundario boton-chico" href={`/programa/${e.id}`}>Ver camiones</Link>}
+                    {e.estado !== 'planificado' && e.estado !== 'cancelado' && <EnlacePantalla soloEnlace className="boton secundario boton-chico" href={`/programa/${e.id}`}>Ver camiones</EnlacePantalla>}
                     {cambiables && (e.estado === 'pendiente' || e.estado === 'en_curso') && (
                       cambiar === e.id
                         ? <Link className="boton boton-chico" href={`/pedidos/${id}`} scroll={false}>Cerrar</Link>

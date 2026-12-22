@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { puedeAbrir } from '@/lib/accesoPantallas';
+import { consultarPermisos, misPermisos } from '@/lib/permisosServidor';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 export type SeccionReportes = 'despachos' | 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
@@ -78,7 +79,9 @@ export default async function NavReportes({ activa, esComercial = false, veCosto
   const permisos = vePlanta === undefined || vePendientes === undefined ? (await consultarPermisos()).data : null;
   const planta = vePlanta ?? permisos!.veReportesPlanta;
   const gerencia = vePendientes ?? permisos!.vePendientes;
-  const grupos = gruposReportes(esComercial, veCostos, planta, gerencia);
+  const { data: mios } = await misPermisos();
+  const grupos = gruposReportes(esComercial, veCostos, planta, gerencia)
+    .map((g) => ({ ...g, pestanas: g.pestanas.filter((p) => p.id === activa || puedeAbrir(p.href, mios)) })).filter((g) => g.pestanas.length > 0);
   const grupo = grupos.find((g) => g.pestanas.some((p) => p.id === activa));
   const pestana = grupo?.pestanas.find((p) => p.id === activa);
   const antetitulo = activa === 'resumen' ? 'Centro de reportes'

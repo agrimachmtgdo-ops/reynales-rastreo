@@ -27,7 +27,7 @@ export default async function PaginaCuentasPorPagar({ searchParams }: {
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Cuentas por pagar" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Cuentas por pagar" /></>;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Cuentas por pagar" /></>;
   await supabase.rpc('erp_soya_sincronizar');
   const hoy = hoyLaPaz();
   const [{ filas: todas, saldos }, avisos, sinTercero, fletes, estiba] = await Promise.all([
