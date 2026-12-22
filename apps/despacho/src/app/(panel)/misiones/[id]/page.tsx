@@ -37,6 +37,7 @@ import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
+import IrACamion from '@/componentes/IrACamion';
 import SeguimientoCamion from '@/componentes/SeguimientoCamion';
 import type { ContactoCamion, SeguimientoCamion as DatosSeguimiento } from '@/lib/seguimiento';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
@@ -297,10 +298,10 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
 }
 
 export default async function PaginaDetalleMision({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string; camion?: string }>;
 }) {
   const { id } = await params;
-  const { transbordo: abrirTransbordo } = await searchParams;
+  const { transbordo: abrirTransbordo, camion: camionEnlace } = await searchParams;
   const supabase = await crearClienteServidor();
 
   const consultaMision = await supabase
@@ -694,6 +695,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           );
         })()}
         {seguimientoDe.get(a.id) && (
+          <>
+          {camionEnlace === a.id && <IrACamion id={a.id} />}
           <SeguimientoCamion
             datos={seguimientoDe.get(a.id)!}
             contactos={contactosCamion.filter((c) => c.asignacion_id === a.id)}
@@ -703,6 +706,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             puedeEditar={permisos.editaOperacion}
             esAdmin={permisos.esAdmin}
           />
+          </>
         )}
         <AvisosChofer
           asignacionId={a.id}

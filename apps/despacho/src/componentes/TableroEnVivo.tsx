@@ -539,7 +539,7 @@ export default function TableroEnVivo({
         )}
         {diagnostico && <p className={diagnostico.grave ? 'tv-det-alerta' : undefined}>{diagnostico.texto}.</p>}
         {enViajeSinSenal && seg && seg.situacion !== 'en_linea' && seg.situacion !== 'sin_senal' && (
-          <p><Link className="tv-enlace" href={`/misiones/${a.mision?.id}#seguimiento-${a.id}`}>{SITUACION[seg.situacion].texto}: {SITUACION[seg.situacion].ayuda}</Link></p>
+          <p><Link className="tv-enlace" href={`/misiones/${a.mision_id}?camion=${a.id}`}>{SITUACION[seg.situacion].texto}: {SITUACION[seg.situacion].ayuda}</Link></p>
         )}
         {contacto?.nivel === 'sin_senal' && seg?.situacion !== 'manual' && <p className="tv-det-suave">Acción: esperar; la app envía los puntos al recuperar señal.</p>}
         {contacto?.nivel === 'llamar' && !enBloqueo && seg?.situacion !== 'manual' && <p>Confirme por teléfono dónde está el camión.</p>}

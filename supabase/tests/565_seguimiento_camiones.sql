@@ -33,6 +33,8 @@ insert into auth.users (email) values ('adm565@reynales.test') returning id as a
 update public.usuarios set activo = true, nombre = 'Lucía 565', perfiles = '{logistica}' where id = :'log';
 update public.usuarios set activo = true, nombre = 'Gerente 565', perfiles = '{gerencia}' where id = :'ger';
 update public.usuarios set activo = true, nombre = 'Comercial 565', perfiles = '{comercial}' where id = :'com';
+insert into auth.users (email) values ('com2-565@reynales.test') returning id as com2 \gset
+update public.usuarios set activo = true, nombre = 'Comercial B 565', perfiles = '{comercial}' where id = :'com2';
 update public.usuarios set activo = true, nombre = 'Admin 565', perfiles = '{administrador}' where id = :'adm';
 
 insert into public.clientes (razon_social, pais) values ('Cliente 565', 'PE') returning id as cli \gset
@@ -60,7 +62,7 @@ select id as perdido from camiones where clave = 'PERDIDO' \gset
 select id as linea from camiones where clave = 'LINEA' \gset
 select id as nuevo from camiones where clave = 'NUEVO' \gset
 set local session_replication_role = replica; -- etapas y horas directas: aquí no se prueba la salida de planta
-update public.asignaciones set etapa = 'en_ruta', salida_porteria = now() - interval '3 hours' where id in (select id from camiones);
+update public.asignaciones set etapa = 'en_ruta', salida_porteria = now() - interval '3 hours', salida_porteria_autorizada = true where id in (select id from camiones);
 update public.asignaciones set salida_porteria = now() - interval '10 minutes' where id = :'nuevo';
 update public.asignaciones set tel_estado_en = now() - interval '5 minutes' where id = :'singps';
 update public.asignaciones set ultima_senal = now() - interval '5 hours' where id = :'perdido';
@@ -115,12 +117,12 @@ update public.seguimiento_camion set proxima_verificacion = now() - interval '10
 select pg_temp.verificar(pg_temp.tipos(:'sinapp') = 'seguimiento_por_verificar', 'la verificación vencida avisa');
 select public.alarmas_sincronizar(true) \gset
 select public.alarmas_sincronizar(true) \gset
-select pg_temp.verificar((select count(*) from public.alarmas where tipo = 'seguimiento_por_verificar' and ref_id = :'sinapp' and cerrada_en is null) = 1, 'dos revisiones seguidas dejan una sola alarma');
+select pg_temp.verificar((select count(*) from public.alarmas where tipo = 'seguimiento_por_verificar' and ref_id = :'sinapp' and estado <> 'resuelta') = 1, 'dos revisiones seguidas dejan una sola alarma');
 set local role authenticated;
 select public.seguimiento_registrar_contacto(:'sinapp', now(), 'whatsapp_chofer', null, 'detenido', 'Entre Ríos', null, null) \gset
 reset role;
 select public.alarmas_sincronizar(true) \gset
-select pg_temp.verificar(not exists (select 1 from public.alarmas where tipo = 'seguimiento_por_verificar' and ref_id = :'sinapp' and cerrada_en is null), 'el contacto nuevo la cierra');
+select pg_temp.verificar(not exists (select 1 from public.alarmas where tipo = 'seguimiento_por_verificar' and ref_id = :'sinapp' and estado <> 'resuelta'), 'el contacto nuevo la cierra');
 select pg_temp.verificar((select count(*) from public.seguimiento_contactos where asignacion_id = :'sinapp') = 2, 'la historia conserva los dos contactos');
 
 -- 5. Escalamiento configurable a gerencia; «no respondió» no cuenta como noticia.
@@ -137,7 +139,7 @@ reset role;
 set local session_replication_role = replica;
 update public.asignaciones set tel_estado_en = now() - interval '3 hours', salida_porteria = now() - interval '4 hours' where id = :'singps';
 set local session_replication_role = origin;
-select pg_temp.verificar(pg_temp.tipos(:'singps') = 'camion_sin_gps,seguimiento_escalado', 'pasado el plazo sube a gerencia aunque se haya llamado sin respuesta');
+select pg_temp.verificar(pg_temp.tipos(:'singps') = 'seguimiento_escalado,sin_contacto_aviso', 'pasado el plazo sube a gerencia aunque se haya llamado sin respuesta; «sin posición» no repite a «sin contacto»');
 select pg_temp.verificar((select nivel = 'escalada' and perfiles = '{gerencia}' from public.alarma_tipos where tipo = 'seguimiento_escalado'), 'el escalamiento es de gerencia');
 
 -- 6. Responsable y anulación.
@@ -161,6 +163,9 @@ select pg_temp.verificar(not has_function_privilege('anon', 'public.seguimiento_
   and not has_function_privilege('authenticated', 'public.alarmas_fuentes(boolean)', 'execute')
   and not has_table_privilege('authenticated', 'public.seguimiento_contactos', 'update')
   and not has_table_privilege('anon', 'public.seguimiento_contactos', 'select'), 'permisos: internas cerradas, historia sin edición y nada para anon');
+-- Un cliente sin comercial lo ven todos; con otro comercial asignado, deja de verse.
+select pg_temp.como(:'adm');
+update public.clientes set comercial_id = :'com2' where id = :'cli';
 select pg_temp.como(:'com');
 set local role authenticated;
 select pg_temp.verificar((select count(*) from public.seguimiento_camiones(:'m1')) = 0 and (select count(*) from public.seguimiento_contactos) = 0, 'comercial no ve camiones de clientes ajenos');

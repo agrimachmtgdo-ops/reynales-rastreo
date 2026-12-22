@@ -299,7 +299,7 @@ begin
   on conflict (asignacion_id) do update
      set responsable_id = excluded.responsable_id, responsable_en = now(), proxima_verificacion = excluded.proxima_verificacion, actualizado_en = now();
   insert into public.seguimiento_historial (asignacion_id, accion, detalle, usuario_id)
-  values (p_asignacion, 'responsable', v_nombre || ' · verificar ' || to_char(p_proxima at time zone 'America/La_Paz', 'DD/MM HH24:MI'), auth.uid());
+  values (p_asignacion, 'responsable', v_nombre || ' · verificar ' || to_char(p_proxima at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI'), auth.uid());
 end $$;
 revoke all on function public.seguimiento_asignar(uuid, uuid, timestamptz) from public, anon;
 grant execute on function public.seguimiento_asignar(uuid, uuid, timestamptz) to authenticated;
@@ -371,7 +371,7 @@ set search_path = public, pg_temp as $$
   with x as (
     select b.*, coalesce(v.placa, 'sin placa') as placa, concat_ws(' · ', c.nombre, m.codigo, cl.razon_social) as quienes,
            (select 'Atiende ' || u.nombre from public.usuarios u where u.id = b.responsable_id) as atiende,
-           '/misiones/' || b.mision_id || '#seguimiento-' || b.asignacion_id as ir
+           '/misiones/' || b.mision_id || '?camion=' || b.asignacion_id as ir
       from public.seguimiento_base() b
       join public.asignaciones a on a.id = b.asignacion_id
       join public.misiones m on m.id = b.mision_id
@@ -382,7 +382,7 @@ set search_path = public, pg_temp as $$
   )
   -- Nunca vinculó la aplicación.
   select 'camion_sin_app', x.asignacion_id::text, 'Camión ' || x.placa || ' viaja sin la aplicación vinculada',
-         x.quienes || ' · en viaje desde ' || to_char(x.inicio_viaje at time zone 'America/La_Paz', 'DD/MM HH24:MI')
+         x.quienes || ' · en viaje desde ' || to_char(x.inicio_viaje at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')
            || '. Vincule la aplicación o páselo a seguimiento manual.',
          x.atiende, x.ir, x.inicio_viaje, jsonb_build_object('mision_id', x.mision_id)
     from x where x.situacion = 'sin_app'
@@ -390,21 +390,23 @@ set search_path = public, pg_temp as $$
   union all
   -- Vinculada y con contacto (o sin él), pero todavía sin una posición. La señal perdida va en «sin contacto».
   select 'camion_sin_gps', x.asignacion_id::text, 'Camión ' || x.placa || ' sin primera posición GPS',
-         x.quienes || ' · en viaje desde ' || to_char(x.inicio_viaje at time zone 'America/La_Paz', 'DD/MM HH24:MI')
+         x.quienes || ' · en viaje desde ' || to_char(x.inicio_viaje at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')
            || '. Pida al chofer que active la ubicación.',
          x.atiende, x.ir, x.inicio_viaje, jsonb_build_object('mision_id', x.mision_id)
     from x where x.situacion = 'sin_gps'
      and x.inicio_viaje < now() - make_interval(mins => public.config_entero('seguimiento_sin_gps_min', 60))
+     -- Si además el teléfono calla, ya avisa «sin contacto»: no se abren dos alarmas por el mismo camión.
+     and (x.ultima_comunicacion is null or x.ultima_comunicacion >= now() - make_interval(mins => public.config_entero('sin_contacto_aviso_min', 120)))
   union all
   -- Alguien quedó en volver a verificar y la hora pasó.
   select 'seguimiento_por_verificar', x.asignacion_id::text, 'Verificar camión ' || x.placa,
-         x.quienes || ' · la verificación era a las ' || to_char(x.proxima_verificacion at time zone 'America/La_Paz', 'HH24:MI "del" DD/MM'),
+         x.quienes || ' · la verificación era a las ' || to_char(x.proxima_verificacion at time zone 'America/La_Paz', 'HH24:MI "del" DD/MM/YYYY'),
          x.atiende, x.ir, x.proxima_verificacion, jsonb_build_object('mision_id', x.mision_id)
     from x where x.situacion <> 'en_linea' and x.proxima_verificacion < now()
   union all
   -- Ni teléfono ni contacto humano con respuesta en N horas.
   select 'seguimiento_escalado', x.asignacion_id::text, 'Sin noticias del camión ' || x.placa,
-         x.quienes || ' · última noticia ' || to_char(x.ultima_noticia at time zone 'America/La_Paz', 'DD/MM HH24:MI')
+         x.quienes || ' · última noticia ' || to_char(x.ultima_noticia at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')
            || ' · ' || case x.situacion when 'sin_app' then 'aplicación sin vincular' when 'sin_gps' then 'sin primera posición'
                                         when 'manual' then 'seguimiento manual' else 'señal perdida' end,
          x.atiende, x.ir, x.ultima_noticia + make_interval(hours => public.config_entero('seguimiento_escalar_h', 12)),
