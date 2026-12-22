@@ -1,3 +1,4 @@
+import { EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
@@ -19,6 +20,7 @@ import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/compone
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { documentosCamion, textoFaltaCarga } from '@/lib/documentosCarga';
+import { AVISO_SIN_PEDIDO, sinVinculo, type Alcance } from '@/lib/exportaciones';
 import { Req } from '@/componentes/Obligatorio';
 import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, regularizarCamion, verificarIdentidad } from '../acciones';
 import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
@@ -91,6 +93,9 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   // Contrato y anticipo antes de cargar: solo mientras no empezó la carga (la base es la que detiene).
   const sinEmpezar = c.etapa === 'programado' && !c.inicio_carga && !!envioPedido?.pedido_id;
   const documentos = documentosCamion(sinEmpezar ? (await supabase.rpc('camion_documentos_carga', { p_asignacion: id })).data : null);
+  // Exportación sin pedido: el control anterior no la alcanza; se advierte y no se detiene.
+  const sinPedido = c.etapa === 'programado' && !envioPedido?.pedido_id && (c.tramo ?? 1) === 1
+    && sinVinculo(((await supabase.rpc('camion_exportacion', { p_asignacion: id })).data as { alcance: Alcance } | null)?.alcance ?? 'anterior');
   const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
   const sacos: SacosCamion | null = enSacos.length
     ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
@@ -236,7 +241,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
           </p>
           <p className="detalle-cabecera-ficha">
-            Misión <Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link>
+            Misión <EnlacePantalla href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</EnlacePantalla>
             {' · '}{mismoNombre(chofer, transportista) ? chofer : <>{chofer ?? 'Sin chofer'} (chofer) · {transportista ?? 'Sin transportista'}</>}
             {c.toneladas_cargadas != null && ` · ${Number(c.toneladas_cargadas).toLocaleString('es-BO')} t ${pesado ? 'en balanza' : 'previstas'}`}
           </p>
@@ -247,6 +252,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       {documentos.faltan.length > 0 && !documentos.autorizado && (
         <div className="mensaje-error" role="alert"><strong>No cargue todavía: falta {textoFaltaCarga(documentos.faltan)}.</strong> Avise a Comercial. Solo el Gerente General autoriza este camión sin eso.</div>
       )}
+      {sinPedido && <div className="aviso-cotizado" role="status"><strong>{AVISO_SIN_PEDIDO}</strong> Avise a Logística antes de cargar.</div>}
       {etapas && !cancelado && (
         <BarraEtapasCamion resumen={etapas} fichaAlmacen=""
           marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null}

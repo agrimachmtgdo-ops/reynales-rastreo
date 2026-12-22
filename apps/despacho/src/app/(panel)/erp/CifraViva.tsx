@@ -8,6 +8,7 @@ const leerNumero = (v: string): number => leerMonto(v) ?? 0;
 /**
  * Cifra del resumen que se recalcula mientras se escribe.
  * modo «lineas»: suma cant_i × precio_i de `filas` líneas. modo «por»: campo × factor (p. ej. precio por t × toneladas).
+ * modo «suma»: suma campo_0, campo_1… de `filas` casillas.
  * modo «campo»: el valor del campo tal cual. modo «producto»: campo × campo2 (toneladas × precio).
  * modo «marcados»: suma el data-monto de las casillas marcadas con nombre `campo` (o las cuenta, con `contar`);
  *   con `soloMoneda` solo las que tienen data-moneda igual.
@@ -17,7 +18,7 @@ export default function CifraViva({
   modo, filas = 0, campo = '', campo2 = '', factor = 1, moneda = 'BOB', campoMoneda, grande = false,
   base = 0, mas, menos, negar = false, contar = false, soloMoneda, formato = 'dinero', requiere, clase,
 }: {
-  modo: 'lineas' | 'por' | 'campo' | 'producto' | 'marcados'; filas?: number; campo?: string; campo2?: string; factor?: number;
+  modo: 'suma' | 'lineas' | 'por' | 'campo' | 'producto' | 'marcados'; filas?: number; campo?: string; campo2?: string; factor?: number;
   moneda?: 'BOB' | 'USD'; campoMoneda?: string; grande?: boolean; base?: number; mas?: string; menos?: string; negar?: boolean;
   contar?: boolean; soloMoneda?: 'BOB' | 'USD'; formato?: 'dinero' | 'numero' | 'kg'; requiere?: string; clase?: string;
 }) {
@@ -34,7 +35,8 @@ export default function CifraViva({
     const calcular = () => {
       if (requiere && !val(requiere).trim()) { setTexto('—'); return; }
       let t = 0;
-      if (modo === 'lineas') for (let i = 0; i < filas; i++) t += leerNumero(val(`cant_${i}`)) * leerNumero(val(`precio_${i}`));
+      if (modo === 'suma') for (let i = 0; i < filas; i++) t += leerNumero(val(`${campo}_${i}`));
+      else if (modo === 'lineas') for (let i = 0; i < filas; i++) t += leerNumero(val(`cant_${i}`)) * leerNumero(val(`precio_${i}`));
       else if (modo === 'producto') t = leerNumero(val(campo)) * leerNumero(val(campo2));
       else if (modo === 'marcados') {
         form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((c) => {

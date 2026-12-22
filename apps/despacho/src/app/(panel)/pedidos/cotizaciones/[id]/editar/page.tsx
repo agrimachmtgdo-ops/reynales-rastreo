@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
@@ -12,6 +13,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function PaginaEditarCotizacion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const sinAcceso = await avisoSinAcceso(`/pedidos/cotizaciones/${id}/editar`);
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
   const [{ data }, { data: filas }, o, libres] = await Promise.all([
     supabase.from('cotizaciones').select('*').eq('id', id).maybeSingle(),

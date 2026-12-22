@@ -1,3 +1,4 @@
+import { avisoSinAcceso, EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
@@ -41,7 +42,7 @@ function SeccionMision({ m, ficha }: { m: MisionFicha; ficha: NonNullable<Awaite
   return (
     <section className="tarjeta ficha-mision">
       <div className="carga-titulo">
-        <h2 style={{ margin: 0 }}><Link href={`/misiones/${m.id}`}>{m.codigo}</Link> · {m.cliente}</h2>
+        <h2 style={{ margin: 0 }}><EnlacePantalla href={`/misiones/${m.id}`}>{m.codigo}</EnlacePantalla> · {m.cliente}</h2>
         <span className={`etiqueta ${m.etapa}`}>{etapa(m.etapa)}</span>
       </div>
       <p className="ayuda">Destino: {m.destino} ({nombrePais(m.pais)}){m.factura ? ` · Factura ${m.factura}` : ''}{m.ultimoTramo > 1 ? ` · ${m.ultimoTramo} tramos (transbordo)` : ''}</p>
@@ -151,6 +152,8 @@ function SeccionMision({ m, ficha }: { m: MisionFicha; ficha: NonNullable<Awaite
 
 /** Ficha de un lote: toda su historia desde la fábrica hasta el cliente, para un reclamo o una auditoría. */
 export default async function PaginaFichaLote({ searchParams }: { searchParams: Promise<{ lote?: string; producto?: string }> }) {
+  const sinAcceso = await avisoSinAcceso('/lotes/ficha');
+  if (sinAcceso) return sinAcceso;
   const { lote = '', producto = '' } = await searchParams;
   const { ficha, opciones, error } = lote ? await cargarFichaLote(lote, producto || undefined) : { ficha: null, opciones: undefined, error: undefined };
   if (opciones) {

@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { detalleError } from '@/lib/errores';
 import { documentoConNumero, nombrePais, PAISES_DESTINO } from '@/lib/paises';
@@ -137,6 +138,8 @@ export default async function PaginaCatalogos({
 }) {
   const sp = await searchParams;
   const pestana: Pestana = PESTANAS.some((p) => p.id === sp.pestana) ? (sp.pestana as Pestana) : 'clientes';
+  const sinAcceso = await avisoSinAcceso(`/catalogos?pestana=${pestana}`);
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
 
   // Los transportistas se necesitan siempre (listas de choferes y vehículos).

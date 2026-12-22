@@ -43,7 +43,9 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Autorización de salida" ayuda="Camiones que necesitan autorización: antes de cargar, por contrato o anticipo; antes de salir, por crédito del cliente o peso en báscula." />
+      <Encabezado titulo="Autorización de salida" ayuda="Camiones que necesitan autorización: antes de cargar, por contrato o anticipo; antes de salir, por crédito del cliente o peso en báscula.">
+        <Link className="boton secundario erp-boton-link" href="/erp/despacho/exportaciones">Control de exportaciones</Link>
+      </Encabezado>
       <ComoFunciona>
         <p>Un camión de exportación no empieza a cargar si a su pedido le falta el contrato firmado o el anticipo pactado. Comercial lo completa en la
           proforma o el Gerente General autoriza ese camión con el motivo.</p>

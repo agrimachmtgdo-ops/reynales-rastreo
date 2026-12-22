@@ -371,6 +371,8 @@
 .erp-filtros-cartera { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .erp-filtros-cartera input[type='search'] { flex: 1 1 260px; max-width: 420px; min-height: 38px; padding: 0 12px; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; }
 .erp-filtros-cartera label { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--gris); }
+.erp-filtros-cartera label.erp-campo { flex-direction: row; }
+.erp-filtros-cartera .erp-campo input { width: 116px; }
 .erp-filtros-cartera select { min-height: 38px; width: auto; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; padding: 0 8px; }
 .erp-tabla.erp-cartera td, .erp-tabla.erp-tabla-resumen td { padding-top: 9px; padding-bottom: 9px; }
 .erp-tabla.erp-cartera .erp-cartera-moneda th { text-align: left; padding: 8px 16px 6px; color: #00612a; font-size: 13px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--e-borde); }

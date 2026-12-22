@@ -26,7 +26,7 @@ export default async function PaginaProveedor({ params, searchParams }: {
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Proveedor" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Proveedor" /></>;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Proveedor" /></>;
   const [{ filas, saldos, documentos }, pagosR, libroR, tercerosR] = await Promise.all([
     leerCarteraProveedores(supabase, hoyLaPaz()),
     supabase.rpc('erp_pagos_lista', { p_estado: null }), supabase.rpc('erp_libro_tercero', { p_tercero: id }), supabase.rpc('erp_terceros', { p_buscar: null }),

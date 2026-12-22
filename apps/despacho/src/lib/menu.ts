@@ -75,6 +75,8 @@ const DEFINICION: DefGrupo[] = [
   { titulo: 'Compras y Acopio', icono: 'recepciones', enlaces: [
     { href: '/erp/compras', modulo: 'erp', texto: 'Compras y órdenes', corto: 'Compras', icono: 'pedidos', claves: 'insumos proveedores orden de compra bolsas servicios', ver: veFinanzasErp },
     { href: '/erp/soya', modulo: 'erp', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', claves: 'productores grano lote precio', ver: veFinanzasErp },
+    { href: '/erp/compras/recorrido', modulo: 'erp', texto: 'Compras hasta el pago', corto: 'Recorrido', icono: 'deudas', claves: 'obligaciones factura proveedor anticipo saldo trazabilidad', ver: veFinanzasErp },
+    { href: '/erp/compras/documentos', modulo: 'erp', texto: 'Documentos de proveedores', corto: 'Documentos', icono: 'deudas', claves: 'factura cuf liquidacion recibo retencion respaldo distribuir', ver: veFinanzasErp },
     { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', claves: 'boletas productores', ver: veAcopio },
     { href: '/acopio/productores', modulo: 'acopio', texto: 'Productores', icono: 'usuarios', claves: 'proveedores mani', ver: veAcopio },
     { href: '/acopio/precios', modulo: 'acopio', texto: 'Precios de acopio', corto: 'Precios', icono: 'precios', claves: 'calibre campaña', ver: veLiquidacionAcopio },
@@ -110,6 +112,7 @@ const DEFINICION: DefGrupo[] = [
     { href: '/', texto: 'Seguimiento en vivo', corto: 'Seguimiento', icono: 'tablero', claves: 'tablero camiones mapa rastreo', ver: operaDespacho },
     { href: '/misiones/bloqueos', modulo: 'despacho', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', claves: 'carretera paro', ver: operaDespacho },
     { href: '/erp/despacho', modulo: 'erp', texto: 'Autorización de salida', corto: 'Salida', icono: 'firmas', claves: 'control de despacho camion limite credito', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
+    { href: '/erp/despacho/exportaciones', modulo: 'erp', texto: 'Control de exportaciones', corto: 'Exportaciones', icono: 'reportes', claves: 'exportacion contrato anticipo pedido proforma autorizacion excepciones historial', ver: (p) => todo(p) || veFinanzasErp(p) || despachoErp(p) },
     { href: '/porteria', modulo: 'despacho', texto: 'Portería', icono: 'almacen', claves: 'guardia puerta entrada salida placa', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion', 'logistica') },
     { href: '/erp/fletes', modulo: 'erp', texto: 'Liquidación de fletes', corto: 'Fletes', icono: 'fletes', claves: 'transporte camiones choferes liquidar', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
     { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba semanal', corto: 'Estiba', icono: 'estiba', claves: 'estibadores carguio cuadrilla', ver: operaDespacho },
