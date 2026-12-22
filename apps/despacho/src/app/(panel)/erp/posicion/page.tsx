@@ -3,7 +3,7 @@ import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { CLASES_FIRMA, avisoCobertura, kilos, leerYo, num, type CuentaPropia, type Moneda } from '@/lib/erp';
+import { cambio, CLASES_FIRMA, avisoCobertura, kilos, leerYo, num, type CuentaPropia, type Moneda } from '@/lib/erp';
 import { totalCartera } from '@/lib/carteras';
 import { leerCarteraClientes, leerCarteraProveedores } from '@/lib/carterasServidor';
 import { leerAprobaciones } from '@/lib/aprobacionesServidor';
@@ -77,7 +77,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tabla-envoltura">
-          <table className="erp-tabla erp-resumen">
+          <table className="erp-tabla erp-tabla-resumen">
             <thead><tr><th>Concepto</th><th className="num">USD</th><th className="num">Bs</th><th className="num">Vencido USD</th><th className="num">Vencido Bs</th><th>Cobertura</th></tr></thead>
             <tbody>
               <tr><td><Link href="/erp/cuentas"><strong>Caja y bancos</strong></Link></td><td className="num"><strong>{monto(num(p.totales.USD), 'USD')}</strong></td><td className="num"><strong>{monto(num(p.totales.BOB), 'BOB')}</strong></td>
@@ -113,7 +113,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
 
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
-        <div className="erp-tarjeta-cabeza"><h2>Entran y salen en los próximos {p.dias} días</h2><span className="ayuda">Próximo día de pagos: {fechaCorta(p.proximo_pago)}{p.dia_pagos ? '' : ' (falta fijar el día)'}{p.tc ? ` · TC del día ${p.tc}` : ''}</span></div>
+        <div className="erp-tarjeta-cabeza"><h2>Entran y salen en los próximos {p.dias} días</h2><span className="ayuda">Próximo día de pagos: {fechaCorta(p.proximo_pago)}{p.dia_pagos ? '' : ' (falta fijar el día)'}{p.tc ? ` · TC del día ${cambio(p.tc)}` : ''}</span></div>
         {conMovimiento.length > 0 && (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla">

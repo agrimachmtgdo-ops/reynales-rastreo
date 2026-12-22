@@ -1,5 +1,5 @@
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_COBRO, MEDIOS, num } from '@/lib/erp';
+import { cambio, ESTADOS_COBRO, MEDIOS, num } from '@/lib/erp';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
@@ -183,7 +183,7 @@ export function TablaDifCambio({ difs }: { difs: Dif[] }) {
               {difs.map((d, i) => (
                 <tr key={i}>
                   <td>{fechaCorta(d.fecha)}</td><td>{d.cliente}</td><td>{d.factura} · C-{d.cobro}</td>
-                  <td className="num">{monto(num(d.monto_usd), 'USD')}</td><td className="num">{num(d.tc_factura)}</td><td className="num">{num(d.tc_cobro)}</td>
+                  <td className="num">{monto(num(d.monto_usd), 'USD')}</td><td className="num">{cambio(d.tc_factura)}</td><td className="num">{cambio(d.tc_cobro)}</td>
                   <td className="num">{monto(num(d.dif_bs), 'BOB')}</td>
                 </tr>
               ))}

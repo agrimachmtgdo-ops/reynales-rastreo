@@ -5,6 +5,7 @@ import { fechaCorta } from '@/lib/tesoreria';
 import { kilos, leerYoVentas, num } from '@/lib/erp';
 import { Encabezado, FaltaMigracion, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
+import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ export default async function PaginaPorFacturar() {
                 {camiones.map((c) => (
                   <tr key={c.asignacion_id}>
                     <td>{fechaCorta(c.fecha)}</td>
-                    <td><strong>{c.placa ?? '—'}</strong><span className="erp-secundario">{[c.mision, c.etapa].filter(Boolean).join(' · ')}</span></td>
+                    <td><strong>{c.placa ?? '—'}</strong><span className="erp-secundario">{[c.mision, c.etapa && (ETIQUETA_ETAPA[c.etapa as Etapa] ?? c.etapa)].filter(Boolean).join(' · ')}</span></td>
                     <td>{c.tercero_id ? <Link href={`/erp/cobros?cliente=${c.tercero_id}`}>{c.cliente}</Link> : c.cliente ?? '—'}</td>
                     <td className="num">{c.sacos ?? '—'}</td><td className="num">{c.neto_kg ? kilos(num(c.neto_kg)) : '—'}</td>
                     <td>{num(c.ventas_abiertas) > 0 ? <Chip tono="ok">Sí</Chip> : <Chip tono="espera">Falta la venta</Chip>}</td>

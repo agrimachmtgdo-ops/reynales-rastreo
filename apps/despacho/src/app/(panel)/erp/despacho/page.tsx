@@ -7,6 +7,7 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip } from '../Controles';
 import Confirmar from '../Confirmar';
 import { autorizarDespacho, fijarControlDespacho } from '../acciones';
+import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,7 +95,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
         <div className="erp-tarjeta-cabeza"><h2>Camiones por salir y de los últimos 7 días</h2></div>
         {despachos.length === 0 ? <p className="erp-vacio">No hay camiones de planta con carga en estos días.</p> : (
           <div className="erp-tabla-envoltura">
-            <table className="erp-tabla">
+            <table className="erp-tabla erp-tabla-ajusta">
               <thead><tr><th>Camión</th><th>Cliente</th><th>Crédito</th><th>Báscula</th><th></th></tr></thead>
               <tbody>
                 {despachos.map((d) => {
@@ -103,7 +104,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
                   const faltaPeso = c.peso_requiere && !c.peso_autorizado;
                   return (
                     <tr key={d.asignacion_id}>
-                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
+                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {ETIQUETA_ETAPA[d.etapa as Etapa] ?? d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
                       <td>{d.cliente ?? '—'}</td>
                       <td>{!c.nacional ? <span className="ayuda">Exportación</span> : c.credito_requiere
                         ? <><Chip tono={c.credito_autorizado ? 'ok' : 'error'}>{c.credito_autorizado ? 'Autorizado' : 'Requiere autorización'}</Chip>
@@ -163,7 +164,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
         </div>
         {bascula.length === 0 ? <p className="erp-vacio">Sin camiones ensacados pesados en el mes.</p> : (
           <div className="erp-tabla-envoltura">
-            <table className="erp-tabla">
+            <table className="erp-tabla erp-tabla-ajusta">
               <thead><tr><th>Fecha</th><th>Camión</th><th>Cliente</th><th className="num">Sacos</th><th className="num">Esperado</th><th className="num">Báscula</th><th>Diferencia</th><th>Autorización</th></tr></thead>
               <tbody>
                 {bascula.map((b) => (

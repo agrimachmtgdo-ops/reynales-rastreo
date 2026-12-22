@@ -30,7 +30,7 @@ export default async function PaginaCredito({ searchParams }: { searchParams: Pr
       <AvisoLectura />
       <Encabezado titulo="Crédito de clientes" ayuda="Límite y plazo de cada cliente de venta nacional. Los fija el Gerente General." />
       <Resultado ok={ok} error={error} />
-      <p className="mensaje-aviso" role="status">Hoy hay dos límites: este lo revisan la salida del camión y la venta local; la confirmación del pedido revisa el de <Link href="/cobranzas/gestion">Gestión de cobranza</Link>. Se unifican en la fase F2.</p>
+      <p className="mensaje-aviso" role="status">Hoy hay dos límites: este lo revisan la salida del camión y la venta local; la confirmación del pedido revisa el de <Link href="/cobranzas/gestion">Gestión de cobranza</Link>. Se unificarán en una etapa posterior.</p>
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Límite que usa la salida del camión</h2></div>
         {creditos.length === 0 ? <p className="erp-vacio">Ningún cliente tiene límite. Sin límite, cualquier deuda pide autorización.</p> : (

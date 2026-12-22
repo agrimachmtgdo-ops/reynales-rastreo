@@ -29,7 +29,7 @@ type Factura = FacturaAbierta & {
 };
 type Movimiento = { fecha: string; tipo: string; documento: string; detalle: string | null; moneda: M; cargo: number; abono: number; saldo: number };
 type Venta = {
-  id: string; numero: number; tercero_id: string; producto: string | null; toneladas: number; facturado_t: number; moneda: M; precio_t: number;
+  id: string; numero: number; tercero_id: string; producto: string | null; toneladas: number | null; facturado_t: number; moneda: M; precio_t: number;
   forma_pago: string; estado: string; referencia: string | null; documento: string;
 };
 type PorFacturar = { asignacion_id: string; tercero_id: string | null };
@@ -244,7 +244,7 @@ export default async function PaginaCuentasPorCobrar({ searchParams }: {
                           </dl>
                         </details>
                       )}</td>
-                    <td>{f.vence ? fechaCorta(f.vence) : '—'}{num(f.dias_vencida) > 0 ? <><br /><Chip tono="error">{f.dias_vencida} días vencida</Chip></> : null}</td>
+                    <td>{f.vence ? fechaCorta(f.vence) : '—'}{num(f.dias_vencida) > 0 && num(f.saldo) > 0.005 ? <><br /><Chip tono="error">{f.dias_vencida} días vencida</Chip></> : null}</td>
                     <td>{f.dex ? `DEX ${f.dex}` : <span className="ayuda">Sin DEX</span>}{f.certificados ? <span className="erp-secundario">{f.certificados}</span> : null}</td>
                     {yo.factura ? (
                       <td>
@@ -289,8 +289,8 @@ export default async function PaginaCuentasPorCobrar({ searchParams }: {
                     <tr key={v.id}>
                       <td><strong>V-{v.numero}</strong><span className="erp-secundario">{v.referencia ?? v.documento}</span></td>
                       <td>{v.producto ?? '—'}</td>
-                      <td className="num">{num(v.toneladas).toLocaleString('es-BO')} t</td><td className="num">{num(v.facturado_t).toLocaleString('es-BO')} t</td>
-                      <td className="num">{Math.max(num(v.toneladas) - num(v.facturado_t), 0).toLocaleString('es-BO')} t</td>
+                      <td className="num">{v.toneladas === null ? 'Sin cantidad fija' : `${num(v.toneladas).toLocaleString('es-BO')} t`}</td><td className="num">{num(v.facturado_t).toLocaleString('es-BO')} t</td>
+                      <td className="num">{v.toneladas === null ? '—' : `${Math.max(num(v.toneladas) - num(v.facturado_t), 0).toLocaleString('es-BO')} t`}</td>
                       <td>{FORMAS_PAGO_VENTA[v.forma_pago] ?? v.forma_pago}</td>
                       <td><Link href="/erp/ventas">Ver ventas</Link></td>
                     </tr>

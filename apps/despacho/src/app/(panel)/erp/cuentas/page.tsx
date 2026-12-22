@@ -236,7 +236,7 @@ export default async function PaginaCuentas({ searchParams }: {
                   </tr>
                 ); })}
                 <tr className="erp-cartera-total"><td colSpan={2}>Total {m === 'USD' ? 'USD' : 'Bs'}</td><td className="num">{monto(vivas.reduce((a, c) => a + num(c.saldo), 0), m)}</td>
-                  <td colSpan={6}>{sin > 0 ? `${sin} ${sin === 1 ? 'cuenta' : 'cuentas'} sin comprobación` : 'Todas comprobadas'}</td></tr>
+                  <td colSpan={6}>{sin > 0 ? `${sin} ${sin === 1 ? 'cuenta' : 'cuentas'} sin comprobación` : 'Comprobadas a la fecha indicada'}</td></tr>
                 </tbody>
                 );
               })}

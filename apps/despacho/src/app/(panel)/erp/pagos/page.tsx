@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { volverSeguro } from '@/lib/carteras';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
+import { estadoPago, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -137,7 +137,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                         {p.referencia ? <span className="erp-secundario">Ref. {p.referencia}</span> : null}
                         {p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
                       <td className="num"><strong>{monto(num(p.monto), p.moneda)}</strong></td>
-                      <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>
+                      <td><Chip tono={tonoEstado(p.estado)}>{estadoPago(p.estado)}</Chip>
                         <span className="erp-secundario">Registró {p.registrado_por}{p.aprobado_por ? ` · aprobó ${p.aprobado_por}` : ''}</span>
                         {x?.urgente ? <span className="erp-secundario"><Chip tono="error">Urgente</Chip> {x.urgente_motivo}</span> : null}
                         {x?.propuesta_numero ? <span className="erp-secundario"><Link href={`/erp/propuestas?id=${x.propuesta_id}`}>Propuesta {x.propuesta_numero}</Link></span> : null}

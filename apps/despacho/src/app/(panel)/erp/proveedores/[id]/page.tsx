@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS, MEDIOS, hoyLaPaz, kilos, leerYo, num } from '@/lib/erp';
+import { estadoPago, MEDIOS, hoyLaPaz, kilos, leerYo, num } from '@/lib/erp';
 import { MONEDAS_CARTERA, ORIGEN_DEUDA, conFiltros, totalCartera, volverSeguro, type Moneda } from '@/lib/carteras';
 import { leerCarteraProveedores } from '@/lib/carterasServidor';
 import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
@@ -99,7 +99,7 @@ export default async function PaginaProveedor({ params, searchParams }: {
                     <td><strong>{p.tipo === 'anticipo' ? 'A' : 'P'}-{p.numero}</strong></td>
                     <td>{p.tipo === 'anticipo' ? 'Anticipo' : 'Pago'} · {MEDIOS[p.medio] ?? p.medio}{p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
                     <td>{fechaCorta(p.fecha)}</td><td className="num">{monto(num(p.monto), p.moneda)}</td>
-                    <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>{['registrado', 'aprobado'].includes(p.estado) ? <span className="erp-secundario">No descuenta hasta ejecutarse</span> : null}</td>
+                    <td><Chip tono={tonoEstado(p.estado)}>{estadoPago(p.estado)}</Chip>{['registrado', 'aprobado'].includes(p.estado) ? <span className="erp-secundario">No descuenta hasta ejecutarse</span> : null}</td>
                   </tr>
                 ))}
               </tbody>
