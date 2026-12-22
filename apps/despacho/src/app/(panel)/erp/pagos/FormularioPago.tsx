@@ -8,14 +8,14 @@ import { avisos, cifraCampo, disponible, enBs, leerCifra, quienAprueba, r2, type
 
 export type TerceroPago = { id: string; nombre: string; documento: string | null; roles: string[]; cuenta: string | null };
 export type DocumentoPago = {
-  valor: string; origen: 'soya' | 'compra' | 'flete' | 'estiba'; id: string; tercero_id: string; titulo: string; detalle: string;
+  valor: string; origen: 'soya' | 'compra' | 'flete' | 'estiba' | 'apertura'; id: string; tercero_id: string; titulo: string; detalle: string;
   moneda: Moneda; monto: number; pagado: number;
 };
 export type SaldoTercero = { BOB: number; USD: number };
 /** Pagos (no anticipos) por aprobar o por pagar: suman «en trámite». */
 export type PagoEnTramite = { tercero_id: string; moneda: Moneda; monto: number; origen_id: string | null };
 
-const ORIGEN: Record<DocumentoPago['origen'], string> = { soya: 'soya', compra: 'compra', flete: 'fletes', estiba: 'estiba' };
+const ORIGEN: Record<DocumentoPago['origen'], string> = { soya: 'soya', compra: 'compra', flete: 'fletes', estiba: 'estiba', apertura: 'saldo inicial' };
 const ORDEN_MEDIOS = ['transferencia', 'cheque', 'deposito', 'qr', 'efectivo'] as const;
 const dinero = (n: number, m: Moneda) => `${m === 'USD' ? '$us' : 'Bs'} ${cifraCampo(n)}`;
 

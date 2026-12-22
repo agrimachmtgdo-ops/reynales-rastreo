@@ -9,12 +9,16 @@ export type SaldoTerceroErp = SaldoLibro & { roles: string[]; soya_kg_sin_precio
 
 /** Cartera de proveedores con las mismas lecturas en Cuentas por pagar, en la ficha y en el Resumen financiero. */
 export async function leerCarteraProveedores(supabase: Cliente, hoy: string): Promise<{ filas: FilaCartera[]; saldos: SaldoTerceroErp[]; documentos: DocumentoPorPagar[] }> {
-  const [saldos, lotes, compras, fletes, estiba, pagos] = await Promise.all([
+  const [saldos, lotes, compras, fletes, estiba, pagos, f2] = await Promise.all([
     supabase.rpc('erp_saldos'), supabase.rpc('erp_soya_lotes'), supabase.rpc('erp_compras_lista', { p_estado: null }), supabase.rpc('erp_fletes_lista'),
     supabase.rpc('erp_estiba_lista'), supabase.rpc('erp_pagos_lista', { p_estado: 'pagado' }),
+    supabase.rpc('fin_apertura_por_pagar'),
   ]);
   type Docs = Parameters<typeof documentosPorPagar>[0];
+  // Una base sin F2 no tiene la función: no hay documentos de apertura.
+  const inicial = (f2.error ? null : f2.data) as Pick<Docs, 'apertura' | 'aplicados'> | null;
   const documentos = documentosPorPagar({
+    apertura: inicial?.apertura, aplicados: inicial?.aplicados,
     lotes: (lotes.data ?? []) as Docs['lotes'], compras: (compras.data ?? []) as Docs['compras'], fletes: (fletes.data ?? []) as Docs['fletes'],
     estiba: (estiba.data ?? []) as Docs['estiba'], pagos: (pagos.data ?? []) as Docs['pagos'],
   });

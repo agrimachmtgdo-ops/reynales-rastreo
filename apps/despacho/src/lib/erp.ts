@@ -14,7 +14,8 @@ export const CARGOS: Record<string, string> = {
 };
 
 export const ROLES_TERCERO: Record<string, string> = {
-  cliente: 'Cliente', proveedor: 'Proveedor', transportista: 'Transportista', cuadrilla: 'Cuadrilla', chofer: 'Chofer',
+  cliente: 'Cliente', proveedor: 'Proveedor', transportista: 'Transportista', productor: 'Productor', prestador: 'Prestador de servicios',
+  cuadrilla: 'Cuadrilla', chofer: 'Chofer', otro: 'Otro acreedor o deudor',
 };
 
 export const ESTADOS: Record<string, string> = {

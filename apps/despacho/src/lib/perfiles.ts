@@ -113,6 +113,8 @@ export interface Permisos {
    * la base decide qué hace cada cargo.
    */
   cargoErp: string | null;
+  /** F2: tiene plantas asignadas en Finanzas. Solo usa el consolidado, la ficha y la apertura, que filtran por planta. */
+  finRestringido: boolean;
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
@@ -179,8 +181,8 @@ export function veLiquidacionAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): 
  * Fase 1 · D · ¿Ve las cuentas por pagar a productores, los pagos y anticipos y el estado de cuenta? Administrador,
  * gerencia, producción o tesorería, igual que acopio_ve_pagos() en la base. Almacén no.
  */
-export function veCuentasAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
-  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion' || x === 'tesoreria');
+export function veCuentasAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'> & { finRestringido?: boolean }): boolean {
+  return !p.finRestringido && (p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion' || x === 'tesoreria'));
 }
 
 /**
@@ -193,7 +195,7 @@ export function registraPagosAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): 
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
-export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargoErp: string | null = null): Permisos {
+export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargoErp: string | null = null, finRestringido = false): Permisos {
   const perfiles = normalizarPerfiles(valor);
   const tiene = (p: Perfil) => perfiles.includes(p);
   const esAdmin = tiene('administrador');
@@ -229,12 +231,13 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargo
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),
     veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
-    gestionaCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria'),
-    veCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria') || esComercial,
+    gestionaCobranzas: esAdmin || tiene('gerencia') || (tiene('tesoreria') && !finRestringido),
+    veCobranzas: esAdmin || tiene('gerencia') || ((tiene('tesoreria') || esComercial) && !finRestringido),
     apruebaCobranzas: esAdmin || tiene('gerencia'),
-    gestionaTesoreria: esAdmin || tiene('gerencia') || tiene('tesoreria'),
+    gestionaTesoreria: esAdmin || tiene('gerencia') || (tiene('tesoreria') && !finRestringido),
     configuraTesoreria: esAdmin || tiene('gerencia'),
     modulosApagados,
     cargoErp,
+    finRestringido,
   };
 }
