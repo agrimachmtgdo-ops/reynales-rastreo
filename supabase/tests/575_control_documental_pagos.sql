@@ -76,7 +76,9 @@ select pg_temp.verificar(pg_temp.error_de(format('update public.erp_pagos set mo
   and pg_temp.error_de(format('update public.erp_compras set total = 1 where id = %L', :'c1')) like '%no cambia de proveedor%', 'lo aprobado no se altera, ni por debajo del panel');
 set local role authenticated;
 select public.erp_pago_hacer(:'p1', :'ba', null);
+reset role;
 select pg_temp.verificar(public.erp_saldo(:'t', 'BOB') = 0, 'sin vigencia, el pago se hace y la deuda baja como siempre');
+set local role authenticated;
 select pg_temp.verificar(x ->> 'estado' = 'pendiente' and x ->> 'codigo' like 'P-%' and jsonb_array_length(x -> 'pendientes') = 2 and (x ->> 'monto')::numeric = 1000 and x ->> 'operacion' like 'Compra %', 'la bandeja lo muestra con lo pendiente: respaldo y comprobante'),
        pg_temp.verificar((x ->> 'limite')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours' and (x ->> 'urgente')::boolean, 'un pago urgente se regulariza en 48 horas') from pg_temp.b(:'p1') x;
 
@@ -139,7 +141,9 @@ select pg_temp.verificar(true, 'un pago registrado antes de la vigencia no se fr
 select pg_temp.como(:'con'); select pg_temp.pagar(:'t', 800, :'c4') as p4 \gset
 select pg_temp.firmar(:'p4');
 select pg_temp.verificar(pg_temp.error_de(format('select public.erp_pago_hacer(%L, %L, null)', :'p4', :'ba')) like '%autorización excepcional%respaldo%' or pg_temp.error_de(format('select public.erp_pago_hacer(%L, %L, null)', :'p4', :'ba')) like '%autorización excepcional%factura%', 'vigente: condicionado no se ejecuta sin la excepción');
+reset role;
 select pg_temp.verificar(public.erp_saldo(:'t', 'BOB') = 900 - 100 + 800 - 200, 'la deuda sigue a la vista aunque el pago esté detenido');
+set local role authenticated;
 select public.erp_regularizacion_guardar(:'p4', 'Factura en camino', :'con', true);
 select pg_temp.verificar(pg_temp.error_de(format('select public.erp_pago_registrar(%L)', jsonb_build_object('tipo', 'pago', 'tercero_id', :'t', 'moneda', 'BOB', 'monto', 1, 'medio', 'efectivo', 'origen_tipo', 'compra', 'origen_id', :'c4'))) like '%supera el saldo%', 'la excepción documental no salta el tope del saldo');
 reset role; savepoint critica;
