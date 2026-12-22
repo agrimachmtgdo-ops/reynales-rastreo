@@ -7,11 +7,13 @@ import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '
 import { Chip } from '../Controles';
 import Confirmar from '../Confirmar';
 import { autorizarDespacho, fijarControlDespacho } from '../acciones';
+import { documentosCamion, etiquetaFaltaCarga, textoFaltaCarga } from '@/lib/documentosCarga';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 
 type Control = {
+  documentos_faltan?: string[]; documentos_requiere?: boolean; documentos_autorizado?: boolean;
   nacional: boolean; vencido_bs: number; pendiente_bs: number; limite_bs: number; credito_requiere: boolean; credito_autorizado: boolean;
   pesado: boolean; sacos: number | null; esperado_kg: number | null; neto_kg: number | null; diferencia_kg: number | null; margen_kg: number;
   peso_requiere: boolean; peso_autorizado: boolean;
@@ -19,7 +21,7 @@ type Control = {
 type Despacho = { asignacion_id: string; placa: string | null; mision: string | null; cliente: string | null; etapa: string; fecha: string; control: Control; autorizaciones: string | null };
 type Bascula = { asignacion_id: string; fecha: string; placa: string | null; cliente: string | null; sacos: number; esperado_kg: number; neto_kg: number; diferencia_kg: number; fuera_margen: boolean; autorizacion: string | null };
 
-/** Logística › Autorización de salida (/erp/despacho): deuda vencida o límite de crédito superado, y báscula fuera de ±100 kg, piden autorización antes de salir. */
+/** Logística › Autorización de salida (/erp/despacho): deuda vencida o límite de crédito superado, y báscula fuera de ±100 kg, piden autorización antes de salir; contrato o anticipo faltante, antes de cargar. */
 export default async function PaginaControlDespacho({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; mes?: string }> }) {
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
@@ -41,8 +43,10 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Autorización de salida" ayuda="Camiones que necesitan autorización antes de salir, por crédito del cliente o por peso en báscula." />
+      <Encabezado titulo="Autorización de salida" ayuda="Camiones que necesitan autorización: antes de cargar, por contrato o anticipo; antes de salir, por crédito del cliente o peso en báscula." />
       <ComoFunciona>
+        <p>Un camión de exportación no empieza a cargar si a su pedido le falta el contrato firmado o el anticipo pactado. Comercial lo completa en la
+          proforma o el Gerente General autoriza ese camión con el motivo.</p>
         <p>Un camión de venta nacional espera la autorización del Gerente General si el cliente tiene deuda vencida o si, con lo que debe,
           supera su límite de crédito.</p>
         <p>En báscula, el peso esperado es sacos × peso por saco más 100 g por cada saco vacío. Si el neto se aparta más de ±100 kg, el gerente
@@ -53,7 +57,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
       <section className="erp-tarjeta" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ fontSize: 16, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            Control de salida <Chip tono={yo.control_activo ? 'ok' : 'espera'}>{yo.control_activo ? 'Encendido' : 'Solo aviso'}</Chip>
+            Control de crédito y peso <Chip tono={yo.control_activo ? 'ok' : 'espera'}>{yo.control_activo ? 'Encendido' : 'Solo aviso'}</Chip>
           </h2>
           <p className="ayuda" style={{ margin: '6px 0 0', maxWidth: '70ch' }}>{yo.control_activo
             ? 'Un camión que requiere autorización no puede pasar de «programado» hasta que se autorice aquí.'
@@ -82,6 +86,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
           <table className="erp-tabla">
             <thead><tr><th>Control</th><th>Responsable</th><th>Qué revisa</th><th>Dónde se resuelve</th></tr></thead>
             <tbody>
+              <tr><td><strong>Contrato y anticipo</strong></td><td>Gerente General</td><td>Exportación, antes de cargar</td><td>La proforma del pedido, o esta pantalla</td></tr>
               <tr><td><strong>Crédito</strong></td><td>Gerente General</td><td>Deuda vencida o límite superado, en venta nacional</td><td>{yo.ve ? <Link href="/erp/cobros/credito">Límites de crédito</Link> : 'Esta pantalla'}</td></tr>
               <tr><td><strong>Peso</strong></td><td>Gerente encargado</td><td>Diferencia mayor a 100 kg en báscula</td><td>Esta pantalla</td></tr>
               <tr><td><strong>Calidad</strong></td><td><span className="erp-falta">Calidad, por designar</span></td><td>El lote debe estar liberado para cargarse</td><td><Link href="/lotes">Lotes y existencias</Link></td></tr>
@@ -96,16 +101,21 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
         {despachos.length === 0 ? <p className="erp-vacio">No hay camiones de planta con carga en estos días.</p> : (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla erp-tabla-ajusta">
-              <thead><tr><th>Camión</th><th>Cliente</th><th>Crédito</th><th>Báscula</th><th></th></tr></thead>
+              <thead><tr><th>Camión</th><th>Cliente</th><th>Contrato y anticipo</th><th>Crédito</th><th>Báscula</th><th></th></tr></thead>
               <tbody>
                 {despachos.map((d) => {
                   const c = d.control;
                   const faltaCredito = c.credito_requiere && !c.credito_autorizado;
                   const faltaPeso = c.peso_requiere && !c.peso_autorizado;
+                  const docs = documentosCamion(c);
+                  const faltaDocs = docs.faltan.length > 0 && !docs.autorizado && d.etapa === 'programado';
                   return (
                     <tr key={d.asignacion_id}>
                       <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {ETIQUETA_ETAPA[d.etapa as Etapa] ?? d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
                       <td>{d.cliente ?? '—'}</td>
+                      <td>{docs.autorizado ? <Chip tono="ok">Autorizado</Chip>
+                        : docs.faltan.length > 0 ? <Chip tono={faltaDocs ? 'error' : 'espera'}>{etiquetaFaltaCarga(docs.faltan)}</Chip>
+                        : <span className="ayuda">Nada pendiente</span>}</td>
                       <td>{!c.nacional ? <span className="ayuda">Exportación</span> : c.credito_requiere
                         ? <><Chip tono={c.credito_autorizado ? 'ok' : 'error'}>{c.credito_autorizado ? 'Autorizado' : 'Requiere autorización'}</Chip>
                           <span className="erp-secundario">Vencido {monto(num(c.vencido_bs), 'BOB')} · debe {monto(num(c.pendiente_bs), 'BOB')}{num(c.limite_bs) > 0 ? ` de ${monto(num(c.limite_bs), 'BOB')}` : ' · sin límite fijado'}</span></>
@@ -118,6 +128,15 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
                       )}{d.autorizaciones ? <span className="erp-secundario">{d.autorizaciones}</span> : null}</td>
                       <td>
                         <div className="erp-acciones-fila">
+                          {faltaDocs && yo.gg && (
+                            <form action={autorizarDespacho}>
+                              <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="documentos" />
+                              <input type="hidden" name="volver" value="/erp/despacho" />
+                              <Confirmar texto="Autorizar carga" claseBoton="boton boton-chico" titulo={`Autorizar la carga de ${d.placa ?? 'este camión'}`}
+                                detalle={`Al pedido le falta ${textoFaltaCarga(docs.faltan)}. La autorización vale solo para este camión y queda registrado quién la dio y por qué.`}
+                                confirmar="Autorizar carga" motivo />
+                            </form>
+                          )}
                           {faltaCredito && yo.gg && (
                             <form action={autorizarDespacho}>
                               <input type="hidden" name="asignacion" value={d.asignacion_id} /><input type="hidden" name="tipo" value="credito" />

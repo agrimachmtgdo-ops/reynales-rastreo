@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -24,9 +25,9 @@ export default async function PaginaLlamadas({ searchParams }: { searchParams: P
   }
   const soloSin = sp.ver !== 'todas';
   const [{ data, error }, { data: equipoData }] = await Promise.all([
-    supabase.from('llamadas_comerciales')
+    completas((d, h) => supabase.from('llamadas_comerciales')
       .select('id, momento, tipo, nombre, numero, cliente_id, conversacion_id, producto, nota, pidio_precio, usuario_id, devuelve_a, solicitud_id, clientes(nombre:razon_social)')
-      .gte('momento', new Date(Date.now() - 30 * 86400_000).toISOString()).order('momento', { ascending: false }).limit(500),
+      .gte('momento', new Date(Date.now() - 30 * 86400_000).toISOString()).order('momento', { ascending: false }).order('id').range(d, h)),
     supabase.rpc('wa_equipo'),
   ]);
   const equipo = (equipoData ?? []) as { id: string; nombre: string }[];

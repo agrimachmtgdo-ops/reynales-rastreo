@@ -259,7 +259,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   // B · Fechas
   const despachoAntes = e === 'borrador' && ((c.despacho_desde != null && c.despacho_desde < hoy) || c.despacho_hasta < hoy);
   // C · Requisitos del pedido
-  const { data: req } = e === 'aprobada' && !c.pedido_id ? await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id }) : { data: null };
+  const { data: req } = e === 'aprobada' ? await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id }) : { data: null };
   const requisitos = req as RequisitosPedido | null;
   // E6 · comprobantes de anticipo con su monto y fecha (sin la migración no se leen).
   const { data: anticiposDatos, error: errAnticipos } = requisitos?.anticipo_exigido
@@ -727,7 +727,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           {puede && (e === 'enviada' || e === 'vencida') && (
             <section className="tarjeta acciones-cot">
               <h2>El cliente aprobó</h2>
-              <p className="ayuda">{e === 'vencida' ? `Venció el ${formatoFecha(c.vence_el)}: si el cliente aprobó a tiempo, regístrelo con la fecha real.` : `Vence el ${formatoFecha(c.vence_el)}.`} Para aprobarla hace falta una constancia.</p>
+              <p className="ayuda">{e === 'vencida' ? `Venció el ${formatoFecha(c.vence_el)}: si el cliente aprobó a tiempo, regístrelo con la fecha real.` : `Vence el ${formatoFecha(c.vence_el)}.`} Para aprobarla hace falta una constancia. Al aprobarla se genera {varios ? 'un pedido por producto' : 'su pedido'}.</p>
               <FormularioAccion accion={aprobarCotizacion.bind(null, id)} boton="Marcar aprobada">
                 <fieldset className="opciones-constancia">
                   <legend>Constancia<Req /></legend>
@@ -782,9 +782,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               </FormularioAccion>
             </details>
           )}
-          {puede && e === 'aprobada' && !c.pedido_id && (
+          {puede && e === 'aprobada' && (!c.pedido_id || (requisitos?.exportacion && (pendientes.length > 0 || anticipos.length > 0))) && (
             <section className="tarjeta acciones-cot acciones-destacadas">
-              <h2>{varios ? `Generar ${lineas.length} pedidos` : 'Generar el pedido'}</h2>
+              <h2>{c.pedido_id ? 'Antes de cargar' : varios ? `Generar ${lineas.length} pedidos` : 'Generar el pedido'}</h2>
               <ul className="requisitos-pedido-cot">
                 <li className="cumple"><span>✓ Aprobada por el cliente</span><small>{c.aprobada_en ? formatoHora(c.aprobada_en) : ''}</small></li>
                 <li className={requisitos?.hay_contrato ? 'cumple' : 'falta'}><span>{requisitos?.hay_contrato ? '✓' : '✗'} Contrato firmado por ambas partes</span>
@@ -796,8 +796,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                       <small>Recibido {dinero(Number(requisitos.anticipo_recibido ?? 0), c.moneda, 2)} de {dinero(Number(requisitos.anticipo_requerido), c.moneda, 2)}</small>
                     )}</li>
                 )}
-                {requisitos?.exportacion === false && requisitos.modo === 'aviso' && (
-                  <li className="cumple"><small>Pedido nacional: los requisitos solo avisan.</small></li>
+                {requisitos?.exportacion === false && (
+                  <li className="cumple"><small>Venta nacional: no se exigen para cargar.</small></li>
                 )}
               </ul>
               {anticipos.length > 0 && (
@@ -821,20 +821,16 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   </details>
                 </div>
               )}
-              {pendientes.length > 0 && requisitos?.modo === 'bloqueo' ? (
-                <div className="bloqueo-pedido-cot">
-                  <p>No se genera hasta subir {pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')} en Documentos (tipo «Contrato»{pendientes.includes('anticipo') ? ' y «Comprobante de anticipo»' : ''}).</p>
-                  <button type="button" className="boton" disabled>Generar pedido · bloqueado</button>
-                </div>
-              ) : (
+              {requisitos?.exportacion && pendientes.length > 0 && (
+                <p className="aviso-pedido-cot">Falta {pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. Puede producir y programar camiones; hasta completarlo no se cargan, salvo autorización del Gerente General.</p>
+              )}
+              {!c.pedido_id && (
                 <>
-                  {pendientes.length > 0
-                    ? <p className="aviso-pedido-cot">Falta {pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. Puede generar el pedido igual; queda anotado quién lo generó con requisitos pendientes.</p>
-                    : <p className="ayuda">{varios
-                      ? `Crea ${lineas.length} pedidos, uno por producto, cada uno con sus toneladas, tolerancia y precio neto; los documentos quedan en el primero.`
-                      : 'Crea el pedido con el cliente, producto, toneladas, entrega y precio neto de esta proforma, y le pasa los documentos.'}</p>}
-                  <FormularioAccion accion={generarPedidoCotizacion.bind(null, id)} boton={`+ Generar ${varios ? `${lineas.length} pedidos` : 'pedido'}${pendientes.length > 0 ? ' igual' : ''}`}
-                    confirmar={pendientes.length > 0 ? `Falta ${pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. ¿Generar ${varios ? 'los pedidos' : 'el pedido'} igual?` : varios ? `Se crean ${lineas.length} pedidos, uno por producto. ¿Continuar?` : 'Se crea el pedido con estos datos. ¿Continuar?'}>{null}</FormularioAccion>
+                  <p className="ayuda">{varios
+                    ? `Crea ${lineas.length} pedidos, uno por producto, cada uno con sus toneladas, tolerancia y precio neto; los documentos quedan en el primero.`
+                    : 'Crea el pedido con el cliente, producto, toneladas, entrega y precio neto de esta proforma, y le pasa los documentos.'}</p>
+                  <FormularioAccion accion={generarPedidoCotizacion.bind(null, id)} boton={`+ Generar ${varios ? `${lineas.length} pedidos` : 'pedido'}`}
+                    confirmar={varios ? `Se crean ${lineas.length} pedidos, uno por producto. ¿Continuar?` : 'Se crea el pedido con estos datos. ¿Continuar?'}>{null}</FormularioAccion>
                 </>
               )}
             </section>

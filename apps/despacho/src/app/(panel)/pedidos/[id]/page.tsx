@@ -20,6 +20,8 @@ import { esPresentacion, NOMBRE_PRESENTACION, PRESENTACIONES, type Presentacion 
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
+import ChipFaltaCarga from '@/componentes/ChipFaltaCarga';
+import { leerFaltaCarga, textoFaltaCarga } from '@/lib/documentosCarga';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
 import PagosPedido from '@/componentes/PagosPedido';
 import CreditoPedido from '@/componentes/CreditoPedido';
@@ -145,6 +147,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   }, hoy);
   const sugerir = [hoy, p.entrega_desde, ultima && sumarDias(ultima, 1)].filter(Boolean).sort().at(-1) as string;
   const plazoVencido = abierto && p.entrega_hasta < hoy && saldoPedido > 0;
+  const faltaCarga = p.estado === 'borrador' || abierto ? (await leerFaltaCarga(supabase, [id])).get(id) ?? [] : [];
 
   return (
     <>
@@ -152,7 +155,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       <p className="migas"><Link href="/pedidos">Pedidos</Link> › {p.codigo}</p>
       <section className="tarjeta">
         <div className="cabecera-seccion">
-          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{nombreEstadoPedido(p.estado, p.cerrado_en)}</span> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></h1>
+          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{nombreEstadoPedido(p.estado, p.cerrado_en)}</span> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /> <ChipFaltaCarga faltan={faltaCarga} /></h1>
           {editable && p.estado === 'borrador' && (
             <div className="botones">
               <Link className="boton secundario" href={`/pedidos/${id}/editar`}>Editar</Link>
@@ -170,6 +173,13 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           <span className="barra-entregadas" style={{ width: `${pctDe(entregadas)}%` }} />
           <span className="barra-en-camino" style={{ left: `${pctDe(entregadas)}%`, width: `${Math.min(100 - pctDe(entregadas), pctDe(Math.max(0, enviadas - entregadas)))}%` }} />
         </div>
+        {faltaCarga.length > 0 && (
+          <div className="aviso-cotizado" role="status">
+            Antes de cargar falta {textoFaltaCarga(faltaCarga)}. Puede producir y programar camiones.{' '}
+            {cotizacion ? <Link href={`/pedidos/cotizaciones/${cotizacion.id}`}>Completarlo en la proforma</Link>
+              : p.cotizacion_id ? 'Lo completa el comercial en la proforma.' : 'Suba los documentos en este pedido o vincúlelo con su proforma.'}
+          </div>
+        )}
         {plazoVencido && (
           <div className="mensaje-error aviso-plazo-vencido" role="status">
             <strong>El plazo venció el {formatoFecha(p.entrega_hasta)} y faltan {formatoToneladas(saldoPedido)} por despachar.</strong>

@@ -7,7 +7,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { esTipoDocumento } from '@/lib/comercial';
 import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import type { Descuento } from '@/lib/cotizaciones';
+import type { Descuento, RequisitosPedido } from '@/lib/cotizaciones';
+import { mensajePedidoAlAprobar } from '@/lib/documentosCarga';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
 import { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
@@ -179,8 +180,18 @@ export async function aprobarCotizacion(id: string, _: Resultado | null, f: Form
   if (error) return { ok: false, mensaje: amable(error.message) };
   const k = await asegurarContrato(id);
   if (k.ok) await guardarPdfContrato(k.contrato);
+  // El pedido nace con la aceptación. Si no se puede (por ejemplo, el plazo de entrega ya pasó), la aprobación queda y se genera a mano.
+  const { data: req } = await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id });
+  const requisitos = req as RequisitosPedido | null;
+  const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', id);
+  const { error: ePedido } = await supabase.rpc('generar_pedido_cotizacion', { p_id: id });
+  const pedido = mensajePedidoAlAprobar({
+    error: ePedido ? amable(ePedido.message) : null, varios: (count ?? 1) > 1,
+    exportacion: requisitos?.exportacion === true, pendientes: requisitos?.pendientes ?? [],
+  });
   refrescar(id);
-  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? await textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
+  revalidatePath('/pedidos');
+  return { ok: true, mensaje: `Cotización aprobada.${pedido}${k.ok ? await textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
 
 export async function perderCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -220,7 +231,7 @@ export async function generarPedidoCotizacion(id: string, _: Resultado | null, _
   redirect((count ?? 1) > 1 ? `/pedidos/cotizaciones/${id}` : `/pedidos/${data as string}`);
 }
 
-/** Interruptor: exigir contrato firmado y comprobante de anticipo para generar el pedido (solo el administrador). */
+/** Interruptor: exigir contrato firmado y anticipo antes de cargar un pedido de exportación (solo el administrador). */
 export async function guardarExigirContratoAnticipo(_: Resultado | null, f: FormData): Promise<Resultado> {
   const activo = f.get('activo') === 'si';
   const supabase = await crearClienteServidor();
@@ -228,7 +239,7 @@ export async function guardarExigirContratoAnticipo(_: Resultado | null, f: Form
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   revalidatePath('/pedidos/cotizaciones', 'layout');
-  return { ok: true, mensaje: activo ? 'Encendido: un pedido de exportación no se genera sin contrato firmado y anticipo.' : 'Apagado: solo se avisa.' };
+  return { ok: true, mensaje: activo ? 'Encendido: un camión de exportación no se carga sin contrato firmado y anticipo.' : 'Apagado: los camiones cargan sin revisar contrato ni anticipo.' };
 }
 
 /** E6 · Monto y fecha de pago de un comprobante de anticipo (se comparan con el % de anticipo del total). */
