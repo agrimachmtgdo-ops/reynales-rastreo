@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { diaCortoBo } from '@/lib/fechas';
 import { nombrePais } from '@/lib/paises';
@@ -43,6 +44,8 @@ const ETAPA_CAMION: Record<string, string> = {
 /** Un envío del programa: requerimiento de camiones, pedidos por transportista, misión y camiones. */
 export default async function PaginaEnvio({ params }: { params: Promise<{ envio: string }> }) {
   const { envio } = await params;
+  const sinAcceso = await avisoSinAcceso(`/programa/${envio}`);
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
   const empresa = await empresaPublica();
   const [{ data: filas }, { data: dias }, { data: permisos }] = await Promise.all([

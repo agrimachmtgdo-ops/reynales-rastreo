@@ -228,10 +228,11 @@ insert into public.terceros (nombre, documento) values ('Tercero D 568', '568000
 -- Antes de la apertura: una liquidación abierta de 500, otra de 400 ya pagada, y después del corte una compra de 90 y un cobro de 300.
 insert into public.erp_fletes (tercero_id, modalidad, total) values (:'td', 'viaje', 500) returning id as fl1, numero as nl1 \gset
 insert into public.erp_fletes (tercero_id, modalidad, total) values (:'td', 'viaje', 400) returning id as fl2, numero as nl2 \gset
-insert into public.erp_pagos (tipo, tercero_id, beneficiario_id, origen_tipo, origen_id, fecha, moneda, monto, medio, estado) values ('pago', :'td', :'td', 'flete', :'fl2', :'hoy'::date - 6, 'BOB', 400, 'transferencia', 'registrado') returning id as pg2 \gset
 insert into public.erp_compras (tercero_id, fecha, moneda, forma_pago, con_factura, factura_numero, total, estado) values (:'td', :'hoy', 'BOB', 'credito', true, 'POST-1', 90, 'recibida') returning id as cpos \gset
 insert into public.erp_libro (tercero_id, moneda, fecha, tipo, concepto, monto, origen_tipo, origen_id) values
-  (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 500, 'flete', :'fl1'), (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 400, 'flete', :'fl2'),
+  (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 500, 'flete', :'fl1'), (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 400, 'flete', :'fl2');
+insert into public.erp_pagos (tipo, tercero_id, beneficiario_id, origen_tipo, origen_id, fecha, moneda, monto, medio, estado) values ('pago', :'td', :'td', 'flete', :'fl2', :'hoy'::date - 6, 'BOB', 400, 'transferencia', 'registrado') returning id as pg2 \gset
+insert into public.erp_libro (tercero_id, moneda, fecha, tipo, concepto, monto, origen_tipo, origen_id) values
   (:'td', 'BOB', :'hoy'::date - 6, 'pago', 'Pago 568', -400, 'pago', :'pg2'), (:'td', 'BOB', :'hoy', 'deuda', 'Compra 568', 90, 'compra', :'cpos');
 insert into public.erp_cobros (tipo, tercero_id, fecha, moneda, tc, recibido, medio, cuenta_id, estado, confirmado_en) values ('cobro', :'td', :'hoy', 'BOB', 6.96, 300, 'transferencia', :'bd', 'confirmado', now()) returning id as cpd \gset
 insert into public.fin_ambitos (origen_tipo, origen_id, unidad_id, motivo) values ('flete', :'fl1', :'pd', 'Prueba 568'), ('flete', :'fl2', :'pd', 'Prueba 568'), ('compra', :'cpos', :'pd', 'Prueba 568'), ('cobro', :'cpd', :'pd', 'Prueba 568'), ('pago', :'pg2', :'pd', 'Prueba 568');

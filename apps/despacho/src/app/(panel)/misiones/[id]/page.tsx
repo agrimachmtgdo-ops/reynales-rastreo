@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
@@ -49,6 +50,7 @@ import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/ma
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { empresaPublica } from '@/lib/empresa';
+import { AVISO_SIN_PEDIDO } from '@/lib/exportaciones';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import EnlaceCliente from '@/componentes/EnlaceCliente';
 import SubirDocumento from '@/componentes/SubirDocumento';
@@ -305,6 +307,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string; camion?: string; eventos?: string; pag?: string }>;
 }) {
   const { id } = await params;
+  const sinAcceso = await avisoSinAcceso(`/misiones/${id}`);
+  if (sinAcceso) return sinAcceso;
   const { transbordo: abrirTransbordo, camion: camionEnlace, eventos: verEventos, pag } = await searchParams;
   const supabase = await crearClienteServidor();
 
@@ -1154,6 +1158,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           {m.tonelaje_objetivo ? `· ${m.tonelaje_objetivo} TN objetivo` : ''}
         </p>
         {pagoPedido?.anticipadoSinPago && m.etapa !== 'entregado' && m.etapa !== 'cancelado' && <p className="aviso-anticipado" role="note">{AVISO_ANTICIPADO}</p>}
+        {(m.cliente?.pais ?? 'BO') !== 'BO' && !m.envio?.pedido_id && !['entregado', 'cancelado'].includes(m.etapa) && (
+          <p className="aviso-anticipado" role="note"><strong>{AVISO_SIN_PEDIDO}</strong> Si corresponde a un pedido, cree la misión desde el Programa de envíos.</p>
+        )}
         {sugerirTransbordo && (
           <div className="aviso-transbordo no-imprimir" role="note">
             <div>

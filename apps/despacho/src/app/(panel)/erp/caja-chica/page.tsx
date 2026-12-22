@@ -33,7 +33,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Caja chica" /></>;
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Caja chica" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Caja chica" /></>;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
   const { data: est } = await supabase.rpc('erp_cc_estado');

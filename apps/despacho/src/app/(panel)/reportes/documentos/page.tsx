@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { CODIGOS_PAIS } from '@reynales/shared';
@@ -61,6 +62,8 @@ function TablaGrupo({ titulo, columna, grupos }: { titulo: string; columna: stri
 
 /** Documentos y expediente: completos al salir de fábrica y hoy, qué falta y a quién. */
 export default async function PaginaDocumentos({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sinAcceso = await avisoSinAcceso('/reportes/documentos');
+  if (sinAcceso) return sinAcceso;
   const sp = await searchParams;
   const filtros = leerFiltros(sp);
   const supabase = await crearClienteServidor();

@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { diaFechaBo } from '@/lib/fechas';
 import Link from 'next/link';
@@ -85,6 +86,8 @@ function TablaGrupo({ titulo, columna, grupos, enRiesgo, avatar = false }: { tit
 
 /** Cartera de pedidos: lo pedido, despachado, entregado y pendiente por cliente y producto. */
 export default async function PaginaCartera({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sinAcceso = await avisoSinAcceso('/reportes/cartera');
+  if (sinAcceso) return sinAcceso;
   const sp = await searchParams;
   const filtro = { cliente: uuid(sp.cliente), producto: uuid(sp.producto) };
   const supabase = await crearClienteServidor();

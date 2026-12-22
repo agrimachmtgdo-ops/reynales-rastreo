@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -13,6 +14,8 @@ import { cargarProductos } from '@/lib/productosServidor';
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaNuevaMision() {
+  const sinAcceso = await avisoSinAcceso('/misiones/nueva');
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
   const [clientes, ubicaciones, catalogos, productos] = await Promise.all([
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
@@ -53,6 +56,7 @@ export default async function PaginaNuevaMision() {
                 <strong>Los viajes de un pedido se crean desde el Programa</strong>, así cuentan en la puntualidad y en el saldo del pedido:{' '}
                 <Link href="/programa">Programa de envíos</Link> → envío confirmado → «Crear misión». Use esta pantalla solo para viajes fuera del Programa.
               </p>
+              <p><strong>Exportaciones:</strong> una misión sin pedido queda fuera del control de contrato y anticipo, y se marca como pendiente en Control de exportaciones.</p>
               <label>
                 <span className="etiqueta-campo">Motivo del viaje fuera del Programa <Req /></span>
                 <input name="fuera_programa_motivo" required minLength={5} maxLength={300} placeholder="Ej.: muestra para un cliente nuevo, devolución, traslado entre plantas" />
