@@ -49,7 +49,12 @@ const DEFINICION: DefGrupo[] = [
     { href: '/comercial/compradores', modulo: 'inteligencia_mercado', texto: 'Compradores', icono: 'compradores', claves: 'mercado importadores', ver: comercial },
     { href: '/pedidos/cotizaciones', modulo: 'comercial', texto: 'Cotizaciones', corto: 'Cotizar', icono: 'cotizaciones', claves: 'proforma presupuesto', ver: comercial },
     { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos', claves: 'ordenes clientes proforma', ver: (p) => todo(p) || tiene(p, 'comercial', 'tesoreria') },
-    { href: '/erp/ventas', modulo: 'erp', texto: 'Ventas y facturación', corto: 'Ventas', icono: 'deudas', claves: 'facturas exportacion clientes', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
+    { href: '/erp/ventas', modulo: 'erp', texto: 'Ventas y facturación', corto: 'Ventas', icono: 'deudas', claves: 'facturas exportacion clientes', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial'),
+      sub: [
+        { href: '/erp/ventas', texto: 'Ventas y facturas', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
+        { href: '/erp/ventas/ciclo', modulo: 'erp', texto: 'Pedidos hasta el cobro', claves: 'trazabilidad despacho factura cobro compromiso deuda', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
+        { href: '/erp/ventas/facturacion', modulo: 'erp', texto: 'Control de facturación', claves: 'nacional exportacion notas sin factura registro', ver: veFinanzasErp },
+      ] },
     { href: '/erp/ventas-locales', modulo: 'erp', texto: 'Ventas locales', corto: 'Locales', icono: 'precios', claves: 'nota de venta mostrador sacos bolivianos', ver: veVentaLocal,
       sub: [
         { href: '/erp/ventas-locales', texto: 'Notas de venta', ver: veVentaLocal },

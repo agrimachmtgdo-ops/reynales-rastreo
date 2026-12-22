@@ -259,11 +259,16 @@ export async function registrarVenta(f: FormData) {
     precio_t: leerMonto(texto(f, 'precio_t')), incoterm: texto(f, 'incoterm'), forma_pago: texto(f, 'forma_pago'),
     anticipo_aplicacion: texto(f, 'anticipo_aplicacion'), anticipo_pct: leerMonto(texto(f, 'anticipo_pct')),
     plazo_dias: texto(f, 'plazo_dias'), plazo_desde: texto(f, 'plazo_desde'), facturacion: texto(f, 'facturacion'),
-    flete: texto(f, 'flete'), nota: texto(f, 'nota'),
+    flete: texto(f, 'flete'), nota: texto(f, 'nota'), pedido_id: uuid(texto(f, 'pedido')),
   };
   await llamar(f, 'erp_venta_registrar', { p: datos },
     datos.tipo === 'exportacion' || !['contado', 'anticipado'].includes(datos.forma_pago ?? 'contado')
       ? 'Venta registrada. Espera la aprobación del Gerente General.' : 'Venta nacional registrada.');
+}
+
+/** F3 · Une la venta con su pedido: desde ahí se sigue hasta el cobro. */
+export async function vincularVenta(f: FormData) {
+  await llamar(f, 'erp_venta_vincular', { p_venta: uuid(texto(f, 'id')), p_pedido: uuid(texto(f, 'pedido')), p_motivo: texto(f, 'motivo') }, 'Venta vinculada a su pedido.');
 }
 
 export async function cerrarVenta(f: FormData) {
@@ -280,9 +285,22 @@ export async function emitirFactura(f: FormData) {
     venta_id: uuid(texto(f, 'venta')), numero: texto(f, 'numero'), fecha: texto(f, 'fecha'), camiones,
     sacos: texto(f, 'sacos'), peso_saco_kg: leerMonto(texto(f, 'peso_saco')), kg: leerMonto(texto(f, 'kg')),
     precio_t: leerMonto(texto(f, 'precio_t')), flete: leerMonto(texto(f, 'flete')), dex: texto(f, 'dex'), certificados: texto(f, 'certificados'),
+    sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion'),
   };
   await llamar(f, 'erp_factura_emitir', { p: datos }, 'Factura registrada como cuenta por cobrar. Se descontó el anticipo que corresponde.',
     undefined, 'factura');
+}
+
+/** F3 · Guarda el período tal como se informa. No bloquea operaciones ni cambia documentos. */
+export async function reportarFacturacion(f: FormData) {
+  const p = new URLSearchParams(texto(f, 'periodo') ?? '');
+  await llamar(f, 'erp_facturacion_reportar', { p_desde: p.get('desde'), p_hasta: p.get('hasta'), p_motivo: texto(f, 'motivo') }, 'Período guardado como reportado.');
+}
+
+/** F3 · Sucursal, punto de venta y autorización de una factura ya registrada. No cambia número, fecha ni importe. */
+export async function identificarFactura(f: FormData) {
+  await llamar(f, 'erp_factura_identificar', { p_factura: uuid(texto(f, 'id')), p: { sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion') }, p_motivo: texto(f, 'motivo') },
+    'Identificación de la factura guardada.');
 }
 
 export async function documentosFactura(f: FormData) {

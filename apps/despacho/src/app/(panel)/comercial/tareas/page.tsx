@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -33,8 +34,8 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
   const hoy = diaLaPaz(ahora);
   const inicioHoy = `${hoy}T00:00:00${DESFASE_LA_PAZ}`;
   const [{ data, error }, { data: resumenData }] = await Promise.all([
-    supabase.from('tareas_comerciales').select(COLUMNAS_TAREA).eq('responsable_id', de)
-      .or(`estado.eq.pendiente,hecha_en.gte.${inicioHoy}`).order('vence_en').limit(300),
+    completas((d, h) => supabase.from('tareas_comerciales').select(COLUMNAS_TAREA).eq('responsable_id', de)
+      .or(`estado.eq.pendiente,hecha_en.gte.${inicioHoy}`).order('vence_en').order('id').range(d, h)),
     asigna ? supabase.rpc('tareas_equipo_hoy') : Promise.resolve({ data: null }),
   ]);
   if (error) {

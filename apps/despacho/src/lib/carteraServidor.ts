@@ -1,7 +1,7 @@
 import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { todasLasFilas } from './paginar';
+import { completas, todasLasFilas } from './paginar';
 import { COLUMNAS_DESPACHO, type CamionDespacho } from './pedidos';
 import type { EnvioCartera, PedidoCartera } from './cartera';
 import { tramosPlaneados } from './tramosPlaneados';
@@ -21,16 +21,19 @@ interface FilaPedido {
  */
 export async function cargarCartera(filtro: { cliente?: string; producto?: string } = {}): Promise<{ pedidos: PedidoCartera[]; borradores: number; error?: string }> {
   const supabase = await crearClienteServidor();
-  let consulta = supabase.from('pedidos')
+  // Todos los abiertos, por páginas: uno antiguo en riesgo no puede quedar fuera del total.
+  const leer = (d: number, h: number) => {
+    let consulta = supabase.from('pedidos')
     .select('id, codigo, orden_compra, estado, incoterm, toneladas, tolerancia_pct, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .in('estado', ['confirmado', 'en_ejecucion'])
-    .order('codigo')
-    .limit(1000);
-  if (filtro.cliente) consulta = consulta.eq('cliente_id', filtro.cliente);
-  if (filtro.producto) consulta = consulta.eq('producto_id', filtro.producto);
+    .order('codigo').order('id');
+    if (filtro.cliente) consulta = consulta.eq('cliente_id', filtro.cliente);
+    if (filtro.producto) consulta = consulta.eq('producto_id', filtro.producto);
+    return consulta.range(d, h);
+  };
   let borradoresQ = supabase.from('pedidos').select('id', { count: 'exact', head: true }).eq('estado', 'borrador');
   if (filtro.cliente) borradoresQ = borradoresQ.eq('cliente_id', filtro.cliente);
-  const [{ data, error }, { count }] = await Promise.all([consulta, borradoresQ]);
+  const [{ data, error }, { count }] = await Promise.all([completas(leer), borradoresQ]);
   if (error) return { pedidos: [], borradores: 0, error: detalleError(error) };
   const filas = (data ?? []) as unknown as FilaPedido[];
 

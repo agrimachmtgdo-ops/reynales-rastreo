@@ -1,3 +1,5 @@
+import { detalleError } from './errores.ts';
+
 /**
  * Lee todas las filas de una consulta en páginas de 1.000, que es el tope de filas por consulta
  * de la base (max_rows). Sin esto, una consulta grande se corta en silencio y el reporte sale
@@ -14,5 +16,12 @@ export async function todasLasFilas<T>(
     filas.push(...(data ?? []));
     if (!data || data.length < pagina) return { filas };
   }
-}import { detalleError } from './errores.ts';
+}
 
+/** Igual que todasLasFilas, con la forma { data, error } de una consulta común: reemplaza a un «.limit(n)». */
+export async function completas<T>(
+  consulta: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
+): Promise<{ data: T[] | null; error: { message: string; code?: string } | null }> {
+  const r = await todasLasFilas(consulta);
+  return r.error ? { data: null, error: { message: r.error, code: r.codigo } } : { data: r.filas, error: null };
+}

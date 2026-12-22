@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -25,13 +26,13 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
   }
   const yo = claims?.claims.sub ?? '';
   const [{ data, error }, { data: prods }, { data: equipoData }, { data: contactos }, { data: tareasData }] = await Promise.all([
-    supabase.from('prospectos').select(COLUMNAS_PROSPECTO).order('movimiento_en', { ascending: false }).limit(2000),
+    completas((d, h) => supabase.from('prospectos').select(COLUMNAS_PROSPECTO).order('movimiento_en', { ascending: false }).order('id').range(d, h)),
     supabase.from('productos').select('id, nombre'),
     supabase.rpc('wa_equipo'),
-    supabase.from('prospectos_contactos').select('prospecto_id, telefono, nombre').eq('principal', true),
+    completas((d, h) => supabase.from('prospectos_contactos').select('prospecto_id, telefono, nombre').eq('principal', true).order('prospecto_id').range(d, h)),
     // Próximo paso (W3c): la primera tarea pendiente de cada prospecto. Sin la migración W3c viene vacío.
-    supabase.from('tareas_comerciales').select('prospecto_id, titulo, vence_en').eq('estado', 'pendiente')
-      .not('prospecto_id', 'is', null).order('vence_en').limit(2000),
+    completas((d, h) => supabase.from('tareas_comerciales').select('prospecto_id, titulo, vence_en').eq('estado', 'pendiente')
+      .not('prospecto_id', 'is', null).order('vence_en').order('id').range(d, h)),
   ]);
   if (error) {
     const falta = error.message.includes('does not exist') || error.message.includes('Could not find');
