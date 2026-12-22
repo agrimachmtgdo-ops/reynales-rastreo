@@ -322,12 +322,12 @@ select pg_temp.verificar(pg_temp.pagar(:'te', 'anticipo', 'BOB', 100000.01, 'com
   and pg_temp.pagar(:'te', 'anticipo', 'BOB', 60000, 'compra', :'ea') like '%El anticipo supera%' and pg_temp.pagar(:'te', 'anticipo', 'BOB', 40000, 'compra', :'ea') is null, 'los anticipos de una compra no pasan de su importe ni se duplican');
 select pg_temp.verificar(pg_temp.pagar(:'te', 'anticipo', 'BOB', 70000, null, null) is null and pg_temp.pagar(:'te', 'anticipo', 'USD', 5000, null, null) is null and pg_temp.pagar(:'te', 'pago', 'BOB', 1500, null, null) is null, 'un anticipo sin documento y un pago general se registran como siempre');
 select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 100000, 'compra', :'eb') is null, 'el pago exacto de la obligación entra');
-update public.erp_pagos set estado = 'aprobado' where origen_id = :'eb'; update public.erp_pagos set estado = 'pagado' where origen_id = :'eb';
+update public.erp_pagos set estado = 'aprobado', aprobado_por = :'gg' where origen_id = :'eb'; update public.erp_pagos set estado = 'pagado' where origen_id = :'eb';
 select public.erp__asentar(:'te', 'BOB', public.erp__hoy(), 'pago', 'Pago', -100000, 'pago', id) from public.erp_pagos where origen_id = :'eb';
 select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 0.01, 'compra', :'eb') like '%supera el saldo%' and pg_temp.pagar(:'te', 'anticipo', 'BOB', 0.01, 'compra', :'eb') like '%El anticipo supera%', 'una obligación ya cancelada no admite más pagos ni anticipos');
 -- La obligación se anula entre la aprobación y el pago: el pago se detiene.
 select pg_temp.verificar(pg_temp.pagar(:'tf', 'pago', 'BOB', 100000, 'compra', :'fb') is null, 'pago registrado');
-update public.erp_pagos set estado = 'aprobado' where origen_id = :'fb';
+update public.erp_pagos set estado = 'aprobado', aprobado_por = :'gg' where origen_id = :'fb';
 update public.erp_compras set estado = 'anulada' where id = :'fb';
 select pg_temp.verificar(pg_temp.error_de(format('update public.erp_pagos set estado = ''pagado'' where origen_id = %L', :'fb')) like '%anulada o rechazada%', 'un pago aprobado no sale si su obligación se anuló después');
 -- Saldo inicial de un proveedor: mismo tope.

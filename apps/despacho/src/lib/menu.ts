@@ -77,6 +77,11 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/soya', modulo: 'erp', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', claves: 'productores grano lote precio', ver: veFinanzasErp },
     { href: '/erp/compras/recorrido', modulo: 'erp', texto: 'Compras hasta el pago', corto: 'Recorrido', icono: 'deudas', claves: 'obligaciones factura proveedor anticipo saldo trazabilidad', ver: veFinanzasErp },
     { href: '/erp/compras/documentos', modulo: 'erp', texto: 'Documentos de proveedores', corto: 'Documentos', icono: 'deudas', claves: 'factura cuf liquidacion recibo retencion respaldo distribuir', ver: veFinanzasErp },
+    { href: '/erp/compras/regularizacion', modulo: 'erp', texto: 'Regularización de pagos', corto: 'Regularizar', icono: 'tareas', claves: 'documentos pendientes excepcion anticipo rendicion plazo', ver: veFinanzasErp,
+      sub: [
+        { href: '/erp/compras/regularizacion', modulo: 'erp', texto: 'Por regularizar', ver: veFinanzasErp },
+        { href: '/erp/compras/politica', modulo: 'erp', texto: 'Política documental', claves: 'matriz requisitos documentos niveles', ver: veFinanzasErp },
+      ] },
     { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', claves: 'boletas productores', ver: veAcopio },
     { href: '/acopio/productores', modulo: 'acopio', texto: 'Productores', icono: 'usuarios', claves: 'proveedores mani', ver: veAcopio },
     { href: '/acopio/precios', modulo: 'acopio', texto: 'Precios de acopio', corto: 'Precios', icono: 'precios', claves: 'calibre campaña', ver: veLiquidacionAcopio },

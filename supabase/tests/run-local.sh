@@ -3250,6 +3250,16 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/exp-antes.
 echo "→ F0-E + F4 + control de exportaciones"
 for t in 567_accesos_f0e 572_f4_compras_acopio 573_control_exportaciones 568_f2_apertura_consolidacion 569_f3_ciclo_comercial 570_documentos_antes_de_cargar; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
 bash tests/574_pagos_simultaneos.sh "$DB"
+# Control documental de los pagos (extensión de F4): sin vigencia solo advierte. La reversión debe dejar la base como estaba.
+echo "→ control documental de pagos"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/cd-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280507000100_control_documental_pagos.sql
+"${PSQL[@]}" -d "$DB" -f tests/575_control_documental_pagos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280507000100_control_documental_pagos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/cd-antes.sql - || { echo "FALLÓ: la reversión del control documental no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280507000100_control_documental_pagos.sql
+for t in 572_f4_compras_acopio 575_control_documental_pagos 568_f2_apertura_consolidacion 569_f3_ciclo_comercial; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/574_pagos_simultaneos.sh "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -215,6 +215,15 @@ export async function anularDocProveedor(f: FormData) {
 }
 
 // Compras ----------------------------------------------------------------------------------------------------------
+// Control documental: la categoría de la compra y lo que pide cada una. No cambia proveedor, moneda ni importe.
+const clasificacion = (f: FormData) => ({
+  categoria: texto(f, 'categoria'), equipo_id: uuid(texto(f, 'equipo')), centro_costo_id: uuid(texto(f, 'centro_costo')), orden_mantenimiento: texto(f, 'orden_mantenimiento'),
+  urgente: texto(f, 'urgente') === 'si', urgente_motivo: texto(f, 'urgente_motivo'), regulariza_id: uuid(texto(f, 'regulariza')),
+});
+export async function clasificarCompra(f: FormData) {
+  await llamar(f, 'erp_compra_clasificar', { p_id: uuid(texto(f, 'id')), p: clasificacion(f) }, 'Clasificación guardada.');
+}
+
 export async function registrarCompra(f: FormData) {
   const lineas = [];
   for (let i = 0; i < 8; i++) {
@@ -230,7 +239,7 @@ export async function registrarCompra(f: FormData) {
     tipo: texto(f, 'tipo') === 'servicio' ? 'servicio' : 'bien',
     con_oc: texto(f, 'con_oc') === 'si', moneda: texto(f, 'moneda'), forma_pago: texto(f, 'forma_pago'),
     plazo_dias: texto(f, 'plazo_dias'), con_factura: texto(f, 'con_factura') === 'si', factura_numero: texto(f, 'factura_numero'),
-    nota: texto(f, 'nota'), lineas,
+    nota: texto(f, 'nota'), lineas, ...clasificacion(f),
   };
   await llamar(f, 'erp_compra_registrar', { p: datos }, 'Compra registrada. Espera su aprobación.', undefined, 'compra');
 }
@@ -287,6 +296,34 @@ export async function marcarPagado(f: FormData) {
 export async function marcarUrgente(f: FormData) {
   await llamar(f, 'erp_pago_urgente', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') },
     'Marcado como urgente: ya se puede firmar fuera de la propuesta.');
+}
+
+// Control documental de los pagos: solo advierte hasta que Gerencia y Contabilidad lo pongan en vigencia.
+export async function asignarRegularizacion(f: FormData) {
+  const autoriza = texto(f, 'autoriza') === 'si';
+  await llamar(f, 'erp_regularizacion_guardar', { p_pago: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo'), p_responsable: uuid(texto(f, 'responsable')), p_autoriza: autoriza },
+    autoriza ? 'Excepción autorizada. Queda en Regularización de pagos.' : 'Responsable asignado.');
+}
+export async function cumplirDocumento(f: FormData) {
+  await llamar(f, 'erp_doc_cumplir', { p_pago: uuid(texto(f, 'id')), p_codigo: texto(f, 'codigo'), p_referencia: texto(f, 'referencia') }, 'Documento registrado.');
+}
+export async function descumplirDocumento(f: FormData) {
+  await llamar(f, 'erp_doc_descumplir', { p_pago: uuid(texto(f, 'id')), p_codigo: texto(f, 'codigo'), p_motivo: texto(f, 'motivo') }, 'Documento quitado: vuelve a quedar pendiente.');
+}
+const entero = (v: string | null) => (v && /^\d{1,4}$/.test(v) ? Number(v) : null);
+export async function guardarPolitica(f: FormData) {
+  await llamar(f, 'erp_doc_politica_guardar', { p_menor: leerMontoBolivia(texto(f, 'menor')), p_dias: entero(texto(f, 'dias')), p_horas: entero(texto(f, 'horas')), p_fraccion: entero(texto(f, 'fraccion')) }, 'Valores guardados. Si cambió alguno, la política vuelve a esperar las firmas.');
+}
+export async function guardarRequisito(f: FormData) {
+  const nivel = texto(f, 'nivel');
+  await llamar(f, 'erp_doc_requisito_guardar', { p_id: uuid(texto(f, 'id')), p_si_falta: nivel === 'no' ? texto(f, 'antes') : nivel, p_activo: nivel !== 'no' }, 'Requisito guardado. Si cambió, la política vuelve a esperar las firmas.');
+}
+export async function firmarPolitica(f: FormData) {
+  await llamar(f, 'erp_doc_politica_firmar', {}, 'Firma registrada.');
+}
+export async function vigenciaPolitica(f: FormData) {
+  const activar = texto(f, 'activar') === 'si';
+  await llamar(f, 'erp_doc_politica_vigencia', { p_activar: activar }, activar ? 'La política rige desde ahora para los pagos nuevos.' : 'La política vuelve a solo advertir.');
 }
 
 export async function anularPago(f: FormData) {
