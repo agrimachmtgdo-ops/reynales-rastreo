@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { mensajeExcepcion } from '@/lib/errores';
 import { TIPO_DOCUMENTO, TIPOS_CON_VIGENCIA, VARIANTE } from '@/lib/gd/textos';
+import CamposVigencia from './CamposVigencia';
 import CampoFecha from '../(panel)/erp/CampoFecha';
 import { crearDocumento, pedirRuta, registrarVersion } from './acciones';
 
@@ -15,11 +16,11 @@ const tipoDe = (a: File) => a.type || ({ xml: 'application/xml', xlsx: 'applicat
  * Carga un archivo: crea el documento si hace falta, lo sube al depósito privado y lo registra como versión. Una versión nueva no borra
  * la anterior. Si algo falla a mitad, el segundo intento sigue con el mismo documento y no lo duplica.
  */
-export default function CargarArchivo({ expediente, documento, tipos, conVigencia = false, hayVersion = false, recibe }: {
-  expediente: string | null; documento?: string; tipos?: string[]; conVigencia?: boolean; hayVersion?: boolean; recibe: boolean;
+export default function CargarArchivo({ expediente, documento, tipos, conVigencia = false, hayVersion = false, confirma = false, recibe }: {
+  expediente: string | null; documento?: string; tipos?: string[]; conVigencia?: boolean; hayVersion?: boolean; confirma?: boolean; recibe: boolean;
 }) {
   const router = useRouter();
-  const creado = useRef<string | null>(null);
+  const creado = useRef<string | null>(null); const quedo = useRef('');
   const [tipo, setTipo] = useState((tipos?.length === 1 && tipos[0]) || '');
   const vigencia = !documento && (conVigencia || TIPOS_CON_VIGENCIA.includes(tipo));
   const [fase, setFase] = useState<string | null>(null);
@@ -38,9 +39,9 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
       let id = documento ?? creado.current;
       if (!id) {
         setFase('Registrando…');
-        const r = await crearDocumento({ expediente, tipo: v('tipo'), numero: v('numero'), fecha: v('fecha'), desde: v('vigente_desde'), hasta: v('vigente_hasta') });
+        const r = await crearDocumento({ expediente, tipo: v('tipo'), numero: v('numero'), fecha: v('fecha'), vigencia: v('vigencia'), desde: v('vigente_desde'), hasta: v('vigente_hasta'), motivoVigencia: v('motivo_vigencia') });
         if (!r.id) return setAviso({ ok: false, texto: r.error ?? 'No se pudo registrar.' });
-        id = creado.current = r.id;
+        id = creado.current = r.id; quedo.current = r.aviso ?? '';
       }
       const { ruta, error } = await pedirRuta(id, mime);
       if (!ruta) return setAviso({ ok: false, texto: error ?? 'No se admite ese archivo.' });
@@ -49,8 +50,8 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
       if (s.error) return setAviso({ ok: false, texto: 'No se pudo subir el archivo. Revise la señal e intente de nuevo.' });
       setFase('Comprobando…');
       const r = await registrarVersion({ documento: id, ruta, mime, nombre: archivo.name, variante: v('variante'), motivo: v('motivo'), expediente });
-      setAviso({ ok: r.ok, texto: r.mensaje });
-      if (r.ok) { creado.current = null; form.reset(); router.refresh(); }
+      setAviso({ ok: r.ok && !quedo.current, texto: [r.mensaje, r.ok ? quedo.current : ''].filter(Boolean).join(' ') });
+      if (r.ok) { creado.current = null; quedo.current = ''; form.reset(); router.refresh(); }
     } catch (err) {
       setAviso({ ok: false, texto: mensajeExcepcion(err, 'No se pudo cargar el archivo.') });
     } finally { setFase(null); }
@@ -65,8 +66,7 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
           </label>) : null}
         {!documento ? <label className="erp-campo">Número<input name="numero" maxLength={60} /></label> : null}
         {!documento ? <CampoFecha nombre="fecha" etiqueta="Fecha" obligatorio={false} /> : null}
-        {vigencia ? <CampoFecha nombre="vigente_desde" etiqueta="Vigente desde" obligatorio={false} /> : null}
-        {vigencia ? <CampoFecha nombre="vigente_hasta" etiqueta="Vigente hasta" obligatorio={false} /> : null}
+        {vigencia ? <CamposVigencia confirma={confirma} permiteDesconocida /> : null}
         <label className="erp-campo doble">Archivo<input type="file" name="archivo" required accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,.xlsx" /><small>PDF, foto, XML o Excel. Hasta 20 MB.</small></label>
         <label className="erp-campo">Qué es<select name="variante" defaultValue="original_digital">{Object.entries(VARIANTE).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label>
         {hayVersion ? <label className="erp-campo ancho">Motivo de la versión nueva<input name="motivo" required minLength={5} maxLength={300} placeholder="Copia firmada por el cliente" /></label> : null}

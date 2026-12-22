@@ -5,10 +5,10 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { datosOError } from '@/lib/errores';
 import { nombrePais } from '@/lib/paises';
-import { condicionFiscal, estadoExpediente, estadoVinculacion, operacion, type Bandeja, type Requisito } from '@/lib/gd/textos';
+import { condicionFiscal, estadoExpediente, estadoVinculacion, MODALIDAD, operacion, type Bandeja, type Requisito } from '@/lib/gd/textos';
 import { Chip } from '../../(panel)/erp/Controles';
 import { cambiarExpediente } from '../acciones';
-import CamposOperacion from '../CamposOperacion';
+import CamposOperacion, { type Producto } from '../CamposOperacion';
 import Dialogo from '../Dialogo';
 import { quienSoy } from '../datos';
 import Documentos from './Documentos';
@@ -25,15 +25,15 @@ export default async function PaginaExpediente({ params, searchParams }: { param
   const [{ id }, q, yo] = await Promise.all([params, searchParams, quienSoy()]);
   if (!yo.ve || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const e = datosOError(await supabase.from('gd_expedientes').select('id, codigo, titulo, mercado, pais, estado, cliente_id, responsable_id, unidad_id, revision, motivo').eq('id', id).maybeSingle(), 'el expediente');
+  const e = datosOError(await supabase.from('gd_expedientes').select('id, codigo, titulo, mercado, pais, estado, cliente_id, responsable_id, unidad_id, revision, motivo, productos, modalidad').eq('id', id).maybeSingle(), 'el expediente');
   if (!e) notFound();
-  const [fila, requisitos, documentos, facturas, vinculacion, enlaces, observaciones, personas, faltan] = await Promise.all([
+  const [fila, requisitos, documentos, facturas, vinculacion, enlaces, observaciones, personas, faltan, catalogo] = await Promise.all([
     supabase.rpc('gd_bandeja', { p: { q: e.codigo, estado: 'todos' } }), supabase.rpc('gd_requisitos_estado', { p_expediente: id }),
-    supabase.from('gd_documentos').select('id, tipo, numero, fecha, vigente_hasta, reservado, estado, motivo, creado_por, creado_en, gd_versiones(id, numero, variante, mime, nombre_original, motivo, subido_en, bytes)').eq('expediente_id', id).order('creado_en'),
+    supabase.from('gd_documentos').select('id, tipo, numero, fecha, vigencia, vigente_desde, vigente_hasta, reservado, estado, motivo, creado_por, creado_en, gd_versiones(id, numero, variante, mime, nombre_original, motivo, subido_en, bytes)').eq('expediente_id', id).order('creado_en'),
     supabase.from('gd_facturas').select('*').eq('expediente_id', id).order('creado_en'),
     supabase.rpc('gd_vinculacion', { p_expediente: id }), supabase.rpc('gd_enlaces', { p_expediente: id }),
     supabase.from('gd_observaciones').select('id, documento_id, factura_id, regla, gravedad, detalle, responsable_id, vence, estado, resolucion, creado_en, resuelta_en').eq('expediente_id', id).order('creado_en', { ascending: false }),
-    supabase.rpc('gd_personas', { p_expediente: id }), supabase.rpc('gd_expediente_faltantes', { p_expediente: id }),
+    supabase.rpc('gd_personas', { p_expediente: id }), supabase.rpc('gd_expediente_faltantes', { p_expediente: id }), supabase.rpc('gd_productos'),
   ]);
   const b = (fila.data as Bandeja | null)?.filas.find((x) => x.id === id);
   const vivo = e.estado === 'abierto' || e.estado === 'completo';
@@ -42,6 +42,8 @@ export default async function PaginaExpediente({ params, searchParams }: { param
     requisitos: [...((requisitos.data ?? []) as Requisito[])].sort((x, y) => x.orden - y.orden), documentos: (documentos.data ?? []) as unknown as Documento[],
     facturas: (facturas.data ?? []) as Factura[], vinculacion: (vinculacion.data ?? []) as Vinculacion[], enlaces: (enlaces.data ?? []) as Enlace[], observaciones: (observaciones.data ?? []) as Observacion[],
   };
+  const productos = (catalogo.data ?? []) as Producto[]; const suyos = (e.productos as string[]).map((x) => productos.find((y) => y.id === x)?.nombre ?? 'Producto retirado del catálogo');
+  const campos = { mercado: e.mercado, pais: e.pais ?? '', modalidad: e.modalidad ?? '', productos, elegidos: (e.productos as string[]).filter((x) => productos.some((y) => y.id === x)) };
   const nombre = (x: string | null) => (x ? c.personas.find((p) => p.id === x)?.nombre ?? (x === e.responsable_id ? b?.responsable : null) ?? 'Otra persona' : 'Sin responsable');
   const abiertas = c.observaciones.filter((o) => o.estado === 'abierta');
   const graves = abiertas.filter((o) => o.gravedad === 'bloquea' || o.gravedad === 'critica').length;
@@ -69,16 +71,16 @@ export default async function PaginaExpediente({ params, searchParams }: { param
       <div className="erp-form-barra">
         <Link className="erp-volver" href="/expedientes" aria-label="Volver a los expedientes">←</Link>
         <h1 className="erp-form-h1">{e.codigo}</h1><strong>{e.titulo}</strong>
-        <Chip>{operacion(e.mercado, e.pais, nombrePais)}</Chip><Chip tono={estado.tono}>{estado.texto}</Chip>
+        <Chip>{operacion(e.mercado, e.pais, nombrePais)}{e.modalidad ? ` · ${MODALIDAD[e.modalidad]}` : ''}</Chip><Chip tono={estado.tono}>{estado.texto}</Chip>
         <span className="erp-encabezado-acciones" style={{ marginLeft: 'auto' }}>
           {vivo ? (
             <Dialogo boton="Editar" titulo={`Editar ${e.codigo}`}>
               <FormularioAccion accion={cambiarExpediente} boton="Guardar">
                 <input type="hidden" name="id" value={id} /><input type="hidden" name="revision" value={e.revision} />
-                {([['titulo', e.titulo], ['mercado', e.mercado], ['pais', e.pais], ['cliente_id', e.cliente_id], ['responsable_id', e.responsable_id]] as const).map(([k, v]) => <input key={k} type="hidden" name={`${k}_antes`} value={v ?? ''} />)}
+                {([['titulo', e.titulo], ['mercado', e.mercado], ['pais', e.pais], ['cliente_id', e.cliente_id], ['responsable_id', e.responsable_id], ['modalidad', e.modalidad], ['productos', [...(e.productos as string[])].sort().join()]] as const).map(([k, v]) => <input key={k} type="hidden" name={`${k}_antes`} value={v ?? ''} />)}
                 <div className="erp-rejilla tres">
                   <label className="erp-campo ancho">Nombre<input name="titulo" required minLength={3} maxLength={200} defaultValue={e.titulo} /></label>
-                  {yo.ve_todo || yo.comercial ? <><CamposOperacion mercado={e.mercado} pais={e.pais ?? ''} /><SelectorCliente actual={e.cliente_id} /></> : <CamposOperacion mercado={e.mercado} pais={e.pais ?? ''} soloExportacion />}
+                  {yo.ve_todo || yo.comercial ? <><CamposOperacion {...campos} /><SelectorCliente actual={e.cliente_id} /></> : <CamposOperacion {...campos} soloExportacion />}
                   <label className="erp-campo">Responsable<select name="responsable_id" defaultValue={e.responsable_id ?? ''}><option value="">Sin responsable</option>{await asignables(c)}</select></label>
                   <label className="erp-campo ancho">Motivo del cambio<input name="motivo" required minLength={5} maxLength={300} /></label>
                 </div>
@@ -96,6 +98,7 @@ export default async function PaginaExpediente({ params, searchParams }: { param
         <div className="erp-cifra"><span>Ante el SIN</span><small><Chip tono={fiscal ? condicionFiscal(fiscal).tono : 'neutral'}>{fiscal ? condicionFiscal(fiscal).texto : 'Sin factura'}</Chip></small></div>
         <div className="erp-cifra"><span>Con Finanzas</span><small><Chip tono={enlace ? estadoVinculacion(enlace).tono : 'neutral'}>{enlace ? estadoVinculacion(enlace).texto : 'Sin factura'}</Chip></small></div>
         <div className="erp-cifra"><span>Cliente</span><small>{b?.cliente ?? 'Sin definir'}</small></div>
+        <div className="erp-cifra"><span>{suyos.length > 1 ? 'Productos' : 'Producto'}</span><small>{suyos.join(', ') || 'Sin definir'}</small></div>
         <div className="erp-cifra"><span>Responsable</span><small>{nombre(e.responsable_id)}</small></div>
       </section>
       <nav className="segmento-estado gd-tabs" aria-label="Partes del expediente">

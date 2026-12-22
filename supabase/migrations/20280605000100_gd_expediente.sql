@@ -2,10 +2,12 @@
 -- historial y panel de control.
 --
 -- Qué trae:
---   · País de destino del expediente y requisitos documentales según la operación (nacional, exportación y país). Al abrir el
---     expediente se copian las reglas vigentes: cambiar una regla no altera los expedientes ya abiertos.
+--   · Requisitos documentales según mercado, país, cliente, producto y modalidad. Suma las reglas que el ERP ya tiene en
+--     requisitos_documentos (solo las lee). Una regla específica agrega o precisa; no quita un obligatorio general: eso solo lo hace una
+--     exención de la Gerencia, con motivo. Al abrir el expediente se copian: cambiar una regla no altera los ya abiertos.
 --   · Estado de cada requisito calculado con lo que hay (archivo, factura, certificado de la empresa), nunca marcado a mano.
---     La vigencia se juzga a la fecha de la operación; lo que venza después solo genera una alerta.
+--     La vigencia se juzga en la fecha de cada salida; lo que venza después solo genera una alerta. Un certificado sin fechas queda con
+--     «vigencia desconocida» y no cubre hasta completarla o confirmar, con motivo, que no vence.
 --     Una excepción («no aplica») exige motivo y queda con su autor.
 --   · Un expediente no pasa a «completo» ni se cierra con requisitos obligatorios u observaciones que bloquean.
 --   · Observaciones escritas por personas, con responsable y vencimiento. El responsable debe poder ver el expediente.
@@ -19,28 +21,70 @@
 -- 1 · Tablas -----------------------------------------------------------------------------------------------------------
 alter table public.gd_expedientes add column pais text check (pais ~ '^[A-Z]{2}$');
 comment on column public.gd_expedientes.pais is 'GD-02: país de destino. Con el mercado decide qué documentos se piden.';
+-- Sin claves foráneas hacia clientes y productos en las reglas ni en la lista: esos módulos siguen pudiendo borrar lo suyo.
+alter table public.gd_expedientes add column productos uuid[] not null default '{}' check (cardinality(productos) <= 20 and array_position(productos, null) is null),
+  add column modalidad text, add constraint gd_expedientes_modalidad check (modalidad is null or (mercado = 'nacional' and modalidad in ('retiro', 'entrega', 'muestra'))
+    or (mercado = 'exportacion' and modalidad in ('terrestre', 'maritima', 'aerea', 'muestra')));
+comment on column public.gd_expedientes.productos is 'GD-02: productos del catálogo que lleva la operación. Una regla por producto vale si está cualquiera de ellos.';
 alter table public.gd_vinculos add column version_id uuid references public.gd_versiones (id) on delete restrict;
 comment on column public.gd_vinculos.version_id is 'GD-02: versión del certificado corporativo que se usó. No cambia cuando el certificado se renueva.';
+
+-- Tipos nuevos: el informe técnico de inspección y los tres que el ERP ya pide por misión y aquí no tenían nombre.
+alter table public.gd_documentos drop constraint gd_documentos_tipo_check;
+alter table public.gd_documentos add constraint gd_documentos_tipo_check check (tipo in ('factura_sin', 'dex', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'lista_empaque', 'bl', 'crt', 'mic_dta', 'guia', 'orden_compra', 'contrato',
+  'comprobante', 'reporte_sin', 'caipj', 'referencia_ministerial', 'plantilla', 'otro', 'informe_inspeccion', 'guia_firmada', 'booking', 'ticket_balanza'));
+-- Vigencia: dicho y no supuesto. «desconocida» es lo que queda cuando falta una fecha; nunca equivale a «no vence».
+alter table public.gd_documentos add column vigencia text check (vigencia in ('con_vencimiento', 'sin_vencimiento', 'desconocida')), add column vigencia_motivo text,
+  add column vigencia_por uuid references public.usuarios (id) on delete set null,
+  add constraint gd_documentos_vigencia_fechas check (vigencia is null or vigencia = 'desconocida' or (vigente_desde is not null and (vigente_hasta is not null) = (vigencia = 'con_vencimiento'))),
+  add constraint gd_documentos_sin_vencimiento check (vigencia is distinct from 'sin_vencimiento' or length(btrim(coalesce(vigencia_motivo, ''))) >= 5);
+comment on column public.gd_documentos.vigencia is 'GD-02: con vencimiento (las dos fechas), sin vencimiento confirmado (con motivo y autor) o desconocida. Vacío: ese documento no lleva vigencia.';
+create function public.gd__lleva_vigencia(p_tipo text, p_corporativo boolean) returns boolean
+language sql immutable set search_path = public as $$
+  select p_corporativo or p_tipo in ('certificado_origen', 'fitosanitario', 'certificado_analisis', 'informe_inspeccion')
+$$;
+create function public.gd__documento_vigencia() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if public.gd__lleva_vigencia(new.tipo, new.corporativo) then new.vigencia := case when new.vigente_desde is not null and new.vigente_hasta is not null then 'con_vencimiento' else 'desconocida' end;
+  else new.vigencia := case when new.vigente_desde is not null and new.vigente_hasta is not null then 'con_vencimiento' end; end if;
+  return new;
+end $$;
+create trigger gd_documentos_vigencia before insert on public.gd_documentos for each row execute function public.gd__documento_vigencia();
 
 create table public.gd_requisitos (
   id             uuid primary key default gen_random_uuid(),
   expediente_id  uuid references public.gd_expedientes (id) on delete restrict,  -- vacío: regla general; con valor: lo pedido a ese expediente
   mercado        text not null check (mercado in ('nacional', 'exportacion')),
-  pais           text check (pais ~ '^[A-Z]{2}$'),                              -- vacío: cualquier destino
-  tipo           text not null check (tipo in ('factura_sin', 'dex', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'lista_empaque', 'bl', 'crt', 'mic_dta', 'guia',
-                                               'orden_compra', 'contrato', 'comprobante', 'reporte_sin')),
+  -- Condiciones de una regla: lo vacío vale para todos. En lo pedido a un expediente quedan vacías: ya se resolvieron.
+  pais           text check (pais ~ '^[A-Z]{2}$'),
+  cliente_id     uuid,
+  producto_id    uuid,
+  modalidad      text,
+  tipo           text not null check (tipo in ('factura_sin', 'dex', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'informe_inspeccion', 'lista_empaque', 'bl', 'booking', 'crt', 'mic_dta', 'guia', 'guia_firmada',
+                                               'ticket_balanza', 'orden_compra', 'contrato', 'comprobante', 'reporte_sin')),
   area           text not null check (area in ('comercial', 'comercio_exterior', 'contabilidad', 'almacen', 'gerencia')),
   obligatorio    boolean not null default true,
   orden          smallint not null default 50,
   activo         boolean not null default true,
+  exime          boolean not null default false,                                -- regla que levanta un obligatorio más general; no lo borra de la lista
+  motivo         text,                                                          -- por qué se exime, se baja una regla o se pide aparte
+  momento        text check (momento in ('salida_transbordo', 'entrega', 'embarque')),  -- obligatorio recién cuando el recorrido llega a ese punto
+  origen         text[] not null default '{}',                                  -- por qué se pide: mercado, pais:PE, cliente, producto:…, modalidad:…, erp:…
+  exento         text,                                                          -- motivo de la exención que lo dejó en «si corresponde»
+  aparte         boolean not null default false,                                -- pedido solo a este expediente
   responsable_id uuid references public.usuarios (id) on delete set null,
   vence          date,
   no_aplica      text check (length(btrim(no_aplica)) >= 5),                    -- el motivo; vacío: se pide
   no_aplica_por  uuid references public.usuarios (id) on delete set null,
   actualizado_en timestamptz not null default now(),
-  check (expediente_id is not null or (responsable_id is null and vence is null and no_aplica is null))
+  check (expediente_id is not null or (responsable_id is null and vence is null and no_aplica is null and momento is null and origen = '{}' and exento is null and not aparte)),
+  check (expediente_id is null or (pais is null and cliente_id is null and producto_id is null and modalidad is null and not exime)),
+  check (not exime or (not obligatorio and length(btrim(coalesce(motivo, ''))) >= 5 and tipo not in ('factura_sin', 'reporte_sin'))),
+  check (mercado = 'exportacion' or pais is null),
+  check (modalidad is null or (mercado = 'nacional' and modalidad in ('retiro', 'entrega', 'muestra')) or (mercado = 'exportacion' and modalidad in ('terrestre', 'maritima', 'aerea', 'muestra')))
 );
-create unique index gd_requisitos_regla on public.gd_requisitos (mercado, coalesce(pais, ''), tipo) where expediente_id is null;
+create unique index gd_requisitos_regla on public.gd_requisitos (mercado, coalesce(pais, ''), coalesce(cliente_id, '00000000-0000-0000-0000-000000000000'), coalesce(producto_id, '00000000-0000-0000-0000-000000000000'), coalesce(modalidad, ''), tipo) where expediente_id is null;
 create unique index gd_requisitos_pedido on public.gd_requisitos (expediente_id, tipo) where expediente_id is not null;
 comment on table public.gd_requisitos is 'GD-02: qué documento se pide según la operación. Las reglas se copian al expediente cuando se abre.';
 
@@ -72,7 +116,9 @@ insert into public.gd_requisitos (mercado, pais, tipo, area, obligatorio, orden)
   ('exportacion', null, 'crt', 'comercio_exterior', false, 70),
   ('exportacion', null, 'mic_dta', 'comercio_exterior', false, 80),
   ('exportacion', null, 'reporte_sin', 'contabilidad', true, 90),
-  ('exportacion', 'PE', 'fitosanitario', 'comercio_exterior', true, 55);
+  ('exportacion', 'PE', 'fitosanitario', 'comercio_exterior', true, 55),
+  ('exportacion', null, 'informe_inspeccion', 'comercio_exterior', false, 45),
+  ('exportacion', 'PE', 'informe_inspeccion', 'comercio_exterior', true, 45);
 
 -- 2 · Quién puede ver qué, preguntado por otra persona ---------------------------------------------------------------------------
 -- Misma regla que gd_ve_expediente(), para un usuario dado: decide a quién se puede asignar y a quién se avisa. No abre nada: leer
@@ -172,103 +218,259 @@ begin
 end $$;
 
 -- 4 · Requisitos -------------------------------------------------------------------------------------------------------------------
+-- Qué pide una operación. Junta las reglas de este módulo que le tocan con las que el ERP ya tiene por misión (requisitos_documentos).
+--   · Obligatorio si lo pide CUALQUIERA de las que le tocan. Una específica que diga «si corresponde» no baja a una general obligatoria.
+--   · Solo una exención de la Gerencia lo levanta, y solo frente a reglas que no nombran nada que la exención no nombre: eximir a un cliente
+--     no levanta lo que exige el país de destino. Levantado queda «si corresponde», con el motivo a la vista; no desaparece.
+--   · «No lo requiere» en la ficha del cliente es del ERP y la marca Comercial: aquí se muestra, no levanta el obligatorio.
+--   · Lo que el ERP pide en el transbordo, la entrega o el embarque se vuelve obligatorio cuando el recorrido llega a ese punto.
+create function public.gd__requisitos_de(p_mercado text, p_pais text, p_cliente uuid, p_productos uuid[], p_modalidad text)
+returns table (tipo text, area text, obligatorio boolean, orden smallint, momento text, origen text[], exento text)
+language sql stable security definer set search_path = public as $$
+  with propias as (
+    select r.* from public.gd_requisitos r where r.expediente_id is null and r.activo and r.mercado = p_mercado and (r.pais is null or r.pais = p_pais) and (r.cliente_id is null or r.cliente_id = p_cliente)
+       and (r.producto_id is null or r.producto_id = any (p_productos)) and (r.modalidad is null or r.modalidad = p_modalidad)
+  ), delerp as (
+    select case x.documento when 'factura' then 'factura_sin' else x.documento end as tipo, nullif(x.momento, 'salida_fabrica') as momento, x.requerido, x.pais, x.cliente_id, x.alcance
+      from public.requisitos_documentos x
+     where x.activo and (x.alcance = 'todos' or (x.alcance = 'internacional' and p_mercado = 'exportacion') or (x.alcance = 'pais' and x.pais = p_pais) or (x.alcance = 'cliente' and x.cliente_id = p_cliente))
+  ), todas as (
+    select r.tipo, r.area, r.obligatorio, r.orden, null::text as momento, r.pais, r.cliente_id, r.producto_id, r.modalidad,
+           coalesce(nullif(concat_ws(' + ', case when r.cliente_id is not null then 'cliente' end, 'producto:' || (select p.nombre from public.productos p where p.id = r.producto_id), 'modalidad:' || r.modalidad, 'pais:' || r.pais), ''), 'mercado') as porque
+      from propias r where not r.exime
+    union all
+    select e.tipo, case when e.tipo in ('dex', 'certificado_origen', 'fitosanitario', 'crt', 'mic_dta', 'bl', 'booking') then 'comercio_exterior' else 'comercial' end, true,
+           (case e.tipo when 'crt' then 70 when 'mic_dta' then 80 when 'guia' then 30 when 'guia_firmada' then 85 when 'booking' then 86 when 'bl' then 87 when 'ticket_balanza' then 35 else 50 end)::smallint,
+           e.momento, e.pais, e.cliente_id, null, null, 'erp:' || case e.alcance when 'pais' then 'pais:' || e.pais else e.alcance end
+      from delerp e where e.requerido
+  ), juzgadas as (
+    select t.*, x.motivo as exencion, (t.cliente_id is not null)::int * 8 + (t.producto_id is not null)::int * 4 + (t.modalidad is not null)::int * 2 + (t.pais is not null)::int as detalle
+      from todas t left join lateral (
+        select p.motivo from propias p where p.exime and p.tipo = t.tipo and t.obligatorio and t.tipo not in ('factura_sin', 'reporte_sin') and (t.pais is null or t.pais = p.pais) and (t.cliente_id is null or t.cliente_id = p.cliente_id)
+           and (t.producto_id is null or t.producto_id = p.producto_id) and (t.modalidad is null or t.modalidad = p.modalidad) limit 1) x on true
+  ), junto as (
+    select j.tipo, bool_or(j.obligatorio and j.exencion is null) as obliga, bool_or(j.obligatorio and j.exencion is null and j.momento is null) as siempre,
+           min(j.momento) filter (where j.obligatorio and j.exencion is null) as momento, max(j.exencion) as exencion,
+           array_agg(distinct j.porque) filter (where j.obligatorio and j.exencion is null) as obligan, array_agg(distinct j.porque) as todas,
+           -- Área y orden: los de la regla propia más específica; si solo la pide el ERP, los suyos.
+           (array_agg(j.area order by j.porque like 'erp:%', j.detalle desc))[1] as area, (array_agg(j.orden order by j.porque like 'erp:%', j.detalle desc))[1] as orden
+      from juzgadas j group by j.tipo)
+  select g.tipo, g.area, g.obliga, g.orden, case when g.obliga and not g.siempre then g.momento end,
+         coalesce(g.obligan, g.todas) || case when exists (select 1 from delerp e where not e.requerido and e.tipo = g.tipo) then array['erp:no_requerido'] else '{}' end,
+         case when not g.obliga then g.exencion end
+    from junto g
+$$;
+
 create function public.gd__requisitos_generar() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.mercado = 'pendiente' then return null; end if;
-  -- La regla del país gana a la general del mismo documento.
-  insert into public.gd_requisitos (expediente_id, mercado, pais, tipo, area, obligatorio, orden)
-  select distinct on (r.tipo) new.id, r.mercado, r.pais, r.tipo, r.area, r.obligatorio, r.orden from public.gd_requisitos r
-   where r.expediente_id is null and r.activo and r.mercado = new.mercado and (r.pais is null or r.pais = new.pais) order by r.tipo, r.pais nulls last
+  -- Lo que pasa a ser obligatorio pierde una excepción dada cuando no lo era; lo pedido aparte no se afloja.
+  insert into public.gd_requisitos as q (expediente_id, mercado, tipo, area, obligatorio, orden, momento, origen, exento)
+  select new.id, new.mercado, r.tipo, r.area, r.obligatorio, r.orden, r.momento, r.origen, r.exento from public.gd__requisitos_de(new.mercado, new.pais, new.cliente_id, new.productos, new.modalidad) r
   on conflict (expediente_id, tipo) where expediente_id is not null
-    do update set mercado = excluded.mercado, pais = excluded.pais, area = excluded.area, obligatorio = excluded.obligatorio, orden = excluded.orden, activo = true, actualizado_en = now();
-  -- Al corregir el mercado o el destino, lo que ya no corresponde deja de pedirse. Los archivos cargados no se tocan.
-  update public.gd_requisitos q set activo = false, actualizado_en = now() where q.expediente_id = new.id and q.activo
-     and not exists (select 1 from public.gd_requisitos r where r.expediente_id is null and r.activo and r.mercado = new.mercado and (r.pais is null or r.pais = new.pais) and r.tipo = q.tipo);
+    do update set mercado = excluded.mercado, area = excluded.area, obligatorio = excluded.obligatorio or (q.aparte and q.obligatorio), orden = excluded.orden,
+      momento = case when q.aparte and q.obligatorio then null else excluded.momento end, origen = case when q.aparte then array['aparte'] else '{}' end || excluded.origen,
+      exento = case when q.aparte and q.obligatorio then null else excluded.exento end, activo = true,
+      no_aplica = case when q.activo and (q.obligatorio or not excluded.obligatorio) then q.no_aplica end, no_aplica_por = case when q.activo and (q.obligatorio or not excluded.obligatorio) then q.no_aplica_por end, actualizado_en = now();
+  -- Al corregir la operación, lo que ya no corresponde deja de pedirse. Los archivos cargados no se tocan.
+  update public.gd_requisitos q set activo = false, actualizado_en = now() where q.expediente_id = new.id and q.activo and not q.aparte
+     and not exists (select 1 from public.gd__requisitos_de(new.mercado, new.pais, new.cliente_id, new.productos, new.modalidad) r where r.tipo = q.tipo);
   return null;
 end $$;
-create trigger gd_expedientes_requisitos after insert or update of mercado, pais on public.gd_expedientes for each row execute function public.gd__requisitos_generar();
+create trigger gd_expedientes_requisitos after insert or update of mercado, pais, cliente_id, productos, modalidad on public.gd_expedientes for each row execute function public.gd__requisitos_generar();
+-- Al pasar de una operación a otra, el destino y la modalidad que ya no tienen sentido se limpian.
+create function public.gd__operacion_coherente() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.mercado is distinct from old.mercado then
+    if new.mercado = 'nacional' then new.pais := 'BO'; elsif new.pais = 'BO' then new.pais := null; end if;
+    if new.modalidad is distinct from 'muestra' or new.mercado = 'pendiente' then new.modalidad := null; end if;
+  end if;
+  return new;
+end $$;
+create trigger gd_expedientes_operacion before update of mercado on public.gd_expedientes for each row execute function public.gd__operacion_coherente();
+create function public.gd__momento_llega(p_expediente uuid, p_momento text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_momento is null or exists (
+    select 1 from public.gd_vinculos v join public.asignaciones a on (v.destino_tipo = 'camion' and a.id = v.destino_id) or (v.destino_tipo = 'mision' and a.mision_id = v.destino_id)
+     where v.expediente_id = p_expediente and v.activo and v.destino_tipo in ('camion', 'mision') and a.etapa <> 'cancelado' and (p_momento <> 'salida_transbordo' or coalesce(a.tramo, 1) > 1))
+    or (p_momento = 'embarque' and exists (select 1 from public.gd_expedientes e where e.id = p_expediente and e.modalidad = 'maritima'))
+$$;
 
--- Fecha con la que se juzga la vigencia de un certificado: la de la operación, no la de hoy. En orden: salida física comprobada
--- (portería o salida de almacén, nunca el GPS), fecha de la DEX, emisión de la factura. Si todavía no hay ninguna, hoy; y si el
--- expediente ya se cerró sin ninguna, el día en que se dio por completo. Con varias salidas, el certificado debe cubrirlas todas.
-create function public.gd__fecha_operacion(p_expediente uuid) returns table (desde date, hasta date, base text)
+-- Fechas en las que hay que juzgar la vigencia: una por cada día de salida, con sus camiones. No es la fecha de hoy. En orden: salidas
+-- físicas comprobadas (portería o salida de almacén, nunca el GPS), fecha de la DEX, emisión de la factura. Si todavía no hay ninguna, hoy;
+-- y si el expediente ya se cerró sin ninguna, el día en que se dio por completo. Si unos camiones salieron y otros siguen en planta, los que
+-- faltan salir se juzgan con hoy mientras el expediente esté abierto.
+create function public.gd__salidas(p_expediente uuid) returns table (fecha date, base text, placas text)
 language sql stable security definer set search_path = public as $$
   with destinos as (select destino_tipo as tipo, destino_id as id from public.gd_vinculos where expediente_id = p_expediente and activo),
-  c as (
-    select 1 as orden, 'salida' as base, min((x.en at time zone 'America/La_Paz')::date) as desde, max((x.en at time zone 'America/La_Paz')::date) as hasta from (
-      select a.salida_porteria as en from public.asignaciones a where a.id in (select id from destinos where tipo = 'camion') or a.mision_id in (select id from destinos where tipo = 'mision')
-      union all select n.salida_en from public.vl_notas n where n.id in (select id from destinos where tipo = 'nota_local')) x
-    union all select 2, 'dex', min(d.fecha), max(d.fecha) from public.gd_documentos d where d.expediente_id = p_expediente and d.tipo = 'dex' and d.estado = 'activo'
-    union all select 3, 'factura', min(f.fecha_emision), max(f.fecha_emision) from public.gd_facturas f where f.expediente_id = p_expediente and f.etapa in ('registrada', 'validada') and f.estado_sin <> 'anulada'
-    union all select 4, 'cierre', max((v.en at time zone 'America/La_Paz')::date), max((v.en at time zone 'America/La_Paz')::date) from public.gd_eventos v join public.gd_expedientes e on e.id = p_expediente and e.estado in ('completo', 'cerrado')
-                where v.expediente_id = p_expediente and v.tabla = 'gd_expedientes' and v.antes ->> 'estado' = 'abierto' and v.despues ->> 'estado' in ('completo', 'cerrado')
-    union all select 5, 'hoy', (now() at time zone 'America/La_Paz')::date, (now() at time zone 'America/La_Paz')::date)
-  select c.desde, c.hasta, c.base from c where c.desde is not null order by c.orden limit 1
+  h as (select (now() at time zone 'America/La_Paz')::date as hoy, estado from public.gd_expedientes where id = p_expediente),
+  camiones as (select a.salida_porteria as en, a.etapa, coalesce(a.tramo, 1) as tramo, (select v.placa from public.vehiculos v where v.id = a.vehiculo_id) as placa from public.asignaciones a
+                where a.etapa <> 'cancelado' and (a.id in (select id from destinos where tipo = 'camion') or a.mision_id in (select id from destinos where tipo = 'mision'))),
+  salidos as (select (en at time zone 'America/La_Paz')::date as dia, placa from camiones where en is not null
+              union all select (n.salida_en at time zone 'America/La_Paz')::date, n.placa from public.vl_notas n where n.id in (select id from destinos where tipo = 'nota_local') and n.salida_en is not null),
+  una as (
+    select distinct 2 as orden, 'dex' as base, d.fecha as dia from public.gd_documentos d where d.expediente_id = p_expediente and d.tipo = 'dex' and d.estado = 'activo'
+    union select 3, 'factura', f.fecha_emision from public.gd_facturas f where f.expediente_id = p_expediente and f.etapa in ('registrada', 'validada') and f.estado_sin <> 'anulada'
+    union select 4, 'cierre', max((v.en at time zone 'America/La_Paz')::date) from public.gd_eventos v, h where h.estado in ('completo', 'cerrado')
+                and v.expediente_id = p_expediente and v.tabla = 'gd_expedientes' and v.antes ->> 'estado' = 'abierto' and v.despues ->> 'estado' in ('completo', 'cerrado')
+    union select 5, 'hoy', hoy from h)
+  select s.dia, 'salida', string_agg(distinct s.placa, ', ' order by s.placa) from salidos s group by s.dia
+  union all select h.hoy, 'hoy', string_agg(distinct c.placa, ', ' order by c.placa) from camiones c, h where h.estado = 'abierto' and c.en is null and c.tramo = 1 and c.etapa in ('programado', 'cargado') and exists (select 1 from salidos) group by h.hoy
+  union all select u.dia, u.base, null from una u where u.dia is not null and not exists (select 1 from salidos) and u.orden = (select min(x.orden) from una x where x.dia is not null)
+$$;
+-- Camiones que el recorrido da por salidos y Portería no registró: su fecha no se puede comprobar. Se avisa; no se inventa la fecha.
+create function public.gd__sin_porteria(p_expediente uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select string_agg(coalesce(v.placa, 'sin placa'), ', ' order by v.placa) from public.asignaciones a left join public.vehiculos v on v.id = a.vehiculo_id
+   where a.salida_porteria is null and coalesce(a.tramo, 1) = 1 and a.etapa not in ('programado', 'cargado', 'cancelado')
+     and exists (select 1 from public.gd_vinculos x where x.expediente_id = p_expediente and x.activo and ((x.destino_tipo = 'camion' and x.destino_id = a.id) or (x.destino_tipo = 'mision' and x.destino_id = a.mision_id)))
 $$;
 
 -- Estado de cada documento pedido, calculado con lo que hay. «estado» dice si cubre la operación en su fecha y no cambia porque pase el
 -- tiempo; «alerta» avisa lo que ocurre hoy con ese mismo documento (venció, está por vencer o se anuló) sin quitarle validez histórica.
-create function public.gd__requisitos(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado date, evaluado_por text)
+-- Con varias fechas de salida, cada una necesita un certificado que rija ese día: puede ser el mismo o uno renovado entre salidas.
+create function public.gd__requisitos(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado_desde date, evaluado date, evaluado_por text, fechas integer, documentos uuid[], momento text, origen text[], exento text, motivo text)
 language sql stable security definer set search_path = public as $$
-  select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica,
+  with s as materialized (select * from public.gd__salidas(p_expediente)),
+  o as materialized (select min(s.fecha) as desde, max(s.fecha) as hasta, count(distinct s.fecha)::integer as n, (array_agg(s.base order by s.base = 'hoy'))[1] as base, (now() at time zone 'America/La_Paz')::date as hoy,
+                            (select estado in ('completo', 'cerrado') from public.gd_expedientes where id = p_expediente) as concluido from s),
+  f as materialized (select count(*) as total, count(*) filter (where x.etapa = 'provisional') as provisionales, count(*) filter (where x.etapa = 'registrada') as sin_validar,
+                            count(*) filter (where not exists (select 1 from public.gd_versiones v join public.gd_facturas y on y.documento_id = v.documento_id where y.id = x.id or (y.sustituida_por = x.id and y.etapa = 'descartada'))) as sin_archivo,
+                            count(*) filter (where not (x.etapa = 'validada' and x.estado_sin = 'vigente' and x.respaldo_id is not null)) as sin_confirmar
+                       from public.gd_facturas x where x.expediente_id = p_expediente and x.etapa <> 'descartada' and x.estado_sin <> 'anulada'),
+  -- Con archivo: lo propio del expediente y los certificados de la empresa que usa, con la versión enlazada. Anular un certificado de la
+  -- empresa no deja sin respaldo a un expediente que ya se había dado por completo.
+  d as materialized (
+    select x.id, x.tipo, x.corporativo, x.vigente_desde, x.vigente_hasta, x.vigencia, x.estado = 'anulado' as anulado, x.creado_en from public.gd_documentos x, o
+     where (x.expediente_id = p_expediente and x.estado = 'activo' and exists (select 1 from public.gd_versiones v where v.documento_id = x.id))
+        or (x.corporativo and (x.estado = 'activo' or o.concluido) and exists (select 1 from public.gd_vinculos v where v.expediente_id = p_expediente and v.activo and v.destino_tipo = 'documento_corporativo' and v.destino_id = x.id and v.version_id is not null))),
+  -- El mejor documento de cada tipo para cada fecha: 0 rige ese día · 1 no se sabe · 2 venció antes · 3 empezó después.
+  dias as (
+    select distinct on (d.tipo, s.fecha) d.tipo, s.fecha, s.base, s.placas, d.id, d.corporativo, d.vigente_desde, d.vigente_hasta, d.anulado, j.nivel
+      from d cross join (select fecha, min(base) as base, string_agg(placas, ', ') as placas from s group by fecha) s
+      cross join lateral (select case when d.vigente_hasta < s.fecha then 2 when d.vigente_desde > s.fecha then 3 when d.vigencia = 'desconocida' then 1 else 0 end as nivel) j
+     order by d.tipo, s.fecha, j.nivel, d.anulado, d.corporativo, d.vigente_hasta desc nulls first, d.creado_en desc),
+  -- Manda la fecha peor cubierta; si todas están cubiertas, la última.
+  c as (
+    select distinct on (x.tipo) x.*, a.cubiertas, a.docs, a.hubo_anulado from dias x join (
+      select y.tipo, count(*) filter (where y.nivel = 0) as cubiertas, array_agg(distinct y.id) filter (where y.nivel = 0) as docs, bool_or(y.anulado and y.nivel = 0) as hubo_anulado from dias y group by y.tipo) a on a.tipo = x.tipo
+     order by x.tipo, x.nivel = 0, x.nivel, case when x.nivel > 0 then x.fecha end, x.fecha desc)
+  select r.id, r.tipo, r.area, r.obligatorio and m.llega, r.orden, r.responsable_id, r.vence, r.no_aplica,
     case when r.no_aplica is not null then 'no_aplica'
          when r.tipo = 'factura_sin' then case when f.total = 0 then 'falta' when f.provisionales > 0 or f.sin_archivo > 0 then 'observado' when f.sin_validar > 0 then 'por_validar' else 'cubierto' end
          when r.tipo = 'reporte_sin' then case when f.total = 0 then 'falta' when f.sin_confirmar > 0 then 'falta' else 'cubierto' end
-         when c.id is not null then case c.vigencia when 0 then 'cubierto' when 1 then 'vencido' else 'futuro' end when s.id is not null then 'sin_archivo' else 'falta' end,
-    case when r.tipo not in ('factura_sin', 'reporte_sin') then coalesce(c.id, s.id) end,
+         when c.id is not null then case c.nivel when 0 then 'cubierto' when 1 then 'sin_vigencia' when 2 then 'vencido' else 'futuro' end when p.id is not null then 'sin_archivo' else 'falta' end,
+    case when r.tipo not in ('factura_sin', 'reporte_sin') then coalesce(c.id, p.id) end,
     case when r.no_aplica is not null then null
          when r.tipo = 'factura_sin' and f.provisionales > 0 then 'Hay una factura sin CUF comprobado.' when r.tipo = 'factura_sin' and f.sin_archivo > 0 then 'Falta el archivo de una factura.'
          when r.tipo = 'factura_sin' and f.sin_validar > 0 then 'Hay una factura por validar.'
          when r.tipo = 'reporte_sin' and f.sin_confirmar > 0 then 'Facturas pendientes de comprobación ante el SIN: ' || f.sin_confirmar || '.'
-         when c.vigencia = 1 then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || case o.base when 'hoy' then '.' else ', antes de la operación (' || to_char(o.hasta, 'DD/MM/YYYY') || ').' end
-         when c.vigencia = 2 then 'Rige desde el ' || to_char(c.vigente_desde, 'DD/MM/YYYY') || case o.base when 'hoy' then ': todavía no cubre.' else ', después de la operación (' || to_char(o.desde, 'DD/MM/YYYY') || ').' end
-         when c.corporativo then 'Certificado de la empresa.' when c.id is null and s.id is not null then 'Registrado, sin archivo.' end,
-    case when r.no_aplica is not null or c.vigencia is distinct from 0 then null
-         when c.anulado then 'El certificado se anuló después de cerrar este expediente.'
-         when o.base <> 'hoy' and c.vigente_hasta < h.hoy then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Era válido en la fecha de la operación.'
-         when o.base = 'hoy' and c.vigente_hasta <= h.hoy + 30 then 'Vence el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Si la salida es posterior, no cubrirá.' end,
-    o.hasta, o.base
-    from public.gd_requisitos r
-    cross join lateral (select (now() at time zone 'America/La_Paz')::date as hoy) h
-    cross join lateral public.gd__fecha_operacion(p_expediente) o
-    cross join lateral (select count(*) as total, count(*) filter (where x.etapa = 'provisional') as provisionales, count(*) filter (where x.etapa = 'registrada') as sin_validar,
-                               count(*) filter (where not exists (select 1 from public.gd_versiones v join public.gd_facturas y on y.documento_id = v.documento_id where y.id = x.id or (y.sustituida_por = x.id and y.etapa = 'descartada'))) as sin_archivo,
-                               count(*) filter (where not (x.etapa = 'validada' and x.estado_sin = 'vigente' and x.respaldo_id is not null)) as sin_confirmar
-                          from public.gd_facturas x where x.expediente_id = p_expediente and x.etapa <> 'descartada' and x.estado_sin <> 'anulada') f
-    -- Con archivo: lo propio del expediente y los certificados de la empresa que usa, con la versión enlazada. Gana el que cubre la fecha de
-    -- la operación. Anular un certificado de la empresa no deja sin respaldo a un expediente que ya se había dado por completo.
-    left join lateral (
-      select x.id, x.corporativo, x.vigente_desde, x.vigente_hasta, x.estado = 'anulado' as anulado,
-             case when x.vigente_hasta < o.hasta then 1 when x.vigente_desde > o.desde then 2 else 0 end as vigencia
-        from public.gd_documentos x join public.gd_expedientes e on e.id = p_expediente
-       where x.tipo = r.tipo
-         and ((x.expediente_id = p_expediente and x.estado = 'activo' and exists (select 1 from public.gd_versiones v where v.documento_id = x.id))
-           or (x.corporativo and (x.estado = 'activo' or e.estado in ('completo', 'cerrado'))
-               and exists (select 1 from public.gd_vinculos v where v.expediente_id = p_expediente and v.activo and v.destino_tipo = 'documento_corporativo' and v.destino_id = x.id and v.version_id is not null)))
-       order by vigencia, x.estado = 'anulado', x.corporativo, x.vigente_hasta desc nulls first, x.creado_en desc limit 1) c on true
-    left join lateral (select x.id from public.gd_documentos x where x.expediente_id = p_expediente and x.tipo = r.tipo and x.estado = 'activo' order by x.creado_en desc limit 1) s on true
+         when c.nivel > 0 then case when o.n > 1 then 'Cubre ' || c.cubiertas || ' de ' || o.n || ' fechas. ' else '' end
+              || case c.nivel when 1 then 'Vigencia desconocida: ' || case when c.vigente_hasta is not null then 'falta desde cuándo rige.' else 'complete hasta cuándo rige o confirme que no vence.' end
+                              when 2 then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || q.antes else 'Rige desde el ' || to_char(c.vigente_desde, 'DD/MM/YYYY') || q.despues end
+         when cardinality(c.docs) > 1 then 'Entre ' || cardinality(c.docs) || ' certificados cubren las ' || o.n || ' fechas de salida.'
+         when c.corporativo then 'Certificado de la empresa.' when c.id is null and p.id is not null then 'Registrado, sin archivo.' end,
+    case when r.no_aplica is not null or c.nivel is distinct from 0 then null
+         when c.hubo_anulado then 'El certificado se anuló después de cerrar este expediente.'
+         when public.gd__lleva_vigencia(r.tipo, false) and o.base = 'salida' and public.gd__sin_porteria(p_expediente) is not null then 'Salida sin registro de Portería (' || public.gd__sin_porteria(p_expediente) || '): compruebe que el certificado regía ese día.'
+         when c.base <> 'hoy' and c.vigente_hasta < o.hoy then 'Venció el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Era válido en la fecha de la operación.'
+         when c.base = 'hoy' and c.vigente_hasta <= o.hoy + 30 then 'Vence el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Si la salida es posterior, no cubrirá.' end,
+    o.desde, o.hasta, o.base, o.n, coalesce(c.docs, '{}'), case when not m.llega then r.momento end, r.origen, r.exento, r.motivo
+    from public.gd_requisitos r cross join o cross join f
+    cross join lateral (select public.gd__momento_llega(p_expediente, r.momento) as llega) m
+    left join c on c.tipo = r.tipo and r.tipo not in ('factura_sin', 'reporte_sin')
+    left join lateral (select x.id from public.gd_documentos x where x.expediente_id = p_expediente and x.tipo = r.tipo and x.estado = 'activo' order by x.creado_en desc limit 1) p on true
+    -- Contra qué fecha se compara: hoy, la operación, o una salida entre varias con sus camiones.
+    left join lateral (select case when c.base = 'hoy' and o.n = 1 then '.' when o.n > 1 then ', antes de la salida ' || y.cual || '.' else ', antes de la operación (' || to_char(c.fecha, 'DD/MM/YYYY') || ').' end as antes,
+                              case when c.base = 'hoy' and o.n = 1 then ': todavía no cubre.' when o.n > 1 then ', después de la salida ' || y.cual || '.' else ', después de la operación (' || to_char(c.fecha, 'DD/MM/YYYY') || ').' end as despues
+                         from (select case c.base when 'hoy' then 'pendiente' else 'del ' || to_char(c.fecha, 'DD/MM/YYYY') end || coalesce(' (' || c.placas || ')', '') as cual) y) q on true
    where r.expediente_id = p_expediente and r.activo
 $$;
-create function public.gd_requisitos_estado(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado date, evaluado_por text)
+create function public.gd_requisitos_estado(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado_desde date, evaluado date, evaluado_por text, fechas integer, documentos uuid[], momento text, origen text[], exento text, motivo text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.gd_ve_expediente(p_expediente) then raise exception 'El expediente no existe o no le corresponde.' using errcode = '42501'; end if;
-  return query select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica, r.estado, case when public.gd_ve_documento(r.documento_id) then r.documento_id end, r.detalle, r.alerta, r.evaluado, r.evaluado_por
+  return query select r.id, r.tipo, r.area, r.obligatorio, r.orden, r.responsable_id, r.vence, r.no_aplica, r.estado, case when public.gd_ve_documento(r.documento_id) then r.documento_id end, r.detalle, r.alerta, r.evaluado_desde, r.evaluado, r.evaluado_por, r.fechas,
+      array(select x from unnest(r.documentos) x where public.gd_ve_documento(x)), r.momento, r.origen, r.exento, r.motivo
     from public.gd__requisitos(p_expediente) r order by r.orden, r.tipo;
 end $$;
 
--- Reglas generales: las cambia Gerencia. No alteran los expedientes ya abiertos.
-create function public.gd_requisito_regla(p_mercado text, p_pais text, p_tipo text, p_area text, p_obligatorio boolean, p_activo boolean default true) returns uuid
+-- Completar una vigencia desconocida, una sola vez: con las dos fechas, o confirmando que el documento no vence. Lo segundo equivale a dar
+-- por bueno un certificado sin plazo: lo confirma Contabilidad o Gerencia, con el motivo. Una vigencia ya definida no se edita: si cambió,
+-- es un certificado nuevo.
+create function public.gd_documento_vigencia(p_id uuid, p jsonb, p_motivo text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare v_id uuid; v_pais text := nullif(upper(btrim(p_pais)), '');
+declare d public.gd_documentos; v_desde date := (p ->> 'vigente_desde')::date; v_hasta date := (p ->> 'vigente_hasta')::date; v_sin boolean := coalesce((p ->> 'sin_vencimiento')::boolean, false);
+begin
+  perform public.gd__exigir_activo();
+  select * into d from public.gd_documentos where id = p_id for update;
+  if d.id is null or not public.gd_ve_documento(p_id) then raise exception 'El documento no existe o no le corresponde.' using errcode = '42501'; end if;
+  if d.expediente_id is not null then perform public.gd__exigir_expediente(d.expediente_id);
+  elsif not (public.gd__ve_todo() or d.creado_por = auth.uid()) then raise exception 'La vigencia la completa quien cargó el certificado, Contabilidad o Gerencia.' using errcode = '42501'; end if;
+  if d.estado <> 'activo' then raise exception 'Ese documento está anulado.'; end if;
+  if d.vigencia is distinct from 'desconocida' then raise exception 'La vigencia de ese documento ya está definida. Si cambió, cargue el certificado nuevo.'; end if;
+  v_desde := coalesce(v_desde, d.vigente_desde);
+  if v_desde is null then raise exception 'Escriba desde cuándo rige.'; end if;
+  if v_sin then
+    if not public.gd__valida_contable() then raise exception 'Que un certificado no vence lo confirma Contabilidad o Gerencia.' using errcode = '42501'; end if;
+    if v_hasta is not null or d.vigente_hasta is not null then raise exception 'Tiene fecha de vencimiento: no se puede confirmar que no vence.'; end if;
+    if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba en qué se basa: por ejemplo, qué dice el certificado.'; end if;
+  else
+    v_hasta := coalesce(v_hasta, d.vigente_hasta);
+    if v_hasta is null then raise exception 'Escriba hasta cuándo rige.'; end if;
+    if v_hasta < v_desde then raise exception 'La vigencia termina antes de empezar.'; end if;
+  end if;
+  update public.gd_documentos set vigente_desde = v_desde, vigente_hasta = v_hasta, vigencia = case when v_sin then 'sin_vencimiento' else 'con_vencimiento' end, vigencia_motivo = nullif(btrim(p_motivo), ''), vigencia_por = auth.uid() where id = p_id;
+end $$;
+
+-- Reglas: las cambia Gerencia. No alteran los expedientes ya abiertos. p: mercado, tipo, area, obligatorio, activo, exime, motivo y las
+-- condiciones pais, cliente_id, producto_id y modalidad. Bajar o apagar una regla obligatoria, igual que eximir, exige escribir el motivo.
+create function public.gd_requisito_regla(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_pais text := nullif(upper(btrim(p ->> 'pais')), ''); v_mer text := p ->> 'mercado'; v_tipo text := p ->> 'tipo'; v_cli uuid := nullif(p ->> 'cliente_id', '')::uuid; v_pro uuid := nullif(p ->> 'producto_id', '')::uuid; v_mod text := nullif(p ->> 'modalidad', '');
+  v_exime boolean := coalesce((p ->> 'exime')::boolean, false); v_obl boolean := coalesce((p ->> 'obligatorio')::boolean, true) and not coalesce((p ->> 'exime')::boolean, false); v_act boolean := coalesce((p ->> 'activo')::boolean, true); v_motivo text := nullif(btrim(p ->> 'motivo'), ''); r public.gd_requisitos;
 begin
   perform public.gd__exigir_activo();
   if not public.gd__aprueba() then raise exception 'Los requisitos por operación los define la Gerencia.' using errcode = '42501'; end if;
-  if v_pais is not null and p_mercado = 'nacional' then raise exception 'El país solo se usa en exportaciones.'; end if;
-  insert into public.gd_requisitos (mercado, pais, tipo, area, obligatorio, activo) values (p_mercado, v_pais, p_tipo, p_area, p_obligatorio, p_activo)
-  on conflict (mercado, coalesce(pais, ''), tipo) where expediente_id is null do update set area = excluded.area, obligatorio = excluded.obligatorio, activo = excluded.activo, actualizado_en = now()
-  returning id into v_id;
+  if v_mer not in ('nacional', 'exportacion') or v_mer is null then raise exception 'Elija si es nacional o de exportación.'; end if;
+  if v_pais is not null and v_mer = 'nacional' then raise exception 'El país solo se usa en exportaciones.'; end if;
+  if v_mod is not null and not (case v_mer when 'nacional' then v_mod in ('retiro', 'entrega', 'muestra') else v_mod in ('terrestre', 'maritima', 'aerea', 'muestra') end) then raise exception 'Esa modalidad no corresponde a la operación.'; end if;
+  if v_cli is not null and not exists (select 1 from public.clientes where id = v_cli) then raise exception 'Ese cliente no existe.'; end if;
+  if v_pro is not null and not exists (select 1 from public.productos where id = v_pro) then raise exception 'Ese producto no existe.'; end if;
+  if v_exime and v_tipo in ('factura_sin', 'reporte_sin') then raise exception 'La factura y su comprobación ante el SIN no se eximen por regla: se exceptúan en el expediente, una por una.'; end if;
+  select * into r from public.gd_requisitos x where x.expediente_id is null and x.mercado = v_mer and x.tipo = v_tipo and x.pais is not distinct from v_pais and x.cliente_id is not distinct from v_cli and x.producto_id is not distinct from v_pro and x.modalidad is not distinct from v_mod for update;
+  if (v_exime or (r.obligatorio and r.activo and not (v_obl and v_act))) and length(coalesce(v_motivo, '')) < 5 then raise exception 'Va a dejar de ser obligatorio: escriba el motivo.'; end if;
+  if r.id is null then
+    insert into public.gd_requisitos (mercado, pais, cliente_id, producto_id, modalidad, tipo, area, obligatorio, activo, exime, motivo, orden)
+    values (v_mer, v_pais, v_cli, v_pro, v_mod, v_tipo, coalesce(p ->> 'area', 'comercio_exterior'), v_obl, v_act, v_exime, v_motivo, coalesce((select x.orden from public.gd_requisitos x where x.expediente_id is null and x.tipo = v_tipo order by x.mercado = v_mer desc, x.pais nulls first limit 1), 50)) returning id into v_id;
+  else update public.gd_requisitos set area = coalesce(p ->> 'area', area), obligatorio = v_obl, activo = v_act, exime = v_exime, motivo = v_motivo, actualizado_en = now() where id = r.id returning id into v_id; end if;
+  return v_id;
+end $$;
+-- Lo que pediría una operación con las reglas de hoy, y las que aporta el ERP. Para revisar antes de guardar una regla.
+create function public.gd_requisitos_simular(p jsonb) returns table (tipo text, area text, obligatorio boolean, orden smallint, momento text, origen text[], exento text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.gd_activo() and public.gd__ve_todo()) then raise exception 'Las reglas las revisan Gerencia y Contabilidad.' using errcode = '42501'; end if;
+  return query select r.* from public.gd__requisitos_de(p ->> 'mercado', case when p ->> 'mercado' = 'nacional' then 'BO' else nullif(upper(btrim(p ->> 'pais')), '') end, nullif(p ->> 'cliente_id', '')::uuid,
+    array_remove(array[nullif(p ->> 'producto_id', '')::uuid], null), nullif(p ->> 'modalidad', '')) r order by r.orden, r.tipo;
+end $$;
+-- Las reglas nombran clientes y motivos: las leen Gerencia y Contabilidad.
+create function public.gd_ve_reglas() returns boolean
+language sql stable security definer set search_path = public as $$ select public.gd_activo() and public.gd__ve_todo() $$;
+-- Pedir un documento solo en este expediente, sin crear una regla.
+create function public.gd_requisito_agregar(p_expediente uuid, p_tipo text, p_obligatorio boolean, p_motivo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare e public.gd_expedientes := public.gd__exigir_expediente(p_expediente); v_id uuid;
+begin
+  if e.mercado = 'pendiente' then raise exception 'Indique antes si el expediente es nacional o de exportación.'; end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba por qué se pide.'; end if;
+  if exists (select 1 from public.gd_requisitos where expediente_id = e.id and tipo = p_tipo and activo and (obligatorio or not p_obligatorio)) then raise exception 'Ese documento ya se pide en este expediente.'; end if;
+  insert into public.gd_requisitos as q (expediente_id, mercado, tipo, area, obligatorio, orden, motivo, origen, aparte)
+  values (e.id, e.mercado, p_tipo, case when e.mercado = 'exportacion' and p_tipo not in ('orden_compra', 'contrato', 'lista_empaque', 'guia', 'guia_firmada') then 'comercio_exterior' else 'comercial' end, p_obligatorio, 90, btrim(p_motivo), '{aparte}', true)
+  on conflict (expediente_id, tipo) where expediente_id is not null do update set obligatorio = excluded.obligatorio, activo = true, aparte = true, motivo = excluded.motivo, momento = null, exento = null,
+    origen = '{aparte}' || array_remove(q.origen, 'aparte'), no_aplica = null, no_aplica_por = null, actualizado_en = now() returning id into v_id;
   return v_id;
 end $$;
 -- Asignar responsable y vencimiento, o marcar una excepción con su motivo. Una excepción de algo obligatorio la decide Contabilidad o Gerencia.
@@ -293,23 +495,44 @@ begin
 end $$;
 
 -- 5 · Expediente ---------------------------------------------------------------------------------------------------------------------
+create function public.gd__productos_leer(p jsonb) returns uuid[]
+language plpgsql stable security definer set search_path = public as $$
+declare v uuid[] := coalesce((select array_agg(distinct x::uuid) from jsonb_array_elements_text(case jsonb_typeof(p) when 'array' then p else '[]' end) x), '{}');
+begin
+  if (select count(*) from public.productos where id = any (v)) <> cardinality(v) then raise exception 'Uno de los productos no existe.'; end if;
+  return v;
+end $$;
 create function public.gd_expediente_abrir(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v_id uuid; v_pais text := nullif(upper(btrim(p ->> 'pais')), '');
+declare v_id uuid; v_pais text := nullif(upper(btrim(p ->> 'pais')), ''); v_prod uuid[] := public.gd__productos_leer(p -> 'productos'); v_nuevo boolean;
 begin
-  v_id := public.gd_expediente_crear(p - 'pais');  -- permisos, planta, cliente y clave anti-repetición: los de GD-01
+  v_nuevo := p ->> 'clave' is null or not exists (select 1 from public.gd_expedientes where clave = (p ->> 'clave')::uuid);
+  v_id := public.gd_expediente_crear(p - 'pais' - 'productos' - 'modalidad');  -- permisos, planta, cliente y clave anti-repetición: los de GD-01
   if p ->> 'mercado' = 'nacional' then v_pais := 'BO'; end if;
-  update public.gd_expedientes set pais = v_pais where id = v_id and pais is null and v_pais is not null;
+  -- Repetir el envío devuelve el mismo expediente sin volver a escribirlo.
+  if v_nuevo then update public.gd_expedientes set pais = v_pais, productos = v_prod, modalidad = nullif(p ->> 'modalidad', '') where id = v_id and (v_pais is not null or v_prod <> '{}' or nullif(p ->> 'modalidad', '') is not null); end if;
   return v_id;
 end $$;
-create function public.gd_expediente_destino(p_id uuid, p_revision integer, p_pais text, p_motivo text) returns integer
+-- Corrige destino, productos o modalidad: son lo que decide qué documentos se piden.
+create function public.gd_expediente_operacion(p_id uuid, p_revision integer, p jsonb, p_motivo text) returns integer
 language plpgsql security definer set search_path = public as $$
-declare e public.gd_expedientes := public.gd__exigir_expediente(p_id);
+declare e public.gd_expedientes := public.gd__exigir_expediente(p_id); v_ajeno text;
 begin
   if e.revision <> p_revision then raise exception 'Otra persona cambió el expediente. Vuelva a abrirlo para ver lo nuevo.' using errcode = '40001'; end if;
+  select k into v_ajeno from jsonb_object_keys(p) k where k not in ('pais', 'productos', 'modalidad') limit 1;
+  if v_ajeno is not null then raise exception 'El dato «%» no se cambia aquí.', v_ajeno; end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
-  update public.gd_expedientes set pais = nullif(upper(btrim(p_pais)), ''), motivo = btrim(p_motivo), revision = revision + 1, actualizado_en = now() where id = p_id;
+  if p ? 'pais' and e.mercado <> 'exportacion' then raise exception 'El destino solo se elige en una exportación.'; end if;
+  update public.gd_expedientes set pais = case when p ? 'pais' then nullif(upper(btrim(p ->> 'pais')), '') else pais end, productos = case when p ? 'productos' then public.gd__productos_leer(p -> 'productos') else productos end,
+    modalidad = case when p ? 'modalidad' then nullif(p ->> 'modalidad', '') else modalidad end, motivo = btrim(p_motivo), revision = revision + 1, actualizado_en = now() where id = p_id;
   return e.revision + 1;
+end $$;
+-- Productos del catálogo, solo su nombre, para quien participa del módulo y no entra a los demás.
+create function public.gd_productos() returns table (id uuid, nombre text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.gd_participa() then raise exception 'No tiene permiso para ver los expedientes.' using errcode = '42501'; end if;
+  return query select p.id, p.nombre from public.productos p where p.activo order by p.nombre;
 end $$;
 -- Lo que impide darlo por completo o cerrarlo.
 create function public.gd__faltantes(p_expediente uuid) returns text[]
@@ -490,7 +713,7 @@ begin
     coalesce((select d.tipo || coalesce(' ' || d.numero, '') from public.gd_documentos d where d.id = x.documento_id), case when x.tabla = 'gd_vinculos' then coalesce(x.despues ->> 'destino_tipo', (select y.destino_tipo from public.gd_vinculos y where y.id = x.registro_id)) end,
              case when x.tabla = 'gd_requisitos' then (select y.tipo from public.gd_requisitos y where y.id = x.registro_id) end),
     (select array_agg(k order by k) from jsonb_object_keys(case when x.tipo in ('cambio', 'rectificacion') then coalesce(x.despues, '{}') else '{}' end)  k where x.antes -> k is distinct from x.despues -> k),
-    coalesce(x.detalle ->> 'motivo', x.despues ->> 'motivo', x.despues ->> 'resolucion', x.despues ->> 'quitado_motivo', x.despues ->> 'no_aplica'),
+    coalesce(x.detalle ->> 'motivo', x.despues ->> 'motivo', x.despues ->> 'resolucion', x.despues ->> 'quitado_motivo', x.despues ->> 'no_aplica', x.despues ->> 'vigencia_motivo'),
     case when v_audita then x.antes end, case when v_audita then x.despues end
     from public.gd_eventos x left join public.usuarios u on u.id = x.actor
    where x.expediente_id = p_expediente and (p_antes is null or x.id < p_antes)
@@ -522,7 +745,7 @@ begin
     'condicion_fiscal', coalesce((select jsonb_object_agg(condicion_fiscal, n) from (select condicion_fiscal, count(*) as n from f group by 1) x), '{}'),
     'vinculacion', coalesce((select jsonb_object_agg(vinculo, n) from (select vinculo, count(*) as n from f group by 1) x), '{}'),
     'antiguos', coalesce((select jsonb_agg(x) from (select id, codigo, titulo, (v_hoy - (creado_en at time zone 'America/La_Paz')::date) as dias from vivos where estado = 'abierto' order by creado_en limit 5) x), '[]'),
-    'certificados', coalesce((select jsonb_agg(x order by x.vigente_hasta) from (select d.id, d.tipo, d.numero, d.vigente_hasta, d.vigente_hasta < v_hoy as vencido from public.gd_documentos d where d.corporativo and d.estado = 'activo' and d.vigente_hasta <= v_hoy + 60 and public.gd_ve_documento(d.id)) x), '[]'),
+    'certificados', coalesce((select jsonb_agg(x order by x.vigente_hasta nulls first) from (select d.id, d.tipo, d.numero, d.vigente_hasta, d.vigente_hasta < v_hoy as vencido, d.vigencia = 'desconocida' as desconocida from public.gd_documentos d where d.corporativo and d.estado = 'activo' and (d.vigente_hasta <= v_hoy + 60 or d.vigencia = 'desconocida') and public.gd_ve_documento(d.id)) x), '[]'),
     'respaldo', jsonb_build_object('listo', public.gd_respaldo_listo(), 'ensayado_en', (select valor ->> 'ensayado_en' from public.configuracion where clave = 'gd_respaldo'))) into r;
   return r;
 end $$;
@@ -562,14 +785,14 @@ alter table public.gd_requisitos enable row level security;
 alter table public.gd_avisos enable row level security;
 revoke all on public.gd_requisitos, public.gd_avisos from public, anon, authenticated;
 grant select on public.gd_requisitos, public.gd_avisos to authenticated;
-create policy gd_requisitos_leer on public.gd_requisitos for select to authenticated using (case when expediente_id is null then public.gd_participa() else public.gd_ve_expediente(expediente_id) end);
+create policy gd_requisitos_leer on public.gd_requisitos for select to authenticated using (case when expediente_id is null then public.gd_ve_reglas() else public.gd_ve_expediente(expediente_id) end);
 create policy gd_avisos_leer on public.gd_avisos for select to authenticated using (usuario_id = (select auth.uid()) and public.gd_ve_expediente(expediente_id));
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('gd__ve_usuario', 'gd__ve_almacen', 'gd_yo', 'gd__area_mia', 'gd__avisar', 'gd__avisar_contabilidad', 'gd__avisos', 'gd_avisos_vistos', 'gd__requisitos_generar', 'gd__fecha_operacion', 'gd__requisitos', 'gd_requisitos_estado', 'gd_requisito_regla',
-                       'gd_requisito_ajustar', 'gd_expediente_abrir', 'gd_expediente_destino', 'gd__faltantes', 'gd_expediente_faltantes', 'gd__expediente_completo', 'gd__responsable_ve', 'gd__vinculo_version', 'gd_observacion_crear', 'gd_observacion_asignar',
+     and p.proname in ('gd__ve_usuario', 'gd__ve_almacen', 'gd_yo', 'gd__area_mia', 'gd__avisar', 'gd__avisar_contabilidad', 'gd__avisos', 'gd_avisos_vistos', 'gd__requisitos_generar', 'gd__requisitos_de', 'gd__operacion_coherente', 'gd__momento_llega', 'gd__salidas', 'gd__sin_porteria', 'gd__lleva_vigencia', 'gd__documento_vigencia', 'gd_documento_vigencia', 'gd__requisitos', 'gd_requisitos_estado', 'gd_requisito_regla', 'gd_requisitos_simular', 'gd_ve_reglas', 'gd_requisito_agregar', 'gd__productos_leer', 'gd_productos',
+                       'gd_requisito_ajustar', 'gd_expediente_abrir', 'gd_expediente_operacion', 'gd__faltantes', 'gd_expediente_faltantes', 'gd__expediente_completo', 'gd__responsable_ve', 'gd__vinculo_version', 'gd_observacion_crear', 'gd_observacion_asignar',
                        'gd_personas', 'gd_enlaces', 'gd_enlazables', 'gd_comercio_exterior', 'gd__buscable', 'gd_bandeja', 'gd_historial', 'gd_panel', 'gd_almacen', 'gd_almacen_observar') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text not like 'gd\_\_%' then execute format('grant execute on function %s to authenticated', f); end if;

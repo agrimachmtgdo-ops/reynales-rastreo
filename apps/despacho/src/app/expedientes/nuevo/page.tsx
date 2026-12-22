@@ -6,7 +6,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { abrirExpediente } from '../acciones';
 import { quienSoy } from '../datos';
-import CamposOperacion from '../CamposOperacion';
+import CamposOperacion, { type Producto } from '../CamposOperacion';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,8 +15,8 @@ export default async function PaginaNuevo() {
   const yo = await quienSoy();
   if (!yo.ve) redirect('/expedientes');
   const supabase = await crearClienteServidor();
-  const [{ data: clientes }, { data: personas }] = await Promise.all([
-    supabase.from('clientes').select('id, razon_social, pais').order('razon_social').limit(1000), supabase.rpc('gd_personas', { p_expediente: null }),
+  const [{ data: clientes }, { data: personas }, { data: productos }] = await Promise.all([
+    supabase.from('clientes').select('id, razon_social, pais').order('razon_social').limit(1000), supabase.rpc('gd_personas', { p_expediente: null }), supabase.rpc('gd_productos'),
   ]);
   return (
     <>
@@ -28,7 +28,7 @@ export default async function PaginaNuevo() {
           <div className="erp-rejilla tres">
             <label className="erp-campo doble">Nombre<input name="titulo" required minLength={3} maxLength={200} placeholder="Harina de soya, 28 t, junio" /></label>
             <label className="erp-campo">Planta<select name="unidad_id" required defaultValue={yo.plantas.length === 1 ? yo.plantas[0]!.id : ''}><option value="" disabled>Elija</option>{yo.plantas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-            <CamposOperacion soloExportacion={!yo.ve_todo && !yo.comercial} />
+            <CamposOperacion productos={(productos ?? []) as Producto[]} soloExportacion={!yo.ve_todo && !yo.comercial} />
             {clientes?.length ? (
               <label className="erp-campo">Cliente<select name="cliente_id" defaultValue=""><option value="">Sin definir todavía</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}</select></label>
             ) : <p className="erp-campo">El cliente lo completa Comercialización.</p>}

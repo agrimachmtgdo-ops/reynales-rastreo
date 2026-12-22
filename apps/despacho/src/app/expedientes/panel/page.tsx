@@ -5,34 +5,29 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { mensajeError } from '@/lib/errores';
 import { fechaBo } from '@/lib/fechas';
-import { nombrePais, PAISES_FRECUENTES } from '@/lib/paises';
-import { AREA, condicionFiscal, estadoVinculacion, tipoDocumento, TIPO_DOCUMENTO } from '@/lib/gd/textos';
+import { condicionFiscal, estadoVinculacion, tipoDocumento, AREA } from '@/lib/gd/textos';
 import { Encabezado } from '../../(panel)/erp/Pestanas';
 import { Chip } from '../../(panel)/erp/Controles';
-import { asignarComercioExterior, guardarRegla, registrarEnsayo } from '../acciones';
+import { asignarComercioExterior, registrarEnsayo } from '../acciones';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { hoyLaPaz } from '@/lib/erp';
-import Dialogo from '../Dialogo';
+import Reglas from './Reglas';
 import { quienSoy } from '../datos';
 
 export const dynamic = 'force-dynamic';
 type Panel = {
   abiertos: number; nacionales: number; exportaciones: number; sin_clasificar: number; cerrados_mes: number; completos: number; con_faltantes: number; bloqueados: number; atrasados: number;
   faltan_por_documento: { tipo: string; area: string; n: number }[]; por_responsable: { nombre: string; n: number; vencidas: number }[]; condicion_fiscal: Record<string, number>; vinculacion: Record<string, number>;
-  antiguos: { id: string; codigo: string; titulo: string; dias: number }[]; certificados: { id: string; tipo: string; numero: string | null; vigente_hasta: string; vencido: boolean }[]; respaldo: { listo: boolean; ensayado_en: string | null };
+  antiguos: { id: string; codigo: string; titulo: string; dias: number }[]; certificados: { id: string; tipo: string; numero: string | null; vigente_hasta: string | null; vencido: boolean | null; desconocida: boolean }[]; respaldo: { listo: boolean; ensayado_en: string | null };
 };
 type Persona = { id: string; nombre: string; asignado: boolean };
-type Regla = { id: string; mercado: string; pais: string | null; tipo: string; area: string; obligatorio: boolean; orden: number };
 
 /** Panel de control de Gerencia y Contabilidad: cuánto hay en trabajo, qué lo detiene y en manos de quién está. */
 export default async function PaginaPanel() {
   const yo = await quienSoy();
   if (!yo.ve_todo) redirect('/expedientes');
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: reglas }, { data: gente }] = await Promise.all([
-    supabase.rpc('gd_panel'), supabase.from('gd_requisitos').select('id, mercado, pais, tipo, area, obligatorio, orden').is('expediente_id', null).eq('activo', true)
-      .order('mercado', { ascending: false }).order('orden'), yo.aprueba ? supabase.rpc('gd_comercio_exterior') : Promise.resolve({ data: [] }),
-  ]);
+  const [{ data, error }, { data: gente }] = await Promise.all([supabase.rpc('gd_panel'), yo.aprueba ? supabase.rpc('gd_comercio_exterior') : Promise.resolve({ data: [] })]);
   if (error || !data) return <><AvisoLectura /><Encabezado titulo="Panel de control" /><p className="erp-aviso error" role="alert">{mensajeError(error, 'No se pudo leer el panel.')}</p></>;
   const p = data as Panel;
   const lista = (titulo: string, vacio: string, filas: React.ReactNode[]) => (
@@ -58,17 +53,9 @@ export default async function PaginaPanel() {
           ...Object.entries(p.condicion_fiscal).map(([k, n]) => <li key={k}><span className="gd-texto"><Chip tono={condicionFiscal(k).tono}>{condicionFiscal(k).texto}</Chip></span><strong>{n}</strong></li>),
           ...Object.entries(p.vinculacion).map(([k, n]) => <li key={`v${k}`}><span className="gd-texto"><Chip tono={estadoVinculacion(k).tono}>{estadoVinculacion(k).texto}</Chip></span><strong>{n}</strong></li>)])}
         {lista('Los más antiguos en trabajo', 'No hay expedientes en trabajo.', p.antiguos.map((x) => <li key={x.id}><span className="gd-texto"><Link href={`/expedientes/${x.id}`}>{x.codigo}</Link> {x.titulo}</span><small>{x.dias === 1 ? '1 día' : `${x.dias} días`}</small></li>))}
-        {lista('Certificados por vencer', 'Ningún certificado de la empresa vence en 60 días.', p.certificados.map((x) => <li key={x.id}><span className="gd-texto">{tipoDocumento(x.tipo)} {x.numero}</span><Chip tono={x.vencido ? 'error' : 'espera'}>{x.vencido ? 'Venció' : 'Vence'} el {fechaBo(x.vigente_hasta)}</Chip></li>))}
+        {lista('Certificados por vencer o sin vigencia', 'Ningún certificado de la empresa vence en 60 días ni tiene la vigencia sin completar.', p.certificados.map((x) => <li key={x.id}><span className="gd-texto">{tipoDocumento(x.tipo)} {x.numero}</span>{x.desconocida || !x.vigente_hasta ? <Chip tono="error">Vigencia desconocida</Chip> : <Chip tono={x.vencido ? 'error' : 'espera'}>{x.vencido ? 'Venció' : 'Vence'} el {fechaBo(x.vigente_hasta)}</Chip>}</li>))}
       </div>
-      <details className="gd-plegable"><summary>Documentos que pide cada operación</summary>
-        <div>
-          <p className="ayuda">Un cambio vale para los expedientes nuevos; los abiertos conservan lo que se les pidió.{yo.aprueba ? '' : ' Lo decide la Gerencia.'}</p>
-          <div className="erp-tabla-envoltura"><table className="erp-tabla gd-tabla"><thead><tr><th>Operación</th><th>Documento</th><th>Le toca a</th><th>Se pide</th><th /></tr></thead>
-            <tbody>{((reglas ?? []) as Regla[]).map((r) => (
-              <tr key={r.id}><td>{r.mercado === 'nacional' ? 'Nacional' : r.pais ? `Exportación a ${nombrePais(r.pais)}` : 'Exportación'}</td><td>{tipoDocumento(r.tipo)}</td><td>{AREA[r.area]}</td><td>{r.obligatorio ? 'Obligatorio' : 'Si corresponde'}</td>
-                <td>{yo.aprueba ? <Dialogo boton="Cambiar" titulo={tipoDocumento(r.tipo)}><FormularioAccion accion={guardarRegla} boton="Guardar"><CamposRegla r={r} /></FormularioAccion></Dialogo> : null}</td></tr>))}</tbody></table></div>
-          {yo.aprueba ? <Dialogo boton="Pedir otro documento" titulo="Pedir otro documento"><FormularioAccion accion={guardarRegla} boton="Guardar"><CamposRegla /></FormularioAccion></Dialogo> : null}
-        </div></details>
+      <Reglas edita={yo.aprueba} />
       {yo.aprueba ? (
         <details className="gd-plegable"><summary>Comercio Exterior y respaldo</summary><div className="gd-dos">
           <FormularioAccion accion={asignarComercioExterior} boton="Guardar">
@@ -83,17 +70,4 @@ export default async function PaginaPanel() {
           </FormularioAccion></div></details>) : null}
     </>
   );
-}
-
-function CamposRegla({ r }: { r?: Regla }) {
-  const tipos = Object.keys(TIPO_DOCUMENTO).filter((t) => !['caipj', 'referencia_ministerial', 'plantilla', 'otro'].includes(t));
-  return (
-    <div className="erp-rejilla tres">
-      {r ? <><input type="hidden" name="mercado" value={r.mercado} /><input type="hidden" name="pais" value={r.pais ?? ''} /><input type="hidden" name="tipo" value={r.tipo} /></> : <>
-        <label className="erp-campo">Operación<select name="mercado" defaultValue="exportacion"><option value="exportacion">Exportación</option><option value="nacional">Nacional</option></select></label>
-        <label className="erp-campo">Destino<select name="pais" defaultValue=""><option value="">Todos</option>{PAISES_FRECUENTES.filter((c) => c !== 'BO').map((c) => <option key={c} value={c}>{nombrePais(c)}</option>)}</select></label>
-        <label className="erp-campo">Documento<select name="tipo" required defaultValue=""><option value="" disabled>Elija</option>{tipos.map((t) => <option key={t} value={t}>{tipoDocumento(t)}</option>)}</select></label></>}
-      <label className="erp-campo">Le toca a<select name="area" defaultValue={r?.area ?? 'comercio_exterior'}>{Object.entries(AREA).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label>
-      <label className="erp-campo">Se pide<select name="pide" defaultValue={r && !r.obligatorio ? 'opcional' : 'obligatorio'}><option value="obligatorio">Obligatorio</option><option value="opcional">Si corresponde</option><option value="no">Ya no se pide</option></select></label>
-    </div>);
 }

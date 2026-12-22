@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cambios, condicionFiscal, estadoRequisito, estadoVinculacion, frase, importe, leerYo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, textoVigencia, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS } from '../src/lib/gd/textos.ts';
+import { cambios, condicionFiscal, estadoRequisito, estadoVinculacion, frase, importe, leerYo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, textoVigencia, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS, TIPOS_REGLA, modalidadesDe, MODALIDAD, porQue, vigenciaDe } from '../src/lib/gd/textos.ts';
 import { modulosPara, ubicacionDe } from '../src/lib/menu.ts';
 import { permisosDe, modulosApagadosDe } from '../src/lib/perfiles.ts';
 
@@ -50,7 +50,21 @@ test('un paso, una línea: la validación explica el cambio que la acompaña', (
     ['validacion t1', 'cambio t2', 'alta dex 1']);
 });
 test('la vigencia dice con qué fecha se juzgó', () => {
-  assert.equal(textoVigencia('salida', '18/06/2026'), 'Vigencia de los certificados evaluada al 18/06/2026, fecha de la salida física.');
-  assert.match(textoVigencia('hoy', '22/12/2026'), /todavía no tiene fecha/); assert.equal(estadoRequisito('futuro').tono, 'error');
+  assert.equal(textoVigencia('salida', '18/06/2026', '18/06/2026', 1), 'Vigencia de los certificados evaluada al 18/06/2026, fecha de la salida física.');
+  assert.match(textoVigencia('salida', '18/06/2026', '02/07/2026', 3), /en 3 fechas, del 18\/06\/2026 al 02\/07\/2026/);
+  assert.match(textoVigencia('hoy', '22/12/2026', '22/12/2026', 1), /todavía no tiene fecha/); assert.equal(estadoRequisito('futuro').tono, 'error');
 });
-test('lo que se puede cargar tiene nombre', () => { for (const t of [...TIPOS_CARGA, ...TIPOS_CORPORATIVOS]) assert.ok(TIPO_DOCUMENTO[t], t); });
+test('sin fecha no es «no vence»', () => {
+  const v = (vigencia: string | null, vigente_desde: string | null, vigente_hasta: string | null) => vigenciaDe({ vigencia, vigente_desde, vigente_hasta }, '2026-12-22', '2027-02-20').texto;
+  assert.equal(v('desconocida', null, null), 'Vigencia desconocida'); assert.equal(v('desconocida', null, '2027-12-31'), 'Vigencia desconocida'); assert.equal(estadoRequisito('sin_vigencia').tono, 'error');
+  assert.equal(v('sin_vencimiento', '2026-01-01', null), 'Sin vencimiento confirmado'); assert.equal(v('con_vencimiento', '2026-01-01', '2026-12-21'), 'Vencido'); assert.equal(v('con_vencimiento', '2026-01-01', '2026-12-22'), 'Por vencer');
+  assert.equal(v('con_vencimiento', '2026-01-01', '2027-12-31'), 'Vigente'); assert.equal(v('con_vencimiento', '2027-01-01', '2027-12-31'), 'Todavía no rige');
+});
+test('por qué se pide cada documento', () => {
+  const p = (origen: string[], x: object = {}) => porQue({ origen, momento: null, exento: null, motivo: null, ...x }, () => 'Perú');
+  assert.deepEqual(p(['mercado']), []); assert.deepEqual(p(['erp:internacional']), []); assert.deepEqual(p(['pais:PE']), ['Por el destino Perú.']); assert.deepEqual(p(['cliente + producto:Maní: grano']), ['Por este cliente y el producto Maní: grano.']);
+  assert.deepEqual(p(['erp:pais:PE', 'erp:cliente']), ['Regla del ERP por el destino Perú.', 'Lo exige la ficha del cliente.']); assert.match(p(['mercado', 'erp:no_requerido'])[0]!, /solo Gerencia/);
+  assert.deepEqual(p(['erp:internacional'], { momento: 'salida_transbordo' }), ['Será obligatorio si hay transbordo.']); assert.deepEqual(p(['mercado'], { exento: 'Muestra' }), ['Gerencia lo eximió: Muestra.']);
+  assert.deepEqual(p(['aparte'], { motivo: 'Lo pidió la aduana' }), ['Pedido solo aquí: Lo pidió la aduana.']); for (const m of ['nacional', 'exportacion']) for (const x of modalidadesDe(m)) assert.ok(MODALIDAD[x], x); assert.deepEqual(modalidadesDe('pendiente'), []);
+});
+test('lo que se puede cargar tiene nombre', () => { for (const t of [...TIPOS_CARGA, ...TIPOS_CORPORATIVOS, ...TIPOS_REGLA]) assert.ok(TIPO_DOCUMENTO[t], t); });

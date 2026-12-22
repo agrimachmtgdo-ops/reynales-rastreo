@@ -2,7 +2,7 @@ import type { Requisito, Yo } from '@/lib/gd/textos';
 
 export interface Persona { id: string; nombre: string; area: string }
 export interface Version { id: string; numero: number; variante: string; mime: string; nombre_original: string | null; motivo: string | null; subido_en: string; bytes: number }
-export interface Documento { id: string; tipo: string; numero: string | null; fecha: string | null; vigente_hasta: string | null; reservado: boolean; estado: string; motivo: string | null; creado_por: string; creado_en: string; gd_versiones: Version[] }
+export interface Documento { id: string; tipo: string; numero: string | null; fecha: string | null; vigencia: string | null; vigente_desde: string | null; vigente_hasta: string | null; reservado: boolean; estado: string; motivo: string | null; creado_por: string; creado_en: string; gd_versiones: Version[] }
 export interface Factura {
   id: string; documento_id: string; emisor_nit: string | null; cuf: string | null; cuf_leido: string | null; numero: string | null; fecha_emision: string | null; comprador: string | null; comprador_nit: string | null; sucursal: number | null; punto_venta: number | null;
   moneda: string | null; tipo_cambio: number | null; mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null;

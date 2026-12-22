@@ -30,20 +30,29 @@ export interface Bandeja { total: number; mias: number; pagina: number; por_pagi
 export interface Requisito {
   id: string; tipo: string; area: string; obligatorio: boolean; orden: number; responsable_id: string | null; vence: string | null; no_aplica: string | null; estado: string; documento_id: string | null; detalle: string | null;
   /** Lo que pasa hoy con el documento que ya cubre (venció, por vencer, anulado). No cambia el estado. */
-  alerta: string | null; evaluado: string; evaluado_por: 'salida' | 'dex' | 'factura' | 'cierre' | 'hoy';
+  alerta: string | null; evaluado_desde: string; evaluado: string; evaluado_por: 'salida' | 'dex' | 'factura' | 'cierre' | 'hoy';
+  /** Fechas de salida que hay que cubrir, y los documentos que las cubren (más de uno si se renovó entre salidas). */
+  fechas: number; documentos: string[];
+  /** Todavía no es obligatorio: lo será cuando el recorrido llegue a ese punto. */
+  momento: string | null; origen: string[]; exento: string | null; motivo: string | null;
 }
 
 export const TIPO_DOCUMENTO: Record<string, string> = {
   factura_sin: 'Factura del SIN', dex: 'Declaración de exportación (DEX)', certificado_origen: 'Certificado de origen', fitosanitario: 'Certificado fitosanitario', certificado_analisis: 'Certificado de análisis',
   lista_empaque: 'Lista de empaque', bl: 'Conocimiento de embarque (BL)', crt: 'Carta de porte (CRT)', mic_dta: 'Manifiesto de carga (MIC/DTA)', guia: 'Guía de remisión', orden_compra: 'Orden de compra', contrato: 'Contrato',
+  informe_inspeccion: 'Informe técnico de inspección', guia_firmada: 'Guía firmada en la entrega', booking: 'Reserva de embarque (booking)', ticket_balanza: 'Ticket de balanza',
   comprobante: 'Comprobante', reporte_sin: 'Comprobación ante el SIN', caipj: 'Informe CAIPJ', referencia_ministerial: 'Referencia ministerial', plantilla: 'Plantilla', otro: 'Otro documento',
 };
 export const tipoDocumento = (t: string | null | undefined) => (t && TIPO_DOCUMENTO[t]) || 'Documento';
 /** Lo que se carga a mano desde el expediente. La factura entra por su propio formulario. */
-export const TIPOS_CARGA = ['lista_empaque', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'dex', 'contrato', 'orden_compra', 'guia', 'crt', 'mic_dta', 'bl', 'comprobante', 'otro'];
+export const TIPOS_CARGA = ['lista_empaque', 'certificado_origen', 'fitosanitario', 'certificado_analisis', 'informe_inspeccion', 'dex', 'contrato', 'orden_compra', 'guia', 'guia_firmada', 'ticket_balanza', 'crt', 'mic_dta', 'booking', 'bl', 'comprobante', 'otro'];
+/** Lo que una regla puede pedir. */
+export const TIPOS_REGLA = ['factura_sin', 'reporte_sin', ...TIPOS_CARGA.filter((t) => t !== 'otro')];
 /** Documentos con plazo: al cargarlos se pregunta desde y hasta cuándo rigen. */
-export const TIPOS_CON_VIGENCIA = ['certificado_origen', 'fitosanitario', 'certificado_analisis'];
+export const TIPOS_CON_VIGENCIA = ['certificado_origen', 'fitosanitario', 'certificado_analisis', 'informe_inspeccion'];
 export const TIPOS_CORPORATIVOS = ['certificado_origen', 'fitosanitario', 'certificado_analisis', 'contrato', 'otro'];
+export const MODALIDAD: Record<string, string> = { retiro: 'Retiro en planta', entrega: 'Entrega al cliente', terrestre: 'Terrestre', maritima: 'Marítima', aerea: 'Aérea', muestra: 'Muestra' };
+export const modalidadesDe = (mercado: string) => (mercado === 'nacional' ? ['retiro', 'entrega', 'muestra'] : mercado === 'exportacion' ? ['terrestre', 'maritima', 'aerea', 'muestra'] : []);
 export const VARIANTE: Record<string, string> = { original_digital: 'Original digital', firmado: 'Firmado', escaneo: 'Escaneado', copia: 'Copia', rectificacion: 'Rectificación', anexo: 'Anexo' };
 export const AREA: Record<string, string> = { comercial: 'Comercialización', comercio_exterior: 'Comercio Exterior', contabilidad: 'Contabilidad', almacen: 'Almacén', gerencia: 'Gerencia' };
 
@@ -51,7 +60,7 @@ const de = (t: Record<string, Texto>, x: string | null | undefined): Texto => (x
 const ESTADO_EXPEDIENTE: Record<string, Texto> = { abierto: { texto: 'En trabajo', tono: 'espera' }, completo: { texto: 'Completo', tono: 'ok' }, cerrado: { texto: 'Cerrado', tono: 'neutral' }, anulado: { texto: 'Anulado', tono: 'error' } };
 const ESTADO_REQUISITO: Record<string, Texto> = {
   cubierto: { texto: 'Cubierto', tono: 'ok' }, no_aplica: { texto: 'No corresponde', tono: 'neutral' }, falta: { texto: 'Falta', tono: 'error' }, observado: { texto: 'Observado', tono: 'error' },
-  por_validar: { texto: 'Por validar', tono: 'espera' }, vencido: { texto: 'Vencido', tono: 'error' }, futuro: { texto: 'Todavía no regía', tono: 'error' }, sin_archivo: { texto: 'Sin archivo', tono: 'espera' },
+  por_validar: { texto: 'Por validar', tono: 'espera' }, vencido: { texto: 'Vencido', tono: 'error' }, futuro: { texto: 'Todavía no regía', tono: 'error' }, sin_vigencia: { texto: 'Vigencia desconocida', tono: 'error' }, sin_archivo: { texto: 'Sin archivo', tono: 'espera' },
 };
 const VINCULACION: Record<string, Texto> = {
   pendiente: { texto: 'Pendiente de vinculación', tono: 'espera' }, provisional: { texto: 'Vinculación provisional', tono: 'espera' }, observada: { texto: 'Vinculación observada', tono: 'error' },
@@ -65,8 +74,29 @@ const GRAVEDAD: Record<string, Texto> = { aviso: { texto: 'Aviso', tono: 'neutra
 export const estadoExpediente = (x?: string | null) => de(ESTADO_EXPEDIENTE, x);
 export const estadoRequisito = (x?: string | null) => de(ESTADO_REQUISITO, x);
 const EVALUADO: Record<string, string> = { salida: 'la salida física', dex: 'la DEX', factura: 'la emisión de la factura', cierre: 'el cierre del expediente' };
-/** Con qué fecha se juzgó la vigencia de los certificados. La recibe ya escrita para mostrar. */
-export const textoVigencia = (por: string, fecha: string) => (EVALUADO[por] ? `Vigencia de los certificados evaluada al ${fecha}, fecha de ${EVALUADO[por]}.` : 'La operación todavía no tiene fecha: la vigencia de los certificados se evalúa con la de hoy.');
+/** Con qué fecha se juzgó la vigencia de los certificados. Las recibe ya escritas para mostrar. */
+export function textoVigencia(por: string, desde: string, hasta: string, fechas: number): string {
+  if (!EVALUADO[por]) return 'La operación todavía no tiene fecha: la vigencia de los certificados se evalúa con la de hoy.';
+  return fechas > 1 ? `Vigencia de los certificados evaluada en ${fechas} fechas, del ${desde} al ${hasta}: cada salida necesita uno que rija ese día.` : `Vigencia de los certificados evaluada al ${hasta}, fecha de ${EVALUADO[por]}.`;
+}
+/** Vigencia de un certificado: nunca se supone que «sin fecha» sea «no vence». */
+export function vigenciaDe(d: { vigencia: string | null; vigente_desde: string | null; vigente_hasta: string | null }, hoy: string, pronto: string): Texto & { fecha?: 'desde' | 'hasta' } {
+  if (d.vigencia === 'desconocida') return { texto: 'Vigencia desconocida', tono: 'error' };
+  if (d.vigente_desde && d.vigente_desde > hoy) return { texto: 'Todavía no rige', tono: 'espera', fecha: 'desde' };
+  if (d.vigente_hasta) return { texto: d.vigente_hasta < hoy ? 'Vencido' : d.vigente_hasta <= pronto ? 'Por vencer' : 'Vigente', tono: d.vigente_hasta < hoy ? 'error' : d.vigente_hasta <= pronto ? 'espera' : 'ok', fecha: 'hasta' };
+  return d.vigencia === 'sin_vencimiento' ? { texto: 'Sin vencimiento confirmado', tono: 'ok' } : { texto: 'Sin vencimiento', tono: 'neutral' };
+}
+const MOMENTO: Record<string, string> = { salida_transbordo: 'Será obligatorio si hay transbordo.', entrega: 'Será obligatorio al enlazar la misión.', embarque: 'Será obligatorio al embarcar.' };
+/** Por qué se pide un documento, en palabras. La regla general de la operación no se explica: es lo normal. */
+export function porQue(r: Pick<Requisito, 'origen' | 'momento' | 'exento' | 'motivo'>, nombrePais: (c: string) => string): string[] {
+  const una = (x: string): string => {
+    const [k, ...v] = x.split(':'); const dato = v.join(':');
+    return k === 'cliente' ? 'este cliente' : k === 'pais' ? `el destino ${nombrePais(dato)}` : k === 'producto' ? `el producto ${dato}` : k === 'modalidad' ? `la modalidad ${(MODALIDAD[dato] ?? dato).toLowerCase()}` : '';
+  };
+  const lista = r.origen.map((o) => (o === 'mercado' ? '' : o === 'aparte' ? `Pedido solo aquí${r.motivo ? `: ${r.motivo}` : ''}.` : o === 'erp:no_requerido' ? 'La ficha del cliente dice «no lo requiere»: solo Gerencia puede eximirlo.'
+    : o === 'erp:cliente' ? 'Lo exige la ficha del cliente.' : o.startsWith('erp:pais:') ? `Regla del ERP por ${una(o.slice(4))}.` : o.startsWith('erp:') ? '' : `Por ${o.split(' + ').map(una).join(' y ')}.`));
+  return [...lista, r.momento ? MOMENTO[r.momento] ?? '' : '', r.exento ? `Gerencia lo eximió: ${r.exento}.` : ''].filter(Boolean);
+}
 export const estadoVinculacion = (x?: string | null) => de(VINCULACION, x);
 export const condicionFiscal = (x?: string | null) => de(FISCAL, x);
 export const gravedad = (x?: string | null) => de(GRAVEDAD, x);
@@ -87,10 +117,10 @@ const COSA: Record<string, string> = { gd_expedientes: 'el expediente', gd_docum
 const VERBO: Record<string, string> = { alta: 'Registró', cambio: 'Cambió', rectificacion: 'Rectificó', validacion: 'Validó', apertura: 'Abrió', repetido: 'Volvió a cargar', inconsistencia: 'Intentó enlazar', acceso_denegado: 'Intentó abrir' };
 const CAMPO: Record<string, string> = {
   estado: 'estado', responsable_id: 'responsable', cliente_id: 'cliente', mercado: 'operación', pais: 'destino', titulo: 'nombre', vence: 'vencimiento', no_aplica: 'excepción', etapa: 'validación', estado_sin: 'estado ante el SIN',
-  total: 'total', moneda: 'moneda', cuf: 'CUF', cuf_leido: 'CUF', numero: 'número', fecha_emision: 'fecha', respaldo_id: 'respaldo', sustituida_por: 'reemplazo', resolucion: 'resolución', activo: 'vigencia', comprador: 'comprador', mercaderia: 'mercadería',
+  total: 'total', moneda: 'moneda', cuf: 'CUF', cuf_leido: 'CUF', numero: 'número', fecha_emision: 'fecha', respaldo_id: 'respaldo', sustituida_por: 'reemplazo', resolucion: 'resolución', activo: 'situación', vigencia: 'vigencia', vigente_desde: 'vigente desde', vigente_hasta: 'vigente hasta', productos: 'productos', modalidad: 'modalidad', comprador: 'comprador', mercaderia: 'mercadería',
 };
 /** Columnas de control que no dicen nada a quien lee el historial. */
-const MUDAS = /^(revision|actualizado_en|motivo|clave|cuf_base|huella|diferencia_id|.*_por|.*_en|confirmacion|quitado_motivo|orden|obligatorio|area)$/;
+const MUDAS = /^(revision|actualizado_en|motivo|clave|cuf_base|huella|diferencia_id|.*_por|.*_en|confirmacion|quitado_motivo|orden|obligatorio|area|vigencia_motivo|origen|momento|exento|aparte)$/;
 /** Un mismo paso deja varias anotaciones: se muestra la que lo explica. Todas siguen guardadas. */
 export function resumir(filas: Evento[]): Evento[] {
   const explica = new Set(filas.filter((x) => x.tabla === 'gd_facturas' && (x.tipo === 'rectificacion' || x.tipo === 'validacion')).map((x) => x.en));

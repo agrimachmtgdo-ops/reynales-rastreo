@@ -4,13 +4,14 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { mensajeError } from '@/lib/errores';
 import { DEPOSITO_GD, revisarArchivo, rutaNueva } from '@/lib/gd/archivo';
-import { numero } from '@/lib/gd/textos';
+import { numero, type Requisito } from '@/lib/gd/textos';
 import type { ResultadoFormulario as R } from '@/componentes/errorCampo';
 
 /** Acciones de los expedientes. Cada una llama a una función de la base, que vuelve a comprobar el permiso. */
 const t = (d: FormData, k: string) => String(d.get(k) ?? '').trim();
 const nulo = (d: FormData, k: string) => t(d, k) || null;
 const mal = (mensaje: string, campo?: string): R => ({ ok: false, mensaje, campo });
+const productosDe = (d: FormData) => [...new Set(d.getAll('productos').map(String).filter(Boolean))].sort();
 
 async function llamar(funcion: string, datos: Record<string, unknown>, listo: string, expediente?: string): Promise<R> {
   const supabase = await crearClienteServidor();
@@ -26,7 +27,7 @@ export async function abrirExpediente(_: R | null, d: FormData): Promise<R> {
   if (mercado === 'exportacion' && !t(d, 'pais')) return mal('Elija el país de destino.', 'pais');
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('gd_expediente_abrir', {
-    p: { clave: t(d, 'clave'), titulo: t(d, 'titulo'), unidad_id: nulo(d, 'unidad_id'), mercado, pais: nulo(d, 'pais'), cliente_id: nulo(d, 'cliente_id'), responsable_id: nulo(d, 'responsable_id') },
+    p: { clave: t(d, 'clave'), titulo: t(d, 'titulo'), unidad_id: nulo(d, 'unidad_id'), mercado, pais: nulo(d, 'pais'), cliente_id: nulo(d, 'cliente_id'), responsable_id: nulo(d, 'responsable_id'), productos: productosDe(d), modalidad: nulo(d, 'modalidad') },
   });
   if (error) return mal(mensajeError(error));
   redirect(`/expedientes/${data as string}`);
@@ -36,8 +37,12 @@ export async function cambiarExpediente(_: R | null, d: FormData): Promise<R> {
   const p: Record<string, unknown> = {};
   for (const k of ['titulo', 'mercado', 'estado']) if (d.has(k) && t(d, k) !== t(d, `${k}_antes`)) p[k] = t(d, k);
   for (const k of ['cliente_id', 'responsable_id']) if (d.has(k) && t(d, k) !== t(d, `${k}_antes`)) p[k] = nulo(d, k);
-  const destino = d.has('pais') && t(d, 'pais') !== t(d, 'pais_antes') && (t(d, 'mercado') || t(d, 'mercado_antes')) === 'exportacion';
-  if (!Object.keys(p).length && !destino) return mal('No cambió ningún dato.');
+  const mercado = t(d, 'mercado') || t(d, 'mercado_antes'); const o: Record<string, unknown> = {};
+  if (d.has('pais') && t(d, 'pais') !== t(d, 'pais_antes') && mercado === 'exportacion') o.pais = nulo(d, 'pais');
+  if (d.has('modalidad') && (t(d, 'modalidad') !== t(d, 'modalidad_antes') || (p.mercado && t(d, 'modalidad')))) o.modalidad = nulo(d, 'modalidad');
+  if (d.has('productos') && productosDe(d).join() !== t(d, 'productos_antes')) o.productos = productosDe(d);
+  const operacion = Object.keys(o).length > 0;
+  if (!Object.keys(p).length && !operacion) return mal('No cambió ningún dato.');
   const supabase = await crearClienteServidor();
   let nueva = revision;
   if (Object.keys(p).length) {
@@ -45,20 +50,30 @@ export async function cambiarExpediente(_: R | null, d: FormData): Promise<R> {
     if (error) return mal(mensajeError(error));
     nueva = data as number;
   }
-  if (destino) {
-    const { error } = await supabase.rpc('gd_expediente_destino', { p_id: id, p_revision: nueva, p_pais: nulo(d, 'pais'), p_motivo: motivo });
-    if (error) return mal(`${Object.keys(p).length ? 'Los demás datos se guardaron, pero no el destino. ' : ''}${mensajeError(error)}`);
+  if (operacion) {
+    const { error } = await supabase.rpc('gd_expediente_operacion', { p_id: id, p_revision: nueva, p: o, p_motivo: motivo });
+    if (error) return mal(`${Object.keys(p).length ? 'Los demás datos se guardaron, pero no el destino, el producto ni la modalidad. ' : ''}${mensajeError(error)}`);
   }
   revalidatePath(`/expedientes/${id}`);
   return { ok: true, mensaje: 'Guardado.' };
 }
 
-export async function crearDocumento(p: { expediente: string | null; tipo: string; numero: string; fecha: string; desde: string; hasta: string }): Promise<{ id?: string; error?: string }> {
-  const supabase = await crearClienteServidor();
+export type Vigencia = { vigencia: string; desde: string; hasta: string; motivoVigencia: string };
+/** Registra el documento. Si se confirma que no vence, la base exige que lo diga Contabilidad o Gerencia: si no puede, queda «desconocida» y se avisa. */
+export async function crearDocumento(p: { expediente: string | null; tipo: string; numero: string; fecha: string } & Vigencia): Promise<{ id?: string; error?: string; aviso?: string }> {
+  const supabase = await crearClienteServidor(); const con = p.vigencia === 'con';
+  if (con && !(p.desde && p.hasta)) return { error: 'Escriba desde y hasta cuándo rige, o elija «No lo sé todavía».' };
   const { data, error } = await supabase.rpc('gd_documento_crear', {
-    p: { expediente_id: p.expediente, tipo: p.tipo, numero: p.numero || null, fecha: p.fecha || null, vigente_desde: p.desde || null, vigente_hasta: p.hasta || null },
+    p: { expediente_id: p.expediente, tipo: p.tipo, numero: p.numero || null, fecha: p.fecha || null, vigente_desde: (con && p.desde) || null, vigente_hasta: (con && p.hasta) || null },
   });
-  return error ? { error: mensajeError(error) } : { id: data as string };
+  if (error) return { error: mensajeError(error) };
+  if (p.vigencia !== 'sin') return { id: data as string };
+  const v = await supabase.rpc('gd_documento_vigencia', { p_id: data, p: { vigente_desde: p.desde || null, sin_vencimiento: true }, p_motivo: p.motivoVigencia });
+  return { id: data as string, aviso: v.error ? `La vigencia quedó desconocida: ${mensajeError(v.error)}` : undefined };
+}
+export async function completarVigencia(_: R | null, d: FormData): Promise<R> {
+  const sin = t(d, 'vigencia') === 'sin';
+  return llamar('gd_documento_vigencia', { p_id: t(d, 'id'), p: { vigente_desde: nulo(d, 'vigente_desde'), vigente_hasta: sin ? null : nulo(d, 'vigente_hasta'), sin_vencimiento: sin }, p_motivo: nulo(d, 'motivo_vigencia') }, 'Vigencia guardada.', nulo(d, 'expediente') ?? undefined);
 }
 /** Ruta opaca donde el navegador deja el archivo. La base comprueba, al subir, que la persona pueda cargar en ese documento. */
 export async function pedirRuta(documento: string, mime: string): Promise<{ ruta?: string; error?: string }> {
@@ -87,9 +102,17 @@ export async function ajustarRequisito(_: R | null, d: FormData): Promise<R> {
   if (!Object.keys(p).length) return mal('No cambió ningún dato.');
   return llamar('gd_requisito_ajustar', { p_id: t(d, 'id'), p }, 'Guardado.', t(d, 'expediente'));
 }
+export const agregarRequisito = async (_: R | null, d: FormData) => llamar('gd_requisito_agregar', { p_expediente: t(d, 'expediente'), p_tipo: t(d, 'tipo'), p_obligatorio: t(d, 'pide') === 'obligatorio', p_motivo: t(d, 'motivo') }, 'Documento pedido.', t(d, 'expediente'));
 export async function guardarRegla(_: R | null, d: FormData): Promise<R> {
-  const activo = t(d, 'pide') !== 'no';
-  return llamar('gd_requisito_regla', { p_mercado: t(d, 'mercado'), p_pais: nulo(d, 'pais'), p_tipo: t(d, 'tipo'), p_area: t(d, 'area'), p_obligatorio: t(d, 'pide') === 'obligatorio', p_activo: activo }, 'Regla guardada. Vale para los expedientes nuevos.');
+  const pide = t(d, 'pide');
+  return llamar('gd_requisito_regla', { p: { mercado: t(d, 'mercado'), pais: t(d, 'mercado') === 'exportacion' ? nulo(d, 'pais') : null, cliente_id: nulo(d, 'cliente_id'), producto_id: nulo(d, 'producto_id'), modalidad: nulo(d, 'modalidad'), tipo: t(d, 'tipo'), area: t(d, 'area'),
+    obligatorio: pide === 'obligatorio', exime: pide === 'exime', activo: pide !== 'no', motivo: nulo(d, 'motivo') } }, 'Regla guardada. Vale para los expedientes nuevos.');
+}
+export type Pedido = Pick<Requisito, 'tipo' | 'area' | 'obligatorio' | 'momento' | 'origen' | 'exento'>;
+/** Qué documentos pediría una operación con las reglas guardadas. */
+export async function simularRequisitos(p: Record<string, string>): Promise<{ filas?: Pedido[]; error?: string }> {
+  const { data, error } = await (await crearClienteServidor()).rpc('gd_requisitos_simular', { p });
+  return error ? { error: mensajeError(error) } : { filas: data as Pedido[] };
 }
 
 export const asignarComercioExterior = async (_: R | null, d: FormData) => llamar('gd_comercio_exterior_asignar', { p_usuario: t(d, 'usuario'), p_asignado: t(d, 'asignado') === 'si' }, 'Guardado.');
