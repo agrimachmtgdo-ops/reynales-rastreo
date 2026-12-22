@@ -424,9 +424,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const editaCarga = permisos.registraCarga;
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
   // B3: lotes con saldo del producto de la misión, para cargar desde el inventario.
-  const enFabricaAlguno = asignaciones.some((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
-  const inventario = editaCarga && enFabricaAlguno
-    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null)), hoy: hoyBolivia() }
+  const enFabrica = asignaciones.find((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
+  const inventario = editaCarga && enFabrica
+    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null, enFabrica.id)), hoy: hoyBolivia() }
     : undefined;
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
