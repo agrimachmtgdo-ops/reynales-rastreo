@@ -40,7 +40,7 @@ export default async function PaginaDocumento({ searchParams }: { searchParams: 
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo={`${NOMBRE_CLASE[d.clase]} ${d.documento}`} ayuda={<><Link href={`/erp/terceros/${d.tercero_id}`}>{d.tercero}</Link>{d.detalle ? ` · ${d.detalle}` : ''}</>}>
+      <Encabezado titulo={d.documento.startsWith(NOMBRE_CLASE[d.clase]) ? d.documento : `${NOMBRE_CLASE[d.clase]} ${d.documento}`} ayuda={<><Link href={`/erp/terceros/${d.tercero_id}`}>{d.tercero}</Link>{d.detalle ? ` · ${d.detalle}` : ''}</>}>
         {d.archivo && !yo.restringido ? <a className="boton secundario erp-boton-link" href={`/erp/documento/archivo?tipo=${d.tipo}&id=${d.id}`} target="_blank" rel="noreferrer">Ver comprobante</a> : null}
         {ORIGINAL[d.tipo] && !yo.restringido ? <Link className="boton secundario erp-boton-link" href={ORIGINAL[d.tipo]!(d.id)}>Abrir registro</Link> : null}
         <Imprimir />

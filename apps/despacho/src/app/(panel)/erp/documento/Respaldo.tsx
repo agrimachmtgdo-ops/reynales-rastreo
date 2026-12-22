@@ -24,7 +24,6 @@ export default function Respaldo({ o, registra }: { o: FichaObligacion; registra
         <div className="erp-cifra"><span>Deuda reconocida</span><strong>{cifra(o.deuda)}</strong></div>
         <div className="erp-cifra"><span>Anticipos aplicados</span><strong>{m ? monto(num(o.anticipos), m) : '—'}</strong></div>
         <div className="erp-cifra"><span>Pagado</span><strong>{m ? monto(num(o.pagado), m) : '—'}</strong></div>
-        <div className="erp-cifra"><span>Saldo por pagar</span><strong>{o.deuda === null ? '—' : cifra(o.saldo)}</strong></div>
       </section>
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Documentos del proveedor</h2>{o.facturas_recepcion.length > 0 ? <span className="ayuda">Anotada en la compra: {o.facturas_recepcion.join(', ')}</span> : null}</div>

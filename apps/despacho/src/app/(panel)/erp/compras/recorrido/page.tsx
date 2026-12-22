@@ -44,7 +44,7 @@ export default async function PaginaRecorrido({ searchParams }: { searchParams: 
         <div className="erp-cifra"><span>Soya recibida</span><strong>{kilos(t.recibido)}</strong></div>
         <div className="erp-cifra"><span>Soya sin precio aprobado</span><strong>{kilos(t.pendiente)}</strong><small>Valor sin determinar</small></div>
         <div className="erp-cifra"><span>Deuda reconocida</span><strong>{dinero('deuda')}</strong></div>
-        <div className="erp-cifra"><span>Anticipos aplicados y pagos</span><strong>{dinero('pagado')}</strong><small>Anticipos: {dinero('anticipos')}</small></div>
+        <div className="erp-cifra"><span>Pagado</span><strong>{dinero('pagado')}</strong><small>Más anticipos aplicados: {dinero('anticipos')}</small></div>
         <div className="erp-cifra"><span>Saldo por pagar</span><strong>{dinero('saldo')}</strong></div>
       </section>
       <form className="erp-filtros-cartera" action={RUTA} role="search" key={JSON.stringify(q)}>
@@ -57,25 +57,24 @@ export default async function PaginaRecorrido({ searchParams }: { searchParams: 
       <section className="erp-tarjeta erp-tarjeta-tabla">
         {filas.length === 0 ? <p className="erp-vacio">No hay compras con ese filtro.</p> : (
           <div className="erp-tabla-envoltura"><table className="erp-tabla">
-            <thead><tr><th>Documento</th><th>Proveedor</th><th className="num">Recibido</th><th className="num">Sin precio</th><th className="num">Deuda</th><th className="num">Anticipos</th><th className="num">Pagado</th><th className="num">Saldo</th><th>Respaldo</th><th>Por resolver</th></tr></thead>
+            <thead><tr><th>Documento y proveedor</th><th className="num">Recibido</th><th className="num">Sin precio</th><th className="num">Deuda</th><th className="num">Pagado</th><th className="num">Saldo</th><th>Respaldo</th><th>Por resolver</th></tr></thead>
             <tbody>{filas.map((o) => {
               const a = avisosCompra(o, hoy, monto);
               const m = o.moneda;
               const cifra = (v: number) => (m && v !== 0 ? monto(v, m) : '—');
               return (
                 <tr key={o.tipo + o.id}>
-                  <td><Link href={`/erp/documento?tipo=${o.tipo}&id=${o.id}`}><strong>{o.documento}</strong></Link><span className="erp-secundario">{fechaCorta(o.fecha)} · {o.detalle}</span></td>
-                  <td><Link href={`/erp/terceros/${o.tercero_id}`}>{o.tercero}</Link></td>
+                  <td><Link href={`/erp/documento?tipo=${o.tipo}&id=${o.id}`}><strong>{o.documento}</strong></Link> · <Link href={`/erp/terceros/${o.tercero_id}`}>{o.tercero}</Link><span className="erp-secundario">{fechaCorta(o.fecha)} · {o.detalle}</span></td>
                   <td className="num">{o.recibido_kg === null ? '—' : kilos(num(o.recibido_kg))}{num(o.descuento_kg) > 0 ? <span className="erp-secundario">Calidad −{kilos(num(o.descuento_kg))}</span> : null}</td>
                   <td className="num">{num(o.pendiente_kg) > 0 ? kilos(num(o.pendiente_kg)) : '—'}{o.estimado && o.ref_moneda ? <span className="erp-secundario">Estimado {monto(num(o.estimado), o.ref_moneda)}</span> : null}</td>
                   <td className="num">{o.deuda === null ? (m && o.importe ? <span className="erp-secundario">Por {monto(num(o.importe), m)}: {(ESTADOS[o.estado] ?? o.estado).toLowerCase()}</span> : 'Sin determinar') : m && monto(num(o.deuda), m)}</td>
-                  <td className="num">{cifra(num(o.anticipos))}</td><td className="num">{cifra(num(o.pagado))}</td><td className="num"><strong>{o.deuda === null ? '—' : m && monto(num(o.saldo), m)}</strong></td>
+                  <td className="num">{cifra(num(o.pagado))}{m && num(o.anticipos) > 0 ? <span className="erp-secundario">Anticipo {monto(num(o.anticipos), m)}</span> : null}</td><td className="num"><strong>{o.deuda === null ? '—' : m && monto(num(o.saldo), m)}</strong></td>
                   <td>{o.docs_numeros ?? o.factura_recepcion ?? '—'}</td>
                   <td>{a.length === 0 ? '—' : <Chip tono={a[0]!.grave ? 'error' : 'espera'}>{a[0]!.texto}</Chip>}{a.length > 1 ? <span className="erp-secundario">{a.slice(1).map((x) => x.texto).join(' · ')}</span> : null}</td>
                 </tr>
               );
             })}</tbody>
-            <tfoot><tr><td colSpan={10}>{filas.length} de {todas.length} obligaciones</td></tr></tfoot>
+            <tfoot><tr><td colSpan={8}>{filas.length} de {todas.length} obligaciones</td></tr></tfoot>
           </table></div>
         )}
       </section>
