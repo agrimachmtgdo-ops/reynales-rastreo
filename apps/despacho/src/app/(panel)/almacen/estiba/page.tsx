@@ -138,8 +138,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           confirmar={`¿Aprobar ${bs(f.total)} para ${f.nombre}?`}><></></FormularioAccion>
       ) : <small className="motivo-paso">Falta aprobar: gerencia o administrador, no quien cerró</small>;
     }
-    // Fase 0: el pago de la estiba se registra solo en ERP › Estiba (evita pagar dos veces la misma semana).
-    if (estado === 'aprobada') return <Link className="boton" href="/erp/estiba">Pagar en ERP › Estiba</Link>;
+    // Fase 0: el pago de la estiba se registra solo en Finanzas › Tesorería (evita pagar dos veces la misma semana).
+    if (estado === 'aprobada') return <Link className="boton" href="/erp/estiba">Pasar a Cuentas por pagar</Link>;
     return <Link className="boton secundario" href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Ver recibo</Link>;
   };
 
@@ -209,7 +209,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <div className="pie-cuadrilla-semana">
           {abierta && semana <= hoy && (
             <span className="anticipo-cuadrilla-semana">
-              <Link className="boton boton-chico boton-anticipo" href="/erp/estiba">Anticipo en ERP › Estiba</Link>
+              <Link className="boton boton-chico boton-anticipo" href="/erp/pagos?nuevo=1&tipo=anticipo">Anticipo en Tesorería</Link>
               {disp && <small>Disponible {bs(disp.disponible)} · más de {bs(disp.aprobar_desde, 0)} pasa a gerencia para aprobar</small>}
             </span>
           )}
@@ -555,7 +555,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
               <p className="nota-estimado">Una tarifa cambió a mitad de semana: cada camión se paga con la tarifa del día de su cierre de carga.</p>
             )}
             {ve && semana <= hoy && (
-              <p className="nota-estimado no-imprimir">Los anticipos y pagos de estiba se registran en <Link href="/erp/estiba">ERP › Estiba</Link>.</p>
+              <p className="nota-estimado no-imprimir">Los anticipos y pagos de estiba se registran en <Link href="/erp/pagos">Finanzas › Tesorería</Link>.</p>
             )}
           </section>
         </>

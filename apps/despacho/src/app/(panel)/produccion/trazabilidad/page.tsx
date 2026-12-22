@@ -56,7 +56,7 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
     <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
-        <h1 style={{ fontSize: 22, lineHeight: "28px" }}>Trazabilidad de un lote</h1>
+        <h1>Trazabilidad de un lote</h1>
         <p className="rp-bajada">Para un retiro de producto: de qué se hizo el lote (hasta la recepción y el proveedor) y a quién llegó (lotes hechos con él, cargas y clientes).</p>
       </div>
       <form method="get" className="cd-elegir">

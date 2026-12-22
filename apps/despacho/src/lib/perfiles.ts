@@ -116,8 +116,12 @@ export interface Permisos {
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
-export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas';
-export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas'];
+export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas' | 'erp' | 'plan_produccion' | 'sensores';
+/**
+ * F1: «erp», «plan_produccion» y «sensores» diferencian el menú por planta. Sin su fila cuentan como prendidos; «erp»
+ * además se apaga solo cuando la base no tiene las funciones del ERP (consultarPermisosYModulos).
+ */
+export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas', 'erp', 'plan_produccion', 'sensores'];
 
 /**
  * Módulos que cuentan como apagados salvo que su fila diga activo = true (igual que acopio_activo() en la base).

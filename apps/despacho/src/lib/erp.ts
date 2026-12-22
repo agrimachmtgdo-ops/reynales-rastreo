@@ -23,6 +23,9 @@ export const ESTADOS: Record<string, string> = {
   registrado: 'Por aprobar', pagado: 'Pagado', rechazado: 'Rechazado', anulado: 'Anulado', propuesto: 'Por aprobar',
 };
 
+/** Un pago aprobado todavía no salió: «Precio aprobado» es solo de los lotes de soya. */
+export const estadoPago = (e: string) => (e === 'aprobado' ? 'Aprobado, por pagar' : ESTADOS[e] ?? e);
+
 export const MEDIOS: Record<string, string> = {
   transferencia: 'Transferencia', cheque: 'Cheque', efectivo: 'Efectivo', qr: 'QR', deposito: 'Depósito',
 };
@@ -50,6 +53,9 @@ export function leerYo(data: unknown): Yo {
 }
 
 export const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v));
+
+/** Tipo de cambio con coma decimal: 6,97. */
+export const cambio = (v: unknown) => num(v).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 export function kilos(n: number): string {
   return `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;

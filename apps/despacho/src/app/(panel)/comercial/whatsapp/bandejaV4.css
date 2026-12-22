@@ -5,8 +5,8 @@
  */
 
 /* ---------- Cabecera en una sola línea ---------- */
-.wa4-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.wa4-cab-titulo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.wa4-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--e12, 12px); flex-wrap: wrap; }
+.wa4-cab-titulo { display: flex; align-items: center; gap: var(--e10, 10px); flex-wrap: wrap; min-width: 0; }
 .wa4-cab-titulo h1 { margin: 0; }
 .wa4-cab-titulo .wa-pildora-analisis { margin: 0; }
 .wa4-estado { display: inline-flex; align-items: center; gap: 6px; background: var(--blanco); }
@@ -15,32 +15,32 @@
 .wa4-estado.abierto .wa4-punto { background: var(--verde); }
 .wa4-punto.rojo { width: 6px; height: 6px; background: var(--rojo); }
 .wa4-cab-acciones { display: flex; align-items: center; gap: 8px; }
-.wa4-cab-acciones .wa-interruptor, .wa4-cab-acciones .wa-mas > summary { min-height: 36px; }
+.wa4-cab-acciones .wa-interruptor, .wa4-cab-acciones .wa-mas > summary { min-height: var(--a36, 36px); }
 .wa4-cab-acciones .wa-mas[open] > div { left: auto; right: 0; top: 42px; }
-.wa4-campana { width: 36px; min-height: 36px; padding: 0; justify-content: center; }
+.wa4-campana { width: 36px; min-height: var(--a36, 36px); padding: 0; justify-content: center; }
 .wa4-campana-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.wa4-mas-prueba { margin: 0; border-radius: 8px; padding: 8px 10px; font-weight: 600; }
+.wa4-mas-prueba { margin: 0; border-radius: 8px; padding: 8px var(--e10, 10px); font-weight: 600; }
 
 /* ---------- Cifras: franja delgada ---------- */
 .wa4-cifras { border-radius: 8px; }
-.wa4-cifras .wa-cifra { padding: 10px 18px; }
-.wa4-cifras .wa-cifra > strong { font-size: 22px; }
+.wa4-cifras .wa-cifra { padding: var(--e10, 10px) var(--e18, 18px); }
+.wa4-cifras .wa-cifra > strong { font-size: var(--t22, 22px); }
 
 /* ---------- Lista ---------- */
 .wa4-buscar input { background: #faf7f1; border-color: transparent; }
 .wa4-buscar input:focus { border-color: var(--borde-control); background: var(--blanco); }
-.wa4-pestanas { padding: 0; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; gap: 16px; }
+.wa4-pestanas { padding: 0; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; gap: var(--e16, 16px); }
 .wa4-pestanas a { flex: none; padding: 4px 0 9px; border-radius: 0; font-weight: 400; color: #6b5a46; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .wa4-pestanas a.activo { background: none; font-weight: 700; color: var(--tinta); border-bottom-color: var(--verde); }
 .wa4-pestanas a.activo .wa4-cuenta { color: var(--verde-oscuro); }
 .wa4-cuenta { color: #9a8a74; }
 .wa4-filtros { display: flex; align-items: center; gap: 8px; }
 .wa4-tema { position: relative; }
-.wa4-tema > summary, .wa4-urgentes { list-style: none; cursor: pointer; min-height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #d9cdb8; border-radius: 6px; background: var(--blanco); font-size: 13px; color: var(--tinta); text-decoration: none; }
+.wa4-tema > summary, .wa4-urgentes { list-style: none; cursor: pointer; min-height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--e10, 10px); border: 1px solid #d9cdb8; border-radius: 6px; background: var(--blanco); font-size: 13px; color: var(--tinta); text-decoration: none; }
 .wa4-tema > summary::-webkit-details-marker { display: none; }
 .wa4-tema > summary::after { content: '▾'; font-size: 11px; color: #9a8a74; }
 .wa4-tema[open] > div { position: absolute; left: 0; top: 36px; z-index: 6; width: 230px; padding: 6px; display: flex; flex-direction: column; background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
-.wa4-tema[open] > div a { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; font-size: 13px; color: var(--tinta); text-decoration: none; }
+.wa4-tema[open] > div a { display: flex; justify-content: space-between; padding: 8px var(--e10, 10px); border-radius: 6px; font-size: 13px; color: var(--tinta); text-decoration: none; }
 .wa4-tema[open] > div a:hover, .wa4-tema[open] > div a.activo { background: #faf6ef; }
 .wa4-tema[open] > div a span { color: var(--gris); }
 .wa4-urgentes.activo { border-color: var(--rojo); background: #fdf1ef; }
@@ -55,26 +55,26 @@
 .wa4-fila .wa-fila-texto { color: #4a3b2c; display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* El separador «·» va antes de cada dato; la fila se corre 14 px a la izquierda
    y recorta esos 14 px, así el «·» que queda al inicio de cada renglón no se ve. */
-.wa4-meta { flex-wrap: wrap; gap: 2px 0; white-space: nowrap; color: #8a7a66; margin-left: -14px; clip-path: inset(-4px -4px -4px 14px); }
+.wa4-meta { flex-wrap: wrap; gap: 2px 0; white-space: nowrap; color: #8a7a66; margin-left: calc(-1 * var(--e14, 14px)); clip-path: inset(-4px -4px -4px 14px); }
 .wa4-meta > span, .wa4-meta > b { flex: none; }
 .wa4-meta > :not(.wa-no-leidos)::before { content: '·'; display: inline-block; width: 14px; text-align: center; color: #b8a68c; font-weight: 400; }
 .wa4-urgente { color: var(--rojo); font-weight: 700; }
 .wa4-sin-clasificar { padding: 1px 6px 1px 0; border-radius: 0 4px 4px 0; color: var(--cafe);
   background: linear-gradient(#fff6d6, #fff6d6) 14px 0 / calc(100% - 14px) 100% no-repeat; }
 .wa4-meta > .wa4-sin-clasificar::before { width: 20px; text-align: left; padding-left: 5px; box-sizing: border-box; }
-.wa4-orden-nota { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--gris); }
+.wa4-orden-nota { margin: 0; padding: var(--e10, 10px) var(--e14, 14px); font-size: 12px; color: var(--gris); }
 
 /* ---------- Vista sin conversación abierta ---------- */
-.wa4-inicio { flex: 1; padding: 24px 32px; gap: 14px; background: #faf7f1; }
-.wa4-inicio h2 { font-size: 18px; }
+.wa4-inicio { flex: 1; padding: var(--e24, 24px) var(--e32, 32px); gap: var(--e14, 14px); background: #faf7f1; }
+.wa4-inicio h2 { font-size: var(--t18, 18px); }
 .wa4-subtitulo { margin: -8px 0 0; font-size: 13px; color: #6b5a46; }
 .wa4-orden { gap: 0; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; background: var(--blanco); }
 .wa4-orden > li { position: relative; display: flex; align-items: center; border-bottom: 1px solid var(--borde); }
 .wa4-orden > li:last-child { border-bottom: 0; }
-.wa4-orden .wa-orden-paso { flex: 1; min-width: 0; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: 12px 16px; }
+.wa4-orden .wa-orden-paso { flex: 1; min-width: 0; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: var(--e12, 12px) var(--e16, 16px); }
 .wa4-orden .wa-orden-paso.rojo { border-left-color: var(--rojo); }
 .wa4-orden .wa-orden-paso.ambar { border-left-color: var(--dorado); background: var(--blanco); }
-.wa4-orden .wa-orden-num { font-size: 15px; color: #9a8a74; }
+.wa4-orden .wa-orden-num { font-size: var(--t15, 15px); color: #9a8a74; }
 .wa4-orden .wa-orden-paso.rojo .wa-orden-num { color: #9a8a74; }
 .wa4-orden .wa-orden-paso.rojo small { color: var(--gris); }
 .wa4-orden-tomar { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
@@ -85,38 +85,38 @@
 .wa4-inicio .ac-turno { margin: 6px 0 0; }
 
 /* ---------- Ficha: clasificar (antes en la fila de la lista) ---------- */
-.wa4-clasificar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; background: #fff6d6; font-size: 13px; color: var(--cafe); }
+.wa4-clasificar { display: flex; align-items: center; gap: var(--e10, 10px); flex-wrap: wrap; padding: 8px var(--e10, 10px); border-radius: 6px; background: #fff6d6; font-size: 13px; color: var(--cafe); }
 .wa4-clasificar > span { flex: 1; min-width: 0; }
 .wa4-clasificar form { margin: 0; }
 .wa4-otro[open] > div { left: auto; right: 0; }
 
 @media (max-width: 900px) {
   .wa4-cab-titulo .wa4-estado, .wa4-cab-titulo .wa-pildora-analisis { display: none; }
-  .wa4-inicio { padding: 16px; }
+  .wa4-inicio { padding: var(--e16, 16px); }
 }
 
 /* ================= Entrega 2: conversación abierta ================= */
 /* Cabecera del chat: «Tomar» + «⋯» (No requiere respuesta / Pasar a). */
-.wa4-conv .wa-conv-cabecera { padding: 10px 20px; flex-wrap: nowrap; }
+.wa4-conv .wa-conv-cabecera { padding: var(--e10, 10px) var(--e20, 20px); flex-wrap: nowrap; }
 .wa4-conv .wa-conv-titulo { flex: 1; min-width: 0; }
 .wa4-conv .wa-conv-acciones { align-items: center; flex-wrap: nowrap; }
-.wa4-conv .wa-conv-acciones .boton { min-height: 34px; padding: 4px 14px; }
+.wa4-conv .wa-conv-acciones .boton { min-height: var(--a34, 34px); padding: 4px var(--e14, 14px); }
 .wa4-mas-conv { position: relative; }
 .wa4-mas-conv > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; border: 1px solid var(--borde-control); border-radius: 6px; background: var(--blanco);
-  font-size: 18px; line-height: 1; color: var(--cafe); }
+  font-size: var(--t18, 18px); line-height: 1; color: var(--cafe); }
 .wa4-mas-conv > summary::-webkit-details-marker { display: none; }
 .wa4-mas-conv-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; width: 320px; padding: 6px;
   background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 8px 24px rgba(90, 55, 27, .14); }
-.wa4-sub > summary { list-style: none; cursor: pointer; padding: 8px 10px; border-radius: 6px; font-size: 14px; font-weight: 600; color: var(--tinta); }
+.wa4-sub > summary { list-style: none; cursor: pointer; padding: 8px var(--e10, 10px); border-radius: 6px; font-size: var(--t14, 14px); font-weight: 600; color: var(--tinta); }
 .wa4-sub > summary::-webkit-details-marker { display: none; }
 .wa4-sub > summary:hover { background: #f6f1e9; }
 .wa4-sub[open] > summary { color: var(--verde-oscuro); }
-.wa4-sub > form { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; }
+.wa4-sub > form { display: flex; flex-direction: column; gap: 8px; padding: 4px var(--e10, 10px) var(--e10, 10px); }
 .wa4-sub select { width: 100%; }
 
 /* Análisis: tarjeta blanca, sin fondo rosado; el rojo solo en el borde y la palabra «Urgente». */
-.wa4-ia { margin: 0; padding: 12px 20px; border: 0; border-bottom: 1px solid var(--borde); border-left: 4px solid transparent;
+.wa4-ia { margin: 0; padding: var(--e12, 12px) var(--e20, 20px); border: 0; border-bottom: 1px solid var(--borde); border-left: 4px solid transparent;
   border-radius: 0; background: var(--blanco); }
 .wa4-ia.urgente { border-left-color: var(--rojo); background: var(--blanco); }
 .wa4-ia .wa-banda-linea { gap: 4px 8px; }
@@ -130,29 +130,29 @@
 .wa4-ia .wa-banda-linea > .wa-corregir[open] { flex-basis: 100%; margin-left: 0; }
 .wa4-ia .wa-corregir > summary { list-style: none; white-space: nowrap; }
 .wa4-ia .wa-corregir > summary::-webkit-details-marker { display: none; }
-.wa4-ia p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
-.wa4-ia-acciones { margin-top: 10px; align-items: center; }
-.wa4-ia-acciones .boton { min-height: 34px; padding: 4px 16px; }
+.wa4-ia p { margin: 6px 0 0; font-size: var(--t14, 14px); line-height: 1.45; }
+.wa4-ia-acciones { margin-top: var(--e10, 10px); align-items: center; }
+.wa4-ia-acciones .boton { min-height: var(--a34, 34px); padding: 4px var(--e16, 16px); }
 .wa4-posponer { position: relative; }
-.wa4-posponer > summary { list-style: none; cursor: pointer; min-height: 34px; padding: 4px 14px; }
+.wa4-posponer > summary { list-style: none; cursor: pointer; min-height: var(--a34, 34px); padding: 4px var(--e14, 14px); }
 .wa4-posponer > summary::-webkit-details-marker { display: none; }
 .wa4-posponer-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 200px; padding: 4px;
   background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 8px 24px rgba(90, 55, 27, .14); }
 .wa4-posponer-menu form { margin: 0; }
-.wa4-posponer-menu button { width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none;
-  font: inherit; font-size: 14px; color: var(--tinta); cursor: pointer; }
+.wa4-posponer-menu button { width: 100%; text-align: left; padding: 8px var(--e10, 10px); border: 0; border-radius: 6px; background: none;
+  font: inherit; font-size: var(--t14, 14px); color: var(--tinta); cursor: pointer; }
 .wa4-posponer-menu button:hover { background: #f6f1e9; }
 
 /* Solicitudes: una línea plegada bajo el análisis. */
 .wa4-conv .ac-solicitudes { margin: 0; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; }
-.wa4-conv .ac-solicitudes > details > summary { min-height: 36px; padding: 6px 20px; font-size: 13px; }
+.wa4-conv .ac-solicitudes > details > summary { min-height: var(--a36, 36px); padding: 6px var(--e20, 20px); font-size: 13px; }
 
 /* Franjas de espera (cuando aún no hay análisis): finas, sin caja. */
 .wa4-conv .wa-franja { margin: 0; border-radius: 0; border-left-width: 4px; }
 
 /* Redactor: pestañas de texto y ventana de 24 h a la derecha. */
-.wa4-conv .wa-redactar { border-top: 1px solid var(--borde); padding: 10px 20px 14px; }
-.wa4-modos { align-items: center; gap: 16px; }
+.wa4-conv .wa-redactar { border-top: 1px solid var(--borde); padding: var(--e10, 10px) var(--e20, 20px) var(--e14, 14px); }
+.wa4-modos { align-items: center; gap: var(--e16, 16px); }
 .wa4-modos .wa-modo, .wa4-modos a.wa-modo { min-height: 0; padding: 2px 0; border: 0; border-bottom: 2px solid transparent;
   border-radius: 0; background: none; color: var(--gris); font-size: 13px; }
 .wa4-modos .wa-modo.activo, .wa4-modos a.wa-modo.activo { background: none; border-color: transparent; border-bottom-color: var(--verde); color: var(--verde-oscuro); }
@@ -163,26 +163,26 @@
 .wa4-ventana.cerrada { color: var(--rojo); }
 
 @media (max-width: 900px) {
-  .wa4-conv .wa-conv-cabecera { padding: 10px 12px; }
+  .wa4-conv .wa-conv-cabecera { padding: var(--e10, 10px) var(--e12, 12px); }
   .wa4-mas-conv-menu { width: min(320px, 90vw); }
-  .wa4-ia { padding: 10px 12px; }
-  .wa4-conv .wa-redactar { padding: 10px 12px; }
+  .wa4-ia { padding: var(--e10, 10px) var(--e12, 12px); }
+  .wa4-conv .wa-redactar { padding: var(--e10, 10px) var(--e12, 12px); }
   .wa4-ventana { flex-basis: 100%; margin-left: 0; }
 }
 
 /* ================= Entrega 3: ficha en pestañas + celular ================= */
 .wa4-ficha { padding: 0; gap: 0; overflow-x: hidden; }
-.wa4-fichas { position: sticky; top: 0; z-index: 5; display: flex; gap: 18px; padding: 12px 16px 0; background: var(--blanco);
+.wa4-fichas { position: sticky; top: 0; z-index: 5; display: flex; gap: var(--e18, 18px); padding: var(--e12, 12px) var(--e16, 16px) 0; background: var(--blanco);
   border-bottom: 1px solid var(--borde); }
 .wa4-fichas a, .wa4-tabs-cel a { padding: 0 0 9px; border-bottom: 2px solid transparent; font-size: 13px; color: var(--gris);
   text-decoration: none; white-space: nowrap; }
 .wa4-fichas a.activa, .wa4-tabs-cel a.activa { border-bottom-color: var(--verde); color: var(--tinta); font-weight: 700; }
-.wa4-ficha-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 18px; min-width: 0; }
+.wa4-ficha-cuerpo { display: flex; flex-direction: column; gap: var(--e14, 14px); padding: var(--e14, 14px) var(--e16, 16px) var(--e18, 18px); min-width: 0; }
 .wa4-ficha-cuerpo > * { min-width: 0; max-width: 100%; }
 .wa4-ficha .wa-caja { margin: 0; }
-.wa4-ficha-tel { font-size: 16px; }
+.wa4-ficha-tel { font-size: var(--t16, 16px); }
 .wa4-ficha .wa4-clasificar { margin: 0; }
-.wa4-prospecto > summary { list-style: none; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--cafe); }
+.wa4-prospecto > summary { list-style: none; cursor: pointer; font-size: var(--t14, 14px); font-weight: 700; color: var(--cafe); }
 .wa4-prospecto > summary::-webkit-details-marker { display: none; }
 .wa4-prospecto > summary::after { content: ' ▾'; color: var(--gris); }
 .wa4-prospecto[open] > summary { margin-bottom: 8px; }
@@ -192,27 +192,27 @@
 .wa4-tabs-cel { display: none; }
 
 @media (max-width: 900px) {
-  .wa4-tabs-cel { display: flex; gap: 16px; padding: 10px 12px 0; border-bottom: 1px solid var(--borde); overflow-x: auto; background: var(--blanco); }
+  .wa4-tabs-cel { display: flex; gap: var(--e16, 16px); padding: var(--e10, 10px) var(--e12, 12px) 0; border-bottom: 1px solid var(--borde); overflow-x: auto; background: var(--blanco); }
   .wa4-fichas { display: none; }
   /* Chat: se ve la conversación y no la ficha. */
   .wa-bandeja.con-conversacion:not(.wa4-ver-ficha) .wa4-ficha { display: none; }
   /* Una pestaña de ficha: queda la cabecera del chat con las pestañas y debajo la ficha. */
   .wa4-ver-ficha .wa4-conv > :not(.wa-conv-cabecera):not(.wa4-tabs-cel) { display: none; }
   .wa4-ver-ficha .wa4-ficha { border-top: 0; }
-  .wa4-ficha-cuerpo { padding: 12px; }
+  .wa4-ficha-cuerpo { padding: var(--e12, 12px); }
 }
 
 /* ================= Pestaña Mercado: cifras y tablas con formato ================= */
 /* Dentro de la pestaña la caja no necesita borde propio: gana ancho. */
-.wa4-ficha .wa-mercado { border: 0; padding: 0; gap: 10px; }
-.wa4-ficha .wa-mercado h3 { font-size: 14px; }
-.wa4-ficha .wa-mercado h4 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.wa4-ficha .wa-mercado { border: 0; padding: 0; gap: var(--e10, 10px); }
+.wa4-ficha .wa-mercado h3 { font-size: var(--t14, 14px); }
+.wa4-ficha .wa-mercado h4 { margin-top: var(--e10, 10px); padding-top: var(--e10, 10px); border-top: 1px solid var(--borde); }
 .wa4-mercado-cifras { display: grid; gap: 0; margin: 0; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
-.wa4-mercado-cifras > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 8px; padding: 8px 10px;
+.wa4-mercado-cifras > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 8px; padding: 8px var(--e10, 10px);
   border-bottom: 1px solid var(--borde); }
 .wa4-mercado-cifras > div:last-child { border-bottom: 0; }
 .wa4-mercado-cifras dt { font-size: 12px; color: var(--gris); }
-.wa4-mercado-cifras dd { margin: 0; font-size: 14px; font-weight: 700; color: var(--tinta); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wa4-mercado-cifras dd { margin: 0; font-size: var(--t14, 14px); font-weight: 700; color: var(--tinta); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wa4-mercado-cifras small { grid-column: 1 / -1; font-size: 11.5px; color: var(--gris); }
 
 .wa4-mercado-tabla { table-layout: fixed; font-size: 12px; }

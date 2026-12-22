@@ -6,8 +6,8 @@ import { ACCIONES_PESO, kilos, leerYoVentas, num } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip } from '../Controles';
 import Confirmar from '../Confirmar';
-import SelectTercero from '../SelectTercero';
-import { autorizarDespacho, fijarControlDespacho, fijarCredito } from '../acciones';
+import { autorizarDespacho, fijarControlDespacho } from '../acciones';
+import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,29 +18,21 @@ type Control = {
 };
 type Despacho = { asignacion_id: string; placa: string | null; mision: string | null; cliente: string | null; etapa: string; fecha: string; control: Control; autorizaciones: string | null };
 type Bascula = { asignacion_id: string; fecha: string; placa: string | null; cliente: string | null; sacos: number; esperado_kg: number; neto_kg: number; diferencia_kg: number; fuera_margen: boolean; autorizacion: string | null };
-type Credito = { tercero_id: string; moneda: 'BOB' | 'USD'; limite: number; plazo_dias: number };
 
-/** ERP › Control de despacho: deuda vencida o límite de crédito superado, y báscula fuera de ±100 kg, piden autorización antes de salir. */
+/** Logística › Autorización de salida (/erp/despacho): deuda vencida o límite de crédito superado, y báscula fuera de ±100 kg, piden autorización antes de salir. */
 export default async function PaginaControlDespacho({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; mes?: string }> }) {
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
-  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Control de despacho" /></>;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Autorización de salida" /></>;
   const yo = leerYoVentas(yoCrudo);
   const { data: lista } = await supabase.rpc('erp_despachos_control', { p_dias: 7 });
-  if (!yo.ve && !yo.autoriza_peso && !(lista ?? []).length) return <><AvisoLectura /><SinAcceso titulo="Control de despacho" /></>;
+  if (!yo.ve && !yo.autoriza_peso && !(lista ?? []).length) return <><AvisoLectura /><SinAcceso titulo="Autorización de salida" /></>;
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const mesSel = /^\d{4}-\d{2}$/.test(mes ?? '') ? (mes as string) : hoy.slice(0, 7);
-  const [basculaR, creditoR, tercerosR] = await Promise.all([
-    supabase.rpc('erp_bascula_mensual', { p_mes: `${mesSel}-01` }),
-    yo.ve ? supabase.from('erp_credito').select('tercero_id, moneda, limite, plazo_dias') : Promise.resolve({ data: [] }),
-    yo.ve ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
-  ]);
+  const basculaR = await supabase.rpc('erp_bascula_mensual', { p_mes: `${mesSel}-01` });
   const despachos = (lista ?? []) as Despacho[];
   const bascula = (basculaR.data ?? []) as Bascula[];
-  const terceros = (tercerosR.data ?? []) as { id: string; nombre: string; documento: string | null; roles: string[] }[];
-  const nombre = new Map(terceros.map((t) => [t.id, t.nombre]));
-  const creditos = ((creditoR.data ?? []) as Credito[]).sort((a, b) => (nombre.get(a.tercero_id) ?? '').localeCompare(nombre.get(b.tercero_id) ?? ''));
   const sobrante = bascula.reduce((s, b) => s + Math.max(num(b.diferencia_kg), 0), 0);
   const faltante = bascula.reduce((s, b) => s + Math.min(num(b.diferencia_kg), 0), 0);
 
@@ -49,7 +41,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Control de despacho" ayuda="Camiones que necesitan autorización antes de salir, por crédito del cliente o por peso en báscula." />
+      <Encabezado titulo="Autorización de salida" ayuda="Camiones que necesitan autorización antes de salir, por crédito del cliente o por peso en báscula." />
       <ComoFunciona>
         <p>Un camión de venta nacional espera la autorización del Gerente General si el cliente tiene deuda vencida o si, con lo que debe,
           supera su límite de crédito.</p>
@@ -85,10 +77,25 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
       </section>
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Controles antes de la salida</h2><span className="ayuda">Cada control lo resuelve su responsable. Aquí se ven juntos.</span></div>
+        <div className="erp-tabla-envoltura">
+          <table className="erp-tabla">
+            <thead><tr><th>Control</th><th>Responsable</th><th>Qué revisa</th><th>Dónde se resuelve</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Crédito</strong></td><td>Gerente General</td><td>Deuda vencida o límite superado, en venta nacional</td><td>{yo.ve ? <Link href="/erp/cobros/credito">Límites de crédito</Link> : 'Esta pantalla'}</td></tr>
+              <tr><td><strong>Peso</strong></td><td>Gerente encargado</td><td>Diferencia mayor a 100 kg en báscula</td><td>Esta pantalla</td></tr>
+              <tr><td><strong>Calidad</strong></td><td><span className="erp-falta">Calidad, por designar</span></td><td>El lote debe estar liberado para cargarse</td><td><Link href="/lotes">Lotes y existencias</Link></td></tr>
+              <tr><td><strong>Salida física</strong></td><td>Portería</td><td>Placa y conductor en la puerta</td><td><Link href="/porteria">Portería</Link></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Camiones por salir y de los últimos 7 días</h2></div>
         {despachos.length === 0 ? <p className="erp-vacio">No hay camiones de planta con carga en estos días.</p> : (
           <div className="erp-tabla-envoltura">
-            <table className="erp-tabla">
+            <table className="erp-tabla erp-tabla-ajusta">
               <thead><tr><th>Camión</th><th>Cliente</th><th>Crédito</th><th>Báscula</th><th></th></tr></thead>
               <tbody>
                 {despachos.map((d) => {
@@ -97,7 +104,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
                   const faltaPeso = c.peso_requiere && !c.peso_autorizado;
                   return (
                     <tr key={d.asignacion_id}>
-                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
+                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {ETIQUETA_ETAPA[d.etapa as Etapa] ?? d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
                       <td>{d.cliente ?? '—'}</td>
                       <td>{!c.nacional ? <span className="ayuda">Exportación</span> : c.credito_requiere
                         ? <><Chip tono={c.credito_autorizado ? 'ok' : 'error'}>{c.credito_autorizado ? 'Autorizado' : 'Requiere autorización'}</Chip>
@@ -144,40 +151,6 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
         )}
       </section>
 
-      {yo.ve && (
-        <section className="erp-tarjeta erp-tarjeta-tabla">
-          <div className="erp-tarjeta-cabeza"><h2>Límites de crédito (venta nacional)</h2></div>
-          {creditos.length === 0 ? <p className="erp-vacio">Ningún cliente tiene límite. Sin límite, cualquier deuda pide autorización.</p> : (
-            <div className="erp-tabla-envoltura">
-              <table className="erp-tabla">
-                <thead><tr><th>Cliente</th><th className="num">Límite</th><th className="num">Plazo</th></tr></thead>
-                <tbody>
-                  {creditos.map((c) => (
-                    <tr key={c.tercero_id}>
-                      <td><Link href={`/erp/cobros?cliente=${c.tercero_id}`}>{nombre.get(c.tercero_id) ?? 'Cliente'}</Link></td>
-                      <td className="num">{monto(num(c.limite), c.moneda)}</td><td className="num">{c.plazo_dias} días</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {yo.gg && (
-            <form action={fijarCredito} className="erp-formulario" style={{ padding: 20, borderTop: '1px solid var(--e-borde)' }}>
-              <input type="hidden" name="volver" value="/erp/despacho" />
-              <h3 style={{ margin: 0, fontSize: 15 }}>Fijar o quitar un límite</h3>
-              <div className="erp-rejilla tres">
-                <div className="ancho"><SelectTercero terceros={terceros} etiqueta="Cliente" rol="cliente" /></div>
-                <label className="erp-campo">Moneda<select name="moneda"><option value="BOB">Bolivianos</option><option value="USD">Dólares</option></select></label>
-                <label className="erp-campo">Límite<input name="limite" inputMode="decimal" placeholder="Vacío quita el límite" /></label>
-                <label className="erp-campo">Plazo, días<input name="plazo_dias" inputMode="numeric" defaultValue="30" /></label>
-              </div>
-              <div><button className="boton">Guardar límite</button></div>
-            </form>
-          )}
-        </section>
-      )}
-
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza">
           <div>
@@ -191,7 +164,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
         </div>
         {bascula.length === 0 ? <p className="erp-vacio">Sin camiones ensacados pesados en el mes.</p> : (
           <div className="erp-tabla-envoltura">
-            <table className="erp-tabla">
+            <table className="erp-tabla erp-tabla-ajusta">
               <thead><tr><th>Fecha</th><th>Camión</th><th>Cliente</th><th className="num">Sacos</th><th className="num">Esperado</th><th className="num">Báscula</th><th>Diferencia</th><th>Autorización</th></tr></thead>
               <tbody>
                 {bascula.map((b) => (

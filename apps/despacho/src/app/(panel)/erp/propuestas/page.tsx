@@ -2,7 +2,7 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { DIAS_SEMANA, ESTADOS, ESTADOS_CAJA, MEDIOS, hoyLaPaz, leerYo, leerYoCaja, num } from '@/lib/erp';
+import { estadoPago, DIAS_SEMANA, ESTADOS_CAJA, MEDIOS, hoyLaPaz, leerYo, leerYoCaja, num } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -154,7 +154,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
                         <td>{p.tercero}</td>
                         <td>{MEDIOS[p.medio] ?? p.medio}</td>
                         <td className="num"><strong>{monto(num(p.monto), p.moneda)}</strong></td>
-                        <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>{p.aprobado_por ? <span className="erp-secundario">Firmó {p.aprobado_por}</span> : null}</td>
+                        <td><Chip tono={tonoEstado(p.estado)}>{estadoPago(p.estado)}</Chip>{p.aprobado_por ? <span className="erp-secundario">Firmó {p.aprobado_por}</span> : null}</td>
                       </tr>
                     ))}
                   </tbody>

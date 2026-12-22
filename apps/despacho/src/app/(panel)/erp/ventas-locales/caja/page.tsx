@@ -43,7 +43,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Caja del día" /></>;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Caja de ventas locales" /></>;
   const hoy = hoyLaPaz();
   const fecha = fechaPedida && /^\d{4}-\d{2}-\d{2}$/.test(fechaPedida) && fechaPedida <= hoy ? fechaPedida : hoy;
   const esHoy = fecha === hoy;
@@ -54,7 +54,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
     return (
       <>
       <AvisoLectura />
-        <Encabezado titulo="Caja del día" />
+        <Encabezado titulo="Caja de ventas locales" />
         <section className="erp-tarjeta"><p className="erp-vacio">Ninguna planta está habilitada para venta local. Configúrela en <Link href="/erp/ventas-locales/precios">Precios y plantas</Link>.</p></section>
       </>
     );
@@ -82,7 +82,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Caja del día" ayuda={`${planta.planta} · ${fechaCorta(fecha)}${planta.caja ? ` · caja: ${planta.caja}` : ' · sin caja de ventas'}`}>
+      <Encabezado titulo="Caja de ventas locales" ayuda={`${planta.planta} · ${fechaCorta(fecha)}${planta.caja ? ` · caja: ${planta.caja}` : ' · sin caja de ventas'}`}>
         <Link className="boton secundario" href={`/erp/ventas-locales?planta=${planta.unidad_id}`}>Notas</Link>
         <form method="get" className="vl-fecha">
           <input type="hidden" name="planta" value={planta.unidad_id} />

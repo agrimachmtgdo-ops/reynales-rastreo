@@ -14,9 +14,10 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   const user = data?.claims;
   if (!user) redirect('/login');
 
-  const [{ data: perfil }, { data: permisos }] = await Promise.all([
+  const [{ data: perfil }, { data: permisos }, { data: empresa }] = await Promise.all([
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
     consultarPermisosYModulos(supabase),
+    supabase.from('empresa').select('ciudad').maybeSingle(),
   ]);
   // La tableta de planta solo ve sus turnos.
   if (perfil?.activo && permisos.soloPlanta) redirect('/planta');
@@ -34,7 +35,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   const conWhatsApp = permisos.vePrecios && moduloActivo(permisos, 'whatsapp');
   const conTareas = permisos.vePrecios && moduloActivo(permisos, 'comercial');
   return (
-    <MarcoPanel nombre={nombre} permisos={permisos}
+    <MarcoPanel nombre={nombre} permisos={permisos} planta={(empresa as { ciudad: string | null } | null)?.ciudad?.trim() || null}
       // Avisos 15/45 de WhatsApp y de tareas vencidas para quien atiende (administración, gerencia, comercial).
       // Campana del centro de alarmas (E1) para gerencia y administración.
       // Revisión 12-dic-2026: los tres avisos son botones compactos en la cabecera de todas las páginas (antes, franjas apiladas).

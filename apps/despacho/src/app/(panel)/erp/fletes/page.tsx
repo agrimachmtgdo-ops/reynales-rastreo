@@ -20,9 +20,9 @@ export default async function PaginaFletes({ searchParams }: { searchParams: Pro
   const { ok, error } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Fletes" /></>;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Liquidación de fletes" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Fletes" /></>;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Liquidación de fletes" /></>;
   const [pend, lista] = await Promise.all([
     yo.fletes ? supabase.rpc('erp_fletes_pendientes') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_fletes_lista'),
@@ -35,7 +35,7 @@ export default async function PaginaFletes({ searchParams }: { searchParams: Pro
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Fletes" ayuda="Marque los viajes entregados de un transportista y liquídelos por viaje o por quincena." />
+      <Encabezado titulo="Liquidación de fletes" ayuda="Marque los viajes entregados de un transportista y liquídelos por viaje o por quincena." />
       <ComoFunciona>
         <p>Despacho liquida los viajes entregados de un transportista. Hasta Bs 20.000 aprueba el Jefe administrativo financiero
           y desde Bs 20.000 el Gerente General.</p>
