@@ -38,8 +38,9 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
 import IrACamion from '@/componentes/IrACamion';
+import ExcepcionesCamion from '@/componentes/ExcepcionesCamion';
 import SeguimientoCamion from '@/componentes/SeguimientoCamion';
-import type { ContactoCamion, SeguimientoCamion as DatosSeguimiento } from '@/lib/seguimiento';
+import { aplicacionVerificada, type ContactoCamion, type ExcepcionCamion, type SeguimientoCamion as DatosSeguimiento } from '@/lib/seguimiento';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
@@ -429,16 +430,21 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   // F0-B: situación, responsable y contactos de los camiones en viaje. Sin la migración, la sección no se muestra.
   const conSeguimiento = asignaciones.some((a) => EN_VIAJE.includes(a.etapa));
   const vacio = Promise.resolve({ data: [] as unknown[] });
-  const [{ data: segData }, { data: contData }, { data: respData }, { data: verData }] = await Promise.all([
+  const conExcepciones = conSeguimiento || asignaciones.some((a) => a.etapa === 'programado');
+  const [{ data: segData }, { data: contData }, { data: respData }, { data: ajustesSeg }, { data: excData, error: errorExc }] = await Promise.all([
     conSeguimiento ? supabase.rpc('seguimiento_camiones', { p_mision: id }) : vacio,
     conSeguimiento ? supabase.rpc('seguimiento_contactos_mision', { p_mision: id }) : vacio,
     conSeguimiento && permisos.editaOperacion ? supabase.rpc('seguimiento_responsables') : vacio,
-    supabase.from('configuracion').select('valor').eq('clave', 'seguimiento_verificar_h').maybeSingle(),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['seguimiento_verificar_h', 'seguimiento_app_antes']),
+    conExcepciones ? supabase.rpc('seguimiento_excepciones_mision', { p_mision: id }) : Promise.resolve({ data: [] as unknown[], error: null }),
   ]);
   const seguimientoDe = new Map(((segData ?? []) as DatosSeguimiento[]).map((s) => [s.asignacion_id, s]));
   const contactosCamion = (contData ?? []) as ContactoCamion[];
   const responsables = (respData ?? []) as { id: string; nombre: string }[];
-  const horasVerificacion = Number((verData as { valor: unknown } | null)?.valor) || 4;
+  const ajusteSeg = new Map(((ajustesSeg ?? []) as { clave: string; valor: unknown }[]).map((x) => [x.clave, x.valor]));
+  const horasVerificacion = Number(ajusteSeg.get('seguimiento_verificar_h')) || 2;
+  const excepciones = (excData ?? []) as ExcepcionCamion[];
+  const verificaAppAntes = !errorExc && ajusteSeg.get('seguimiento_app_antes') === true;
   // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
   const { data: llegadasData, error: errorLlegadas } = ids.length
     ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
@@ -700,6 +706,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           <SeguimientoCamion
             datos={seguimientoDe.get(a.id)!}
             contactos={contactosCamion.filter((c) => c.asignacion_id === a.id)}
+            excepciones={excepciones.filter((e) => e.asignacion_id === a.id)}
             responsables={responsables}
             misionId={id}
             horasVerificacion={horasVerificacion}
@@ -707,6 +714,21 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             esAdmin={permisos.esAdmin}
           />
           </>
+        )}
+        {verificaAppAntes && a.etapa === 'programado' && (a.tramo ?? 1) === 1 && (
+          <section className={`seguimiento-camion${aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? '' : ' atender'}`} aria-label="Aplicación antes de la salida">
+            {camionEnlace === a.id && <IrACamion id={a.id} />}
+            <div className="seguimiento-cabecera" id={`seguimiento-${a.id}`}>
+              <h4>Aplicación antes de la salida</h4>
+              <span className={`seguimiento-estado ${aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? 'en_linea' : 'sin_app'}`}>
+                {aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? 'Verificada' : 'Sin verificar'}
+              </span>
+            </div>
+            {!aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) && (
+              <p className="ayuda">El teléfono no se comunicó en las últimas 24 horas. Pida al chofer que abra la aplicación; si no puede usarla, pida seguimiento manual.</p>
+            )}
+            <ExcepcionesCamion asignacionId={a.id} misionId={id} excepciones={excepciones.filter((e) => e.asignacion_id === a.id)} puedePedir={permisos.editaOperacion} enViaje={false} />
+          </section>
         )}
         <AvisosChofer
           asignacionId={a.id}

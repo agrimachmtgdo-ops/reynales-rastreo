@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dentroDeHoras, nombreOpcion, pideAtencion, RESULTADOS_CONTACTO, type SeguimientoCamion } from '../src/lib/seguimiento.ts';
+import { aplicacionVerificada, dentroDeHoras, estadoExcepcion, nombreOpcion, pideAtencion, RESULTADOS_CONTACTO, type SeguimientoCamion } from '../src/lib/seguimiento.ts';
 import { accionCamion, estadoCorto } from '../src/lib/franjaTablero.ts';
 
 const AHORA = Date.parse('2026-12-22T14:00:00Z');
@@ -37,4 +37,25 @@ test('el seguimiento manual no pide llamar hasta que vence la verificación', ()
 
 test('la lista muestra el resultado sin la aclaración del formulario', () => {
   assert.equal(nombreOpcion(RESULTADOS_CONTACTO, 'con_problema'), 'Con un problema');
+});
+
+test('sin cobertura autorizada no pide llamar; al vencer la base vuelve a «sin señal»', () => {
+  const sc = s({ situacion: 'sin_cobertura', verificacion_vencida: true });
+  assert.equal(pideAtencion(sc), false);
+  assert.equal(accionCamion(camion, AHORA, undefined, undefined, sc), 'sin_senal');
+  assert.equal(texto(sc), 'Sin cobertura autorizada');
+});
+
+test('una excepción autorizada que venció ya no se muestra como vigente', () => {
+  const e = (estado: 'pedida' | 'autorizada' | 'rechazada' | 'retirada', vence_en: string) => estadoExcepcion({ estado, vence_en }, AHORA);
+  assert.equal(e('autorizada', '2026-12-22T15:00:00Z'), 'Autorizada');
+  assert.equal(e('autorizada', '2026-12-22T14:00:00Z'), 'Venció');
+  assert.equal(e('pedida', '2026-12-22T13:00:00Z'), 'Venció sin respuesta');
+  assert.equal(e('rechazada', '2026-12-22T15:00:00Z'), 'Rechazada');
+});
+
+test('la aplicación está verificada solo si el teléfono se comunicó en las últimas 24 h', () => {
+  assert.equal(aplicacionVerificada(null, null, AHORA), false);
+  assert.equal(aplicacionVerificada(null, '2026-12-22T09:00:00Z', AHORA), true);
+  assert.equal(aplicacionVerificada('2026-12-21T13:59:00Z', null, AHORA), false);
 });

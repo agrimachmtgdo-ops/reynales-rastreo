@@ -360,7 +360,7 @@ export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): P
   return { ok: true, mensaje: `Listo: amarillo a las ${aviso} h y rojo a las ${alerta} h sin contacto.` };
 }
 
-/** Plazos del seguimiento (F0-B): aplicación sin vincular, sin primera posición, próxima verificación y aviso a gerencia. */
+/** Parámetros del seguimiento (F0-B): aplicación antes de la salida, aplicación sin vincular, sin primera posición, próxima verificación y aviso a gerencia. */
 export async function fijarPlazosSeguimiento(_: Resultado | null, f: FormData): Promise<Resultado> {
   const entero = (campo: string, min: number, max: number) => {
     const v = numero(f, campo);
@@ -373,8 +373,9 @@ export async function fijarPlazosSeguimiento(_: Resultado | null, f: FormData): 
     if (v === null) return { ok: false, mensaje: 'Revise los plazos del seguimiento.', campo, errorCampo: `Un número entero de ${min} a ${max} ${unidad}.` };
     valores.push(v);
   }
+  if (valores[3]! <= valores[2]!) return { ok: false, mensaje: 'Revise los plazos del seguimiento.', campo: 'escalar_h', errorCampo: 'Debe ser mayor que la comprobación manual.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_plazos_seguimiento', { p_sin_app_min: valores[0], p_sin_gps_min: valores[1], p_verificar_h: valores[2], p_escalar_h: valores[3] });
+  const { error } = await supabase.rpc('fijar_plazos_seguimiento', { p_app_antes: texto(f, 'app_antes') === 'si', p_sin_app_min: valores[0], p_sin_gps_min: valores[1], p_verificar_h: valores[2], p_escalar_h: valores[3] });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/ajustes-tablero');
   return { ok: true, mensaje: 'Listo: los plazos del seguimiento quedaron guardados.' };
@@ -418,14 +419,23 @@ export async function asignarSeguimiento(asignacionId: string, misionId: string,
   return { ok: true, mensaje: 'Responsable guardado.' };
 }
 
-export async function cambiarSeguimientoManual(asignacionId: string, misionId: string, manual: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
+/** Pide una excepción (sin cobertura o seguimiento manual). Si la pide gerencia o el administrador, queda autorizada. */
+export async function pedirExcepcion(asignacionId: string, misionId: string, tipo: 'sin_cobertura' | 'manual', _: Resultado | null, f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('seguimiento_manual', {
-    p_asignacion: asignacionId, p_manual: manual, p_motivo: texto(f, 'motivo'), p_proxima: manual ? dentroDeHoras(texto(f, 'verificar_h')) : null,
+  const { data, error } = await supabase.rpc('seguimiento_excepcion_pedir', {
+    p_asignacion: asignacionId, p_tipo: tipo, p_motivo: texto(f, 'motivo'), p_horas: numero(f, 'horas'),
   });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   refrescarSeguimiento(misionId);
-  return { ok: true, mensaje: manual ? 'El camión quedó en seguimiento manual.' : 'El camión vuelve al seguimiento por aplicación.' };
+  return { ok: true, mensaje: data === 'autorizada' ? 'Excepción autorizada.' : 'Pedido enviado a gerencia. Mientras no se autorice, los avisos siguen.' };
+}
+
+export async function resolverExcepcion(excepcionId: string, misionId: string, accion: 'autorizada' | 'rechazada' | 'retirada', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('seguimiento_excepcion_resolver', { p_id: excepcionId, p_accion: accion, p_respuesta: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  refrescarSeguimiento(misionId);
+  return { ok: true, mensaje: accion === 'autorizada' ? 'Excepción autorizada.' : accion === 'rechazada' ? 'Excepción rechazada.' : 'Excepción retirada: el camión vuelve al seguimiento por aplicación.' };
 }
 
 /** Crea (o reemplaza) el enlace de seguimiento que se envía al cliente. */

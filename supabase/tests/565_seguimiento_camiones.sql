@@ -1,5 +1,5 @@
 -- Plan Maestro 1.0 · F0-B · Seguimiento de camiones: situación de cada camión, contacto humano, responsable y próxima
--- verificación, seguimiento manual, escalamiento configurable y alarmas sin duplicar (pruebas T09 y T11 del plan).
+-- verificación, parámetros del piloto, excepciones autorizadas, portería, escalamiento configurable y alarmas sin duplicar (pruebas T09 y T11 del plan).
 \set QUIET on
 \pset tuples_only on
 \pset format unaligned
@@ -21,8 +21,9 @@ $$;
 create function pg_temp.sit(a uuid) returns text language sql as $$ select situacion from public.seguimiento_base() where asignacion_id = a $$;
 create function pg_temp.tipos(a uuid) returns text language sql as $$
   select coalesce(string_agg(tipo, ',' order by tipo), '') from public.alarmas_fuentes(true)
-   where ref_id = a::text and (tipo like 'seguimiento%' or tipo like 'camion_sin_%' or tipo like 'sin_contacto%') and tipo <> 'camion_sin_llegada'
+   where ref_id = a::text and (tipo like 'seguimiento%' or tipo like 'camion_sin_%' or tipo like 'sin_contacto%' or tipo in ('camion_por_salir_sin_app', 'excepcion_por_autorizar')) and tipo <> 'camion_sin_llegada'
 $$;
+create function pg_temp.vigente(a uuid) returns uuid language sql as $$ select id from public.seguimiento_excepciones where asignacion_id = a and estado in ('pedida', 'autorizada') $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
 begin;
@@ -70,6 +71,10 @@ update public.asignaciones set salida_porteria = now() - interval '6 hours' wher
 update public.asignaciones set ultima_senal = now() - interval '2 minutes' where id = :'linea';
 set local session_replication_role = origin;
 
+-- 0. Parámetros iniciales del piloto.
+select pg_temp.verificar((select string_agg(clave || '=' || valor, ',' order by clave) from public.configuracion where clave like 'seguimiento_%')
+  = 'seguimiento_app_antes=true,seguimiento_escalar_h=6,seguimiento_sin_app_min=15,seguimiento_sin_gps_min=15,seguimiento_verificar_h=2', 'parámetros del piloto: aplicación antes de salir, 15 min, 2 h y 6 h');
+
 -- 1. Situaciones distintas y excluyentes.
 select pg_temp.verificar(pg_temp.sit(:'sinapp') = 'sin_app' and pg_temp.sit(:'singps') = 'sin_gps' and pg_temp.sit(:'perdido') = 'sin_senal'
   and pg_temp.sit(:'linea') = 'en_linea' and pg_temp.sit(:'nuevo') = 'sin_app', 'distingue sin app, sin primera posición, señal perdida y en línea');
@@ -102,15 +107,46 @@ select pg_temp.verificar((select situacion = 'sin_app' and responsable = 'Lucía
 reset role;
 select pg_temp.verificar((select ultima_senal is null and tel_estado_en is null from public.asignaciones where id = :'sinapp'), 'la asignación no cambió');
 
--- 3. Seguimiento manual: motivo y verificación obligatorios; sustituye las alarmas de aplicación.
+-- 3. Excepciones: las pide logística, las autoriza gerencia; solo la autorizada y vigente cambia los avisos.
 set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_manual(%L, true, 'corto', now() + interval '2 hours')$$, :'sinapp')) like '%mínimo 10%', 'el manual pide motivo');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_manual(%L, true, 'Teléfono sin Android', null)$$, :'sinapp')) like '%próxima verificación%', 'el manual pide verificación');
-select public.seguimiento_manual(:'sinapp', true, 'Teléfono sin Android', now() + interval '2 hours');
-select public.seguimiento_manual(:'perdido', true, 'Teléfono robado en ruta', now() + interval '2 hours');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_registrar_contacto(%L, now(), 'transportista', null, 'en_camino', null, null, now() + interval '8 hours')$$, :'sinapp')) like '%cada 2 h%', 'dejar la comprobación para después de 2 h exige nota');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_pedir(%L, 'manual', 'corto', 12)$$, :'sinapp')) like '%mínimo 10%', 'la excepción pide motivo');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_pedir(%L, 'manual', 'Teléfono sin Android', 73)$$, :'sinapp')) like '%1 a 72%'
+  and pg_temp.error_de(format($$select public.seguimiento_excepcion_pedir(%L, 'sin_cobertura', 'Tramo sin antenas', 25)$$, :'sinapp')) like '%1 a 24%', 'la excepción tiene plazo máximo');
+select pg_temp.verificar(public.seguimiento_excepcion_pedir(:'sinapp', 'manual', 'Teléfono sin Android', 48) = 'pedida', 'logística pide, no autoriza');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_pedir(%L, 'manual', 'Teléfono sin Android', 48)$$, :'sinapp')) like '%ya tiene una excepción%', 'una sola excepción viva por camión');
 reset role;
-select pg_temp.verificar(pg_temp.sit(:'sinapp') = 'manual' and pg_temp.tipos(:'sinapp') = '', 'manual con verificación al día: sin alarma');
-select pg_temp.verificar(pg_temp.tipos(:'perdido') = '', 'el manual también calla «sin contacto»');
+select pg_temp.vigente(:'sinapp') as x1 \gset
+select pg_temp.verificar(pg_temp.sit(:'sinapp') = 'sin_app' and pg_temp.tipos(:'sinapp') = 'camion_sin_app,excepcion_por_autorizar', 'pedida: sigue avisando y gerencia recibe el pedido');
+set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_resolver(%L, 'autorizada')$$, :'x1')) like 'Solo gerencia%', 'logística no autoriza su propio pedido');
+reset role;
+select pg_temp.como(:'com');
+set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_pedir(%L, 'manual', 'Teléfono sin Android', 48)$$, :'perdido')) like 'Solo logística%', 'comercial no pide excepciones');
+reset role;
+select pg_temp.como(:'ger');
+set local role authenticated;
+select public.seguimiento_excepcion_resolver(:'x1', 'autorizada', 'Conforme por este viaje');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_excepcion_resolver(%L, 'rechazada', 'Ya no corresponde')$$, :'x1')) like '%ya fue resuelta%', 'no se resuelve dos veces');
+select pg_temp.verificar(public.seguimiento_excepcion_pedir(:'perdido', 'sin_cobertura', 'Tramo Entre Ríos sin antenas', 6) = 'autorizada', 'gerencia autoriza directamente');
+select pg_temp.verificar((select count(*) = 1 and bool_and(vigente and pidio = 'Lucía 565' and resolvio = 'Gerente 565' and puede_autorizar) from public.seguimiento_excepciones_mision(:'m1') where asignacion_id = :'sinapp'), 'la lista dice quién pidió y quién autorizó');
+reset role;
+select pg_temp.verificar(pg_temp.sit(:'sinapp') = 'manual' and pg_temp.tipos(:'sinapp') = '', 'manual autorizado y al día: sin alarma');
+select pg_temp.verificar(pg_temp.sit(:'perdido') = 'sin_cobertura' and pg_temp.tipos(:'perdido') = '', 'sin cobertura autorizada: calla «sin contacto»');
+update public.asignaciones set ultima_senal = now() where id = :'perdido';
+select pg_temp.verificar(pg_temp.sit(:'perdido') = 'en_linea', 'si vuelve la señal, queda en línea aunque la excepción siga');
+set local session_replication_role = replica;
+update public.asignaciones set ultima_senal = now() - interval '7 hours', salida_porteria = now() - interval '8 hours' where id = :'perdido';
+update public.seguimiento_excepciones set vence_en = now() - interval '1 minute' where asignacion_id = :'perdido';
+set local session_replication_role = origin;
+select pg_temp.verificar(pg_temp.sit(:'perdido') = 'sin_senal' and pg_temp.tipos(:'perdido') like 'seguimiento_escalado,sin_contacto%', 'al vencer sin noticias sube a gerencia (6 h)');
+-- Manual sin hora acordada: igual se comprueba cada 2 horas.
+update public.seguimiento_camion set proxima_verificacion = null where asignacion_id = :'sinapp';
+update public.seguimiento_contactos set contactado_en = now() - interval '130 minutes' where id = :'c1';
+update public.seguimiento_excepciones set resuelta_en = now() - interval '130 minutes' where id = :'x1';
+select pg_temp.verificar(pg_temp.tipos(:'sinapp') = 'seguimiento_por_verificar', 'en manual siempre hay comprobación cada 2 h');
+select pg_temp.como(:'log');
 
 -- 4. Verificación vencida: una alarma, a logística; se cierra al registrar el contacto siguiente.
 update public.seguimiento_camion set proxima_verificacion = now() - interval '10 minutes' where asignacion_id = :'sinapp';
@@ -128,13 +164,14 @@ select pg_temp.verificar((select count(*) from public.seguimiento_contactos wher
 -- 5. Escalamiento configurable a gerencia; «no respondió» no cuenta como noticia.
 select pg_temp.como(:'log');
 set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de('select public.fijar_plazos_seguimiento(60, 60, 4, 2)') like 'Solo el administrador%', 'solo el administrador cambia los plazos');
+select pg_temp.verificar(pg_temp.error_de('select public.fijar_plazos_seguimiento(true, 60, 60, 1, 2)') like 'Solo el administrador%', 'solo el administrador cambia los plazos');
 select public.seguimiento_registrar_contacto(:'singps', now(), 'llamada_chofer', null, 'sin_respuesta', null, null, null) \gset
 reset role;
 select pg_temp.como(:'adm');
 set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de('select public.fijar_plazos_seguimiento(5, 60, 4, 2)') like '%15 a 1440%', 'los plazos tienen límites');
-select public.fijar_plazos_seguimiento(60, 60, 4, 2);
+select pg_temp.verificar(pg_temp.error_de('select public.fijar_plazos_seguimiento(true, 5, 60, 1, 2)') like '%15 a 1440%', 'los plazos tienen límites');
+select pg_temp.verificar(pg_temp.error_de('select public.fijar_plazos_seguimiento(true, 15, 15, 6, 6)') like '%posterior a la comprobación%', 'gerencia se entera después de la comprobación, no antes');
+select public.fijar_plazos_seguimiento(true, 60, 60, 1, 2);
 reset role;
 set local session_replication_role = replica;
 update public.asignaciones set tel_estado_en = now() - interval '3 hours', salida_porteria = now() - interval '4 hours' where id = :'singps';
@@ -151,18 +188,47 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_anu
 select public.seguimiento_anular_contacto(:'c1', 'Se registró en otro camión');
 select pg_temp.verificar((select count(*) = 2 and bool_and(registro = 'Lucía 565' and es_mio) and count(anulado_en) = 1 from public.seguimiento_contactos_mision(:'m1') where asignacion_id = :'sinapp'), 'la lista muestra quién registró y conserva el anulado');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.seguimiento_anular_contacto(%L, 'Se registró en otro camión')$$, :'c1')) like '%ya está anulado%', 'no se anula dos veces');
-select public.seguimiento_manual(:'sinapp', false, null, null);
+select public.seguimiento_excepcion_resolver(:'x1', 'retirada', 'Consiguió otro teléfono');
 reset role;
 select pg_temp.verificar((select anulado_en is not null and nota = 'Sigue a Tarija' from public.seguimiento_contactos where id = :'c1'), 'el contacto anulado se conserva');
-select pg_temp.verificar((select string_agg(accion, ',' order by id) from public.seguimiento_historial where asignacion_id = :'sinapp') = 'contacto,manual,contacto,contacto_anulado,automatico', 'la historia guarda cada paso en orden');
+select pg_temp.verificar((select string_agg(accion, ',' order by id) from public.seguimiento_historial where asignacion_id = :'sinapp') = 'contacto,excepcion_pedida,excepcion_autorizada,contacto,contacto_anulado,excepcion_retirada', 'la historia guarda cada paso en orden');
 
 -- 7. Permisos.
 select pg_temp.verificar(not has_function_privilege('anon', 'public.seguimiento_camiones(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.seguimiento_base()', 'execute')
+  and not has_function_privilege('authenticated', 'public.seguimiento_app_lista(uuid)', 'execute')
+  and not has_table_privilege('authenticated', 'public.seguimiento_excepciones', 'insert')
   and not has_function_privilege('authenticated', 'public.seguimiento_alarmas_fuentes(boolean)', 'execute')
   and not has_function_privilege('authenticated', 'public.alarmas_fuentes(boolean)', 'execute')
   and not has_table_privilege('authenticated', 'public.seguimiento_contactos', 'update')
   and not has_table_privilege('anon', 'public.seguimiento_contactos', 'select'), 'permisos: internas cerradas, historia sin edición y nada para anon');
+-- 8. Aplicación verificada antes de la salida: avisa en planta, pone la portería en rojo y pide motivo, sin impedir el registro.
+set local session_replication_role = replica;
+update public.asignaciones set etapa = 'programado', salida_porteria = null, salida_porteria_autorizada = null, llegada_fabrica = now() - interval '2 hours', fin_carga = now() - interval '10 minutes' where id in (:'nuevo', :'linea');
+set local session_replication_role = origin;
+select pg_temp.verificar(pg_temp.tipos(:'nuevo') = 'camion_por_salir_sin_app' and pg_temp.tipos(:'linea') = '', 'en planta avisa solo por el que no verificó la aplicación');
+select pg_temp.como(:'log');
+set local role authenticated;
+select pg_temp.verificar((select not puede_salir and 'Aplicación del chofer sin verificar' = any (faltantes) from public.porteria_camiones('565NUEVO')), 'portería: en rojo sin aplicación verificada');
+select pg_temp.verificar((select puede_salir and not 'Aplicación del chofer sin verificar' = any (faltantes) from public.porteria_camiones('565LINEA')), 'portería: en verde con la aplicación comunicada');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.porteria_marcar_salida(%L, null)$$, :'nuevo')) like '%aplicación del chofer no está verificada%', 'la salida sin aplicación pide motivo');
+select pg_temp.verificar(public.porteria_marcar_salida(:'linea', null), 'con aplicación verificada sale sin motivo');
+reset role;
+select pg_temp.como(:'ger');
+set local role authenticated;
+select public.seguimiento_excepcion_pedir(:'nuevo', 'manual', 'Chofer sin teléfono Android', 24) \gset
+select pg_temp.verificar((select puede_salir from public.porteria_camiones('565NUEVO')), 'con seguimiento manual autorizado puede salir');
+reset role;
+update public.seguimiento_excepciones set estado = 'retirada' where asignacion_id = :'nuevo';
+update public.configuracion set valor = 'false' where clave = 'seguimiento_app_antes';
+select pg_temp.verificar(public.seguimiento_app_lista(:'nuevo'), 'con la verificación apagada portería trabaja como antes');
+update public.configuracion set valor = 'true' where clave = 'seguimiento_app_antes';
+select pg_temp.como(:'log');
+set local role authenticated;
+select public.porteria_marcar_salida(:'nuevo', 'Salió con el teléfono apagado') \gset
+reset role;
+select pg_temp.verificar(exists (select 1 from public.seguimiento_historial where asignacion_id = :'nuevo' and accion = 'salida_sin_app' and usuario_id = :'log'), 'la salida sin aplicación queda en la historia con su autor');
+
 -- Un cliente sin comercial lo ven todos; con otro comercial asignado, deja de verse.
 select pg_temp.como(:'adm');
 update public.clientes set comercial_id = :'com2' where id = :'cli';

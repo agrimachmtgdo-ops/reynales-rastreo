@@ -1,12 +1,13 @@
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { anularContacto, asignarSeguimiento, cambiarSeguimientoManual, registrarContacto } from '@/app/(panel)/misiones/acciones';
+import ExcepcionesCamion from '@/componentes/ExcepcionesCamion';
+import { anularContacto, asignarSeguimiento, registrarContacto } from '@/app/(panel)/misiones/acciones';
 import {
-  FUENTES_CONTACTO, HORAS_VERIFICACION, nombreOpcion, pideAtencion, RESULTADOS_CONTACTO, SITUACION, type ContactoCamion, type SeguimientoCamion as Datos,
+  FUENTES_CONTACTO, HORAS_VERIFICACION, nombreOpcion, pideAtencion, RESULTADOS_CONTACTO, SITUACION, type ContactoCamion, type ExcepcionCamion, type SeguimientoCamion as Datos,
 } from '@/lib/seguimiento';
 import { fechaHoraBolivia } from '@/lib/programa';
 
-const Verificacion = ({ porDefecto = 4 }: { porDefecto?: number }) => (
+const Verificacion = ({ porDefecto = 2 }: { porDefecto?: number }) => (
   <label>Volver a verificar en<Req />
     <select name="verificar_h" defaultValue={String(porDefecto)}>
       {HORAS_VERIFICACION.map((h) => <option key={h} value={h}>{h === 1 ? '1 hora' : `${h} horas`}</option>)}
@@ -19,10 +20,11 @@ const Verificacion = ({ porDefecto = 4 }: { porDefecto?: number }) => (
  * humano y etapa), quién lo atiende y los contactos registrados. Un contacto no cambia la señal GPS.
  */
 export default function SeguimientoCamion({
-  datos, contactos, responsables, misionId, horasVerificacion, puedeEditar, esAdmin,
+  datos, contactos, excepciones, responsables, misionId, horasVerificacion, puedeEditar, esAdmin,
 }: {
   datos: Datos;
   contactos: ContactoCamion[];
+  excepciones: ExcepcionCamion[];
   responsables: { id: string; nombre: string }[];
   misionId: string;
   /** Horas propuestas para la próxima verificación (configuración). */
@@ -32,8 +34,7 @@ export default function SeguimientoCamion({
 }) {
   const id = datos.asignacion_id;
   const atender = pideAtencion(datos);
-  const manual = datos.situacion === 'manual';
-  const horas = (HORAS_VERIFICACION as readonly number[]).includes(horasVerificacion) ? horasVerificacion : 4;
+  const horas = (HORAS_VERIFICACION as readonly number[]).includes(horasVerificacion) ? horasVerificacion : 2;
   return (
     <section className={`seguimiento-camion${atender ? ' atender' : ''}`} id={`seguimiento-${id}`} aria-label="Seguimiento del camión">
       <div className="seguimiento-cabecera">
@@ -42,7 +43,7 @@ export default function SeguimientoCamion({
         {datos.escalado && <span className="seguimiento-estado escalado">Avisado a gerencia</span>}
       </div>
       {datos.situacion !== 'en_linea' && (
-        <p className="ayuda">{SITUACION[datos.situacion].ayuda}{manual && datos.manual_motivo ? ` Motivo: ${datos.manual_motivo}.` : ''}</p>
+        <p className="ayuda">{SITUACION[datos.situacion].ayuda}</p>
       )}
       <dl className="seguimiento-horas">
         <div><dt>Última posición GPS</dt><dd>{datos.ultima_posicion ? fechaHoraBolivia(datos.ultima_posicion) : 'Nunca'}</dd></div>
@@ -55,6 +56,7 @@ export default function SeguimientoCamion({
           <dd>{datos.proxima_verificacion ? `${fechaHoraBolivia(datos.proxima_verificacion)}${datos.verificacion_vencida ? ' · vencida' : ''}` : 'Sin programar'}</dd>
         </div>
       </dl>
+      <ExcepcionesCamion asignacionId={id} misionId={misionId} excepciones={excepciones} puedePedir={puedeEditar} enViaje />
       {contactos.length > 0 && (
         <details className="agregar" open={atender || undefined}>
           <summary>Contactos registrados ({contactos.length})</summary>
@@ -101,6 +103,7 @@ export default function SeguimientoCamion({
               <label>Nombre de la persona<input name="con_quien" maxLength={120} /></label>
               <label>Dónde dice que está<input name="lugar" maxLength={160} placeholder="Ej. Villa Montes" /></label>
               <Verificacion porDefecto={horas} />
+              <p className="ayuda">Si la deja para más de {horas === 1 ? '1 hora' : `${horas} horas`}, explique el motivo en la nota.</p>
               <label>Nota<textarea name="nota" rows={2} maxLength={500} /></label>
             </FormularioAccion>
           </details>
@@ -116,21 +119,6 @@ export default function SeguimientoCamion({
               <Verificacion porDefecto={horas} />
             </FormularioAccion>
           </details>
-          {manual ? (
-            <FormularioAccion accion={cambiarSeguimientoManual.bind(null, id, misionId, false)} boton="Volver al seguimiento por aplicación" claseBoton="boton secundario boton-chico"
-              confirmar="El camión vuelve a avisar si la aplicación no se vincula o pierde la señal. ¿Volver al seguimiento por aplicación?" accionConfirmar="Sí, volver">
-              {null}
-            </FormularioAccion>
-          ) : (
-            <details className="agregar">
-              <summary>Pasar a seguimiento manual</summary>
-              <p className="ayuda">Úselo si el chofer no puede usar la aplicación. Dejan de avisar las alarmas de señal y avisa la próxima verificación.</p>
-              <FormularioAccion accion={cambiarSeguimientoManual.bind(null, id, misionId, true)} boton="Pasar a manual" cancelar>
-                <label>Motivo<Req /><input name="motivo" required minLength={10} maxLength={300} placeholder="Ej. El teléfono del chofer no es Android" /></label>
-                <Verificacion porDefecto={horas} />
-              </FormularioAccion>
-            </details>
-          )}
         </div>
       )}
     </section>

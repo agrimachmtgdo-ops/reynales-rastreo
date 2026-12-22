@@ -3160,13 +3160,13 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
 "${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
 # Plan Maestro · F0-B: camiones sin aplicación o sin primera posición, contacto humano, responsable y escalamiento.
 echo "→ F0-B · seguimiento de camiones"
-"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" > "/tmp/$DB.alarmas_antes"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" > "/tmp/$DB.alarmas_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
 "${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
 echo "→ ida y vuelta de la reversión (seguimiento de camiones)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280425000100_seguimiento_camiones.sql
-"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" | cmp -s - "/tmp/$DB.alarmas_antes" || { echo "FALLÓ: la reversión de F0-B no dejó alarmas_fuentes como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.seguimiento_contactos') is null and to_regprocedure('public.seguimiento_base()') is null and not exists (select 1 from public.alarma_tipos where tipo like 'seguimiento%' or tipo in ('camion_sin_app', 'camion_sin_gps')) and not exists (select 1 from public.configuracion where clave like 'seguimiento%')" | grep -qx t || { echo "FALLÓ: la reversión de F0-B no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" | cmp -s - "/tmp/$DB.alarmas_antes" || { echo "FALLÓ: la reversión de F0-B no dejó alarmas_fuentes y portería como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.seguimiento_contactos') is null and to_regclass('public.seguimiento_excepciones') is null and to_regprocedure('public.seguimiento_base()') is null and to_regprocedure('public.seguimiento_app_lista(uuid)') is null and not exists (select 1 from public.alarma_tipos where tipo like 'seguimiento%' or tipo in ('camion_sin_app', 'camion_sin_gps', 'camion_por_salir_sin_app', 'excepcion_por_autorizar')) and not exists (select 1 from public.configuracion where clave like 'seguimiento%')" | grep -qx t || { echo "FALLÓ: la reversión de F0-B no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,

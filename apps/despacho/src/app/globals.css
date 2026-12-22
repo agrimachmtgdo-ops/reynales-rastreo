@@ -11084,3 +11084,5 @@ a.tb-dia:hover { background: #f8faf8; }
 .seguimiento-contactos p.ayuda { font-size: 13px; }
 .seguimiento-contactos .anulado > p:not(.ayuda) { text-decoration: line-through; color: var(--gris); }
 .seguimiento-acciones .agregar { margin-bottom: 0; }
+.seguimiento-estado.sin_cobertura { background: #fbefc4; color: var(--aviso-texto); }
+.seguimiento-excepciones { margin: 4px 0 8px; }

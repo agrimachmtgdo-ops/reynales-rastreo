@@ -39,6 +39,7 @@ export function accionCamion(
   const g = grupoDe(a, ahora, minDetenido);
   if (g === 'sin_senal') {
     // Seguimiento manual autorizado: no se espera señal; pide llamar solo cuando venció la próxima verificación.
+    if (seguimiento?.situacion === 'sin_cobertura') return 'sin_senal';
     if (seguimiento?.situacion === 'manual') return verificacionVencida(seguimiento, ahora) ? 'llamar' : 'sin_senal';
     const n = nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).nivel;
     return n === 'llamar' ? 'llamar' : n === 'sin_contacto' ? 'sin_contacto' : 'sin_senal';
@@ -73,6 +74,7 @@ export function estadoCorto(
   seguimiento: SeguimientoTablero | null = null,
 ): string | null {
   const sinContacto = () => duracion(nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).minutos);
+  if (seguimiento?.situacion === 'sin_cobertura' && accion === 'sin_senal') return 'Sin cobertura autorizada';
   if (seguimiento?.situacion === 'manual' && (accion === 'llamar' || accion === 'sin_senal')) {
     return accion === 'llamar' ? 'Manual · verificar ahora' : 'Seguimiento manual';
   }
