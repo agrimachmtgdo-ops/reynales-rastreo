@@ -23,7 +23,7 @@ cobro, pago o carga. Los enlaces se guardan como tipo + id, igual que `fin_ambit
 | `gd_documentos` | De un expediente o corporativo. Lo que junta datos de toda la empresa es siempre reservado |
 | `gd_versiones` | No se cambia ni se borra. Huella SHA-256 y motivo desde la segunda versión |
 | `gd_facturas` | Única por **NIT del emisor + CUF comprobado**. El número repetido solo avisa. Sin CUF comprobado queda provisional |
-| `gd_vinculos` | Una factura del SIN ↔ una factura financiera. Quitar un vínculo lo deja en el historial |
+| `gd_vinculos` | Una factura del SIN ↔ una factura financiera, con su estado. Quitar un vínculo lo deja en el historial |
 | `gd_observaciones` | Lo que falta o no cuadra, con responsable. El contenido no se reescribe ni se borra: solo se cierra, una vez |
 | `gd_eventos` | Bitácora que solo admite agregar |
 
@@ -41,10 +41,10 @@ factura queda **registrada**; si algo falla queda **provisional**, sin CUF, y na
 | Falta el NIT del emisor o el número | `identidad_incompleta` | Crítica |
 | El NIT, el número, la fecha, la sucursal o el punto de venta no son los del CUF | `nit_`, `numero_`, `fecha_`, `sucursal_distinta_cuf` | Crítica |
 | Otra factura tiene los mismos datos y solo cambia el final del CUF | `posible_misma_factura` | Crítica |
-| Finanzas tiene otro CUF; o no lo tiene y el número falta, es otro o está repetido | `identidad_distinta_finanzas` | Crítica: no se enlaza ese registro |
+| Finanzas tiene otro CUF; o no lo tiene y su número es otro | `identidad_distinta_finanzas` | Crítica: el vínculo queda rechazado |
 | El final del CUF no tiene 15 caracteres | `cuf_largo_inusual` | Bloquea la validación hasta que Contabilidad lo compruebe con el original |
 | Mismo CUF y otro número anotado en Finanzas | `numero_distinto_finanzas` | Solo se observa |
-| Moneda o total distinto en Finanzas | `importe_distinto_finanzas` | Solo se observa |
+| Moneda o importe distinto en Finanzas | `importe_distinto_finanzas` | Bloquea la conciliación hasta que Contabilidad la resuelva por escrito |
 | Número repetido con otro CUF | `numero_repetido` | Solo se observa |
 | Anulada sin reporte del SIN, o anulada que sigue enlazada con Finanzas | `anulacion_sin_respaldo`, `anulada_con_vinculo` | Solo se observa: la deuda no cambia |
 
@@ -62,6 +62,35 @@ comprobado se rechaza.
 - **Descifrar no es vigencia.** El CUF comprobado prueba que los datos son coherentes, no que la factura esté vigente en el SIN. Un
   error en los 15 caracteres del final no se detecta sin consultarlo; por eso existe `posible_misma_factura`.
 
+## Vínculo con Finanzas: seis estados
+
+| Estado | Qué significa | Cómo se llega |
+|---|---|---|
+| **Pendiente** | La factura no tiene vínculo. No se guarda: es la ausencia de vínculo | Al registrar la factura |
+| **Provisional** | Nada la contradice, pero falta confirmarla | Al enlazar. También si Finanzas no tiene CUF |
+| **Observada** | Moneda o importe distintos, factura anulada, o Finanzas cambió después | Sola, al comparar |
+| **Confirmada** | Conciliación fiscal definitiva | **Solo a mano**, por Contabilidad o Gerencia |
+| **Rechazada** | No era esa factura. El intento queda guardado | Sola si el CUF o el número contradicen; o por Contabilidad |
+| **Anulada** | Se deshizo un vínculo, también uno confirmado | Por Contabilidad, con motivo |
+
+**Para confirmar** hace falta todo esto; si algo falta, `gd_vinculo_confirmar` no confirma y dice qué:
+
+1. La factura está validada y sin inconsistencias críticas.
+2. Está vigente ante el SIN, con su respaldo cargado.
+3. La moneda y el importe coinciden, o Contabilidad resolvió la diferencia por escrito.
+4. Si Finanzas no tiene CUF, se escribe con qué documento se comprobó. **El número por sí solo no confirma.**
+
+**La confirmación no se congela.** Si después cambia la factura, su estado ante el SIN o el registro de Finanzas, `gd_vinculacion` deja
+de mostrarla como confirmada, aunque nadie haya vuelto a comparar. Una diferencia resuelta vale solo para esos datos.
+
+**El precio ministerial del CAIPJ no participa.** Solo se comparan importes fiscales.
+
+### Condición fiscal de la factura
+
+Es independiente del vínculo: `sin_cuf_comprobado`, `pendiente_de_comprobacion`, `por_validar`, `confirmada` o `anulada`. Con una factura
+pendiente de comprobación se trabaja con normalidad (expediente, archivos, observaciones, vínculo provisional).
+`fiscalmente_confirmada` es verdadero solo con factura validada, vigente y con su respaldo del SIN.
+
 ## Dónde queda la trazabilidad
 
 | Se pidió conservar | Dónde queda | Desde |
@@ -78,8 +107,8 @@ comprobado se rechaza.
 
 | Función | Ve | Puede |
 |---|---|---|
-| Gerente General | Todo | Validar, enlazar Finanzas, asignar Comercio Exterior, registrar el ensayo de respaldo |
-| Contabilidad y Jefatura financiera | Todo, o solo sus plantas si tienen plantas asignadas | Validar, rectificar lo validado, enlazar Finanzas, registrar vigencia, descartar lo cargado por error |
+| Gerente General | Todo | Validar, enlazar y confirmar con Finanzas, asignar Comercio Exterior, registrar el ensayo de respaldo |
+| Contabilidad y Jefatura financiera | Todo, o solo sus plantas si tienen plantas asignadas | Validar, rectificar lo validado, enlazar, confirmar o rechazar vínculos con Finanzas, registrar vigencia, descartar lo cargado por error |
 | Comercial | Sus clientes, lo que abrió y lo que se le asignó | Abrir expedientes, cargar, registrar y validar facturas, anotar una anulación |
 | Comercio Exterior | Solo exportaciones que abrió o se le asignaron, sin documentos reservados | Cargar documentos y registrar facturas de esas exportaciones |
 | Logística, Almacén, Producción, Planta, Portería, chofer y visitante | Nada | Nada |

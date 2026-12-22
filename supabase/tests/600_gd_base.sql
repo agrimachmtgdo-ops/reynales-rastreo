@@ -184,10 +184,10 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, 
 reset role; select pg_temp.como(:'con'); set local role authenticated;
 select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') ->> 'id' as l_f1 \gset
 -- Ajuste F: una inconsistencia de identidad impide enlazar y queda observada; no la cierra nadie a mano.
-select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe3', :'f1') ->> 'vinculado' = 'false' and pg_temp.abiertas(:'f1') like '%identidad_distinta_finanzas%' and not exists (select 1 from public.gd_vinculos where destino_id = :'fe3'), 'Finanzas con otro CUF: no se enlaza y queda la observación');
-select public.gd_vincular(:'e1', 'factura_erp', :'fe4', :'f1') ->> 'vinculado' as v4, public.gd_vincular(:'e1', 'factura_erp', :'fe5', :'f1') -> 'inconsistencias' ->> 0 as v5 \gset
-select pg_temp.verificar(:'v4' = 'false' and :'v5' like 'Hay otra factura con el mismo número%', 'sin CUF en Finanzas, un número distinto o repetido no alcanza para enlazar');
-select pg_temp.verificar((select count(*) from public.gd_eventos where factura_id = :'f1' and tipo = 'inconsistencia') = 3 and (select count(*) from public.gd_vinculos where factura_id = :'f1' and activo) = 1, 'cada intento queda en la bitácora y el vínculo bueno sigue');
+select public.gd_vincular(:'e1', 'factura_erp', :'fe3', :'f1') ->> 'vinculado' as paso1 \gset
+select pg_temp.verificar(:'paso1' = 'false' and pg_temp.abiertas(:'f1') like '%identidad_distinta_finanzas%' and (select estado = 'rechazada' and not activo and quitado_motivo like 'Finanzas tiene otro código%' from public.gd_vinculos where destino_id = :'fe3'), 'Finanzas con otro CUF: el vínculo queda rechazado y observado');
+select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe4', :'f1') ->> 'estado' = 'rechazada', 'sin CUF en Finanzas y con otro número: rechazada');
+select pg_temp.verificar((select count(*) from public.gd_eventos where factura_id = :'f1' and tipo = 'inconsistencia') = 2 and (select count(*) from public.gd_vinculos where factura_id = :'f1' and activo) = 1, 'cada intento queda en la bitácora y el vínculo bueno sigue');
 select id as oid from public.gd_observaciones where factura_id = :'f1' and regla = 'identidad_distinta_finanzas' \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_observacion_resolver(%L, ''descartada'', ''Lo reviso y está bien'')', :'oid')) like '42501%a mano%', 'Contabilidad no cierra a mano una inconsistencia de identidad');
 reset role; select pg_temp.como(:'com'); set local role authenticated;
@@ -199,10 +199,82 @@ select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f2')
 select public.gd_desvincular(:'l_f1', 'Se enlazó por error');
 select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') ->> 'id' as l_f1b \gset
 select pg_temp.verificar(pg_temp.abiertas(:'f1') not like '%identidad_distinta%' and exists (select 1 from public.gd_observaciones where factura_id = :'f1' and regla = 'identidad_distinta_finanzas' and estado = 'resuelta' and detalle like 'Finanzas tiene otro%'), 'al enlazar la correcta la observación se cierra y sigue en el historial');
-select pg_temp.verificar(:'l_f1b' <> :'l_f1' and (select count(*) from public.gd_vinculos where factura_id = :'f1') = 2, 'el vínculo quitado queda en el historial y se puede rehacer');
+select pg_temp.verificar(:'l_f1b' <> :'l_f1' and (select string_agg(estado, ',' order by estado) from public.gd_vinculos where factura_id = :'f1') = 'anulada,provisional,rechazada,rechazada', 'el vínculo quitado queda anulado en el historial y se puede rehacer');
 select public.gd_vincular(:'e1', 'factura_erp', :'fe2', :'f2');
 select pg_temp.verificar(pg_temp.abiertas(:'f2') = 'numero_distinto_finanzas', 'con el mismo CUF, otro número en Finanzas solo se observa');
 select pg_temp.verificar(not exists (select 1 from public.gd_observaciones where regla = 'importe_distinto_finanzas'), 'los importes iguales no generan observación');
+
+-- 7 A · Los seis estados del vínculo y la vigencia ante el SIN ---------------------------------------------------------------------------------------
+create function pg_temp.vinc(p_factura uuid) returns text language sql as $$ select estado || '/' || condicion_fiscal || '/' || fiscalmente_confirmada from public.gd_vinculacion((select expediente_id from public.gd_facturas where id = p_factura)) where factura_id = p_factura $$;
+select pg_temp.verificar(pg_temp.vinc(:'f1') = 'provisional/pendiente_de_comprobacion/false', 'enlazada con el mismo CUF e importe: provisional, porque falta comprobarla ante el SIN');
+select public.gd_vinculo_confirmar(:'l_f1b') as rc \gset
+select pg_temp.verificar(:'rc'::jsonb ->> 'estado' = 'provisional' and :'rc'::jsonb -> 'pendientes' = '["Falta el respaldo de su vigencia ante el SIN."]', 'sin respaldo de vigencia no se confirma, y dice qué falta');
+select public.gd_documento_crear(jsonb_build_object('expediente_id', :'e1', 'tipo', 'reporte_sin')) as evv \gset
+select pg_temp.archivo(:'evv') as pevv \gset
+select public.gd_version_registrar(:'evv', :'pevv', pg_temp.sha('vigencia'), 10, 'application/pdf', 'original_digital');
+select public.gd_factura_estado_sin(:'f1', 4, 'vigente', 'Consulta al SIN', :'evv');
+select pg_temp.verificar(pg_temp.vinc(:'f1') = 'provisional/confirmada/true', 'con su respaldo queda fiscalmente confirmada; el vínculo lo confirma una persona');
+reset role; select pg_temp.como(:'com'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vinculo_confirmar(%L)', :'l_f1b')) like '42501%' and pg_temp.error_de(format('select public.gd_vinculo_rechazar(%L, ''No corresponde'')', :'l_f1b')) like '42501%', 'comercial no confirma ni rechaza vínculos con Finanzas');
+reset role; select pg_temp.como(:'con'); set local role authenticated;
+select public.gd_vinculo_confirmar(:'l_f1b') ->> 'estado' as paso2 \gset
+select pg_temp.verificar(:'paso2' = 'confirmada' and (select confirmado_por = :'con' and confirmado_en is not null from public.gd_vinculos where id = :'l_f1b'), 'Contabilidad confirma y queda quién y cuándo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vinculo_rechazar(%L, ''Me arrepentí'')', :'l_f1b')) like '%se anula%', 'lo confirmado no se rechaza: se anula');
+-- Si Finanzas cambia algo después, deja de figurar como confirmada aunque nadie haya vuelto a comparar. (Se deshace: aquí nadie cambia Finanzas.)
+savepoint finanzas;
+reset role; set local session_replication_role = replica; update public.erp_facturas set importe = importe + 1 where id = :'fe1'; set local session_replication_role = origin;
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar((select estado = 'observada' and cambio_en_finanzas from public.gd_vinculacion(:'e1') where factura_id = :'f1'), 'Finanzas cambió el importe: deja de figurar como confirmada');
+select public.gd_vinculo_revisar(:'l_f1b') ->> 'estado' as paso3 \gset
+select pg_temp.verificar(:'paso3' = 'observada' and pg_temp.abiertas(:'f1') like 'importe_distinto_finanzas,%' and (select confirmado_en is null from public.gd_vinculos where id = :'l_f1b'), 'al comparar de nuevo queda observada y pierde la confirmación');
+reset role; set local session_replication_role = replica; update public.erp_facturas set importe = importe - 1, autorizacion = null where id = :'fe1'; set local session_replication_role = origin;
+select pg_temp.como(:'con'); set local role authenticated;
+select public.gd_vinculo_revisar(:'l_f1b') ->> 'estado' as paso4 \gset
+select pg_temp.verificar(:'paso4' = 'provisional' and pg_temp.abiertas(:'f1') = 'mismo_cuf_datos_distintos', 'si vuelve a coincidir, la observación se cierra sola y hay que confirmarla otra vez');
+select pg_temp.verificar((select 'Hay otra factura del SIN con el mismo número.' = any (dudas) from public.gd_vinculacion(:'e1') where factura_id = :'f1'), 'sin CUF en Finanzas y con el número repetido, lo advierte');
+rollback to savepoint finanzas;
+-- Sin CUF en Finanzas, moneda distinta, y un precio ministerial en el mismo expediente que no estorba.
+reset role; insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('95', (select tercero_id from public.erp_facturas where id = :'fe1'), '2026-06-14', 'USD', 6.96, 1000, true, '2026-07-14') returning id as fe95 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('96', (select tercero_id from public.erp_facturas where id = :'fe1'), '2026-06-14', 'BOB', 1, 700, true, '2026-07-14') returning id as fe96 \gset
+select pg_temp.huella() as antes \gset
+select pg_temp.como(:'con'); set local role authenticated;
+create function pg_temp.lista(p_exp uuid, p_n integer, p_moneda text, p_total numeric, p_evidencia uuid) returns uuid language plpgsql as $$
+declare r jsonb := pg_temp.registrar(p_exp, jsonb_build_object('cuf', pg_temp.cuf(p_n), 'numero', p_n::text, 'moneda', p_moneda, 'total', p_total)); v_ruta text := pg_temp.archivo((r ->> 'documento_id')::uuid);
+begin
+  perform public.gd_version_registrar((r ->> 'documento_id')::uuid, v_ruta, pg_temp.sha('lista' || p_n), 10, 'application/pdf', 'original_digital');
+  perform public.gd_factura_validar((r ->> 'id')::uuid, 1);
+  if p_evidencia is not null then perform public.gd_factura_estado_sin((r ->> 'id')::uuid, 2, 'vigente', 'Consulta al SIN', p_evidencia); end if;
+  return (r ->> 'id')::uuid;
+end $$;
+select pg_temp.lista(:'e1', 95, 'BOB', 6960, :'evv') as f95, pg_temp.lista(:'e1', 96, 'BOB', 700, :'evv') as f96 \gset
+select pg_temp.verificar(pg_temp.vinc(:'f95') = 'pendiente/confirmada/true', 'validada y sin enlazar: pendiente de vinculación');
+select public.gd_documento_crear(jsonb_build_object('expediente_id', :'e1', 'tipo', 'referencia_ministerial', 'numero', 'REF-FICTICIA', 'vigente_desde', '2026-01-01')) as dref \gset
+select public.gd_vincular(:'e1', 'factura_erp', :'fe96', :'f96') as r96 \gset
+select :'r96'::jsonb ->> 'id' as l96 \gset
+select pg_temp.verificar(:'r96'::jsonb ->> 'estado' = 'provisional' and :'r96'::jsonb -> 'pendientes' = '[]' and :'r96'::jsonb -> 'inconsistencias' ->> 0 like 'Finanzas no tiene el CUF%' and pg_temp.abiertas(:'f96') = '',
+  'sin CUF en Finanzas: solo provisional; el precio ministerial del expediente no crea ninguna diferencia');
+select pg_temp.verificar(not exists (select 1 from pg_proc where proname in ('gd__cotejar', 'gd__vinculo_revisar', 'gd__vinculo_pendientes') and pronamespace = 'public'::regnamespace and regexp_replace(prosrc, '--[^\n]*', '', 'g') ~* 'ministerial|caipj'), 'la comparación no lee precios ministeriales');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vinculo_confirmar(%L)', :'l96')) like '%con qué documento%', 'sin CUF en Finanzas se confirma solo escribiendo con qué se comprobó');
+select pg_temp.verificar(public.gd_vinculo_confirmar(:'l96', 'Comparada con el PDF original y la nota de entrega') ->> 'estado' = 'confirmada', 'con su comprobación, Contabilidad la confirma');
+select public.gd_desvincular(:'l96', 'Se confirmó por error');
+select pg_temp.verificar((select estado = 'anulada' and confirmado_en is not null and quitado_motivo = 'Se confirmó por error' from public.gd_vinculos where id = :'l96') and pg_temp.vinc(:'f96') like 'anulada/%', 'anulada: conserva quién la confirmó y por qué se deshizo');
+select public.gd_vincular(:'e1', 'factura_erp', :'fe96', :'f96') ->> 'id' as l96b \gset
+select public.gd_vinculo_rechazar(:'l96b', 'No era la misma venta');
+select pg_temp.verificar(pg_temp.vinc(:'f96') like 'rechazada/%', 'Contabilidad rechaza una provisional con su motivo');
+select public.gd_vincular(:'e1', 'factura_erp', :'fe95', :'f95') as r95 \gset
+select :'r95'::jsonb ->> 'id' as l95 \gset
+select pg_temp.verificar(:'r95'::jsonb ->> 'estado' = 'observada' and pg_temp.abiertas(:'f95') = 'importe_distinto_finanzas' and public.gd_vinculo_confirmar(:'l95', 'Comparada con el original') ->> 'estado' = 'observada', 'moneda o importe distintos: observada, y no se confirma');
+select id as o95 from public.gd_observaciones where factura_id = :'f95' and estado = 'abierta' \gset
+reset role; select pg_temp.como(:'com'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_observacion_resolver(%L, ''resuelta'', ''Está bien así'')', :'o95')) like '42501%', 'comercial no resuelve esa diferencia');
+reset role; select pg_temp.como(:'con'); set local role authenticated;
+select public.gd_observacion_resolver(:'o95', 'resuelta', 'Finanzas la lleva en dólares al tipo de cambio de la factura');
+select pg_temp.verificar(public.gd_vinculo_confirmar(:'l95', 'Comparada con el PDF original') ->> 'estado' = 'confirmada', 'resuelta por escrito la diferencia, se puede confirmar');
+select public.gd_factura_rectificar(:'f95', 3, '{"total":6961}', 'Se leyó mal el total');
+select pg_temp.verificar((select estado from public.gd_vinculos where id = :'l95') = 'observada' and pg_temp.abiertas(:'f95') = 'importe_distinto_finanzas', 'si la factura cambia, la resolución anterior ya no sirve');
+select public.gd_factura_estado_sin(:'f95', 4, 'anulada', 'Anulada en el SIN', :'evv');
+select pg_temp.verificar(pg_temp.vinc(:'f95') = 'observada/anulada/false', 'anulada en el SIN: el vínculo queda observado y sigue señalando la deuda');
+select pg_temp.verificar(pg_temp.error_de(format('update public.gd_vinculos set estado = ''confirmada'' where id = %L', :'l95')) like '42501%', 'nadie cambia el estado a mano');
 
 -- 7 bis · Identidad fiscal: NIT del emisor + CUF comprobado ----------------------------------------------------------------------------------------
 reset role;
@@ -267,12 +339,12 @@ reset role; select pg_temp.como(:'con'); set local role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_rectificar(%L, 2, ''{"estado_sin":"anulada"}'', ''Atajo indebido'')', :'f90')) like '%no se rectifica aquí%', 'tampoco por Contabilidad');
 select public.gd_observacion_resolver(:'o78', 'resuelta', 'Igual al original impreso');
 select pg_temp.verificar(public.gd_factura_validar(:'f78', 1) = 2, 'comprobado por Contabilidad, el CUF con final corto se valida');
-select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe6', :'f90') ->> 'vinculado' = 'true', 'sin CUF en Finanzas y con un solo «90/26», el número alcanza para enlazar');
+select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe6', :'f90') ->> 'vinculado' = 'true', 'sin CUF en Finanzas y con el número «90/26»: asociación provisional');
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe7', :'f90')) like '23505%', 'una factura del SIN no se une a dos financieras');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.gd_factura_rectificar(%L, 2, '{"numero":"91"}', 'Cambio con vínculo')$$, :'f90')) like '%quite antes el vínculo%', 'enlazada con Finanzas no se corrige su identidad');
 select public.gd_factura_estado_sin(:'f90', 2, 'anulada', 'Anulada en el SIN', null, :'f82');
 select pg_temp.verificar((select estado_sin = 'anulada' and cuf = pg_temp.cuf(90) and sustituida_por = :'f82' and etapa = 'registrada' from public.gd_facturas where id = :'f90')
-  and pg_temp.abiertas(:'f90') = 'anulacion_sin_respaldo,anulada_con_vinculo' and (select count(*) from public.gd_vinculos where factura_id = :'f90' and activo) = 1, 'ajuste E: la anulada conserva CUF y vínculo, señala a la que la reemplaza y avisa a Contabilidad');
+  and pg_temp.abiertas(:'f90') = 'anulacion_sin_respaldo,anulada_con_vinculo' and (select estado from public.gd_vinculos where factura_id = :'f90' and activo) = 'observada', 'ajuste E: la anulada conserva CUF y vínculo, señala a la que la reemplaza y avisa a Contabilidad');
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_validar(%L, 3)', :'f90')) like '%anulada%', 'una anulada no se valida');
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 1, ''anulada'', ''Al revés'', null, %L)', :'f82', :'f90')) like '%al revés%', 'dos facturas no se reemplazan una a otra');
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 3, ''vigente'', ''Volvió a estar vigente'')', :'f90')) like '%evidencia%', 'sin evidencia del SIN no vuelve a estar vigente');

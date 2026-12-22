@@ -16,7 +16,7 @@ recupera de ahí.
 | Dónde | Almacenamiento fuera de Supabase, en una cuenta de la empresa, privado, cifrado y con versiones retenidas |
 | Cuándo | Diario lo nuevo; semanal la comprobación completa |
 | Cómo se copia | Solo se agrega: un archivo ya copiado no se sobrescribe ni se borra, aunque desaparezca del origen |
-| Quién ejecuta | Una tarea fuera del panel, con una credencial de solo lectura guardada como secreto. Nunca en el repositorio |
+| Quién ejecuta | Una tarea fuera del panel, con una cuenta de solo lectura guardada como secreto. Nunca en el repositorio |
 | Custodia | Dos personas con acceso a la copia y a la clave de cifrado; una de ellas, Gerencia |
 | Conservación | La que fije Gerencia con Contabilidad según la obligación tributaria. Hasta entonces, no se borra nada |
 
@@ -49,6 +49,64 @@ En un proyecto aislado, nunca sobre producción:
 
 El registro vence a los 180 días: si no se repite el ensayo, el depósito deja de recibir archivos. La lectura no se interrumpe.
 
+## Alternativas de respaldo externo
+
+Precios publicados, consultados el 22 de diciembre de 2026, en dólares y sin impuestos. Volumen supuesto: 100 expedientes al mes, con
+original y firmada, unos 0,8 GB al mes. Son unos 10 GB al terminar el primer año y 48 GB al quinto.
+
+| | Backblaze B2 | Cloudflare R2 | Amazon S3, clase IA | Disco propio |
+|---|---|---|---|---|
+| Precio por GB al mes | 0,00695 | 0,0185 (0,015 hasta marzo de 2027 si se contrata antes de enero) | 0,0125 | Compra del disco |
+| Sin costo | 10 GB | 10 GB | No | |
+| **Año 1, al mes** | **0** | **0** | **0,12** | 0 |
+| **Año 5, al mes** | **0,27** | **0,71** | **0,60** | 0 |
+| Descarga para restaurar | Gratis hasta 3 veces lo guardado | Gratis | Gratis hasta 100 GB al mes | |
+| Impide borrar copias | Sí. En modo *compliance* ningún usuario puede, ni el dueño; sin costo adicional | Sí, pero quien administra la cuenta puede quitar la regla | Existe la función; no se comprobó su costo | No |
+| Fuera de la oficina | Sí | Sí | Sí | No: se pierde con un robo o un incendio |
+| Se hace sin que nadie se acuerde | Sí | Sí | Sí | No |
+
+**Recomendación: Backblaze B2 con retención en modo *compliance*.** Es la más económica, la restauración no se cobra y ni siquiera una
+cuenta robada puede borrar las copias. Un disco propio sirve como segunda copia, no como única.
+
+El límite no es el costo sino la custodia: la cuenta debe ser de la empresa, con dos personas y verificación en dos pasos.
+
+### Automatización
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **Tarea diaria en un repositorio privado aparte** (recomendada) | Sin servidor propio; avisa si falla | Hay que crear ese repositorio. No debe usarse el del ERP, que es público |
+| Función programada en Supabase | Todo en un lugar | Si se pierde el proyecto, se pierde también la tarea |
+| Computadora de la oficina | Sin cuentas nuevas | Depende de que esté encendida |
+
+**Permiso de lectura.** Las claves S3 de Supabase abren todos los depósitos y saltan los permisos, así que no conviene entregarlas a la
+tarea. La copia debe usar una cuenta propia, con un permiso que solo lea el depósito `gd`. Ese permiso no existe todavía: se
+agrega cuando Gerencia elija proveedor.
+
+### Recuperación
+
+| Caso | Se pierde | Se recupera |
+|---|---|---|
+| Un archivo borrado o dañado | Nada, si ya se había copiado | Desde la copia, a su misma ruta |
+| El depósito completo | Como máximo lo cargado desde la última copia diaria | Pasos 3 a 7 de la restauración |
+| El proyecto de Supabase | Lo del último día | Primero la base y después los archivos |
+
+Para reducir esa ventana, la tarea puede correr cada hora sin que cambie el precio.
+
+### Plazo de conservación
+
+El Código Tributario pide conservar los respaldos mientras no prescriba el tributo. El plazo general es hoy de **4 años**, por la Ley 1733
+del 27 de mayo de 2026; antes era de 8. Se cuenta desde el 1 de enero siguiente al vencimiento del pago. **Contabilidad debe
+confirmar si las gestiones anteriores conservan el plazo antiguo.** Mientras tanto, propongo una retención de 8 años.
+
+### Fuentes
+
+- Backblaze: https://www.backblaze.com/pricing.md y https://www.backblaze.com/docs/cloud-storage-object-lock
+- Cloudflare: https://developers.cloudflare.com/r2/pricing/ y https://developers.cloudflare.com/r2/buckets/bucket-locks/
+- Amazon: tarifas de Virginia según https://www.cloudzero.com/blog/s3-pricing (la página oficial no mostró la tabla)
+- Supabase: https://supabase.com/docs/guides/storage/s3/authentication
+- Código Tributario actualizado: https://www.impuestos.gob.bo/wp-content/uploads/2026/07/2.-LEY-N%C2%B0-2492-06-26-3.pdf (artículo 59) y
+  https://boliviaimpuestos.com/normativa/art-70-ley-2492/ (artículo 70)
+
 ## Decisiones pendientes
 
-Proveedor y cuenta, presupuesto, segunda persona en custodia y plazo de conservación.
+Proveedor y cuenta, segunda persona en custodia, repositorio privado para la tarea y plazo de conservación.

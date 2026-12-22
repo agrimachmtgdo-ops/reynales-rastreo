@@ -6,7 +6,8 @@
 --   · Evidencia fiscal de la factura del SIN. La identifica NIT del emisor + CUF. El CUF se descifra y se compara con el NIT, el
 --     número, la fecha, la sucursal y el punto de venta. Lo que no se lee o no coincide queda «provisional», con su inconsistencia
 --     registrada, y no se valida ni se enlaza con Finanzas. El número es un dato de búsqueda: puede repetirse.
---   · Un vínculo único entre la factura del SIN y la factura de Finanzas. Enlazar no crea deuda, cobro ni salida de almacén.
+--   · Un vínculo único entre la factura del SIN y la factura de Finanzas, con su estado: pendiente, provisional, observada,
+--     confirmada, rechazada o anulada. Lo confirma Contabilidad. Enlazar no crea deuda, cobro ni salida de almacén.
 --   · Hechos físicos por separado (carga, portería, GPS, salida local y facturación). El sistema no elige cuál es la salida.
 --   · Bitácora que solo admite agregar: guarda el antes y el después de cada cambio, las extracciones, las rectificaciones,
 --     las ejecuciones del agente, las remisiones, las aperturas y los accesos denegados.
@@ -191,6 +192,12 @@ create table public.gd_vinculos (
                                                       'documento_corporativo', 'factura_erp', 'factura_anterior')),
   destino_id    uuid not null,
   nota          text,
+  estado        text check (estado in ('provisional', 'observada', 'confirmada', 'rechazada', 'anulada')),  -- solo con Finanzas; sin fila, «pendiente»
+  huella        text,                                                                                        -- lo comparado la última vez
+  diferencia_id uuid,                                                                                        -- la observación de moneda o importe
+  confirmado_por uuid references public.usuarios (id) on delete set null,
+  confirmado_en timestamptz,
+  confirmacion  text,
   activo        boolean not null default true,
   creado_por    uuid references public.usuarios (id) on delete set null default auth.uid(),
   creado_en     timestamptz not null default now(),
@@ -198,6 +205,9 @@ create table public.gd_vinculos (
   quitado_en    timestamptz,
   quitado_motivo text,
   check ((destino_tipo in ('factura_erp', 'factura_anterior')) = (factura_id is not null)),
+  check ((factura_id is not null) = (estado is not null)),
+  check (estado is null or activo = (estado in ('provisional', 'observada', 'confirmada'))),
+  check ((coalesce(estado, '') = 'confirmada' and confirmado_en is not null) or (coalesce(estado, '') <> 'confirmada' and (confirmado_en is null or not activo))),
   check (activo or length(btrim(coalesce(quitado_motivo, ''))) >= 5)
 );
 create unique index gd_vinculos_repetido on public.gd_vinculos (expediente_id, destino_tipo, destino_id) where activo and factura_id is null;
@@ -228,6 +238,7 @@ create table public.gd_observaciones (
 );
 create unique index gd_observaciones_abierta on public.gd_observaciones (regla, coalesce(factura_id, documento_id, expediente_id)) where estado = 'abierta';
 create index gd_observaciones_expediente on public.gd_observaciones (expediente_id);
+alter table public.gd_vinculos add foreign key (diferencia_id) references public.gd_observaciones (id) on delete restrict;
 comment on table public.gd_observaciones is 'GD-01: lo que falta o no cuadra. No se borra ni se reescribe. La «critica» es de identidad fiscal: se cierra sola cuando los datos corregidos coinciden, nunca a mano.';
 
 -- Sin claves foráneas a propósito: la bitácora conserva lo ocurrido aunque el objeto cambie.
@@ -672,6 +683,7 @@ begin
   select 'rectificacion', 'gd_facturas', f.id, f.expediente_id, f.documento_id, f.id, (select jsonb_object_agg(k, to_jsonb(f) -> case when k = 'cuf' then 'cuf_leido' else k end) from jsonb_object_keys(p) k), p,
          jsonb_build_object('motivo', btrim(p_motivo), 'estaba_validada', f.etapa = 'validada', 'inconsistencias', r -> 'faltas');
   perform public.gd__identidad_observar(f.id, r -> 'faltas');
+  perform public.gd__vinculo_de_factura(f.id);
   return f.revision + 1;
 end $$;
 
@@ -694,7 +706,7 @@ begin
   if v_suma is not null and abs(v_suma - f.total) > 0.01 then raise exception 'Las partes suman % y el total dice %.', round(v_suma, 2), round(f.total, 2); end if;
   if public.gd__critica_abierta(f.id) or not (public.gd__identidad(f.id, f.emisor_nit, f.cuf, f.numero, f.fecha_emision, f.sucursal, f.punto_venta) ->> 'ok')::boolean then
     raise exception 'La identidad de la factura tiene una inconsistencia sin resolver.'; end if;
-  if exists (select 1 from public.gd_observaciones where factura_id = f.id and estado = 'abierta' and gravedad = 'bloquea') then raise exception 'Resuelva antes las observaciones que bloquean.'; end if;
+  if exists (select 1 from public.gd_observaciones where factura_id = f.id and estado = 'abierta' and gravedad = 'bloquea' and regla <> 'importe_distinto_finanzas') then raise exception 'Resuelva antes las observaciones que bloquean.'; end if;
   update public.gd_facturas set etapa = 'validada', validado_por = auth.uid(), validado_en = now(), revision = revision + 1, actualizado_en = now() where id = f.id;
   insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)
   values ('validacion', 'gd_facturas', f.id, f.expediente_id, f.documento_id, f.id, jsonb_build_object('total', f.total, 'moneda', f.moneda));
@@ -787,17 +799,101 @@ begin
   else update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se cargó la evidencia del SIN.', resuelta_por = auth.uid(), resuelta_en = now() where factura_id = f.id and regla = 'anulacion_sin_respaldo' and estado = 'abierta'; end if;
   if p_estado = 'anulada' and exists (select 1 from public.gd_vinculos where factura_id = f.id and activo) then
     perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'anulada_con_vinculo', 'importante', 'La factura se anuló en el SIN y sigue enlazada con Finanzas. Contabilidad decide qué hacer con la deuda: aquí no cambió.'); end if;
+  perform public.gd__vinculo_de_factura(f.id);
   return s.revision;
 end $$;
 
--- 9 · Vínculos -----------------------------------------------------------------------------------------------------------
--- Lo financiero lo enlaza quien lleva la contabilidad. Se lee el registro de Finanzas como dato suelto (to_jsonb): no se
--- depende de sus columnas ni se lo modifica. Con la factura del SIN, primero se compara la identidad: si Finanzas tiene otro CUF, o
--- no lo tiene y el número falta, es distinto o está repetido, NO se enlaza y queda la observación. Moneda, importe, o el número cuando el CUF es el
--- mismo, solo se observan. Devuelve {vinculado, id, inconsistencias}.
+-- 9 · Vínculos ------------------------------------------------------------------------------------------------------------------
+-- El vínculo con Finanzas tiene su estado: provisional → confirmada (la confirma Contabilidad), observada (algo no coincide),
+-- rechazada (no era esa) y anulada (se deshizo). Sin vínculo, la factura está «pendiente». Solo «confirmada» es una conciliación
+-- fiscal definitiva, y exige: factura validada, vigente en el SIN con su respaldo, sin inconsistencias y con moneda e importe iguales.
+--
+-- Compara la factura del SIN con la financiera. Lee Finanzas y no escribe nada. Solo se comparan importes FISCALES: el precio de
+-- referencia ministerial del CAIPJ no se lee aquí, así que nunca crea una diferencia.
+create function public.gd__cotejar(p_factura uuid, p_tipo text, p_destino uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare f public.gd_facturas; d jsonb; v_cuf text; v_num text; v_mio text; v_total numeric; v_rechazo text; v_dudas text[] := '{}'; v_dif text[] := '{}';
+begin
+  select * into f from public.gd_facturas where id = p_factura;
+  d := case p_tipo when 'factura_erp' then (select to_jsonb(x) from public.erp_facturas x where id = p_destino)
+                   when 'factura_anterior' then (select to_jsonb(x) || jsonb_build_object('total', x.monto) from public.ventas_documentos x where id = p_destino) end;
+  if d is null then return jsonb_build_object('existe', false, 'rechazo', 'Esa factura ya no existe en Finanzas.', 'dudas', '[]'::jsonb, 'diferencias', '[]'::jsonb, 'huella', 'no existe'); end if;
+  v_cuf := public.gd__cuf(d ->> 'autorizacion');  -- lo guarda F3; si la columna no existe, es como no tenerlo
+  -- La nota local lleva en Finanzas su código propio: el número fiscal está anotado en la nota.
+  v_num := public.gd__numero(case when d ->> 'nota_venta_id' is not null then (select to_jsonb(x) ->> 'factura_numero' from public.vl_notas x where id = (d ->> 'nota_venta_id')::uuid) else d ->> 'numero' end, f.fecha_emision);
+  v_mio := public.gd__numero(f.numero, f.fecha_emision);
+  v_total := coalesce((d ->> 'total')::numeric, coalesce((d ->> 'importe')::numeric, 0) + coalesce((d ->> 'flete')::numeric, 0));
+  v_rechazo := case when coalesce(d ->> 'estado', '') like 'anulad%' then 'Esa factura financiera está anulada.'
+                    when v_cuf <> f.cuf then 'Finanzas tiene otro código de autorización.'
+                    when v_cuf is null and v_num <> v_mio then 'Finanzas tiene otro número y no tiene el código de autorización.' end;
+  if v_cuf is null then
+    v_dudas := v_dudas || 'Finanzas no tiene el CUF: el número por sí solo no es una conciliación.'::text;
+    if v_num is null then v_dudas := v_dudas || 'Finanzas tampoco tiene el número.'::text; end if;
+    if exists (select 1 from public.gd_facturas x where x.id <> f.id and x.emisor_nit = f.emisor_nit and x.etapa <> 'descartada' and public.gd__numero(x.numero, x.fecha_emision) = v_mio) then
+      v_dudas := v_dudas || 'Hay otra factura del SIN con el mismo número.'::text; end if;
+  elsif v_num is distinct from v_mio then v_dudas := v_dudas || 'El CUF es el mismo y el número anotado en Finanzas es otro.'::text; end if;
+  if f.moneda is distinct from d ->> 'moneda' then v_dif := v_dif || 'la moneda'::text; end if;
+  if abs(coalesce(f.total, 0) - v_total) > 0.01 then v_dif := v_dif || 'el importe'::text; end if;
+  -- La huella dice si algo de lo comparado cambió después, sin repetir importes de Finanzas a quien no los ve.
+  return jsonb_build_object('existe', true, 'sin_cuf', v_cuf is null, 'rechazo', v_rechazo, 'dudas', to_jsonb(v_dudas), 'diferencias', to_jsonb(v_dif),
+    'huella', md5(concat_ws('|', f.id, v_cuf, v_num, d ->> 'moneda', trim_scale(v_total), d ->> 'estado', f.cuf, v_mio, f.moneda, trim_scale(f.total))));
+end $$;
+
+-- Lo que falta para poder confirmar. Vacío = se puede.
+create function public.gd__vinculo_pendientes(p_vinculo uuid, c jsonb) returns text[]
+language sql stable security definer set search_path = public as $$
+  select array_remove(array[
+    c ->> 'rechazo',
+    case when jsonb_array_length(c -> 'diferencias') > 0 and not (v.huella = c ->> 'huella' and exists (select 1 from public.gd_observaciones o where o.id = v.diferencia_id and o.estado = 'resuelta'))
+         then 'No coincide ' || (select string_agg(x, ' ni ') from jsonb_array_elements_text(c -> 'diferencias') x) || ' con Finanzas.' end,
+    case when f.estado_sin = 'anulada' then 'La factura está anulada en el SIN.'
+         when f.estado_sin = 'por_confirmar' then 'Falta el respaldo de su vigencia ante el SIN.' end,
+    case when f.etapa <> 'validada' then 'La factura del SIN no está validada.' end,
+    case when public.gd__critica_abierta(f.id) then 'La identidad de la factura tiene una inconsistencia sin resolver.' end], null)
+  from public.gd_vinculos v join public.gd_facturas f on f.id = v.factura_id where v.id = p_vinculo
+$$;
+
+-- Vuelve a comparar y ajusta el estado. Nunca confirma: eso lo hace una persona. Sí quita la confirmación si algo cambió.
+create function public.gd__vinculo_revisar(p_vinculo uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v public.gd_vinculos; f public.gd_facturas; c jsonb; v_pend text[]; v_estado text; v_dif boolean; v_obs uuid; v_igual boolean;
+begin
+  select * into v from public.gd_vinculos where id = p_vinculo and activo for update;
+  if v.id is null then return null; end if;
+  select * into f from public.gd_facturas where id = v.factura_id;
+  c := public.gd__cotejar(v.factura_id, v.destino_tipo, v.destino_id);
+  v_igual := v.huella is not distinct from c ->> 'huella'; v_dif := jsonb_array_length(c -> 'diferencias') > 0; v_obs := v.diferencia_id;
+  -- La diferencia de moneda o importe bloquea la conciliación hasta que Contabilidad la resuelva por escrito. Si los datos cambian, se vuelve a preguntar.
+  if v_dif and not (v_igual and exists (select 1 from public.gd_observaciones where id = v_obs and estado in ('abierta', 'resuelta'))) then
+    update public.gd_observaciones set estado = 'resuelta', resolucion = 'La reemplaza una comparación más reciente.', resuelta_por = auth.uid(), resuelta_en = now() where factura_id = f.id and regla = 'importe_distinto_finanzas' and estado = 'abierta';
+    insert into public.gd_observaciones (expediente_id, documento_id, factura_id, regla, gravedad, detalle, responsable_id)
+    values (v.expediente_id, f.documento_id, f.id, 'importe_distinto_finanzas', 'bloquea', 'No coincide ' || (select string_agg(x, ' ni ') from jsonb_array_elements_text(c -> 'diferencias') x) || ' entre la factura del SIN y la de Finanzas. No se cambió ninguna.',
+            (select responsable_id from public.gd_expedientes where id = v.expediente_id)) returning id into v_obs;
+  elsif not v_dif then
+    update public.gd_observaciones set estado = 'resuelta', resolucion = 'La moneda y el importe ya coinciden.', resuelta_por = auth.uid(), resuelta_en = now() where factura_id = f.id and regla = 'importe_distinto_finanzas' and estado = 'abierta';
+    v_obs := null;
+  end if;
+  if c ->> 'rechazo' is not null then perform public.gd__observar(v.expediente_id, f.documento_id, f.id, 'identidad_distinta_finanzas', 'critica', (c ->> 'rechazo') || ' El vínculo quedó observado.');
+  else update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se enlazó con un registro de Finanzas que no contradice la factura.', resuelta_por = auth.uid(), resuelta_en = now()
+        where factura_id = f.id and regla = 'identidad_distinta_finanzas' and estado = 'abierta'; end if;
+  if not (c ->> 'sin_cuf')::boolean and c -> 'dudas' <> '[]' then
+    perform public.gd__observar(v.expediente_id, f.documento_id, f.id, 'numero_distinto_finanzas', 'importante', 'El CUF es el mismo y el número anotado en Finanzas es otro. No se cambió ninguno.'); end if;
+  update public.gd_vinculos set huella = c ->> 'huella', diferencia_id = v_obs where id = v.id and (huella, diferencia_id) is distinct from (c ->> 'huella', v_obs);
+  v_pend := public.gd__vinculo_pendientes(v.id, c);
+  v_estado := case when c ->> 'rechazo' is not null or f.estado_sin = 'anulada' or (v_dif and not exists (select 1 from public.gd_observaciones where id = v_obs and estado = 'resuelta')) then 'observada'
+                   when v.estado = 'confirmada' and v_igual and v_pend = '{}' then 'confirmada' else 'provisional' end;
+  if v_estado <> v.estado then
+    update public.gd_vinculos set estado = v_estado, confirmado_por = null, confirmado_en = null, confirmacion = null where id = v.id; end if;
+  return jsonb_build_object('vinculado', true, 'id', v.id, 'estado', v_estado, 'inconsistencias', c -> 'dudas', 'pendientes', to_jsonb(v_pend));
+end $$;
+create function public.gd__vinculo_de_factura(p_factura uuid) returns void
+language sql security definer set search_path = public as $$
+  select public.gd__vinculo_revisar(id) from public.gd_vinculos where factura_id = p_factura and activo
+$$;
+
 create function public.gd_vincular(p_expediente uuid, p_tipo text, p_destino uuid, p_factura uuid default null, p_nota text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare e public.gd_expedientes; f public.gd_facturas; d jsonb; v_id uuid; v_cliente uuid; v_total numeric; v_cuf text; v_num text; v_mal text;
+declare e public.gd_expedientes; f public.gd_facturas; d jsonb; v_id uuid; v_cliente uuid; c jsonb; v_mal text;
 begin
   e := public.gd__exigir_expediente(p_expediente);
   d := case p_tipo
@@ -829,43 +925,28 @@ begin
     if f.estado_sin = 'anulada' then raise exception 'La factura está anulada en el SIN: no se enlaza.'; end if;
     if public.gd__critica_abierta(f.id) then raise exception 'La identidad de la factura tiene una inconsistencia sin resolver.'; end if;
     if coalesce(d ->> 'estado', '') like 'anulad%' then raise exception 'Esa factura financiera está anulada.'; end if;
-    v_cuf := public.gd__cuf(d ->> 'autorizacion');  -- lo guarda F3; si la columna no existe, es como no tenerlo
-    -- La nota local lleva en Finanzas su código propio: el número fiscal está anotado en la nota.
-    v_num := public.gd__numero(case when d ->> 'nota_venta_id' is not null then (select to_jsonb(x) ->> 'factura_numero' from public.vl_notas x where id = (d ->> 'nota_venta_id')::uuid) else d ->> 'numero' end, f.fecha_emision);
-    v_mal := case when v_cuf <> f.cuf then 'Finanzas tiene otro código de autorización.'
-                  when v_cuf is null and v_num is null then 'Finanzas no tiene el código de autorización ni el número de la factura.'
-                  when v_cuf is null and v_num <> public.gd__numero(f.numero, f.fecha_emision) then 'Finanzas tiene otro número y no tiene el código de autorización.'
-                  when v_cuf is null and exists (select 1 from public.gd_facturas x where x.id <> f.id and x.emisor_nit = f.emisor_nit and x.etapa <> 'descartada' and public.gd__numero(x.numero, x.fecha_emision) = v_num)
-                    then 'Hay otra factura con el mismo número y Finanzas no tiene el código de autorización para saber cuál es.' end;
+    c := public.gd__cotejar(f.id, p_tipo, p_destino); v_mal := c ->> 'rechazo';
     if v_mal is not null then
+      -- El intento queda como vínculo rechazado: se ve qué se quiso unir, quién y por qué no.
+      insert into public.gd_vinculos (expediente_id, factura_id, destino_tipo, destino_id, nota, estado, huella, activo, quitado_por, quitado_en, quitado_motivo)
+      values (e.id, f.id, p_tipo, p_destino, nullif(btrim(p_nota), ''), 'rechazada', c ->> 'huella', false, auth.uid(), clock_timestamp(), v_mal) returning id into v_id;
       perform public.gd__observar(e.id, f.documento_id, f.id, 'identidad_distinta_finanzas', 'critica', v_mal || ' No se enlazó ni se cambió ninguna de las dos.');
       insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)
       values ('inconsistencia', 'gd_vinculos', p_destino, e.id, f.documento_id, f.id, jsonb_build_object('motivo', 'identidad_distinta_finanzas', 'destino_tipo', p_tipo, 'detalle', v_mal));
-      return jsonb_build_object('vinculado', false, 'id', null, 'inconsistencias', jsonb_build_array(v_mal));
+      return jsonb_build_object('vinculado', false, 'id', v_id, 'estado', 'rechazada', 'inconsistencias', jsonb_build_array(v_mal), 'pendientes', '[]'::jsonb);
     end if;
   elsif p_factura is not null then raise exception 'La factura del SIN solo se une a una factura financiera.'; end if;
   begin
-    insert into public.gd_vinculos (expediente_id, factura_id, destino_tipo, destino_id, nota) values (e.id, p_factura, p_tipo, p_destino, nullif(btrim(p_nota), '')) returning id into v_id;
+    insert into public.gd_vinculos (expediente_id, factura_id, destino_tipo, destino_id, nota, estado) values (e.id, p_factura, p_tipo, p_destino, nullif(btrim(p_nota), ''), case when p_factura is not null then 'provisional' end) returning id into v_id;
   exception when unique_violation then
     select id into v_id from public.gd_vinculos where activo and expediente_id = e.id and destino_tipo = p_tipo and destino_id = p_destino and factura_id is not distinct from p_factura;
     if v_id is null then raise exception 'Ya hay un vínculo activo entre una de esas facturas y otra. Quítelo antes con su motivo.' using errcode = '23505'; end if;
-    return jsonb_build_object('vinculado', true, 'id', v_id, 'inconsistencias', '[]'::jsonb);
   end;
-  if f.id is not null then
-    update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se enlazó con un registro de Finanzas que coincide.', resuelta_por = auth.uid(), resuelta_en = now()
-     where factura_id = f.id and regla = 'identidad_distinta_finanzas' and estado = 'abierta';
-    if v_num is distinct from public.gd__numero(f.numero, f.fecha_emision) then
-      perform public.gd__observar(e.id, f.documento_id, f.id, 'numero_distinto_finanzas', 'importante', 'El CUF es el mismo y el número anotado en Finanzas es otro. No se cambió ninguno.');
-    end if;
-    v_total := coalesce((d ->> 'total')::numeric, coalesce((d ->> 'importe')::numeric, 0) + coalesce((d ->> 'flete')::numeric, 0));
-    if f.moneda is distinct from d ->> 'moneda' or abs(coalesce(f.total, 0) - v_total) > 0.01 then
-      perform public.gd__observar(e.id, f.documento_id, f.id, 'importe_distinto_finanzas', 'importante',
-        'La factura del SIN y la financiera no coinciden en moneda o total. No se cambió ninguna.');
-    end if;
-  end if;
-  return jsonb_build_object('vinculado', true, 'id', v_id, 'inconsistencias', '[]'::jsonb);
+  if f.id is null then return jsonb_build_object('vinculado', true, 'id', v_id, 'inconsistencias', '[]'::jsonb); end if;
+  return public.gd__vinculo_revisar(v_id);
 end $$;
-create function public.gd_desvincular(p_id uuid, p_motivo text) returns void
+
+create function public.gd__exigir_vinculo(p_id uuid) returns public.gd_vinculos
 language plpgsql security definer set search_path = public as $$
 declare v public.gd_vinculos;
 begin
@@ -873,9 +954,74 @@ begin
   select * into v from public.gd_vinculos where id = p_id for update;
   if v.id is null or not public.gd_ve_expediente(v.expediente_id) then raise exception 'El vínculo no existe o no le corresponde.' using errcode = '42501'; end if;
   perform public.gd__exigir_expediente(v.expediente_id);
-  if v.factura_id is not null and not public.gd__valida_contable() then raise exception 'El vínculo con Finanzas lo quita Contabilidad.' using errcode = '42501'; end if;
+  if v.factura_id is not null and not public.gd__valida_contable() then raise exception 'El vínculo con Finanzas lo decide Contabilidad.' using errcode = '42501'; end if;
+  return v;
+end $$;
+-- Contabilidad vuelve a comparar con Finanzas (por ejemplo, después de corregir el registro allá).
+create function public.gd_vinculo_revisar(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v public.gd_vinculos := public.gd__exigir_vinculo(p_id);
+begin
+  if v.factura_id is null or not v.activo then raise exception 'Ese vínculo ya no está activo.'; end if;
+  return public.gd__vinculo_revisar(p_id);
+end $$;
+-- Única forma de llegar a «confirmada». Si algo falta, no confirma y dice qué. Sin CUF en Finanzas hay que escribir con qué se comprobó.
+create function public.gd_vinculo_confirmar(p_id uuid, p_comprobacion text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v public.gd_vinculos := public.gd__exigir_vinculo(p_id); r jsonb; c jsonb;
+begin
+  if v.factura_id is null or not v.activo then raise exception 'Ese vínculo ya no está activo.'; end if;
+  r := public.gd__vinculo_revisar(p_id);
+  if r ->> 'estado' = 'confirmada' or r -> 'pendientes' <> '[]' then return r; end if;
+  c := public.gd__cotejar(v.factura_id, v.destino_tipo, v.destino_id);
+  if (c ->> 'sin_cuf')::boolean and length(btrim(coalesce(p_comprobacion, ''))) < 10 then
+    raise exception 'Finanzas no tiene el CUF: escriba con qué documento comprobó que es la misma factura.'; end if;
+  update public.gd_vinculos set estado = 'confirmada', confirmado_por = auth.uid(), confirmado_en = now(), confirmacion = nullif(btrim(p_comprobacion), '') where id = p_id;
+  return r || jsonb_build_object('estado', 'confirmada');
+end $$;
+create function public.gd_vinculo_rechazar(p_id uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v public.gd_vinculos := public.gd__exigir_vinculo(p_id);
+begin
+  if v.factura_id is null or not v.activo then raise exception 'Ese vínculo ya no está activo.'; end if;
+  if v.estado = 'confirmada' then raise exception 'Un vínculo confirmado no se rechaza: se anula con su motivo.'; end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
-  update public.gd_vinculos set activo = false, quitado_por = auth.uid(), quitado_en = now(), quitado_motivo = btrim(p_motivo) where id = p_id and activo;
+  perform public.gd__vinculo_cerrar(v, 'rechazada', p_motivo);
+end $$;
+create function public.gd_desvincular(p_id uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v public.gd_vinculos := public.gd__exigir_vinculo(p_id);
+begin
+  if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
+  if v.activo then perform public.gd__vinculo_cerrar(v, case when v.factura_id is not null then 'anulada' end, p_motivo); end if;
+end $$;
+-- Lo observado por comparar con ese registro de Finanzas se cierra con él: queda en el historial y ya no frena otro enlace.
+create function public.gd__vinculo_cerrar(v public.gd_vinculos, p_estado text, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.gd_vinculos set activo = false, estado = p_estado, quitado_por = auth.uid(), quitado_en = clock_timestamp(), quitado_motivo = btrim(p_motivo) where id = v.id;
+  update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se deshizo el vínculo con ese registro de Finanzas.', resuelta_por = auth.uid(), resuelta_en = now()
+   where factura_id = v.factura_id and estado = 'abierta' and regla in ('importe_distinto_finanzas', 'numero_distinto_finanzas', 'identidad_distinta_finanzas', 'anulada_con_vinculo');
+end $$;
+
+-- Lo que muestra la pantalla: el estado del vínculo y la condición fiscal, que son cosas distintas. Si Finanzas cambió algo después
+-- de confirmar, aquí ya no figura como confirmada aunque nadie haya vuelto a comparar.
+create function public.gd_vinculacion(p_expediente uuid) returns table (factura_id uuid, estado text, vinculo_id uuid, destino_tipo text, destino_id uuid, cambio_en_finanzas boolean, dudas text[], pendientes text[],
+                                                                        condicion_fiscal text, fiscalmente_confirmada boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.gd_ve_expediente(p_expediente) then raise exception 'El expediente no existe o no le corresponde.' using errcode = '42501'; end if;
+  return query
+  select f.id, case when v.id is null then 'pendiente' when v.estado = 'confirmada' and (c.x ->> 'huella' is distinct from v.huella or public.gd__vinculo_pendientes(v.id, c.x) <> '{}') then 'observada' else v.estado end,
+    v.id, v.destino_tipo, v.destino_id, coalesce(v.activo and c.x ->> 'huella' is distinct from v.huella, false),
+    coalesce((select array_agg(y) from jsonb_array_elements_text(c.x -> 'dudas') y), '{}'), coalesce(public.gd__vinculo_pendientes(case when v.activo then v.id end, c.x), '{}'),
+    case when f.cuf is null then 'sin_cuf_comprobado' when f.estado_sin = 'anulada' then 'anulada' when f.estado_sin = 'por_confirmar' then 'pendiente_de_comprobacion'
+         when f.etapa <> 'validada' then 'por_validar' else 'confirmada' end,
+    f.etapa = 'validada' and f.estado_sin = 'vigente' and f.respaldo_id is not null
+    from public.gd_facturas f
+    left join lateral (select * from public.gd_vinculos y where y.factura_id = f.id order by y.activo desc, y.quitado_en desc nulls last, y.creado_en desc limit 1) v on true
+    left join lateral (select case when v.activo then public.gd__cotejar(f.id, v.destino_tipo, v.destino_id) end as x) c on true
+   where f.expediente_id = p_expediente and f.etapa <> 'descartada' order by f.fecha_emision nulls last, f.creado_en;
 end $$;
 
 -- 10 · Hechos físicos, cada uno con su fecha y su fuente -----------------------------------------------------------------------
