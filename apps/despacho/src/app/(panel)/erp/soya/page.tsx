@@ -81,7 +81,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
                         {l.moneda && num(l.pagado) > 0 ? <span className="erp-secundario">Pagado {monto(num(l.pagado), l.moneda)}</span> : null}
                       </td>
                       <td>
-                        <Chip tono={tonoEstado(l.estado)}>{ESTADOS[l.estado] ?? l.estado}</Chip>
+                        {l.estado === 'en_precio' && l.precio_t === null ? <Chip tono="error">Precio por corregir</Chip> : <Chip tono={tonoEstado(l.estado)}>{ESTADOS[l.estado] ?? l.estado}</Chip>}
                         {l.ajustes_pendientes > 0 && <Chip tono="espera">Ajuste por aprobar</Chip>}
                       </td>
                     </tr>

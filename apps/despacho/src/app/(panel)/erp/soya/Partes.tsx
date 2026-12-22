@@ -41,7 +41,7 @@ export default function Partes({ o, numero, abierto, corrige, registra }: { o: F
           <form action={proponerParte} className="erp-formulario" style={{ marginTop: 12 }}>
             <input type="hidden" name="lote" value={o.id} /><input type="hidden" name="volver" value={volver} />
             <div className="erp-rejilla">
-              <label className="erp-campo">Kilos con precio<input name="kilos" required inputMode="decimal" defaultValue={corrige ? num(o.pendiente_kg) : undefined} /></label>
+              <label className="erp-campo">Kilos con precio<input name="kilos" required inputMode="decimal" defaultValue={corrige ? num(o.pendiente_kg).toLocaleString('es-BO') : undefined} /></label>
               <label className="erp-campo">Precio por tonelada<input name="precio" required inputMode="decimal" /></label>
               <Segmentado nombre="moneda" etiqueta="Moneda" opciones={MONEDAS} valor="BOB" />
               <label className="erp-campo ancho">Nota (opcional)<input name="nota" maxLength={300} /></label>
