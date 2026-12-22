@@ -1,0 +1,217 @@
+ruta|pantalla|modulo|entrada|funcion
+/|Tablero en vivo|L|Seguimiento|Mapa y lista de los camiones en viaje, con avisos de detención, desvío y falta de contacto
+/acopio|Boletas de acopio|CA|Acopio de maní|Lista las entregas de maní de cada productor
+/acopio/[id]|Boleta de acopio|CA|Acopio de maní|Muestra pesadas y totales de una boleta; permite imprimir o anular
+/acopio/[id]/calidad|Muestra de calidad de la boleta|QA|Calidad|Registra la muestra de calidad de una boleta o microlote
+/acopio/calidad|Calidad del acopio|QA|Calidad|Boletas recientes que faltan muestrear o dividir
+/acopio/configuracion|Configuración del acopio|A|Parámetros|Parámetros de acopio, calidad y aflatoxina de la base
+/acopio/cuentas|Pagos a productores|F|Cuentas por pagar|Saldo de cada productor por moneda
+/acopio/cuentas/[proveedor]|Cuenta del productor|F|Cuentas por pagar|Liquidaciones, pagos y anticipos de un productor
+/acopio/liquidaciones|Liquidaciones a productores|CA|Liquidaciones|Lista de liquidaciones de maní y su estado
+/acopio/liquidaciones/[id]|Liquidación|CA|Liquidaciones|Detalle, revisión y aprobación de una liquidación
+/acopio/liquidaciones/nueva|Nueva liquidación|CA|Liquidaciones|Prepara la liquidación con las boletas del productor
+/acopio/microlotes|Microlotes|QA|Lotes|Microlotes de maní con su estado de liberación
+/acopio/microlotes/[id]|Microlote|QA|Lotes|Origen, calidad y decisión de un microlote
+/acopio/nueva|Nueva boleta de acopio|CA|Acopio de maní|Registra una entrega de maní en la báscula
+/acopio/precios|Precios y reglas del acopio|CA|Precios|Precios por calibre y reglas de liquidación
+/acopio/productores|Productores de maní|CA|Proveedores|Alta y revisión de productores
+/acopio/reportes|Reportes del acopio|A|Informes|Acopio, calidad y pagos por período
+/ajustes-tablero|Avisos de camiones|A|Parámetros|Plazos de detenido y sin contacto del tablero
+/almacen|Almacén|QA|Preparación y carga|Camiones en planta por etapa de carga
+/almacen/[id]|Camión en planta|QA|Preparación y carga|Inspección, lotes, balanza y cierre de la carga
+/almacen/[id]/empaque|Lista de empaque del camión|QA|Preparación y carga|Impreso con lotes y sacos de un camión
+/almacen/estiba|Estiba de la semana|L|Liquidaciones|Calcula, cierra y aprueba el trabajo de las cuadrillas
+/almacen/estiba/anticipo|Registrar anticipo de estiba|L|Liquidaciones|Pantalla anterior; su registro está cerrado en la base
+/almacen/estiba/anticipo/recibo|Recibo de anticipo de estiba|L|Liquidaciones|Impreso de un anticipo anterior
+/almacen/estiba/cuadrilla/[id]|Ficha de la cuadrilla|L|Liquidaciones|Semanas, ajustes y cuenta de una cuadrilla
+/almacen/estiba/pagar|Registrar pago de estiba|L|Liquidaciones|Pantalla anterior; su registro está cerrado en la base
+/almacen/estiba/recibo|Recibo de pago de estiba|L|Liquidaciones|Impreso de un pago anterior
+/almacen/precintos|Precintos y muestras|QA|Preparación y carga|Talonarios, precintos anulados y muestras testigo
+/catalogos|Catálogos|A|Maestros|Clientes, transportistas, choferes, vehículos, lugares y productos
+/catalogos/alarmas|Reglas de alarmas|A|Parámetros|Nivel, plazo y destinatario de cada alarma
+/catalogos/cuentas-bancarias|Cuentas bancarias|F|Configuración|Cuentas propias usadas en impresos y cobros
+/catalogos/personal|Personal|A|Maestros|Trabajadores y sus datos
+/catalogos/planta|Catálogos de planta|P|Parámetros|Motivos, equipos, jefes y etapas de planta
+/catalogos/planta/materias|Materias primas y silos|P|Parámetros|Tipos de soya y aditivos, descuentos, silos y líneas
+/catalogos/politica|Política de rastreo|A|Parámetros|Versiones de la política que acepta el chofer
+/catalogos/politica/hoja|Hoja de conformidad|A|Parámetros|Impreso de la política para el transportista
+/catalogos/rutas|Rutas|L|Parámetros|Trayectos aprobados con distancia y tiempo
+/catalogos/tarifas|Tarifas de flete|L|Parámetros|Tarifario por ruta y transportista
+/cobranzas|Cobranzas anterior|FH|Consultas históricas|Cuotas, abonos y saldos anteriores; solo consulta
+/cobranzas/abono|Registrar abono (anterior)|FH|Consultas históricas|Formulario anterior; su registro está cerrado en la base
+/cobranzas/estado|Estado de cuenta del cliente (anterior)|FH|Consultas históricas|Impreso de cuotas y abonos anteriores
+/cobranzas/facturas|Facturas y libro de ventas (anterior)|FH|Consultas históricas|Libro mensual de facturas anteriores
+/cobranzas/facturas/pedido/[id]|Facturas del pedido (anterior)|FH|Consultas históricas|Facturas unidas a las cuotas de un pedido
+/cobranzas/gestion|Gestión de cobranza y crédito|F|Cuentas por cobrar|Antigüedad y límite de crédito que usa la confirmación del pedido
+/cobranzas/pedido/[id]|Cuotas del pedido (anterior)|FH|Consultas históricas|Cuotas y condiciones de pago de un pedido
+/comercial/atencion|Atención comercial|C|WhatsApp y atención|Cumplimiento de respuesta por responsable y semana
+/comercial/compradores|Compradores del Perú|C|Prospectos y mercado|Importadores y su participación según SUNAT
+/comercial/compradores/[ruc]|Ficha del comprador|C|Prospectos y mercado|Historia de importación de un comprador
+/comercial/llamadas|Llamadas|C|WhatsApp y atención|Registro de llamadas y perdidas sin devolver
+/comercial/prospectos|Prospectos|C|Prospectos y mercado|Embudo y lista de prospectos
+/comercial/prospectos/[id]|Ficha del prospecto|C|Prospectos y mercado|Contactos, historia y cotización de un prospecto
+/comercial/prospectos/nuevo|Nuevo prospecto|C|Prospectos y mercado|Alta de un prospecto
+/comercial/rescate|Rescate de consultas|C|WhatsApp y atención|Consultas de precio antiguas sin respuesta
+/comercial/tareas|Mis tareas|C|Solicitudes pendientes|Tareas comerciales vencidas, de hoy y próximas
+/comercial/whatsapp|WhatsApp comercial|C|WhatsApp y atención|Bandeja de conversaciones con clientes
+/comercial/whatsapp/clasificar|Clasificar conversaciones|C|WhatsApp y atención|Clasifica conversaciones una por una
+/comercial/whatsapp/reglas|Reglas de atención|A|Parámetros|Horarios, turnos, metas y respuestas
+/comercial/whatsapp/resumen|Resumen de la mañana|C|WhatsApp y atención|Lo pendiente al empezar el día
+/cumplimiento|Cumplimiento de entregas (OTIF)|A|Informes|Entregas completas y a tiempo, por cliente y transportista
+/empresa|Datos de la empresa|A|Parámetros|Nombre, logo y datos de la empresa de la base
+/erp|Deudas y saldos|F|Cuentas por pagar|Lo que se debe a cada proveedor, incluida la soya sin precio
+/erp/caja-chica|Caja chica|F|Tesorería|Fondo fijo, gastos, rendición, reposición y arqueo
+/erp/cierre|Cierre mensual|F|Contabilidad|Lista de control, paquete contable y dos firmas
+/erp/cobros|Cobros y cartera|F|Cuentas por cobrar|Cartera, registro de cobros y saldos iniciales
+/erp/compras|Compras de insumos y servicios|CA|Órdenes y recepciones|Órdenes, recepción parcial y su deuda
+/erp/compras/[id]|Orden de compra|CA|Órdenes y recepciones|Impreso de una orden o compra
+/erp/conciliacion|Conciliación bancaria|F|Tesorería|Compara movimientos con el extracto y cierra el mes
+/erp/cuentas|Cuentas y movimientos|F|Tesorería|Bancos y cajas: saldo, movimientos, traspasos y cambio
+/erp/despacho|Control de despacho|L|Autorización de salida|Autorizaciones por crédito y por diferencia de báscula
+/erp/estiba|Estiba por liquidar|L|Liquidaciones|Liquida las cargas de estiba y crea la deuda
+/erp/firmas|Por aprobar|F|Aprobaciones|Bandeja de firmas de pagos, compras, ventas y precios
+/erp/fletes|Fletes por liquidar|L|Liquidaciones|Liquida el flete de cada camión y crea la deuda
+/erp/pagos|Pagos y anticipos|F|Tesorería|Registra, aprueba y marca pagos y anticipos
+/erp/posicion|Posición diaria|F|Resumen|Dinero disponible y flujo de 7 o 30 días
+/erp/propuestas|Propuesta de pagos|F|Tesorería|Lista de pagos del día fijo con una sola firma
+/erp/soya|Soya por lote|CA|Materia prima|Precio negociado por lote y su aprobación
+/erp/terceros|Terceros|F|Configuración|Maestro de clientes, proveedores, transportistas y cuadrillas
+/erp/terceros/[id]|Ficha del tercero|F|Configuración|Datos, cuenta bancaria y libro de deudas
+/erp/terceros/nuevo|Nuevo tercero|F|Configuración|Alta de un tercero
+/erp/ventas|Ventas y facturas|C|Ventas y facturación|Venta, factura de cada camión y notas de crédito
+/erp/ventas-locales|Ventas locales|C|Ventas y facturación|Notas de venta locales, su ficha y devoluciones
+/erp/ventas-locales/[id]/imprimir|Nota de venta impresa|C|Ventas y facturación|Impreso original y copia
+/erp/ventas-locales/caja|Caja de ventas locales|F|Tesorería|Cobro al contado, arqueo y cierre del día
+/erp/ventas-locales/carga|Carga de ventas locales|QA|Preparación y carga|Almacén asigna lotes y carga cada nota
+/erp/ventas-locales/precios|Precios de venta local|C|Precios|Lista por saco y numeración de cada planta
+/f/[token]|Firma del contrato por el cliente|X|Enlace público|El cliente revisa y firma desde WhatsApp
+/finanzas|Posición (retirada)|R|Retirada|Redirige a /erp
+/finanzas/compras|Compras (retirada)|R|Retirada|Redirige a /erp
+/finanzas/compras/[id]|Orden de compra (retirada)|R|Retirada|Redirige a /erp
+/finanzas/compras/nueva|Nueva orden de compra (retirada)|R|Retirada|Redirige a /erp
+/finanzas/pagos|Propuestas de pago (retirada)|R|Retirada|Redirige a /erp
+/finanzas/pagos/[id]|Propuesta de pago (retirada)|R|Retirada|Redirige a /erp
+/finanzas/terceros|Terceros y saldos (retirada)|R|Retirada|Redirige a /erp
+/finanzas/terceros/[id]|Estado de cuenta del tercero (retirada)|R|Retirada|Redirige a /erp
+/finanzas/ventas|Ventas por facturar (retirada)|R|Retirada|Redirige a /erp
+/instalar|Instalar la app del chofer|X|Enlace público|Descarga de la aplicación de rastreo
+/login|Ingreso al panel|X|Acceso|Inicio de sesión
+/lotes|Lotes|QA|Lotes y existencias|Existencias de producto terminado por lote
+/lotes/[id]|Ficha del lote producido|QA|Lotes y existencias|Saldo, movimientos, ajustes y liberación de un lote
+/lotes/[id]/coa|Certificado de análisis|QA|Calidad|Impreso del certificado del lote
+/lotes/ajustes|Ajustes de lotes por aprobar|QA|Lotes y existencias|Ajustes sobre el límite que aprueba gerencia
+/lotes/ficha|Historia del lote|QA|Trazabilidad|Recorrido de un lote hasta el cliente
+/lotes/movimientos|Kardex de lotes|QA|Lotes y existencias|Todos los movimientos, con filtros y totales
+/lotes/nuevo|Nuevo lote|QA|Lotes y existencias|Registra un lote producido
+/lotes/plantillas|Plantillas de análisis|QA|Calidad|Parámetros y límites de análisis por producto
+/lotes/resumen|Resumen por producto|QA|Lotes y existencias|Saldo inicial, ingresos, salidas y saldo final
+/misiones|Misiones|L|Misiones|Lista de viajes con sus camiones
+/misiones/[id]|Ficha de la misión|L|Misiones|Camiones, etapas, eventos, ruta y documentos
+/misiones/[id]/empaque|Listas de empaque de la misión|L|Misiones|Impreso de todos los camiones
+/misiones/bloqueos|Bloqueos de ruta|L|Seguimiento|Registro de bloqueos y camiones afectados
+/misiones/nueva|Nueva misión|L|Misiones|Crea la misión de un envío y asigna camiones
+/pedidos|Pedidos|C|Pedidos|Avance, saldo, riesgo y prioridad de los pedidos
+/pedidos/[id]|Ficha del pedido|C|Pedidos|Envíos, condiciones, documentos y pagos de un pedido
+/pedidos/[id]/editar|Editar pedido|C|Pedidos|Cambia los datos de un pedido
+/pedidos/cotizaciones|Cotizaciones|C|Cotizaciones|Ofertas al cliente hasta el pedido
+/pedidos/cotizaciones/[id]|Ficha de la cotización|C|Cotizaciones|Precio, aprobación, envío y contrato
+/pedidos/cotizaciones/[id]/contrato|Contrato|C|Cotizaciones|Vista e impresión del contrato
+/pedidos/cotizaciones/[id]/editar|Editar cotización|C|Cotizaciones|Cambia una cotización en borrador
+/pedidos/cotizaciones/[id]/proforma|Proforma|C|Cotizaciones|Impreso de la proforma
+/pedidos/cotizaciones/configuracion|Configuración comercial|A|Parámetros|Datos y numeración de las proformas
+/pedidos/cotizaciones/fichas|Fichas técnicas|QA|Calidad|Especificaciones por producto con versiones
+/pedidos/cotizaciones/fichas/[producto]|Ficha técnica del producto|QA|Calidad|Impreso de la ficha vigente
+/pedidos/cotizaciones/firmantes|Firmantes de la empresa|A|Parámetros|Firmantes, firma, PIN y reglas del contrato
+/pedidos/cotizaciones/nueva|Nueva cotización|C|Cotizaciones|Prepara una oferta
+/pedidos/importar|Importar pedidos|C|Pedidos|Carga de pedidos desde Excel
+/pedidos/nuevo|Nuevo pedido|C|Pedidos|Registra un pedido y su programa
+/pedidos/punto-medicion|Punto de medición de la entrega|C|Pedidos|Confirma dónde se mide la entrega de cada pedido
+/pendientes|Pendientes|I|Mi trabajo de hoy|Centro de alarmas y tareas por responsable
+/planta|Turnos (cuenta de planta)|P|Turnos|Líneas y apertura de turno para la cuenta de planta
+/planta/[id]|Turno de la línea|P|Turnos|Eventos, cifras y controles del turno
+/planta/[id]/cerrar|Cerrar y entregar el turno|P|Turnos|Cierre con mermas, proceso y entrega
+/planta/[id]/envasar|Envasado del turno|P|Envasado|Registra producto envasado en el turno
+/planta/[id]/registrar|Registrar evento del turno|P|Turnos|Paradas, consumos y otros eventos
+/planta/[id]/transferir|Transferir a silo|P|Silos|Pasa subproducto a un silo
+/planta/envasar-silo|Envasar desde silo (anterior)|R|Retirada|Redirige a Producción › Envasado
+/porteria|Portería|L|Portería|Entrada y salida de camiones y ventas locales
+/precios|Precios|C|Precios|Lista y piso por producto, Incoterm y lugar
+/precios/costo-cierre|Costo de cierre|F|Costos y presupuestos|Costo mensual por planta y producto
+/precios/cotizado|Cotizado frente a lista|C|Precios|Descuentos y ventas bajo el piso
+/precios/mercado|Precios de mercado|C|Prospectos y mercado|Precios de importación del Perú frente a la lista
+/produccion|Plan de producción|PL|Plan de producción|Demanda, existencias y producción por línea
+/produccion/balance|Balance oficial|P|Balances|Balance de materia prima y producto por línea
+/produccion/balance/corte|Corte quincenal|P|Balances|Conteo y aprobación del corte de harina
+/produccion/balance/factores|Historial de factores|P|Balances|Factores usados en cada cierre
+/produccion/centro-control|Centro de control|P|Monitoreo|Estado en vivo de las extrusoras
+/produccion/centro-control/alarmas|Alarmas y paradas|P|Monitoreo|Paradas del sensor frente a las anotadas
+/produccion/centro-control/datos|Datos disponibles|P|Monitoreo|Qué dato entrega cada equipo
+/produccion/centro-control/dispositivos|Dispositivos|A|Estado técnico|Alta y activación de los equipos de medición
+/produccion/centro-control/extrusora/[n]|Extrusora|P|Monitoreo|Datos en vivo y mantenimiento de una extrusora
+/produccion/centro-control/tendencias|Tendencias|P|Monitoreo|Gráficas de las lecturas
+/produccion/centro-control/turno|Turno e indicadores|P|Monitoreo|Indicadores del turno con datos del sensor
+/produccion/controles|Controles de producción|P|Parámetros|Activa y ajusta los controles del turno
+/produccion/cumplimiento|Cumplimiento del plan|PL|Plan de producción|Plan aprobado frente a lo producido
+/produccion/envasado|Envasado|P|Envasado|Envasa harina de un silo sin turno abierto
+/produccion/mantenimiento|Mantenimiento preventivo|P|Mantenimiento|Tareas, plazos e historia por equipo
+/produccion/materia-prima|Materia prima|QA|Lotes y existencias|Lotes de soya y aditivos con su saldo
+/produccion/metas|Metas y umbrales por línea|P|Parámetros|Metas de rendimiento y producción
+/produccion/parte|Parte diario|P|Turnos|Resumen y aprobación del día
+/produccion/por-aprobar|Bandeja de aprobación|P|Turnos|Turnos, cierres y análisis que esperan a Producción
+/produccion/recepciones|Recepciones|QA|Recepción y báscula|Camiones de soya y aditivos recibidos
+/produccion/recepciones/[id]|Ficha de la recepción|QA|Recepción y báscula|Pesos, calidad, descuento y lote creado
+/produccion/recepciones/[id]/salida|Salida del camión (2.ª pesada)|QA|Recepción y báscula|Registra tara y cierra la recepción
+/produccion/recepciones/nueva|Entrada de camión (1.ª pesada)|QA|Recepción y báscula|Registra la llegada y el peso bruto
+/produccion/rechazos|Rechazos por punto de la línea|A|Informes|Mermas según el punto donde salieron
+/produccion/reportes|Reportes de producción|A|Informes|Producción, rendimiento y paradas por período
+/produccion/silos|Conteo de silos|P|Silos|Conteo físico semanal y ajuste
+/produccion/tablero|Tablero de producción|A|Informes|Indicadores de planta para gerencia
+/produccion/trazabilidad|Trazabilidad de un lote|QA|Trazabilidad|Origen y destino de un lote
+/produccion/turnos|Turnos de planta|P|Turnos|Lista de turnos con su estado
+/produccion/turnos/[id]|Revisar turno|P|Turnos|Revisión y aprobación de un turno
+/produccion/turnos/cierre|Cierre del día|P|Turnos|Registra el cierre diario de una línea
+/programa|Programa de envíos|L|Programa|Envíos por fecha de carga y camiones por confirmar
+/programa/[envio]|Ficha del envío|L|Programa|Requerimiento, pedidos a transportistas y camiones
+/reportes|Resumen del mes|A|Informes|Indicadores principales del mes
+/reportes/adopcion|Adopción del piloto|A|Informes|Uso del sistema en cada viaje
+/reportes/alarmas|Tiempo de respuesta por área|A|Informes|Atención de alarmas por área
+/reportes/calidad|Almacén y calidad de carga|A|Informes|Faltas, tiempos y peso de las cargas
+/reportes/cartera|Cartera de pedidos|A|Informes|Avance y saldo de los pedidos
+/reportes/costos|Costo del flete|A|Informes|Costo por camión en bolivianos
+/reportes/despachos|Despachos de planta|A|Informes|Camiones que salieron, producto y destino
+/reportes/documentos|Documentos y expediente|A|Informes|Documentos que faltan por viaje
+/reportes/estiba|Pagos de estiba|A|Informes|Pagos del mes a las cuadrillas (circuito anterior)
+/reportes/indicadores|Indicadores y metas|A|Informes|Definición y meta de cada indicador
+/reportes/mes|Reporte del mes|A|Informes|Una página para imprimir
+/reportes/operacion|Reporte de operación|A|Informes|Misiones entregadas y sus tiempos
+/reportes/recepciones|Resumen de recepciones|A|Informes|Soya y aditivos recibidos
+/reportes/recepciones/calidad|Calidad y castigos|A|Informes|Descuentos por rubro de calidad
+/reportes/recepciones/proveedores|Proveedores de grano|A|Informes|Orden por peso líquido y ficha
+/reportes/recepciones/tiempos|Tiempos y control de recepción|A|Informes|Permanencia, llegadas y cuarentena
+/reportes/tendencia|Últimos 12 meses|A|Informes|Evolución de los indicadores
+/reportes/tiempos|Tiempos y esperas|A|Informes|Duración de cada paso del viaje
+/reportes/transportistas|Evaluación de transportistas|A|Informes|Puntaje de los últimos 90 días
+/reportes/transportistas/[id]|Ficha del transportista|A|Informes|Detalle del puntaje para la reunión mensual
+/reportes/transportistas/eventos|Eventos y liquidación|A|Informes|Penalidades e incentivos sugeridos
+/reportes/transportistas/novedades|Novedades de entrega|A|Informes|Mermas y diferencias con su responsable
+/reportes/transportistas/reglas|Reglas de incentivos y penalidades|A|Parámetros|Montos y vigencia
+/reportes/viajes|Viajes y costos|A|Informes|Viajes por transportista con su costo
+/seguimiento/[token]|Seguimiento del cliente|X|Enlace público|Avance del envío para el cliente
+/sin-conexion|Sin conexión|X|Acceso|Aviso cuando no hay señal
+/tesoreria|Cuentas, terceros y conceptos (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/anticipos|Anticipos (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/arqueo|Arqueo de caja (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/caja-chica|Caja chica (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/conciliar|Conciliación (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/fondos|Fondos por rendir (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/libro|Libro de una cuenta (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/pagar|A quién debemos (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/pagar/nuevo|Documento por pagar (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/pagar/pagos|Propuesta de pagos (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/registrar|Registrar en el libro (retirada)|R|Retirada|Redirige a /erp
+/tesoreria/revisar|Por revisar y en tránsito (retirada)|R|Retirada|Redirige a /erp
+/tipo-cambio|Tipo de cambio|F|Configuración|Cambio oficial diario, manual y su revisión
+/transbordo|Mis cargas (operador)|X|Portal del operador|Cargas que recibe la empresa de transbordo
+/transbordo/[id]|Carga en transbordo|X|Portal del operador|Recepción, conteo y camiones del segundo tramo
+/usuarios|Usuarios|A|Usuarios y permisos|Cuentas y perfiles
+/v/[codigo]|Verificación del contrato|X|Enlace público|Comprueba la validez del contrato por su código QR
