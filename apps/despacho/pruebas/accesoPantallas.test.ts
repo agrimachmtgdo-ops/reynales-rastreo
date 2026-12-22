@@ -48,6 +48,12 @@ test('toda descarga comprueba el perfil: con su regla o por sí misma', () => {
   }).map((f) => f.slice(PANEL.length));
   assert.deepEqual(sinControl, []);
 });
+test('el acceso administrativo autorizado se conserva en todas las pantallas y descargas', () => {
+  const todas = readdirSync(PANEL, { recursive: true, encoding: 'utf8' }).filter((f) => /(^|\/)(page\.tsx|route\.ts)$/.test(f))
+    .map((f) => `/${f.replace(/\/?(page\.tsx|route\.ts)$/, '').replace(/\[[^\]]+\]/g, ID)}`);
+  assert.ok(todas.length > 150);
+  for (const p of [permisosDe(['administrador']), permisosDe(['logistica'], [], 'gerente_general')]) assert.deepEqual(todas.filter((r) => !puedeAbrir(r, p)), []);
+});
 test('la tableta y portería no descargan reportes; el comercial no descarga misiones ni lotes', () => {
   for (const r of ['/reportes/exportar', '/cumplimiento/exportar', '/lotes/exportar', '/produccion/exportar', '/tipo-cambio/exportar']) {
     assert.equal(puedeAbrir(r, permisosDe(['planta' as Perfil])), false, r);
