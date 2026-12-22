@@ -107,6 +107,7 @@ const DEFINICION: DefGrupo[] = [
       sub: [
         { href: '/existencias', texto: 'Por estado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
         { href: '/existencias/reservas', texto: 'Reservas', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/existencias/regularizar', texto: 'Por regularizar', claves: 'sin reserva faltante por producir por liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
         { href: '/existencias/vinculos', texto: 'Vínculos por revisar', claves: 'sin lote', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
       ] },
     { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },

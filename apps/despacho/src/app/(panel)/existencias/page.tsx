@@ -6,11 +6,11 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { nombrePresentacion } from '@/lib/lotes';
-import { agrupar, CAMPOS, cantidad, contiene, enUnidades, kgTexto, nombreUnidad, type Existencia, type Retencion } from '@/lib/existencias';
+import { agrupar, CAMPOS, cantidad, contiene, enUnidades, kgTexto, nombreUnidad, type Existencia, type Politica, type Retencion } from '@/lib/existencias';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado } from '../erp/Pestanas';
 import { Chip, Menu } from '../erp/Controles';
 import Confirmar from '../erp/Confirmar';
-import { decidirRetencion, liberarParte, retenerParte } from './acciones';
+import { decidirRetencion, guardarControl, liberarParte, retenerParte } from './acciones';
 
 export const dynamic = 'force-dynamic';
 const TITULO = 'Existencias por estado';
@@ -21,13 +21,15 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   if (sinAcceso) return sinAcceso;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, ret, { data: permisos }] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase)]);
+  const [{ data, error }, ret, { data: permisos }, pol] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase), supabase.rpc('exi_politica_ver')]);
   if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as Existencia[]).filter((f) => contiene(q.q, f.codigo, f.producto, f.nave));
   const grupos = agrupar(filas);
   const retenciones = ((ret.data ?? []) as Retencion[]).filter((r) => contiene(q.q, r.lote, r.producto, r.nota));
   const volver = q.q ? `/existencias?q=${encodeURIComponent(q.q)}` : '/existencias';
   const decide = permisos.registraLotes;
+  const politica = pol.data as Politica | null;
+  const obligatoria = politica?.calidad_obligatoria === true;
   return (
     <>
       <AvisoLectura />
@@ -41,6 +43,15 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
         <p>Al cargar, la reserva de esa venta se convierte en salida. Si la carga se quita, vuelve a su reserva.</p>
       </ComoFunciona>
       <Resultado ok={q.ok} error={q.error} />
+      {politica && (
+        <div className="erp-aviso exi-proteccion" role="status">
+          <span>{obligatoria ? 'Lo que Calidad no liberó no se carga ni sale de planta.' : 'Lo que Calidad no liberó todavía se puede cargar: el sistema solo deja un aviso.'}</span>
+          {politica.puede ? (
+            <form action={guardarControl}><input type="hidden" name="control" value="calidad" /><input type="hidden" name="valor" value={obligatoria ? 'no' : 'si'} /><input type="hidden" name="volver" value="/existencias" />
+              <Confirmar texto={obligatoria ? 'Quitar el bloqueo' : 'Bloquear lo no liberado'} titulo={obligatoria ? 'Quitar el bloqueo de Calidad' : 'Bloquear lo no liberado por Calidad'} confirmar={obligatoria ? 'Quitar' : 'Bloquear'}
+                detalle={obligatoria ? 'Se podrá cargar producto sin liberar y quedará un aviso.' : 'Los lotes retenidos, en análisis, en producción o vencidos no se cargarán. Si un lote se retiene con el camión cargado, Portería no podrá marcar su salida. Ninguna autorización comercial, financiera o documental lo salta.'} /></form>) : null}
+        </div>
+      )}
       <form className="erp-filtros-cartera" action="/existencias" role="search">
         <input type="search" name="q" defaultValue={q.q ?? ''} placeholder="Producto, lote o nave" aria-label="Producto, lote o nave" />
         <button className="boton secundario boton-chico">Buscar</button>

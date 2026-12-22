@@ -2,16 +2,20 @@
 -- Cada kilo de un lote terminado está en UN solo estado: retenido, reservado, disponible o en carga (cargado, sin salir).
 --   físico = saldo del lote + en carga = retenido + reservado + disponible + en carga.
 -- La reserva se consume con el mismo movimiento que carga el lote: así no se descuenta dos veces.
--- No crea reservas ni retenciones sobre lo existente. Las cargas sobre lo reservado solo avisan hasta que Gerencia active la protección.
+-- No crea reservas ni retenciones sobre lo existente. Dos controles independientes, los dos en aviso hasta que Gerencia los active:
+--   calidad_obligatoria: lo que Calidad no liberó no se carga ni sale, aunque haya autorización comercial, financiera o documental.
+--   proteger_reservas: no se carga lo reservado para otra venta.
 
 create table public.exi_politica (
   id boolean primary key default true check (id),
   proteger_reservas boolean not null default false,
+  calidad_obligatoria boolean not null default false,
   actualizado_por uuid references public.usuarios(id) on delete set null,
   actualizado_en timestamptz
 );
 insert into public.exi_politica default values;
 comment on column public.exi_politica.proteger_reservas is 'Encendido, no se carga lo reservado para otra venta. Apagado, se carga y queda un aviso.';
+comment on column public.exi_politica.calidad_obligatoria is 'Encendido, lo retenido, en análisis, rechazado o vencido no se carga ni sale. Apagado, rige el interruptor anterior (lotes_bloquear_no_liberado) y queda un aviso.';
 
 create table public.exi_reservas (
   id uuid primary key default gen_random_uuid(),
@@ -78,7 +82,7 @@ create table public.exi_eventos (
   retencion_id uuid references public.exi_retenciones(id) on delete cascade,
   pedido_id uuid references public.pedidos(id) on delete set null,
   nota_id uuid references public.vl_notas(id) on delete set null,
-  accion text not null check (accion in ('reservada', 'consumida', 'devuelta', 'liberada', 'retenida', 'aprobada', 'baja', 'carga_sobre_reserva', 'carga_sobre_retenido')),
+  accion text not null check (accion in ('reservada', 'consumida', 'devuelta', 'liberada', 'retenida', 'aprobada', 'baja', 'carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida')),
   kg numeric(12,1) not null,
   motivo text,
   usuario_id uuid default auth.uid() references public.usuarios(id) on delete set null,
@@ -310,34 +314,82 @@ create trigger exi_nota_cerrada after update of estado on public.vl_notas for ea
 -- ───────────────────────── Carga y devolución ─────────────────────────
 
 -- Antes de cargar: ¿alcanza lo liberado sin tocar lo retenido ni lo reservado para otras ventas?
+-- El bloqueo de Calidad no mira ventas, créditos, documentos ni reservas: solo el estado del producto.
+create function public.exi_calidad_obligatoria() returns boolean
+language sql stable security definer set search_path = public as $$
+  select (select calidad_obligatoria from public.exi_politica) or public.lotes_bloquear_no_liberado()
+$$;
+
+-- Toda carga pasa por aquí (camión o venta local). Calidad y reservas se calculan siempre las dos: ninguna tapa a la otra.
 create function public.exi__trg_antes_carga() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   v_pedido uuid := public.exi__pedido_de_asignacion(new.asignacion_id);
-  v_kg numeric := -new.kg; e record; v_ret numeric; v_otros numeric; v_cod text;
+  v_kg numeric := -new.kg; e record; v_otros numeric; v_cod text;
+  v_libre numeric; v_propio numeric; v_x_calidad numeric; v_x_reserva numeric; v_traba_c boolean; v_protege boolean;
 begin
   select codigo into v_cod from public.lotes_producidos where id = new.lote_id for update;
   select * into e from public.exi__lotes(array[new.lote_id]);
-  if not found or not e.apto then return new; end if;  -- el lote completo sin liberar ya lo controla la carga.
+  if not found then return new; end if;
   select coalesce(sum(kg - consumido_kg - liberado_kg), 0) into v_otros from public.exi_reservas
-   where lote_id = new.lote_id and estado = 'activa' and pedido_id is distinct from v_pedido or
-         (lote_id = new.lote_id and estado = 'activa' and pedido_id is null and nota_id is distinct from new.nota_venta_id);
-  v_ret := e.retenido_kg;
-  if v_kg > e.saldo_kg - v_ret then
-    if public.lotes_bloquear_no_liberado() then
-      raise exception 'Del lote % hay % retenidos y el bloqueo está activo: solo se cargan %.', v_cod, public.exi__cantidad(e.presentacion, v_ret), public.exi__cantidad(e.presentacion, e.saldo_kg - v_ret);
-    end if;
-    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg) values (new.lote_id, v_pedido, new.nota_venta_id, 'carga_sobre_retenido', v_kg - (e.saldo_kg - v_ret));
-  elsif v_otros > 0 and v_kg > e.saldo_kg - v_ret - v_otros then
-    if (select proteger_reservas from public.exi_politica) then
-      raise exception 'Del lote % hay % reservados para otra venta: solo se cargan %.', v_cod, public.exi__cantidad(e.presentacion, v_otros), public.exi__cantidad(e.presentacion, greatest(e.saldo_kg - v_ret - v_otros, 0));
-    end if;
-    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg)
-    values (new.lote_id, v_pedido, new.nota_venta_id, 'carga_sobre_reserva', v_kg - greatest(e.saldo_kg - v_ret - v_otros, 0));
+   where lote_id = new.lote_id and estado = 'activa'
+     and case when pedido_id is not null then pedido_id is distinct from v_pedido else nota_id is distinct from new.nota_venta_id end;
+  v_libre := e.saldo_kg - e.retenido_kg;                              -- liberado por Calidad
+  v_propio := greatest(v_libre - v_otros, 0);                         -- liberado y sin reservar para otra venta
+  v_x_calidad := greatest(v_kg - v_libre, 0);                         -- kilos pedidos que Calidad no liberó
+  v_x_reserva := greatest(least(v_kg, v_libre) - v_propio, 0);        -- kilos pedidos que son de otra venta
+  v_traba_c := v_x_calidad > 0 and public.exi_calidad_obligatoria();
+  v_protege := (select proteger_reservas from public.exi_politica);
+  if v_traba_c or (v_protege and v_x_reserva > 0) then
+    raise exception 'Del lote % solo se cargan %:%.', v_cod, public.exi__cantidad(e.presentacion, case when v_protege then v_propio else v_libre end),
+      concat_ws(' y',
+        case when v_x_calidad > 0 then ' ' || case when e.apto then public.exi__cantidad(e.presentacion, e.retenido_kg) || ' están retenidos por Calidad' else 'el lote está «' || lower(e.impedimento) || '» y Calidad no lo liberó' end end,
+        case when v_protege and v_x_reserva > 0 then ' ' || public.exi__cantidad(e.presentacion, least(v_otros, v_libre)) || ' están reservados para otra venta' end);
+  end if;
+  if v_x_calidad > 0 then
+    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg) values (new.lote_id, v_pedido, new.nota_venta_id, 'carga_sobre_retenido', v_x_calidad);
+  end if;
+  if v_x_reserva > 0 then
+    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg) values (new.lote_id, v_pedido, new.nota_venta_id, 'carga_sobre_reserva', v_x_reserva);
   end if;
   return new;
 end $$;
 create trigger movimientos_lote_exi_antes before insert on public.movimientos_lote for each row when (new.tipo = 'carga') execute function public.exi__trg_antes_carga();
+
+-- Un lote escrito a mano no esquiva a Calidad: si ese código existe en inventario y no está liberado, tampoco se carga.
+create function public.exi__trg_lote_a_mano() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare e record;
+begin
+  select x.* into e from public.lotes_producidos l cross join lateral public.exi__lotes(array[l.id]) x where l.clase = 'terminado' and l.codigo = upper(btrim(new.lote)) and not x.apto limit 1;
+  if not found then return new; end if;
+  if public.exi_calidad_obligatoria() then raise exception 'El lote % está «%» y Calidad no lo liberó: no se carga.', new.lote, lower(e.impedimento); end if;
+  insert into public.exi_eventos (lote_id, pedido_id, accion, kg) values (e.lote_id, public.exi__pedido_de_asignacion(new.asignacion_id), 'carga_sobre_retenido', coalesce(new.kg, 0));
+  return new;
+end $$;
+create trigger cargas_lote_exi_a_mano before insert on public.cargas_lote for each row when (new.lote_producido_id is null) execute function public.exi__trg_lote_a_mano();
+
+-- Si Calidad retiene el lote con el camión ya cargado, Portería tampoco lo deja salir. La salida que informa el teléfono del chofer no se traba (el camión ya se fue): queda el aviso.
+create function public.exi__trg_salida() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; v_local boolean := tg_table_name = 'vl_notas';
+begin
+  for r in select l.id, l.codigo, l.estado, sum(c.kg) as kg
+             from (select lote_producido_id as lote, kg from public.cargas_lote where not v_local and asignacion_id = new.id
+                   union all select lote_id, kg from public.vl_cargas where v_local and nota_id = new.id and not devuelta) c
+             join public.lotes_producidos l on l.id = c.lote where l.estado <> 'liberado' group by 1, 2, 3 loop
+    if public.exi_calidad_obligatoria() and (v_local or to_jsonb(new) ->> 'salida_porteria' is not null) then
+      raise exception 'No puede salir: el lote % está retenido y Calidad no lo liberó. Quítelo de la carga o pida su liberación.', r.codigo;
+    end if;
+    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg)
+    values (r.id, case when not v_local then public.exi__pedido_de_asignacion(new.id) end, case when v_local then new.id end, 'salida_retenida', r.kg);
+  end loop;
+  return new;
+end $$;
+create trigger asignaciones_exi_salida before update of etapa, salida_porteria on public.asignaciones for each row
+  when (old.etapa in ('programado', 'cargado') and old.salida_porteria is null and new.etapa <> 'cancelado' and (new.salida_porteria is not null or new.etapa not in ('programado', 'cargado')))
+  execute function public.exi__trg_salida();
+create trigger vl_notas_exi_salida before update of estado on public.vl_notas for each row when (old.estado = 'cargada' and new.estado = 'salio') execute function public.exi__trg_salida();
 
 -- Al cargar, la reserva de esa venta y ese lote se convierte en salida. Al quitar la carga, vuelve a la reserva.
 -- Lo que devuelve el cliente queda retenido hasta que Calidad decide.
@@ -475,15 +527,19 @@ create trigger exi_solicitud_resuelta after update of estado on public.ajustes_l
 
 -- ───────────────────────── Consultas ─────────────────────────
 
-create function public.exi_politica_ver() returns boolean
-language sql stable security definer set search_path = public as $$ select proteger_reservas from public.exi_politica where public.es_personal() $$;
+create function public.exi_politica_ver() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('proteger_reservas', proteger_reservas, 'calidad_obligatoria', public.exi_calidad_obligatoria(), 'puede', public.erp_es_gg() or public.es_administrador())
+    from public.exi_politica where public.es_personal()
+$$;
 
-create function public.exi_politica_guardar(p_proteger boolean) returns void
+-- Cada interruptor se cambia por separado; el que no se indica queda igual.
+create function public.exi_politica_guardar(p_proteger boolean default null, p_calidad boolean default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if not (public.erp_es_gg() or public.es_administrador()) then raise exception 'La protección de reservas la define Gerencia.' using errcode = '42501'; end if;
-  if p_proteger is null then raise exception 'Elija una opción.'; end if;
-  update public.exi_politica set proteger_reservas = p_proteger, actualizado_por = auth.uid(), actualizado_en = now();
+  if not (public.erp_es_gg() or public.es_administrador()) then raise exception 'Estos controles los define Gerencia.' using errcode = '42501'; end if;
+  if p_proteger is null and p_calidad is null then raise exception 'Elija una opción.'; end if;
+  update public.exi_politica set proteger_reservas = coalesce(p_proteger, proteger_reservas), calidad_obligatoria = coalesce(p_calidad, calidad_obligatoria), actualizado_por = auth.uid(), actualizado_en = now();
 end $$;
 
 create function public.exi_existencias() returns table (
@@ -500,12 +556,15 @@ $$;
 -- Un comercial con cartera propia no ve el nombre de las ventas ajenas.
 create function public.exi_reservas_lista(p_estado text default 'activa', p_pedido uuid default null, p_lote uuid default null) returns table (
   id uuid, numero bigint, venta text, cliente text, pedido_id uuid, nota_id uuid, envio integer, planta text, lote_id uuid, lote text, producto text, presentacion text,
-  kg numeric, consumido_kg numeric, liberado_kg numeric, pendiente_kg numeric, estado text, motivo text, sin_respaldo boolean, registro text, registrado_en timestamptz, puede boolean)
+  kg numeric, consumido_kg numeric, liberado_kg numeric, pendiente_kg numeric, estado text, motivo text, sin_respaldo boolean, registro text, registrado_en timestamptz, puede boolean, fecha date, lote_vencido boolean, venta_cerrada boolean)
 language sql stable security definer set search_path = public as $$
   select r.id, r.numero, case when v.ve then coalesce(p.codigo, n.codigo) else 'Otra venta' end, case when v.ve then coalesce(c.razon_social, t.nombre) end,
          case when v.ve then r.pedido_id end, case when v.ve then r.nota_id end, e.numero::integer, un.nombre, r.lote_id, l.codigo, pr.nombre, r.presentacion,
          r.kg, r.consumido_kg, r.liberado_kg, r.kg - r.consumido_kg - r.liberado_kg, r.estado, r.motivo_liberacion, r.estado = 'activa' and x.sin_respaldo_kg > 0,
-         us.nombre, r.registrado_en, r.estado = 'activa' and public.exi_puede_reservar(p.cliente_id)
+         us.nombre, r.registrado_en, r.estado = 'activa' and public.exi_puede_reservar(p.cliente_id),
+         case when p.id is not null then coalesce(e.fecha_carga_planificada, (select min(z.fecha_carga_planificada) from public.programa_envios z where z.pedido_id = p.id and z.estado in ('planificado', 'pendiente')), p.entrega_hasta)
+              else coalesce(n.fecha_entrega, n.fecha) end,
+         coalesce(l.vence < public.erp__hoy(), false), coalesce(p.cerrado_en is not null or p.estado in ('cancelado', 'cumplido') or n.estado in ('anulada', 'rechazada', 'salio'), false)
     from public.exi_reservas r
     join public.lotes_producidos l on l.id = r.lote_id join public.productos pr on pr.id = r.producto_id
     left join public.pedidos p on p.id = r.pedido_id left join public.clientes c on c.id = p.cliente_id left join public.programa_envios e on e.id = r.envio_id
@@ -529,10 +588,11 @@ $$;
 -- Compromisos por fecha. Lo disponible se reparte por orden de fecha: el faltante es lo que hay que producir o liberar.
 create function public.exi_compromisos() returns table (
   tipo text, id uuid, linea_id uuid, venta text, cliente text, producto_id uuid, producto text, presentacion text, fecha date, prioridad text,
-  tope_kg numeric, cargado_kg numeric, reservado_kg numeric, por_reservar_kg numeric, disponible_kg numeric, faltante_kg numeric, retenido_kg numeric, puede boolean)
+  tope_kg numeric, cargado_kg numeric, reservado_kg numeric, por_reservar_kg numeric, disponible_kg numeric, faltante_kg numeric, retenido_kg numeric, puede boolean,
+  por_liberar_kg numeric, por_producir_kg numeric, de_otros_kg numeric)
 language sql stable security definer set search_path = public as $$
   with stock as (
-    select l.producto_id, pr.producto_base_id, l.presentacion, sum(l.disponible_kg) as disp, sum(l.retenido_kg) as ret
+    select l.producto_id, pr.producto_base_id, l.presentacion, sum(l.disponible_kg) as disp, sum(l.retenido_kg) as ret, sum(l.reservado_kg) as res
       from public.exi__lotes() l join public.productos pr on pr.id = l.producto_id group by 1, 2, 3
   ), v as (
     select 'pedido' as tipo, p.id, null::uuid as linea, p.codigo as venta, c.razon_social as cliente, p.cliente_id, p.producto_id, coalesce(pr.nombre, p.producto) as producto, p.presentacion,
@@ -547,13 +607,18 @@ language sql stable security definer set search_path = public as $$
   ), a as (
     select v.*, coalesce((select sum(s.disp) from stock s where (s.producto_id = v.producto_id or s.producto_base_id = v.producto_id) and (v.presentacion is null or s.presentacion = v.presentacion)), 0) as disp,
            coalesce((select sum(s.ret) from stock s where (s.producto_id = v.producto_id or s.producto_base_id = v.producto_id) and (v.presentacion is null or s.presentacion = v.presentacion)), 0) as ret,
+           coalesce((select sum(s.res) from stock s where (s.producto_id = v.producto_id or s.producto_base_id = v.producto_id) and (v.presentacion is null or s.presentacion = v.presentacion)), 0) as res,
            coalesce(sum(v.por_reservar_kg) over (partition by v.producto_id order by v.fecha, case v.prioridad when 'urgente' then 0 when 'alta' then 1 else 2 end, v.venta, v.linea
                                                  rows between unbounded preceding and 1 preceding), 0) as antes
       from v
+  ), f as (
+    -- Primero se reparte lo disponible y, para lo que falta, lo retenido; el resto hay que producirlo.
+    select a.*, greatest(a.por_reservar_kg - greatest(a.disp - a.antes, 0), 0) as falta, greatest(a.antes - a.disp, 0) as falta_antes from a
   )
   select a.tipo, a.id, a.linea, a.venta, a.cliente, a.producto_id, a.producto, a.presentacion, a.fecha, a.prioridad, a.tope_kg, a.cargado_kg, a.reservado_kg, a.por_reservar_kg,
-         a.disp, greatest(a.por_reservar_kg - greatest(a.disp - a.antes, 0), 0), a.ret, public.exi_puede_reservar(a.cliente_id)
-    from a
+         a.disp, a.falta, a.ret, public.exi_puede_reservar(a.cliente_id),
+         least(a.falta, greatest(a.ret - a.falta_antes, 0)), a.falta - least(a.falta, greatest(a.ret - a.falta_antes, 0)), least(a.falta, greatest(a.res - a.reservado_kg, 0))
+    from f a
    where public.es_personal() and (not public.solo_clientes_propios() or (a.cliente_id is not null and public.cliente_propio(a.cliente_id)))
      and (a.pendiente_kg > 0 or a.reservado_kg > 0)
    order by a.fecha, a.venta, a.linea
@@ -584,9 +649,9 @@ language sql stable security definer set search_path = public as $$
     select 'sin_respaldo', l.codigo, null, l.id, 'Hay reservas por más de lo que queda liberado', e.sin_respaldo_kg, l.actualizado_en
       from public.exi__lotes() e join public.lotes_producidos l on l.id = e.lote_id where e.sin_respaldo_kg > 0
     union all
-    select v.accion, l.codigo, null, v.lote_id, case v.accion when 'carga_sobre_reserva' then 'Se cargó producto reservado para otra venta' else 'Se cargó producto retenido' end, v.kg, v.creado_en
+    select v.accion, l.codigo, null, v.lote_id, case v.accion when 'carga_sobre_reserva' then 'Se cargó producto reservado para otra venta' when 'salida_retenida' then 'Salió con el lote sin liberar' else 'Se cargó producto que Calidad no liberó' end, v.kg, v.creado_en
       from public.exi_eventos v join public.lotes_producidos l on l.id = v.lote_id
-     where v.accion in ('carga_sobre_reserva', 'carga_sobre_retenido') and v.creado_en > now() - make_interval(days => greatest(1, least(coalesce(p_dias, 90), 730)))
+     where v.accion in ('carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida') and v.creado_en > now() - make_interval(days => greatest(1, least(coalesce(p_dias, 90), 730)))
   ) x (caso, referencia, mision_id, lote_id, detalle, kg, fecha)
    where public.es_personal() order by x.fecha desc limit 300
 $$;

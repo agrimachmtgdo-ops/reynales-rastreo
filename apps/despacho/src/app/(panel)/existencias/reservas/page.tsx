@@ -2,13 +2,12 @@ import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
-import { cantidad, contiene, enUnidades, nombreUnidad, type Reserva } from '@/lib/existencias';
+import { cantidad, contiene, enUnidades, nombreUnidad, type Politica, type Reserva } from '@/lib/existencias';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado } from '../../erp/Pestanas';
 import { Chip } from '../../erp/Controles';
 import Confirmar from '../../erp/Confirmar';
-import { guardarProteccion, liberarReserva } from '../acciones';
+import { guardarControl, liberarReserva } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 const TITULO = 'Reservas';
@@ -22,11 +21,11 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
   const q = await searchParams;
   const ver = VISTAS.some(([v]) => v === q.ver) ? q.ver! : 'activa';
   const supabase = await crearClienteServidor();
-  const [{ data, error }, pol, { data: permisos }] = await Promise.all([supabase.rpc('exi_reservas_lista', { p_estado: ver === 'todas' ? null : ver }), supabase.rpc('exi_politica_ver'), consultarPermisosYModulos(supabase)]);
+  const [{ data, error }, pol] = await Promise.all([supabase.rpc('exi_reservas_lista', { p_estado: ver === 'todas' ? null : ver }), supabase.rpc('exi_politica_ver')]);
   if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as Reserva[]).filter((r) => contiene(q.q, r.venta, r.cliente, r.lote, r.producto));
-  const protege = pol.data === true;
-  const define = permisos.perfiles.includes('administrador') || permisos.cargoErp === 'gerente_general';
+  const politica = pol.data as Politica | null;
+  const protege = politica?.proteger_reservas === true;
   return (
     <>
       <AvisoLectura />
@@ -39,8 +38,8 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
       <Resultado ok={q.ok} error={q.error} />
       <div className="erp-aviso exi-proteccion" role="status">
         <span>{protege ? 'No se puede cargar lo reservado para otra venta.' : 'Se puede cargar lo reservado para otra venta: el sistema solo deja un aviso.'}</span>
-        {define ? (
-          <form action={guardarProteccion}><input type="hidden" name="proteger" value={protege ? 'no' : 'si'} /><input type="hidden" name="volver" value="/existencias/reservas" />
+        {politica?.puede ? (
+          <form action={guardarControl}><input type="hidden" name="control" value="reservas" /><input type="hidden" name="valor" value={protege ? 'no' : 'si'} /><input type="hidden" name="volver" value="/existencias/reservas" />
             <Confirmar texto={protege ? 'Quitar la protección' : 'Proteger las reservas'} titulo={protege ? 'Quitar la protección de reservas' : 'Proteger las reservas'} confirmar={protege ? 'Quitar' : 'Proteger'}
               detalle={protege ? 'Almacén podrá cargar lo reservado para otra venta y quedará un aviso.' : 'Almacén no podrá cargar un lote reservado para otra venta hasta liberar esa reserva.'} /></form>) : null}
       </div>

@@ -44,7 +44,9 @@ export async function decidirRetencion(f: FormData) {
   await terminar(f, await s.rpc('exi_retencion_decidir', { p_id: texto(f, 'id'), p_decision: texto(f, 'decision'), p_cantidad: numero(f, 'cantidad'), p_motivo: texto(f, 'motivo') }),
     (d) => (d === 'liberada' ? 'Liberado: vuelve a disponible.' : d === 'por_aprobar' ? 'La baja pasa el límite del lote y espera aprobación en Ajustes por aprobar.' : 'Dado de baja del lote.'));
 }
-export async function guardarProteccion(f: FormData) {
+/** Cambia solo el control indicado; el otro queda igual. */
+export async function guardarControl(f: FormData) {
   const s = await crearClienteServidor();
-  await terminar(f, await s.rpc('exi_politica_guardar', { p_proteger: texto(f, 'proteger') === 'si' }), () => 'Protección de reservas actualizada.');
+  const valor = texto(f, 'valor') === 'si';
+  await terminar(f, await s.rpc('exi_politica_guardar', texto(f, 'control') === 'calidad' ? { p_calidad: valor } : { p_proteger: valor }), () => 'Control actualizado.');
 }

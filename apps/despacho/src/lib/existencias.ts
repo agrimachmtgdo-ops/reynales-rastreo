@@ -12,11 +12,13 @@ export interface Retencion {
 export interface Compromiso {
   tipo: 'pedido' | 'nota'; id: string; linea_id: string | null; venta: string; cliente: string | null; producto_id: string | null; producto: string; presentacion: string | null;
   fecha: string; prioridad: string; tope_kg: number; cargado_kg: number; reservado_kg: number; por_reservar_kg: number; disponible_kg: number; faltante_kg: number; retenido_kg: number; puede: boolean;
+  por_liberar_kg: number; por_producir_kg: number; de_otros_kg: number;
 }
+export interface Politica { proteger_reservas: boolean; calidad_obligatoria: boolean; puede: boolean }
 export interface Reserva {
   id: string; numero: number; venta: string; cliente: string | null; pedido_id: string | null; nota_id: string | null; envio: number | null; planta: string | null; lote_id: string; lote: string;
   producto: string; presentacion: string; kg: number; consumido_kg: number; liberado_kg: number; pendiente_kg: number; estado: 'activa' | 'consumida' | 'liberada'; motivo: string | null;
-  sin_respaldo: boolean; registro: string | null; registrado_en: string; puede: boolean;
+  sin_respaldo: boolean; registro: string | null; registrado_en: string; puede: boolean; fecha: string | null; lote_vencido: boolean; venta_cerrada: boolean;
 }
 export interface Vinculo { caso: string; referencia: string; mision_id: string | null; lote_id: string | null; detalle: string; kg: number | null; fecha: string }
 export interface DetalleLote {
@@ -68,11 +70,11 @@ export function lotesPara(c: Pick<Compromiso, 'producto_id' | 'presentacion'>, f
 
 export const CASOS: Record<string, string> = {
   lote_a_mano: 'Lote sin vincular', sin_lote: 'Salida sin lotes', carga_cancelada: 'Carga por devolver', saldo: 'Saldo por revisar',
-  sin_respaldo: 'Reserva sin respaldo', carga_sobre_reserva: 'Cargó lo reservado', carga_sobre_retenido: 'Cargó lo retenido',
+  sin_respaldo: 'Reserva sin respaldo', carga_sobre_reserva: 'Cargó lo reservado', carga_sobre_retenido: 'Cargó sin liberar', salida_retenida: 'Salió sin liberar',
 };
 export const ACCIONES: Record<string, string> = {
   reservada: 'Reservado', consumida: 'Cargado de su reserva', devuelta: 'Volvió a su reserva', liberada: 'Reserva liberada', retenida: 'Retenido', aprobada: 'Liberado por Calidad',
-  baja: 'Dado de baja', carga_sobre_reserva: 'Cargado sobre lo reservado', carga_sobre_retenido: 'Cargado sobre lo retenido',
+  baja: 'Dado de baja', carga_sobre_reserva: 'Cargado sobre lo reservado', carga_sobre_retenido: 'Cargado sin liberar', salida_retenida: 'Salió sin liberar',
 };
 
 /** Resultado de reservar, para el aviso en pantalla. */
@@ -80,4 +82,37 @@ export function textoReserva(r: { presentacion: string; reservado_kg: number; fa
   if (Number(r.reservado_kg) <= 0) return `No hay producto liberado disponible. Faltan ${cantidad(r.presentacion, r.faltante_kg)}.`;
   const de = ` de ${r.lotes.map((l) => l.lote).join(', ')}`;
   return `Se reservaron ${cantidad(r.presentacion, r.reservado_kg)}${de}.${Number(r.faltante_kg) > 0 ? ` Faltan ${cantidad(r.presentacion, r.faltante_kg)}.` : ''}`;
+}
+
+/** Bandeja de regularización: cada venta o reserva aparece en todos los casos que le corresponden. */
+export const BANDEJA = {
+  sin_reserva: 'Sin reserva', parcial: 'Reserva parcial', insuficiente: 'Existencia insuficiente', por_liberar: 'Falta liberar', por_producir: 'Falta producir',
+  de_otros: 'Reservado para otra venta', vencida: 'Reserva vencida', cerrada: 'Venta cerrada con reserva',
+} as const;
+export type CasoBandeja = keyof typeof BANDEJA;
+export interface FilaBandeja {
+  caso: CasoBandeja; clave: string; venta: string; ruta: string | null; cliente: string | null; producto: string; presentacion: string | null; fecha: string | null; kg: number; detalle: string;
+}
+
+export function bandeja(compromisos: Compromiso[], reservas: Reserva[], hoy: string): FilaBandeja[] {
+  const r: FilaBandeja[] = [];
+  for (const c of compromisos) {
+    const n = (kg: number) => cantidad(c.presentacion, kg);
+    const poner = (caso: CasoBandeja, kg: number, detalle: string) => r.push({
+      caso, clave: `${caso}-${c.linea_id ?? c.id}`, venta: c.venta, ruta: c.tipo === 'pedido' ? `/pedidos/${c.id}` : null, cliente: c.cliente, producto: c.producto, presentacion: c.presentacion, fecha: c.fecha, kg, detalle,
+    });
+    if (c.por_reservar_kg > 0 && c.reservado_kg <= 0) poner('sin_reserva', c.por_reservar_kg, c.cargado_kg > 0 ? `Ya cargó ${n(c.cargado_kg)}` : c.producto_id ? 'Nada cargado ni reservado' : 'El pedido no tiene producto del catálogo');
+    if (c.por_reservar_kg > 0 && c.reservado_kg > 0) poner('parcial', c.por_reservar_kg, `Tiene ${n(c.reservado_kg)} reservados`);
+    if (c.faltante_kg > 0) poner('insuficiente', c.faltante_kg, `Pide ${n(c.por_reservar_kg)} más y lo disponible no alcanza`);
+    if (c.por_liberar_kg > 0) poner('por_liberar', c.por_liberar_kg, 'Hay producto, espera a Calidad');
+    if (c.por_producir_kg > 0) poner('por_producir', c.por_producir_kg, 'No está en planta');
+    if (c.de_otros_kg > 0) poner('de_otros', c.de_otros_kg, 'Está en planta, apartado para otra venta');
+  }
+  for (const x of reservas) {
+    if (x.estado !== 'activa') continue;
+    const fila = { venta: x.venta, ruta: x.pedido_id ? `/pedidos/${x.pedido_id}` : null, cliente: x.cliente, producto: x.producto, presentacion: x.presentacion, fecha: x.fecha, kg: x.pendiente_kg };
+    if (x.venta_cerrada) r.push({ ...fila, caso: 'cerrada', clave: `cerrada-${x.id}`, detalle: `Reserva R-${x.numero} del lote ${x.lote}` });
+    else if (x.lote_vencido || (x.fecha && x.fecha < hoy)) r.push({ ...fila, caso: 'vencida', clave: `vencida-${x.id}`, detalle: `R-${x.numero} · ${x.lote_vencido ? `el lote ${x.lote} venció` : 'pasó la fecha de carga'}` });
+  }
+  return r;
 }

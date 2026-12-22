@@ -108,7 +108,7 @@ insert into public.misiones (cliente_id, origen_id, destino_id) values (:'cb', :
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, tramo) values (:'mb', :'tr', :'ch', :'ve2', 1) returning id as ab \gset
 select pg_temp.verificar(pg_temp.error_de('select public.exi_politica_guardar(true)') like '42501%', 'Almacén no cambia la protección');
 select pg_temp.como(:'ger'); select public.exi_politica_guardar(true); select pg_temp.como(:'alm');
-select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_lote_producido(%L, %L, 5)', :'ab', :'l1')) like '%reservados para otra venta%', 'con la protección encendida no se carga lo reservado para otro');
+select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_lote_producido(%L, %L, 5)', :'ab', :'l1')) like '%están reservados para otra venta%', 'con la protección encendida no se carga lo reservado para otro');
 select pg_temp.como(:'ger'); select public.exi_politica_guardar(false); select pg_temp.como(:'alm');
 select public.cargar_lote_producido(:'ab', :'l1', 5) as carga2 \gset
 select pg_temp.verificar(pg_temp.e(:'l1') = '60/0/55/0/5' and (select sin_respaldo_kg = 250 from public.exi__lotes(array[:'l1'::uuid])), 'sin protección se carga y las reservas sin respaldo quedan a la vista');
@@ -180,6 +180,80 @@ select public.vl_devolucion_registrar(:'nv', jsonb_build_object('motivo', 'Sacos
 select pg_temp.como(:'ger'); select public.vl_devolucion_decidir(:'dev', true, null);
 select pg_temp.verificar((select retenido_kg = 240 and disponible_kg = 1200 from public.exi__lotes(array[:'l4'::uuid])) and (select origen = 'devolucion' and nota like 'NV-%' from public.exi_retenciones_lista(:'l4')),
   'T08: la devolución entra identificada y retenida, no disponible');
+
+-- Calidad y reservas son independientes. 1.000 físicos: 200 retenidos, 500 reservados para A y 300 disponibles para B.
+select pg_temp.como(:'alm');
+select pg_temp.lote('HI-576-10', :'hi', 1000, current_date + 90) as m1 \gset
+select pg_temp.pedido(:'ca', :'hi', :'dst', 500, 3) as qa \gset
+select pg_temp.pedido(:'cb', :'hi', :'dst', 1000, 4) as qb \gset
+select pg_temp.reservar(:'qa', 500, :'m1');
+select public.exi_retener(:'m1', 200, 'Humedad por confirmar') as mret \gset
+select pg_temp.verificar(pg_temp.e(:'m1') = '1000/200/500/300/0', 'caso de Gerencia: 1.000 = 200 retenidos + 500 reservados + 300 disponibles');
+insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios) values (:'qb', 1, 50, current_date, current_date + 3, 'pendiente', 1) returning id as eb \gset
+insert into public.vehiculos (transportista_id, placa) values (:'tr', '576CCC') returning id as ve3 \gset
+insert into public.misiones (cliente_id, origen_id, destino_id, envio_id) values (:'cb', :'org', :'dst', :'eb') returning id as mq \gset
+insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, tramo) values (:'mq', :'tr', :'ch', :'ve3', 1) returning id as aq \gset
+-- Carga, mira los avisos y el estado, y lo deshace. Devuelve «no» si se rechaza o «sí · retenidos · de otra venta · estado».
+create function pg_temp.intento(p_asig uuid, p_lote uuid, p_sacos int) returns text language plpgsql as $$
+declare v text;
+begin
+  perform public.cargar_lote_producido(p_asig, p_lote, p_sacos);
+  select 'sí ' || coalesce(sum(kg) filter (where accion = 'carga_sobre_retenido'), 0)::numeric / 50 || ' ' || coalesce(sum(kg) filter (where accion = 'carga_sobre_reserva'), 0)::numeric / 50 into v
+    from public.exi_eventos where lote_id = p_lote and creado_en = now();
+  if (select retenido_kg + reservado_kg + disponible_kg + en_carga_kg from public.exi__lotes(array[p_lote])) <> 50000 then v := v || ' NO CUADRA'; end if;
+  raise exception using errcode = 'P0099', message = regexp_replace(v, '\.0+', '', 'g');
+exception when sqlstate 'P0099' then return sqlerrm;
+          when others then return 'no: ' || sqlerrm;
+end $$;
+create table pg_temp.caso (calidad boolean, protege boolean, sacos int, sale boolean, retenidos int, de_otra int);
+insert into pg_temp.caso values
+  (false, false, 200, true, 0, 0), (false, false, 300, true, 0, 0), (false, false, 400, true, 0, 100), (false, false, 800, true, 0, 500), (false, false, 900, true, 100, 500), (false, false, 1000, true, 200, 500),
+  (false, true, 200, true, 0, 0), (false, true, 300, true, 0, 0), (false, true, 400, false, 0, 100), (false, true, 800, false, 0, 500), (false, true, 900, false, 100, 500), (false, true, 1000, false, 200, 500),
+  (true, false, 200, true, 0, 0), (true, false, 300, true, 0, 0), (true, false, 400, true, 0, 100), (true, false, 800, true, 0, 500), (true, false, 900, false, 100, 500), (true, false, 1000, false, 200, 500),
+  (true, true, 200, true, 0, 0), (true, true, 300, true, 0, 0), (true, true, 400, false, 0, 100), (true, true, 800, false, 0, 500), (true, true, 900, false, 100, 500), (true, true, 1000, false, 200, 500);
+create function pg_temp.matriz(p_asig uuid, p_lote uuid, p_ger uuid, p_alm uuid) returns void language plpgsql as $$
+declare c record; v text;
+begin
+  for c in select * from pg_temp.caso loop
+    perform pg_temp.como(p_ger); perform public.exi_politica_guardar(c.protege, c.calidad); perform pg_temp.como(p_alm);
+    v := pg_temp.intento(p_asig, p_lote, c.sacos);
+    perform pg_temp.verificar(case when c.sale then v = format('sí %s %s', c.retenidos, c.de_otra)
+        else v like 'no: Del lote %' and (v like '%retenidos por Calidad%') = (c.retenidos > 0) and (v like '%reservados para otra venta%') = (c.protege and c.de_otra > 0)
+             and v like case when c.protege then '%solo se cargan 300 sacos%' else '%solo se cargan 800 sacos%' end end,
+      format('%s sacos · Calidad %s · reservas %s → %s', c.sacos, case when c.calidad then 'obligatoria' else 'en aviso' end, case when c.protege then 'protegidas' else 'en aviso' end, v));
+  end loop;
+end $$;
+select pg_temp.matriz(:'aq', :'m1', :'ger', :'alm');
+select pg_temp.verificar(pg_temp.e(:'m1') = '1000/200/500/300/0', 'los intentos no dejaron rastro');
+
+-- Con Calidad obligatoria nada comercial, financiero ni documental la salta, ni a mano, ni en venta local, ni en Portería.
+select pg_temp.como(:'ger'); select public.exi_politica_guardar(false, true); select pg_temp.como(:'alm');
+select pg_temp.lote('HI-576-11', :'hi', 40, current_date + 90, 'retenido') as m2 \gset
+select pg_temp.lote('EX-576-02', :'ex', 40, current_date + 90, 'en_analisis', 'saco_40') as m3 \gset
+select pg_temp.lote('HI-576-12', :'hi', 40, current_date - 1) as m4 \gset
+select pg_temp.lote('HI-576-13', :'hi', 40, current_date + 90) as m5 \gset
+select pg_temp.verificar(pg_temp.intento(:'aq', :'m2', 5) like 'no: %retenido» y Calidad no lo liberó%' and pg_temp.intento(:'aq', :'m4', 5) like 'no: %vencido%', 'ni el lote retenido ni el vencido se cargan');
+select pg_temp.verificar(pg_temp.error_de(format('insert into public.cargas_lote (asignacion_id, producto_id, lote, presentacion, unidades, kg) values (%L, %L, ''hi-576-11'', ''saco_50'', 5, 250)', :'aq', :'hi')) like '%Calidad no lo liberó%', 'escribir a mano el código de un lote retenido tampoco');
+select pg_temp.como(:'com');
+select public.vl_nota_registrar(jsonb_build_object('unidad_id', :'yac', 'tercero_id', :'ta', 'modalidad', 'retiro', 'forma_pago', 'contado', 'lineas', jsonb_build_array(jsonb_build_object('producto_id', :'ex', 'sacos', 10)))) as nw \gset
+select id as lw from public.vl_lineas where nota_id = :'nw' \gset
+select pg_temp.como(:'con'); select public.vl_cobrar(:'nw', '{"medio":"efectivo"}'); select pg_temp.como(:'alm');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_cargar(%L, %L)', :'nw', jsonb_build_array(jsonb_build_object('linea_id', :'lw', 'lote_id', :'m3', 'sacos', 10)))) like '%en análisis» y Calidad no lo liberó%', 'una venta cobrada no libera el producto en análisis');
+select public.cargar_lote_producido(:'aq', :'m5', 10) as cm5 \gset
+select public.decidir_lote(:'m5', 'retener', 'Reclamo del laboratorio');
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%No puede salir: el lote HI-576-13%', 'retenido con el camión cargado: Portería no lo deja salir');
+select pg_temp.como(:'ger'); select public.exi_politica_guardar(null, false); select pg_temp.como(:'alm');
+savepoint sale;
+update public.asignaciones set salida_porteria = now(), salida_porteria_por = :'alm', salida_porteria_autorizada = true where id = :'aq';
+select pg_temp.verificar((select kg = 500 from public.exi_eventos where lote_id = :'m5' and accion = 'salida_retenida') and exists (select 1 from public.exi_vinculos() where caso = 'salida_retenida' and lote_id = :'m5'), 'en aviso, sale y queda señalado');
+rollback to sale;
+select public.quitar_lote(:'cm5');
+update public.configuracion set valor = 'true'::jsonb where clave = 'lotes_bloquear_no_liberado';
+select pg_temp.verificar(public.exi_calidad_obligatoria() and pg_temp.intento(:'aq', :'m1', 900) like 'no: %', 'el interruptor anterior también cubre la parte retenida');
+update public.configuracion set valor = 'false'::jsonb where clave = 'lotes_bloquear_no_liberado';
+select pg_temp.verificar((select por_liberar_kg + por_producir_kg = faltante_kg and faltante_kg = 0 from public.exi_compromisos() where id = :'qa')
+  and (select bool_and(por_liberar_kg + por_producir_kg = faltante_kg and de_otros_kg <= faltante_kg and least(por_liberar_kg, por_producir_kg) >= 0) from public.exi_compromisos()), 'todo faltante se separa en por liberar y por producir');
+select public.exi_reserva_liberar((select id from public.exi_reservas where pedido_id = :'qa'), null, 'Fin de la prueba');
 
 -- OP-07 · La trazabilidad une ventas locales, devoluciones y reservas.
 select pg_temp.como(:'alm');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agrupar, cantidad, contiene, enUnidades, lotesPara, textoReserva, type Existencia } from '../src/lib/existencias.ts';
+import { agrupar, bandeja, cantidad, contiene, enUnidades, lotesPara, textoReserva, type Compromiso, type Existencia, type Reserva } from '../src/lib/existencias.ts';
 
 const l = (id: string, producto_id: string, presentacion: string, r: Partial<Existencia>): Existencia => ({
   lote_id: id, codigo: id, producto_id, producto: producto_id, presentacion, kg_unidad: 50, nave: null, vence: null, impedimento: null,
@@ -41,4 +41,24 @@ test('búsqueda sin acentos', () => {
   assert.ok(contiene('avicola', 'Avícola del Sur'));
   assert.ok(contiene('', null));
   assert.ok(!contiene('torta', 'Harina', null));
+});
+
+const c = (r: Partial<Compromiso>): Compromiso => ({
+  tipo: 'pedido', id: 'p1', linea_id: null, venta: 'PED-1', cliente: 'A', producto_id: 'h', producto: 'Harina', presentacion: 'saco_50', fecha: '2026-12-24', prioridad: 'normal',
+  tope_kg: 5000, cargado_kg: 0, reservado_kg: 0, por_reservar_kg: 5000, disponible_kg: 0, faltante_kg: 0, retenido_kg: 0, puede: true, por_liberar_kg: 0, por_producir_kg: 0, de_otros_kg: 0, ...r,
+});
+const res = (r: Partial<Reserva>): Reserva => ({
+  id: 'r1', numero: 1, venta: 'PED-1', cliente: 'A', pedido_id: 'p1', nota_id: null, envio: null, planta: null, lote_id: 'l', lote: 'HI-1', producto: 'Harina', presentacion: 'saco_50', kg: 500, consumido_kg: 0, liberado_kg: 0,
+  pendiente_kg: 500, estado: 'activa', motivo: null, sin_respaldo: false, registro: null, registrado_en: '', puede: true, fecha: '2026-12-24', lote_vencido: false, venta_cerrada: false, ...r,
+});
+const casos = (x: Compromiso[], y: Reserva[] = []) => bandeja(x, y, '2026-12-22').map((f) => f.caso);
+
+test('bandeja: cada venta aparece en los casos que le corresponden', () => {
+  assert.deepEqual(casos([c({})]), ['sin_reserva']);
+  assert.deepEqual(casos([c({ reservado_kg: 1000, por_reservar_kg: 4000 })]), ['parcial']);
+  assert.deepEqual(casos([c({ reservado_kg: 5000, por_reservar_kg: 0 })]), []);
+  assert.deepEqual(casos([c({ faltante_kg: 3000, por_liberar_kg: 1000, por_producir_kg: 2000, de_otros_kg: 500 })]), ['sin_reserva', 'insuficiente', 'por_liberar', 'por_producir', 'de_otros']);
+});
+test('bandeja: reservas vencidas y de ventas cerradas', () => {
+  assert.deepEqual(casos([], [res({}), res({ id: 'r2', fecha: '2026-12-21' }), res({ id: 'r3', lote_vencido: true }), res({ id: 'r4', venta_cerrada: true, fecha: '2026-12-01' }), res({ id: 'r5', estado: 'liberada', fecha: '2026-12-01' })]), ['vencida', 'vencida', 'cerrada']);
 });
