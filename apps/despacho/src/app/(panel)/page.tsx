@@ -2,6 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import type { AsignacionEnVivo } from '@/lib/tipos';
 import TableroEnVivo from '@/componentes/TableroEnVivo';
+import type { SeguimientoCamion } from '@/lib/seguimiento';
 import { MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO } from '@/lib/tipos';
 import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -44,6 +45,9 @@ export default async function PaginaTablero() {
   // Si la migración aún no está, cada camión muestra «Sin estimación».
   const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
 
+  // F0-B: por qué no se sabe de cada camión en viaje. Sin la migración, el tablero sigue como antes.
+  const { data: seguimiento } = await supabase.rpc('seguimiento_camiones', { p_mision: null });
+
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
   const iniciales = await conBloqueos(supabase, await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]));
   // Bloqueos de ruta activos (M3c). Si la migración aún no está, no se muestra nada.
@@ -54,6 +58,7 @@ export default async function PaginaTablero() {
   return (
     <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos}
       llegadaInicial={(llegada as DatosLlegadaConsulta | null) ?? null}
+      seguimiento={(seguimiento as SeguimientoCamion[] | null) ?? []}
       bloqueos={(bloqueosActivos ?? []).map((b) => ({ id: b.id, lugar: b.lugar, causa: b.causa }))}
       puedeAjustar={puedeEditar === true || permisos.esAdmin} />
   );

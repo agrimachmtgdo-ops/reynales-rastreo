@@ -11065,3 +11065,22 @@ a.tb-dia:hover { background: #f8faf8; }
 @media print {
   .mo-ver a:not([aria-current='page']), .mo-marcar, .mo-acuerdos button { display: none !important; }
 }
+
+/* Seguimiento de un camión en viaje (F0-B). */
+.seguimiento-camion { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--borde); border-left: 4px solid var(--verde); border-radius: 10px; scroll-margin-top: 80px; }
+.seguimiento-camion.atender { border-left-color: var(--rojo); }
+.seguimiento-cabecera { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.seguimiento-cabecera h4 { margin: 0; font-size: 16px; color: var(--cafe); }
+.seguimiento-estado { padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #f3d6d2; color: #9b1c12; }
+.seguimiento-estado.en_linea { background: #d8efdf; color: #00632a; }
+.seguimiento-estado.manual { background: #fbefc4; color: var(--aviso-texto); }
+.seguimiento-horas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin: 8px 0 12px; }
+.seguimiento-horas dt { font-size: 12px; color: var(--gris); }
+.seguimiento-horas dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
+.seguimiento-horas .vencida dd { color: var(--rojo); }
+.seguimiento-contactos { list-style: none; margin: 0; padding: 0; }
+.seguimiento-contactos li { padding: 8px 0; border-top: 1px solid var(--borde); }
+.seguimiento-contactos p { margin: 0 0 2px; font-size: 14px; }
+.seguimiento-contactos p.ayuda { font-size: 13px; }
+.seguimiento-contactos .anulado > p:not(.ayuda) { text-decoration: line-through; color: var(--gris); }
+.seguimiento-acciones .agregar { margin-bottom: 0; }

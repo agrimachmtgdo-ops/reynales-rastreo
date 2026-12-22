@@ -37,6 +37,8 @@ import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
+import SeguimientoCamion from '@/componentes/SeguimientoCamion';
+import type { ContactoCamion, SeguimientoCamion as DatosSeguimiento } from '@/lib/seguimiento';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
@@ -423,6 +425,19 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     : { data: [] };
   const bloqueoDe = new Map(((bloqData ?? []) as unknown as { id: string; bloqueo: { lugar: string; causa: string; inicio: string } | null }[])
     .filter((x) => x.bloqueo).map((x) => [x.id, x.bloqueo!]));
+  // F0-B: situación, responsable y contactos de los camiones en viaje. Sin la migración, la sección no se muestra.
+  const conSeguimiento = asignaciones.some((a) => EN_VIAJE.includes(a.etapa));
+  const vacio = Promise.resolve({ data: [] as unknown[] });
+  const [{ data: segData }, { data: contData }, { data: respData }, { data: verData }] = await Promise.all([
+    conSeguimiento ? supabase.rpc('seguimiento_camiones', { p_mision: id }) : vacio,
+    conSeguimiento ? supabase.rpc('seguimiento_contactos_mision', { p_mision: id }) : vacio,
+    conSeguimiento && permisos.editaOperacion ? supabase.rpc('seguimiento_responsables') : vacio,
+    supabase.from('configuracion').select('valor').eq('clave', 'seguimiento_verificar_h').maybeSingle(),
+  ]);
+  const seguimientoDe = new Map(((segData ?? []) as DatosSeguimiento[]).map((s) => [s.asignacion_id, s]));
+  const contactosCamion = (contData ?? []) as ContactoCamion[];
+  const responsables = (respData ?? []) as { id: string; nombre: string }[];
+  const horasVerificacion = Number((verData as { valor: unknown } | null)?.valor) || 4;
   // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
   const { data: llegadasData, error: errorLlegadas } = ids.length
     ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
@@ -678,6 +693,17 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </ul>
           );
         })()}
+        {seguimientoDe.get(a.id) && (
+          <SeguimientoCamion
+            datos={seguimientoDe.get(a.id)!}
+            contactos={contactosCamion.filter((c) => c.asignacion_id === a.id)}
+            responsables={responsables}
+            misionId={id}
+            horasVerificacion={horasVerificacion}
+            puedeEditar={permisos.editaOperacion}
+            esAdmin={permisos.esAdmin}
+          />
+        )}
         <AvisosChofer
           asignacionId={a.id}
           misionId={id}
