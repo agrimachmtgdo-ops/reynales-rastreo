@@ -1,3 +1,4 @@
+import { EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
@@ -232,7 +233,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
           </p>
           <p className="detalle-cabecera-ficha">
-            Misión <Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link>
+            Misión <EnlacePantalla href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</EnlacePantalla>
             {' · '}{mismoNombre(chofer, transportista) ? chofer : <>{chofer ?? 'Sin chofer'} (chofer) · {transportista ?? 'Sin transportista'}</>}
             {c.toneladas_cargadas != null && ` · ${Number(c.toneladas_cargadas).toLocaleString('es-BO')} t ${pesado ? 'en balanza' : 'previstas'}`}
           </p>

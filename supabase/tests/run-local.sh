@@ -174,6 +174,8 @@ for f in migrations/*.sql; do
   # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
   [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
+  # Plan Maestro · F0-E (accesos): va después de F2, al final, con su prueba.
+  [[ "$f" == *20280502000100_accesos_f0e.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3192,6 +3194,17 @@ echo "→ ida y vuelta de la reversión (F2)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280430000100_f2_apertura_consolidacion.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f2-antes.sql - || { echo "FALLÓ: la reversión de F2 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280430000100_f2_apertura_consolidacion.sql
+# Plan Maestro · F0-E: accesos a facturas, registro de aperturas y funciones auxiliares.
+echo "→ F0-E · accesos"
+HUELLA_F0E="select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '|' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('abrir_documento', 'horas_hombre_turno', 'oc_linea_recibido', 'oc_linea_facturado', 'erp_roles_tercero', 'fin_tercero_roles', 'tipo_cuadrilla_en') union all select md5(string_agg(polname || pg_get_expr(polqual, polrelid), '|' order by polname)) from pg_policy where polname in ('documentos_archivo_leer', 'vl_plantas_leer')"
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" > "/tmp/$DB.accesos_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f tests/567_accesos_f0e.sql
+echo "→ ida y vuelta de la reversión (accesos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" | cmp -s - "/tmp/$DB.accesos_antes" || { echo "FALLÓ: la reversión de F0-E no dejó las reglas y funciones como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

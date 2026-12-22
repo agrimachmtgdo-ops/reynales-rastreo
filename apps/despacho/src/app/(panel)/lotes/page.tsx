@@ -1,3 +1,4 @@
+import { EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
@@ -421,7 +422,7 @@ function DestinosLote({ q, filas, error, por, historicos }: { q: string; filas: 
           <ul>
             {g.cargas.map((f) => (
               <li key={`${f.asignacion_id}-${f.lote}-${f.presentacion}`}>
-                <Link href={`/misiones/${f.mision_id}`}>{f.mision}</Link> · {f.cliente} · {nombreEtapa(f)} · {cantidadCarga(f)}
+                <EnlacePantalla href={`/misiones/${f.mision_id}`}>{f.mision}</EnlacePantalla> · {f.cliente} · {nombreEtapa(f)} · {cantidadCarga(f)}
                 <span className="detalle"> · lote <Link href={`/lotes/ficha?lote=${encodeURIComponent(f.lote)}`}>{f.lote}</Link>{f.placa ? ` · ${f.placa}` : ''}</span>
               </li>
             ))}

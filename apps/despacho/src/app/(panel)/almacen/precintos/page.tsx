@@ -1,3 +1,4 @@
+import { EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -162,7 +163,7 @@ export default async function PaginaPrecintos({ searchParams }: { searchParams: 
                 {vencidas.map((m) => (
                   <tr key={m.id}>
                     <td data-etiqueta="Muestra"><strong>{m.muestra_codigo}</strong></td>
-                    <td data-etiqueta="Camión">{m.vehiculo?.placa ?? '—'}{m.mision && <> · <Link href={`/misiones/${m.mision.id}`}>{m.mision.codigo}</Link></>}</td>
+                    <td data-etiqueta="Camión">{m.vehiculo?.placa ?? '—'}{m.mision && <> · <EnlacePantalla href={`/misiones/${m.mision.id}`}>{m.mision.codigo}</EnlacePantalla></>}</td>
                     <td data-etiqueta="Cliente">{m.mision?.cliente?.razon_social ?? '—'}</td>
                     <td data-etiqueta="Cargado">{horaCorta(m.fin_carga)}</td>
                     {edita && (

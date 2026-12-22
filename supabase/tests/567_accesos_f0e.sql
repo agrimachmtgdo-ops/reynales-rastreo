@@ -1,0 +1,87 @@
+-- F0-E · accesos: quién abre el archivo de una factura, qué se anota como apertura y qué recibe una sesión que no es del panel.
+\set ON_ERROR_STOP on
+create function pg_temp.verificar(ok boolean, texto text) returns void language plpgsql as $$
+begin if ok is not true then raise exception 'FALLÓ: %', texto; end if; raise notice 'ok - %', texto; end $$;
+create function pg_temp.como(usuario uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated')::text, false) $$;
+-- «archivo,registro»: si la regla del depósito deja leer el archivo y qué responde abrir_documento.
+create function pg_temp.abre(usuario uuid, doc uuid, ruta text) returns text language plpgsql as $$
+declare v_archivo boolean; v_abre text;
+begin
+  perform pg_temp.como(usuario);
+  set local role authenticated;
+  select exists (select 1 from storage.objects where bucket_id = 'documentos' and name = ruta) into v_archivo;
+  begin
+    perform public.abrir_documento(doc); v_abre := 'abre';
+  exception when others then v_abre := sqlstate;
+  end;
+  reset role;
+  return v_archivo::text || ',' || v_abre;
+end $$;
+
+begin;
+create temp table u (perfil text, id uuid);
+do $$
+declare p text; v uuid;
+begin
+  foreach p in array array['administrador', 'gerencia', 'tesoreria', 'comercial', 'logistica', 'almacen', 'produccion', 'planta', 'porteria'] loop
+    insert into auth.users (email) values (p || '567@reynales.test') returning id into v;
+    update public.usuarios set activo = true, nombre = p || ' 567', perfiles = array[p] where id = v;
+    insert into u values (p, v);
+  end loop;
+  insert into auth.users (email) values ('otro567@reynales.test') returning id into v;
+  update public.usuarios set activo = true, nombre = 'Otro comercial 567', perfiles = '{comercial}' where id = v;
+  insert into u values ('comercial_ajeno', v);
+  insert into auth.users (email) values ('cargo567@reynales.test') returning id into v;
+  update public.usuarios set activo = true, nombre = 'Almacén con cargo 567', perfiles = '{almacen}' where id = v;
+  insert into public.erp_cargos (usuario_id, cargo) values (v, 'contadora');
+  insert into u values ('almacen_con_cargo', v), ('chofer', gen_random_uuid());
+end $$;
+insert into public.clientes (razon_social, pais, comercial_id) values ('Cliente 567', 'PE', (select id from u where perfil = 'comercial')) returning id as cli \gset
+select id as dest from public.ubicaciones where nombre = 'Puno' \gset
+select id as fab from public.ubicaciones where tipo = 'fabrica' order by nombre limit 1 \gset
+insert into public.misiones (cliente_id, origen_id, destino_id, codigo, fuera_programa_motivo) values (:'cli', :'fab', :'dest', 'MSN-567', 'Prueba 567') returning id as m \gset
+select :'m' || '/factura.pdf' as rf, :'m' || '/guia.pdf' as rg, :'m' || '/falta.pdf' as rx \gset
+insert into storage.objects (bucket_id, name) values ('documentos', :'rf'), ('documentos', :'rg');
+insert into public.documentos (mision_id, tipo, numero, ruta_archivo) values (:'m', 'factura', 'F-567', :'rf') returning id as df \gset
+insert into public.documentos (mision_id, tipo, numero, ruta_archivo) values (:'m', 'guia', 'G-567', :'rg') returning id as dg \gset
+insert into public.documentos (mision_id, tipo, numero, ruta_archivo) values (:'m', 'guia', 'G-568', :'rx') returning id as dx \gset
+
+create temp table r as select perfil, pg_temp.abre(id, :'df', :'rf') as factura, pg_temp.abre(id, :'dg', :'rg') as guia from u;
+select pg_temp.verificar((select count(*) = 6 from r where factura = 'true,abre' and perfil in ('administrador', 'gerencia', 'tesoreria', 'comercial', 'logistica', 'almacen_con_cargo')),
+                         'abren la factura: administrador, gerencia, tesorería, el comercial del cliente, logística y quien tiene cargo en el ERP');
+select pg_temp.verificar((select count(*) = 2 from r where factura = 'false,42501' and guia = 'true,abre' and perfil in ('almacen', 'produccion')),
+                         'almacén y producción abren la guía, pero no la factura (ni por el enlace ni por el archivo)');
+select pg_temp.verificar((select count(*) = 4 from r where factura = 'false,42501' and guia = 'false,42501' and perfil in ('comercial_ajeno', 'planta', 'porteria', 'chofer')),
+                         'el comercial de otro cliente, la tableta, portería y el chofer no abren ninguno');
+select pg_temp.verificar((select count(*) from public.descargas_documentos where documento_id in (:'df', :'dg')) = 6 + 8,
+                         'solo se anotan las aperturas permitidas; un rechazo no deja apertura');
+select pg_temp.verificar(pg_temp.abre((select id from u where perfil = 'gerencia'), :'dx', :'rx') = 'false,RD404'
+                         and not exists (select 1 from public.descargas_documentos where documento_id = :'dx'), 'un archivo que falta avisa y no cuenta como abierto');
+
+update public.configuracion set valor = 'false' where clave = 'facturas_ve_logistica';
+select pg_temp.verificar(pg_temp.abre((select id from u where perfil = 'logistica'), :'df', :'rf') = 'false,42501'
+                         and pg_temp.abre((select id from u where perfil = 'logistica'), :'dg', :'rg') = 'true,abre', 'con el interruptor apagado, logística deja de abrir facturas y conserva las guías');
+select pg_temp.como((select id from u where perfil = 'almacen'));
+set local role authenticated;
+select pg_temp.verificar((select numero from public.documentos where id = :'df') = 'F-567', 'almacén sigue viendo que la factura existe: los controles de documentos no cambian');
+reset role;
+
+-- Sesión que no es del panel: las auxiliares no entregan nada; con usuario activo o tarea interna, sí.
+insert into public.terceros (nombre, documento) values ('Tercero 567', '5670001') returning id as ter \gset
+insert into public.cuadrillas (nombre, jefe, tercero_id) values ('Cuadrilla 567', 'Jefe 567', :'ter') returning id as cua \gset
+select pg_temp.como((select id from u where perfil = 'chofer'));
+set local role authenticated;
+select pg_temp.verificar(public.erp_roles_tercero(:'ter') = '{}' and public.fin_tercero_roles(:'ter') = '{}' and public.tipo_cuadrilla_en(:'cua', null) is null
+                         and not exists (select 1 from public.vl_plantas), 'la sesión del chofer no obtiene datos de terceros, cuadrillas ni plantas de venta');
+reset role;
+select pg_temp.como((select id from u where perfil = 'gerencia'));
+set local role authenticated;
+select pg_temp.verificar(public.erp_roles_tercero(:'ter') = '{cuadrilla}' and 'cuadrilla' = any(public.fin_tercero_roles(:'ter')) and public.tipo_cuadrilla_en(:'cua', null) is not null
+                         and exists (select 1 from public.vl_plantas), 'un usuario activo del panel recibe lo mismo que antes');
+reset role;
+select set_config('request.jwt.claims', '{}', false);
+select pg_temp.verificar(public.erp_roles_tercero(:'ter') = '{cuadrilla}', 'las tareas internas de la base siguen calculando');
+select pg_temp.verificar(not exists (select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'
+                                      and table_name in ('configuracion', 'tramos', 'operadores_transbordo', 'cxc_limites_credito')), 'los visitantes ya no conservan permisos en esas tablas');
+rollback;

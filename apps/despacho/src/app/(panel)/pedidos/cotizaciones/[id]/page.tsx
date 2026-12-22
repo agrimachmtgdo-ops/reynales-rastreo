@@ -1,3 +1,4 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -81,6 +82,8 @@ interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: stri
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
 export default async function PaginaCotizacion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const sinAcceso = await avisoSinAcceso(`/pedidos/cotizaciones/${id}`);
+  if (sinAcceso) return sinAcceso;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const nombreEmpresa = (await empresaPublica()).nombre_corto;
   const supabase = await crearClienteServidor();
