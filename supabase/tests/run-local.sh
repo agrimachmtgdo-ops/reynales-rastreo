@@ -177,6 +177,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
   # Documentos antes de cargar: cambia los requisitos del pedido que revisan pruebas anteriores; va al final, con su prueba.
   [[ "$f" == *20280503000100_documentos_antes_de_cargar.sql ]] && continue
+  [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3213,6 +3214,14 @@ echo "→ ida y vuelta de la reversión (documentos antes de cargar)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280503000100_documentos_antes_de_cargar.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-antes.sql - || { echo "FALLÓ: la reversión de documentos antes de cargar no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+# Control de exportaciones: solo lectura. La reversión debe dejar la base como estaba.
+echo "→ control de exportaciones"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/exp-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280506000100_control_exportaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/573_control_exportaciones.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280506000100_control_exportaciones.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/exp-antes.sql - || { echo "FALLÓ: la reversión del control de exportaciones no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280506000100_control_exportaciones.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
