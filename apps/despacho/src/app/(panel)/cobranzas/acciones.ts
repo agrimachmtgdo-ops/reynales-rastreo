@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { mensajeError } from '@/lib/errores';
+import { detalleError, mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -13,7 +13,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de Cobranzas R4 (20270803000100_cobranzas_r4.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }
@@ -52,7 +52,8 @@ export async function registrarAbono(d: DatosAbono): Promise<RespuestaAbono> {
     sha256 = createHash('sha256').update(Buffer.from(await archivo.arrayBuffer())).digest('hex');
   }
   if (!d.aceptarParecido) {
-    const { data: par } = await supabase.rpc('abonos_parecidos', { p_cliente: d.cliente_id, p_monto: d.monto, p_fecha: d.fecha_valor });
+    const { data: par, error: errPar } = await supabase.rpc('abonos_parecidos', { p_cliente: d.cliente_id, p_monto: d.monto, p_fecha: d.fecha_valor });
+    if (errPar) return { ok: false, mensaje: `No se pudo comprobar si este depósito ya está registrado: ${detalleError(errPar)}. No se guardó.` };
     const parecidos = (par ?? []) as { fecha_valor: string; monto: number; moneda: string; numero_operacion: string | null; estado: string }[];
     if (parecidos.length) {
       return { ok: false, mensaje: 'Hay un abono del mismo cliente por el mismo monto en fechas cercanas. Revise que no sea el mismo depósito.', parecidos };
@@ -310,7 +311,7 @@ export async function armarCuotasConSaldo(pedido: string, _: Resultado | null, f
     },
   });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de Cobranzas K1 (20280101000100_cobranzas_k1.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensajeError(error) };
   }
   refrescar();

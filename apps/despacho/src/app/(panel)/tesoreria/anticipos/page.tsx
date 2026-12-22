@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -28,7 +30,7 @@ export default async function PaginaAnticipos() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -43,7 +45,7 @@ export default async function PaginaAnticipos() {
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (lis.error) {
-    return <section className="tarjeta"><h1>Anticipos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de anticipos (20280209000100_erp_e6a_anticipos.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Anticipos</h1><div className="mensaje-error">{mensajeLectura('esta información', lis.error)}</div></section></>;
   }
   const anticipos = leerAnticipos(lis.data);
   // Finanzas F3: los anticipos de otros módulos se leen del libro único (fin_anticipos); si aún no está, de antes.
@@ -68,6 +70,8 @@ export default async function PaginaAnticipos() {
   const otros = unificados.filter((u) => u.origen !== 'cxp');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -253,5 +257,6 @@ export default async function PaginaAnticipos() {
         </aside>
       </div>
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import {
   camiones, AGRUPACIONES, ESTADOS, FILAS_DETALLE, agrupar, atajos, camionesFaltantes, consultaFiltros, diaMes, entero, horaMin, nombreEstado, nombrePais,
@@ -26,7 +27,7 @@ export default function VistaDespachos({ f, filas, t, programado, opciones, erro
   const visibles = f.todos ? filas : filas.slice(0, FILAS_DETALLE);
   const filtrosTexto = textoFiltros(f, opciones);
   const listaAtajos = atajos(hoy).map((a) => ({ id: a.id, texto: a.texto, activo: a.desde === f.desde && a.hasta === f.hasta, href: enlace({ desde: a.desde, hasta: a.hasta }) }));
-  const emitido = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+  const emitido = fechaHoraBo(new Date().toISOString());
 
   return (
     <div className="pagina-despachos">

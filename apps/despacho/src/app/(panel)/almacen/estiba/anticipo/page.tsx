@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -39,6 +41,8 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
     const { data } = await supabase.from('cuadrillas').select('id, nombre, jefe, tipo, activa').eq('tipo', 'externa').eq('activa', true).order('nombre');
     const lista = (data ?? []) as Cuadrilla[];
     return (
+      <>
+      <AvisoLectura />
       <section className="pagina-almacen pagina-pago-estiba">{encabezado}
         <h1>Registrar anticipo · semana del {textoSemana(semana)}</h1>
         <p className="detalle">Elija la cuadrilla. El anticipo se descuenta en la liquidación de esta semana.</p>
@@ -50,6 +54,7 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
           </ul>
         )}
       </section>
+      </>
     );
   }
 
@@ -62,17 +67,20 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
   ]);
   const c = cData as Cuadrilla | null;
   if (!c) notFound();
-  if (error || dispError) return <section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la semana: {error ?? dispError?.message}</p></section>;
+  if (error || dispError) return <><AvisoLectura /><section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la semana: {error ?? detalleError(dispError)}</p></section></>;
   const titulo = <h1>Anticipo a {c.nombre} · semana del {textoSemana(semana)}</h1>;
   if (c.tipo === 'planta') {
-    return <section className="pagina-almacen pagina-pago-estiba">{encabezado}{titulo}<p className="clave-aviso">La cuadrilla de planta no cobra estiba: no recibe anticipos.</p></section>;
+    return <><AvisoLectura /><section className="pagina-almacen pagina-pago-estiba">{encabezado}{titulo}<p className="clave-aviso">La cuadrilla de planta no cobra estiba: no recibe anticipos.</p></section></>;
   }
   if (fila && estadoDe(fila) !== 'abierta') {
     return (
+      <>
+      <AvisoLectura />
       <section className="pagina-almacen pagina-pago-estiba">{encabezado}{titulo}
         <p className="clave-aviso">La semana ya está cerrada para {c.nombre}: un anticipo nuevo va en la semana en curso.</p>
         <p><Link className="boton secundario" href={`/almacen/estiba/anticipo?cuadrilla=${c.id}`}>Anticipo en la semana actual</Link></p>
       </section>
+      </>
     );
   }
 
@@ -81,6 +89,8 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
   const ciSugerido = (ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null;
   const pagoCuenta = await datosCuentaPago(supabase, hoy);
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-pago-estiba">
       {encabezado}
       <div className="tarjeta-pago-estiba">
@@ -117,5 +127,6 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
         </div>
       </div>
     </section>
+    </>
   );
 }

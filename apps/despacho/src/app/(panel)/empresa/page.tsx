@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -31,11 +33,11 @@ export default async function PaginaEmpresa() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.esAdmin) {
-    return <section className="tarjeta"><h1>Datos de la empresa</h1><p>Solo el administrador ve y cambia los datos de la empresa.</p><Link href="/">Volver</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Datos de la empresa</h1><p>Solo el administrador ve y cambia los datos de la empresa.</p><Link href="/">Volver</Link></section></>;
   }
   const { data: fila, error } = await supabase.from('empresa').select('*').maybeSingle();
   if (error || !fila) {
-    return <section className="tarjeta"><h1>Datos de la empresa</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de datos de la empresa (Fase 0 B).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Datos de la empresa</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const e = await empresaCompleta(supabase);
   const valor = (k: string) => {
@@ -45,6 +47,8 @@ export default async function PaginaEmpresa() {
   const esLogoDelSitio = e.logo_url === LOGO_SITIO;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-empresa">
       <div className="cabecera-pagina">
         <div>
@@ -97,5 +101,6 @@ export default async function PaginaEmpresa() {
         </FormularioAccion>
       </section>
     </div>
+    </>
   );
 }

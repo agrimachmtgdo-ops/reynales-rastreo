@@ -15,15 +15,28 @@ export type SeguimientoTablero = Pick<SeguimientoCamion, 'situacion' | 'verifica
 /**
  * Lo que pide un camión, de lo más urgente a lo menos:
  * emergencia · llamar (sin contacto más allá de la alerta roja) · sin_contacto (aviso amarillo) · detenido · desvio (fuera de ruta)
- * · sin_senal (menos que el aviso: esperar) · bloqueo (detenido en un bloqueo registrado: alarmas en pausa) · null (en orden).
+ * · bloqueo_pendiente (bloqueo sin gestionar: lo avisó el chofer y nadie lo registró, o lleva más horas que el aviso a gerencia)
+ * · sin_senal (menos que el aviso: esperar) · bloqueo (informado: registrado por despacho, alarmas en pausa) · null (sin incidencias).
  */
-export type AccionCamion = 'emergencia' | 'llamar' | 'sin_contacto' | 'detenido' | 'desvio' | 'sin_senal' | 'bloqueo' | null;
+export type AccionCamion = 'emergencia' | 'llamar' | 'sin_contacto' | 'detenido' | 'desvio' | 'bloqueo_pendiente' | 'sin_senal' | 'bloqueo' | null;
 
 /** Acciones que ponen al camión en «Requieren acción» (filtro y sección de la lista). */
-export const REQUIEREN_ACCION: readonly AccionCamion[] = ['emergencia', 'llamar', 'sin_contacto', 'detenido', 'desvio'];
+export const REQUIEREN_ACCION: readonly AccionCamion[] = ['emergencia', 'llamar', 'sin_contacto', 'detenido', 'desvio', 'bloqueo_pendiente'];
+
+/** Horas de un bloqueo registrado tras las que vuelve a pedir gestión (configuracion.bloqueo_aviso_gerencia_h). */
+export const HORAS_BLOQUEO_GESTION = 24;
+
+/** Bloqueos registrados que ya pasaron el plazo: sus camiones vuelven a «Requieren acción». */
+export function bloqueosVencidos(bloqueos: { id: string; inicio?: string | null }[], horas = HORAS_BLOQUEO_GESTION, ahora = Date.now()): Set<string> {
+  return new Set(bloqueos.filter((b) => b.inicio && ahora - Date.parse(b.inicio) >= horas * 3_600_000).map((b) => b.id));
+}
 
 type Camion = Pick<AsignacionEnVivo, 'etapa' | 'ultima_senal' | 'detenido_desde' | 'emergencia_en' | 'desvio_desde' | 'bloqueo_id'>
-  & Partial<Pick<AsignacionEnVivo, 'tel_estado_en' | 'demora_desde' | 'demora_hasta'>>;
+  & Partial<Pick<AsignacionEnVivo, 'tel_estado_en' | 'demora_motivo' | 'demora_desde' | 'demora_hasta'>>;
+
+/** ¿El chofer avisó un bloqueo que sigue vigente y despacho todavía no lo registró? */
+export const bloqueoAvisado = (a: Camion, ahora = Date.now()) =>
+  a.demora_motivo === 'bloqueo' && !a.bloqueo_id && !!a.demora_hasta && Date.parse(a.demora_hasta) > ahora;
 
 /** Qué necesita el camión ahora. Un camión en un bloqueo registrado no queda «para llamar» (sus alarmas están en pausa). */
 export function accionCamion(
@@ -31,19 +44,22 @@ export function accionCamion(
   ahora = Date.now(),
   minDetenido = MINUTOS_DETENIDO,
   minSinContacto: MinutosSinContacto = MINUTOS_SIN_CONTACTO,
+  vencidos: ReadonlySet<string> = new Set(),
   seguimiento: SeguimientoTablero | null = null,
 ): AccionCamion {
   if (a.emergencia_en) return 'emergencia';
   if (a.etapa === 'programado') return null;
-  if (a.bloqueo_id) return 'bloqueo';
+  if (a.bloqueo_id) return vencidos.has(a.bloqueo_id) ? 'bloqueo_pendiente' : 'bloqueo';
   const g = grupoDe(a, ahora, minDetenido);
   if (g === 'sin_senal') {
     // Seguimiento manual autorizado: no se espera señal; pide llamar solo cuando venció la próxima verificación.
     if (seguimiento?.situacion === 'sin_cobertura') return 'sin_senal';
     if (seguimiento?.situacion === 'manual') return verificacionVencida(seguimiento, ahora) ? 'llamar' : 'sin_senal';
     const n = nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).nivel;
-    return n === 'llamar' ? 'llamar' : n === 'sin_contacto' ? 'sin_contacto' : 'sin_senal';
+    if (n === 'llamar' || n === 'sin_contacto') return n;
+    return bloqueoAvisado(a, ahora) ? 'bloqueo_pendiente' : 'sin_senal';
   }
+  if (bloqueoAvisado(a, ahora)) return 'bloqueo_pendiente';
   if (g === 'detenido') return 'detenido';
   if (a.desvio_desde) return 'desvio';
   return null;
@@ -54,12 +70,20 @@ const verificacionVencida = (s: SeguimientoTablero, ahora: number) =>
 
 export const requiereAccion = (accion: AccionCamion) => REQUIEREN_ACCION.includes(accion);
 
+/** Secciones de la lista: cada camión va en una sola. «Sin incidencias» no admite bloqueos ni teléfonos sin señal. */
+export type SeccionTablero = 'accion' | 'bloqueo' | 'espera' | 'sin_incidencias';
+export function seccionDe(accion: AccionCamion): SeccionTablero {
+  if (requiereAccion(accion)) return 'accion';
+  if (accion === 'bloqueo') return 'bloqueo';
+  return accion === 'sin_senal' ? 'espera' : 'sin_incidencias';
+}
+
 /** Tono de la barra izquierda y del texto de estado de la fila. */
 export type Tono = 'rojo' | 'oro' | 'gris' | 'verde' | 'cafe';
 
 export function tonoAccion(accion: AccionCamion, etapa: string): Tono {
   if (accion === 'emergencia' || accion === 'llamar') return 'rojo';
-  if (accion === 'sin_contacto' || accion === 'detenido' || accion === 'desvio' || accion === 'bloqueo') return 'oro';
+  if (accion === 'sin_contacto' || accion === 'detenido' || accion === 'desvio' || accion === 'bloqueo_pendiente' || accion === 'bloqueo') return 'oro';
   if (accion === 'sin_senal') return 'gris';
   if (etapa === 'programado') return 'cafe';
   return etapa === 'en_frontera' ? 'oro' : 'verde';
@@ -90,7 +114,8 @@ export function estadoCorto(
     case 'sin_senal': return `Sin señal · ${sinContacto()}`;
     case 'detenido': return `Detenido · ${duracion(minutosDetenido(a, ahora))}`;
     case 'desvio': return `Fuera de ruta · ${haceCuanto(a.desvio_desde ?? null, ahora).replace('hace ', '')}`;
-    case 'bloqueo': return 'En bloqueo';
+    case 'bloqueo_pendiente': return a.bloqueo_id ? 'Bloqueo · revisar gestión' : 'Bloqueo sin registrar';
+    case 'bloqueo': return 'Bloqueo informado';
     default: return null;
   }
 }
@@ -104,7 +129,7 @@ export interface CamionFranja {
   motivo?: string | null;
   chofer?: string | null;
 }
-export interface BloqueoFranja { id: string; lugar: string; causa: string }
+export interface BloqueoFranja { id: string; lugar: string; causa: string; inicio?: string | null }
 
 export type NivelFranja = 'emergencia' | 'llamar' | 'atencion' | 'bloqueo';
 
@@ -141,7 +166,7 @@ export function franjaTablero(
 ): Franja | null {
   const emergencias = lista.filter((c) => c.accion === 'emergencia');
   const llamar = veLlamar ? lista.filter((c) => c.accion === 'llamar') : [];
-  const revisar = lista.filter((c) => c.accion === 'sin_contacto' || c.accion === 'detenido' || c.accion === 'desvio' || (!veLlamar && c.accion === 'llamar'));
+  const revisar = lista.filter((c) => c.accion === 'sin_contacto' || c.accion === 'detenido' || c.accion === 'desvio' || c.accion === 'bloqueo_pendiente' || (!veLlamar && c.accion === 'llamar'));
   const nBloqueos = bloqueos.length;
 
   const partes = (incluir: { llamar?: boolean; revisar?: boolean }) => {
@@ -188,7 +213,7 @@ const diaLaPaz = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Am
 const horaLaPaz = (iso: string) => new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' }).format(new Date(iso));
 
 /**
- * Llegada estimada C6 en pocas palabras para la fila: «Llega hoy 19:40–21:10», «Llega hoy 22:40 – mañana 01:10» o «Llega 14/12».
+ * Llegada estimada C6 en pocas palabras para la fila: «Llega hoy 19:40–21:10», «Llega hoy 22:40 – mañana 01:10» o «Llega 14/12/2026».
  * El detalle completo (textoLlegada y detalleLlegada) va en la tarjeta abierta.
  */
 export function llegadaCorta(desde: string, hasta: string, ahora = Date.now()): string {
@@ -199,8 +224,8 @@ export function llegadaCorta(desde: string, hasta: string, ahora = Date.now()): 
   const dia = (d: string) => {
     if (d === hoy) return 'hoy';
     if (d === manana) return 'mañana';
-    const [, m, dd] = d.split('-');
-    return `${dd}/${m}`;
+    const [a, m, dd] = d.split('-');
+    return `${dd}/${m}/${a}`;
   };
   if (d1 === d2) {
     const rango = horaLaPaz(desde) === horaLaPaz(hasta) ? horaLaPaz(desde) : `${horaLaPaz(desde)}–${horaLaPaz(hasta)}`;

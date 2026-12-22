@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -19,10 +21,10 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: B
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Terceros</h1><p>Los saldos de terceros los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Terceros</h1><p>Los saldos de terceros los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { data, error } = await supabase.rpc('fin_terceros_saldos', { p_rol: rol ?? null, p_moneda: moneda ?? null });
-  if (error) return <section className="tarjeta"><h1>Terceros</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1.</div></section>;
+  if (error) return <><AvisoLectura /><section className="tarjeta"><h1>Terceros</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   const todos = filtrarSaldos(leerSaldos(data), q);
   const cuenta = {
     todos: todos.length,
@@ -46,6 +48,8 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: B
   ] as const;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -117,5 +121,6 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: B
         )}
       </section>
     </div>
+    </>
   );
 }

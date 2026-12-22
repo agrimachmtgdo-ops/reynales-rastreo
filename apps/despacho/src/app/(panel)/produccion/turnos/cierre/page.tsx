@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -47,10 +48,13 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Cierre del día</span></p>;
   if (!linea || !esId(linea.id)) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         <div className="rp-cabecera">{migas}<h1>Cierre del día</h1></div>
         <p className="vacio-catalogo">Ninguna línea registra el consumo y las mermas por día. Hoy todas las líneas lo hacen en cada turno.</p>
       </section>
+      </>
     );
   }
   const porDia = cierraPorDia(linea, fecha);
@@ -125,6 +129,8 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
     : cierreAtrasado(fecha) ? { texto: 'Falta registrar · atrasado', clase: 'rojo' } : { texto: 'Falta registrar', clase: 'oro' };
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina cd-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -284,6 +290,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
         </div>
       )}
     </section>
+    </>
   );
 }
 

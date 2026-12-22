@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
+import { olvidarPorteria } from '@/lib/porteria';
 import { correoDeIngreso } from '@/lib/ingresoCarnet';
 
 type CampoConError = 'correo' | 'clave' | null;
@@ -22,6 +23,15 @@ export default function PaginaLogin() {
   useEffect(() => {
     router.prefetch('/');
   }, [router]);
+
+  // Al salir o cambiar de cuenta no queda nada de la persona anterior: listas de Portería y formularios a medio llenar.
+  // La cola de Planta sin conexión no se toca: son registros que todavía deben enviarse.
+  useEffect(() => {
+    try {
+      olvidarPorteria(sessionStorage);
+      Object.keys(sessionStorage).filter((k) => k.startsWith('erp-borrador:')).forEach((k) => sessionStorage.removeItem(k));
+    } catch { /* sin almacenamiento */ }
+  }, []);
 
   async function ingresar(e: React.FormEvent) {
     e.preventDefault();

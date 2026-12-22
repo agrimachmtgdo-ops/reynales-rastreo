@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -15,6 +16,8 @@ export default async function PaginaEmpaqueMision({ params }: { params: Promise<
   if (!hojas.length) notFound();
   const abiertas = hojas.filter((h) => !h.salida).length;
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-empaque">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/misiones/${id}`}>‹ Volver a la misión {hojas[0]?.mision ?? ''}</Link>
@@ -25,5 +28,6 @@ export default async function PaginaEmpaqueMision({ params }: { params: Promise<
       )}
       <div className="lista-empaques">{hojas.map((h) => <ListaEmpaque key={h.asignacion_id} h={h} firmas />)}</div>
     </section>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
@@ -22,11 +23,12 @@ export default async function PaginaTiemposAlarmas({ searchParams }: { searchPar
       titulo="Tiempo de respuesta por área"
       descripcion="Cuánto tarda cada área en resolver sus alarmas, contando solo el horario laboral (L–V 8–18, sáb 8–12)." acciones={acciones} />
   );
-  if (!permisos.vePendientes) return <>{nav()}<p className="aviso-alerta tarjeta">Este reporte es solo para gerencia y administración.</p></>;
+  if (!permisos.vePendientes) return <><AvisoLectura />{nav()}<p className="aviso-alerta tarjeta">Este reporte es solo para gerencia y administración.</p></>;
 
   const { filas, anteriores, avisos, error } = await cargarTiempos(supabase, f);
   return (
     <>
+      <AvisoLectura />
       {nav(<>
         <a className="boton secundario" href={`/reportes/alarmas/exportar?${q}`}>
           {icono(<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13l4 5M12 13l-4 5" /></>)}Excel

@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import PanelRutas, { type RutaMapa, type UbicacionRuta } from '@/componentes/PanelRutas';
@@ -36,12 +38,14 @@ export default async function PaginaRutas() {
   const sinMigracion = error?.code === 'PGRST202' || error?.code === '42883';
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos">
       <CabeceraCatalogo activa="rutas" titulo="Rutas" descripcion="El camino aprobado de cada trayecto. Se dibuja en el mapa de las misiones y sirve para medir el avance y avisar desvíos." />
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de rutas de referencia (20261229000100_rutas_referencia.sql).</div>
+        <div className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
       ) : error ? (
-        <div className="mensaje-error">No se pudieron cargar las rutas: {error.message}</div>
+        <div className="mensaje-error">No se pudieron cargar las rutas: {detalleError(error)}</div>
       ) : (
         <>
           <div className="franja-cifras">
@@ -69,5 +73,6 @@ export default async function PaginaRutas() {
         </>
       )}
     </div>
+    </>
   );
 }

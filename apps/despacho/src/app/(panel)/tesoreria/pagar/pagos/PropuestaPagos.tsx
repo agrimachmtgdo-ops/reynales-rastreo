@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -74,7 +75,7 @@ export default function PropuestaPagos({ cuotas, cuentas, hoy, enDisputa }: { cu
       setElegidas({}); setReferencia(''); setNota(''); setArchivo(null);
       router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo registrar el pago.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo registrar el pago.') });
     } finally {
       setOcupado(false);
     }

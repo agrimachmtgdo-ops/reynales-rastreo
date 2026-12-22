@@ -1,6 +1,10 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { mensajeLectura } from '@/lib/errores';
+import { horaLaPaz } from '@/lib/alarmas';
+import { estadoFuente, seLeyo, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
+import UltimaLista from './UltimaLista';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +26,7 @@ function cuando(iso: string | null): string {
   if (!iso) return '—';
   const hora = new Date(iso).toLocaleTimeString('es-BO', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });
   const d = dia(iso);
-  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8)}/${d.slice(5, 7)} ${hora}`;
+  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${hora}`;
 }
 
 /** Pantalla del guardia: buscar la placa, ver si puede salir y marcar entrada o salida. */
@@ -30,18 +34,28 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const { placa: placaBuscada } = await searchParams;
   const placa = (placaBuscada ?? '').slice(0, 20).trim();
   const supabase = await crearClienteServidor();
+  // La última lista guardada en el equipo es de esta persona y de nadie más.
+  const { data: sesion } = await supabase.auth.getClaims();
+  const usuario = sesion?.claims.sub ?? '';
   const [hoy, buscados] = await Promise.all([
     supabase.rpc('porteria_camiones', { p_placa: null }),
     placa ? supabase.rpc('porteria_camiones', { p_placa: placa }) : Promise.resolve({ data: null, error: null }),
   ]);
-  const error = hoy.error ?? buscados.error;
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
-  // Venta local: si su migración no está, la sección no aparece.
-  const { data: plantas } = await supabase.rpc('vl_plantas_lista');
-  const notasVl = (await Promise.all(((plantas ?? []) as { unidad_id: string; activa: boolean }[]).filter((p) => p.activa)
-    .map(async (p) => ((await supabase.rpc('vl_carga_dia', { p_unidad: p.unidad_id })).data ?? []) as NotaVl[]))).flat()
-    .filter((n) => !placa || (n.placa ?? '').toUpperCase().includes(placa.toUpperCase()) || n.codigo.toUpperCase().includes(placa.toUpperCase()));
+  // Venta local: cada planta se lee aparte; si una falla, las demás se siguen viendo.
+  const lecturaPlantas = await supabase.rpc('vl_plantas_lista');
+  const plantas = ((lecturaPlantas.data ?? []) as { unidad_id: string; planta: string; activa: boolean }[]).filter((p) => p.activa);
+  const coincide = (n: NotaVl) => !placa || (n.placa ?? '').toUpperCase().includes(placa.toUpperCase()) || n.codigo.toUpperCase().includes(placa.toUpperCase());
+  const cargasPlanta = await Promise.all(plantas.map(async (p) => {
+    const { data, error } = await supabase.rpc('vl_carga_dia', { p_unidad: p.unidad_id });
+    const notas = (data ?? []) as NotaVl[];
+    return { ...p, error, notas, estado: estadoFuente(error, notas.length) };
+  }));
+  const leida = new Date().toISOString();
+  const hora = horaLaPaz(leida);
+  const estadoCamiones = estadoFuente(hoy.error, (hoy.data ?? []).length);
+  const reintentar = placa ? `/porteria?placa=${encodeURIComponent(placa)}` : '/porteria';
   const porEntrar = camiones.filter((c) => !c.llegada && !c.salida);
   const enPlanta = camiones.filter((c) => c.llegada && !c.salida);
   const salieron = camiones.filter((c) => c.salida);
@@ -60,27 +74,41 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
         <button className="boton" type="submit">Buscar</button>
       </form>
 
-      {error && <p className="alerta" role="alert">No se pudo leer la lista: {error.message}</p>}
-
       {placa && (
         <section aria-labelledby="pt-resultado">
           <h2 id="pt-resultado" className="visualmente-oculto">Resultado de la búsqueda</h2>
-          {encontrados.length === 0
+          {buscados.error ? (
+            <Falla texto={`No se pudo buscar la placa «${placa}». ${mensajeLectura('los camiones', buscados.error)} No significa que el camión no esté registrado: llame a logística antes de dejarlo entrar o salir.`} reintentar={reintentar} />
+          ) : encontrados.length === 0
             ? <p className="pt-vacio">No hay ningún camión con la placa «{placa}» en los últimos 3 días. Llame a logística antes de dejarlo entrar o salir.</p>
             : encontrados.map((c) => <Tarjeta key={c.asignacion_id} c={c} />)}
         </section>
       )}
 
-      {notasVl.length > 0 && (
+      {(lecturaPlantas.error || plantas.length > 0) && (
         <section aria-labelledby="pt-vl" className="pt-hoy">
-          <h2 id="pt-vl">Ventas locales de hoy</h2>
-          {notasVl.map((n) => <FilaVentaLocal key={n.id} n={n} />)}
+          <div className="pt-fuente">
+            <h2 id="pt-vl">Ventas locales de hoy</h2>
+            {lecturaPlantas.error && <Estado estado={estadoFuente(lecturaPlantas.error, 0)} hora={hora} />}
+          </div>
+          {lecturaPlantas.error && <Falla texto={mensajeLectura('las plantas con venta local', lecturaPlantas.error)} reintentar={reintentar} />}
+          {cargasPlanta.map((p) => (
+            <div key={p.unidad_id} className="pt-planta">
+              <div className="pt-fuente"><h3>{p.planta}</h3><Estado estado={p.estado} hora={hora} /></div>
+              {!seLeyo(p.estado) && <Falla texto={mensajeLectura(`las ventas locales de ${p.planta}`, p.error)} reintentar={reintentar} />}
+              <UltimaLista usuario={usuario} clave={`vl-${p.unidad_id}`} leida={leida} filas={seLeyo(p.estado) ? p.notas.map(recordarNota) : null} />
+              {p.estado === 'con_datos' && !p.notas.some(coincide) && <p className="pt-vacio">Ninguna nota de hoy coincide con «{placa}».</p>}
+              {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} />)}
+            </div>
+          ))}
         </section>
       )}
 
       <section aria-labelledby="pt-hoy" className="pt-hoy">
-        <h2 id="pt-hoy">Camiones de hoy</h2>
-        {camiones.length === 0 && <p className="pt-vacio">No hay camiones programados para hoy.</p>}
+        <div className="pt-fuente"><h2 id="pt-hoy">Camiones de hoy</h2><Estado estado={estadoCamiones} hora={hora} /></div>
+        {!seLeyo(estadoCamiones) && <Falla texto={mensajeLectura('los camiones de hoy', hoy.error)} reintentar={reintentar} />}
+        <UltimaLista usuario={usuario} clave="camiones" leida={leida} filas={seLeyo(estadoCamiones) ? camiones.map(recordarCamion) : null} />
+        {estadoCamiones === 'sin_cargas' && <p className="pt-vacio">No hay camiones programados para hoy.</p>}
         {enPlanta.length > 0 && <h3>En planta ({enPlanta.length})</h3>}
         {enPlanta.map((c) => <Fila key={c.asignacion_id} c={c} />)}
         {porEntrar.length > 0 && <h3>Por entrar ({porEntrar.length})</h3>}
@@ -92,8 +120,30 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   );
 }
 
+/** Lo que se recuerda de cada fila para un corte: sin decir «puede salir», porque eso solo vale en el momento. */
+const recordarCamion = (c: CamionPorteria): FilaRecordada => ({
+  titulo: c.placa,
+  texto: `${c.chofer ?? 'Sin chofer'} · ${c.salida ? `salió ${cuando(c.salida)}` : c.llegada ? `entró ${cuando(c.llegada)}` : `presentación ${cuando(c.presentacion)}`}`,
+});
+const recordarNota = (n: NotaVl): FilaRecordada => ({ titulo: n.placa ?? n.cliente, texto: `${n.codigo}${n.salida_en ? ` · salió ${cuando(n.salida_en)}` : ''}` });
+
+function Estado({ estado, hora }: { estado: EstadoFuente; hora: string }) {
+  return <span className={`pt-estado${seLeyo(estado) ? '' : ' falla'}`}>{textoFuente(estado, hora)}</span>;
+}
+
+/** Aviso de una consulta que falló, con el botón para volver a intentarla. */
+function Falla({ texto, reintentar }: { texto: string; reintentar: string }) {
+  return (
+    <div className="pt-falla" role="alert">
+      <p>{texto}</p>
+      <a className="boton secundario" href={reintentar}>Volver a intentar</a>
+    </div>
+  );
+}
+
 function Acciones({ c }: { c: CamionPorteria }) {
   const soloApp = c.faltantes.length > 0 && c.faltantes.every((f) => f.startsWith('Aplicación'));
+  const cargaCerrada = !c.faltantes.includes('Cierre de carga');
   if (c.salida) return null;
   return (
     <div className="pt-acciones">
@@ -102,7 +152,7 @@ function Acciones({ c }: { c: CamionPorteria }) {
       )}
       {c.puede_salir ? (
         <FormularioAccion accion={marcarSalida.bind(null, c.asignacion_id)} boton="Marcar salida"><span hidden /></FormularioAccion>
-      ) : c.llegada ? (
+      ) : c.llegada || cargaCerrada ? (
         <FormularioAccion accion={marcarSalida.bind(null, c.asignacion_id)} boton="Salió igual: registrar" claseBoton="boton peligro"
           confirmar={{
             titulo: soloApp ? `¿El camión ${c.placa} sale sin la aplicación verificada?` : `¿El camión ${c.placa} salió sin autorización?`,

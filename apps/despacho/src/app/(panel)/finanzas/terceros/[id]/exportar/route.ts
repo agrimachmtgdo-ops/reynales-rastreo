@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { libroXlsx, type Celda } from '@/lib/xlsx';
@@ -12,7 +13,7 @@ export const runtime = 'nodejs';
 const fechaValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 /** F1 · Excel del estado de cuenta de un tercero (una hoja por moneda), con saldo corrido. */
-export async function GET(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
+async function generar(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response('Tercero no válido.', { status: 400 });
   const url = new URL(peticion.url);
@@ -26,7 +27,7 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
     supabase.from('terceros').select('nombre, documento').eq('id', id).maybeSingle(),
     supabase.rpc('fin_estado_cuenta', { p_tercero: id, p_desde: desde, p_hasta: hasta }),
   ]);
-  if (error || !ter) return new Response(`No se pudo exportar: ${error?.message ?? 'tercero no encontrado'}`, { status: 500 });
+  if (error || !ter) return new Response(`No se pudo exportar: ${error ? detalleError(error) : 'tercero no encontrado'}`, { status: 500 });
   const t = ter as { nombre: string; documento: string | null };
   const movs = leerEstadoCuenta(data);
   const monedas = [...new Set(movs.map((m) => m.moneda))].sort();
@@ -48,3 +49,5 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
   const sufijo = t.nombre.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
   return respuestaXlsx(libroXlsx(hojas), `estado-cuenta-${sufijo}-${desde}-${hasta}.xlsx`);
 }
+
+export const GET = descarga(generar);

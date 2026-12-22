@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { leerCentro, leerParadasHoy } from '../leer';
 import { ListaParadas } from '../Paradas';
 
@@ -12,6 +13,7 @@ export default async function PaginaAlarmas() {
   const nombres = Object.fromEntries(extrusoras.map((x) => [x.equipo_id, `Extrusora ${x.n}`]));
   return (
     <>
+      <AvisoLectura />
       <div className="iot-titular">
         <h1>Alarmas y paradas</h1>
         <span className="iot-s">La franja de arriba avisa al momento una falla de motor o un equipo sin conexión por más de 45 s.</span>

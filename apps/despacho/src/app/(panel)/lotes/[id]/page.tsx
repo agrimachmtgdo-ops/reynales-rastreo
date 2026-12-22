@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { navesSugeridas } from '@/lib/naves';
 import { notFound, redirect } from 'next/navigation';
@@ -108,6 +109,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const pctVida = v && vida > 0 ? Math.max(0, Math.min(100, Math.round(((vida - v.dias) / vida) * 100))) : 0;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta pagina-ficha-lote">
       <p className="migas"><Link href="/lotes">Lotes</Link> / {l.codigo}</p>
       {nuevo && <div className="mensaje-ok" role="status">Lote {l.codigo} registrado. {l.estado === 'liberado' ? 'Entró liberado como inventario inicial.' : 'Queda «En producción» hasta que calidad lo libere: registre abajo los controles y el certificado.'}</div>}
@@ -284,5 +287,6 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
           nota={`Suma de ${costo.turnos.length === 1 ? 'el turno que produjo' : `los ${costo.turnos.length} turnos que produjeron`} el lote. Si esos turnos envasaron otros lotes, sus cifras van completas; la harina liberada y las bolsas son solo de este lote.`} />
       )}
     </section>
+    </>
   );
 }

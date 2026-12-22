@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { nombrePais } from '@/lib/paises';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
@@ -13,7 +14,7 @@ const celda = (v: unknown) => {
 };
 
 /** CSV de la búsqueda por lote (para un reclamo o una auditoría). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const q = (new URL(peticion.url).searchParams.get('q') ?? '').trim();
   if (q.length < 2) return new Response('Escriba al menos 2 caracteres del lote.', { status: 400 });
   const { filas, error } = await buscarLote(q);
@@ -38,3 +39,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

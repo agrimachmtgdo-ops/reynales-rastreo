@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { cargarCalidadCarga } from '@/lib/calidadCargaServidor';
 import { analizarCamion } from '@/lib/calidadCarga';
 import { leerFiltros } from '@/lib/reportes';
@@ -19,7 +19,7 @@ const num = (n: number | null | undefined) => (n === null || n === undefined ? '
 const fh = (ts: string | null) => (ts ? fechaHoraBolivia(ts) : '');
 
 /** Exporta el reporte de almacén: un renglón por camión que salió de fábrica en el período. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (permisos.soloClientesPropios) return new Response('Sin permiso.', { status: 403 });
@@ -62,3 +62,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

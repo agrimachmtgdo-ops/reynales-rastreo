@@ -74,7 +74,7 @@ test('estado en vivo de una fila', () => {
 });
 
 test('fecha y números en español', () => {
-  assert.equal(fechaHoraLaPaz(Date.parse('2026-12-16T14:04:12Z')), 'Mié 16 dic 2026 · 10:04:12');
+  assert.equal(fechaHoraLaPaz(Date.parse('2026-12-16T14:04:12Z')), 'Mié 16/12/2026 · 10:04:12');
   assert.equal(numero(4782), '4.782');
   assert.equal(numero(14.94, 1), '14,9');
 });

@@ -2,6 +2,7 @@
  * Tablero de producción (plan v2, P2): tipos de resumen_produccion() y reglas de los semáforos.
  * Todo es puro (sin base de datos) para poder probarlo. Las metas son las del plan v2; en P4 pasan a ser editables.
  */
+import { fechaBo } from './fechas.ts';
 
 export type Tono = 'bien' | 'atencion' | 'bajo' | 'neutro';
 export type ClavePeriodo = '7d' | 'mes' | 'hoy';
@@ -115,8 +116,7 @@ export const metasDe = (porLinea: MetasPorLinea | null | undefined, lineaId: str
 
 const DIA = 86_400_000;
 const sumar = (f: string, d: number) => new Date(Date.parse(`${f}T00:00:00Z`) + d * DIA).toISOString().slice(0, 10);
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const diaMes = (f: string) => `${Number(f.slice(8, 10))} de ${MESES[Number(f.slice(5, 7)) - 1]}`;
+const diaMes = (f: string) => fechaBo(f.slice(0, 10));
 
 export function leerPeriodo(v: string | undefined): ClavePeriodo {
   return v === 'mes' || v === 'hoy' ? v : '7d';
@@ -202,7 +202,7 @@ export function avisosPorAtender(lineas: ResumenLinea[], porLinea?: MetasPorLine
       if (a.tipo === 'sin_cerrar') avisos.push({ tono: 'bajo', texto: `${nombre}: ${plural(n, 'turno abierto', 'turnos abiertos')} hace más de 24 h`, href: '/produccion/turnos?estado=vencido' });
       else if (a.tipo === 'por_aprobar') avisos.push({ tono: 'atencion', texto: `${nombre}: ${plural(n, 'turno', 'turnos')} por aprobar`, href: '/produccion/turnos?estado=atender' });
       else if (a.tipo === 'cierre_dia') avisos.push({ tono: 'atencion', texto: `${nombre}: ${plural(n, 'día', 'días')} sin cierre del día`, href: '/produccion/turnos/cierre' });
-      else if (a.tipo === 'corte_pendiente') avisos.push({ tono: (a.dias ?? 0) > 2 ? 'bajo' : 'atencion', texto: `${nombre}: corte quincenal pendiente (hasta el ${a.hasta?.slice(8, 10)}/${a.hasta?.slice(5, 7)})`, href: '/produccion/balance/corte' });
+      else if (a.tipo === 'corte_pendiente') avisos.push({ tono: (a.dias ?? 0) > 2 ? 'bajo' : 'atencion', texto: `${nombre}: corte quincenal pendiente (hasta el ${a.hasta?.slice(8, 10)}/${a.hasta?.slice(5, 7)}/${a.hasta?.slice(0, 4)})`, href: '/produccion/balance/corte' });
       else if (a.tipo === 'corte_por_aprobar') avisos.push({ tono: 'atencion', texto: `${nombre}: corte quincenal por aprobar`, href: '/produccion/balance/corte' });
       else if (a.tipo === 'silo_antiguo') avisos.push({ tono: (a.dias ?? 0) >= m.siloDias.bajo ? 'bajo' : 'atencion', texto: `Silo ${a.silo}: harina de hace ${plural(Number(a.dias ?? 0), 'día', 'días')}`, href: '/produccion/silos' });
     }

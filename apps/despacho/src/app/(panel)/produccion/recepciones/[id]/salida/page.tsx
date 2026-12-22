@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -51,6 +52,8 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   const problemas = esMateriaPrima(r.tipo) ? problemasMuestra(castigosR.length ? gradoMuestra(castigosR, valores) : null, r.insectos_vivos ?? null, r.olor ?? null) : [];
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <p className="rp-migas"><Link href="/produccion/recepciones">Producción › Recepciones</Link> › <span>Salida de {r.placa}</span></p>
@@ -95,5 +98,6 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
         </>
       )}
     </section>
+    </>
   );
 }

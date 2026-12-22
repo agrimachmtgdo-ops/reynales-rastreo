@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -17,14 +18,16 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
 
   const volver = <Link href={`/pedidos/${id}`}>Volver al pedido</Link>;
   if (p.estado !== 'borrador') {
-    return <section className="tarjeta"><h1>{p.codigo}</h1><p>El pedido ya está confirmado. Su programa de envíos se cambia en la ficha del pedido; si el cliente cambió la orden, cancele el pedido y cárguelo de nuevo.</p>{volver}</section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>{p.codigo}</h1><p>El pedido ya está confirmado. Su programa de envíos se cambia en la ficha del pedido; si el cliente cambió la orden, cancele el pedido y cárguelo de nuevo.</p>{volver}</section></>;
   }
   if (!puede) {
-    return <section className="tarjeta"><h1>{p.codigo}</h1><p>Solo el administrador o el comercial de este cliente pueden cambiar el pedido.</p>{volver}</section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>{p.codigo}</h1><p>Solo el administrador o el comercial de este cliente pueden cambiar el pedido.</p>{volver}</section></>;
   }
   const { clientes, ubicaciones, productos } = await opcionesPedido();
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
         <div>
@@ -39,5 +42,6 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
           entrega_desde: p.entrega_desde, entrega_hasta: p.entrega_hasta, destino_id: p.destino_id, incoterm: p.incoterm, notas: p.notas,
         }} />
     </div>
+    </>
   );
 }

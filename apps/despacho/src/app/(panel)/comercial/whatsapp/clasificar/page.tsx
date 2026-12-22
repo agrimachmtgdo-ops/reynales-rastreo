@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -18,7 +20,7 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Clasificar conversaciones</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Clasificar conversaciones</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   // Saltadas en esta visita (máximo 200, para que la dirección no crezca sin fin).
   const saltar = (sp.saltar ?? '').split(',').filter((x) => UUID.test(x)).slice(-200);
@@ -35,9 +37,7 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
     supabase.from('clientes').select('id, razon_social').order('razon_social').limit(1000),
   ]);
   if (error || errInactivas) {
-    const m = (error ?? errInactivas)!.message;
-    const falta = m.includes('does not exist') || m.includes('Could not find');
-    return <section className="tarjeta"><h1>Clasificar conversaciones</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración W3b (20270503000100_whatsapp_w3b).' : `No se pudo leer: ${m}`}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Clasificar conversaciones</h1><div className="mensaje-error">No se pudieron leer las conversaciones: {detalleError(error ?? errInactivas)}</div></section></>;
   }
   const conv = ((convData ?? []) as Conv[])[0] ?? null;
   const t = total ?? 0;
@@ -71,6 +71,8 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
   const nombre = conv?.nombre_perfil ?? telefonoLegible(conv?.telefono ?? null);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="cla-pagina">
       <Teclas />
       <div className="cla-cabecera">
@@ -184,5 +186,6 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
         <span>Cuando escribe un número que ya es contacto de un cliente, la conversación se une sola a ese cliente y va a su comercial. {unidas ? `Esta semana se unieron solas ${unidas}.` : 'Esta semana todavía ninguna.'} Los contactos de cada cliente se cargan en Catálogos → Clientes.</span>
       </div>
     </div>
+    </>
   );
 }

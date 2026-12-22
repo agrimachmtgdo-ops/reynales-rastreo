@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -26,9 +27,9 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const { ok, error, estado, nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Anticipos y pagos" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Anticipos y pagos" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Anticipos y pagos" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
   const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas] = await Promise.all([
     supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
@@ -79,13 +80,17 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
       .map((p) => ({ tercero_id: p.tercero_id, moneda: p.moneda, monto: num(p.monto), origen_id: p.origen_id }));
     const tc = num(tcr.data) > 0 ? num(tcr.data) : null;
     return (
+      <>
+      <AvisoLectura />
       <FormularioPago action={registrarPago} terceros={terceros} documentos={documentos} saldos={saldos}
         enTramite={enTramite} tc={tc} cargo={yo.cargo} hoy={hoy} />
+      </>
     );
   }
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Pagos y anticipos" ayuda="Se registran, se aprueban y bajan la deuda solo cuando se marcan como pagados.">
         {registra && <Link href="/erp/pagos?nuevo=1" className="boton erp-boton-link">Registrar pago</Link>}
       </Encabezado>

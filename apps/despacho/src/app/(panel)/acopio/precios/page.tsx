@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { decideAcopio, veLiquidacionAcopio } from '@/lib/perfiles';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
@@ -22,24 +23,26 @@ const resumen = (v: Record<string, unknown> | null) => (v ? Object.entries(v).fi
  */
 export default async function PaginaPrecios() {
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const cabecera = (
     <CabeceraAcopio titulo="Precios y reglas" seccion="precios" permisos={permisos}
       bajada="Precio por kg de cada calibre con su vigencia, y las reglas con las que se calculan las liquidaciones. Un cambio no toca las liquidaciones aprobadas." />
   );
   if (!veLiquidacionAcopio(permisos)) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Los precios de compra los ven producción, gerencia y el administrador.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Los precios de compra los ven producción, gerencia y el administrador.</div></section></>;
   }
   const config = await leerConfiguracionLiquidacion(supabase);
-  if (!config) return <section className="rp-pagina">{cabecera}<SinLiquidacion /></section>;
+  if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinLiquidacion /></section></>;
   if (!config.productoId) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Falta elegir el producto que se acopia en Acopio → Configuración.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Falta elegir el producto que se acopia en Acopio → Configuración.</div></section></>;
   }
   const puede = decideAcopio(permisos);
   const hoy = hoyBolivia();
   const [precios, cambios] = await Promise.all([leerPrecios(supabase, config.productoId), leerCambiosLiquidacion(supabase)]);
   const calibres = config.clases.length > 0 ? config.clases : [{ id: null as string | null, codigo: 'Sin calibre' }];
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {!puede && <p className="rp-ayuda">Solo lectura: los precios y las reglas los cambian gerencia o el administrador.</p>}
@@ -123,5 +126,6 @@ export default async function PaginaPrecios() {
         </div>
       </div>
     </section>
+    </>
   );
 }

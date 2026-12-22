@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -11,7 +12,7 @@ import './conteo.css';
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Producción → Conteo de silos (obs. 45, 46 y 47; diseño Subframe «Conteo de silos»): conteo físico semanal de cada silo
@@ -43,7 +44,7 @@ export default async function PaginaConteoSilos() {
   };
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return <section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section>;
+    return <><AvisoLectura /><section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section></>;
   }
   const c = data as ConteoSemana;
   // Obs. 46 · silos de producto (harina integral): estimado al llenar y envasado real, en su propia fila.
@@ -60,6 +61,8 @@ export default async function PaginaConteoSilos() {
   const porAprobar = c.silos.filter((s) => s.conteo?.estado === 'por_aprobar');
 
   return (
+    <>
+    <AvisoLectura />
     <section className="cn-pagina">
       {cabecera(c)}
       {porAprobar.length > 0 && (
@@ -107,5 +110,6 @@ export default async function PaginaConteoSilos() {
         {permisos.veBalance && <Link className="boton secundario boton-chico" href="/produccion/balance?vista=semana">Ver balance de la semana</Link>}
       </section>
     </section>
+    </>
   );
 }

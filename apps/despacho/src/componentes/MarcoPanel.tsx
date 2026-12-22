@@ -1,4 +1,5 @@
 import Navegacion, { BarraInferior, EncabezadoMovil } from '@/componentes/Navegacion';
+import AvisoFormatoFecha from '@/componentes/AvisoFormatoFecha';
 import InstalarApp from '@/componentes/InstalarApp';
 import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { nombrePerfiles } from '@/lib/perfiles';
@@ -58,6 +59,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       <EncabezadoMovil permisos={permisos} iniciales={iniciales(nombre)} />
       <div className="panel-cuerpo">
         <main className="contenido" id="contenido" tabIndex={-1}>
+          <AvisoFormatoFecha />
           {arriba}
           {children}
         </main>

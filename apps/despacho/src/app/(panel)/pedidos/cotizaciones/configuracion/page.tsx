@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -32,10 +34,10 @@ export default async function PaginaConfiguracionComercial() {
   const empresa = await empresaCompleta(supabase);
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.autorizaPrecios) {
-    return <section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section></>;
   }
   const admin = permisos.esAdmin;
-  const [{ data: exigir }, { data: exp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: fichas }] = await Promise.all([
+  const [{ data: exigir }, { data: exp, error: eExp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: fichas }] = await Promise.all([
     supabase.rpc('config_comercial', { p_clave: 'exigir_contrato_anticipo' }),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
     supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),
@@ -48,7 +50,7 @@ export default async function PaginaConfiguracionComercial() {
   ]);
   const exigeRequisitos = exigir === true;
   if (exp == null && validez == null) {
-    return <section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cotizaciones (V1a).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">{mensajeLectura('la configuración comercial', eExp)}</div></section></>;
   }
   const e = (exp ?? {}) as Record<string, string>;
   // Fase 0 B · los datos que comparte con Configuración → Datos de la empresa (se copian desde allá al guardarla).
@@ -60,6 +62,8 @@ export default async function PaginaConfiguracionComercial() {
   const PRODUCTOS = ((productos ?? []) as { id: string; nombre: string; presentacion: string | null; partida_arancelaria: string | null }[]);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-config-comercial">
       <div className="cabecera-pagina">
         <div>
@@ -201,5 +205,6 @@ export default async function PaginaConfiguracionComercial() {
         </div>
       </section>
     </div>
+    </>
   );
 }

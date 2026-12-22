@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -15,7 +17,7 @@ export default async function PaginaRegistrar({ searchParams }: { searchParams: 
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [ctas, con, cen, ter, tcData, lim, pend, cor] = await Promise.all([
     supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4, clase').eq('activa', true).order('clase').order('banco'),
@@ -28,7 +30,7 @@ export default async function PaginaRegistrar({ searchParams }: { searchParams: 
     supabase.rpc('tesoreria_fecha_corte'),
   ]);
   if (lim.error) {
-    return <section className="tarjeta"><h1>Registrar en el libro</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del libro de tesorería (20280202000100_erp_e2a_libro.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Registrar en el libro</h1><div className="mensaje-error">{mensajeLectura('esta información', lim.error)}</div></section></>;
   }
   const l = (lim.data ?? {}) as Partial<Limites>;
   const limites: Limites = {
@@ -44,6 +46,8 @@ export default async function PaginaRegistrar({ searchParams }: { searchParams: 
   const terceros = ((ter.data ?? []) as TerceroOpcion[]).map((t) => ({ id: t.id, nombre: t.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -69,5 +73,6 @@ export default async function PaginaRegistrar({ searchParams }: { searchParams: 
           enfoque={sp.tipo === 'transferencia' ? 'transferencia' : 'movimiento'} />
       )}
     </div>
+    </>
   );
 }

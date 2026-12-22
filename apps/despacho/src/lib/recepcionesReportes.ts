@@ -231,7 +231,7 @@ export function serie(filas: Recepcion[], f: Pick<FiltrosRecepcion, 'desde' | 'h
     x.netoKg += num(r.neto_kg); x.liquidoKg += liquidoDe(r); x.camiones += 1;
   }
   const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   return claves.map((k) => ({
     clave: k,
     etiqueta: f.agrupar === 'mes' ? `${meses[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}` : f.agrupar === 'semana' ? `Sem. ${dm(k)}` : dm(k),

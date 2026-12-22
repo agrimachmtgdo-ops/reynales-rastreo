@@ -191,8 +191,9 @@ const ESPANOL = /[áéíóúñÁÉÍÓÚÑ¿¡«»]|\b(el|la|los|las|de|del|que|
  * y, o bien viene de un `raise exception` sin código (P0001), o bien tiene tildes/ñ/« » o palabras comunes del español.
  */
 export function esMensajePropio(texto: string, codigo?: string | null): boolean {
-  if (!texto || TECNICO_INGLES.test(texto)) return false;
-  return codigo === 'P0001' || ESPANOL.test(texto);
+  if (!texto) return false;
+  if (codigo === 'P0001' && ESPANOL.test(texto)) return true;
+  return !TECNICO_INGLES.test(texto) && (codigo === 'P0001' || ESPANOL.test(texto));
 }
 
 /** Nombre legible de una columna (usa NOMBRES_CAMPO; si no está, cambia «_» por espacios). */
@@ -214,6 +215,51 @@ function conPunto(texto: string): string {
   return /[.!?:]$/.test(texto.trim()) ? texto.trim() : `${texto.trim()}.`;
 }
 
+/** Aviso único cuando la base todavía no tiene una función o tabla. El nombre técnico queda en el registro interno. */
+export const NO_HABILITADA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
+
+/** Código corto y estable de un error («E-4K7Q2»): el operador lo dicta y con él se ubica el detalle en el registro. */
+export function codigoAviso(e: ErrorBase): string {
+  let h = 2166136261;
+  for (const c of `${e.code ?? ''}|${e.message ?? ''}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  return `E-${h.toString(36).toUpperCase().padStart(7, '0').slice(-5)}`;
+}
+
+/**
+ * Guarda el detalle técnico en el registro interno (registros del servidor; en el navegador, su consola) y devuelve el
+ * código que ve el operador. No se guarda `details`: puede traer datos de clientes o choferes.
+ */
+export function registrarTecnico(contexto: string, e: ErrorBase): string {
+  const codigo = codigoAviso(e);
+  console.error(JSON.stringify({ aviso: codigo, contexto, codigo: e.code ?? null, mensaje: e.message ?? null, pista: e.hint ?? null }));
+  return codigo;
+}
+
+/**
+ * Final de una frase «No se pudo leer X: …» cuando una lectura falla. Nunca muestra el texto técnico: solo un mensaje
+ * nuestro en español, o qué hacer y el código para encontrar el detalle en el registro.
+ */
+export function detalleError(error: ErrorBase | string | null | undefined): string {
+  const e: ErrorBase = typeof error === 'string' ? { message: error } : error ?? {};
+  const texto = (e.message ?? '').replace(/^.*?ERROR:\s*/, '').trim();
+  if (esMensajePropio(texto, e.code)) return texto;
+  if (e.code === '42501' || /row-level security|permission denied/i.test(texto)) return 'su usuario no tiene permiso para ver estos datos';
+  const codigo = registrarTecnico('lectura', e);
+  if (esFuncionFaltante(e)) return `esta función todavía no está habilitada; avise al administrador del sistema (código ${codigo})`;
+  return `intente de nuevo en un momento (código ${codigo})`;
+}
+
+/** Mensaje de una excepción atrapada en un formulario: el nuestro si está en español; si no, el de por defecto. */
+export function mensajeExcepcion(err: unknown, porDefecto: string): string {
+  if (!(err instanceof Error)) return porDefecto;
+  if (esMensajePropio(err.message)) return err.message;
+  return `${conPunto(porDefecto)} Revise la señal e intente de nuevo (código ${registrarTecnico('formulario', { message: err.message })}).`;
+}
+
+export const esFuncionFaltante = (e: ErrorBase) =>
+  ['PGRST202', 'PGRST204', 'PGRST205', '42883', '42P01', '42703'].includes(e.code ?? '')
+  || /Could not find the (function|table)|(relation|function|column) .* does not exist/i.test(e.message ?? '');
+
 /**
  * Traduce un rechazo de la base a un mensaje claro en español para el operador. Es el único traductor:
  * todas las acciones de servidor lo usan en vez de mostrar `error.message`.
@@ -221,7 +267,7 @@ function conPunto(texto: string): string {
  * Orden: (1) misión repetida de un envío; (2) mensajes propios en español (los `raise exception` de nuestras
  * funciones, con cualquier código) se devuelven tal cual; (3) permisos, duplicados y función faltante;
  * (4) restricciones 23514 (diccionario MENSAJES_RESTRICCION o regla genérica por nombre), 23502, 23503, 22P02, 22001;
- * (5) cualquier otro texto técnico sale como «<porDefecto> Detalle: <texto>» para que el operador pueda reportarlo.
+ * (5) cualquier otro texto técnico queda en el registro interno y el operador ve «<porDefecto>» con un código para reportarlo.
  */
 export function mensajeError(error: ErrorBase | string | null | undefined, porDefecto = 'No se pudo guardar.'): string {
   if (!error) return porDefecto;
@@ -236,8 +282,9 @@ export function mensajeError(error: ErrorBase | string | null | undefined, porDe
     return 'No tiene permiso para esta acción. La hacen logística o el administrador.';
   }
   if (codigo === '23505' || /duplicate key/i.test(texto)) return 'Ese dato ya está registrado: revise si se guardó antes.';
-  if (codigo === 'PGRST202' || codigo === '42883' || /Could not find the function/i.test(texto)) {
-    return 'Falta aplicar una actualización de la base de datos. Avise al administrador.';
+  if (esFuncionFaltante(e)) {
+    registrarTecnico('guardar', e);
+    return NO_HABILITADA;
   }
   if (codigo === '23514' || /violates check constraint/i.test(texto)) {
     const restriccion = todo.match(/check constraint "([^"]+)"/i)?.[1];
@@ -256,7 +303,22 @@ export function mensajeError(error: ErrorBase | string | null | undefined, porDe
   if (codigo === '22P02' || /invalid input syntax/i.test(texto)) return 'Un número o una fecha tiene un formato inválido. Revise los datos.';
   if (codigo === '22001' || /value too long/i.test(texto)) return 'Un texto es más largo de lo permitido. Acórtelo e intente de nuevo.';
   if (!texto) return porDefecto;
-  return `${conPunto(porDefecto)} Detalle: ${texto}`;
+  return `${conPunto(porDefecto)} Intente de nuevo; si se repite, avise al administrador con el código ${registrarTecnico('guardar', e)}.`;
+}
+
+/** La función, tabla o columna todavía no existe en la base (falta una actualización). Lo demás es una consulta que falló. */
+export const faltaMigracion = (e: { code?: string } | null | undefined) => !!e && esFuncionFaltante({ code: e.code });
+
+/**
+ * Texto para una lectura que falló. Solo dice «falta una actualización» cuando la base lo informa con su código:
+ * un corte o un permiso no se confunden con una migración sin aplicar.
+ */
+export function mensajeLectura(que: string, e: { code?: string; message?: string } | null | undefined): string {
+  if (e?.code === '42501') return `No tiene permiso para ver ${que}.`;
+  if (e?.code === 'P0001' && esMensajePropio(e.message ?? '', e.code)) return `No se pudo leer ${que}: ${conPunto(e.message ?? '')}`;
+  const codigo = registrarTecnico(`lectura de ${que}`, e ?? {});
+  if (faltaMigracion(e)) return `La consulta de ${que} todavía no está habilitada. Avise al administrador del sistema (código ${codigo}).`;
+  return `No se pudo leer ${que}. Los datos no se perdieron: actualice la página en un momento. Si se repite, avise al administrador con el código ${codigo}.`;
 }
 
 /** Mensaje cuando un cambio no tocó ninguna fila (las reglas de acceso lo ignoraron sin error). */

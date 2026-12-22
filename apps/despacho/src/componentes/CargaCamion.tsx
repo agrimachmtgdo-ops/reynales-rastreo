@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import CamposBalanza from './CamposBalanza';
 import FormularioAccion from './FormularioAccion';
 import SelectorProducto from './SelectorProducto';
@@ -81,7 +82,7 @@ export default function CargaCamion({
               <tr key={l.id}>
                 <td data-etiqueta="Lote"><strong>{l.lote}</strong>{l.lote_producido_id && <div className="detalle">Del inventario</div>}</td>
                 <td data-etiqueta="Producto">{l.producto?.nombre ?? '—'} · {nombrePresentacion(l.presentacion)}</td>
-                <td data-etiqueta="Producción">{l.fecha_produccion ? new Date(`${l.fecha_produccion}T12:00:00`).toLocaleDateString('es-BO') : '—'}</td>
+                <td data-etiqueta="Producción">{fechaBo(l.fecha_produccion)}</td>
                 <td data-etiqueta="Cantidad">{cantidadLote(l)}</td>
                 {puedeEditar && (
                   <td>

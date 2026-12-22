@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { decideAcopio, registraPagosAcopio, veCuentasAcopio, veLiquidacionAcopio } from '@/lib/perfiles';
@@ -35,13 +36,16 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
   const [{ proveedor }, sp] = await Promise.all([params, searchParams]);
   const { supabase, permisos, activo } = await contextoAcopio();
   const ve = veCuentasAcopio(permisos);
-  if (!activo) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   if (!ve) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         <CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" />
         <div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div>
       </section>
+      </>
     );
   }
   const hoy = fechaLaPaz(new Date().toISOString());
@@ -52,14 +56,17 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
     registra ? datosCuentaPago(supabase, hoy) : Promise.resolve({ cuentasPago: [], inicioLibro: null }),
   ]);
   if (faltaMigracion(error)) {
-    return <section className="rp-pagina"><CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" /><SinCuentas /></section>;
+    return <><AvisoLectura /><section className="rp-pagina"><CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" /><SinCuentas /></section></>;
   }
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         <CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" />
         <div className="mensaje-error" role="alert">No se pudo leer la cuenta del productor. Vuelva a intentarlo.</div>
       </section>
+      </>
     );
   }
   if (!datos) notFound();
@@ -73,6 +80,8 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
   const veLiq = veLiquidacionAcopio(permisos);
   const nuevo = sp.pago ? pagoDe.get(sp.pago) : undefined;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <CabeceraAcopio titulo={productor.nombre} seccion="cuentas" permisos={permisos}
         bajada={`${productor.codigo}${productor.documento ? ` · CI o NIT ${productor.documento}` : ''}${[productor.zona, productor.municipio].some(Boolean) ? ` · ${[productor.zona, productor.municipio].filter(Boolean).join(', ')}` : ''}`}
@@ -233,5 +242,6 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
         </div>
       </div>
     </section>
+    </>
   );
 }

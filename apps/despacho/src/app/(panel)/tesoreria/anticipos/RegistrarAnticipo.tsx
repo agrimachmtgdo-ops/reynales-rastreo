@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -62,7 +63,7 @@ export default function RegistrarAnticipo({ terceros, centros, cuentas, hoy, lim
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo registrar el anticipo.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo registrar el anticipo.') });
     } finally {
       setOcupado(false);
     }

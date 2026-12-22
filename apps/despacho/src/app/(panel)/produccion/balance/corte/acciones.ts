@@ -11,7 +11,7 @@ const texto = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
-const FALTA = 'Falta aplicar en Supabase la migración del corte quincenal (20271216000100_harina_corte_quincenal_e4.sql).';
+const FALTA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const limpio = (m: string) => mensajeError(m);
 const kg = (n: number) => `${Math.round(Number(n)).toLocaleString('es-BO')} kg`;
 

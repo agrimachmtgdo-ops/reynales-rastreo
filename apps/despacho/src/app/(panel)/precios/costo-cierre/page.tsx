@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -24,7 +26,7 @@ export default async function PaginaCostoCierre({ searchParams }: { searchParams
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCostoPlanta) {
-    return <section className="tarjeta"><h1>Precios</h1><p>El costo de cierre lo ven administración y gerencia.</p><Link href="/precios">Volver a Precios</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><p>El costo de cierre lo ven administración y gerencia.</p><Link href="/precios">Volver a Precios</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [{ data: costosData, error }, { data: prodData }, { data: ubiData }, { data: pisoData }, { data: yo }, { count: gerentes }, { count: porAprobar }] = await Promise.all([
@@ -47,11 +49,14 @@ export default async function PaginaCostoCierre({ searchParams }: { searchParams
   );
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-pedidos pagina-precios">
         {cabecera}
         <PestanasPrecios activa="costo" porAprobar={porAprobar ?? 0} edita={permisos.autorizaPrecios} veCosto />
-        <div className="mensaje-error">No se pudo leer el costo de cierre: {error.message.includes('does not exist') ? 'falta aplicar en Supabase la migración 20271223000100.' : error.message}</div>
+        <div className="mensaje-error">No se pudo leer el costo de cierre: {error.message.includes('does not exist') ? 'esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div>
       </div>
+      </>
     );
   }
   const costos = ((costosData ?? []) as unknown as Record<string, unknown>[]).map(leerCosto);
@@ -111,6 +116,8 @@ export default async function PaginaCostoCierre({ searchParams }: { searchParams
   const vigentes = costos.filter((c) => c.estado === 'aprobado');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-precios">
       {cabecera}
       <PestanasPrecios activa="costo" porAprobar={porAprobar ?? 0} edita={permisos.autorizaPrecios} veCosto />
@@ -208,5 +215,6 @@ export default async function PaginaCostoCierre({ searchParams }: { searchParams
         )}
       </section>
     </div>
+    </>
   );
 }

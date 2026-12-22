@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
@@ -18,7 +18,7 @@ export const runtime = 'nodejs';
  * acopio, con los mismos filtros de la pantalla. Solo el reporte que el perfil puede ver (la base igual se niega). Lee
  * el resumen y el detalle completo una vez cada uno; con más filas que el tope, pide acotar el período.
  */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const url = new URL(peticion.url);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
@@ -50,3 +50,5 @@ export async function GET(peticion: Request) {
   }
   return respuestaXlsx(libroXlsx(hojas), `${nombre}.xlsx`);
 }
+
+export const GET = descarga(generar);

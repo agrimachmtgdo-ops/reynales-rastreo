@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { celdaCsv } from '@/lib/csv';
 import { cargarCartera } from '@/lib/carteraServidor';
 import { calcularPedido } from '@/lib/cartera';
@@ -12,7 +13,7 @@ const num = (n: number) => (Math.round(n * 100) / 100).toString().replace('.', '
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
 
 /** Exporta la cartera (un renglón por envío) con los mismos filtros de la página. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const u = new URL(peticion.url).searchParams;
   const { pedidos, error } = await cargarCartera({ cliente: uuid(u.get('cliente')), producto: uuid(u.get('producto')) });
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
@@ -45,3 +46,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

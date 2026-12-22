@@ -44,7 +44,7 @@ export function filasConciliacion(turnos: TurnoProduccion[], motivos: MotivoTurn
     const est = n(t.llenado_kg);
     const env = n(t.envasado_kg);
     const c = corteDe(t.fecha, cortes);
-    const medido = c ? (c.estado === 'aprobado' ? `Corte ${c.hasta.slice(8, 10)}/${c.hasta.slice(5, 7)}` : `Corte ${c.hasta.slice(8, 10)}/${c.hasta.slice(5, 7)} por aprobar`) : null;
+    const medido = c ? (c.estado === 'aprobado' ? `Corte ${c.hasta.slice(8, 10)}/${c.hasta.slice(5, 7)}/${c.hasta.slice(0, 4)}` : `Corte ${c.hasta.slice(8, 10)}/${c.hasta.slice(5, 7)}/${c.hasta.slice(0, 4)} por aprobar`) : null;
     const motivo = porTurno.get(t.id) ?? null;
     if (t.estado === 'abierto') return { turno: t, estimadoKg: est, envasadoKg: env, diferenciaKg: null, medido, estado: 'abierto' as const, motivo };
     const dif = Math.round((env - est) * 10) / 10;

@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import {
@@ -23,7 +24,7 @@ export async function cargarResumenProducto(supabase: Cliente, f: FiltrosResumen
       .select('id, lote_id, tipo, kg, unidades, creado_en, lote:lotes_producidos!movimientos_lote_lote_id_fkey!inner(producto_id, presentacion)')
       .eq('lote.clase', f.clase satisfies ClaseResumen)
       .lt('creado_en', finDiaBolivia(f.hasta)).order('creado_en', { ascending: true }).order('id').range(desde, desde + PAGINA - 1);
-    if (r.error) { error = r.error.message; break; }
+    if (r.error) { error = detalleError(r.error); break; }
     const filas = (r.data ?? []) as unknown as MovResumen[];
     movs.push(...filas);
     if (filas.length < PAGINA) break;
@@ -32,7 +33,7 @@ export async function cargarResumenProducto(supabase: Cliente, f: FiltrosResumen
   const comparado = f.hasta >= hoy && !error;
   if (comparado) {
     const { data: lotes, error: e2 } = await supabase.from('lotes_producidos').select('producto_id, saldo_kg').eq('clase', f.clase).limit(10000);
-    if (e2) error = e2.message;
+    if (e2) error = detalleError(e2);
     else {
       saldos = new Map();
       for (const l of (lotes ?? []) as { producto_id: string; saldo_kg: number }[]) saldos.set(l.producto_id, (saldos.get(l.producto_id) ?? 0) + Number(l.saldo_kg));

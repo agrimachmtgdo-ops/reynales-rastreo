@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ConfiguracionAcopio from '@/componentes/ConfiguracionAcopio';
 import { ConfiguracionCalidadAcopio, DestinoAflatoxina } from '@/componentes/ConfiguracionCalidadAcopio';
@@ -16,13 +17,13 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PaginaConfiguracionAcopio() {
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const cabecera = (
     <CabeceraAcopio titulo="Configuración del acopio" seccion="configuracion" permisos={permisos}
       bajada="Tipo de proveedor de los productores, producto que se acopia, peso de un saco vacío y numeración de las boletas." />
   );
   if (!permisos.esAdmin) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">La configuración del acopio la cambia el administrador.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">La configuración del acopio la cambia el administrador.</div></section></>;
   }
   const [config, { data: tipos }, { data: productos }, { data: ultima }] = await Promise.all([
     leerConfiguracion(supabase),
@@ -31,9 +32,11 @@ export default async function PaginaConfiguracionAcopio() {
     supabase.from('boletas_acopio').select('numero').order('numero', { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!config) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">No se pudo leer la configuración del acopio. Vuelva a intentarlo.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">No se pudo leer la configuración del acopio. Vuelva a intentarlo.</div></section></>;
   }
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       <ConfiguracionAcopio
@@ -45,6 +48,7 @@ export default async function PaginaConfiguracionAcopio() {
       />
       <CalidadConfiguracion supabase={supabase} productoId={config.producto_id} />
     </section>
+    </>
   );
 }
 

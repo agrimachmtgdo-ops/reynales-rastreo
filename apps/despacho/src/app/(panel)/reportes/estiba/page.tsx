@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -29,6 +30,7 @@ export default async function PaginaPagosEstiba({ searchParams }: { searchParams
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="estiba" esComercial={permisos.soloClientesPropios} veCostos
         titulo="Pagos de estiba"
         descripcion={<>Pagos de semana y anticipos entregados a las cuadrillas en {nombreMes(mes)}, por fecha de pago. Los anulados se muestran pero no suman.</>}

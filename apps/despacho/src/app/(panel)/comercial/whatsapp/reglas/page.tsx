@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -23,7 +25,7 @@ export default async function PaginaReglas() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Reglas de atención</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Reglas de atención</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = fechaLaPaz(new Date().toISOString());
   const [{ data: estado }, { data: eqData }, { data: turnosData }, { data: cambiosData }, { data: ausData }, { data: confData }, { data: respData, error: errResp }, plantillas] = await Promise.all([
@@ -51,7 +53,7 @@ export default async function PaginaReglas() {
   const atencion = (atencionData ?? null) as DatosReglasAtencion | null;
   const silencio = { desde: '19:00', hasta: '07:00', ...((silencioData?.valor ?? {}) as { desde?: string; hasta?: string }) };
   if (errResp) {
-    return <section className="tarjeta"><h1>Reglas de atención</h1><div className="mensaje-error">Falta aplicar en Supabase la migración W2d (20270427000100_whatsapp_w2d).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Reglas de atención</h1><div className="mensaje-error">{mensajeLectura('esta información', errResp)}</div></section></>;
   }
   const edita = !!(estado as { puede_configurar?: boolean } | null)?.puede_configurar;
   const equipo = (eqData ?? []) as Miembro[];
@@ -72,6 +74,8 @@ export default async function PaginaReglas() {
   );
 
   return (
+    <>
+    <AvisoLectura />
     <div className="wa-reglas">
       <p className="wa-migas"><Link href="/comercial/whatsapp">WhatsApp comercial</Link> › Reglas de atención</p>
       <h1>Reglas de atención</h1>
@@ -235,6 +239,7 @@ export default async function PaginaReglas() {
         )}
       </section>
     </div>
+    </>
   );
 }
 

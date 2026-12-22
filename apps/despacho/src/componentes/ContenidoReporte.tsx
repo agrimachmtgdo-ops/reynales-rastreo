@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import {
   entregasPorSemana, formatoHoras, formatoPct, formatoTn, hallazgos, incidenciasPorMotivo, masAtrasadas,
@@ -9,7 +10,7 @@ import type { Metas } from '@/lib/metas';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { BarraMeta, BarraPartes, GraficoBarras, GraficoColumnas } from '@/componentes/GraficosReporte';
 
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fechaCorta = (f: string) => fechaBo(f);
 
 const trazo = { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false } as const;
 const ICONO = {

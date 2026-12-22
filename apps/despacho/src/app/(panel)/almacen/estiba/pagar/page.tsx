@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -34,14 +35,17 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
     <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span>
       <Link href={volver}>Estiba</Link><span aria-hidden="true">›</span><span>Registrar pago</span></nav>
   );
-  if (error || !fila) return <section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la liquidación: {error}</p></section>;
+  if (error || !fila) return <><AvisoLectura /><section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la liquidación: {error}</p></section></>;
   if (fila.estado !== 'aprobada') {
     return (
+      <>
+      <AvisoLectura />
       <section className="pagina-almacen pagina-pago-estiba">{encabezado}
         <h1>{fila.nombre} · semana del {textoSemana(semana)}</h1>
         <p className="clave-aviso">{fila.estado === 'pagada' ? 'Esta semana ya está pagada.' : 'Solo se paga una semana cerrada y aprobada (gerencia o administrador).'}</p>
         <p><Link className="boton secundario" href={fila.estado === 'pagada' ? reciboHref : volver}>{fila.estado === 'pagada' ? 'Ver el recibo' : 'Volver a Estiba'}</Link></p>
       </section>
+      </>
     );
   }
 
@@ -54,6 +58,8 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
   const saldo = Number(fila.saldo ?? 0);
   const pagoCuenta = await datosCuentaPago(supabase, hoy);
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-pago-estiba">
       {encabezado}
       <div className="tarjeta-pago-estiba">
@@ -97,5 +103,6 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
         </div>
       </div>
     </section>
+    </>
   );
 }

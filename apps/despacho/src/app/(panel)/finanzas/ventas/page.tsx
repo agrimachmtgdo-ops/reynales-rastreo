@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -13,11 +15,11 @@ export default async function PaginaVentas() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Ventas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Ventas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [pf, ant] = await Promise.all([supabase.rpc('fin_ventas_por_facturar'), supabase.rpc('fin_anticipos')]);
   if (pf.error) {
-    return <section className="tarjeta"><h1>Ventas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de ventas de Finanzas (20280227000100_fin_f3_ventas.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Ventas</h1><div className="mensaje-error">{mensajeLectura('esta información', pf.error)}</div></section></>;
   }
   const filas = leerPorFacturar(pf.data);
   const totales = totalesVentas(filas);
@@ -25,6 +27,8 @@ export default async function PaginaVentas() {
   const recibidos = recibidosPorMoneda(anticipos);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -91,5 +95,6 @@ export default async function PaginaVentas() {
         )}
       </section>
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioPedido from '@/componentes/FormularioPedido';
 import { opcionesPedido, permisosPedidos } from '@/lib/pedidosServidor';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaNuevoPedido() {
   const { puedeCargar } = await permisosPedidos();
   if (!puedeCargar) {
-    return <section className="tarjeta"><h1>Nuevo pedido</h1><p>Solo el administrador o un comercial cargan pedidos.</p><Link href="/pedidos">Volver a pedidos</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Nuevo pedido</h1><p>Solo el administrador o un comercial cargan pedidos.</p><Link href="/pedidos">Volver a pedidos</Link></section></>;
   }
   const supabase = await crearClienteServidor();
   const [{ clientes, ubicaciones, productos }, { data: recientes }, { data: abiertos }, { data: aprobadas }] = await Promise.all([
@@ -50,6 +51,8 @@ export default async function PaginaNuevoPedido() {
     if (!ultimos[r.cliente_id]) ultimos[r.cliente_id] = { producto: r.producto, destino_id: r.destino_id, incoterm: r.incoterm };
   }
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
         <div>
@@ -62,5 +65,6 @@ export default async function PaginaNuevoPedido() {
         ? <section className="tarjeta"><p>No tiene clientes disponibles. Pida al administrador que le asigne clientes en Catálogos → Clientes.</p></section>
         : <FormularioPedido id={null} clientes={clientes} ubicaciones={ubicaciones} productos={productos} ultimos={ultimos} abiertos={(abiertos ?? []) as PedidoAbierto[]} cotizaciones={cotizaciones} />}
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { CODIGOS_PAIS } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -82,6 +83,7 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="documentos" esComercial={esComercial} veCostos={permisos.veCostos}
         titulo="Documentos y expediente"
         descripcion={<>

@@ -152,7 +152,7 @@ export function detalleMovimiento(m: MovimientoKardex): string {
   const mision = m.asignacion?.mision;
   if (mision) return `${mision.codigo}${mision.etapa ? ` · ${mision.etapa.replace(/_/g, ' ')}` : ''}`;
   const t = m.evento?.turno;
-  if (t) return `Turno ${t.plantilla?.nombre ?? ''} ${t.fecha.slice(8, 10)}/${t.fecha.slice(5, 7)}${t.linea?.nombre ? ` · ${t.linea.nombre}` : ''}`.replace(/\s+/g, ' ');
+  if (t) return `Turno ${t.plantilla?.nombre ?? ''} ${t.fecha.slice(8, 10)}/${t.fecha.slice(5, 7)}/${t.fecha.slice(0, 4)}${t.linea?.nombre ? ` · ${t.linea.nombre}` : ''}`.replace(/\s+/g, ' ');
   return '';
 }
 

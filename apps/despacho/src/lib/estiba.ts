@@ -1,3 +1,4 @@
+import { fechaBo } from './fechas.ts';
 /**
  * Estiba por saco (Fase D2): semanas de lunes a domingo, unidades que se pagan por camión y textos.
  * Funciones puras (sin @reynales/shared) para poder probarlas con node --test.
@@ -243,16 +244,8 @@ export function lunesDe(f: string): string {
   return sumarDias(f, -((dow + 6) % 7));
 }
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-/** «23 al 29 de noviembre», «30 de noviembre al 6 de diciembre», con el año si cambia. */
-export function textoSemana(lunes: string): string {
-  const fin = sumarDias(lunes, 6);
-  const [a1 = 0, m1 = 1, d1 = 1] = lunes.split('-').map(Number);
-  const [a2 = 0, m2 = 1, d2 = 1] = fin.split('-').map(Number);
-  if (a1 !== a2) return `${d1} de ${MESES[m1 - 1]} de ${a1} al ${d2} de ${MESES[m2 - 1]} de ${a2}`;
-  if (m1 !== m2) return `${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
-  return `${d1} al ${d2} de ${MESES[m2 - 1]}`;
-}
+/** «23/11/2026 al 29/11/2026». */
+export const textoSemana = (lunes: string): string => `${fechaBo(lunes)} al ${fechaBo(sumarDias(lunes, 6))}`;
 
 /** ¿Se puede pagar? Solo cuando la semana ya terminó (desde el lunes siguiente). */
 export const semanaTerminada = (lunes: string, hoy: string) => sumarDias(lunes, 7) <= hoy;

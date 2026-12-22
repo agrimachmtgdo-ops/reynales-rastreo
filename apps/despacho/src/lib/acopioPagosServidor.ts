@@ -1,6 +1,7 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { nombresUsuarios } from '@/lib/acopioServidor';
+import { faltaMigracion } from '@/lib/errores';
 import type { Moneda } from '@/lib/acopioLiquidacion';
 import type { AplicacionMov, CuentaAbierta, CuentaMov, PagoMov, TipoCambioDelPago, TipoCambioPago, TipoPago } from '@/lib/acopioPagos';
 
@@ -13,7 +14,7 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
  */
 
 /** ¿La base todavía no tiene las cuentas de productores (panel publicado antes de la migración)? */
-export const faltaMigracion = (e: { code?: string } | null) => !!e && ['PGRST202', 'PGRST205', '42883', '42P01', '42703'].includes(e.code ?? '');
+export { faltaMigracion };
 
 export type Productor = { id: string; nombre: string; codigo: string; documento: string | null; zona: string | null; municipio: string | null };
 

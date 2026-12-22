@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { claveDe, type ItemExpediente } from './documentos';
@@ -70,7 +71,7 @@ export async function cargarFichaLote(lote: string, productoId?: string): Promis
   const { data: filas, error } = await supabase.from('cargas_lote')
     .select('asignacion_id, producto_id, presentacion, unidades, kg, fecha_produccion, producto:productos(nombre)')
     .eq('lote', lote.trim().toUpperCase());
-  if (error) return { ficha: null, error: error.message };
+  if (error) return { ficha: null, error: detalleError(error) };
   type FilaLote = { asignacion_id: string; producto_id: string; presentacion: Presentacion; unidades: number | null; kg: number; fecha_produccion: string | null; producto: Uno<{ nombre: string }> };
   const todas = (filas ?? []) as unknown as FilaLote[];
   // El mismo número de lote en dos productos: la persona elige cuál.
@@ -89,7 +90,7 @@ export async function cargarFichaLote(lote: string, productoId?: string): Promis
 
   // Misiones de esos camiones (las reglas de la base filtran las que la persona no puede ver).
   const { data: conLote, error: e1 } = await supabase.from('asignaciones').select('mision_id').in('id', [...delLote.keys()]);
-  if (e1) return { ficha: null, error: e1.message };
+  if (e1) return { ficha: null, error: detalleError(e1) };
   const idsMision = [...new Set((conLote ?? []).map((a) => a.mision_id as string))];
   const [mis, asig] = await Promise.all([
     supabase.from('misiones')
@@ -100,7 +101,7 @@ export async function cargarFichaLote(lote: string, productoId?: string): Promis
       .in('mision_id', idsMision).neq('etapa', 'cancelado'),
   ]);
   const e2 = mis.error ?? asig.error;
-  if (e2) return { ficha: null, error: e2.message };
+  if (e2) return { ficha: null, error: detalleError(e2) };
   type FilaMision = { id: string; codigo: string; etapa: string; factura: string | null; cliente: Uno<{ razon_social: string }>; destino: Uno<{ nombre: string; pais: string }> };
   type FilaAsig = {
     id: string; mision_id: string; tramo: number | null; etapa: string; precinto: string | null; ticket_balanza: string | null;
@@ -125,7 +126,7 @@ export async function cargarFichaLote(lote: string, productoId?: string): Promis
     Promise.all(misiones.map((m) => supabase.rpc('expediente_mision', { p_mision: m.id }))),
   ]);
   const e3 = ev.error ?? ins.error ?? pru.error ?? docs.error;
-  if (e3) return { ficha: null, error: e3.message };
+  if (e3) return { ficha: null, error: detalleError(e3) };
 
   type FilaEvento = { asignacion_id: string; tipo: string; etapa_nueva: string | null; ocurrido_en: string; detalle: Record<string, unknown> | null };
   const eventos = (ev.data ?? []) as FilaEvento[];

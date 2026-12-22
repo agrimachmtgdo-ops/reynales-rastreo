@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -30,11 +32,12 @@ export default async function PaginaReglasAlarmas() {
 
   return (
     <>
+      <AvisoLectura />
       <CabeceraCatalogo activa="alarmas" titulo="Reglas de alarmas"
         descripcion="Qué nivel tiene cada alarma, cuánto espera antes de escalar a gerencia y si está encendida." />
 
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración del centro de alarmas E2 (20270521000100_centro_alarmas_e2.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('esta información', error)}</div>
       ) : (
         <>
           <section className="tarjeta alr-reglas-ayuda">

@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -28,7 +30,7 @@ export default async function PaginaFondos() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -41,7 +43,7 @@ export default async function PaginaFondos() {
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (lis.error) {
-    return <section className="tarjeta"><h1>Fondos por rendir</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de fondos y caja chica (20280220000100_erp_e6b_fondos_caja_chica.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Fondos por rendir</h1><div className="mensaje-error">{mensajeLectura('esta información', lis.error)}</div></section></>;
   }
   const fondos = leerFondos(lis.data);
   const resumen = resumenFondos(fondos);
@@ -65,6 +67,8 @@ export default async function PaginaFondos() {
   })));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -257,5 +261,6 @@ export default async function PaginaFondos() {
         </aside>
       </div>
     </div>
+    </>
   );
 }

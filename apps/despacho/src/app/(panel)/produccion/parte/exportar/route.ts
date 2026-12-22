@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { entradasPorTipo, mermaYHisExt, type Balance } from '@/lib/balance';
@@ -11,7 +12,7 @@ const CLASE: Record<string, string> = { materia_prima: 'Materia prima', aditivo:
 const num = (n: unknown) => (n == null || n === '' ? null : Number(n));
 
 /** Parte diario en Excel: una hoja por día con las cifras por línea (las aprobadas, si el parte está aprobado). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const hoy = hoyBolivia();
   const pedido = new URL(peticion.url).searchParams.get('fecha');
   const fecha = pedido && /^\d{4}-\d{2}-\d{2}$/.test(pedido) ? pedido : hoy;
@@ -20,7 +21,7 @@ export async function GET(peticion: Request) {
     supabase.rpc('balance_dia', { p_fecha: fecha }),
     supabase.from('partes_diarios').select(SELECT_PARTE).eq('fecha', fecha).maybeSingle(),
   ]);
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: error.code === '42501' ? 403 : 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: error.code === '42501' ? 403 : 500 });
   const parte = fila as unknown as ParteDiario | null;
   const aprobado = parte?.estado === 'aprobado';
   const lineas = (aprobado ? parte!.copia.lineas : (bal ?? [])) as Balance[];
@@ -83,3 +84,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

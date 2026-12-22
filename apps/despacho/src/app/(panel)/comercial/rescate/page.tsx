@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -26,7 +28,7 @@ export default async function PaginaRescate({ searchParams }: { searchParams: Pr
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Rescate de consultas</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Rescate de consultas</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = fechaLaPaz(new Date().toISOString());
   const desde = esFecha(sp.desde) ? sp.desde : sumarDias(hoy, -180);
@@ -40,6 +42,8 @@ export default async function PaginaRescate({ searchParams }: { searchParams: Pr
     .filter((c) => !pendientes || !c.resultado);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="ac-pagina">
       <p className="wa-migas"><Link href="/comercial/whatsapp">WhatsApp comercial</Link> › Rescate</p>
       <h1>Rescate de consultas</h1>
@@ -47,7 +51,7 @@ export default async function PaginaRescate({ searchParams }: { searchParams: Pr
       <p className="wa-ayuda">Consultas de precio o producto que quedaron sin respuesta, o que se respondieron después de 24 h de atención. Esta pantalla no envía nada: abra la conversación, responda como siempre y anote aquí el resultado.</p>
       {error ? (
         <div className="mensaje-error">{error.message.includes('does not exist') || error.message.includes('Could not find')
-          ? 'Falta aplicar en Supabase la migración de atención comercial (20271006000100).' : `No se pudo leer: ${error.message}`}</div>
+          ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div>
       ) : (
         <>
           <form className="ac-filtros" action="/comercial/rescate">
@@ -106,5 +110,6 @@ export default async function PaginaRescate({ searchParams }: { searchParams: Pr
         </>
       )}
     </div>
+    </>
   );
 }

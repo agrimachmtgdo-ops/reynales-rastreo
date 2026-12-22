@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -29,7 +30,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
     <NavReportes activa="proveedores-planta" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
       titulo={titulo} descripcion={descripcion} acciones={acciones} />
   );
-  if (!permisos.veReportesPlanta) return <>{nav('Proveedores')}<SinAccesoPlanta /></>;
+  if (!permisos.veReportesPlanta) return <><AvisoLectura />{nav('Proveedores')}<SinAccesoPlanta /></>;
 
   const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase)]);
   const base = baseProveedores(filas, f, opciones.productos);
@@ -43,6 +44,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
 
   return (
     <>
+      <AvisoLectura />
       {nav(titulo, <AccionesRecepcionesReporte base={RUTA} f={f} pdfTexto={uno ? 'PDF del proveedor' : 'PDF'} />,
         uno ? 'Camiones, calidad y descuentos del proveedor en el período, con su resumen imprimible para entregarle.' : undefined)}
       <BarraRecepcionesReporte ruta={RUTA} f={f} opciones={opciones} hoy={hoy} />

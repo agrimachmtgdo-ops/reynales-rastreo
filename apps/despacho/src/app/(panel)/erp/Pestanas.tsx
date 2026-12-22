@@ -1,3 +1,4 @@
+import { mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import Ayuda from './Ayuda';
 import { LimpiarBorradores } from './Borrador';
@@ -42,13 +43,12 @@ export function SinAcceso({ titulo }: { titulo: string }) {
   );
 }
 
-export function FaltaMigracion({ titulo, fase = 1 }: { titulo: string; fase?: 1 | 2 | 3 | 4 }) {
-  const archivo = fase === 4 ? '20280311000100_erp_fase4_posicion_cierre.sql' : fase === 3 ? '20280310000100_erp_fase3_pagos_caja_bancos.sql'
-    : fase === 2 ? '20280304000100_erp_fase2_ventas_cobros.sql' : '20280303000100_erp_fase1_compras_deudas.sql';
+/** No se pudo abrir la pantalla: distingue «no habilitada en esta base» de un corte o un permiso. */
+export function FaltaMigracion({ titulo, error }: { titulo: string; error: { code?: string; message?: string } | null }) {
   return (
     <section className="tarjeta">
       <h1>{titulo}</h1>
-      <div className="mensaje-error">Falta aplicar en Supabase la migración del ERP fase {fase} ({archivo}).</div>
+      <div className="mensaje-error">{mensajeLectura('esta información', error)}</div>
     </section>
   );
 }

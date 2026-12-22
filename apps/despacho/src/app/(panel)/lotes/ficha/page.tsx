@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { cargarFichaLote, type CamionFicha, type MisionFicha } from '@/lib/fichaLoteServidor';
@@ -13,7 +15,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 export const dynamic = 'force-dynamic';
 
 const etapa = (e: string) => ETIQUETA_ETAPA[e as Etapa] ?? e;
-const fecha = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-BO');
+const fecha = (f: string) => fechaBo(f);
 
 function textoNovedad(tipo: string, d: Record<string, unknown>): string {
   if (tipo === 'emergencia') return `Emergencia: ${String(d.motivo ?? 'sin motivo')}`;
@@ -153,19 +155,25 @@ export default async function PaginaFichaLote({ searchParams }: { searchParams: 
   const { ficha, opciones, error } = lote ? await cargarFichaLote(lote, producto || undefined) : { ficha: null, opciones: undefined, error: undefined };
   if (opciones) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Lote {lote.toUpperCase()}</h1>
         <p>Este número de lote existe en más de un producto. Elija cuál:</p>
         <ul>{opciones.map((o) => <li key={o.id}><Link href={`/lotes/ficha?lote=${encodeURIComponent(lote)}&producto=${o.id}`}>{o.nombre}</Link></li>)}</ul>
       </section>
+      </>
     );
   }
   if (!ficha) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <p className={error ? 'mensaje-error' : undefined}>{error ? `No se pudo abrir la ficha: ${error}` : 'No se encontró ese lote, o no tiene acceso a sus misiones.'}</p>
         <Link href="/lotes">← Volver a Lotes</Link>
       </section>
+      </>
     );
   }
   const fabrica = ficha.misiones.flatMap((m) => m.camiones.filter((c) => c.tramo === 1 && c.lote));
@@ -178,6 +186,7 @@ export default async function PaginaFichaLote({ searchParams }: { searchParams: 
 
   return (
     <>
+      <AvisoLectura />
       <p className="no-imprimir"><Link href={`/lotes?q=${encodeURIComponent(ficha.lote)}`}>← Lotes</Link></p>
       <section className="tarjeta">
         <div className="carga-titulo">

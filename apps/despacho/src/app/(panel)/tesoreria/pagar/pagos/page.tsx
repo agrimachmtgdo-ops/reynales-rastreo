@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -24,7 +26,7 @@ export default async function PaginaPagosCxp() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [cuo, ctas, sal, pag, pend] = await Promise.all([
@@ -35,7 +37,7 @@ export default async function PaginaPagosCxp() {
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (pag.error) {
-    return <section className="tarjeta"><h1>Propuesta de pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280208000100_erp_e5b_pagos_cxp.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Propuesta de pagos</h1><div className="mensaje-error">{mensajeLectura('esta información', pag.error)}</div></section></>;
   }
   const todas = leerCuotasSaldo(cuo.data).filter((c) => c.saldo > 0);
   const enDisputa = todas.filter((c) => c.en_disputa).length;
@@ -52,6 +54,8 @@ export default async function PaginaPagosCxp() {
   const pagos = ((pag.data ?? []) as Pago[]).map((p) => ({ ...p, monto: Number(p.monto) }));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -101,5 +105,6 @@ export default async function PaginaPagosCxp() {
         </div>
       </section>
     </div>
+    </>
   );
 }

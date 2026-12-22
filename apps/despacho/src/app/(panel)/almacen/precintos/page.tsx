@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -52,6 +53,8 @@ export default async function PaginaPrecintos({ searchParams }: { searchParams: 
   const siguiente = talonarios.find((t) => t.activo && t.siguiente)?.siguiente ?? null;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-estiba pagina-precintos">
       <div className="cabecera-estiba">
         <div>
@@ -244,5 +247,6 @@ export default async function PaginaPrecintos({ searchParams }: { searchParams: 
       </aside>
       </div>
     </section>
+    </>
   );
 }

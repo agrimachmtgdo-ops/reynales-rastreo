@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { leerCotizado } from '../datos';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +10,7 @@ const celda = (v: unknown) => {
 const num = (n: number | null, dec = 2) => (n == null ? '' : String(Math.round(n * 10 ** dec) / 10 ** dec).replace('.', ','));
 
 /** Exporta «Cotizado frente a lista» del mes: por producto e Incoterm y por comercial. */
-export async function GET(req: Request) {
+async function generar(req: Request) {
   const d = await leerCotizado(new URL(req.url).searchParams.get('mes') ?? undefined);
   if (!d) return new Response('Este reporte lo ven administración, gerencia y comercial.', { status: 403 });
   if ('error' in d) return new Response(`No se pudo exportar: ${d.error}`, { status: 500 });
@@ -30,3 +31,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);
