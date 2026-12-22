@@ -471,7 +471,7 @@ end $$;
 -- Compras seguidas al mismo proveedor: cuántas, cuánto suman y qué documentos les faltan. Informa para revisar: no frena nada ni afirma una irregularidad.
 -- «posible» solo se marca cuando las compras menores de esos días pasan juntas el límite de compra menor.
 create function public.erp_compras_seguidas(p_dias integer default 90) returns table (tercero_id uuid, tercero text, desde date, hasta date, operaciones integer, importe_bs numeric, menores integer, menores_bs numeric, posible boolean, compras jsonb)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public set jit = off as $$
 begin
   perform public.exigir_permiso(public.erp_registra(), 'Las compras seguidas las ve administración.');
   return query
@@ -488,10 +488,12 @@ begin
       (select jsonb_agg(jsonb_build_object('id', o.id, 'numero', o.numero, 'fecha', o.fecha, 'moneda', o.moneda, 'total', o.total, 'menor', o.bs <= p.compra_menor_bs,
            'responsable', coalesce(nullif(btrim(o.solicitante), ''), u.nombre), 'registro', u.nombre,
            'pendientes', coalesce((select jsonb_agg(q.titulo order by q.titulo) from public.erp_doc_requisitos q
-              where q.categoria = public.erp__compra_categoria((select x from public.erp_compras x where x.id = o.id)) and q.activo and not q.manual and q.etapa in ('registrar', 'solicitar', 'aprobar', 'ejecutar')
+              where q.categoria = h.categoria and q.activo and not q.manual and q.etapa in ('registrar', 'solicitar', 'aprobar', 'ejecutar')
                 and q.codigo not in ('operacion_origen', 'concepto', 'comprobante')
-                and not exists (select 1 from jsonb_array_elements(q.acepta) a where public.erp__doc_hechos('compra', o.id) @> array(select jsonb_array_elements_text(a)))), '[]')) order by o.fecha, o.numero)
-         from k o left join public.usuarios u on u.id = o.registrado_por where o.tercero_id = v.ter and o.fecha between v.ini and v.fin)
+                and not exists (select 1 from jsonb_array_elements(q.acepta) a where h.hechos @> array(select jsonb_array_elements_text(a)))), '[]')) order by o.fecha, o.numero)
+         from k o left join public.usuarios u on u.id = o.registrado_por
+           cross join lateral (select public.erp__compra_categoria((select x from public.erp_compras x where x.id = o.id)) as categoria, public.erp__doc_hechos('compra', o.id) as hechos offset 0) h
+        where o.tercero_id = v.ter and o.fecha between v.ini and v.fin)
       from v cross join p join public.terceros t on t.id = v.ter
      where v.fin > public.erp__hoy() - greatest(1, least(coalesce(p_dias, 90), 730))
        and not exists (select 1 from v m where m.ter = v.ter and m.fin > v.fin and m.ini <= v.ini)
