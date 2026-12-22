@@ -270,7 +270,7 @@ export const faltaMigracion = (e: { code?: string } | null | undefined) =>
 export function mensajeLectura(que: string, e: { code?: string; message?: string } | null | undefined): string {
   if (faltaMigracion(e)) return `Falta aplicar una actualización de la base para ver ${que}. Avise al administrador del sistema.`;
   if (e?.code === '42501') return `No tiene permiso para ver ${que}.`;
-  return `No se pudo leer ${que}. Los datos no se perdieron: actualice la página en un momento.${e?.message ? ` Detalle: ${e.message}` : ''}`;
+  return `No se pudo leer ${que}. Los datos no se perdieron: actualice la página en un momento.${e?.message ? ` Detalle: ${conPunto(e.message)}` : ''}`;
 }
 
 /** Mensaje cuando un cambio no tocó ninguna fila (las reglas de acceso lo ignoraron sin error). */
