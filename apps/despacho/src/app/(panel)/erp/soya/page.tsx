@@ -10,6 +10,8 @@ import CifraViva from '../CifraViva';
 import Confirmar from '../Confirmar';
 import BotonEnviar from '../Envio';
 import { proponerPrecio, registrarAjuste } from '../acciones';
+import Partes from './Partes';
+import type { FichaObligacion } from '@/lib/recorridoCompras';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,9 +39,12 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
   const { data } = await supabase.rpc('erp_soya_lotes');
   const lotes = (data ?? []) as Lote[];
   const sel = lotes.find((l) => l.id === abierto);
-  const [camiones, ajustes] = sel
-    ? await Promise.all([supabase.rpc('erp_soya_lote_camiones', { p_lote: sel.id }), supabase.rpc('erp_soya_lote_ajustes', { p_lote: sel.id })])
-    : [{ data: [] }, { data: [] }];
+  // La ficha de partes es de F4: sin su migración, la pantalla queda como antes.
+  const [camiones, ajustes, ficha] = sel
+    ? await Promise.all([supabase.rpc('erp_soya_lote_camiones', { p_lote: sel.id }), supabase.rpc('erp_soya_lote_ajustes', { p_lote: sel.id }), supabase.rpc('erp_compras_obligacion', { p_tipo: 'soya', p_id: sel.id })])
+    : [{ data: [] }, { data: [] }, { data: null }];
+  const obligacion = ficha.data as FichaObligacion | null;
+  const rechazado = sel?.estado === 'en_precio' && sel.precio_t === null;
   const listaAjustes = (ajustes.data ?? []) as Ajuste[];
   const listaCamiones = (camiones.data ?? []) as Camion[];
   const toneladas = sel ? num(sel.kilos) / 1000 : 0;
@@ -76,7 +81,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
                         {l.moneda && num(l.pagado) > 0 ? <span className="erp-secundario">Pagado {monto(num(l.pagado), l.moneda)}</span> : null}
                       </td>
                       <td>
-                        <Chip tono={tonoEstado(l.estado)}>{ESTADOS[l.estado] ?? l.estado}</Chip>
+                        {l.estado === 'en_precio' && l.precio_t === null ? <Chip tono="error">Precio por corregir</Chip> : <Chip tono={tonoEstado(l.estado)}>{ESTADOS[l.estado] ?? l.estado}</Chip>}
                         {l.ajustes_pendientes > 0 && <Chip tono="espera">Ajuste por aprobar</Chip>}
                       </td>
                     </tr>
@@ -93,12 +98,12 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
           <section className="erp-tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ fontSize: 18, margin: 0 }}>Lote L-{sel.numero} · {sel.proveedor}</h2>
-              <p className="ayuda" style={{ margin: '4px 0 0' }}>{sel.producto} · {sel.camiones} camiones del {fechaCorta(sel.desde)} al {fechaCorta(sel.hasta)}</p>
+              <p className="ayuda" style={{ margin: '4px 0 0' }}>{sel.producto}{sel.camiones > 0 ? ` · ${sel.camiones} camiones del ${fechaCorta(sel.desde)} al ${fechaCorta(sel.hasta)}` : ''} · <Link href={`/erp/documento?tipo=soya&id=${sel.id}`}>Pagos y documentos</Link></p>
             </div>
             <div>
-              <Fila k="Kilos a pagar" v={kilos(num(sel.kilos))} />
+              <Fila k={sel.estado === 'aprobado' ? 'Kilos a pagar' : 'Kilos sin precio aprobado'} v={kilos(num(sel.kilos))} />
               <Fila k="Precio por tonelada" v={sel.precio_t && sel.moneda ? monto(num(sel.precio_t), sel.moneda) : '—'} />
-              <Fila k="Monto" v={sel.monto && sel.moneda ? monto(num(sel.monto), sel.moneda) : '—'} />
+              <Fila k="Monto" v={sel.monto && sel.moneda ? monto(num(sel.monto), sel.moneda) : 'Sin determinar'} />
               {sel.moneda && num(sel.pagado) > 0 ? <Fila k="Pagado" v={monto(num(sel.pagado), sel.moneda)} /> : null}
               <Fila k="Copia del RAU" v={sel.rau_copia ? 'Recibida' : 'No registrada'} />
               {sel.nota ? <Fila k="Nota" v={sel.nota} /> : null}
@@ -106,15 +111,17 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
 
             {sel.rechazo_motivo && <div className="erp-aviso error">Precio rechazado: {sel.rechazo_motivo}</div>}
 
-            {sel.estado === 'en_precio' && (
+            {sel.estado === 'en_precio' && !rechazado && (
               <div className="erp-aviso espera" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <span>Espera aprobación. Precio propuesto por {sel.precio_registrado_por}: {sel.moneda && monto(num(sel.precio_t), sel.moneda)} por tonelada
-                  = <strong>{sel.moneda && monto(num(sel.monto), sel.moneda)}</strong>.</span>
+                  = <strong>{sel.moneda && monto(Math.round(num(sel.kilos) * num(sel.precio_t) / 10) / 100, sel.moneda)}</strong>.</span>
                 {sel.puedo_aprobar ? <Decidir clase="soya_precio" id={sel.id} volver="/erp/soya" que={`el precio del lote L-${sel.numero}`} /> : <span>Lo aprueba el Gerente General.</span>}
               </div>
             )}
 
-            {sel.estado === 'abierto' && yo.registra && (
+            {obligacion && <Partes o={obligacion} numero={sel.numero} abierto={sel.estado === 'abierto' && num(sel.kilos) > 0} corrige={rechazado && !!obligacion.origen_id} registra={yo.registra} />}
+
+            {(sel.estado === 'abierto' || (rechazado && !obligacion?.origen_id)) && num(sel.kilos) > 0 && yo.registra && (
               <form action={proponerPrecio} className="erp-formulario" style={{ borderTop: '1px solid var(--e-borde)', paddingTop: 16 }}>
                 <input type="hidden" name="lote" value={sel.id} /><input type="hidden" name="volver" value="/erp/soya" />
                 <h3 style={{ margin: 0, fontSize: 15 }}>Precio negociado del lote</h3>
@@ -172,7 +179,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
               </div>
             )}
 
-            <div>
+            {!obligacion?.origen_id && <div>
               <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Camiones</h3>
               <div className="erp-tabla-envoltura" style={{ border: '1px solid var(--e-borde)', borderRadius: 10 }}>
                 <table className="erp-tabla">
@@ -189,7 +196,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
                   </tbody>
                 </table>
               </div>
-            </div>
+            </div>}
           </section>
         )}
       </div>

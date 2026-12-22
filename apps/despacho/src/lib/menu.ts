@@ -75,6 +75,8 @@ const DEFINICION: DefGrupo[] = [
   { titulo: 'Compras y Acopio', icono: 'recepciones', enlaces: [
     { href: '/erp/compras', modulo: 'erp', texto: 'Compras y órdenes', corto: 'Compras', icono: 'pedidos', claves: 'insumos proveedores orden de compra bolsas servicios', ver: veFinanzasErp },
     { href: '/erp/soya', modulo: 'erp', texto: 'Soya por lote', corto: 'Soya', icono: 'recepciones', claves: 'productores grano lote precio', ver: veFinanzasErp },
+    { href: '/erp/compras/recorrido', modulo: 'erp', texto: 'Compras hasta el pago', corto: 'Recorrido', icono: 'deudas', claves: 'obligaciones factura proveedor anticipo saldo trazabilidad', ver: veFinanzasErp },
+    { href: '/erp/compras/documentos', modulo: 'erp', texto: 'Documentos de proveedores', corto: 'Documentos', icono: 'deudas', claves: 'factura cuf liquidacion recibo retencion respaldo distribuir', ver: veFinanzasErp },
     { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', claves: 'boletas productores', ver: veAcopio },
     { href: '/acopio/productores', modulo: 'acopio', texto: 'Productores', icono: 'usuarios', claves: 'proveedores mani', ver: veAcopio },
     { href: '/acopio/precios', modulo: 'acopio', texto: 'Precios de acopio', corto: 'Precios', icono: 'precios', claves: 'calibre campaña', ver: veLiquidacionAcopio },
