@@ -124,7 +124,7 @@ select jsonb_build_array(
 -- Validación previa: revisa y no guarda.
 select pg_temp.verificar((select (r ->> 'nuevas') = '10' and (r ->> 'errores') = '0' from public.fin_apertura_cargar(:'ap', :'filas') r) and jsonb_array_length(public.fin_apertura_ver(:'ap') -> 'docs') = 0, 'la revisión previa acepta las diez filas y no guarda ninguna');
 select pg_temp.verificar((select r #>> '{filas,0,mensaje}' from public.fin_apertura_cargar(:'ap', '[{"rubro":"por_pagar","moneda":"BOB","nombre":"Nadie 568","documento":"1","fecha":"2020-01-01","importe":5,"fuente":"Factura","responsable":"Conta"}]') r) like '%no está en Terceros%', 'un tercero desconocido se rechaza: no se crea solo');
-select pg_temp.verificar((select r #>> '{filas,0,mensaje}' from public.fin_apertura_cargar(:'ap', jsonb_build_array(jsonb_build_object('rubro', 'por_pagar', 'moneda', 'BOB', 'nit', '5680001', 'documento', '2', 'fecha', :'hoy', 'importe', 5, 'fuente', 'Factura', 'responsable', 'Conta'))) r) like '%posterior al corte%', 'una fecha posterior al corte se rechaza');
+select pg_temp.verificar((select r #>> '{filas,0,mensaje}' from public.fin_apertura_cargar(:'ap', jsonb_build_array(jsonb_build_object('rubro', 'por_pagar', 'moneda', 'BOB', 'nit', '5680001', 'documento', '2', 'fecha', :'hoy', 'importe', 5, 'fuente', 'Factura', 'responsable', 'Conta'))) r) like 'La fecha de emisión es posterior al corte%', 'un documento emitido después del corte se rechaza');
 select pg_temp.verificar((select r #>> '{filas,1,mensaje}' from public.fin_apertura_cargar(:'ap', jsonb_build_array(:'filas'::jsonb -> 5, :'filas'::jsonb -> 5)) r) like '%repetida%', 'la misma línea dos veces en la plantilla se avisa');
 select pg_temp.verificar(pg_temp.error_de(format('select public.fin_apertura_cargar(%L, %L, true)', :'ap', '[{"rubro":"por_pagar","moneda":"BOB"}]')) like '%no se guardó ninguna%', 'con un error no se guarda ninguna');
 select public.fin_apertura_cargar(:'ap', :'filas', true) as r1 \gset
@@ -219,6 +219,65 @@ select id as chq from public.erp_cobros where inicial and medio = 'cheque' and e
 update public.erp_cobros set estado = 'confirmado', confirmado_en = now() where id = :'chq';
 select pg_temp.verificar(public.erp__saldo_cuenta(:'bc', :'hoy') = 10400 and public.erp__saldo_cuenta(:'bc', :'corte') = 10000, 'acreditado: el banco sube 400 desde hoy, no al corte');
 select pg_temp.verificar((select coalesce(sum(importe), 0) from public.fin__saldos(:'hoy') where unidad_id = :'pc' and rubro = 'cheques') = 0, 'y deja de estar pendiente');
+
+-- ===== Fechas del corte y documentos que el sistema ya tiene (planta D) =====
+reset role;
+insert into public.unidades_negocio (nombre, orden) values ('Planta D 568', 904) returning id as pd \gset
+insert into public.cuentas_bancarias (banco, moneda, tipo, ultimos4, uso, clase, unidad_id) values ('Banco D 568', 'BOB', 'corriente', '5684', 'cobros_pagos', 'banco', :'pd') returning id as bd \gset
+insert into public.terceros (nombre, documento) values ('Tercero D 568', '5680003') returning id as td \gset
+-- Antes de la apertura: una liquidación abierta de 500, otra de 400 ya pagada, y después del corte una compra de 90 y un cobro de 300.
+insert into public.erp_fletes (tercero_id, modalidad, total) values (:'td', 'viaje', 500) returning id as fl1, numero as nl1 \gset
+insert into public.erp_fletes (tercero_id, modalidad, total) values (:'td', 'viaje', 400) returning id as fl2, numero as nl2 \gset
+insert into public.erp_pagos (tipo, tercero_id, beneficiario_id, origen_tipo, origen_id, fecha, moneda, monto, medio, estado) values ('pago', :'td', :'td', 'flete', :'fl2', :'hoy'::date - 6, 'BOB', 400, 'transferencia', 'registrado') returning id as pg2 \gset
+insert into public.erp_compras (tercero_id, fecha, moneda, forma_pago, con_factura, factura_numero, total, estado) values (:'td', :'hoy', 'BOB', 'credito', true, 'POST-1', 90, 'recibida') returning id as cpos \gset
+insert into public.erp_libro (tercero_id, moneda, fecha, tipo, concepto, monto, origen_tipo, origen_id) values
+  (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 500, 'flete', :'fl1'), (:'td', 'BOB', :'hoy'::date - 9, 'deuda', 'Flete 568', 400, 'flete', :'fl2'),
+  (:'td', 'BOB', :'hoy'::date - 6, 'pago', 'Pago 568', -400, 'pago', :'pg2'), (:'td', 'BOB', :'hoy', 'deuda', 'Compra 568', 90, 'compra', :'cpos');
+insert into public.erp_cobros (tipo, tercero_id, fecha, moneda, tc, recibido, medio, cuenta_id, estado, confirmado_en) values ('cobro', :'td', :'hoy', 'BOB', 6.96, 300, 'transferencia', :'bd', 'confirmado', now()) returning id as cpd \gset
+insert into public.fin_ambitos (origen_tipo, origen_id, unidad_id, motivo) values ('flete', :'fl1', :'pd', 'Prueba 568'), ('flete', :'fl2', :'pd', 'Prueba 568'), ('compra', :'cpos', :'pd', 'Prueba 568'), ('cobro', :'cpd', :'pd', 'Prueba 568'), ('pago', :'pg2', :'pd', 'Prueba 568');
+
+select pg_temp.como(:'con'); set local role authenticated;
+select public.fin_apertura_crear(:'pd', :'corte') as ad \gset
+select pg_temp.verificar((select saldo is null from public.fin_apertura_plantilla(:'ad') where rubro = 'bancos'), 'una cuenta sin saldo inicial va vacía en la plantilla, no en cero');
+select pg_temp.verificar(exists (select 1 from jsonb_array_elements_text(public.fin_apertura_ver(:'ad') -> 'impide') m where m like 'Falta el saldo de Banco D 568%'), 'y la apertura no se presenta mientras falte su saldo');
+-- Emisión hasta el corte; vencimiento libre.
+create function pg_temp.doc(p_rubro text, p_doc text, p_fecha text, p_vence text, p_importe numeric, p_moneda text default 'BOB') returns jsonb language sql as $$
+  select jsonb_build_object('rubro', p_rubro, 'moneda', p_moneda, 'nit', '5680003', 'documento', p_doc, 'fecha', p_fecha, 'vence', p_vence, 'importe', p_importe, 'fuente', 'Factura', 'responsable', 'Contabilidad')
+    || case when p_rubro = 'cheques' then jsonb_build_object('banco', 'Banco X', 'cuenta', '5684') else '{}' end $$;
+create function pg_temp.dice(p_id uuid, p_fila jsonb) returns text language sql as $$ select coalesce(r #>> '{filas,0,mensaje}', r #>> '{filas,0,estado}') from public.fin_apertura_cargar(p_id, jsonb_build_array(p_fila)) r $$;
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-1', :'corte', :'v1', 10)) = 'nueva', 'emitido el mismo día del corte y con vencimiento posterior: se acepta por cobrar');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_pagar', 'E-2', :'corte', :'v1', 10)) = 'nueva', 'y por pagar');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('cheques', '900', :'corte', :'v1', 10)) = 'nueva', 'y un cheque recibido hasta el corte que se cobra después');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-1', :'f1', :'f1', 10)) = 'nueva', 'vencido antes del corte también se carga');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-3', :'hoy', :'v1', 10)) like 'La fecha de emisión es posterior al corte%', 'emitido un día después del corte: se rechaza');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('cheques', '901', :'hoy', :'v1', 10)) like 'La fecha de recepción es posterior al corte%', 'cheque recibido después del corte: se rechaza');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-4', :'corte', :'f1', 10)) like 'El vencimiento es anterior%', 'un vencimiento anterior a la emisión se rechaza');
+select pg_temp.verificar(pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-5', :'corte', null, 10)) = 'Falta el vencimiento.' and pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-6', null, :'v1', 10)) = 'Falta la fecha.'
+  and pg_temp.dice(:'ad', pg_temp.doc('por_cobrar', 'E-7', :'corte', :'v1', null)) = 'Falta el importe.', 'lo que falta se pide: no se completa con hoy ni con cero');
+select public.fin_apertura_cargar(:'ad', jsonb_build_array(
+  jsonb_build_object('rubro', 'bancos', 'moneda', 'BOB', 'cuenta', '5684', 'importe', 1000, 'extracto', 1000, 'fuente', 'Extracto', 'responsable', 'Contabilidad'),
+  pg_temp.doc('por_cobrar', 'V-1', :'corte', :'v1', 250), pg_temp.doc('por_cobrar', 'V-2', :'f1', (:'hoy'::date - 5)::text, 60), pg_temp.doc('por_pagar', 'V-3', :'corte', :'v1', 70),
+  pg_temp.doc('por_pagar', 'Fletes F-' || :'nl1', (:'hoy'::date - 9)::text, null, 500),
+  pg_temp.doc('por_pagar', 'F-' || :'nl2', (:'hoy'::date - 9)::text, null, 400), pg_temp.doc('por_pagar', 'post 1', :'corte', null, 95)), true) as rd \gset
+create temp table dd as select x.* from jsonb_to_recordset(public.fin_apertura_ver(:'ad') -> 'docs') x (id uuid, documento text, situacion text, por_registrar numeric, parecido_a text);
+select pg_temp.verificar((select situacion = 'en_sistema' and por_registrar = 0 from dd where documento = 'Fletes F-' || :'nl1'), 'la liquidación que ya está no se vuelve a registrar');
+select pg_temp.verificar((select situacion = 'parecido' and parecido_a like '%sin saldo al corte%' from dd where documento = 'F-' || :'nl2'), 'una liquidación ya pagada no revive como deuda');
+select pg_temp.verificar((select situacion = 'parecido' and parecido_a like '%posterior al corte%' from dd where documento = 'post 1'), 'una compra registrada después del corte no entra dos veces');
+select public.fin_apertura_doc_quitar(id, 'Ya estaba en el sistema') from dd where situacion = 'parecido';
+select public.fin_apertura_presentar(:'ad');
+reset role;
+create temp table libro0 as select * from public.erp_libro;
+create temp table cobro0 as select * from public.erp_cobros;
+create temp table factura0 as select * from public.erp_facturas;
+select pg_temp.como(:'gg'); set local role authenticated;
+select public.fin_apertura_decidir(:'ad', true);
+select pg_temp.verificar(pg_temp.v('Planta D 568', 'por_cobrar', 'BOB') = 310 and pg_temp.v('Planta D 568', 'por_cobrar', 'BOB', :'corte') = 310, 'por cobrar 310: lo que vence después del corte también cuenta');
+select pg_temp.verificar((select vence = :'v1'::date and saldo = 250 from public.fin_consolidado_detalle('por_cobrar', 'BOB') where documento = 'V-1') and (select vence = :'hoy'::date - 5 from public.fin_consolidado_detalle('por_cobrar', 'BOB') where documento = 'V-2'), 'cada uno con su vencimiento: V-1 por vencer y V-2 vencida');
+select pg_temp.verificar(pg_temp.v('Planta D 568', 'por_pagar', 'BOB', :'corte') = 570 and pg_temp.v('Planta D 568', 'por_pagar', 'BOB') = 660, 'por pagar al corte 500 + 70; hoy también la compra posterior de 90');
+select pg_temp.verificar(pg_temp.v('Planta D 568', 'bancos', 'BOB', :'corte') = 1000 and pg_temp.v('Planta D 568', 'bancos', 'BOB') = 1300, 'el cobro posterior al corte se conserva: 1.000 al corte y 1.300 hoy');
+reset role;
+select pg_temp.verificar(not exists (select * from libro0 except select * from public.erp_libro) and not exists (select * from cobro0 except select * from public.erp_cobros) and not exists (select * from factura0 except select * from public.erp_facturas), 'ninguna operación anterior cambió');
+select pg_temp.verificar((select count(*) = 2 and bool_and(inicial) from public.erp_facturas where tercero_id = :'td') and (select count(*) = 1 from public.erp_libro where tercero_id = :'td' and origen_tipo = 'apertura'), 'lo registrado por la apertura queda marcado como inicial, distinto de lo nuevo');
 
 -- ===== Accesos (A17) =====
 select pg_temp.como(:'gg'); set local role authenticated;

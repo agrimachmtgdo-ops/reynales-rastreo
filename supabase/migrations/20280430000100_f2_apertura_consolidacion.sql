@@ -618,6 +618,12 @@ returns table (id uuid, rubro text, moneda text, titular_id uuid, titular text, 
 language sql stable security definer set search_path = public as $$
   with a as (select * from public.fin_aperturas where id = p_id),
        p as materialized (select q.* from a, public.fin__partidas(a.corte) q where q.saldo <> 0),
+       -- Lo mismo con cualquier saldo y hasta hoy: un documento ya saldado, o registrado después del corte, tampoco se repite.
+       h as materialized (
+         select q.origen_id, q.titular_id, q.moneda, case when q.rubro in ('por_pagar', 'anticipos_proveedores') then 'proveedor' else q.rubro end grupo, q.documento, q.alias, q.fecha
+           from public.fin__partidas(public.erp__hoy()) q
+          where not exists (select 1 from public.fin_apertura_docs x join public.fin_aperturas y on y.id = x.apertura_id where x.origen_id = q.origen_id and y.estado = 'revertida')
+         union all select k.id, k.tercero_id, k.moneda, 'cheques', k.cheque_numero, null, k.fecha from public.erp_cobros k where k.medio = 'cheque' and k.estado in ('en_cartera', 'confirmado')),
        d as (select d.*, coalesce(t.nombre, c.banco || coalesce(' · ' || c.ultimos4, '')) titular, coalesce(d.tercero_id, d.cuenta_id) titular_id
                from public.fin_apertura_docs d left join public.terceros t on t.id = d.tercero_id left join public.cuentas_bancarias c on c.id = d.cuenta_id where d.apertura_id = p_id)
   select d.id, d.rubro, d.moneda, d.titular_id, d.titular, d.documento, d.fecha, d.vence, d.importe,
@@ -639,7 +645,11 @@ language sql stable security definer set search_path = public as $$
               or public.fin__normal(p.documento) = public.fin__normal(d.documento) or public.fin__normal(p.alias) = public.fin__normal(d.documento))
        order by (p.origen_id is not distinct from d.origen_id) desc, p.fecha limit 1) m on true
     left join lateral (
-      select p.documento from p where d.tercero_id is not null and p.rubro = d.rubro and p.moneda = d.moneda and p.titular_id = d.titular_id and d.importe in (p.saldo, p.importe) limit 1) par on true
+      select p.documento from p where d.tercero_id is not null and p.rubro = d.rubro and p.moneda = d.moneda and p.titular_id = d.titular_id and d.importe in (p.saldo, p.importe)
+      union all
+      select h.documento || case when h.fecha > a.corte then ' (posterior al corte)' when not exists (select 1 from p where p.origen_id = h.origen_id) then ' (sin saldo al corte)' else '' end from h
+       where d.tercero_id is not null and h.titular_id = d.titular_id and h.moneda = d.moneda and h.grupo = case when d.rubro in ('por_pagar', 'anticipos_proveedores') then 'proveedor' else d.rubro end
+         and public.fin__normal(d.documento) in (public.fin__normal(h.documento), public.fin__normal(h.alias), regexp_replace(public.fin__normal(h.documento), '^(SOYA|FLETES|ESTIBA|COMPRA)', '')) limit 1) par on true
 $$;
 
 -- Lo que el sistema tiene abierto de esa planta y nadie documentó.
@@ -730,7 +740,7 @@ begin
       if v_doc = '' or public.fin__normal(v_doc) is null then v_err := 'Falta el número de documento.';
       elsif length(v_doc) > 40 then v_err := 'El número de documento es demasiado largo.';
       elsif v_fecha is null then v_err := 'Falta la fecha.';
-      elsif v_fecha > a.corte then v_err := format('La fecha es posterior al corte (%s).', to_char(a.corte, 'DD/MM/YYYY'));
+      elsif v_fecha > a.corte then v_err := format('La fecha %s es posterior al corte (%s).', case v_rubro when 'cheques' then 'de recepción' else 'de emisión' end, to_char(a.corte, 'DD/MM/YYYY'));
       end if;
     end if;
     if v_err is null then
@@ -1012,7 +1022,9 @@ begin
   if not found or not public.fin__ve_unidad(a.unidad_id) then raise exception 'Esa apertura no existe.'; end if;
   return query
     select q.rubro, q.moneda, case when q.rubro in ('caja', 'bancos') then q.titular else (select c.banco || ' · ' || c.ultimos4 from public.cuentas_bancarias c where c.id = k.cuenta_id) end,
-           t.documento, t.nombre, case q.rubro when 'cheques' then q.alias else q.documento end, q.fecha, q.vence, k.cheque_banco, q.saldo
+           t.documento, t.nombre, case q.rubro when 'cheques' then q.alias else q.documento end, q.fecha, q.vence, k.cheque_banco,
+           -- Una cuenta sin saldo inicial aprobado no tiene saldo conocido: va vacía, no en cero.
+           case when q.rubro in ('caja', 'bancos') and not exists (select 1 from public.erp_saldos_iniciales s where s.cuenta_id = q.titular_id and s.estado = 'aprobado' and s.fecha <= a.corte) then null else q.saldo end
       from public.fin__partidas(a.corte) q left join public.terceros t on t.id = q.titular_id left join public.erp_cobros k on q.rubro = 'cheques' and k.id = q.origen_id
      where q.unidad_id = a.unidad_id and q.origen_id is not null and q.rubro not in ('productores', 'anticipos_productores')
        and (q.saldo <> 0 or (q.rubro in ('caja', 'bancos') and exists (select 1 from public.cuentas_bancarias c where c.id = q.titular_id and c.activa)))
@@ -1199,7 +1211,7 @@ begin
   ) l;
   return to_jsonb(o) || jsonb_build_object('tercero_id', v_ter, 'tercero', (select nombre from public.terceros where id = v_ter), 'unidad', (select nombre from public.unidades_negocio where id = o.unidad_id),
     'quien', (select nombre from public.usuarios where id = o.registrado_por), 'pasos', v_pasos, 'lazos', v_lazos,
-    'saldo', (select p.saldo from public.fin__partidas(public.erp__hoy(), v_ter) p where p.origen_id = p_id and p.saldo <> 0 limit 1));
+    'saldo', (select p.saldo from public.fin__partidas(public.erp__hoy(), v_ter) p where p.origen_id = p_id order by p.saldo = 0 limit 1));
 end $$;
 
 -- Aplicar un anticipo a un documento del mismo proveedor. Es la única forma en que uno baja al otro.

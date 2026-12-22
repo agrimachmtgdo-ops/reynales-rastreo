@@ -131,7 +131,7 @@ export default async function PaginaConsolidado({ searchParams }: {
           <div className="erp-tabla-envoltura"><table className="erp-tabla">
             <thead><tr><th>Cuenta</th><th>Planta</th><th className="num">Saldo</th><th>Saldo inicial</th><th>Conciliación</th></tr></thead>
             <tbody>{cuentas.map((c) => (
-              <tr key={c.cuenta_id}><td>{yo.restringido ? c.nombre : <Link href={`/erp/cuentas?cuenta=${c.cuenta_id}`}>{c.nombre}</Link>}</td><td>{c.unidad}</td><td className="num">{cifra(c.saldo, c.moneda)}</td>
+              <tr key={c.cuenta_id}><td>{yo.restringido ? c.nombre : <Link href={`/erp/cuentas?cuenta=${c.cuenta_id}`}>{c.nombre}</Link>}</td><td>{c.unidad}</td><td className="num">{c.con_apertura || Number(c.saldo) !== 0 ? cifra(c.saldo, c.moneda) : '—'}{!c.con_apertura && Number(c.saldo) !== 0 ? <span className="erp-secundario">Solo movimientos</span> : null}</td>
                 <td>{c.con_apertura ? <Chip tono="ok">Aprobado</Chip> : <Chip tono="espera">Sin saldo inicial</Chip>}</td>
                 <td>{c.clase === 'caja' ? (c.ultimo_arqueo ? `Último arqueo: ${fechaCorta(c.ultimo_arqueo)}` : <Chip tono="espera">Sin arqueo</Chip>)
                   : c.conciliada_hasta ? `Conciliada hasta el ${fechaCorta(c.conciliada_hasta)}` : <Chip tono="espera">Sin conciliar</Chip>}

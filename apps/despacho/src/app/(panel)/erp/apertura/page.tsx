@@ -244,7 +244,7 @@ function Documento({ d, edita, volver }: { d: DocApertura; edita: boolean; volve
       <td>{d.fuente}<span className="erp-secundario">{d.responsable}</span></td>
       {edita ? <td><div className="erp-acciones-fila">
         {d.situacion === 'parecido' ? <form action={docDistinto}><input type="hidden" name="doc" value={d.id} /><input type="hidden" name="volver" value={volver} />
-          <Confirmar texto="Es otro" titulo={`${d.documento} es otro documento`} detalle={`El sistema ya tiene ${d.parecido_a}, del mismo tercero, moneda e importe. Si lo confirma, se registrará también este.`} confirmar="Confirmar" motivo /></form> : null}
+          <Confirmar texto="Es otro" titulo={`${d.documento} es otro documento`} detalle={`El sistema ya tiene ${d.parecido_a}, del mismo tercero y moneda, con el mismo número o importe. Si lo confirma, se registrará también este.`} confirmar="Confirmar" motivo /></form> : null}
         <form action={quitarDocApertura}><input type="hidden" name="doc" value={d.id} /><input type="hidden" name="volver" value={volver} />
           <Confirmar texto="Quitar" titulo={`Quitar ${cuenta ? `el saldo de ${d.titular}` : d.documento}`} confirmar="Quitar" peligro motivo /></form>
       </div></td> : null}

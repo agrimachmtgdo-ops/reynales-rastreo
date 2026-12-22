@@ -46,6 +46,34 @@ test('lo que no se entiende se informa con hoja y fila', () => {
     'Por pagar 0: No se entiende la moneda «euros». Use BOB o USD.', 'Por pagar 0: No se entiende la fecha «31/02/2026». Use DD/MM/AAAA.', 'Por pagar 0: No se entiende el importe «cien».']);
 });
 
+test('las fechas: emisión hasta el corte y vencimiento libre, también en las instrucciones', () => {
+  const texto = hoja(libro(), 'Instrucciones').flat().join(' ');
+  assert.match(texto, /emisión, recibo o recepción debe ser hasta el 31\/12\/2026/);
+  assert.match(texto, /El vencimiento y la fecha de cobro de un cheque sí pueden ser posteriores/);
+  assert.doesNotMatch(texto, /nunca después/);
+  const l = libro();
+  hoja(l, 'Por cobrar').push(['12', 'Cliente', 'F-1', '31/12/2026', '15/03/2027', 'USD', null, 10, 'Factura', 'Contabilidad', null]);
+  hoja(l, 'Por pagar').push(['12', 'Proveedor', 'F-2', '30/12/2026', '01/02/2027', 'Bs', null, 20, 'Factura', 'Contabilidad', null]);
+  const r = leerPlantilla(l);
+  assert.deepEqual([r.errores, r.filas.map((f) => [f.fecha, f.vence])], [[], [['2026-12-31', '2027-03-15'], ['2026-12-30', '2027-02-01']]]);
+});
+
+test('una plantilla con el título anterior «Fecha» se sigue leyendo', () => {
+  const l = libro(); const d = hoja(l, 'Por cobrar'); const c = d.find((f) => f.includes('Moneda'))!; c[c.indexOf('Fecha de emisión')] = 'Fecha';
+  d.push(['12', 'Cliente', 'F-1', '30/12/2026', '15/03/2027', 'USD', null, 10, 'Factura', 'Contabilidad', null]);
+  const r = leerPlantilla(l);
+  assert.deepEqual([r.errores, r.filas[0]!.fecha], [[], '2026-12-30']);
+});
+
+test('una cuenta sin saldo inicial no aparece en cero, y sin importe no se carga; un cero escrito sí', () => {
+  const l = plantilla([{ ...SISTEMA[0]!, saldo: null }], { planta: 'Planta Uno', corte: '2026-12-31' }).map((h) => ({ sheet: h.nombre, data: [h.encabezado, ...h.filas] as (string | number | null)[][] }));
+  const d = l.find((x) => x.sheet === 'Bancos')!.data;
+  assert.equal(d[1]![2], 'Sin saldo inicial');
+  assert.deepEqual(leerPlantilla(l), { filas: [], errores: [], sinImporte: 1 });
+  poner(d, 1, 'Saldo en libros', 0); poner(d, 1, 'Saldo del extracto', 0);
+  assert.equal(leerPlantilla(l).filas[0]!.importe, 0);
+});
+
 test('un archivo ajeno o sin columnas se rechaza', () => {
   assert.match(leerPlantilla([{ sheet: 'Hoja1', data: [['a']] }]).errores[0]!.mensaje, /no es la plantilla/);
   const l = libro(); const d = hoja(l, 'Cajas'); const c = d.find((f) => f.includes('Moneda'))!; c[c.indexOf('Efectivo contado')] = 'Otra cosa';

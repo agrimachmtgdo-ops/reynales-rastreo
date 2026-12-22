@@ -43,7 +43,7 @@ export default async function PaginaDocumento({ searchParams }: { searchParams: 
       </Encabezado>
       <section className="erp-cifras" aria-label="Datos del documento">
         <div className="erp-cifra"><span>Importe</span><strong>{cifra(d.importe)}</strong></div>
-        <div className="erp-cifra"><span>Saldo</span><strong>{cifra(d.saldo ?? 0)}</strong></div>
+        <div className="erp-cifra"><span>Saldo</span><strong>{cifra(d.saldo)}</strong></div>
         <div className="erp-cifra"><span>Fecha</span><strong>{fechaCorta(d.fecha)}</strong><small>{d.vence ? `Vence el ${fechaCorta(d.vence)}` : 'Sin vencimiento'}</small></div>
         <div className="erp-cifra"><span>Planta</span><strong>{d.unidad ?? <Chip tono="espera">Sin planta</Chip>}</strong></div>
         <div className="erp-cifra"><span>Estado</span><strong><Chip tono={tonoEstado(d.estado)}>{estado}</Chip></strong></div>

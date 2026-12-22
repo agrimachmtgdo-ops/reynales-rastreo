@@ -32,22 +32,22 @@ export const HOJAS: { rubro: Rubro; hoja: string; ayuda: string; columnas: Colum
   { rubro: 'bancos', hoja: 'Bancos', ayuda: 'Saldo en libros y saldo del extracto. Si son distintos, la diferencia se detalla en «Por conciliar».',
     columnas: [['cuenta', 'Banco', 30], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Saldo en libros', 18], ['extracto', 'Saldo del extracto', 18], ...FINAL] },
   { rubro: 'por_conciliar', hoja: 'Por conciliar', ayuda: 'Lo que está en libros y todavía no en el extracto: positivo si suma (depósito en tránsito), negativo si resta (cheque girado sin cobrar).',
-    columnas: [['cuenta', 'Banco', 30], ['documento', 'Número de documento', 22], ['fecha', 'Fecha', 13], ['moneda', 'Moneda', 10], ['importe', 'Importe (+ o −)', 18], ...FINAL] },
-  { rubro: 'cheques', hoja: 'Cheques por acreditar', ayuda: 'Cheques recibidos que el banco todavía no acreditó. No los sume en Bancos ni los reste de lo que debe el cliente.',
+    columnas: [['cuenta', 'Banco', 30], ['documento', 'Número de documento', 22], ['fecha', 'Fecha del documento', 19], ['moneda', 'Moneda', 10], ['importe', 'Importe (+ o −)', 18], ...FINAL] },
+  { rubro: 'cheques', hoja: 'Cheques por acreditar', ayuda: 'Cheques recibidos que el banco todavía no acreditó. La fecha de cobro puede ser posterior al corte. No los sume en Bancos ni los reste de lo que debe el cliente.',
     columnas: [...TERCERO.slice(0, 2), ['documento', 'Número de cheque', 18], ['banco', 'Banco del cheque', 22], ['cuenta', 'Banco donde se deposita', 28], ['fecha', 'Recibido el', 13], ['vence', 'Fecha de cobro', 14], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Importe', 16], ...FINAL] },
-  { rubro: 'por_cobrar', hoja: 'Por cobrar', ayuda: 'Una fila por factura o nota, con lo que falta cobrar. No reste los anticipos: van en su hoja.',
-    columnas: [...TERCERO, ['fecha', 'Fecha', 13], ['vence', 'Vencimiento', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta cobrar', 16], ...FINAL] },
+  { rubro: 'por_cobrar', hoja: 'Por cobrar', ayuda: 'Una fila por factura o nota, con lo que falta cobrar. El vencimiento puede ser posterior al corte. No reste los anticipos: van en su hoja.',
+    columnas: [...TERCERO, ['fecha', 'Fecha de emisión', 17], ['vence', 'Vencimiento', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta cobrar', 16], ...FINAL] },
   { rubro: 'anticipos_clientes', hoja: 'Anticipos de clientes', ayuda: 'Dinero recibido de clientes que todavía no se aplicó a ninguna factura.',
-    columnas: [...TERCERO, ['fecha', 'Fecha', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta aplicar', 16], ...FINAL] },
-  { rubro: 'por_pagar', hoja: 'Por pagar', ayuda: 'Una fila por factura o liquidación, con lo que falta pagar. No reste los anticipos: van en su hoja.',
-    columnas: [...TERCERO, ['fecha', 'Fecha', 13], ['vence', 'Vencimiento', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta pagar', 16], ...FINAL] },
+    columnas: [...TERCERO, ['fecha', 'Fecha del recibo', 17], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta aplicar', 16], ...FINAL] },
+  { rubro: 'por_pagar', hoja: 'Por pagar', ayuda: 'Una fila por factura o liquidación, con lo que falta pagar. El vencimiento puede ser posterior al corte. No reste los anticipos: van en su hoja.',
+    columnas: [...TERCERO, ['fecha', 'Fecha de emisión', 17], ['vence', 'Vencimiento', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta pagar', 16], ...FINAL] },
   { rubro: 'anticipos_proveedores', hoja: 'Anticipos a proveedores', ayuda: 'Dinero entregado a proveedores que todavía no se aplicó a ningún documento.',
-    columnas: [...TERCERO, ['fecha', 'Fecha', 13], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta aplicar', 16], ...FINAL] },
+    columnas: [...TERCERO, ['fecha', 'Fecha del recibo', 17], ['moneda', 'Moneda', 10], SISTEMA, ['importe', 'Falta aplicar', 16], ...FINAL] },
 ];
 export const NOMBRE_RUBRO = Object.fromEntries(HOJAS.map((h) => [h.rubro, h.hoja])) as Record<Rubro, string>;
 
 export type FilaSistema = {
-  rubro: string; moneda: Moneda; cuenta: string | null; nit: string | null; nombre: string | null; documento: string; fecha: string | null; vence: string | null; banco: string | null; saldo: number;
+  rubro: string; moneda: Moneda; cuenta: string | null; nit: string | null; nombre: string | null; documento: string; fecha: string | null; vence: string | null; banco: string | null; saldo: number | null;
 };
 type HojaXlsx = { nombre: string; titulo: string[]; encabezado: string[]; filas: (string | number | null)[][]; anchos: number[]; texto: number[] };
 
@@ -57,9 +57,9 @@ export function plantilla(sistema: FilaSistema[], { planta, corte }: { planta: s
     nombre: 'Instrucciones', titulo: [`Apertura financiera · ${planta}`, `Saldos al ${fechaBo(corte)}`], encabezado: ['Paso', 'Qué hacer'], anchos: [8, 110], texto: [],
     filas: [
       [1, 'Cada hoja es un concepto. Las filas que ya aparecen son lo que el sistema tiene hoy; «Saldo en el sistema» es solo una referencia y no se importa.'],
-      [2, 'Complete el importe según el documento, el documento de respaldo y el responsable. Una fila sin importe no se importa.'],
+      [2, 'Complete el importe según el documento, el documento de respaldo y el responsable. Una fila sin importe no se importa ni se toma como cero: queda pendiente. Escriba 0 solo si comprobó que el saldo es cero.'],
       [3, 'Agregue debajo los documentos que faltan, uno por fila. No escriba totales.'],
-      [4, 'Fechas: DD/MM/AAAA, y nunca después de la fecha de corte. Moneda: BOB o USD. No convierta importes de una moneda a otra.'],
+      [4, `Fechas: DD/MM/AAAA. La fecha de emisión, recibo o recepción debe ser hasta el ${fechaBo(corte)} (el corte). El vencimiento y la fecha de cobro de un cheque sí pueden ser posteriores: cargue también lo que vence después. Moneda: BOB o USD. No convierta importes de una moneda a otra.`],
       [5, 'El cliente o proveedor debe estar registrado en Terceros. Se reconoce por su NIT o CI; si lo deja vacío, por el nombre exacto.'],
       [6, 'Un mismo tercero puede estar en «Por cobrar» y en «Por pagar»: no se restan entre sí.'],
       [7, 'Al cargar el archivo se revisa todo antes de guardar. Puede cargarlo las veces que necesite: una fila repetida no se duplica y una corregida reemplaza a la anterior.'],
@@ -71,7 +71,7 @@ export function plantilla(sistema: FilaSistema[], { planta, corte }: { planta: s
     nombre: hoja, titulo: [`${hoja} · ${planta} · al ${fechaBo(corte)}`, ayuda], encabezado: columnas.map((c) => c[1]), anchos: columnas.map((c) => c[2]),
     texto: columnas.flatMap(([c], i) => (['nit', 'documento', 'fecha', 'vence', 'cuenta'].includes(c) ? [i] : [])),
     filas: sistema.filter((f) => f.rubro === rubro).map((f) => columnas.map(([c]) => (
-      c === 'sistema' ? Number(f.saldo) : c === 'fecha' ? (f.fecha ? fechaBo(f.fecha) : null) : c === 'vence' ? (f.vence ? fechaBo(f.vence) : null)
+      c === 'sistema' ? (f.saldo === null ? 'Sin saldo inicial' : Number(f.saldo)) : c === 'fecha' ? (f.fecha ? fechaBo(f.fecha) : null) : c === 'vence' ? (f.vence ? fechaBo(f.vence) : null)
         : c === 'cuenta' ? f.cuenta : c === 'nit' ? f.nit : c === 'nombre' ? f.nombre : c === 'documento' ? f.documento : c === 'banco' ? f.banco : c === 'moneda' ? f.moneda : null))),
   }))];
 }
@@ -96,7 +96,8 @@ export function leerPlantilla(libro: { sheet: string; data: Celda[][] }[]): Lect
     reconocidas++;
     const donde = new Map<Campo, number>();
     for (const [campo, titulo] of h.columnas) {
-      const i = data[cab]!.findIndex((c) => normalizar(c) === normalizar(titulo));
+      const busca = (x: string) => data[cab]!.findIndex((c) => normalizar(c) === normalizar(x));
+      const i = campo === 'fecha' && busca(titulo) < 0 ? busca('Fecha') : busca(titulo); // «Fecha»: título de la primera versión.
       if (i >= 0) donde.set(campo, i);
       else if (campo !== 'sistema' && campo !== 'nota') r.errores.push({ hoja: h.hoja, fila: cab + 1, mensaje: `Falta la columna «${titulo}».` });
     }
