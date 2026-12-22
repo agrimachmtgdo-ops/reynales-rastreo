@@ -1,4 +1,5 @@
 'use client';
+import { diaCortoBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
@@ -19,13 +20,8 @@ interface ErrorForm { campo: string; mensaje: string }
 
 const INCOTERMS_FRECUENTES = ['CPT', 'FCA', 'FOB'];
 const textoPlazo = (d: number) => d < 0 ? `Vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'Vence hoy' : d === 1 ? 'Queda 1 día' : `Quedan ${d} días`;
-/** «Lun 7 dic 2026». */
-const fechaLarga = (f: string) => {
-  const d = new Date(`${f}T12:00:00Z`);
-  const t = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('es-BO', { ...o, timeZone: 'UTC' }).replace('.', '');
-  const dia = t({ weekday: 'short' });
-  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getUTCDate()} ${t({ month: 'short' })} ${d.getUTCFullYear()}`;
-};
+/** «Lun 07/12/2026». */
+const fechaLarga = (f: string) => diaCortoBo(f);
 const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'presentacion' | 'entrega_desde' | 'entrega_hasta' | 'destino_id' | 'incoterm' | 'notas';
 

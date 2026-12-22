@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -24,9 +25,9 @@ export default async function PaginaTercero({ params, searchParams }: {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Tercero" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Tercero" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.terceros && !yo.acceso) return <SinAcceso titulo="Tercero" />;
+  if (!yo.terceros && !yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Tercero" /></>;
   const { data: permisos } = await consultarPermisosYModulos(supabase);
   const soloCliente = !veFinanzasErp(permisos);
   const [{ data: lista }, libro] = await Promise.all([
@@ -40,6 +41,7 @@ export default async function PaginaTercero({ params, searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <Resultado ok={ok} error={error} />
       {yo.terceros
         ? <FormTercero t={t} volver={volver} soloCliente={soloCliente}

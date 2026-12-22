@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import PestanasLotes from '../PestanasLotes';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -61,6 +63,8 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
   }
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta pagina-ajustes-lote">
       <p className="migas"><Link href="/lotes">Lotes</Link> / Ajustes por aprobar</p>
       <h1>Ajustes de lotes por aprobar</h1>
@@ -74,7 +78,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
           </Link>
         ))}
       </nav>
-      {error && <p className="mensaje-error" role="alert">No se pudieron leer las solicitudes: {error.message}</p>}
+      {error && <p className="mensaje-error" role="alert">No se pudieron leer las solicitudes: {detalleError(error)}</p>}
       {!error && filas.length === 0 && (
         <p className="vacio-kx">{estado === 'pendiente' ? 'No hay ajustes esperando aprobación.' : 'Todavía no hay solicitudes en esta lista.'}</p>
       )}
@@ -135,5 +139,6 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
         })}
       </div>
     </section>
+    </>
   );
 }

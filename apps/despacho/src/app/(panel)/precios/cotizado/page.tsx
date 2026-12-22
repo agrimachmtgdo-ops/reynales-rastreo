@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { montoUsd } from '@/lib/precios';
@@ -16,8 +17,8 @@ const t = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 0 })
 export default async function PaginaCotizado({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const d = await leerCotizado(sp.mes);
-  if (!d) return <section className="tarjeta"><h1>Precios</h1><p>Este reporte lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
-  if ('error' in d) return <section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer las cotizaciones: {d.error}</div></section>;
+  if (!d) return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><p>Este reporte lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
+  if ('error' in d) return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer las cotizaciones: {d.error}</div></section></>;
 
   // Conteo de la pestaña «Por aprobar» (solo quien fija precios ve propuestas ajenas).
   const supabase = await crearClienteServidor();
@@ -25,6 +26,8 @@ export default async function PaginaCotizado({ searchParams }: { searchParams: P
   const g = d.total;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-precios">
       <div className="cabecera-pagina">
         <div>
@@ -115,5 +118,6 @@ export default async function PaginaCotizado({ searchParams }: { searchParams: P
         </>
       )}
     </div>
+    </>
   );
 }

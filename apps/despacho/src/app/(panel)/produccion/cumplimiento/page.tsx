@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -30,6 +32,8 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
   const r = resumenCumplimiento(c, hoy);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -48,7 +52,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
         </form>
       </div>
 
-      {error && <p className="mensaje-error" role="alert">{error.message}</p>}
+      {error && <p className="mensaje-error" role="alert">{detalleError(error)}</p>}
 
       {!error && r.lineas.length === 0 && (
         <p className="vacio-plan">No hay plan aprobado ni producción registrada en estas fechas. El plan se aprueba en Plan de producción.</p>
@@ -166,5 +170,6 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
         )}
       </div>
     </section>
+    </>
   );
 }

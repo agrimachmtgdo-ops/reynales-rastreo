@@ -1,9 +1,10 @@
+import { detalleError } from './errores.ts';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { FiltrosCumplimiento, ReporteCumplimiento, TransportistaCumplimiento } from './cumplimiento';
 
 const amable = (m: string) =>
-  m.includes('Could not find the function') ? 'falta aplicar la migración de cumplimiento (C4) en Supabase.' : m;
+  m.includes('Could not find the function') ? 'esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(m);
 
 /** OTIF por envío (función de solo lectura reporte_cumplimiento). */
 export async function cargarCumplimiento(f: FiltrosCumplimiento): Promise<{ datos: ReporteCumplimiento | null; error?: string }> {

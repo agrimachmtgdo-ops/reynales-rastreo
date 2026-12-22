@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
@@ -16,13 +17,13 @@ type Fila = {
 export default async function PaginaCalidad({ searchParams }: { searchParams: Promise<{ falta?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const cabecera = (
     <CabeceraAcopio titulo="Calidad del acopio" seccion="calidad" permisos={permisos}
       bajada="Muestra de recepción de cada boleta (rubros del catálogo y distribución por calibre) y su división en microlotes." />
   );
   const config = await leerConfiguracionCalidad(supabase);
-  if (!config) return <section className="rp-pagina">{cabecera}<SinCalidad /></section>;
+  if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCalidad /></section></>;
   const desde = new Date(Date.parse(`${hoyBolivia()}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await supabase.from('boletas_acopio')
     .select('id, numero, fecha, neto_kg, proveedor:proveedores(nombre, codigo), analisis:analisis_calidad_acopio(id, microlote_id, reemplazado_en), microlotes:microlotes_acopio(id, kg, estado)')
@@ -37,6 +38,8 @@ export default async function PaginaCalidad({ searchParams }: { searchParams: Pr
   });
   const filas = sp.falta === 'calidad' ? todas.filter((b) => !b.conCalidad) : sp.falta === 'microlotes' ? todas.filter((b) => b.sinDividir > 0) : todas;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer las boletas. Vuelva a intentarlo.</div>}
@@ -66,5 +69,6 @@ export default async function PaginaCalidad({ searchParams }: { searchParams: Pr
         </table>
       </div>
     </section>
+    </>
   );
 }

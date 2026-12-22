@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
@@ -14,7 +15,7 @@ const celda = (v: unknown) => {
 const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Exporta la lista de precios con todo su historial (un renglón por precio). */
-export async function GET() {
+async function generar() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven los precios.', { status: 403 });
@@ -23,7 +24,7 @@ export async function GET() {
     supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo'),
   ]);
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const productos = new Map(((prod ?? []) as { id: string; nombre: string; presentacion: string | null }[]).map((p) => [p.id, p]));
   const lugares = new Map(((ubi ?? []) as Lugar[]).map((u) => [u.id, etiquetaLugar(u)]));
   const lugar = (p: PrecioRef) => (p.lugar_id ? lugares.get(p.lugar_id) ?? '' : '');
@@ -46,3 +47,5 @@ export async function GET() {
     },
   });
 }
+
+export const GET = descarga(generar);

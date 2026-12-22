@@ -4,7 +4,7 @@ import { ESTADO_PRECINTO, precintoConProblema, type EstadoPrecinto } from '@/lib
 import { diferenciaPct, type Conteo, type LoteCamionTransbordo, type Recepcion } from '@/lib/transbordo';
 
 const hora = (iso: string) =>
-  new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const miles = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
 
 function Fotos({ enlaces, texto }: { enlaces?: (string | null)[]; texto: string }) {

@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServidor';
@@ -23,7 +26,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fechaCorta = (f: string) => fechaBo(f);
 const de = (a: number, b: number) => (b > 0 ? `${a} de ${b}` : 'sin datos');
 
 function Cifra({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
@@ -52,6 +55,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} veCostos={permisos.veCostos}
         titulo={vista === 'transportistas' ? 'Transportistas' : 'Cumplimiento'}
         descripcion={vista === 'envios'
@@ -339,7 +343,7 @@ async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }
   const rechazos = new Map(((rechazosData ?? []) as { transportista_id: string; camiones_inspeccionados: number; camiones_rechazados: number; rechazos: number }[])
     .map((r) => [r.transportista_id, r]));
   // Si falla una de las fuentes, se avisa en vez de mostrar viajes o rechazos en 0 (R1, QA-R8).
-  const error = errorLista ?? viajes.error ?? errorRechazos?.message;
+  const error = errorLista ?? viajes.error ?? (errorRechazos ? detalleError(errorRechazos) : null);
   if (error) return <section className="tarjeta mensaje-error">No se pudo calcular el cumplimiento de transportistas: {error}</section>;
   const fichas = fichasUnicas(lista, fichasTransportistas(viajes.filas, senalMinima));
 

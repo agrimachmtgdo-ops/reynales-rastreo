@@ -10,7 +10,7 @@ function cuando(iso: string | null): string {
   if (!iso) return '';
   const hora = new Date(iso).toLocaleTimeString('es-BO', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });
   const d = dia(iso);
-  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8)}/${d.slice(5, 7)} ${hora}`;
+  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${hora}`;
 }
 
 const MARCA: Record<EstadoEtapa, string> = { hecha: '✓', actual: '', atascada: '!', saltada: '!', omitida: '–', pendiente: '' };

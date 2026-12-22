@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de Ventas E4a (20280205000100_erp_e4a_facturas.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }

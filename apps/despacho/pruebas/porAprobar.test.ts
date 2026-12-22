@@ -83,5 +83,5 @@ test('fase 3 · textos cortos', () => {
   assert.equal(haceDias(0), 'hoy');
   assert.equal(haceDias(1), 'ayer');
   assert.equal(haceDias(5), 'hace 5 días');
-  assert.equal(diaCorto('2026-12-09'), '9/12');
+  assert.equal(diaCorto('2026-12-09'), '09/12/2026');
 });

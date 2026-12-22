@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { normalizarEventos, rangoMes, TIPOS_EVENTO, type DatosEventos, type EstadoEvento, type TipoEvento } from '@/lib/liquidacion';
@@ -29,6 +30,6 @@ export function parametrosEventos(f: Partial<FiltrosEventos>): string {
 export async function cargarEventos(desde: string, hasta: string): Promise<{ datos: DatosEventos | null; error: string | null }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('eventos_transportistas', { p_desde: desde, p_hasta: hasta });
-  if (error) return { datos: null, error: error.message.includes('Could not find the function') ? 'Falta aplicar la migración R3b de reportes en Supabase.' : error.message };
+  if (error) return { datos: null, error: error.message.includes('Could not find the function') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error) };
   return { datos: normalizarEventos(data), error: null };
 }

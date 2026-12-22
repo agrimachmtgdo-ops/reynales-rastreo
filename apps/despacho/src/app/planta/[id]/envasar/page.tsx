@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -27,13 +29,16 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
   const o = (op ?? { productos: [], lotes: [] }) as { productos: ProductoEnvasado[]; lotes: LoteTurno[]; silos_producto?: SiloEnvasado[] };
 
   return (
+    <>
+    <AvisoLectura />
     <MarcoTurno datos={datos} activo="envasado" soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       {error && <div role="alert" className="mensaje-error">
-        {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' : error.message}
+        {error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}
       </div>}
       <Envasar turnoId={id} linea={t.linea?.nombre ?? ''} productos={o.productos} lotes={o.lotes}
         jefes={listaJefes} jefeInicial={firma?.jefeId ?? t.jefe_cierre_id ?? t.jefe_apertura_id} muestras={muestras} firma={firma}
         silos={o.silos_producto ?? []} />
     </MarcoTurno>
+    </>
   );
 }

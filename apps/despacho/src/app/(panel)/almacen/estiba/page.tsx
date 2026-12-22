@@ -1,7 +1,9 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { horaCorta } from '@/lib/inspeccion';
@@ -410,6 +412,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     : semana > hoy ? 'Esta semana todavía no empezó.' : null;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-estiba">
       <div className="cabecera-estiba">
         <div>
@@ -438,7 +442,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <Link href={url('tarifas')} className={vista === 'tarifas' ? 'activa' : undefined} aria-current={vista === 'tarifas' ? 'page' : undefined}>Tarifas y trabajos</Link>
       </nav>
 
-      {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {error.message}</p> : (
+      {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {detalleError(error)}</p> : (
         <>
           {semanasPend.length > 0 && (
             <section className="pendiente-anteriores-estiba" aria-labelledby="titulo-pendiente-anteriores">
@@ -463,7 +467,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
           {(pendientes.length > 0 || notaSemana || semanasPend.length === 0) && (
             <section className={`para-hacer-estiba${pendientes.length ? '' : ' al-dia'}`} aria-labelledby="titulo-para-hacer">
-              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : semanasPend.length ? 'Esta semana, al día' : 'Todo al día'}</h2>
+              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : hayLecturasFallidas() ? 'No se pudo comprobar qué falta' : semanasPend.length ? 'Esta semana, al día' : 'Todo al día'}</h2>
               {pendientes.map((p) => (
                 <div key={p.clave} className="pendiente-estiba">
                   <span className="icono-pendiente" aria-hidden="true">⚠</span>
@@ -736,5 +740,6 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         </section>
       )}
     </section>
+    </>
   );
 }

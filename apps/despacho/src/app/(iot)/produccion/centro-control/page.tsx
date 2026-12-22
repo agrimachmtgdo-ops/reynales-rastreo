@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { horaLaPaz, numero, PLACAS, vistaEstado, type ParadaIot } from '@/lib/centroControl';
 import { leerCentro, leerParadasHoy, type Extrusora } from './leer';
@@ -24,6 +25,7 @@ export default async function PaginaPlanta() {
   });
   return (
     <>
+      <AvisoLectura />
       <div className="iot-titular">
         <h1>Planta · Línea de extrusión de soya</h1>
         <span className="iot-s">Dos extrusoras lado a lado. Tocar una tarjeta abre su pantalla completa.</span>

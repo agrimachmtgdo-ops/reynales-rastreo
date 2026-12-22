@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { libroXlsx, type Celda } from '@/lib/xlsx';
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
 const fechaValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 /** E2a · Excel del libro de una cuenta en un período, con saldo corrido (solo suma lo confirmado). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const url = new URL(peticion.url);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
@@ -25,7 +26,7 @@ export async function GET(peticion: Request) {
     supabase.from('cuentas_bancarias').select('banco, moneda, ultimos4').eq('id', cuentaId).maybeSingle(),
     supabase.rpc('libro_cuenta', { p_cuenta: cuentaId, p_desde: desde, p_hasta: hasta }),
   ]);
-  if (error || !cta) return new Response(`No se pudo exportar: ${error?.message ?? 'cuenta no encontrada'}`, { status: 500 });
+  if (error || !cta) return new Response(`No se pudo exportar: ${error ? detalleError(error) : 'cuenta no encontrada'}`, { status: 500 });
   const c = cta as { banco: string; moneda: 'USD' | 'BOB'; ultimos4: string | null };
   const filas = ((data ?? []) as FilaLibro[]).map((f) => ({ ...f, monto: Number(f.monto), saldo_anterior: Number(f.saldo_anterior) }));
   const anterior = filas[0]?.saldo_anterior ?? 0;
@@ -52,3 +53,5 @@ export async function GET(peticion: Request) {
   const sufijo = c.banco.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
   return respuestaXlsx(libro, `libro-${sufijo}-${moneda.toLowerCase()}-${desde}-${hasta}.xlsx`);
 }
+
+export const GET = descarga(generar);

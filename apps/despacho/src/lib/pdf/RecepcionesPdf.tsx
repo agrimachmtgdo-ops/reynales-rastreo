@@ -100,7 +100,7 @@ function Tabla({ cols, filas, pie }: { cols: Col[]; filas: (string | number)[][]
 
 const grado = (g: number | null) => (g == null ? '—' : dec2(g));
 const gradoFila = (r: Recepcion) => (recibida(r) && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null);
-const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
+const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
 
 function Rubros({ t }: { t: Totales }) {
   const filas = RUBROS.filter((r) => (t.rubros[r] ?? 0) > 0).map((r) => [NOMBRE_RUBRO[r], kgEntero(t.rubros[r]!), t.descuentoKg > 0 ? pct1(t.rubros[r]! / t.descuentoKg) : '—']);

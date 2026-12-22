@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { todasLasFilas } from './paginar';
@@ -30,7 +31,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
   let borradoresQ = supabase.from('pedidos').select('id', { count: 'exact', head: true }).eq('estado', 'borrador');
   if (filtro.cliente) borradoresQ = borradoresQ.eq('cliente_id', filtro.cliente);
   const [{ data, error }, { count }] = await Promise.all([consulta, borradoresQ]);
-  if (error) return { pedidos: [], borradores: 0, error: error.message };
+  if (error) return { pedidos: [], borradores: 0, error: detalleError(error) };
   const filas = (data ?? []) as unknown as FilaPedido[];
 
   // Camiones de todos los tramos de cada envío (el 1 sale de fábrica; el último entrega si hay transbordo).

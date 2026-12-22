@@ -18,7 +18,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de tesorería (20280202000100_erp_e2a_libro.sql o 20280203000100_erp_e2b_modulos.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }

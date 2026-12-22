@@ -23,7 +23,7 @@ async function guardar(datos: Record<string, string | null>): Promise<Resultado 
   const { error } = await supabase.rpc('guardar_empresa', { p_datos: datos });
   if (!error) return null;
   if (/guardar_empresa|schema cache|does not exist/i.test(error.message)) {
-    return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de datos de la empresa (Fase 0 B).' };
+    return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
   }
   const campo = CAMPO_DEL_ERROR.find(([re]) => re.test(error.message))?.[1];
   return { ok: false, mensaje: mensajeError(error), ...(campo ? { campo, errorCampo: error.message } : {}) }; // control-errores: permitido (detalle bajo el campo; el mensaje general ya pasa por mensajeError)

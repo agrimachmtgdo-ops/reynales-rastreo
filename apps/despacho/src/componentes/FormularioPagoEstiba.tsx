@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { bs, MEDIOS_PAGO, pasaAAprobacion, type DisponibleAnticipo, type MedioPago } from '@/lib/estiba';
@@ -91,7 +92,7 @@ export default function FormularioPagoEstiba({
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) router.push(destino.replace('{id}', r.id ?? ''));
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : `No se pudo registrar ${quien}.` });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, `No se pudo registrar ${quien}.`) });
     } finally {
       setOcupado(false);
     }

@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { COLUMNAS_ANALISIS, COLUMNAS_ANALISIS_C0, ESTADOS_ANALISIS_VIGENTES, leerEstadoMercado, leerResumenMercado, SEMANAS_GRAFICO, type AnalisisMercado } from '@/lib/mercado';
@@ -13,7 +15,7 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Precios</h1><p>El mercado lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><p>El mercado lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const edita = permisos.autorizaPrecios;
   const propone = permisos.esComercial && !edita;
@@ -57,7 +59,10 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   const rucsClientes = new Set(((cliData ?? []) as { nit_ruc: string | null }[]).map((c) => (c.nit_ruc ?? '').replace(/\D/g, '')).filter(Boolean));
 
   return (
-    <VistaMercado resumen={resumen} resError={resError?.message ?? null} estado={estado} analisisTodos={analisisTodos} nombres={nombres}
+    <>
+    <AvisoLectura />
+    <VistaMercado resumen={resumen} resError={resError ? detalleError(resError) : null} estado={estado} analisisTodos={analisisTodos} nombres={nombres}
       rucsClientes={rucsClientes} semanas={semanas} sp={sp} edita={edita} propone={propone} porAprobar={porAprobar ?? 0} hoy={hoy} />
+    </>
   );
 }

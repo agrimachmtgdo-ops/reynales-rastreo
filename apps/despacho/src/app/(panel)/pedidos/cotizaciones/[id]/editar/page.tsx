@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioCotizacion from '@/componentes/FormularioCotizacion';
@@ -22,10 +24,13 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
   const codigo = codigoCotizacion(c, false);
   if (c.estado !== 'borrador') {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta"><h1>Cotización {codigo ?? ''}</h1>
         <p>Solo un borrador se cambia. Para cambiar una cotización emitida, cree una nueva versión desde su ficha.</p>
         <Link href={`/pedidos/cotizaciones/${id}`}>Volver a la cotización</Link>
       </section>
+      </>
     );
   }
   // Si el cliente ya no está entre los propios (por ejemplo, otro comercial), se muestra igual para no perderlo.
@@ -34,14 +39,16 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
   // Corrección 3: quién decidió «Mantener» el lugar y a qué hora.
   const quienMantuvo = c.lugar_mantenido_por
     ? `${(await supabase.from('usuarios').select('nombre').eq('id', c.lugar_mantenido_por).maybeSingle()).data?.nombre ?? 'Usuario'}${c.lugar_mantenido_en
-      ? `, ${new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(c.lugar_mantenido_en))}` : ''}`
+      ? `, ${fechaHoraBo(c.lugar_mantenido_en)}` : ''}`
     : null;
   // I4 · quién decidió «Mantener» la regla marítima y a qué hora.
   const quienRegla = c.regla_mantenida_por
     ? `${(await supabase.from('usuarios').select('nombre').eq('id', c.regla_mantenida_por).maybeSingle()).data?.nombre ?? 'Usuario'}${c.regla_mantenida_en
-      ? `, ${new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(c.regla_mantenida_en))}` : ''}`
+      ? `, ${fechaHoraBo(c.regla_mantenida_en)}` : ''}`
     : null;
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
         <div>
@@ -59,5 +66,6 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
         parcialesInicial={{ permitidos: c.embarques_parciales ?? null, detalle: c.embarques_parciales_detalle ?? null }} lugarPedidoInicial={c.lugar_pedido ?? null} mantenidoPara={c.lugar_mantenido_para ?? null} mantenidoPor={quienMantuvo}
         reglaMantenidaPara={c.regla_mantenida_para ?? null} reglaMantenidaPor={quienRegla} />
     </div>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { fechaBo } from '@/lib/fechas';
 import dynamic from 'next/dynamic';
 import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
@@ -62,7 +63,7 @@ export function duracionTexto(min: number) {
   return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 const km = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 0 })} km`;
-const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-BO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'America/La_Paz' }) : '');
+const fecha = (iso: string | null) => (iso ? fechaBo(iso) : '');
 
 type Resultado = ResultadoFormulario & { ids?: string[] };
 

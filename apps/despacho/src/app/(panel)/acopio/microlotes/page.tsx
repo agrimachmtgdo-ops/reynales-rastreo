@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { numeroBoleta } from '@/lib/acopio';
 import { ESTADOS_MICROLOTE, kg2Texto, ppbTexto } from '@/lib/acopioCalidad';
@@ -19,13 +20,13 @@ type Fila = {
 export default async function PaginaMicrolotes({ searchParams }: { searchParams: Promise<{ estado?: string; q?: string; productor?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const cabecera = (
     <CabeceraAcopio titulo="Microlotes" seccion="microlotes" permisos={permisos}
       bajada="Cada boleta se divide en microlotes con su calibre y su destino. Con la aflatoxina obligatoria, un microlote no se libera sin resultado de laboratorio." />
   );
   const config = await leerConfiguracionCalidad(supabase);
-  if (!config) return <section className="rp-pagina">{cabecera}<SinCalidad /></section>;
+  if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCalidad /></section></>;
   const estado = sp.estado && sp.estado in ESTADOS_MICROLOTE ? sp.estado : sp.estado === 'todos' ? 'todos' : 'abiertos';
   const productor = sp.productor && /^[0-9a-f-]{36}$/i.test(sp.productor) ? sp.productor : null;
   let consulta = supabase.from('microlotes_acopio')
@@ -43,6 +44,8 @@ export default async function PaginaMicrolotes({ searchParams }: { searchParams:
   const kg = (e: string[]) => vivos.filter((m) => e.includes(m.estado)).reduce((a, m) => a + Math.round(m.kg * 100), 0) / 100;
   const nombreProductor = productor ? filas[0]?.productor?.nombre : null;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer los microlotes. Vuelva a intentarlo.</div>}
@@ -88,5 +91,6 @@ export default async function PaginaMicrolotes({ searchParams }: { searchParams:
         </table>
       </div>
     </section>
+    </>
   );
 }

@@ -1,5 +1,7 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import {
@@ -49,7 +51,7 @@ export default async function PaginaPosicion() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Finanzas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Finanzas</h1><p>Los montos de Finanzas los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { domingo } = semanaDe(hoyLaPaz());
   const [sal, cob, pag, caj, ctas, err, rsf, vpf, sem, prp] = await Promise.all([
@@ -65,7 +67,7 @@ export default async function PaginaPosicion() {
     supabase.rpc('fin_propuestas', { p_estado: null }),
   ]);
   if (sal.error) {
-    return <section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">Falta aplicar en Supabase las migraciones de Finanzas F1 (20280225000100 y 20280225000200).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Finanzas</h1><div className="mensaje-error">{mensajeLectura('esta información', sal.error)}</div></section></>;
   }
   const saldos = leerSaldos(sal.data);
   const totales = totalesPorMoneda(saldos);
@@ -91,6 +93,8 @@ export default async function PaginaPosicion() {
     .filter((p) => p.estado === 'por_firmar' || p.estado === 'firmada');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -120,7 +124,7 @@ export default async function PaginaPosicion() {
         {sinFactura.map((d) => (
           <div key={`r-${d.moneda}`} className="tarjeta cxp-cifra"><span className="ayuda">Recibido sin factura ({d.moneda === 'USD' ? 'USD' : 'Bs'})</span><strong className="cxp-cifra-oro">{monto(d.monto, d.moneda)}</strong><span className="ayuda"><Link href="/finanzas/compras">Compras</Link> · deuda que viene</span></div>
         ))}
-        {totales.length === 0 && <div className="tarjeta cxp-cifra"><span className="ayuda">Deudas abiertas</span><strong>Ninguna</strong><span className="ayuda">El libro está al día</span></div>}
+        {totales.length === 0 && <div className="tarjeta cxp-cifra"><span className="ayuda">Deudas abiertas</span><strong>{hayLecturasFallidas() ? 'Sin comprobar' : 'Ninguna'}</strong><span className="ayuda">{hayLecturasFallidas() ? 'No se pudieron leer todas las deudas' : 'El libro está al día'}</span></div>}
       </section>
       {(vencidoBs(cobrar) > 0 || vencidoBs(pagar) > 0) && (
         <p className="ayuda">Vencido en total, en Bs: nos deben {monto(vencidoBs(cobrar), 'BOB')} y debemos {monto(vencidoBs(pagar), 'BOB')}.</p>
@@ -165,7 +169,7 @@ export default async function PaginaPosicion() {
           { titulo: 'A quién debemos más', filas: mayoresPagar, valor: (s: (typeof saldos)[number]) => s.les_debemos, venc: (s: (typeof saldos)[number]) => s.vencido_pagar }].map((b) => (
           <section key={b.titulo} className="tarjeta teso-tabla-tarjeta" style={{ flex: 1, minWidth: 300 }}>
             <div className="teso-tabla-cabeza"><h2>{b.titulo}</h2><Link href="/finanzas/terceros">Ver todos</Link></div>
-            {b.filas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>Nada pendiente.</p> : (
+            {b.filas.length === 0 ? <p className="ayuda" style={{ padding: '16px 20px' }}>{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'Nada pendiente.'}</p> : (
               <table className="teso-tabla">
                 <tbody>
                   {b.filas.map((s) => (
@@ -181,5 +185,6 @@ export default async function PaginaPosicion() {
         ))}
       </div>
     </div>
+    </>
   );
 }

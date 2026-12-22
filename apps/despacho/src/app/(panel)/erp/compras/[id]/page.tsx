@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -28,9 +29,9 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Compra" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compra" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Compra" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Compra" /></>;
   const [{ data }, empresa] = await Promise.all([supabase.rpc('erp_compra_detalle', { p_id: id }), empresaPublica()]);
   if (!data) notFound();
   const { compra: c, lineas, recepciones = [] } = data as {
@@ -41,6 +42,8 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
   const moneda = c.moneda as 'BOB' | 'USD';
 
   return (
+    <>
+    <AvisoLectura />
     <div className="erp-documento" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="erp-form-barra erp-no-imprimir">
         <Link href="/erp/compras" className="erp-volver" aria-label="Volver a Compras">←</Link>
@@ -113,5 +116,6 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
         </div>
       </section>
     </div>
+    </>
   );
 }

@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { mensajeError } from '@/lib/errores';
+import { mensajeError, NO_HABILITADA } from '@/lib/errores';
 
 const RUTA = '/catalogos/rutas';
 const texto = (f: FormData, k: string) => {
@@ -15,7 +15,7 @@ const texto = (f: FormData, k: string) => {
 async function mensajeFuncion(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
     const respuesta = error.context as Response;
-    if (respuesta.status === 404) return 'La función «calcular-ruta» todavía no está instalada en Supabase.';
+    if (respuesta.status === 404) return NO_HABILITADA;
     try {
       const cuerpo = await respuesta.json();
       if (typeof cuerpo?.error === 'string') return cuerpo.error;

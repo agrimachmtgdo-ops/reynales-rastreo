@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -11,5 +12,5 @@ export default async function PaginaEnvasado({ searchParams }: { searchParams: P
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.operaPlanta) redirect('/produccion');
-  return <PantallaEnvasado silo={sp.silo} linea={sp.linea} volver={{ href: '/produccion/silos', texto: 'Conteo de silos' }} />;
+  return <><AvisoLectura /><PantallaEnvasado silo={sp.silo} linea={sp.linea} volver={{ href: '/produccion/silos', texto: 'Conteo de silos' }} /></>;
 }

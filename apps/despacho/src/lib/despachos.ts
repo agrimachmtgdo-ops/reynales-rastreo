@@ -333,11 +333,11 @@ export const nombreEstado = (e: EstadoDespacho) => ESTADOS.find((x) => x.id === 
 
 const zona = 'America/La_Paz';
 export const diaBolivia = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
-export const diaMes = (iso: string) => { const d = diaBolivia(iso); return `${d.slice(8, 10)}/${d.slice(5, 7)}`; };
+export const diaMes = (iso: string) => { const d = diaBolivia(iso); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`; };
 /** «1 camión», «9 camiones». */
 export const camiones = (n: number) => `${n} camión${n === 1 ? '' : 'es'}`.replace('camiónes', 'camiones');
 export const horaMin = (iso: string) => new Intl.DateTimeFormat('es-BO', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
-export const fechaLarga = (d: string) => new Intl.DateTimeFormat('es-BO', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(`${d}T00:00:00Z`));
+export const fechaLarga = (d: string) => new Intl.DateTimeFormat('es-BO', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${d}T00:00:00Z`));
 const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 export const t1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

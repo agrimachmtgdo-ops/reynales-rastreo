@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -30,6 +32,7 @@ export default async function PaginaNovedades({ searchParams }: { searchParams: 
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Novedades de entrega"
         descripcion={<>Del {formatoFecha(desde)} al {formatoFecha(hasta)}. Cada novedad (faltante, daño, humedad, precinto) se carga a quien responde por ella; solo las del transportista restan en su puntaje. Sin confirmar, cuenta la sugerencia.</>}
@@ -39,7 +42,7 @@ export default async function PaginaNovedades({ searchParams }: { searchParams: 
           <Link href="/reportes/transportistas/novedades" className={!todas ? 'activo' : undefined}>Sin responsable confirmado ({sinConfirmar.length})</Link>
           <Link href="/reportes/transportistas/novedades?ver=todas" className={todas ? 'activo' : undefined}>Todas ({lista.length})</Link>
         </nav>
-        {error && <p className="mensaje-error">{error.message.includes('Could not find the function') ? 'Falta aplicar la migración R3a de reportes en Supabase.' : error.message}</p>}
+        {error && <p className="mensaje-error">{error.message.includes('Could not find the function') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</p>}
         {!error && ver.length === 0 && <p>{todas ? 'No hubo novedades en la ventana.' : 'Todas las novedades tienen responsable confirmado.'}</p>}
       </section>
       {ver.map((n) => (

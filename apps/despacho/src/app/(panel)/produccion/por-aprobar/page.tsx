@@ -1,5 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { mensajeError } from '@/lib/errores';
@@ -31,11 +32,11 @@ export default async function PaginaPorAprobar() {
 
   const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Bandeja de aprobación</span></p>;
   if (!permisos.veBalance && !permisos.apruebaTurnos) {
-    return <section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><p className="vacio-catalogo">Esta bandeja es para Producción, gerencia y el administrador.</p></section>;
+    return <><AvisoLectura /><section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><p className="vacio-catalogo">Esta bandeja es para Producción, gerencia y el administrador.</p></section></>;
   }
   const error = [lineasR, turnosR, cierresR, lotesR, productosR].find((r) => r.error)?.error;
   if (error) {
-    return <section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><div className="mensaje-error">{mensajeError(error, 'No se pudo leer la bandeja.')}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina"><div className="rp-cabecera">{migas}<h1>Bandeja de aprobación</h1></div><div className="mensaje-error">{mensajeError(error, 'No se pudo leer la bandeja.')}</div></section></>;
   }
 
   // Los turnos de las líneas «por día» se aprueban con su cierre: hace falta saber qué días ya tienen cierre.
@@ -72,11 +73,13 @@ export default async function PaginaPorAprobar() {
   const kgLotes = b.lotes.reduce((s, l) => s + l.kg, 0);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         {migas}
         <h1>Bandeja de aprobación</h1>
-        <p className="rp-bajada">{b.total ? 'Del más antiguo al más nuevo. Cada fila abre la pantalla donde se revisa y aprueba.' : 'No hay nada pendiente.'}</p>
+        <p className="rp-bajada">{b.total ? 'Del más antiguo al más nuevo. Cada fila abre la pantalla donde se revisa y aprueba.' : hayLecturasFallidas() ? 'No se pudo comprobar qué espera aprobación.' : 'No hay nada pendiente.'}</p>
       </div>
 
       <div className="rp-cifras">
@@ -90,7 +93,7 @@ export default async function PaginaPorAprobar() {
         <table className="tabla-importar tabla-tarjetas">
           <thead><tr><th>Turno</th><th>Línea</th><th>Fecha</th><th>Espera</th><th></th></tr></thead>
           <tbody>
-            {b.turnos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">No hay turnos cerrados sin aprobar.</td></tr>}
+            {b.turnos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'No hay turnos cerrados sin aprobar.'}</td></tr>}
             {b.turnos.map((t) => (
               <tr key={t.id}>
                 <td>{t.nombre}{t.tardio ? <small> · registrado tarde</small> : null}
@@ -111,7 +114,7 @@ export default async function PaginaPorAprobar() {
         <table className="tabla-importar tabla-tarjetas">
           <thead><tr><th>Día</th><th>Línea</th><th>Estado</th><th>Espera</th><th></th></tr></thead>
           <tbody>
-            {b.cierres.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">No hay cierres del día pendientes.</td></tr>}
+            {b.cierres.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'No hay cierres del día pendientes.'}</td></tr>}
             {b.cierres.map((c) => (
               <tr key={`${c.lineaId}${c.fecha}`}>
                 <td>{diaCorto(c.fecha)}</td>
@@ -149,5 +152,6 @@ export default async function PaginaPorAprobar() {
         </table>
       </div>
     </section>
+    </>
   );
 }

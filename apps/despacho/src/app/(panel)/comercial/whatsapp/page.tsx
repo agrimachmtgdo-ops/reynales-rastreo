@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -98,7 +100,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: claims }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getClaims()]);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>WhatsApp comercial</h1><p>La bandeja de WhatsApp solo la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>WhatsApp comercial</h1><p>La bandeja de WhatsApp solo la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const yo = claims?.claims.sub ?? '';
   const ver: Filtro = FILTROS.includes(sp.ver as Filtro) ? (sp.ver as Filtro) : 'sin';
@@ -134,10 +136,10 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const horarioValor = (horarioData as { valor?: Record<string, unknown> } | null)?.valor ?? null;
   const horarioLinea = horarioTexto(horarioValor);
   if (error) {
-    return <section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">No se pudo leer la bandeja: {error.message}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">No se pudo leer la bandeja: {detalleError(error)}</div></section></>;
   }
   if (errEstado) {
-    return <section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de la bandeja (W2b: 20270424000100_whatsapp_w2b).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">{mensajeLectura('esta información', errEstado)}</div></section></>;
   }
   const estado = estadoData as Estado | null;
   const equipo = (equipoData ?? []) as Miembro[];
@@ -498,6 +500,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   }) : [];
 
   return (
+    <>
+    <AvisoLectura />
     <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}${verFichaCel ? ' wa4-ver-ficha' : ''}`}>
       <RefrescoPeriodico segundos={30} />
       <header className="wa-cabecera wa-cab2 wa4-cab">
@@ -1170,7 +1174,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 <div className="wa-caja">
                   <h3>Transportista del catálogo</h3>
                   {!fichaTransp ? (
-                    <p className="wa-ayuda">Falta aplicar en Supabase la migración 20270613000100_whatsapp_transportista.</p>
+                    <p className="wa-ayuda">Esta función todavía no está habilitada. Avise al administrador del sistema.</p>
                   ) : fichaTransp.vinculado ? (
                     <p><strong>{fichaTransp.vinculado.nombre}</strong>{fichaTransp.vinculado.telefono ? <small> · {telefonoLegible(fichaTransp.vinculado.telefono)}</small> : null}</p>
                   ) : (
@@ -1288,6 +1292,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         )}
       </div>
     </div>
+    </>
   );
 }
 

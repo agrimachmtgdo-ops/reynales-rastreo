@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -41,8 +42,8 @@ export default async function PaginaDespachos({ searchParams }: { searchParams: 
       titulo="Despachos de planta" acciones={a}
       descripcion="Cada camión que salió de planta (la llegada al cliente está en «Entregas»). Toneladas de balanza; lo que no se pesó se marca como previsto." />
   );
-  if (!ve) return <>{nav()}<p className="mensaje-error tarjeta">Este reporte es para administración, gerencia, logística, almacén, producción y comercial. <Link href="/reportes">Volver al Centro de reportes</Link>.</p></>;
+  if (!ve) return <><AvisoLectura />{nav()}<p className="mensaje-error tarjeta">Este reporte es para administración, gerencia, logística, almacén, producción y comercial. <Link href="/reportes">Volver al Centro de reportes</Link>.</p></>;
 
   const [r, autor] = await Promise.all([cargarReporteDespachos(supabase, f), nombreAutor(supabase)]);
-  return <VistaDespachos f={f} {...r} autor={autor} hoy={hoy} nav={nav(acciones)} />;
+  return <><AvisoLectura /><VistaDespachos f={f} {...r} autor={autor} hoy={hoy} nav={nav(acciones)} /></>;
 }

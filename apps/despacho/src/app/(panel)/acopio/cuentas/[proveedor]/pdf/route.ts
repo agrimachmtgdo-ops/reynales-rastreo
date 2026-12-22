@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { moduloActivo, veCuentasAcopio } from '@/lib/perfiles';
 import { empresaCompleta } from '@/lib/empresa';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** Fase 1 · D · Estado de cuenta de un productor de maní en PDF, con los datos de la empresa de esta base. */
-export async function GET(peticion: Request, { params }: { params: Promise<{ proveedor: string }> }) {
+async function generar(peticion: Request, { params }: { params: Promise<{ proveedor: string }> }) {
   const { proveedor } = await params;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
@@ -22,3 +22,5 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ pro
   const pdf = await pdfEstadoCuentaAcopio(datos, empresa, new Date().toISOString());
   return respuestaPdf(pdf, `estado-cuenta-${datos.productor.codigo}.pdf`, new URL(peticion.url).searchParams.has('descargar'));
 }
+
+export const GET = descarga(generar);

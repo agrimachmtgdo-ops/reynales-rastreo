@@ -1,3 +1,6 @@
+import { fechaBo } from '@/lib/fechas';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
@@ -19,7 +22,7 @@ interface Trazabilidad {
 }
 
 const kg = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`);
-const dia = (f: string | null | undefined) => (f ? new Date(f.length === 10 ? `${f}T12:00:00Z` : f).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz' }) : '—');
+const dia = (f: string | null | undefined) => fechaBo(f);
 const ORIGEN: Record<string, string> = { recepcion: 'Recepción', produccion: 'Producción', inventario_inicial: 'Inventario inicial' };
 
 /**
@@ -49,6 +52,8 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
   const { data, error } = loteId ? await supabase.rpc('trazabilidad_lote', { p_lote: loteId }) : { data: null, error: null };
   const tz = data as Trazabilidad | null;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <h1 style={{ fontSize: 22, lineHeight: "28px" }}>Trazabilidad de un lote</h1>
@@ -66,7 +71,7 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
             <ul>{opciones.map((o) => <li key={o.id}><Link href={`/produccion/trazabilidad?lote=${o.id}`}>{o.codigo} · {o.producto?.nombre ?? 'sin producto'}</Link></li>)}</ul>
           </div>
         ))}
-      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de la fase 3 de producción (20280212000100_produccion_f3_trazabilidad_seguridad.sql).' : error.message.replace(/^.*?ERROR:\s*/, '')}</div> : null}
+      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div> : null}
       {tz && (
         <>
           <h2><Link href={`/lotes/${tz.lote.id}`}>{tz.lote.codigo}</Link> · {tz.lote.producto ?? ''}</h2>
@@ -122,5 +127,6 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
         </>
       )}
     </section>
+    </>
   );
 }

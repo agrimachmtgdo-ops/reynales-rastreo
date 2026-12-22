@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -21,7 +23,7 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCobranzas) {
-    return <section className="tarjeta"><h1>Facturas y libro de ventas</h1><p>Lo ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Facturas y libro de ventas</h1><p>Lo ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const mes = sp.mes && rangoMes(sp.mes) ? sp.mes : hoy.slice(0, 7);
@@ -32,7 +34,7 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
     supabase.rpc('ventas_por_facturar'),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Facturas y libro de ventas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de Ventas E4a (20280205000100_erp_e4a_facturas.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Facturas y libro de ventas</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const filas = leerLibro(lib);
   const totales = totalesLibro(filas);
@@ -49,6 +51,8 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
   const mesSiguiente = new Date(Date.UTC(a!, m!, 1)).toISOString().slice(0, 7);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cobranzas pagina-ventas">
       <div className="cabecera-pagina cob-cabecera">
         <div>
@@ -159,5 +163,6 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
         )}
       </section>
     </div>
+    </>
   );
 }

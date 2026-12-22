@@ -162,7 +162,7 @@ export function esAutoCelular(texto: string | null | undefined, frases: readonly
 /** Plazos de una solicitud para el panel: respuesta y precio, con lo pausado. */
 export function plazosSolicitud(s: Solicitud, ahora = Date.now()): string[] {
   const l: string[] = [];
-  const hora = (iso: string) => new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+  const hora = (iso: string) => new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
   if (s.atencion_util_en) l.push(`Atendida ${hora(s.atencion_util_en)}`);
   else l.push(`${Date.parse(s.vence_respuesta) < ahora ? 'Respuesta vencida' : 'Responder antes de las'} ${hora(s.vence_respuesta)}`);
   if (s.intencion === 'precio') {

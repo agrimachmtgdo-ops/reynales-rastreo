@@ -3,7 +3,7 @@ import { MOTIVOS_JUSTIFICACION, NOMBRE_ESTADO_EVENTO, NOMBRE_MOTIVO, type Evento
 import { revisarEvento } from '@/app/(panel)/reportes/transportistas/eventos/acciones';
 
 const hora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const CLASE: Record<EventoTransportista['estado'], string> = { por_revisar: 'pendiente', confirmado: 'alerta', justificado: 'gris' };
 
 /** R3b: estado del evento y, para logística, gerencia o el administrador, Confirmar / Justificar / Reabrir. */

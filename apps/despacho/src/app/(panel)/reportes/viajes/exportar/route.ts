@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { fechaHoraBo } from '@/lib/fechas';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarViajes } from '@/lib/costosServidor';
 import { textoAjuste, textoTarifa } from '@/lib/costos';
@@ -13,11 +14,11 @@ export const dynamic = 'force-dynamic';
 
 const r2 = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 100) / 100);
 const fechaHora = (iso: string | null) =>
-  iso ? new Intl.DateTimeFormat('es-BO', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/La_Paz' }).format(new Date(iso)) : null;
+  iso ? fechaHoraBo(iso) : null;
 const filaTotal = (t: TotalViajes): Celda[] => [t.nombre, t.viajes, t.conCosto, r2(t.toneladas), r2(t.costoBs), r2(t.costoUsd), r2(t.porViajeBs), r2(t.porViajeUsd), r2(t.porTnBs), r2(t.porTnUsd)];
 
 /** Reportes R7a: detalle de viajes con costo en Excel (por transportista y una fila por viaje). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
@@ -50,3 +51,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { celdaCsv } from '@/lib/csv';
 import { cargarDocumentosReporte } from '@/lib/documentosReporteServidor';
 import { analizarMision, nombreDoc, nombrePais } from '@/lib/documentosReporte';
@@ -12,7 +13,7 @@ const celda = celdaCsv;
 const lista = (items: ItemExpediente[]) => items.map((i) => `${nombreDoc(i.documento)}${i.placa ? ` (${i.placa})` : ''}`).join(', ');
 
 /** Exporta el expediente: un renglón por misión que salió de fábrica en el período. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const filtros = leerFiltros(Object.fromEntries(new URL(peticion.url).searchParams.entries()));
   const { misiones, error } = await cargarDocumentosReporte(filtros.desde, filtros.hasta, { cliente: filtros.cliente, pais: filtros.pais });
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
@@ -34,3 +35,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

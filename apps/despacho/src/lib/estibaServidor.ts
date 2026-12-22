@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import type { CuadrillaLiquidacion, Liquidacion } from '@/lib/estiba';
@@ -18,7 +19,7 @@ export function semanaYCuadrilla(sp: Record<string, string | string[] | undefine
 /** La liquidación de una cuadrilla en una semana (como la ve quien consulta). */
 export async function cargarLiquidacionCuadrilla(supabase: Cliente, semana: string, cuadrilla: string) {
   const { data, error } = await supabase.rpc('liquidacion_estiba', { p_semana: semana });
-  if (error) return { error: error.message, liq: null, fila: null };
+  if (error) return { error: detalleError(error), liq: null, fila: null };
   const liq = data as Liquidacion;
   const fila = (liq.cuadrillas.find((c) => c.cuadrilla_id === cuadrilla) ?? null) as CuadrillaLiquidacion | null;
   return { error: null, liq, fila };
@@ -38,7 +39,7 @@ export async function cargarMovimientosEstiba(supabase: Cliente, desde: string, 
     .gte('fecha', desde).lte('fecha', hasta);
   if (cuadrilla) { qp = qp.eq('cuadrilla_id', cuadrilla); qa = qa.eq('cuadrilla_id', cuadrilla); }
   const [p, a] = await Promise.all([qp, qa]);
-  const error = p.error?.message ?? a.error?.message ?? null;
+  const error = (p.error ? detalleError(p.error) : null) ?? (a.error ? detalleError(a.error) : null) ?? null;
   return { error, lista: error ? [] : movimientos((p.data ?? []) as unknown as FilaPago[], (a.data ?? []) as unknown as FilaAnticipo[]) };
 }
 

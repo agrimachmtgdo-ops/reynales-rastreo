@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -35,20 +37,24 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Carga de ventas locales</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.carga && !yo.ve && !yo.porteria) return <SinAcceso titulo="Carga de ventas locales" />;
+  if (!yo.carga && !yo.ve && !yo.porteria) return <><AvisoLectura /><SinAcceso titulo="Carga de ventas locales" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = ((pData ?? []) as Planta[]).filter((p) => p.activa);
   const planta = plantas.find((p) => p.unidad_id === elegida) ?? plantas[0];
   if (!planta) {
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo="Carga de ventas locales" />
         <section className="erp-tarjeta"><p className="erp-vacio">Ninguna planta está habilitada para venta local.</p></section>
       </>
@@ -67,6 +73,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Carga de ventas locales" ayuda={`${planta.planta} · ${listas} ${listas === 1 ? 'nota lista' : 'notas listas'} para cargar`}>
         <Link className="boton secundario" href="/porteria">Portería</Link>
       </Encabezado>

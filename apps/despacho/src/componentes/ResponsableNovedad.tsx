@@ -3,7 +3,7 @@ import { AYUDA_RESPONSABLE_NOVEDAD, NOMBRE_RESPONSABLE_NOVEDAD, RESPONSABLES, ra
 import { fijarResponsableNovedad } from '@/app/(panel)/reportes/transportistas/novedades/acciones';
 
 const hora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export interface CambioResponsable { anterior: string | null; nuevo: string; motivo: string | null; por: string | null; en: string }
 

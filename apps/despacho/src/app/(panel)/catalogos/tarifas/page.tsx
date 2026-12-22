@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
@@ -96,7 +98,7 @@ export default async function PaginaTarifas({ searchParams }: { searchParams: Pr
   const avisoMigracion = sinPermiso ? (
     <div className="mensaje-error">Las tarifas las ven administración, logística y gerencia.</div>
   ) : sinMigracion ? (
-    <div className="mensaje-error">Falta aplicar en Supabase la migración de tarifas (20270112000100_tipos_tarifa.sql).</div>
+    <div className="mensaje-error">{mensajeLectura('esta información', error)}</div>
   ) : null;
 
   // ---- Nueva, editar o renovar: vista propia con tarjetas numeradas y resumen lateral ----
@@ -120,6 +122,8 @@ export default async function PaginaTarifas({ searchParams }: { searchParams: Pr
       ],
     };
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-catalogos pagina-edicion-catalogo">
         <CabeceraCatalogo
           activa="tarifas"
@@ -148,10 +152,13 @@ export default async function PaginaTarifas({ searchParams }: { searchParams: Pr
           {editando ? <CamposTarifa t={editando} {...propsCampos} /> : <CamposTarifa base={renovando} {...propsCampos} />}
         </FormularioCatalogo>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos">
       <CabeceraCatalogo
         activa="tarifas"
@@ -313,5 +320,6 @@ export default async function PaginaTarifas({ searchParams }: { searchParams: Pr
         </>
       )}
     </div>
+    </>
   );
 }

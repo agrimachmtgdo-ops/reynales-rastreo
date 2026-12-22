@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -80,6 +81,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="costos" esComercial={permisos.soloClientesPropios} veCostos
         titulo="Costo del flete"
         descripcion={<>Camiones que salieron entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}, entregados o en camino, igual que en «Viajes y costos». Todo en bolivianos, como se pagan los fletes. Los $us son solo referencia, al tipo de cambio del día de cada viaje.</>}

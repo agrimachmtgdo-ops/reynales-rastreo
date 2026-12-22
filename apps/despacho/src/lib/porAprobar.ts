@@ -83,4 +83,4 @@ export function armarBandeja(
 export const haceDias = (n: number) => (n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días`);
 
 /** «18/12». */
-export const diaCorto = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
+export const diaCorto = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;

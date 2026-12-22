@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -43,10 +44,10 @@ const VISTAS = {
 type Vista = keyof typeof VISTAS;
 
 /** «11/06/27» a partir de «2027-06-11». */
-const fecha = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '—');
+const fecha = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 
 /** «03/12» a partir de «2026-12-03». */
-const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 type LoteFila = LoteProducido & {
   turno_id: string | null; silo_id: string | null;
@@ -207,6 +208,8 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const porUbicar = visibles.filter((l) => ubicacion(l)?.tono === 'gris' && Number(l.saldo_kg) > 0).length;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="li-pagina">
       <header className="li-cabecera">
         <div>
@@ -386,6 +389,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
 
       {q.length >= 2 && <DestinosLote q={q} filas={destinos.filas} error={destinos.error} por={destinos.por} historicos={(historicos ?? []).map((h) => h.lote as string)} />}
     </section>
+    </>
   );
 }
 

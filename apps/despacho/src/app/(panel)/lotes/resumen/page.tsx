@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { leerFiltrosResumen } from '@/lib/resumenProductoLotes';
@@ -13,5 +14,5 @@ export default async function PaginaResumenProducto({ searchParams }: { searchPa
   const f = leerFiltrosResumen(await searchParams, hoy);
   const supabase = await crearClienteServidor();
   const { resultado, comparado, error } = await cargarResumenProducto(supabase, f, hoy);
-  return <VistaResumenProducto f={f} r={resultado} comparado={comparado} error={error} hoy={hoy} pestanas={<PestanasLotes activa="resumen" />} />;
+  return <><AvisoLectura /><VistaResumenProducto f={f} r={resultado} comparado={comparado} error={error} hoy={hoy} pestanas={<PestanasLotes activa="resumen" />} /></>;
 }

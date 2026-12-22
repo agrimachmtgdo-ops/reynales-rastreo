@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -12,8 +14,8 @@ import { aprobarCorte, registrarCorte } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
-const fechaHora = (f: string) => new Date(f).toLocaleString('es-BO', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' });
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+const fechaHora = (f: string) => new Date(f).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' });
 const horas = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} h`;
 
 /**
@@ -58,11 +60,11 @@ export default async function PaginaCorteQuincenal({ searchParams }: { searchPar
     </div>
   );
   if (!linea) {
-    return <section className="rp-pagina">{cabecera}<p className="vacio-catalogo">Ninguna línea registra la producción estimada por horas. Se elige en Catálogos → Planta → Líneas.</p></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<p className="vacio-catalogo">Ninguna línea registra la producción estimada por horas. Se elige en Catálogos → Planta → Líneas.</p></section></>;
   }
   if (error || !v) {
     const falta = error?.code === 'PGRST202' || error?.code === '42883';
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del corte quincenal (20271216000100_harina_corte_quincenal_e4.sql).' : error?.message}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div></section></>;
   }
 
   const c = v.corte;
@@ -121,6 +123,8 @@ export default async function PaginaCorteQuincenal({ searchParams }: { searchPar
   );
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina cq-pagina">
       {cabecera}
       {v.pendiente_anterior && <div className="cs-aviso"><strong>Hay un corte anterior por aprobar</strong><span>Del {v.pendiente_anterior}: apruébelo antes de registrar este.</span></div>}
@@ -245,5 +249,6 @@ export default async function PaginaCorteQuincenal({ searchParams }: { searchPar
         </div>
       )}
     </section>
+    </>
   );
 }

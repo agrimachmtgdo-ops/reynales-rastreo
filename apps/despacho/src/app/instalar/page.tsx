@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const fecha = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/La_Paz' }) : null;
+  iso ? fechaBo(iso) : null;
 
 /**
  * Página pública para que el chofer instale la app con un toque (sin iniciar sesión).

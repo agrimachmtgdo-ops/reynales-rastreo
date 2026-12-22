@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -14,7 +16,7 @@ interface FilaFactor {
 interface FilaCorte { id: string; desde: string; hasta: string; factor_actual: number; factor_propuesto: number | null; factor_aprobado: number | null; estado: string }
 
 const nf = (n: number, d = 2) => Number(n).toLocaleString('es-BO', { minimumFractionDigits: d, maximumFractionDigits: d });
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
+const fechaCorta = (f: string) => fechaBo(f);
 const ESTADO: Record<FilaFactor['estado'], { texto: string; tono: string }> = {
   propuesto: { texto: 'Por decidir', tono: 'oro' }, aplicado: { texto: 'Aplicado', tono: 'verde' }, descartado: { texto: 'Descartado', tono: '' },
 };
@@ -84,6 +86,8 @@ export default async function PaginaFactores({ searchParams }: { searchParams: P
   const decide = permisos.apruebaTurnos;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="hf-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -100,7 +104,7 @@ export default async function PaginaFactores({ searchParams }: { searchParams: P
           </form>
         )}
       </div>
-      {error ? <div role="alert" className="mensaje-error">No se pudo leer el historial: falta aplicar su migración en Supabase.</div> : null}
+      {error ? <div role="alert" className="mensaje-error">No se pudo leer el historial: esta función todavía no está habilitada. Avise al administrador del sistema.</div> : null}
       {TIPOS.map((t) => {
         const propias = filas.filter((f) => f.factor === t.clave);
         return (
@@ -159,5 +163,6 @@ export default async function PaginaFactores({ searchParams }: { searchParams: P
         </section>
       )}
     </div>
+    </>
   );
 }

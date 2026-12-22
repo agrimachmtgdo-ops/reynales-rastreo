@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -13,8 +16,8 @@ import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 export const dynamic = 'force-dynamic';
 
 const zona = { timeZone: 'America/La_Paz' } as const;
-const fechaLarga = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { ...zona, day: 'numeric', month: 'long', year: 'numeric' });
-const ahora = () => new Date().toLocaleString('es-BO', { ...zona, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fechaLarga = (f: string) => fechaBo(f);
+const ahora = () => fechaHoraBo(new Date().toISOString());
 
 interface Anticipo {
   id: string; numero: string; semana: string; fecha: string; monto_bs: number; medio: MedioPago; referencia: string | null;
@@ -39,7 +42,7 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
   const { data, error } = await supabase.from('anticipos_estiba')
     .select('id, numero, semana, fecha, monto_bs, medio, referencia, recibio, recibio_ci, nota, supera_tope, comprobante, anulado_en, motivo_anulacion, cuadrilla_id, por_aprobar, aprobado_en, creado_por, cuadrilla_nombre, cuadrilla_jefe, cuadrillas(nombre, jefe), creador:usuarios!anticipos_estiba_creado_por_fkey(nombre), aprobador:usuarios!anticipos_estiba_aprobado_por_fkey(nombre)')
     .eq('id', id).maybeSingle();
-  if (error) return <section className="pagina-almacen"><p className="mensaje-error">No se pudo cargar el anticipo: {error.message}</p></section>;
+  if (error) return <><AvisoLectura /><section className="pagina-almacen"><p className="mensaje-error">No se pudo cargar el anticipo: {detalleError(error)}</p></section></>;
   const a = data as unknown as Anticipo | null;
   if (!a) notFound();
   const monto = Number(a.monto_bs);
@@ -50,6 +53,8 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
   const porFirmar = !a.anulado_en && !porAprobar && !a.comprobante;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-recibo-estiba">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/almacen/estiba?semana=${a.semana}`}>‹ Volver a Estiba</Link>
@@ -119,5 +124,6 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
         <p className="pie-recibo">{a.creador?.nombre ? `Registró: ${a.creador.nombre} · ` : ''}Generado por el sistema de despacho el {ahora()}</p>
       </article>
     </section>
+    </>
   );
 }

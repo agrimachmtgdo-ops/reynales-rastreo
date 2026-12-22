@@ -1,4 +1,5 @@
 'use client';
+import { diaCortoBo } from '@/lib/fechas';
 import { startTransition, useActionState, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -353,14 +354,11 @@ interface Resumen {
 }
 const RESUMEN_VACIO: Resumen = { cliente: '', origen: '', destino: '', producto: '', toneladas: '', entrega: '', transbordo: false, chofer: '', placa: '', transportista: '' };
 
-/** «2026-12-05T08:00» → «Sáb 5 dic · 08:00» (sin cambiar de zona horaria). */
+/** «2026-12-05T08:00» → «Sáb 05/12/2026 · 08:00» (sin cambiar de zona horaria). */
 function fechaHoraCorta(v: string) {
   const [f, h] = v.split('T');
   if (!f) return v;
-  const d = new Date(`${f}T12:00:00Z`);
-  const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
-  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
-  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getUTCDate()} ${mes}${h ? ` · ${h.slice(0, 5)}` : ''}`;
+  return `${diaCortoBo(f)}${h ? ` · ${h.slice(0, 5)}` : ''}`;
 }
 
 /** Cabecera numerada de cada sección del formulario de misión. */

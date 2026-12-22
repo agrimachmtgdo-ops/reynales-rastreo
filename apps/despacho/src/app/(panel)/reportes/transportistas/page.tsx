@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -126,6 +127,7 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={veCostos}
         titulo="Evaluación de transportistas"
         descripcion={<>El puntaje decide a quién se dan los viajes. Ventana de {VENTANA_DIAS} días: del {formatoFecha(f.desde)} al {formatoFecha(f.hasta)}, por fecha de salida.</>}

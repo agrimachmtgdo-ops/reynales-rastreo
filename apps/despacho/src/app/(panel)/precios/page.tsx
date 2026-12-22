@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -16,7 +18,7 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Precios</h1><p>La lista de precios solo la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><p>La lista de precios solo la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const edita = permisos.autorizaPrecios;
   const hoy = hoyLaPaz();
@@ -35,7 +37,7 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo').order('nombre'),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer la lista de precios: {error.message}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer la lista de precios: {detalleError(error)}</div></section></>;
   }
   const productos = (prodData ?? []) as Producto[];
   const lugares = (ubiData ?? []) as Lugar[];
@@ -58,7 +60,10 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const mercado = leerEstadoMercado(mercadoData);
 
   return (
+    <>
+    <AvisoLectura />
     <VistaPrecios productos={productos} lugares={lugares} precios={precios} propuestas={propuestas} nombres={nombres} tc={tc} mercado={mercado} edita={edita}
       propone={permisos.esComercial && !edita} esAdmin={permisos.esAdmin} veCostos={permisos.veCostos} veCostoPlanta={permisos.veCostoPlanta} pisoCosto={pisoCosto} hoy={hoy} sp={sp} />
+    </>
   );
 }

@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -31,14 +33,17 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Caja del día</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve) return <SinAcceso titulo="Caja del día" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Caja del día" /></>;
   const hoy = hoyLaPaz();
   const fecha = fechaPedida && /^\d{4}-\d{2}-\d{2}$/.test(fechaPedida) && fechaPedida <= hoy ? fechaPedida : hoy;
   const esHoy = fecha === hoy;
@@ -48,6 +53,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   if (!planta) {
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo="Caja del día" />
         <section className="erp-tarjeta"><p className="erp-vacio">Ninguna planta está habilitada para venta local. Configúrela en <Link href="/erp/ventas-locales/precios">Precios y plantas</Link>.</p></section>
       </>
@@ -75,6 +81,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Caja del día" ayuda={`${planta.planta} · ${fechaCorta(fecha)}${planta.caja ? ` · caja: ${planta.caja}` : ' · sin caja de ventas'}`}>
         <Link className="boton secundario" href={`/erp/ventas-locales?planta=${planta.unidad_id}`}>Notas</Link>
         <form method="get" className="vl-fecha">

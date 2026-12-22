@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -26,10 +28,13 @@ export default async function PaginaMetas() {
 
   if (!metas.disponible) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina tb-pagina">
         <div className="rp-cabecera"><h1>Metas y umbrales por línea</h1></div>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de P4 de Producción (20271229000100_produccion_p4.sql). Mientras tanto el Tablero usa las metas del plan.</div>
+        <div className="mensaje-error">{mensajeLectura('las metas por línea', metas.error)}</div>
       </section>
+      </>
     );
   }
   const lineas = metas.lineas.filter((l) => l.estimado || resumenes.some((r) => r.some((x) => x.linea_id === l.linea_id && x.turnos > 0)) || l.valores);
@@ -41,5 +46,5 @@ export default async function PaginaMetas() {
       return d === null || d === undefined ? null : Math.round(Number(d)) / 100;
     });
   }
-  return <VistaMetas lineas={lineas} todas={metas.lineas} velocidades={velocidades} editable={metas.puedeEditar} />;
+  return <><AvisoLectura /><VistaMetas lineas={lineas} todas={metas.lineas} velocidades={velocidades} editable={metas.puedeEditar} /></>;
 }

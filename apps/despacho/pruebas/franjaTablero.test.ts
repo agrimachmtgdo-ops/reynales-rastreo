@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accionCamion, estadoCorto, franjaTablero, llegadaCorta, requiereAccion, tonoAccion, type CamionFranja } from '../src/lib/franjaTablero.ts';
+import { accionCamion, bloqueosVencidos, estadoCorto, franjaTablero, llegadaCorta, requiereAccion, seccionDe, tonoAccion, type CamionFranja } from '../src/lib/franjaTablero.ts';
 import type { AsignacionEnVivo } from '../src/lib/tipos.ts';
 
 const AHORA = Date.parse('2026-12-12T15:00:00Z');
@@ -23,7 +23,31 @@ test('un camión con bloqueo_id no queda «para llamar» (sus alarmas están en 
   const enBloqueo = camion({ ultima_senal: hace(600), tel_estado_en: hace(600), bloqueo_id: 'b1' });
   assert.equal(accionCamion(enBloqueo, AHORA, 30, UMBRALES), 'bloqueo');
   assert.equal(requiereAccion('bloqueo'), false);
-  assert.equal(estadoCorto(enBloqueo, 'bloqueo', AHORA, UMBRALES), 'En bloqueo');
+  assert.equal(estadoCorto(enBloqueo, 'bloqueo', AHORA, UMBRALES), 'Bloqueo informado');
+});
+
+test('bloqueos: informado, pendiente de gestión y sin incidencias no se mezclan', () => {
+  // Informado: registrado por despacho y dentro del plazo. Nunca en «Sin incidencias».
+  const informado = camion({ bloqueo_id: 'b1' });
+  assert.equal(seccionDe(accionCamion(informado, AHORA, 30, UMBRALES)), 'bloqueo');
+  // Pendiente: el mismo bloqueo pasó el plazo de gestión.
+  const vencidos = bloqueosVencidos([{ id: 'b1', inicio: hace(25 * 60) }, { id: 'b2', inicio: hace(60) }], 24, AHORA);
+  assert.deepEqual([...vencidos], ['b1']);
+  const vencido = accionCamion(informado, AHORA, 30, UMBRALES, vencidos);
+  assert.equal(vencido, 'bloqueo_pendiente');
+  assert.equal(seccionDe(vencido), 'accion');
+  // Pendiente: lo avisó el chofer y nadie lo registró; cuando vence su aviso, vuelve a la clasificación normal.
+  const aviso = { demora_motivo: 'bloqueo', demora_desde: hace(30), demora_hasta: hace(-90) } as Partial<AsignacionEnVivo>;
+  const avisado = camion(aviso);
+  assert.equal(accionCamion(avisado, AHORA, 30, UMBRALES), 'bloqueo_pendiente');
+  assert.equal(estadoCorto(avisado, 'bloqueo_pendiente', AHORA), 'Bloqueo sin registrar');
+  assert.equal(accionCamion(camion({ ...aviso, demora_hasta: hace(1) }), AHORA, 30, UMBRALES), null);
+  assert.equal(accionCamion(camion({ ...aviso, demora_motivo: 'mecanico' }), AHORA, 30, UMBRALES), null);
+  // Sin contacto largo gana al aviso de bloqueo: hay que llamar.
+  assert.equal(accionCamion(camion({ ...aviso, ultima_senal: hace(300), tel_estado_en: hace(300) }), AHORA, 30, UMBRALES), 'llamar');
+  // Sin señal reciente tampoco es «sin incidencias».
+  assert.equal(seccionDe('sin_senal'), 'espera');
+  assert.equal(seccionDe(accionCamion(camion(), AHORA)), 'sin_incidencias');
 });
 
 test('accionCamion: emergencia gana a todo; programado y en orden no piden nada', () => {
@@ -82,7 +106,7 @@ test('llegada corta para la fila', () => {
   const ahora = Date.parse('2026-12-12T14:00:00Z'); // 10:00 en La Paz
   assert.equal(llegadaCorta('2026-12-12T23:40:00Z', '2026-12-13T01:10:00Z', ahora), 'Llega hoy 19:40–21:10');
   assert.equal(llegadaCorta('2026-12-13T18:30:00Z', '2026-12-13T20:00:00Z', ahora), 'Llega mañana 14:30–16:00');
-  assert.equal(llegadaCorta('2026-12-14T15:00:00Z', '2026-12-14T18:00:00Z', ahora), 'Llega 14/12');
+  assert.equal(llegadaCorta('2026-12-14T15:00:00Z', '2026-12-14T18:00:00Z', ahora), 'Llega 14/12/2026');
   assert.equal(llegadaCorta('2026-12-13T02:40:00Z', '2026-12-13T05:10:00Z', ahora), 'Llega hoy 22:40 – mañana 01:10');
-  assert.equal(llegadaCorta('2026-12-14T15:00:00Z', '2026-12-15T18:00:00Z', ahora), 'Llega 14/12–15/12');
+  assert.equal(llegadaCorta('2026-12-14T15:00:00Z', '2026-12-15T18:00:00Z', ahora), 'Llega 14/12/2026–15/12/2026');
 });

@@ -15,7 +15,7 @@ const base = (o: Partial<ResumenLinea>): ResumenLinea => ({
 });
 
 test('períodos: 7 días, mes y hoy', () => {
-  assert.deepEqual(periodo('7d', '2026-12-13'), { desde: '2026-12-07', hasta: '2026-12-13', titulo: 'Últimos 7 días · 7 de diciembre al 13 de diciembre' });
+  assert.deepEqual(periodo('7d', '2026-12-13'), { desde: '2026-12-07', hasta: '2026-12-13', titulo: 'Últimos 7 días · 07/12/2026 al 13/12/2026' });
   assert.equal(periodo('mes', '2026-12-13').desde, '2026-12-01');
   assert.equal(periodo('hoy', '2026-12-13').desde, '2026-12-13');
   assert.equal(leerPeriodo('x'), '7d');

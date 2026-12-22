@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import { calcularKardex, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** Kardex de lotes en PDF carta apaisado, con los filtros de la pantalla, la fecha y quién lo generó. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const sp = new URL(peticion.url).searchParams;
   const f = leerFiltrosKardex(Object.fromEntries(sp.entries()), hoyBolivia());
   const supabase = await crearClienteServidor();
@@ -20,3 +20,5 @@ export async function GET(peticion: Request) {
   const pdf = await pdfKardex({ filtros: textoFiltrosKardex(f, opciones), autor, emitido: formatoHora(new Date().toISOString()) }, filas, totales, resumenPorLote(movs, f));
   return respuestaPdfKardex(pdf, `kardex-lotes-${f.desde}-al-${f.hasta}.pdf`, sp.has('descargar'));
 }
+
+export const GET = descarga(generar);

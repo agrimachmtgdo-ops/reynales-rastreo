@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -150,6 +151,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const minutos = duracion?.minutos ?? Math.round((ahora - Date.parse(desde)) / 60_000);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="tn-turno pt">
       <div className="rp-cabecera rp-cabecera-fila tn-cabeza">
         <div>
@@ -216,5 +219,6 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
         />
       </SinPendientes>
     </div>
+    </>
   );
 }

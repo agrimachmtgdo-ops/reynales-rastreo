@@ -11,7 +11,7 @@ const PERIODOS: { id: Exclude<PeriodoResumen, 'rango'>; texto: string }[] = [
 ];
 
 const fecha = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
-const fechaCorta = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const sacos = (n: number) => `${n.toLocaleString('es-BO')} ${n === 1 ? 'saco' : 'sacos'}`;
 
 /** Pantalla del resumen por producto (sin base de datos: recibe el resultado ya calculado). */

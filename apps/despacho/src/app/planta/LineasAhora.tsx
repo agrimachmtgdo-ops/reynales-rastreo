@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
@@ -64,7 +65,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('estado', 'abierto').order('abierto_en', { ascending: false }),
   ]);
   if (tur.error || jef.error) {
-    return <div className="mensaje-error">No se pudieron cargar los turnos: {(tur.error ?? jef.error)!.message}. Avise a producción.</div>;
+    return <div className="mensaje-error">No se pudieron cargar los turnos: {detalleError((tur.error ?? jef.error)!)}. Avise a producción.</div>;
   }
   const lineas = (lin.data ?? []) as Linea[];
   const plantillas = (pla.data ?? []) as PlantillaTurno[];

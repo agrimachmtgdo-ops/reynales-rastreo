@@ -3,6 +3,7 @@
  * nombre del destino con su país, pedidos abiertos que se parecen al que se está cargando y su saldo sin programar.
  * Sin dependencias: se usa en el formulario, en la página y en las pruebas.
  */
+import { diaCortoBo } from './fechas.ts';
 
 const PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', PY: 'Paraguay', BR: 'Brasil' };
 // Nombre en español de otros países (por ejemplo, el destino final del barco): lo da el propio entorno.
@@ -137,11 +138,9 @@ export function nivelPlazo(p: Plazo): NivelPlazo {
 }
 
 const DIAS_CORTOS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-/** «sáb 11 dic». */
+/** «sáb 11/12/2026». */
 export function diaCorto(f: string): string {
-  const d = new Date(`${f}T12:00:00Z`);
-  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
-  return `${DIAS_CORTOS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${mes}`;
+  return diaCortoBo(f).toLowerCase();
 }
 
 /** «lunes a sábado», «lunes a viernes», «lun, mié, vie». */

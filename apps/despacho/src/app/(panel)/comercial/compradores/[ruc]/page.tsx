@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -11,7 +13,7 @@ import { crearProspectoComprador, crearTareaOportunidad, generarBorrador } from 
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (iso: string) => new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fechaCorta = (iso: string) => new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** Ficha del comprador (F1b, diseño «Ficha del comprador - v1 escritorio»). */
 export default async function PaginaComprador({ params, searchParams }: { params: Promise<{ ruc: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -22,7 +24,7 @@ export default async function PaginaComprador({ params, searchParams }: { params
   const { data: permisos } = await consultarPermisos(supabase);
   const volver = <Link className="cpr-volver" href={sub === SUBPARTIDA_HARINA ? '/comercial/compradores' : `/comercial/compradores?sub=${sub}`}>← Compradores del Perú</Link>;
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Comprador</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Comprador</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [{ data, error }, { data: prodData }] = await Promise.all([
     supabase.rpc('mercado_comprador', { p_ruc: ruc, p_subpartida: sub, p_semanas: 9 }),
@@ -32,18 +34,21 @@ export default async function PaginaComprador({ params, searchParams }: { params
   // «Cómo acercarnos» está pensado para vender nuestra harina: solo en harina y grano (como en F1b).
   const conIA = sub === SUBPARTIDA_HARINA || sub === SUBPARTIDA_GRANO;
   if (error) {
-    return <div className="cpr-pagina">{volver}<section className="tarjeta"><div className="mensaje-error">{error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración de Compradores (F1a).' : `No se pudo leer: ${error.message}`}</div></section></div>;
+    return <><AvisoLectura /><div className="cpr-pagina">{volver}<section className="tarjeta"><div className="mensaje-error">{error.message.includes('Could not find') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div></section></div></>;
   }
   const c = data as FichaComprador;
   if (!c?.hay_datos) {
     const otras = Array.isArray(c?.otras_subpartidas) ? (c.otras_subpartidas as string[]) : [];
     return (
+      <>
+      <AvisoLectura />
       <div className="cpr-pagina">{volver}
         <section className="tarjeta"><h1>RUC {c?.ruc ?? ruc}</h1>
           <p>No tiene importaciones de {nombreProducto(productos, sub)} en las últimas 9 semanas leídas.</p>
           {otras.map((o) => <p key={o}><Link href={`/comercial/compradores/${ruc}?sub=${o}`}>Ver {nombreProducto(productos, o)}</Link></p>)}
         </section>
       </div>
+      </>
     );
   }
 
@@ -73,6 +78,8 @@ export default async function PaginaComprador({ params, searchParams }: { params
   const crearProspecto = !c.prospecto && !c.cliente;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="cpr-pagina">
       <div className="cpr-cabecera">
         <div>
@@ -187,5 +194,6 @@ export default async function PaginaComprador({ params, searchParams }: { params
         </aside>}
       </div>
     </div>
+    </>
   );
 }

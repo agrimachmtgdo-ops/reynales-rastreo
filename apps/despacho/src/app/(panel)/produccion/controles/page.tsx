@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -13,7 +16,7 @@ interface Control {
   ultimo: { activo: boolean | null; valor?: number | null; motivo: string; en: string; por: string | null } | null;
 }
 
-const fecha = (s: string) => new Date(s).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' });
+const fecha = (s: string) => fechaHoraBo(s);
 
 /**
  * Revisión de producción: controles que pueden frenar la planta. Nacen apagados; el administrador los enciende
@@ -26,12 +29,14 @@ export default async function PaginaControles() {
   const controles = (data ?? []) as Control[];
   const esAdmin = permisos.esAdmin;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <h1>Controles de producción</h1>
         <p className="rp-bajada">Cada control obliga a registrar algo que hoy se deduce. Nacen apagados: enciéndalos cuando la planta esté lista para cumplirlos. Cada cambio queda con nombre, fecha y motivo.</p>
       </div>
-      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de la fase 1 de producción (20280210000100_produccion_f1_medicion.sql).' : error.message}</div> : null}
+      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div> : null}
       {controles.map((c) => (
         <article key={c.clave} className="tarjeta">
           <h2>{c.nombre} <span className={`etiqueta ${c.activo ? 'vigencia-vigente' : 'vigencia-vencida'}`}>{c.activo ? 'Encendido' : 'Apagado'}</span></h2>
@@ -54,5 +59,6 @@ export default async function PaginaControles() {
       ))}
       {!esAdmin && <p className="sf-gris">Solo el administrador enciende o apaga los controles.</p>}
     </section>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -123,7 +124,7 @@ export default function FormularioAbono({
       router.push(`/cobranzas?cliente=${cliente}&moneda=${moneda}&guardado=${confirmar ? 'confirmado' : 'por_confirmar'}`);
       router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar el abono.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar el abono.') });
     } finally {
       setOcupado(false);
     }

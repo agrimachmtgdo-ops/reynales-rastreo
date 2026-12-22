@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -15,6 +17,8 @@ export default async function PaginaCoa({ params }: { params: Promise<{ id: stri
   const datos = await cargarCoa(supabase, id);
   if (!datos) notFound();
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-documento">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/lotes/${id}`}>‹ Volver al lote {datos.lote.codigo}</Link>
@@ -22,11 +26,12 @@ export default async function PaginaCoa({ params }: { params: Promise<{ id: stri
       </div>
       {datos.cambiosPosteriores && (
         <p className="mensaje-aviso no-imprimir">
-          Este certificado es el que se emitió{datos.congeladoEn ? ` el ${new Date(datos.congeladoEn).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' })}` : ''}.
+          Este certificado es el que se emitió{datos.congeladoEn ? ` el ${fechaHoraBo(datos.congeladoEn)}` : ''}.
           Los análisis del lote cambiaron después: si el cambio corresponde, vuelva a liberar el lote para emitir uno nuevo.
         </p>
       )}
       <HojaCoa datos={datos} />
     </section>
+    </>
   );
 }

@@ -146,7 +146,7 @@ export function cuando(iso: string, hoy: string): string {
   ayer.setUTCDate(ayer.getUTCDate() - 1);
   if (dia === hoy) return `Hoy ${hora}`;
   if (dia === ayer.toISOString().slice(0, 10)) return `Ayer ${hora}`;
-  return `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hora}`;
+  return `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)} ${hora}`;
 }
 
 /** Próxima lectura programada (19:00, 22:00 y 07:00 de La Paz) después de la hora dada. */

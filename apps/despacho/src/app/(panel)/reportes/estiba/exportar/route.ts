@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { periodoMes } from '@/lib/tendencia';
@@ -19,7 +19,7 @@ const dia = (f: string) => f.split('-').reverse().join('/');
 const uuid = (x: string | null) => (x && /^[0-9a-f-]{36}$/i.test(x) ? x : undefined);
 
 /** P5 · Pagos de estiba del mes para contabilidad (opcional: una sola cuadrilla). Solo quien ve costos. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.manejaDineroEstiba) return new Response('Sin permiso.', { status: 403 });
@@ -53,3 +53,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

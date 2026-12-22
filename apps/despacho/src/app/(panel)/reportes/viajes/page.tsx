@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -84,6 +85,7 @@ export default async function PaginaViajes({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="viajes" esComercial={permisos.soloClientesPropios} veCostos
         titulo="Viajes y costos"
         descripcion={<>

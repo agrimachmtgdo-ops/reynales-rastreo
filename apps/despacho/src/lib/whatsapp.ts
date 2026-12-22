@@ -1,4 +1,5 @@
 /** Bandeja de WhatsApp comercial (W2b): textos y formatos compartidos. */
+import { diaCortoBo, diaFechaBo, fechaBo } from './fechas.ts';
 
 export type TipoContacto = 'cliente' | 'prospecto' | 'proveedor' | 'transportista' | 'interno' | 'otro';
 export const TIPOS_CONTACTO: { id: TipoContacto; nombre: string }[] = [
@@ -54,21 +55,19 @@ const ZONA = 'America/La_Paz';
 export const horaLaPaz = (iso: string) =>
   new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 export const fechaLaPaz = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(new Date(iso));
-/** Hora si es de hoy; si no, «lun 7» o «7/11». */
+/** Hora si es de hoy; si no, «lun 07/12/2026» o «07/11/2026». */
 export function momentoCorto(iso: string, hoy: string): string {
   const f = fechaLaPaz(iso);
   if (f === hoy) return horaLaPaz(iso);
-  const d = new Date(iso);
   const dias = (Date.parse(hoy) - Date.parse(f)) / 86400000;
-  if (dias < 7) return new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, weekday: 'short', day: 'numeric' }).format(d);
-  return new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, day: 'numeric', month: 'numeric' }).format(d);
+  return dias < 7 ? diaCortoBo(iso).toLowerCase() : fechaBo(iso);
 }
 export function diaLegible(iso: string, hoy: string): string {
   const f = fechaLaPaz(iso);
   if (f === hoy) return 'Hoy';
   const dias = Math.round((Date.parse(hoy) - Date.parse(f)) / 86400000);
   if (dias === 1) return 'Ayer';
-  return new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
+  return diaFechaBo(iso);
 }
 
 /** Texto corto de un mensaje para la lista. */

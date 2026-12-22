@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -32,11 +34,12 @@ export default async function PaginaReglas() {
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Reglas de incentivos y penalidades"
         descripcion={<>Montos en bolivianos con fecha de vigencia: cada evento usa la regla vigente en su fecha y las anteriores quedan en el historial. {permisos.esAdmin ? 'Solo el administrador los cambia.' : 'Solo el administrador los cambia; usted los ve.'}</>}
         acciones={<Link className="boton secundario" href="/reportes/transportistas/eventos">← Eventos y liquidación</Link>} />
-      {error && <section className="tarjeta"><p className="mensaje-error">{error.message.includes('does not exist') || error.code === '42P01' ? 'Falta aplicar la migración R3b de reportes en Supabase.' : error.message}</p></section>}
+      {error && <section className="tarjeta"><p className="mensaje-error">{error.message.includes('does not exist') || error.code === '42P01' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</p></section>}
       {TIPOS_REGLA.map((t) => {
         const r = vigente(t);
         const historial = reglas.filter((x) => x.tipo === t);

@@ -232,6 +232,6 @@ export const plural = (n: number, uno: string, varios: string) => `${n.toLocaleS
 /** Un turno de menos de 1 h de marcha con envasado da un kg/h que no sirve: suele ser un turno abierto tarde para registrar envasado atrasado. */
 export const kgHoraDudoso = (t: Pick<TurnoProduccion, 'marcha_h' | 'envasado_kg'>) => n(t.marcha_h) < 1 && n(t.envasado_kg) > 0;
 
-export const fechaCorta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+export const fechaCorta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 export const diaSemana = (f: string) => DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()];
