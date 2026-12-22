@@ -30,11 +30,13 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
       </section>
     );
   }
-  const [{ data, error: eCuotas }, { data: delCliente }, { data: gestiona }, { data: cond }] = await Promise.all([
+  const [{ data, error: eCuotas }, { data: delCliente }, { data: gestiona }, { data: cond }, ciclo] = await Promise.all([
     supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: pedido }),
     supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null }),
     supabase.rpc('gestiona_cobranzas'),
     supabase.from('condiciones_pedido').select('precio_t').eq('pedido_id', pedido).maybeSingle(),
+    // F3: sin su migración o sin acceso a ventas da error y no se ofrece el enlace.
+    supabase.rpc('erp_ciclo_pedido', { p_id: pedido }),
   ]);
   if (eCuotas) return <section className="tarjeta cob-pagos-pedido"><h2>Pagos</h2><p className="mensaje-error">{mensajeLectura('las cuotas del pedido', eCuotas)} No significa que no tenga cuotas.</p></section>;
   const cuotas = leerCuotas(data);
@@ -68,6 +70,7 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
         <h2 id="titulo-pagos">Pagos</h2>
         <span className={semaforo.clase}>{semaforo.texto}</span>
       </div>
+      {!ciclo.error && ciclo.data && <p className="ayuda"><Link href={`/erp/ventas/ciclo/${pedido}`}>Ver el pedido hasta el cobro</Link>: despachos, facturas y saldo.</p>}
       {!cuotas.length ? (
         <>
           {sinPrecio

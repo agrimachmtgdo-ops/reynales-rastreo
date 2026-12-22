@@ -100,6 +100,11 @@ export async function anularNota(f: FormData) {
   await llamar(f, 'vl_nota_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Nota anulada.');
 }
 
+/** F3 · El número de factura llega después del cobro: se anota sin tocar la venta ni el cobro. */
+export async function vincularFactura(f: FormData) {
+  await llamar(f, 'vl_factura_vincular', { p_nota: uuid(texto(f, 'id')), p_numero: texto(f, 'numero'), p_fecha: texto(f, 'fecha'), p_motivo: texto(f, 'motivo') }, 'Factura anotada en la nota.');
+}
+
 export async function fijarPrecio(f: FormData) {
   await llamar(f, 'vl_precio_fijar', {
     p_unidad: uuid(texto(f, 'unidad')), p_producto: uuid(texto(f, 'producto')), p_precio: leerMonto(texto(f, 'precio')),

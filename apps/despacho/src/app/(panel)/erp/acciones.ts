@@ -259,11 +259,16 @@ export async function registrarVenta(f: FormData) {
     precio_t: leerMonto(texto(f, 'precio_t')), incoterm: texto(f, 'incoterm'), forma_pago: texto(f, 'forma_pago'),
     anticipo_aplicacion: texto(f, 'anticipo_aplicacion'), anticipo_pct: leerMonto(texto(f, 'anticipo_pct')),
     plazo_dias: texto(f, 'plazo_dias'), plazo_desde: texto(f, 'plazo_desde'), facturacion: texto(f, 'facturacion'),
-    flete: texto(f, 'flete'), nota: texto(f, 'nota'),
+    flete: texto(f, 'flete'), nota: texto(f, 'nota'), pedido_id: uuid(texto(f, 'pedido')),
   };
   await llamar(f, 'erp_venta_registrar', { p: datos },
     datos.tipo === 'exportacion' || !['contado', 'anticipado'].includes(datos.forma_pago ?? 'contado')
       ? 'Venta registrada. Espera la aprobación del Gerente General.' : 'Venta nacional registrada.');
+}
+
+/** F3 · Une la venta con su pedido: desde ahí se sigue hasta el cobro. */
+export async function vincularVenta(f: FormData) {
+  await llamar(f, 'erp_venta_vincular', { p_venta: uuid(texto(f, 'id')), p_pedido: uuid(texto(f, 'pedido')), p_motivo: texto(f, 'motivo') }, 'Venta vinculada a su pedido.');
 }
 
 export async function cerrarVenta(f: FormData) {
