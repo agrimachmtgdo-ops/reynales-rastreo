@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
-import { COLUMNAS_DESPACHO, ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
+import { COLUMNAS_DESPACHO, ESTADO_ENVIO, TONELADAS_POR_CAMION, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, viajesPorDia, type CamionDespacho } from '@/lib/pedidos';
 import { camionesCubiertos, etapaEnvio, fechaCarga, formatoCosto, horaBolivia, nombreEtapa, nombreSemaforoTramo2, NOMBRE_RIESGO, RANGO_MAXIMO_DIAS, riesgoDe, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { mensajeLectura } from '@/lib/errores';
+import { todasLasFilas } from '@/lib/paginar';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,12 +37,12 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const conPlanificados = sp.plan === '1';
   const fin14 = sumarDias(hoy, 13);
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: dias }, { data: permisos }, { data: pasados, error: errPasados }, { data: catorce, error: err14 }, { data: planData, error: errPlan }] = await Promise.all([
+  const [{ data, error }, { data: dias }, { data: permisos }, { filas: pasados, error: errPasados }, { data: catorce, error: err14 }, { data: planData, error: errPlan }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: desde, p_hasta: hasta }),
     supabase.rpc('dias_anticipacion_camiones'),
     consultarPermisos(supabase),
     // Atrasados: confirmados cuya carga ya pasó y que no salieron, sin importar el período elegido.
-    supabase.rpc('resumen_programa', { p_desde: '2020-01-01', p_hasta: sumarDias(hoy, -1) }),
+    todasLasFilas<FilaPrograma>((d, h) => supabase.rpc('resumen_programa', { p_desde: '2020-01-01', p_hasta: sumarDias(hoy, -1) }).order('envio_id').range(d, h)),
     // Vista de 14 días (M8): confirmados de hoy a 13 días y, si se pide, los planificados.
     supabase.rpc('resumen_programa', { p_desde: hoy, p_hasta: fin14 }),
     conPlanificados
@@ -52,7 +54,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     return (
       <section className="tarjeta"><h1>Programa de despachos</h1>
         <div className="mensaje-error">
-          No se pudo cargar el programa: {error.message.includes('Could not find the function') ? 'falta aplicar la migración del requerimiento de camiones en Supabase.' : error.message}
+          {mensajeLectura('el programa de envíos', error)}
         </div>
       </section>
     );
@@ -63,16 +65,16 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const empresas = [...new Set(todas.map((f) => f.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const cliente = sp.cliente?.trim() || '';
   const filas = cliente ? todas.filter((f) => f.cliente === cliente) : todas;
-  const atrasados = ((pasados ?? []) as FilaPrograma[])
+  const atrasados = pasados
     .filter((f) => f.estado === 'pendiente' && (!cliente || f.cliente === cliente))
     .sort((a, b) => fechaCarga(a).localeCompare(fechaCarga(b)));
   // Toneladas que ya salieron de fábrica y entregadas por envío (camiones de todos los tramos de cada misión).
   const misiones = filas.map((f) => f.mision_id).filter((m): m is string => !!m);
-  const { data: camData, error: errCam } = misiones.length
-    ? await supabase.from('asignaciones').select(`mision_id, ${COLUMNAS_DESPACHO}`).in('mision_id', misiones)
-    : { data: [] };
+  const { filas: camData, error: errCam } = misiones.length
+    ? await todasLasFilas((d, h) => supabase.from('asignaciones').select(`mision_id, ${COLUMNAS_DESPACHO}`).in('mision_id', misiones).order('id').range(d, h))
+    : { filas: [], error: undefined };
   const camionesPorMision = new Map<string, CamionDespacho[]>();
-  for (const c of (camData ?? []) as (CamionDespacho & { mision_id: string })[]) {
+  for (const c of camData as unknown as (CamionDespacho & { mision_id: string })[]) {
     camionesPorMision.set(c.mision_id, [...(camionesPorMision.get(c.mision_id) ?? []), c]);
   }
   const despachoDe = (f: FilaPrograma) =>
@@ -85,12 +87,13 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const prioridadDe = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[]).map((x) => [x.id, x]));
   // Vista de 14 días: toneladas por día de carga, confirmadas y planificadas aparte.
   type DiaBarra = { fecha: string; confirmadas: number; planificadas: number; envios: number };
+  let camionesPedidos14 = 0;
   const barras: DiaBarra[] = Array.from({ length: 14 }, (_, i) => ({ fecha: sumarDias(hoy, i), confirmadas: 0, planificadas: 0, envios: 0 }));
   const barraDe = new Map(barras.map((b) => [b.fecha, b]));
   for (const f of (catorce ?? []) as FilaPrograma[]) {
     if (f.estado === 'cancelado' || (cliente && f.cliente !== cliente)) continue;
     const b = barraDe.get(fechaCarga(f));
-    if (b) { b.confirmadas += Number(f.toneladas); b.envios += 1; }
+    if (b) { b.confirmadas += Number(f.toneladas); b.envios += 1; camionesPedidos14 += f.camiones_necesarios; }
   }
   for (const e of (planData ?? []) as unknown as { toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string; pedido: { cliente: { razon_social: string } | null } | null }[]) {
     if (cliente && e.pedido?.cliente?.razon_social !== cliente) continue;
@@ -119,7 +122,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   }
   const esLogistica = permisos.editaOperacion;
   const activos = filas.filter((f) => f.estado !== 'cancelado');
+  // Programado = toneladas originales del envío; por cargar = lo que todavía no salió de fábrica (mismo cálculo que el saldo de cada fila).
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
+  const tnPorCargar = activos.reduce((t, f) => t + despachoDe(f).saldo, 0);
+  const viajes14 = viajesPorDia(barras.map((b) => b.confirmadas + b.planificadas));
   const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - camionesCubiertos(f)), 0);
 
   // Los atajos de período conservan la empresa elegida.
@@ -214,14 +220,15 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
             );
           })}
         </ol>
-        <p className="ayuda">Toque un día para ver sus envíos. Total: {formatoToneladas(tn14)} · {plural(Math.ceil(tn14 / 29 - 1e-9), 'camión', 'camiones')} de 29 t.{conPlanificados ? '' : ' Encienda «Incluir planificados» para ver también lo que aún no se confirmó.'}</p>
+        <p className="ayuda">Toque un día para ver sus envíos. Total programado de los 14 días: <strong>{formatoToneladas(tn14)} · {plural(viajes14, 'viaje', 'viajes')}</strong> de {TONELADAS_POR_CAMION} t, sumando los camiones de cada día.
+          {' '}Los envíos confirmados piden {plural(camionesPedidos14, 'camión', 'camiones')}.{conPlanificados ? '' : ' Encienda «Incluir planificados» para ver también lo que aún no se confirmó.'}</p>
       </section>
 
       <div className="cifras-programa">
         <div className="cifra-pedido">
           <span className="cifra-titulo">Envíos en el período</span>
           <strong>{activos.length}</strong>
-          <span className="cifra-detalle">{formatoToneladas(tnTotal)} por cargar</span>
+          <span className="cifra-detalle">{formatoToneladas(tnTotal)} programadas · {errCam ? 'saldo sin leer' : `${formatoToneladas(tnPorCargar)} por cargar`}</span>
         </div>
         <div className={`cifra-pedido ${faltanCamiones > 0 ? 'cifra-dorada' : 'cifra-bien'}`}>
           <span className="cifra-titulo">Camiones por confirmar</span>

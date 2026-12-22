@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { AREAS, CAMPOS_ALARMA, NIVELES, horaLaPaz, ordenar, type Alarma, type NivelAlarma, type ResumenDiario } from '@/lib/alarmas';
+import { AREAS, CAMPOS_ALARMA, NIVELES, agruparAlarmas, horaLaPaz, ordenar, type Alarma, type ResumenDiario } from '@/lib/alarmas';
+import { mensajeLectura } from '@/lib/errores';
+import { todasLasFilas } from '@/lib/paginar';
 import FilaAlarma from './FilaAlarma';
 import FueraOficina from './FueraOficina';
 import ActivarAvisos from './ActivarAvisos';
@@ -39,11 +41,12 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
   const refresco = await supabase.rpc('alarmas_refrescar');
   const hoyFecha = hoyLaPaz();
   const inicioMes = `${hoyFecha.slice(0, 7)}-01`;
-  const [{ data: vivas, error }, { data: resueltas }, { data: resumenHoy }, { data: campana }, { data: fueraCfg }, { data: horaCfg },
+  const [{ filas: todas, error, codigo }, resueltasHoy, { data: resumenHoy }, { data: campana }, { data: fueraCfg }, { data: horaCfg },
     { data: vapid }, { data: tiemposMes }, { data: avisosMes }] = await Promise.all([
-    supabase.from('alarmas').select(CAMPOS_ALARMA).neq('estado', 'resuelta').order('desde').limit(500),
-    supabase.from('alarmas').select(CAMPOS_ALARMA).eq('estado', 'resuelta').gte('resuelta_en', inicioHoyLaPaz())
-      .order('resuelta_en', { ascending: false }).limit(100),
+    // Todas, sin tope: las tarjetas y la lista cuentan lo mismo (el orden fijo evita repetir filas entre páginas).
+    todasLasFilas<Alarma>((d, h) => supabase.from('alarmas').select(CAMPOS_ALARMA).neq('estado', 'resuelta').order('desde').order('id').range(d, h)),
+    todasLasFilas<Alarma>((d, h) => supabase.from('alarmas').select(CAMPOS_ALARMA).eq('estado', 'resuelta').gte('resuelta_en', inicioHoyLaPaz())
+      .order('resuelta_en', { ascending: false }).order('id').range(d, h)),
     supabase.from('alarma_resumenes').select('generado_en, datos').eq('fecha', hoyLaPaz()).maybeSingle(),
     supabase.rpc('alarmas_campana'),
     supabase.from('configuracion').select('valor').eq('clave', 'alarmas_fuera_oficina').maybeSingle(),
@@ -54,32 +57,31 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
     supabase.rpc('alarmas_avisos_resumen', { p_desde: inicioMes, p_hasta: hoyFecha }),
   ]);
 
-  if (error || refresco.error) {
+  if (error) {
     return (
       <div className="alr-pagina">
         <h1>Pendientes</h1>
-        <p className="aviso-alerta">Falta aplicar en Supabase la migración del centro de alarmas (E1 y E2). Cuando esté aplicada, aquí verá lo que espera su intervención.</p>
+        <p className="aviso-alerta" role="alert">{mensajeLectura('el centro de alarmas', { code: codigo, message: error })} Mientras tanto no se sabe cuántas alarmas esperan su intervención.</p>
+        <Link className="boton secundario" href="/pendientes">Volver a leer</Link>
       </div>
     );
   }
 
-  const todas = (vivas ?? []) as Alarma[];
-  const hoy = (resueltas ?? []) as Alarma[];
   const porArea = (lista: Alarma[]) => (area ? lista.filter((a) => a.area === area) : lista);
-  const abiertas = todas.filter((a) => a.estado === 'abierta');
-  const enAtencion = todas.filter((a) => a.estado === 'en_atencion' && a.nivel !== 'resumen');
-  const pospuestas = todas.filter((a) => a.estado === 'pospuesta' && a.nivel !== 'resumen');
+  // Tarjetas, pestañas y lista salen de los mismos grupos y del mismo filtro de área.
+  const { abiertas, enAtencion, pospuestas, deResumen, porNivel, atencionPorNivel } = agruparAlarmas(porArea(todas));
+  const hoy = porArea(resueltasHoy.filas);
+  const esperan = agruparAlarmas(todas).abiertas.length;
+  const sinLeer = [
+    refresco.error && 'la revisión de último momento (la lista puede tener más de un minuto)',
+    resueltasHoy.error && 'las alarmas resueltas hoy',
+  ].filter(Boolean) as string[];
   const resumen = (resumenHoy as { generado_en: string; datos: ResumenDiario } | null) ?? null;
   const fuera = (fueraCfg as { valor: { activo?: boolean; hasta?: string | null } } | null)?.valor ?? {};
   const fueraActivo = Boolean((campana as { fuera_oficina?: boolean } | null)?.fuera_oficina);
   const horaResumen = String((horaCfg as { valor: unknown } | null)?.valor ?? '07:30');
-  // «Resumen» no pide al gerente: va en su propia vista (salvo que escale).
-  const deResumen = todas.filter((a) => a.nivel === 'resumen');
-  const activas = todas.filter((a) => a.estado !== 'pospuesta' && a.nivel !== 'resumen');
-  const cuenta = (n: NivelAlarma) => activas.filter((a) => a.nivel === n).length;
-  const esperan = activas.filter((a) => a.estado === 'abierta').length;
-  const lista = porArea(vista === 'abiertas' ? activas : vista === 'atencion' ? enAtencion : vista === 'pospuestas' ? pospuestas : vista === 'resumen' ? deResumen : hoy);
-  const areas = [...new Set(todas.concat(hoy).map((a) => a.area))];
+  const lista = vista === 'abiertas' ? abiertas : vista === 'atencion' ? enAtencion : vista === 'pospuestas' ? pospuestas : vista === 'resumen' ? deResumen : hoy;
+  const areas = [...new Set(todas.concat(resueltasHoy.filas).map((a) => a.area))];
   const conVista = (x: Vista) => `/pendientes?v=${x}${area ? `&area=${area}` : ''}`;
   const fecha = new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' });
   const avisos = (avisosMes as AvisosResumen | null) ?? null;
@@ -105,16 +107,18 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
         </p>
       )}
 
+      {sinLeer.length > 0 && <p className="aviso-alerta" role="alert">No se pudo leer {sinLeer.join(' ni ')}. Actualice la página en un momento.</p>}
+
       <div className="alr-cifras">
         {NIVELES.map((n) => (
-          <div key={n.id} className={`alr-cifra ${n.id}${cuenta(n.id) > 0 && n.id === 'urgente' ? ' activa' : ''}`}>
-            <span className="alr-numero">{cuenta(n.id)}</span>
+          <div key={n.id} className={`alr-cifra ${n.id}${porNivel[n.id]! > 0 && n.id === 'urgente' ? ' activa' : ''}`}>
+            <span className="alr-numero">{porNivel[n.id]}</span>
             <span className="alr-nombre">{n.titulo}</span>
-            <span className="alr-ayuda">{n.ayuda}</span>
+            <span className="alr-ayuda">{atencionPorNivel[n.id]! > 0 ? `+${atencionPorNivel[n.id]} en atención` : n.ayuda}</span>
           </div>
         ))}
         <div className="alr-cifra resueltas">
-          <span className="alr-numero">{hoy.length}</span>
+          <span className="alr-numero">{resueltasHoy.error ? '—' : hoy.length}</span>
           <span className="alr-nombre">Resueltas hoy</span>
           <span className="alr-ayuda">Se cierran solas al resolverse en su pantalla</span>
         </div>
@@ -135,7 +139,7 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
       <div className="alr-filtros">
         <nav className="alr-segmento" aria-label="Estado">
           {VISTAS.map((x) => {
-            const n = x.id === 'abiertas' ? activas.length : x.id === 'atencion' ? enAtencion.length : x.id === 'pospuestas' ? pospuestas.length
+            const n = x.id === 'abiertas' ? abiertas.length : x.id === 'atencion' ? enAtencion.length : x.id === 'pospuestas' ? pospuestas.length
               : x.id === 'resumen' ? deResumen.length : hoy.length;
             return (
               <Link key={x.id} href={conVista(x.id)} className={vista === x.id ? 'activo' : undefined} aria-current={vista === x.id ? 'page' : undefined}>
@@ -186,7 +190,8 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
 
       <p className="alr-nota">
         «Resumen del día» reúne lo que su equipo atiende (camiones, pedidos, producción, tipo de cambio…): no suena. Si su área no lo resuelve en el plazo
-        fijado en Catálogos → Alarmas (horario laboral), sube a «Escaladas» y suena. Los avisos al celular con el panel cerrado llegan en la entrega E3.
+        fijado en Catálogos → Alarmas (horario laboral), sube a «Escaladas» y suena. «Abiertas» son las que nadie tomó todavía; las que alguien
+        está atendiendo pasan a «En atención». Para recibir avisos con el panel cerrado, active los avisos en este mismo equipo.
       </p>
     </div>
   );

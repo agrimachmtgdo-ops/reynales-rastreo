@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_COBRO, MEDIOS, TIPOS_NC, leerYoVentas, num } from '@/lib/erp';
+import { ESTADOS_COBRO, MEDIOS, TIPOS_NC, leerYoVentas, num, origenFactura } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -20,7 +20,7 @@ type Cartera = {
   limite: number | null; limite_moneda: M | null; plazo_dias: number | null; facturas_abiertas: number; vence_proxima: string | null;
 };
 type Factura = {
-  id: string; numero: string; venta_numero: number | null; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
+  id: string; numero: string; tipo: string | null; venta_numero: number | null; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
   notas_credito: number; saldo: number; vence: string | null; dias_vencida: number | null; camiones: string | null; dex: string | null;
   certificados: string | null; estado: string;
 };
@@ -344,7 +344,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · {f.venta_numero ? `V-${f.venta_numero}` : 'Saldo inicial'}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · {origenFactura(f)}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
                     <td>{f.cliente}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
                     <td className="num">{monto(num(f.cobrado), f.moneda)}{num(f.notas_credito) > 0 ? <span className="erp-secundario">NC {monto(num(f.notas_credito), f.moneda)}</span> : null}</td>

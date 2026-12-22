@@ -259,6 +259,20 @@ export function mensajeError(error: ErrorBase | string | null | undefined, porDe
   return `${conPunto(porDefecto)} Detalle: ${texto}`;
 }
 
+/** La función, tabla o columna todavía no existe en la base (falta una actualización). Lo demás es una consulta que falló. */
+export const faltaMigracion = (e: { code?: string } | null | undefined) =>
+  !!e && ['PGRST202', 'PGRST204', 'PGRST205', '42883', '42P01', '42703'].includes(e.code ?? '');
+
+/**
+ * Texto para una lectura que falló. Solo dice «falta una actualización» cuando la base lo informa con su código:
+ * un corte o un permiso no se confunden con una migración sin aplicar.
+ */
+export function mensajeLectura(que: string, e: { code?: string; message?: string } | null | undefined): string {
+  if (faltaMigracion(e)) return `Falta aplicar una actualización de la base para ver ${que}. Avise al administrador del sistema.`;
+  if (e?.code === '42501') return `No tiene permiso para ver ${que}.`;
+  return `No se pudo leer ${que}. Los datos no se perdieron: actualice la página en un momento.${e?.message ? ` Detalle: ${e.message}` : ''}`;
+}
+
 /** Mensaje cuando un cambio no tocó ninguna fila (las reglas de acceso lo ignoraron sin error). */
 export const SIN_PERMISO_CAMBIO = 'No se guardó: no tiene permiso para cambiar estos datos.';
 

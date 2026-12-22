@@ -11065,3 +11065,12 @@ a.tb-dia:hover { background: #f8faf8; }
 @media print {
   .mo-ver a:not([aria-current='page']), .mo-marcar, .mo-acuerdos button { display: none !important; }
 }
+
+/* F0-A · Misión: eventos camión por camión. */
+.eventos-camion + .eventos-camion { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.eventos-camion-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.eventos-camion-cabeza h3 { margin: 0 0 8px; }
+.paginas-eventos { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.paginas-eventos a { display: inline-flex; align-items: center; min-height: 44px; }
+tr.solo-pdf { display: none; }
+@media print { tr.solo-pdf { display: table-row; } }

@@ -6,6 +6,7 @@ import { MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO } from '@/lib/tipos';
 import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { conBloqueos, conDesvios } from '@/lib/desvios';
+import { anotarFuentes } from '@/lib/fuentesTablero';
 import type { DatosLlegadaConsulta } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
@@ -34,20 +35,27 @@ export default async function PaginaTablero() {
 
   // Rutas aprobadas de los camiones en curso: solo hacen falta con el mapa de Google.
   let rutas: RutaMision = { rutas: [], avance: [] };
+  let rutasBien = true;
   if (CLAVE_MAPA_GOOGLE) {
-    const { data: r } = await supabase.rpc('rutas_en_curso');
+    const { data: r, error: errRutas } = await supabase.rpc('rutas_en_curso');
     if (r) rutas = r as RutaMision;
+    rutasBien = !errRutas;
   }
 
   // C6: destino, tramo y velocidades de todos los camiones en una sola consulta. Con mapa de Google los km por
   // la ruta vienen de rutas_en_curso; sin él, los mide esta misma consulta (igual que la ficha de la misión).
-  // Si la migración aún no está, cada camión muestra «Sin estimación».
-  const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
+  const { data: llegada, error: errLlegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
 
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
-  const iniciales = await conBloqueos(supabase, await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]));
-  // Bloqueos de ruta activos (M3c). Si la migración aún no está, no se muestra nada.
-  const { data: bloqueosActivos } = await supabase.from('bloqueos').select('id, lugar, causa').is('fin', null).order('inicio');
+  const desvios = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]);
+  const enBloqueo = await conBloqueos(supabase, desvios.filas);
+  const iniciales = enBloqueo.filas;
+  // Bloqueos de ruta activos (M3c).
+  const { data: bloqueosActivos, error: errBloqueos } = await supabase.from('bloqueos').select('id, lugar, causa').is('fin', null).order('inicio');
+  // Lo que falló se avisa en el tablero: «sin bloqueos» y «no se pudieron leer los bloqueos» no son lo mismo.
+  const fuentes = anotarFuentes({}, {
+    camiones: true, desvios: !desvios.falla, bloqueos: !enBloqueo.falla && !errBloqueos, rutas: rutasBien, llegada: !errLlegada,
+  }, new Date().toISOString());
 
   // Revisión 12-dic-2026: el tablero solo muestra camiones. El aviso de precios sigue en la página de Precios, los
   // bloqueos entran en la franja única y los ajustes de «Detenido» y «Sin contacto» pasaron a /ajustes-tablero.
@@ -55,6 +63,7 @@ export default async function PaginaTablero() {
     <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos}
       llegadaInicial={(llegada as DatosLlegadaConsulta | null) ?? null}
       bloqueos={(bloqueosActivos ?? []).map((b) => ({ id: b.id, lugar: b.lugar, causa: b.causa }))}
+      fuentesIniciales={fuentes}
       puedeAjustar={puedeEditar === true || permisos.esAdmin} />
   );
 }

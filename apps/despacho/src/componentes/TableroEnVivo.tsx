@@ -4,7 +4,8 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ETAPAS, ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta, type Llegada } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
-import { conDesvios } from '@/lib/desvios';
+import { conBloqueos, conDesvios } from '@/lib/desvios';
+import { anotarFuentes, textoFallas, type EstadoFuentes } from '@/lib/fuentesTablero';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { aplicarCambio, decidirCambio, filtroEnViaje, FILTRO_CERRADOS, type CambioTablero } from '@/lib/tableroEnVivo';
 import { accionCamion, estadoCorto, franjaTablero, llegadaCorta, requiereAccion, tonoAccion, type AccionCamion, type BloqueoFranja } from '@/lib/franjaTablero';
@@ -95,6 +96,9 @@ function IconoCampana({ activa }: { activa: boolean }) {
   );
 }
 
+const SIN_BLOQUEOS: BloqueoFranja[] = [];
+const SIN_FUENTES: EstadoFuentes = {};
+
 export default function TableroEnVivo({
   iniciales,
   minDetenido = MINUTOS_DETENIDO,
@@ -102,7 +106,8 @@ export default function TableroEnVivo({
   minSinContacto = MINUTOS_SIN_CONTACTO,
   veAlertaRoja = false,
   llegadaInicial = null,
-  bloqueos = [],
+  bloqueos: bloqueosIniciales = SIN_BLOQUEOS,
+  fuentesIniciales = SIN_FUENTES,
   puedeAjustar = false,
 }: {
   iniciales: AsignacionEnVivo[];
@@ -118,6 +123,8 @@ export default function TableroEnVivo({
   llegadaInicial?: DatosLlegadaConsulta | null;
   /** Bloqueos de ruta activos (M3c): van en la franja única, en el último nivel. */
   bloqueos?: BloqueoFranja[];
+  /** Resultado de cada consulta al abrir (F0-A): lo que falló se avisa con la hora de su último dato. */
+  fuentesIniciales?: EstadoFuentes;
   /** Muestra el enlace «Ajustes» (los avisos de «Detenido» y «Sin contacto» están en /ajustes-tablero). */
   puedeAjustar?: boolean;
 }) {
@@ -131,6 +138,10 @@ export default function TableroEnVivo({
   /** Anuncio único (role=alert) de una emergencia nueva. */
   const [anuncioEmergencia, setAnuncioEmergencia] = useState('');
   const [asignaciones, setAsignaciones] = useState(iniciales);
+  const [bloqueos, setBloqueos] = useState(bloqueosIniciales);
+  const [fuentes, setFuentes] = useState(fuentesIniciales);
+  const anotar = useCallback((resultado: Parameters<typeof anotarFuentes>[1]) =>
+    setFuentes((previas) => anotarFuentes(previas, resultado, new Date().toISOString())), []);
   // Lo que el tablero muestra ahora, para decidir en el tiempo real sin leer el estado dentro de setAsignaciones.
   const asignacionesRef = useRef(asignaciones);
   useEffect(() => { asignacionesRef.current = asignaciones; }, [asignaciones]);
@@ -216,18 +227,27 @@ export default function TableroEnVivo({
     if (error) {
       // Se conserva lo que se ve (no se vacía el tablero) y se reintenta.
       console.error('No se pudo recargar el tablero', error);
+      anotar({ camiones: false });
       reintentarLuego();
       return;
     }
-    if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
+    // Desvíos y bloqueos se releen juntos; si alguno falla, el camión conserva su último dato (no pasa a «sin bloqueo»).
+    const desvios = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[], asignacionesRef.current);
+    const [enBloqueo, activos] = await Promise.all([
+      conBloqueos(supabase, desvios.filas, asignacionesRef.current),
+      supabase.from('bloqueos').select('id, lugar, causa').is('fin', null).order('inicio'),
+    ]);
+    setAsignaciones(enBloqueo.filas);
+    if (!activos.error) setBloqueos((activos.data ?? []) as BloqueoFranja[]);
     // C6: los datos de la llegada estimada se renuevan solo junto con esta recarga (sin otro reloj).
     // Sin mapa de Google no hay rutas_en_curso: los km por la ruta los mide esta misma consulta.
     const { data: llegada, error: errLlegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
     if (errLlegada) console.error('No se pudo leer la llegada estimada', errLlegada);
     if (llegada) setDatosLlegada(llegada as DatosLlegadaConsulta);
+    anotar({ camiones: true, desvios: !desvios.falla, bloqueos: !enBloqueo.falla && !activos.error, llegada: !errLlegada });
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
-  }, [reintentarLuego]);
+  }, [reintentarLuego, anotar]);
   recargarRef.current = recargar;
 
   // Avance por la ruta aprobada y estela de las últimas 2 h (M3): se recalculan cada 5 minutos y al recargar.
@@ -235,6 +255,7 @@ export default function TableroEnVivo({
     const supabase = crearClienteNavegador();
     const [r, e] = await Promise.all([supabase.rpc('rutas_en_curso'), supabase.rpc('estelas_en_vivo')]);
     if (r.error || e.error) console.error('No se pudieron leer rutas o estelas', r.error ?? e.error);
+    anotar({ rutas: !r.error, estelas: !e.error });
     if (r.data) setRutasAprobadas(r.data as RutaMision);
     if (e.data) setEstelas(e.data as EstelaCamion[]);
   }
@@ -244,6 +265,7 @@ export default function TableroEnVivo({
     void crearClienteNavegador().rpc('estelas_en_vivo').then(({ data, error }) => {
       if (error) console.error('No se pudieron leer las estelas', error);
       if (data) setEstelas(data as EstelaCamion[]);
+      anotar({ estelas: !error });
     });
     const t = setInterval(() => { if (document.visibilityState === 'visible') void recargarRutas(); }, 5 * 60_000);
     return () => clearInterval(t);
@@ -597,6 +619,7 @@ export default function TableroEnVivo({
     );
   };
 
+  const sinLeer = textoFallas(fuentes, soloHora);
   const nombreFiltro = (f: (typeof FILTROS)[number]) => `${f.texto}, ${conteo[f.id]} ${conteo[f.id] === 1 ? 'camión' : 'camiones'}`;
 
   return (
@@ -623,6 +646,14 @@ export default function TableroEnVivo({
           </span>
         </div>
       </div>
+
+      {sinLeer && (
+        <div className="aviso-datos" role="alert">
+          <strong>No se pudo leer {sinLeer}.</strong>
+          <span>Esa parte del tablero puede estar atrasada o incompleta; no significa que no haya novedades.</span>
+          <button type="button" className="boton secundario" onClick={() => void recargar()}>Volver a leer</button>
+        </div>
+      )}
 
       {/* Región en vivo única: se anuncia solo cuando cambia el texto de la franja (no con cada minuto del reloj). */}
       <div className="tv-franja-region" aria-live="polite">

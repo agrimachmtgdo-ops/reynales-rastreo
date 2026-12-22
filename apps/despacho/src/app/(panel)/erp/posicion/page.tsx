@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { DIAS_SEMANA, kilos, leerYo, num, type Moneda } from '@/lib/erp';
+import { DIAS_SEMANA, avisoCobertura, kilos, leerYo, num, type CuentaPropia, type Moneda } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip } from '../Controles';
 
@@ -31,6 +31,9 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
   if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <FaltaMigracion titulo="Posición diaria" fase={4} />;
   if (eP || !crudo) return <><Encabezado titulo="Posición diaria" /><Resultado error={eP?.message ?? 'No se pudo leer la posición.'} /></>;
   const p = crudo as Posicion;
+  const [ctas, concil] = await Promise.all([supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_conciliaciones_lista')]);
+  const cobertura = ctas.error ? 'No se pudo comprobar si las cuentas tienen su saldo inicial aprobado.'
+    : avisoCobertura((ctas.data ?? []) as CuentaPropia[], concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((x) => x.cerrada_en).map((x) => x.cuenta_id)));
 
   // Saldo que va quedando día por día, por moneda (parte de lo que hay hoy en todas las cuentas).
   const corrido: Record<Moneda, number> = { BOB: num(p.totales.BOB), USD: num(p.totales.USD) };
@@ -56,6 +59,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
         <p>Lo vencido y lo que no tiene fecha se muestra aparte y no se suma al flujo. Los cheques en cartera ya están dentro de lo que nos deben: se listan aparte con su fecha de cobro. Los dólares se pasan a bolivianos al tipo de cambio de hoy, solo para el total.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
+      {cobertura && <p className="mensaje-aviso" role="status">{cobertura} La previsión parte de ese saldo.</p>}
 
       <section className="erp-cifras" aria-label="Resumen">
         <div className="erp-cifra"><span>Hoy en bolivianos</span><strong>{monto(num(p.totales.BOB), 'BOB')}</strong><small>Bancos y cajas</small></div>

@@ -1,3 +1,4 @@
+import { mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -37,7 +38,7 @@ export default async function PaginaPuntoMedicion() {
           {enDuda ? `, ${enDuda} con el punto en duda (el Incoterm no coincide con el destino)` : ''}.
           Hasta confirmarlos, el OTIF se mide como antes (llegada al destino, o la carga en EXW). <Link href="/pedidos">Volver a Pedidos</Link>
         </p>
-        {error && <p className="mensaje-error">No se pudo leer la lista: {error.message.includes('punto_medicion') ? 'falta aplicar la migración de R2b.' : error.message}</p>}
+        {error && <p className="mensaje-error">{mensajeLectura('los pedidos sin punto de medición', error)}</p>}
       </section>
       {filas.length > 0 && (
         <section className="tarjeta">

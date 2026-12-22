@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import { todasLasFilas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -36,10 +38,10 @@ const horaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: 'nume
 export default async function PaginaCotizaciones({ searchParams }: { searchParams: Promise<{ ver?: string; q?: string; comercial?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: permisos }, comerciales] = await Promise.all([
-    supabase.from('cotizaciones')
+  const [{ filas: leidas, error, codigo }, { data: permisos }, comerciales] = await Promise.all([
+    todasLasFilas((d, h) => supabase.from('cotizaciones')
       .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
-      .neq('estado', 'reemplazada').order('creado_en', { ascending: false }).limit(300),
+      .neq('estado', 'reemplazada').order('creado_en', { ascending: false }).order('id').range(d, h)),
     consultarPermisos(supabase),
     nombresComerciales(),
   ]);
@@ -51,14 +53,14 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
       <div className="pagina-pedidos">
         <PestanasPedidos activa="cotizaciones" />
         <section className="tarjeta"><h1>Cotizaciones</h1>
-          <div className="mensaje-error">{error.message.includes('cotizaciones') ? 'Falta aplicar en Supabase la migración de cotizaciones (V1a).' : error.message}</div>
+          <div className="mensaje-error">{mensajeLectura('las cotizaciones', { code: codigo, message: error })}</div>
         </section>
       </div>
     );
   }
   const hoy = hoyLaPaz();
   const finSemana = sumarDias(hoy, 7);
-  const todas = ((data ?? []) as unknown as Fila[]).map((c) => ({ ...c, lineas: [...(c.lineas ?? [])].sort((a, b) => a.orden - b.orden) }));
+  const todas = (leidas as unknown as Fila[]).map((c) => ({ ...c, lineas: [...(c.lineas ?? [])].sort((a, b) => a.orden - b.orden) }));
   const estado = (c: Fila) => estadoVisible(c, hoy);
   const netoLinea = (l: Fila['lineas'][number]) => precioNeto(Number(l.precio_base), l.descuentos.map((d) => ({ ...d, valor: Number(d.valor) })));
   const neto = (c: Fila) => (c.lineas[0] ? netoLinea(c.lineas[0]) : Number(c.precio_base));

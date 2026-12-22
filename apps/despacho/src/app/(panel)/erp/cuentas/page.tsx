@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_CAJA, TIPOS_MOV_BANCO, hoyLaPaz, leerYo, leerYoCaja, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
+import { ESTADOS_CAJA, TIPOS_MOV_BANCO, avisoCobertura, hoyLaPaz, leerYo, leerYoCaja, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
+import { mensajeLectura } from '@/lib/errores';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
@@ -34,9 +35,13 @@ export default async function PaginaCuentas({ searchParams }: {
   if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Cuentas y movimientos" />;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
-  const [{ data: ctas }, { data: trs }] = await Promise.all([supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_traspasos_lista')]);
+  const [{ data: ctas, error: eCtas }, { data: trs, error: eTrs }, concil] = await Promise.all([
+    supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_traspasos_lista'), supabase.rpc('erp_conciliaciones_lista'),
+  ]);
+  if (eCtas) return <><Encabezado titulo="Cuentas y movimientos" /><Resultado error={mensajeLectura('las cuentas', eCtas)} /></>;
   const cuentas = (ctas ?? []) as CuentaPropia[];
   const activas = cuentas.filter((c) => c.activa);
+  const cobertura = avisoCobertura(cuentas, concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((x) => x.cerrada_en).map((x) => x.cuenta_id)));
   const traspasos = (trs ?? []) as Traspaso[];
 
   if (nuevo === 'cuenta' && yo.paga) {
@@ -167,7 +172,8 @@ export default async function PaginaCuentas({ searchParams }: {
         <p>El saldo de cada cuenta se arma con su saldo inicial aprobado, los cobros confirmados, los pagos hechos, los traspasos, los cargos del banco y, en caja, los gastos de caja chica y los ajustes de arqueo. El efectivo cobrado entra a la caja marcada para cobros.</p>
         <p>El cambio de dólares lo decide el Gerente General (banco o casa de cambio). Al hacerse se anota el tipo de cambio real; la diferencia con el oficial del día queda como diferencia de cambio.</p>
       </ComoFunciona>
-      <Resultado ok={ok} error={error} />
+      <Resultado ok={ok} error={error ?? (eTrs ? mensajeLectura('los traspasos', eTrs) : undefined)} />
+      {cobertura && <p className="mensaje-aviso" role="status">{cobertura}</p>}
 
       <section className="erp-cifras" aria-label="Totales">
         <div className="erp-cifra"><span>Bancos en bolivianos</span><strong>{monto(suma((c) => c.clase === 'banco' && c.moneda === 'BOB'), 'BOB')}</strong></div>
