@@ -7,7 +7,7 @@ insert into auth.users (email) values ('alm577@reynales.test');
 update public.usuarios set activo = true, perfiles = '{almacen}' where id = (select id from auth.users where email = 'alm577@reynales.test');
 insert into public.clientes (razon_social, pais, nit_ruc) values ('Simultáneo 577', 'BO', '5770001');
 insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) values ('Destino 577', 'Tarija', 'BO', 'destino', -21.5, -64.7, 300);
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 577', 'terminado', 'HI', 'saco_50', 180);
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 577', 'terminado', 'HI', 'Sacos de 50 kg', 180);
 with l as (insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, unidades_producidas, kg_producidos)
   select id, 'HI-577-0' || n, current_date, 'saco_50', 'liberado', 'inventario_inicial', 50, 2500 from public.productos, generate_series(1, 2) n where nombre = 'Harina 577' returning id)
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg) select id, 'inventario_inicial', 50, 2500 from l;

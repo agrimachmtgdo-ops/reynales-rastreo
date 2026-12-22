@@ -35,8 +35,8 @@ insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) v
 insert into public.transportistas (razon_social) values ('Trans 576') returning id as tr \gset
 insert into public.conductores (transportista_id, nombre) values (:'tr', 'Chofer 576') returning id as ch \gset
 insert into public.vehiculos (transportista_id, placa) values (:'tr', '576AAA') returning id as ve \gset
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 576', 'terminado', 'HI', 'saco_50', 180) returning id as hi \gset
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Torta 576', 'terminado', 'EX', 'saco_40', 180) returning id as ex \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 576', 'terminado', 'HI', 'Sacos de 50 kg', 180) returning id as hi \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Torta 576', 'terminado', 'EX', 'Sacos de 40 kg', 180) returning id as ex \gset
 
 create function pg_temp.lote(p_cod text, p_prod uuid, p_sacos int, p_vence date, p_estado text default 'liberado', p_pres text default 'saco_50') returns uuid language plpgsql as $$
 declare v uuid;
