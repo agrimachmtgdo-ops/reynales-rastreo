@@ -126,6 +126,9 @@ export function SeccionesEntrada({ permisos }: { permisos: Permisos }) {
   );
 }
 
+/** Nombre del módulo en una sola línea del menú lateral (maqueta «F1 · 04»); el completo queda como ayuda del enlace. */
+const tituloCorto = (titulo: string) => (titulo === 'Logística, Despacho y Rastreo' ? 'Logística y Rastreo' : titulo);
+
 /**
  * Menú lateral (computadora): los módulos del ERP, filtrados por perfil, cargo y planta.
  * Los grupos se pliegan; cada equipo recuerda cómo los dejó y el grupo de la página actual siempre se abre.
@@ -163,7 +166,7 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
             <div key={g.titulo} className="grupo-lateral">
               <Link href={g.enlaces[0]!.href} className="modulo-aparte">
                 {g.icono && <Icono nombre={g.icono} />}
-                <span>{g.titulo}</span>
+                <span title={g.titulo}>{tituloCorto(g.titulo)}</span>
                 <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
               </Link>
             </div>
@@ -182,7 +185,7 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
             {plegable ? (
               <button type="button" className="titulo-grupo boton-grupo" aria-expanded={abierto} aria-controls={id} onClick={() => alternar(g.titulo)} disabled={conActivo} title={conActivo ? 'Contiene la página actual' : undefined}>
                 {g.icono && <Icono nombre={g.icono} />}
-                <span>{g.titulo}</span>
+                <span title={g.titulo}>{tituloCorto(g.titulo)}</span>
                 {!abierto && <span className="cuenta-grupo">{g.enlaces.length}</span>}
                 <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                   <path d={abierto ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} />

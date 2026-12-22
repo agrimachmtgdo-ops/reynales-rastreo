@@ -27,7 +27,7 @@ export default async function LayoutPlanta({ children }: { children: React.React
   ]);
   if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} arriba={<ColaPlanta />}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} tactil arriba={<ColaPlanta />}>
       <div className="tn-pagina">{children}</div>
     </MarcoPanel>
   );

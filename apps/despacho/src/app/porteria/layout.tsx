@@ -25,7 +25,7 @@ export default async function LayoutPorteria({ children }: { children: React.Rea
   ]);
   if (!perfil?.activo || !permisos.usaPorteria) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} tactil>
       <div className="pt-pagina">{children}</div>
     </MarcoPanel>
   );
