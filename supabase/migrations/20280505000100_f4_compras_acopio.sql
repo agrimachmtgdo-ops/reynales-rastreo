@@ -449,23 +449,68 @@ end $$;
 -- 5. Pagar dos veces lo mismo: un pago ligado a una obligación no pasa del saldo de esa obligación
 -- ---------------------------------------------------------------------------------------------------------------------
 -- El control que ya existe mira el saldo total del proveedor: con otra deuda abierta, dejaba pagar de más un documento ya pagado.
+-- Si la obligación no existe, está anulada o rechazada, es de otro proveedor o está en otra moneda, el pago se rechaza: nunca pasa por falta de dato.
+-- Bloquea por proveedor y por obligación: dos registros a la vez se cuentan entre sí, y nadie anula la obligación mientras se paga.
 create function public.erp__pago_cabe() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_saldo numeric; v_tramite numeric; v_doc text;
+declare o record; v_saldo numeric; v_tope numeric; v_pagos numeric := 0; v_tramite numeric := 0; v_total numeric;
 begin
+  if tg_op = 'INSERT' and new.tipo = 'pago' then
+    perform pg_advisory_xact_lock(hashtext('erp_pago_proveedor'), hashtext(new.tercero_id::text || new.moneda));
+    select public.erp_saldo(new.tercero_id, new.moneda) - coalesce(sum(g.monto), 0) into v_total
+      from public.erp_pagos g where g.tercero_id = new.tercero_id and g.moneda = new.moneda and g.tipo = 'pago' and g.estado in ('registrado', 'aprobado');
+    if new.monto > v_total then
+      raise exception 'El pago supera lo que se le debe (% %, con lo que ya está en trámite). Si es adelantado, regístrelo como anticipo.', public.erp__importe(greatest(v_total, 0)), new.moneda;
+    end if;
+  end if;
+  if new.origen_tipo is null then return new; end if;
+
   perform pg_advisory_xact_lock(hashtext('erp_pago_obligacion'), hashtext(new.origen_id::text));
-  select r.saldo, r.documento into v_saldo, v_doc from public.erp__compras_recorrido() r where r.tipo = new.origen_tipo and r.id = new.origen_id;
-  if not found then return new; end if;
-  select coalesce(sum(g.monto), 0) into v_tramite from public.erp_pagos g where tg_op = 'INSERT' and g.tipo = 'pago' and g.origen_tipo = new.origen_tipo and g.origen_id = new.origen_id and g.estado in ('registrado', 'aprobado');
-  if new.monto + v_tramite > coalesce(v_saldo, 0) then
-    raise exception 'El pago supera el saldo de % (%, con lo que ya está en trámite). Revise si ya se pagó o ligue el resto a otra obligación.', v_doc, public.erp__importe(greatest(coalesce(v_saldo, 0) - v_tramite, 0));
+  case new.origen_tipo
+    when 'compra' then perform 1 from public.erp_compras where id = new.origen_id for share;
+    when 'soya' then perform 1 from public.erp_lotes_soya where id = new.origen_id for share;
+    when 'flete' then perform 1 from public.erp_fletes where id = new.origen_id for share;
+    when 'estiba' then perform 1 from public.erp_estiba where id = new.origen_id for share;
+    else null;
+  end case;
+
+  if new.origen_tipo = 'apertura' then
+    select l.tercero_id, l.moneda, true vigente, 'el saldo inicial' numero into o
+      from public.erp_libro l where l.origen_tipo = 'apertura' and l.tipo = 'deuda' and l.origen_id = new.origen_id limit 1;
+  else
+    select * into o from public.erp__obligacion(new.origen_tipo, new.origen_id);
+  end if;
+  if not found then raise exception 'La obligación que se quiere pagar no existe.'; end if;
+  if not o.vigente then raise exception '% está anulada o rechazada: no se paga.', o.numero; end if;
+  if o.tercero_id <> new.tercero_id then raise exception '% es de otro proveedor.', o.numero; end if;
+  if o.moneda <> new.moneda then raise exception '% está en % y el pago en %. Regístrelo en la moneda de la obligación.', o.numero, o.moneda, new.moneda; end if;
+
+  if new.origen_tipo = 'apertura' then
+    select coalesce(sum(l.monto), 0) - coalesce((select sum(a.monto) from public.fin_anticipos_aplicados a where a.doc_tipo = 'apertura' and a.doc_id = new.origen_id and a.activa), 0) into v_saldo
+      from public.erp_libro l left join public.erp_pagos g on l.origen_tipo = 'pago' and g.id = l.origen_id
+     where (l.origen_tipo = 'apertura' and l.origen_id = new.origen_id) or (g.origen_tipo = 'apertura' and g.origen_id = new.origen_id);
+    v_tope := v_saldo;
+  else
+    -- El tope incluye lo comprado que aún no llega: ahí cabe un anticipo, no un pago. Sin precio todavía no hay tope para el anticipo.
+    select r.saldo, greatest(r.importe, r.deuda) - r.anticipos - r.pagado into v_saldo, v_tope from public.erp__compras_recorrido() r where r.tipo = new.origen_tipo and r.id = new.origen_id;
+    if not found then raise exception '% no tiene saldo por pagar.', o.numero; end if;
+  end if;
+  if tg_op = 'INSERT' then
+    select coalesce(sum(g.monto) filter (where g.tipo = 'pago'), 0), coalesce(sum(g.monto), 0) into v_pagos, v_tramite
+      from public.erp_pagos g where g.origen_tipo = new.origen_tipo and g.origen_id = new.origen_id and g.estado in ('registrado', 'aprobado');
+  end if;
+  if new.tipo = 'pago' and new.monto > least(coalesce(v_saldo, 0) - v_pagos, coalesce(v_tope, 0) - v_tramite) then
+    raise exception 'El pago supera el saldo de % (%, con lo que ya está en trámite). Revise si ya se pagó o ligue el resto a otra obligación.', o.numero,
+      public.erp__importe(greatest(least(coalesce(v_saldo, 0) - v_pagos, coalesce(v_tope, 0) - v_tramite), 0));
+  elsif new.tipo = 'anticipo' and new.monto > v_tope - v_tramite then
+    raise exception 'El anticipo supera lo que falta pagar de % (%, con lo que ya está en trámite). Revise si ya se registró.', o.numero, public.erp__importe(greatest(v_tope - v_tramite, 0));
   end if;
   return new;
 end $$;
 create trigger erp_pagos_cabe_registro before insert on public.erp_pagos for each row
-  when (new.tipo = 'pago' and new.origen_tipo in ('soya', 'compra', 'flete', 'estiba')) execute function public.erp__pago_cabe();
+  when (new.tipo = 'pago' or new.origen_tipo is not null) execute function public.erp__pago_cabe();
 create trigger erp_pagos_cabe_pago before update of estado on public.erp_pagos for each row
-  when (new.tipo = 'pago' and new.origen_tipo in ('soya', 'compra', 'flete', 'estiba') and new.estado = 'pagado' and old.estado <> 'pagado') execute function public.erp__pago_cabe();
+  when (new.origen_tipo is not null and new.estado in ('aprobado', 'pagado') and new.estado <> old.estado) execute function public.erp__pago_cabe();
 
 do $$
 declare f regprocedure;

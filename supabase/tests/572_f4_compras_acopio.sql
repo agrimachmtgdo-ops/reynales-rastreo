@@ -284,6 +284,60 @@ select pg_temp.verificar((select count(*) filter (where h ->> 'accion' = 'rechaz
    and bool_or((h ->> 'kilos')::numeric = 474640 and h ->> 'accion' = 'propuesto') from jsonb_array_elements(o -> 'historial') h), 'cada cambio de precio queda con su valor anterior') from public.erp_compras_obligacion('soya', :'pa') o;
 reset role;
 
+-- Pagos indebidos. El proveedor tiene otra deuda abierta de 500.000: el control por proveedor no basta, tiene que frenar el de la obligación.
+savepoint pagos_indebidos;
+insert into public.terceros (nombre, documento) values ('Proveedor E 572', '5720005') returning id as te \gset
+insert into public.terceros (nombre, documento) values ('Proveedor F 572', '5720006') returning id as tf \gset
+create function pg_temp.compra(p_t uuid, p_mon text, p_total numeric, p_estado text) returns uuid language plpgsql as $$
+declare v uuid;
+begin
+  insert into public.erp_compras (tercero_id, moneda, forma_pago, total, estado) values (p_t, p_mon, 'contado', p_total, p_estado) returning id into v;
+  if p_estado = 'recibida' then perform public.erp__asentar(p_t, p_mon, public.erp__hoy(), 'deuda', 'Compra', p_total, 'compra', v); end if;
+  return v;
+end $$;
+create function pg_temp.pagar(p_t uuid, p_tipo text, p_mon text, p_monto numeric, p_ot text, p_oid uuid) returns text language sql as $$
+  select pg_temp.error_de(format('select public.erp_pago_registrar(%L)', jsonb_build_object('tipo', p_tipo, 'tercero_id', p_t, 'moneda', p_mon, 'monto', p_monto, 'medio', 'transferencia', 'origen_tipo', p_ot, 'origen_id', p_oid)))
+$$;
+create function pg_temp.directo(p_t uuid, p_tipo text, p_mon text, p_monto numeric, p_ot text, p_oid uuid) returns text language sql as $$
+  select pg_temp.error_de(format('insert into public.erp_pagos (tipo, tercero_id, beneficiario_id, moneda, monto, medio, origen_tipo, origen_id) values (%L, %L, %L, %L, %s, ''efectivo'', %L, %L)', p_tipo, p_t, p_t, p_mon, p_monto, p_ot, p_oid))
+$$;
+select pg_temp.compra(:'te', 'BOB', 500000, 'recibida') as otra \gset
+select pg_temp.compra(:'te', 'BOB', 100000, 'recibida') as eb \gset
+select pg_temp.compra(:'te', 'USD', 9000, 'recibida') as eu \gset
+select pg_temp.compra(:'te', 'BOB', 100000, 'anulada') as ean \gset
+select pg_temp.compra(:'te', 'BOB', 100000, 'rechazada') as er \gset
+select pg_temp.compra(:'te', 'BOB', 100000, 'aprobada') as ea \gset
+select pg_temp.compra(:'tf', 'BOB', 100000, 'recibida') as fb \gset
+insert into public.erp_fletes (tercero_id, modalidad, total, estado) values (:'te', 'viaje', 1000, 'anulada') returning id as fl \gset
+select pg_temp.como(:'gg');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', gen_random_uuid()) like '%no es de este tercero%' and pg_temp.directo(:'te', 'pago', 'BOB', 1000, 'compra', gen_random_uuid()) like '%no existe%'
+  and pg_temp.directo(:'te', 'pago', 'BOB', 1000, 'apertura', gen_random_uuid()) like '%no existe%' and pg_temp.directo(:'te', 'anticipo', 'BOB', 1000, 'soya', gen_random_uuid()) like '%no existe%', 'no se paga una obligación inexistente');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', :'ean') like '%anulada o rechazada%' and pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', :'er') like '%anulada o rechazada%'
+  and pg_temp.pagar(:'te', 'anticipo', 'BOB', 1000, 'compra', :'ean') like '%anulada o rechazada%' and pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'flete', :'fl') like '%anulada o rechazada%', 'no se paga ni se anticipa una obligación anulada o rechazada');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', :'fb') like '%no es de este tercero%' and pg_temp.directo(:'te', 'pago', 'BOB', 1000, 'compra', :'fb') like '%otro proveedor%', 'no se vincula el pago a la obligación de otro proveedor');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', :'eu') like '%está en USD y el pago en BOB%' and pg_temp.pagar(:'te', 'pago', 'USD', 1000, 'compra', :'eb') like '%está en BOB y el pago en USD%'
+  and pg_temp.pagar(:'te', 'anticipo', 'USD', 1000, 'compra', :'ea') like '%está en BOB y el pago en USD%', 'no se paga en una moneda distinta de la obligación');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 1000, 'compra', :'ea') like '%supera el saldo%', 'lo aprobado y no recibido no se paga: solo admite anticipo');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'anticipo', 'BOB', 100000.01, 'compra', :'ea') like '%El anticipo supera%' and pg_temp.pagar(:'te', 'anticipo', 'BOB', 60000, 'compra', :'ea') is null
+  and pg_temp.pagar(:'te', 'anticipo', 'BOB', 60000, 'compra', :'ea') like '%El anticipo supera%' and pg_temp.pagar(:'te', 'anticipo', 'BOB', 40000, 'compra', :'ea') is null, 'los anticipos de una compra no pasan de su importe ni se duplican');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'anticipo', 'BOB', 70000, null, null) is null and pg_temp.pagar(:'te', 'anticipo', 'USD', 5000, null, null) is null and pg_temp.pagar(:'te', 'pago', 'BOB', 1500, null, null) is null, 'un anticipo sin documento y un pago general se registran como siempre');
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 100000, 'compra', :'eb') is null, 'el pago exacto de la obligación entra');
+update public.erp_pagos set estado = 'aprobado' where origen_id = :'eb'; update public.erp_pagos set estado = 'pagado' where origen_id = :'eb';
+select public.erp__asentar(:'te', 'BOB', public.erp__hoy(), 'pago', 'Pago', -100000, 'pago', id) from public.erp_pagos where origen_id = :'eb';
+select pg_temp.verificar(pg_temp.pagar(:'te', 'pago', 'BOB', 0.01, 'compra', :'eb') like '%supera el saldo%' and pg_temp.pagar(:'te', 'anticipo', 'BOB', 0.01, 'compra', :'eb') like '%El anticipo supera%', 'una obligación ya cancelada no admite más pagos ni anticipos');
+-- La obligación se anula entre la aprobación y el pago: el pago se detiene.
+select pg_temp.verificar(pg_temp.pagar(:'tf', 'pago', 'BOB', 100000, 'compra', :'fb') is null, 'pago registrado');
+update public.erp_pagos set estado = 'aprobado' where origen_id = :'fb';
+update public.erp_compras set estado = 'anulada' where id = :'fb';
+select pg_temp.verificar(pg_temp.error_de(format('update public.erp_pagos set estado = ''pagado'' where origen_id = %L', :'fb')) like '%anulada o rechazada%', 'un pago aprobado no sale si su obligación se anuló después');
+-- Saldo inicial de un proveedor: mismo tope.
+insert into public.terceros (nombre, documento) values ('Proveedor G 572', '5720007') returning id as tg \gset
+select gen_random_uuid() as ap1, gen_random_uuid() as ap2 \gset
+select public.erp__asentar(:'tg', 'BOB', public.erp__hoy(), 'deuda', 'Saldo inicial', 5000, 'apertura', :'ap1'), public.erp__asentar(:'tg', 'BOB', public.erp__hoy(), 'deuda', 'Saldo inicial', 8000, 'apertura', :'ap2');
+select pg_temp.verificar(pg_temp.pagar(:'tg', 'pago', 'BOB', 5001, 'apertura', :'ap1') like '%supera el saldo%' and pg_temp.pagar(:'tg', 'pago', 'BOB', 5000, 'apertura', :'ap1') is null and pg_temp.pagar(:'tg', 'pago', 'BOB', 1, 'apertura', :'ap1') like '%en trámite%', 'un saldo inicial tampoco se paga de más');
+select pg_temp.verificar(pg_temp.pagar(:'tg', 'pago', 'BOB', 8001, null, null) like '%supera lo que se le debe%' and pg_temp.pagar(:'tg', 'pago', 'BOB', 8000, null, null) is null, 'el pago general no pasa de lo que se le debe al proveedor');
+rollback to pagos_indebidos;
+
 -- El recorrido dice lo mismo que el saldo por documento de Finanzas.
 select pg_temp.verificar(not exists (
   select 1 from public.erp__compras_recorrido() r full join (select p.origen_tipo, p.origen_id, sum(case p.rubro when 'por_pagar' then p.saldo else -p.saldo end) saldo from public.fin__partidas(:'hoy') p

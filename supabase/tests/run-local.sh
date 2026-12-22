@@ -3219,6 +3219,7 @@ echo "→ F4 · compras y acopio"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f4-antes.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
 "${PSQL[@]}" -d "$DB" -f tests/572_f4_compras_acopio.sql
+bash tests/574_pagos_simultaneos.sh "$DB"
 echo "→ ida y vuelta de la reversión (F4)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280505000100_f4_compras_acopio.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f4-antes.sql - || { echo "FALLÓ: la reversión de F4 no dejó la base como estaba"; exit 1; }
