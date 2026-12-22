@@ -14,7 +14,7 @@ do $$
 declare f regprocedure; v_src text; v text;
 begin
   foreach f in array array['public.erp_puede_terceros()', 'public.erp_ve_ventas()', 'public.erp__ve_cierre()', 'public.erp_liquida_fletes()', 'public.gestiona_tesoreria()',
-                           'public.gestiona_cobranzas()', 'public.ve_cobranzas(uuid)']::regprocedure[] loop
+                           'public.gestiona_cobranzas()', 'public.ve_cobranzas(uuid)', 'public.puede_dinero_estiba()', 'public.acopio_ve_pagos()']::regprocedure[] loop
     select btrim(prosrc, E' \n;') into v_src from pg_proc where oid = f;
     if v_src not like 'select not public.fin\_\_restringido() and (%)' then raise exception 'La función % cambió de forma: revise la reversión.', f; end if;
     execute replace(pg_get_functiondef(f), v_src, 'select ' || substr(v_src, length('select not public.fin__restringido() and (') + 1, length(v_src) - length('select not public.fin__restringido() and (') - 1));

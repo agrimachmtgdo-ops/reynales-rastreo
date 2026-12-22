@@ -389,3 +389,23 @@
 .erp-origen-saldo dl div:last-child { border-top: 1px solid var(--e-borde); font-weight: 600; }
 .erp-origen-saldo dt, .erp-origen-saldo dd { margin: 0; }
 @media (max-width: 760px) { .erp-filtros-cartera label { flex: 1 1 100%; justify-content: space-between; } .erp-indice a { min-height: 44px; display: inline-flex; align-items: center; } }
+
+/* F2 · Apertura financiera (22-dic-2026) ------------------------------------------------------------------------- */
+.erp-lista { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.erp-tabla-ajusta .erp-secundario:empty { display: none; }
+.erp-firmas-acta { display: none; }
+.erp-tarjeta > .erp-tabla-envoltura { margin-top: 8px; }
+@media print { .erp-firmas-acta { display: flex; gap: 48px; margin-top: 24px; font-size: 12px; } .erp-tarjeta { break-inside: avoid-page; } }
+.erp-tabla-bloques { table-layout: fixed; }
+.erp-tabla-bloques th:first-child { width: 46%; }
+.erp-tabla-bloques .erp-bloque th { background: #fff; color: var(--e-marca-700); padding-top: 10px; text-align: left; }
+.erp-tabla-bloques .erp-subtotal td { font-weight: 600; border-top: 1px solid var(--e-borde-fuerte); }
+.erp-pie-tabla { padding: 10px 12px; }
+.erp-roles { margin: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+.erp-ficha-pestanas { background: #fff; border: 1px solid var(--e-borde); border-radius: var(--e-radio); padding: 4px 6px; }
+.erp-ficha-pestanas { flex-wrap: wrap; overflow: visible; }
+.erp-ficha-pestanas small { margin-left: 4px; color: var(--e-suave); font-size: 11px; }
+.erp-periodo { text-align: left; padding: 6px 10px; color: var(--e-suave); font-size: 12px; }
+.erp-cifra strong > small.erp-secundario { font-weight: 400; font-family: inherit; }
+.erp-cifra strong > small.erp-secundario:empty { display: none; }
+.erp-tarjeta-cabeza .erp-secundario { max-width: none; white-space: normal; }

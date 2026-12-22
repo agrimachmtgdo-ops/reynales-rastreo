@@ -21,7 +21,7 @@ type Pago = {
 type Fase3 = { id: string; urgente: boolean; urgente_motivo: string | null; propuesta_id: string | null; propuesta_numero: number | null; propuesta_estado: string | null; cuenta_salida: string | null; firmable: boolean };
 
 const FILTROS = [['', 'Todos'], ['registrado', 'Por aprobar'], ['aprobado', 'Por pagar'], ['pagado', 'Pagados']] as const;
-const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba' };
+const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba', apertura: 'Saldo inicial' };
 
 /** ERP › Anticipos y pagos: se registran, se aprueban en dos niveles y solo al marcarse pagados bajan la deuda. */
 export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string; tercero?: string; tipo?: string; moneda?: string; volver?: string }> }) {
@@ -32,7 +32,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const yo = leerYo(yoCrudo);
   if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
-  const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas] = await Promise.all([
+  const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas, f2] = await Promise.all([
     supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
     registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('erp_soya_lotes') : Promise.resolve({ data: [] }),
@@ -41,6 +41,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     yo.registra ? supabase.rpc('erp_estiba_lista') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_pagos_fase3'),
     yo.paga ? supabase.rpc('erp_cuentas_propias') : Promise.resolve({ data: [] }),
+    registra ? supabase.rpc('fin_apertura_por_pagar') : Promise.resolve({ data: null, error: null }),
   ]);
   const pagos = (data ?? []) as Pago[];
   const pagadoDe = (id: string) => pagos.filter((p) => p.origen_id === id && p.estado === 'pagado').reduce((a, p) => a + num(p.monto), 0);
@@ -51,7 +52,8 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   type Doc = { id: string; numero: number; estado: string; tercero_id: string; proveedor?: string; transportista?: string; cuadrilla?: string;
     producto?: string; fecha?: string; camiones?: number; viajes?: number; cargas?: number; moneda?: string; monto?: number; total?: number; pagado?: number };
   const mon = (m?: string): 'BOB' | 'USD' => (m === 'USD' ? 'USD' : 'BOB');
-  const documentos: DocumentoPago[] = [
+  const inicial = (f2.error ? null : f2.data) as { apertura: { id: string; tercero_id: string; documento: string; fecha: string; moneda: string; total: number }[]; aplicados: Record<string, number> } | null;
+  const documentos: DocumentoPago[] = ([
     ...((lotes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobado').map((d) => ({
       valor: `soya|${d.id}`, origen: 'soya' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Soya L-${d.numero}`,
       detalle: `${d.producto ?? 'Soya'} · ${num(d.camiones)} camiones`, moneda: mon(d.moneda), monto: num(d.monto), pagado: num(d.pagado) })),
@@ -65,7 +67,11 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     ...((estiba.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({
       valor: `estiba|${d.id}`, origen: 'estiba' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Estiba E-${d.numero}`,
       detalle: `${d.cuadrilla ?? 'Cuadrilla'} · ${num(d.cargas)} cargas`, moneda: 'BOB' as const, monto: num(d.total), pagado: pagadoDe(d.id) })),
-  ];
+    ...(inicial?.apertura ?? []).map((d) => ({
+      valor: `apertura|${d.id}`, origen: 'apertura' as const, id: d.id, tercero_id: d.tercero_id, titulo: d.documento,
+      detalle: `Saldo inicial · ${fechaCorta(d.fecha)}`, moneda: mon(d.moneda), monto: num(d.total), pagado: pagadoDe(d.id) })),
+    // Un anticipo aplicado a un documento ya baja lo que falta pagar.
+  ] as DocumentoPago[]).map((d) => ({ ...d, pagado: d.pagado + num(inicial?.aplicados[d.id]) }));
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
   const terceros = (ters.data ?? []) as TerceroPago[];

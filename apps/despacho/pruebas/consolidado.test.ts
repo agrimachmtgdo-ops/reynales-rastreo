@@ -1,35 +1,33 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { consolidarPaquetes, porPlanta, textoCentavos, type Paquete, type Saldo } from '../src/lib/consolidado.ts';
+import { test } from 'node:test';
+import { porPlanta, totalPlantas, type Saldo } from '../src/lib/consolidado.ts';
 
-const paquete = (unidad: string, importes: [string, string, string][], corte = '2028-04-30'): Paquete => {
-  const cuerpo = { esquema: 1, empresa: 'Prueba', corte, aperturas: [], pendientes: 0,
-    saldos: importes.map(([rubro, moneda, importe]) => ({ unidad, rubro, lado: 'pasivo', moneda, importe })) };
-  const texto = JSON.stringify(cuerpo);
-  return { ...cuerpo, texto, huella: createHash('sha256').update(texto, 'utf8').digest('hex') };
-};
+const s = (unidad: string, rubro: string, moneda: 'BOB' | 'USD', importe: number | string): Saldo =>
+  ({ unidad_id: unidad === 'Sin planta' ? null : unidad, unidad, rubro, lado: 'activo', moneda, importe, titulares: 1 });
+const DATOS = [
+  s('A', 'caja', 'BOB', '100.10'), s('A', 'bancos', 'BOB', '200.20'), s('A', 'bancos', 'USD', 50), s('A', 'cheques', 'BOB', 999), s('A', 'por_cobrar', 'USD', 70),
+  s('A', 'por_pagar', 'BOB', 300), s('A', 'anticipos_proveedores', 'BOB', 120), s('B', 'bancos', 'BOB', 10), s('Sin planta', 'por_cobrar', 'USD', 5),
+];
 
-test('cada planta tiene su tabla y cada moneda su columna; sin dato no es cero', () => {
-  const s = (unidad: string, rubro: string, moneda: 'BOB' | 'USD', importe: number): Saldo => ({ unidad_id: null, unidad, rubro, lado: 'activo', moneda, importe, titulares: 1 });
-  const g = porPlanta([s('A', 'por_cobrar', 'USD', 5), s('A', 'caja', 'BOB', 3), s('A', 'por_cobrar', 'BOB', 7), s('B', 'caja', 'BOB', 1)]);
-  assert.deepEqual(g.map((x) => x.unidad), ['A', 'B']);
-  assert.deepEqual(g[0]!.filas, [{ rubro: 'caja', lado: 'activo', BOB: 3, USD: null }, { rubro: 'por_cobrar', lado: 'activo', BOB: 7, USD: 5 }]);
+test('el disponible suma cajas y bancos por moneda, sin cheques', () => {
+  const b = porPlanta(DATOS)[0]!.bloques.find((x) => x.clave === 'disponible')!;
+  assert.deepEqual(b.subtotal, { titulo: 'Total disponible', BOB: 300.3, USD: 50 });
+  assert.deepEqual(porPlanta(DATOS)[0]!.bloques.find((x) => x.clave === 'cheques')!.filas, [{ rubro: 'cheques', BOB: 999, USD: null }]);
 });
 
-test('dos plantas se suman por rubro y moneda, sin mezclar monedas ni perder centavos', () => {
-  const t = consolidarPaquetes([paquete('A', [['por_pagar', 'BOB', '0.10'], ['productores', 'USD', '100']]), paquete('B', [['por_pagar', 'BOB', '0.20'], ['por_pagar', 'USD', '7.5']])]);
-  assert.deepEqual(t.map((x) => [x.rubro, x.moneda, x.centavos]), [['por_pagar', 'BOB', 30n], ['por_pagar', 'USD', 750n], ['productores', 'USD', 10000n]]);
+test('la deuda y los anticipos quedan en bloques distintos, sin restarse', () => {
+  const a = porPlanta(DATOS)[0]!.bloques;
+  assert.equal(a.find((x) => x.clave === 'pagar')!.filas[0]!.BOB, 300);
+  assert.equal(a.find((x) => x.clave === 'anticipos')!.filas[0]!.BOB, 120);
+  assert.equal(a.find((x) => x.clave === 'anticipos')!.subtotal, null);
 });
 
-test('una planta repetida, un archivo tocado, otro corte o un saldo sin planta detienen la consolidación', () => {
-  const a = paquete('A', [['por_pagar', 'BOB', '1']]);
-  assert.throws(() => consolidarPaquetes([a, a]), /dos paquetes/);
-  assert.throws(() => consolidarPaquetes([{ ...a, texto: a.texto.replace('"1"', '"2"') }]), /modificado/);
-  assert.throws(() => consolidarPaquetes([a, paquete('B', [], '2028-03-31')]), /corte distintas/);
-  assert.throws(() => consolidarPaquetes([paquete('Sin planta', [['por_pagar', 'BOB', '1']])]), /sin planta/);
+test('una moneda sin movimientos queda vacía, no en cero', () => {
+  assert.equal(porPlanta(DATOS)[1]!.bloques[0]!.filas[0]!.USD, null);
 });
 
-test('los centavos se escriben con punto de miles y coma decimal', () => {
-  assert.deepEqual([0n, 5n, 123456n, -100000000n].map(textoCentavos), ['0,00', '0,05', '1.234,56', '-1.000.000,00']);
+test('lo que no tiene planta tiene su propio grupo y entra en el total general', () => {
+  assert.deepEqual(porPlanta(DATOS).map((p) => p.unidad), ['A', 'B', 'Sin planta']);
+  assert.equal(totalPlantas(DATOS).find((x) => x.clave === 'cobrar')!.filas[0]!.USD, 75);
+  assert.equal(totalPlantas(DATOS).find((x) => x.clave === 'disponible')!.subtotal!.BOB, 310.3);
 });

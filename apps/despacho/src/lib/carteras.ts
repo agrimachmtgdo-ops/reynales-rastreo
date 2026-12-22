@@ -60,8 +60,8 @@ export function carteraClientes(facturas: FacturaAbierta[], cartera: FilaErpCart
 }
 
 export type SaldoLibro = { tercero_id: string; nombre: string; saldo_bob: number; saldo_usd: number };
-export type OrigenDeuda = 'soya' | 'compra' | 'flete' | 'estiba';
-export const ORIGEN_DEUDA: Record<OrigenDeuda, string> = { soya: 'Soya', compra: 'Compras', flete: 'Fletes', estiba: 'Estiba' };
+export type OrigenDeuda = 'soya' | 'compra' | 'flete' | 'estiba' | 'apertura';
+export const ORIGEN_DEUDA: Record<OrigenDeuda, string> = { soya: 'Soya', compra: 'Compras', flete: 'Fletes', estiba: 'Estiba', apertura: 'Saldo inicial' };
 export type DocumentoPorPagar = {
   id: string; origen: OrigenDeuda; tercero_id: string; titulo: string; detalle: string; enlace: string;
   fecha: string | null; vence: string | null; moneda: Moneda; importe: number; pagado: number; saldo: number;
@@ -103,13 +103,15 @@ const mon = (m?: string): Moneda => (m === 'USD' ? 'USD' : 'BOB');
 const sumarDias = (fecha: string, dias: number) => { const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
 
 /** Documentos que crearon deuda: precio de soya aprobado, compra recibida y liquidaciones aprobadas de fletes y estiba. */
-export function documentosPorPagar({ lotes, compras, fletes, estiba, pagos }: {
+export function documentosPorPagar({ lotes, compras, fletes, estiba, pagos, apertura = [], aplicados = {} }: {
   lotes: Doc[]; compras: Doc[]; fletes: Doc[]; estiba: Doc[]; pagos: { origen_id: string | null; estado: string; monto: number }[];
+  /** F2: documentos que entraron con la apertura y anticipos aplicados a cada documento. */
+  apertura?: { id: string; tercero_id: string; documento: string; fecha: string; vence: string | null; moneda: string; total: number }[]; aplicados?: Record<string, number>;
 }): DocumentoPorPagar[] {
   const pagadoDe = (id: string) => pagos.filter((p) => p.origen_id === id && p.estado === 'pagado').reduce((a, p) => a + n(p.monto), 0);
   const armar = (d: Doc, origen: OrigenDeuda, titulo: string, detalle: string, enlace: string, moneda: Moneda, importe: number, pagado: number, vence: string | null): DocumentoPorPagar => ({
     id: d.id, origen, tercero_id: d.tercero_id, titulo, detalle, enlace, fecha: (d.fecha ?? d.hasta ?? null)?.slice(0, 10) ?? null, vence, moneda,
-    importe: r2(importe), pagado: r2(pagado), saldo: r2(importe - pagado),
+    importe: r2(importe), pagado: r2(pagado + n(aplicados[d.id])), saldo: r2(importe - pagado - n(aplicados[d.id])),
   });
   return [
     ...lotes.filter((d) => d.estado === 'aprobado').map((d) => armar(d, 'soya', `Soya L-${d.numero}`, `${d.producto ?? 'Soya'} · ${n(d.camiones)} camiones`, '/erp/soya', mon(d.moneda), n(d.monto), n(d.pagado), null)),
@@ -118,6 +120,7 @@ export function documentosPorPagar({ lotes, compras, fletes, estiba, pagos }: {
       d.fecha ? sumarDias(d.fecha.slice(0, 10), n(d.plazo_dias)) : null)),
     ...fletes.filter((d) => d.estado === 'aprobada').map((d) => armar(d, 'flete', `Fletes F-${d.numero}`, `${n(d.viajes)} viajes`, '/erp/fletes', 'BOB', n(d.total), pagadoDe(d.id), null)),
     ...estiba.filter((d) => d.estado === 'aprobada').map((d) => armar(d, 'estiba', `Estiba E-${d.numero}`, `${d.cuadrilla ?? 'Cuadrilla'} · ${n(d.cargas)} cargas`, '/erp/estiba', 'BOB', n(d.total), pagadoDe(d.id), null)),
+    ...apertura.map((d) => armar({ ...d, numero: 0, estado: 'registrada' }, 'apertura', d.documento, 'Saldo inicial', `/erp/documento?tipo=apertura&id=${d.id}`, mon(d.moneda), n(d.total), pagadoDe(d.id), d.vence)),
   ];
 }
 

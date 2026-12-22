@@ -6,6 +6,7 @@ import { volverSeguro } from '@/lib/carteras';
 import { leerMonto } from '@/lib/erp';
 import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 import { esFuncionFaltante, mensajeError } from '@/lib/errores';
+import type { FilaLeida, ResultadoCarga } from '@/lib/apertura';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -39,6 +40,8 @@ function destino(f: FormData) {
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
   if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
+  // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
+  if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
   // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
   return volverSeguro(v, v.split('?')[0] ?? '/erp');
 }
@@ -542,26 +545,60 @@ export async function fijarPlantasUsuario(f: FormData) {
 }
 
 export async function crearApertura(f: FormData) {
-  await llamar(f, 'fin_apertura_crear', { p_unidad: uuid(texto(f, 'unidad')), p_corte: texto(f, 'corte') }, 'Acta creada.',
-    (id) => (typeof id === 'string' ? `/erp/consolidado?id=${id}` : '/erp/consolidado'));
+  await llamar(f, 'fin_apertura_crear', { p_unidad: uuid(texto(f, 'unidad')), p_corte: texto(f, 'corte') }, 'Apertura creada. Descargue la plantilla para completarla.',
+    (id) => (typeof id === 'string' ? `/erp/apertura?id=${id}` : '/erp/apertura'));
 }
 
-export async function anotarApertura(f: FormData) {
-  await llamar(f, 'fin_apertura_anotar', {
-    p_id: uuid(texto(f, 'id')), p_rubro: texto(f, 'rubro'), p_moneda: texto(f, 'moneda'), p_documentado: leerMonto(texto(f, 'documentado')),
-    p_fuente: texto(f, 'fuente'), p_responsable: texto(f, 'responsable'),
-  }, 'Importe guardado.');
+export async function cambiarCorte(f: FormData) {
+  await llamar(f, 'fin_apertura_corte', { p_id: uuid(texto(f, 'id')), p_corte: texto(f, 'corte') }, 'Fecha de corte cambiada.');
+}
+
+/** Revisa (o guarda) las filas ya leídas de la plantilla. No redirige: la pantalla muestra el resultado fila por fila. */
+export async function cargarApertura(id: string, filas: FilaLeida[], guardar: boolean): Promise<{ error?: string; resultado?: ResultadoCarga }> {
+  if (!uuid(id)) return { error: 'Esa apertura no existe.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('fin_apertura_cargar', { p_id: id, p_filas: filas, p_guardar: guardar });
+  if (error) return { error: mensaje(error) };
+  if (guardar) revalidatePath('/erp', 'layout');
+  return { resultado: data as ResultadoCarga };
+}
+
+export async function quitarDocApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_doc_quitar', { p_doc: uuid(texto(f, 'doc')), p_motivo: texto(f, 'motivo') }, 'Documento quitado.');
+}
+
+export async function docDistinto(f: FormData) {
+  await llamar(f, 'fin_apertura_doc_distinto', { p_doc: uuid(texto(f, 'doc')), p_motivo: texto(f, 'motivo') }, 'Confirmado: es otro documento.');
+}
+
+export async function explicarDiferencia(f: FormData) {
+  await llamar(f, 'fin_apertura_diferencia', {
+    p_id: uuid(texto(f, 'id')), p_rubro: texto(f, 'rubro'), p_moneda: texto(f, 'moneda'), p_explicacion: texto(f, 'explicacion'), p_responsable: texto(f, 'responsable'),
+  }, 'Diferencia registrada.');
 }
 
 export async function presentarApertura(f: FormData) {
-  await llamar(f, 'fin_apertura_presentar', { p_id: uuid(texto(f, 'id')) }, 'Acta presentada al Gerente General.');
+  await llamar(f, 'fin_apertura_presentar', { p_id: uuid(texto(f, 'id')) }, 'Apertura presentada al Gerente General.');
 }
 
 export async function decidirApertura(f: FormData) {
   const validar = texto(f, 'decision') === 'validar';
-  await llamar(f, 'fin_apertura_decidir', { p_id: uuid(texto(f, 'id')), p_validar: validar, p_motivo: texto(f, 'motivo') }, validar ? 'Apertura validada.' : 'Acta devuelta.');
+  await llamar(f, 'fin_apertura_decidir', { p_id: uuid(texto(f, 'id')), p_validar: validar, p_motivo: texto(f, 'motivo') }, validar ? 'Apertura aprobada. Los saldos iniciales quedaron registrados.' : 'Apertura devuelta.');
 }
 
 export async function anularApertura(f: FormData) {
-  await llamar(f, 'fin_apertura_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Acta anulada.');
+  await llamar(f, 'fin_apertura_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Apertura anulada.');
+}
+
+export async function revertirApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_revertir', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Apertura revertida. Los saldos volvieron a los de antes.');
+}
+
+// F2 · Anticipos a proveedores -----------------------------------------------------------------------------------
+export async function aplicarAnticipo(f: FormData) {
+  await llamar(f, 'fin_anticipo_aplicar', { p_anticipo: uuid(texto(f, 'anticipo')), p_doc: uuid(texto(f, 'doc')), p_monto: leerMonto(texto(f, 'monto')) }, 'Anticipo aplicado.');
+}
+
+export async function quitarAnticipo(f: FormData) {
+  await llamar(f, 'fin_anticipo_quitar', { p_id: uuid(texto(f, 'aplicacion')), p_motivo: texto(f, 'motivo') }, 'Aplicación quitada.');
 }

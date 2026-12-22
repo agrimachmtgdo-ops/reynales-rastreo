@@ -185,7 +185,7 @@ do $$
 declare f regprocedure; v_src text;
 begin
   foreach f in array array['public.erp_puede_terceros()', 'public.erp_ve_ventas()', 'public.erp__ve_cierre()', 'public.erp_liquida_fletes()', 'public.gestiona_tesoreria()',
-                           'public.gestiona_cobranzas()', 'public.ve_cobranzas(uuid)']::regprocedure[] loop
+                           'public.gestiona_cobranzas()', 'public.ve_cobranzas(uuid)', 'public.puede_dinero_estiba()', 'public.acopio_ve_pagos()']::regprocedure[] loop
     select btrim(prosrc, E' \n;') into v_src from pg_proc where oid = f;
     if v_src !~* '^select ' or v_src ~ ';' then raise exception 'La función % cambió de forma: revise la migración.', f; end if;
     execute replace(pg_get_functiondef(f), v_src, format('select not public.fin__restringido() and (%s)', substr(v_src, 8)));
@@ -386,7 +386,7 @@ language sql stable security definer set search_path = public as $$
          where l.fecha <= p_corte and (p_tercero is null or l.tercero_id = p_tercero)
       ), doc as (
         select m.tercero_id, m.moneda, m.tipo, m.id, coalesce(public.fin__unidad(m.tipo, m.id), m.unidad_suelto) unidad_id, min(m.fecha) fecha,
-               coalesce(sum(m.monto) filter (where not m.es_pago), 0) importe,
+               coalesce(sum(m.monto) filter (where not m.es_pago), 0) importe, -sum(m.monto) entregado,
                sum(m.monto)
                + coalesce((select sum(a.monto) from public.fin_anticipos_aplicados a where a.anticipo_tipo = m.tipo and a.anticipo_id = m.id and a.fecha <= p_corte
                              and (a.activa or (a.quitado_en at time zone 'America/La_Paz')::date > p_corte)), 0)
@@ -397,7 +397,7 @@ language sql stable security definer set search_path = public as $$
         select d.tercero_id, d.moneda, d.unidad_id, sum(d.saldo) v from doc d where d.tipo <> 'suelto' and d.saldo > 0 group by 1, 2, 3
       )
       select d.unidad_id, case when d.saldo > 0 then 'por_pagar' else 'anticipos_proveedores' end rubro, d.moneda, d.tercero_id, d.tipo, d.id,
-             n.documento, n.alias, coalesce(n.fecha, d.fecha) fecha, n.vence, case when d.saldo > 0 then d.importe else -d.saldo end importe, abs(d.saldo) saldo
+             n.documento, n.alias, coalesce(n.fecha, d.fecha) fecha, n.vence, case when d.saldo > 0 then d.importe else greatest(d.entregado, -d.saldo) end importe, abs(d.saldo) saldo
         from doc d left join lateral public.fin__documento(d.tipo, d.id) n on true where d.tipo <> 'suelto'
       union all
       select s.unidad_id, 'por_pagar', s.moneda, s.tercero_id, 'suelto', null, 'Pagos sin documento', null, s.fecha, null, 0, -least(-s.saldo, coalesce(u.v, 0))
@@ -621,17 +621,17 @@ language sql stable security definer set search_path = public as $$
        d as (select d.*, coalesce(t.nombre, c.banco || coalesce(' · ' || c.ultimos4, '')) titular, coalesce(d.tercero_id, d.cuenta_id) titular_id
                from public.fin_apertura_docs d left join public.terceros t on t.id = d.tercero_id left join public.cuentas_bancarias c on c.id = d.cuenta_id where d.apertura_id = p_id)
   select d.id, d.rubro, d.moneda, d.titular_id, d.titular, d.documento, d.fecha, d.vence, d.importe,
-         coalesce(m.saldo, 0) - coalesce(d.registrado, 0),
+         coalesce(m.saldo, 0) - case when a.estado = 'revertida' then 0 else coalesce(d.registrado, 0) end,
          case when d.origen_id is not null then d.registrado when d.rubro = 'por_conciliar' then 0
               when d.rubro in ('caja', 'bancos') then case when ini.hay or d.importe < coalesce(m.saldo, 0) then 0 else d.importe - coalesce(m.saldo, 0) end
               when m.origen_id is null then d.importe else 0 end,
-         case when d.origen_id is not null then 'registrado' when d.rubro = 'por_conciliar' then 'informativo'
+         case when d.origen_id is not null then case a.estado when 'revertida' then 'retirado' else 'registrado' end when d.rubro = 'por_conciliar' then 'informativo'
               when d.rubro in ('caja', 'bancos') then case when d.importe = coalesce(m.saldo, 0) and ini.hay then 'en_sistema' when ini.hay or d.importe < coalesce(m.saldo, 0) then 'diferencia' else 'nuevo' end
               when m.origen_id is not null then case when m.saldo = d.importe then 'en_sistema' else 'diferencia' end
               when par.documento is not null and not d.distinto then 'parecido' else 'nuevo' end,
          case when m.origen_id is null and d.origen_id is null then par.documento end,
          case when m.origen_id is not null then m.origen_tipo || ':' || m.origen_id end
-    from d
+    from d cross join a
     left join lateral (select exists (select 1 from public.erp_saldos_iniciales s where s.cuenta_id = d.cuenta_id and s.estado = 'aprobado') hay) ini on true
     left join lateral (
       select p.* from p where p.rubro = d.rubro and p.moneda = d.moneda and p.titular_id = d.titular_id and d.rubro <> 'por_conciliar'
@@ -808,7 +808,7 @@ begin
   if length(btrim(coalesce(p_responsable, ''))) < 3 then raise exception 'Indique el responsable de resolverla.'; end if;
   insert into public.fin_apertura_diferencias (apertura_id, rubro, moneda, importe, explicacion, responsable) values (p_id, p_rubro, p_moneda, v_dif, btrim(p_explicacion), btrim(p_responsable))
   on conflict (apertura_id, rubro, moneda) do update set importe = excluded.importe, explicacion = excluded.explicacion, responsable = excluded.responsable, anotado_por = auth.uid(), anotado_en = now();
-  perform public.fin__evento(p_id, 'diferencia', format('%s %s: %s · %s', p_rubro, p_moneda, v_dif, btrim(p_explicacion)));
+  perform public.fin__evento(p_id, 'diferencia', format('%s: %s %s · %s', initcap(left(p_rubro, 1)) || replace(substr(p_rubro, 2), '_', ' '), p_moneda, translate(to_char(v_dif, 'FM999,999,999,990.00'), ',.', '.,'), btrim(p_explicacion)));
 end $$;
 
 -- Lo que impide presentar o validar, en palabras.
@@ -1066,8 +1066,8 @@ language sql stable security definer set search_path = public as $$
   select case g.tipo when 'anticipo' then 'anticipo' else 'pago' end, 'pago', g.id, public.fin__unidad('pago', g.id), 'A-' || g.numero, concat_ws(' · ', initcap(g.medio), g.referencia, g.nota), g.fecha, null, g.moneda, g.monto, g.estado, null, g.registrado_por, g.registrado_en
     from public.erp_pagos g where g.tercero_id = p_tercero
   union all
-  select 'documento', 'apertura', d.id, public.fin__unidad('apertura', d.id), d.documento, case d.rubro when 'por_pagar' then 'Saldo inicial por pagar' else 'Anticipo inicial al proveedor' end, d.fecha, d.vence, d.moneda, d.importe,
-         case a.estado when 'revertida' then 'anulada' else 'registrada' end, null, d.anotado_por, d.anotado_en
+  select case d.rubro when 'por_pagar' then 'documento' else 'anticipo' end, 'apertura', d.id, public.fin__unidad('apertura', d.id), d.documento, case d.rubro when 'por_pagar' then 'Saldo inicial por pagar' else 'Anticipo inicial al proveedor' end, d.fecha, d.vence, d.moneda, d.importe,
+         case a.estado when 'revertida' then 'anulada' else 'aprobada' end, null, d.anotado_por, d.anotado_en
     from public.fin_apertura_docs d join public.fin_aperturas a on a.id = d.apertura_id where d.tercero_id = p_tercero and d.origen_tipo = 'apertura'
 $$;
 
@@ -1239,6 +1239,15 @@ begin
   return query select a.id, (select n.documento from public.fin__documento(a.anticipo_tipo, a.anticipo_id) n), (select n.documento from public.fin__documento(a.doc_tipo, a.doc_id) n), a.moneda, a.monto, a.fecha
     from public.fin_anticipos_aplicados a where a.tercero_id = p_tercero and a.activa and public.fin__ve_unidad(public.fin__unidad(a.doc_tipo, a.doc_id)) order by a.fecha desc;
 end $$;
+
+-- Lo que Cuentas por pagar suma a sus documentos: los de la apertura y los anticipos aplicados a cada documento.
+create function public.fin_apertura_por_pagar() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when public.erp_acceso() then jsonb_build_object(
+    'apertura', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'tercero_id', d.tercero_id, 'documento', d.documento, 'fecha', d.fecha, 'vence', d.vence, 'moneda', d.moneda, 'total', d.registrado))
+                            from public.fin_apertura_docs d join public.fin_aperturas a on a.id = d.apertura_id and a.estado = 'validada' where d.rubro = 'por_pagar' and d.origen_tipo = 'apertura'), '[]'),
+    'aplicados', coalesce((select jsonb_object_agg(x.doc_id, x.v) from (select doc_id, sum(monto) v from public.fin_anticipos_aplicados where activa group by 1) x), '{}')) end
+$$;
 
 -- Permisos: las funciones internas (doble guion) no se llaman desde fuera.
 do $$

@@ -35,6 +35,9 @@ const siempre: Ver = () => true;
 
 export const FINANZAS = 'Finanzas';
 
+/** Pantallas de F2 que filtran por planta: también las usa quien tiene plantas asignadas. */
+const veFinanzasPlanta = (p: Permisos) => veFinanzasErp(p) || p.finRestringido;
+
 const DEFINICION: DefGrupo[] = [
   { titulo: 'Inicio', icono: 'pendientes', enlaces: [
     { href: '/pendientes', texto: 'Mi trabajo de hoy', corto: 'Mi trabajo', icono: 'pendientes', claves: 'pendientes alarmas avisos inicio', ver: siempre },
@@ -108,10 +111,10 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/estiba', modulo: 'erp', texto: 'Liquidación de estiba', corto: 'Liq. estiba', icono: 'estiba', claves: 'estibadores carguio liquidar', ver: veFinanzasErp },
   ] },
   { titulo: FINANZAS, icono: 'cuentas', aparte: true, enlaces: [
-    { href: '/erp/posicion', modulo: 'erp', texto: 'Resumen financiero', corto: 'Resumen', icono: 'tablero', claves: 'posicion diaria flujo de caja liquidez', ver: veFinanzasErp,
+    { href: '/erp/posicion', modulo: 'erp', texto: 'Resumen financiero', corto: 'Resumen', icono: 'tablero', claves: 'posicion diaria flujo de caja liquidez', ver: veFinanzasErp, textoSi: { '/erp/consolidado': 'Resumen financiero' },
       sub: [
         { href: '/erp/posicion', modulo: 'erp', texto: 'Posición diaria', ver: veFinanzasErp },
-        { href: '/erp/consolidado', modulo: 'erp', texto: 'Consolidado por planta', claves: 'apertura saldos planta corte acta', ver: veFinanzasErp },
+        { href: '/erp/consolidado', modulo: 'erp', texto: 'Consolidado por planta', claves: 'saldos planta corte conciliacion', ver: veFinanzasPlanta },
       ] },
     { href: '/erp/cobros', modulo: 'erp', texto: 'Cuentas por cobrar', corto: 'Por cobrar', icono: 'cobranzas', claves: 'cartera clientes saldo vencido cobranzas', ver: veFinanzasErp,
       textoSi: { '/cobranzas': 'Cobranzas' },
@@ -146,7 +149,8 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/terceros', modulo: 'erp', texto: 'Configuración financiera', corto: 'Config.', icono: 'ajustes', claves: 'terceros', ver: veFinanzasErp,
       textoSi: { '/tipo-cambio': 'Tipo de cambio' },
       sub: [
-        { href: '/erp/terceros', texto: 'Terceros', claves: 'clientes proveedores transportistas nit', ver: veFinanzasErp, modulo: 'erp' },
+        { href: '/erp/terceros', texto: 'Terceros', claves: 'clientes proveedores transportistas productores nit ficha estado de cuenta', ver: veFinanzasPlanta, modulo: 'erp' },
+        { href: '/erp/apertura', texto: 'Apertura financiera', claves: 'saldos iniciales corte acta plantilla excel importar', ver: veFinanzasPlanta, modulo: 'erp' },
         { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', claves: 'bancos para cobrar', ver: veFinanzasErp },
         { href: '/tipo-cambio', texto: 'Tipo de cambio', claves: 'dolar cotizacion oficial', ver: (p) => todo(p) || tiene(p, 'tesoreria') },
       ] },
@@ -183,7 +187,7 @@ function entradaPara(d: Def, p: Permisos): Enlace | null {
   const sub = (defs ?? [])
     .filter((s) => s.ver(p) && encendido(p, s.modulo))
     // Una sección de una entrada que no se ve solo queda si tiene su propia regla (no hereda la de la entrada).
-    .filter((s) => principal || (s.ver !== siempre && s.href !== d.href))
+    .filter((s) => principal || (s.ver !== siempre && (s.href !== d.href || s.ver === veFinanzasPlanta)))
     .map(({ ver: _v, modulo: _m, ...s }) => s);
   if (!principal && sub.length === 0) return null;
   const e: Enlace = principal ? { ...base } : { ...base, href: sub[0]!.href, texto: (sub.length === 1 && textoSi?.[sub[0]!.href]) || base.texto };
@@ -226,6 +230,7 @@ const ALIAS: [RegExp, string][] = [
   [/^\/comercial\/(llamadas|rescate)(\/|$)/, '/comercial/atencion'],
   [/^\/erp\/resumen(\/|$)/, '/erp/posicion'],
   [/^\/finanzas(\/|$)/, '/erp/terceros'],
+  [/^\/erp\/documento(\/|$)/, '/erp/terceros'],
   [/^\/tesoreria(\/|$)/, '/erp/cuentas'],
 ];
 

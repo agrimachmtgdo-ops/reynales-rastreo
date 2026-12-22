@@ -4,8 +4,8 @@
  * agrupa en un pedido las filas con el mismo cliente y orden de compra (cada fila = un envío)
  * y devuelve, por pedido, los datos listos para guardar o los errores que hay que corregir.
  */
-import { INCOTERMS, leerPrioridad, type Prioridad } from './pedidos';
-import { leerNumero as leerNumeroTexto } from './numeros';
+import { INCOTERMS, leerPrioridad, type Prioridad } from './pedidos.ts';
+import { leerNumero as leerNumeroTexto } from './numeros.ts';
 
 export type Celda = string | number | boolean | Date | null | undefined;
 export interface ClienteRef { id: string; razon_social: string; nit_ruc: string | null }
