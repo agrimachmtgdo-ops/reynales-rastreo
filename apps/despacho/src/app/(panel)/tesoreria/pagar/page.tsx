@@ -1,5 +1,7 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -27,7 +29,7 @@ export default async function PaginaPorPagar() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -39,7 +41,7 @@ export default async function PaginaPorPagar() {
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (cuo.error) {
-    return <section className="tarjeta"><h1>Por pagar</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cuentas por pagar (20280207000100_erp_e5a_cxp.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Por pagar</h1><div className="mensaje-error">{mensajeLectura('esta información', cuo.error)}</div></section></>;
   }
   const cuotas = leerCuotasSaldo(cuo.data);
   const porAprobar = ((apr.data ?? []) as PorAprobar[]).map((p) => ({ ...p, monto: Number(p.monto), equivalente_bs: Number(p.equivalente_bs) }));
@@ -50,6 +52,8 @@ export default async function PaginaPorPagar() {
   const equivalentePorAprobar = porAprobar.reduce((s, p) => s + p.equivalente_bs, 0);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -130,7 +134,7 @@ export default async function PaginaPorPagar() {
                   </td>
                 </tr>
               ))}
-              {!porAprobar.length && <tr><td colSpan={6} className="ayuda">Nada espera aprobación.</td></tr>}
+              {!porAprobar.length && <tr><td colSpan={6} className="ayuda">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'Nada espera aprobación.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -232,5 +236,6 @@ export default async function PaginaPorPagar() {
         </div>
       </section>
     </div>
+    </>
   );
 }

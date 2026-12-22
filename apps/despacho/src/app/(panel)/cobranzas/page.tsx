@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { documentoConNumero, nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -43,7 +45,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCobranzas) {
-    return <section className="tarjeta"><h1>Cobranzas</h1><p>Cobranzas la ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Cobranzas</h1><p>Cobranzas la ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [{ data: cli }, { data: ctas }, { data: tcData }, todo, { data: sinCuotasData }, { data: comData }, { data: tesData }] = await Promise.all([
@@ -61,7 +63,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const comerciales = new Map(((comData ?? []) as { id: string; nombre: string }[]).map((c) => [c.id, c.nombre]));
   const hayTesoreria = tesData == null ? null : ((tesData as { perfiles: string[] | null }[]).some((u) => (u.perfiles ?? []).includes('tesoreria')));
   if (todo.error) {
-    return <section className="tarjeta"><h1>Cobranzas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Cobranzas</h1><div className="mensaje-error">{mensajeLectura('esta información', todo.error)}</div></section></>;
   }
   const clientes = (cli ?? []) as Cliente[];
   // K2 · Inicio por defecto; «Clientes» es la cartera y, con un cliente elegido, su estado de cuenta.
@@ -93,6 +95,8 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const desdeP = fechaValida(sp.desde) && sp.desde! <= hastaP ? sp.desde! : inicioMesAnterior(hoy) <= hastaP ? inicioMesAnterior(hoy) : hastaP;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cobranzas">
       <div className="cabecera-pagina cob-cabecera no-imprimir">
         <div>
@@ -177,6 +181,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
             bitacora={sp.cuota ? await leerHistorialCuota(supabase, sp.cuota) : []} />
       )}
     </div>
+    </>
   );
 }
 
@@ -934,7 +939,7 @@ async function VistaCierre({ supabase, esAdmin, aprueba }: {
   supabase: Awaited<ReturnType<typeof crearClienteServidor>>; esAdmin: boolean; aprueba: boolean;
 }) {
   const { data, error } = await supabase.rpc('meses_cxc');
-  if (error) return <section className="tarjeta"><div className="mensaje-error">Falta aplicar en Supabase la migración de Cobranzas R4 (20270803000100_cobranzas_r4.sql).</div></section>;
+  if (error) return <section className="tarjeta"><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section>;
   const meses = ((data ?? []) as MesCxc[]).map((m) => ({ ...m, mes: String(m.mes).slice(0, 10) }));
   const porCerrar = [...meses].reverse().find((m) => m.estado === 'listo' || m.estado === 'con_pendientes') ?? null;
   const cerrados = meses.filter((m) => m.estado === 'cerrado');

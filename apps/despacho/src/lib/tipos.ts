@@ -1,4 +1,5 @@
 import type { Etapa } from '@reynales/shared';
+import { fechaHoraBo } from './fechas.ts';
 
 export interface Opcion {
   id: string;
@@ -216,12 +217,7 @@ export function prioridad(
 }
 
 export function formatoHora(iso: string | null, zona = 'America/La_Paz'): string {
-  if (!iso) return '—';
-  return new Intl.DateTimeFormat('es-BO', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: zona,
-  }).format(new Date(iso));
+  return fechaHoraBo(iso, zona);
 }
 
 /** "hace 12 min", "hace 3 h" o "nunca". La hora exacta va en el title del elemento. */

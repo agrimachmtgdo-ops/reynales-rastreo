@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaFechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCartera } from '@/lib/carteraServidor';
@@ -15,7 +17,7 @@ export const dynamic = 'force-dynamic';
 
 const tn = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
-const diaSemana = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const diaSemana = (f: string) => diaFechaBo(f);
 
 /** Barra de avance: entregado (verde), en camino (dorado) y saldo (gris). */
 function Avance({ pedidas, entregadas, enviadas, ancho = false }: { pedidas: number; entregadas: number; enviadas: number; ancho?: boolean }) {
@@ -110,6 +112,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Cartera de pedidos"
         descripcion={<>

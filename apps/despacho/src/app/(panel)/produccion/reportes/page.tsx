@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -71,11 +73,11 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
     ]);
     metasPorLinea = metas.porLinea;
     const conc = extra.pop()!;
-    if (conc.error && pestana === 'conciliacion') p4Error = conc.error.code === 'PGRST202' ? 'falta aplicar la migración de P4 (20271229000100_produccion_p4.sql)' : conc.error.message;
+    if (conc.error && pestana === 'conciliacion') p4Error = conc.error.code === 'PGRST202' ? 'esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(conc.error);
     motivos = (conc.data ?? []) as MotivoTurno[];
     silosHarina = estimadas.map((r, i) => {
       const lotesR = extra[i * 2 + 1]!;
-      if (lotesR.error && !p4Error) p4Error = lotesR.error.code === 'PGRST202' ? 'falta aplicar la migración de P4 (20271229000100_produccion_p4.sql)' : lotesR.error.message;
+      if (lotesR.error && !p4Error) p4Error = lotesR.error.code === 'PGRST202' ? 'esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(lotesR.error);
       return { r, silos: (extra[i * 2]!.data ?? []) as SiloProducto[], lotes: (lotesR.data ?? []) as LoteEnSilos[] };
     });
   }
@@ -93,7 +95,7 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
       cargarMetasProduccion(supabase),
       supabase.rpc('acuerdos_semana', { p_linea: linea, p_semana: lunes(hasta) }),
     ]);
-    if (actualR.error) j4Error = actualR.error.code === 'PGRST202' ? 'falta aplicar la migración de J4 (20280407000100_mano_obra_j4.sql)' : actualR.error.message;
+    if (actualR.error) j4Error = actualR.error.code === 'PGRST202' ? 'esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(actualR.error);
     manoObra = (actualR.data ?? { ve_costo: false, turnos: [] }) as ManoObra;
     manoAnterior = anteriorR.error ? null : (anteriorR.data as ManoObra);
     metaHhT = metas.porLinea[linea]?.hhT ?? null;
@@ -111,6 +113,8 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
   const nombreLinea = (lineasCat ?? []).find((l) => l.id === linea)?.nombre ?? 'Todas las líneas';
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina tb-pagina rpp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -147,7 +151,7 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
       </div>
 
       {error ? (
-        <div className="mensaje-error">No se pudo leer el reporte: {error.message}</div>
+        <div className="mensaje-error">No se pudo leer el reporte: {detalleError(error)}</div>
       ) : pestana === 'manoobra' ? (
         j4Error ? <div className="mensaje-error">No se pudo leer la pestaña: {j4Error}.</div>
           : !linea || !manoObra ? <p className="vacio-catalogo">No hay líneas de planta activas.</p>
@@ -167,5 +171,6 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
         <PestanaProduccion turnos={turnos} />
       )}
     </section>
+    </>
   );
 }

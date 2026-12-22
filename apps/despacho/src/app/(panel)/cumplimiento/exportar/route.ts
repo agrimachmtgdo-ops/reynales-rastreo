@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { celdaCsv } from '@/lib/csv';
 import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServidor';
 import { cargarReporte } from '@/lib/reportesServidor';
@@ -27,7 +28,7 @@ function csv(nombre: string, encabezado: string[], filas: unknown[][]) {
 }
 
 /** Exporta la vista de cumplimiento (envíos o transportistas) con los mismos filtros de la página. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const filtros = leerFiltrosCumplimiento(Object.fromEntries(new URL(peticion.url).searchParams.entries()));
 
   if (filtros.vista === 'transportistas') {
@@ -66,3 +67,5 @@ export async function GET(peticion: Request) {
       e.otif === null ? '' : excluidaDelControlable(e) ? 'No (excluida)' : 'Sí', e.falla?.nota ?? '', e.falla?.validado_por ?? '',
     ]));
 }
+
+export const GET = descarga(generar);

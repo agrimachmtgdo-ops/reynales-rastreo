@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
@@ -10,7 +10,7 @@ import { empresaPublica } from '@/lib/empresa';
 export const dynamic = 'force-dynamic';
 
 /** Resumen por producto en Excel: una fila por producto y por calibre, más el total; cifras en kg. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const sp = new URL(peticion.url).searchParams;
   const hoy = hoyBolivia();
   const f = leerFiltrosResumen(Object.fromEntries(sp.entries()), hoy);
@@ -44,3 +44,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

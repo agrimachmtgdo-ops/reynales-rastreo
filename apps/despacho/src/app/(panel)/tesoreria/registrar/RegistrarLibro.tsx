@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -95,7 +96,7 @@ function Movimiento({ cuentas, conceptos, centros, terceros, hoy, minFecha, tcHo
       setMontoTxt(''); setReferencia(''); setNota(''); setArchivo(null); setTercero('');
       router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar.') });
     } finally {
       setOcupado(false);
     }
@@ -211,7 +212,7 @@ function Transferencia({ cuentas, hoy, minFecha, tcHoy, limites, enfoque }: {
       setMontoTxt(''); setComisionTxt(''); setReferencia(''); setNota(''); setArchivo(null); setConfirmarTc(false);
       router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar.') });
     } finally {
       setOcupado(false);
     }

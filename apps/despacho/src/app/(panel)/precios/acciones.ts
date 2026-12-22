@@ -17,7 +17,7 @@ const numero = (v: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración de precios por lugar (M4a).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 const refrescar = () => {
   revalidatePath('/precios');

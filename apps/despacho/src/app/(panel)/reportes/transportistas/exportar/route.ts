@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { armarResumen } from '@/lib/evaluacionResumen';
 import { INDICADORES, TEXTO_ESTADO, VENTANA_DIAS, type Tramo } from '@/lib/evaluacion';
@@ -15,7 +15,7 @@ const r2 = (n: number | null | undefined) => (n === null || n === undefined || !
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n * 1000) / 10);
 
 /** Reportes R3a: evaluación de transportistas en Excel (puntaje por tramo y, con permiso, costos por ruta del tramo). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (permisos.soloClientesPropios) return new Response('Sin permiso.', { status: 403 });
@@ -66,3 +66,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

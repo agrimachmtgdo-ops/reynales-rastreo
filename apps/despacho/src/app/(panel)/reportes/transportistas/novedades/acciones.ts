@@ -22,7 +22,7 @@ export async function fijarResponsableNovedad(_: Resultado | null, f: FormData):
     p_origen: texto(f, 'origen'), p_asignacion: texto(f, 'asignacion'), p_responsable: responsable, p_motivo: motivo,
   });
   if (error) {
-    if (error.message.includes('Could not find the function')) return { ok: false, mensaje: 'Falta aplicar la migración R3a de reportes en Supabase.' };
+    if (error.message.includes('Could not find the function')) return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensajeError(error) };
   }
   const mision = texto(f, 'mision');

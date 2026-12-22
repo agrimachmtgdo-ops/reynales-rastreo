@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -36,6 +37,8 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
   const ajustesQ = consultaKardex(f, { soloAjustes: !f.soloAjustes, tipo: null });
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta pagina-lotes pagina-kardex">
       <div className="almacen-cabecera">
         <div>
@@ -168,5 +171,6 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
         <p className="kx-gris kx-pie">Incluye los lotes agotados. El saldo del lote es el que quedó justo después de cada movimiento.</p>
       </section>
     </section>
+    </>
   );
 }

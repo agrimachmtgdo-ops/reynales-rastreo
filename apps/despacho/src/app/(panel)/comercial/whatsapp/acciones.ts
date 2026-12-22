@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { mensajeError } from '@/lib/errores';
+import { mensajeError, NO_HABILITADA } from '@/lib/errores';
 
 /** Bandeja de WhatsApp (W2b): acciones del equipo. Todas pasan por funciones de la base que revisan el acceso. */
 
@@ -13,7 +13,7 @@ const texto = (f: FormData, k: string) => {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración de la bandeja de WhatsApp (W2a).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 const refrescar = () => revalidatePath('/comercial/whatsapp');
 
@@ -94,7 +94,7 @@ export type Plantilla = { name: string; language: string; category: string; stat
 async function mensajeFuncion(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
     const respuesta = error.context as Response;
-    if (respuesta.status === 404) return 'La función «whatsapp-enviar» todavía no está instalada en Supabase.';
+    if (respuesta.status === 404) return NO_HABILITADA;
     try {
       const cuerpo = await respuesta.json();
       if (typeof cuerpo?.error === 'string') return cuerpo.error;
@@ -291,7 +291,7 @@ export async function noRequiereRespuesta(_: Resultado | null, datos: FormData):
   const { error } = await supabase.rpc('wa_no_requiere_respuesta', { p_conversacion: conv, p_motivo: motivo, p_detalle: detalle });
   if (error) {
     return { ok: false, mensaje: error.message.includes('Could not find') || error.message.includes('does not exist')
-      ? 'Falta aplicar en Supabase la migración del paquete 1 de WhatsApp (20270528000100_whatsapp_p1).' : mensajeError(error) };
+      ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   refrescar();
   return { ok: true, mensaje: 'Quitada de pendientes.' };

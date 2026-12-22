@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -26,6 +27,8 @@ export default async function PaginaFichaImpresa({ params, searchParams }: {
   if (!ficha || !prod) notFound();
   const f = ficha as FichaEspecificacion;
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-documento">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/pedidos/cotizaciones/fichas?producto=${producto}`}>‹ Volver a Fichas técnicas</Link>
@@ -34,5 +37,6 @@ export default async function PaginaFichaImpresa({ params, searchParams }: {
       {!f.vigente && <p className="clave-aviso no-imprimir">Esta es la versión {f.version}, que ya fue reemplazada.</p>}
       <HojaFicha ficha={f} producto={prod as { nombre: string; partida_arancelaria: string | null }} exportador={(exportador ?? null) as Record<string, string> | null} />
     </section>
+    </>
   );
 }

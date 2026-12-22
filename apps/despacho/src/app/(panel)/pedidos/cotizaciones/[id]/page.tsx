@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -309,6 +310,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const nombres = lineas.map((l) => l.nombre).join(', ');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-cotizacion">
       <div className="cabecera-pagina">
         <div>
@@ -877,5 +880,6 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </aside>
       </div>
     </div>
+    </>
   );
 }

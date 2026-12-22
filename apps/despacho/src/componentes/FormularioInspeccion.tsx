@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { PUNTOS_INSPECCION } from '@/lib/inspeccion';
@@ -79,7 +80,7 @@ export default function FormularioInspeccion({
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar la inspección.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar la inspección.') });
     } finally {
       setOcupado(false);
     }

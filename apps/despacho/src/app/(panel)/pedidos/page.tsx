@@ -1,3 +1,7 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo } from '@/lib/fechas';
+import { mensajeLectura } from '@/lib/errores';
+import { todasLasFilas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -29,13 +33,8 @@ const ABIERTOS = ['borrador', 'confirmado', 'en_ejecucion'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Día de la semana de una fecha AAAA-MM-DD («Viernes»). */
 const diaSemana = (f: string) => mayuscula(new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', timeZone: 'UTC' }));
-/** «Jue 3 dic» para la tarjeta de próxima carga. */
-const fechaCorta = (f: string) => {
-  const d = new Date(`${f}T12:00:00Z`);
-  const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
-  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
-  return `${mayuscula(dia)} ${d.getUTCDate()} ${mes}`;
-};
+/** «Jue 03/12/2026» para la tarjeta de próxima carga. */
+const fechaCorta = (f: string) => diaCortoBo(f);
 /** Toneladas sin decimales para las tarjetas («931 t»). */
 const redondo = (t: number) => formatoToneladas(Math.round(t));
 const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'vence hoy' : d === 1 ? 'mañana' : `en ${d} días`;
@@ -44,34 +43,39 @@ const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día
 export default async function PaginaPedidos({ searchParams }: { searchParams: Promise<{ estado?: string; cliente?: string; q?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
-    .order('creado_en', { ascending: false })
-    .limit(200);
-  // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.
+  // Los indicadores cuentan siempre los pedidos abiertos del cliente y la búsqueda elegidos; el estado solo filtra la lista.
+  // Al pedir «Todos» o un estado cerrado se leen también los cerrados.
   const verRiesgo = sp.estado === 'riesgo';
   const verPrioridad = sp.estado === 'prioridad';
-  if (sp.estado && sp.estado !== 'todos' && !verRiesgo && !verPrioridad) consulta = consulta.eq('estado', sp.estado);
-  else if (!sp.estado || verRiesgo || verPrioridad) consulta = consulta.in('estado', ABIERTOS);
-  if (verPrioridad) consulta = consulta.in('prioridad', ['urgente', 'alta']);
-  if (sp.cliente) consulta = consulta.eq('cliente_id', sp.cliente);
+  const soloAbiertos = !sp.estado || verRiesgo || verPrioridad || ABIERTOS.includes(sp.estado);
   const q = sp.q?.trim();
   const patron = q?.replace(/[%,()*]/g, '');
-  if (patron) consulta = consulta.or(`codigo.ilike.%${patron}%,orden_compra.ilike.%${patron}%,producto.ilike.%${patron}%`);
+  const leerPedidos = (d: number, h: number) => {
+    let consulta = supabase.from('pedidos')
+      .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+      .order('creado_en', { ascending: false }).order('id').range(d, h);
+    if (soloAbiertos) consulta = consulta.in('estado', ABIERTOS);
+    if (sp.cliente) consulta = consulta.eq('cliente_id', sp.cliente);
+    if (patron) consulta = consulta.or(`codigo.ilike.%${patron}%,orden_compra.ilike.%${patron}%,producto.ilike.%${patron}%`);
+    return consulta;
+  };
 
-  const [{ data, error }, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
-    consulta,
+  const [{ filas: leidas, error, codigo }, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
+    todasLasFilas(leerPedidos),
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
     permisosPedidos(),
   ]);
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta"><h1>Pedidos</h1>
-        <div className="mensaje-error">No se pudo cargar la lista: {error.message.includes('pedidos') ? 'falta aplicar la migración de pedidos en Supabase.' : error.message}</div>
+        <div className="mensaje-error">{mensajeLectura('la lista de pedidos', { code: codigo, message: error })}</div>
       </section>
+      </>
     );
   }
-  const filas = (data ?? []) as unknown as FilaPedido[];
+  const filas = leidas as unknown as FilaPedido[];
   const fechaHoy = hoy();
 
   // Camiones de todos los tramos de cada envío: lo que salió de fábrica y lo entregado al cliente.
@@ -80,10 +84,10 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   // Si falla, el avance mostraría 0 t sin aviso: se avisa arriba de la lista.
   let errorAvance = false;
   for (let i = 0; i < idsEnvio.length; i += 200) {
-    const { data: cam, error: errCam } = await supabase.from('asignaciones')
-      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200));
+    const { filas: cam, error: errCam } = await todasLasFilas((d, h) => supabase.from('asignaciones')
+      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200)).order('id').range(d, h));
     if (errCam) errorAvance = true;
-    for (const c of (cam ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
+    for (const c of cam as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
       const k = c.mision?.envio_id;
       if (!k) continue;
       const { mision: _m, ...camion } = c;
@@ -100,7 +104,9 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
   // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
   const prioridadAbierta = (p: FilaPedido) => (ABIERTOS.includes(p.estado) ? p.prioridad : 'normal');
-  const pedidos = (verRiesgo ? filas.filter(enRiesgo) : filas)
+  const enLista = (p: FilaPedido) => (verRiesgo ? enRiesgo(p) : verPrioridad ? ['urgente', 'alta'].includes(p.prioridad ?? '')
+    : !sp.estado || sp.estado === 'todos' || p.estado === sp.estado);
+  const pedidos = filas.filter(enLista)
     .map((p, i) => ({ p, i }))
     .sort(porPrioridad((x) => prioridadAbierta(x.p), (x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i))
     .map((x) => x.p);
@@ -138,6 +144,8 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos">
       <div className="cabecera-pagina">
         <div>
@@ -208,7 +216,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
             {ESTADOS_FILTRO.map(([valor, nombre]) => (
               <Link key={valor} href={enlaceEstado(valor)} className={[estadoActual === valor ? 'activo' : '', valor === 'riesgo' && nRiesgo > 0 ? 'con-riesgo' : ''].join(' ').trim() || undefined}
                 aria-current={estadoActual === valor ? 'true' : undefined}>
-                {nombre}{valor === 'riesgo' && nRiesgo > 0 && (!sp.estado || verRiesgo) ? ` · ${nRiesgo}` : ''}
+                {nombre}{valor === 'riesgo' && nRiesgo > 0 ? ` · ${nRiesgo}` : ''}
               </Link>
             ))}
           </nav>
@@ -320,6 +328,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         )}
       </section>
     </div>
+    </>
   );
 }
 

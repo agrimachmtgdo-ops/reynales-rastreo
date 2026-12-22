@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -69,6 +70,8 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const rechazado = est.texto === 'Rechazado';
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -290,5 +293,6 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
         </aside>
       </div>
     </section>
+    </>
   );
 }

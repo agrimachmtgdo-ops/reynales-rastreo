@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
@@ -21,7 +22,7 @@ const TIPO = { cargo: 'Cargo', ajuste: 'Nota', abono: 'Abono' } as const;
  * sin cliente, todos. Hojas: Movimientos (saldo corrido por cliente y moneda), Cuotas abiertas y Abonos, con
  * nombres en español (sin nombres internos) y montos como números.
  */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const url = new URL(peticion.url);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
@@ -36,7 +37,7 @@ export async function GET(peticion: Request) {
     supabase.from('cuentas_bancarias').select('id, banco, ultimos4'),
     leerCuentaCliente(supabase, cliente),
   ]);
-  if (todo.error) return new Response(`No se pudo exportar: ${todo.error.message}`, { status: 500 });
+  if (todo.error) return new Response(`No se pudo exportar: ${detalleError(todo.error)}`, { status: 500 });
   const nombres = new Map(((cli ?? []) as { id: string; razon_social: string }[]).map((c) => [c.id, c.razon_social]));
   const cuentas = new Map(((ctas ?? []) as { id: string; banco: string; ultimos4: string }[]).map((c) => [c.id, `${c.banco} …${c.ultimos4}`]));
   const etiqueta = (b: AbonoCxc) => ['Abono', b.cuenta_id ? cuentas.get(b.cuenta_id) : MEDIO[b.medio] ?? b.medio, b.numero_operacion ? `op. ${b.numero_operacion}` : null].filter(Boolean).join(' · ');
@@ -89,3 +90,5 @@ export async function GET(peticion: Request) {
   const sufijo = cliente ? (nombres.get(cliente) ?? 'cliente').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() : 'todos';
   return respuestaXlsx(libroXlsx(hojas), `cobranzas-${sufijo}-${hoy}.xlsx`);
 }
+
+export const GET = descarga(generar);

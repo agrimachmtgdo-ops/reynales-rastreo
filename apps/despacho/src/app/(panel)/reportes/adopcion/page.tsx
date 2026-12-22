@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -18,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 const SEMANAS = 8;
 const pct = (p: number | null) => (p === null ? '—' : `${Math.round(p * 100)} %`);
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fechaCorta = (f: string) => fechaBo(f);
 const diaCorto = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 const esFecha = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
@@ -57,6 +59,7 @@ export default async function PaginaAdopcion({ searchParams }: { searchParams: P
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="adopcion" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Adopción del piloto"
         descripcion={<>{titulo}{enCurso ? ' (en curso)' : ''}. ¿El equipo y los transportistas usaron el sistema en cada viaje? Se revisa cada lunes con la lista de casos.</>}

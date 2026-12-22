@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -16,6 +17,8 @@ export default async function PaginaEmpaqueCamion({ params }: { params: Promise<
   const hoja = (await cargarHojasEmpaque(supabase, data.mision_id)).find((h) => h.asignacion_id === id);
   if (!hoja) notFound();
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-empaque">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/almacen/${id}`}>‹ Volver al camión</Link>
@@ -27,5 +30,6 @@ export default async function PaginaEmpaqueCamion({ params }: { params: Promise<
       {!hoja.salida && <p className="alerta no-imprimir">La carga de este camión todavía no está cerrada: la hoja puede cambiar.</p>}
       <ListaEmpaque h={hoja} firmas />
     </section>
+    </>
   );
 }

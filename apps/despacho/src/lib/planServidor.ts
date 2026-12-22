@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { mapaBase } from '@/lib/lotesProducidos';
@@ -64,7 +65,7 @@ export async function cargarPlan(supabase?: ClienteServidor): Promise<DatosPlan>
   const cliente = supabase ?? (await crearClienteServidor());
   const { data, error } = await cliente.rpc('datos_plan_produccion');
   const d = (data ?? {}) as DatosCrudos;
-  return armarPlan(d.hoy ?? diaPlanta(), d, error?.message ?? null);
+  return armarPlan(d.hoy ?? diaPlanta(), d, error ? detalleError(error) : null);
 }
 
 /** El mismo plan para la tableta de planta (se deja el nombre para quien ya lo usa). */

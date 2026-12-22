@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaHoraBolivia } from '@/lib/programa';
@@ -24,14 +25,14 @@ const estado = (c: CuadrillaLiquidacion) => {
 const u = (x: Unidades) => [num(x.saco_50 ?? 0), num(x.saco_40 ?? 0), num(x.big_bag_1200 ?? 0), num(x.granel ?? 0)];
 
 /** Liquidación semanal de estiba para pagar: resumen por cuadrilla y detalle por camión (solo quien ve costos). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.manejaDineroEstiba) return new Response('Sin permiso.', { status: 403 });
   const pedida = new URL(peticion.url).searchParams.get('semana');
   const semana = lunesDe(pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoyBolivia());
   const { data, error } = await supabase.rpc('liquidacion_estiba', { p_semana: semana });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const liq = data as Liquidacion;
   const filas: string[] = [
     linea([`Liquidación de estiba · semana del ${textoSemana(semana)}`]),
@@ -69,3 +70,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

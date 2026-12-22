@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -63,7 +64,7 @@ export default function FormGasto({ modo, destinoId, moneda, conceptos, centros,
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar el comprobante.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar el comprobante.') });
     } finally {
       setOcupado(false);
     }
@@ -123,7 +124,7 @@ export function AdjuntarFoto({ modo, gasto, hoy }: {
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje ?? '' });
       if (r.ok) router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo adjuntar la foto.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo adjuntar la foto.') });
     } finally {
       setOcupado(false);
     }

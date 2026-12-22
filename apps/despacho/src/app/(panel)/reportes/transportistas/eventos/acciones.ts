@@ -8,7 +8,7 @@ const texto = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === 'string' ? v.trim() : '';
 };
-const FALTA_MIGRACION = 'Falta aplicar la migración R3b de reportes en Supabase.';
+const FALTA_MIGRACION = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const mensaje = (m: string) => (m.includes('Could not find the function') ? FALTA_MIGRACION : mensajeError(m));
 
 function revalidar(f: FormData) {

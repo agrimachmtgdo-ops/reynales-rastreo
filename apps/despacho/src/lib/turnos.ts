@@ -1,3 +1,4 @@
+import { diaFechaBo } from './fechas.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 /** Turnos de planta (Control de producción · Fase 2a): abierto → cerrado → aprobado. */
 
@@ -42,9 +43,9 @@ export const ESTADO_TURNO: Record<EstadoTurno, { texto: string; clase: string }>
 const ZONA = 'America/La_Paz';
 export const horaBolivia = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA }) : '';
-/** «martes 5 de enero» a partir de «2027-01-05». */
+/** «martes 05/01/2027» a partir de «2027-01-05». */
 export const fechaLarga = (dia: string) =>
-  new Date(`${dia}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  diaFechaBo(dia);
 
 /** «Harina integral · Mañana». */
 export const tituloTurno = (t: TurnoPlanta) => [t.linea?.nombre, t.turno?.nombre].filter(Boolean).join(' · ');
@@ -543,5 +544,5 @@ export function presentacionesTurno(envasados: { presentacion: Presentacion | nu
 /** «Tarde 7/12» a partir del nombre de la plantilla («Tarde - SG») y la fecha del turno. */
 export function turnoCorto(nombre: string | null | undefined, fecha: string): string {
   const base = (nombre ?? 'Turno').split(' - ')[0];
-  return `${base} ${Number(fecha.slice(8, 10))}/${Number(fecha.slice(5, 7))}`;
+  return `${base} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}`;
 }

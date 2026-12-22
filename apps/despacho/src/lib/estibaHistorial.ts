@@ -2,6 +2,7 @@
  * P5 · Historial y contabilidad de estiba: movimientos de dinero a las cuadrillas (pagos de semana y anticipos),
  * para la ficha de la cuadrilla y el reporte mensual de pagos. Funciones puras (se prueban sin base de datos).
  */
+import { fechaBo } from './fechas.ts';
 import type { MedioPago, Unidades } from '@/lib/estiba';
 
 // Sin importar valores de '@/lib/estiba', para que las pruebas con node --test lo carguen solo.
@@ -117,14 +118,9 @@ export function cargaDelMes(liqs: FilaLiquidacion[], mes: string) {
   return { sacos: del.reduce((s, l) => s + sacosDe(l.unidades ?? {}), 0), camiones: del.reduce((s, l) => s + Number(l.camiones), 0), semanas: del.length };
 }
 
-/** «23 al 29 nov» de la semana que empieza ese lunes. */
+/** «23/11/2026 al 29/11/2026» de la semana que empieza ese lunes. */
 export function rangoSemana(lunes: string): string {
-  const fin = sumarDias(lunes, 6);
-  const f = (d: string, mes: boolean) => {
-    const x = new Date(`${d}T12:00:00Z`);
-    return mes ? x.toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '') : String(x.getUTCDate());
-  };
-  return lunes.slice(5, 7) === fin.slice(5, 7) ? `${f(lunes, false)} al ${f(fin, true)}` : `${f(lunes, true)} al ${f(fin, true)}`;
+  return `${fechaBo(lunes)} al ${fechaBo(sumarDias(lunes, 6))}`;
 }
 
 /** Mes AAAA-MM pedido por la dirección, o el actual. */

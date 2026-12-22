@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
@@ -33,10 +35,10 @@ export default async function PaginaPropuesta({ params, searchParams }: {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Pagos</h1><p>Los pagos los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Pagos</h1><p>Los pagos los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { data: p0, error: ep } = await supabase.from('propuestas_pago').select('*').eq('id', id).maybeSingle();
-  if (ep) return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).</div></section>;
+  if (ep) return <><AvisoLectura /><section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">{mensajeLectura('esta información', ep)}</div></section></>;
   if (!p0) notFound();
   const p = { ...(p0 as Propuesta), total_bs: Number((p0 as Propuesta).total_bs) };
   const [lin, fir, cta, yo] = await Promise.all([
@@ -59,6 +61,8 @@ export default async function PaginaPropuesta({ params, searchParams }: {
   const quien = firmasPropuesta(p.total_bs);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -153,5 +157,6 @@ export default async function PaginaPropuesta({ params, searchParams }: {
         </section>
       )}
     </div>
+    </>
   );
 }

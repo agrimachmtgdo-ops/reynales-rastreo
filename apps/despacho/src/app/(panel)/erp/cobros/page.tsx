@@ -1,7 +1,8 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_COBRO, MEDIOS, TIPOS_NC, leerYoVentas, num } from '@/lib/erp';
+import { ESTADOS_COBRO, MEDIOS, TIPOS_NC, leerYoVentas, num, origenFactura } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -20,7 +21,7 @@ type Cartera = {
   limite: number | null; limite_moneda: M | null; plazo_dias: number | null; facturas_abiertas: number; vence_proxima: string | null;
 };
 type Factura = {
-  id: string; numero: string; venta_numero: number | null; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
+  id: string; numero: string; tipo: string | null; venta_numero: number | null; cliente: string; fecha: string; moneda: M; tc: number; total: number; cobrado: number;
   notas_credito: number; saldo: number; vence: string | null; dias_vencida: number | null; camiones: string | null; dex: string | null;
   certificados: string | null; estado: string;
 };
@@ -51,9 +52,9 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   const { ok, error, cliente, nuevo, factura: facturaElegida } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
-  if (eYo) return <FaltaMigracion titulo="Cobros y cartera" fase={2} />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Cobros y cartera" /></>;
   const yo = leerYoVentas(yoCrudo);
-  if (!yo.ve) return <SinAcceso titulo="Cobros y cartera" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Cobros y cartera" /></>;
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const inicioMes = `${hoy.slice(0, 8)}01`;
   const volver = cliente ? `/erp/cobros?cliente=${cliente}` : '/erp/cobros';
@@ -91,6 +92,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   if (nuevo === 'cobro' && yo.factura) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo="Registrar cobro" action={registrarCobro}
           ayuda="Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura de su venta."
@@ -156,6 +158,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   if (nuevo === 'inicial' && yo.factura && hayIniciales) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo="Saldo inicial por cobrar" action={registrarCxcInicial}
           ayuda="Una deuda de un cliente que viene de antes del ERP. Entra a la cartera cuando se aprueba y se cobra como cualquier factura."
@@ -193,6 +196,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
   if (fNc) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={volver} origen={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'} titulo={`Nota de crédito · ${fNc.numero}`} action={proponerNotaCredito}
           ayuda="Para una diferencia en destino o una devolución. Se descuenta del saldo de la factura cuando la aprueba el Gerente General."
@@ -225,6 +229,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo={nombreCliente ? `Estado de cuenta · ${nombreCliente}` : 'Cobros y cartera'}
         ayuda={nombreCliente ? <Link href="/erp/cobros">← Volver a la cartera</Link> : 'Lo que deben los clientes, los cheques en cartera y los cobros por confirmar.'}>
         {yo.factura && hayIniciales && <Link className="boton secundario" href={ruta('nuevo=inicial')}>Saldo inicial</Link>}
@@ -344,7 +349,7 @@ export default async function PaginaCobros({ searchParams }: { searchParams: Pro
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · {f.venta_numero ? `V-${f.venta_numero}` : 'Saldo inicial'}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{fechaCorta(f.fecha)} · {origenFactura(f)}{f.moneda === 'USD' ? ` · TC ${num(f.tc)}` : ''}{f.camiones ? ` · ${f.camiones}` : ''}</span></td>
                     <td>{f.cliente}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>
                     <td className="num">{monto(num(f.cobrado), f.moneda)}{num(f.notas_credito) > 0 ? <span className="erp-secundario">NC {monto(num(f.notas_credito), f.moneda)}</span> : null}</td>

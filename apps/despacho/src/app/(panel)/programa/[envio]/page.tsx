@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo } from '@/lib/fechas';
 import { nombrePais } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
@@ -192,6 +194,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     : enEspera > 0 ? { clase: 'chip-dorado', texto: `${enEspera} en espera` } : { clase: 'chip-alerta', texto: `Faltan ${faltan}` };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-envio">
       <div className="cabecera-pagina">
         <div>
@@ -729,15 +733,13 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         </aside>
       </div>
     </div>
+    </>
   );
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-/** «Lun 30 nov» */
+/** «Lun 30/11/2026» */
 function fechaCorta(f: string) {
-  const d = DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]!;
-  return `${d.charAt(0).toUpperCase()}${d.slice(1)} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+  return diaCortoBo(f.slice(0, 10));
 }
 function iniciales(nombre: string) {
   const p = nombre.trim().split(/\s+/).filter((x) => /^[\p{L}\d]/u.test(x));

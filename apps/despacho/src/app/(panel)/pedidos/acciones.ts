@@ -71,7 +71,7 @@ export async function cambiarPrioridad(pedido: string, _: Resultado | null, f: F
 
 function mensajePrioridad(m: string): string {
   return m.includes('cambiar_prioridad_pedido') && m.includes('Could not find')
-    ? 'Falta aplicar en Supabase la migración de la prioridad del pedido.'
+    ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
     : mensajeAmable(m);
 }
 
@@ -204,7 +204,7 @@ export async function cambiarFechaCarga(envio: string, pedido: string, _: Result
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
   if (error) {
-    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : mensajeError(error) };
+    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/programa');
@@ -342,7 +342,7 @@ function mensajeAmable(m: string): string {
   if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
-  if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
+  if (m.includes('Could not find the function')) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   return mensajeError(m);
 }
 

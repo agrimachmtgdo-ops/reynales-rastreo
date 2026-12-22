@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -28,7 +30,7 @@ export default async function PaginaLibro({ searchParams }: {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -43,7 +45,7 @@ export default async function PaginaLibro({ searchParams }: {
   const corte = (cor.data as string | null) ?? null;
   const { inicio, abierto, desde, hasta } = periodoLibro(hoy, corte, fechaValida(sp.desde), fechaValida(sp.hasta));
   if (sal.error) {
-    return <section className="tarjeta"><h1>Libro de tesorería</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del libro de tesorería (20280202000100_erp_e2a_libro.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Libro de tesorería</h1><div className="mensaje-error">{mensajeLectura('esta información', sal.error)}</div></section></>;
   }
   const cuentas = ((ctas.data ?? []) as Cuenta[]);
   const saldos = ((sal.data ?? []) as Saldo[]).map((s) => ({
@@ -80,6 +82,8 @@ export default async function PaginaLibro({ searchParams }: {
   }
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -143,7 +147,7 @@ export default async function PaginaLibro({ searchParams }: {
             <p className="ayuda">El saldo confirmado de esta cuenta con todo lo registrado es {monto(total.saldo, moneda)}.</p>
           )}
           <section className="tarjeta teso-tabla-tarjeta">
-            {errLib && <div className="mensaje-error">{errLib.message}</div>}
+            {errLib && <div className="mensaje-error">{detalleError(errLib)}</div>}
             <div className="tabla-desplazable">
               <table className="tabla-tarjetas teso-tabla teso-libro">
                 <thead><tr><th>Fecha</th><th>N.º</th><th>Detalle</th><th>Centro</th><th className="num">Entra</th><th className="num">Sale</th><th className="num">Saldo</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
@@ -197,6 +201,7 @@ export default async function PaginaLibro({ searchParams }: {
         </>
       )}
     </div>
+    </>
   );
 }
 

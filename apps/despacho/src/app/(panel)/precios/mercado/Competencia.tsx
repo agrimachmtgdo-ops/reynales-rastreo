@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombreEmpresa } from '@/lib/compradores';
@@ -14,7 +15,7 @@ type MarcaPorClasificar = { marca: string; marca_norm: string; subpartidas: stri
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const t = (x: number | null | undefined) => (x == null ? '—' : Math.round(x).toLocaleString('es-BO'));
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${x.toLocaleString('es-BO', { maximumFractionDigits: x < 10 ? 1 : 0 })} %`);
-const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
+const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '—');
 const num = (x: unknown) => (x == null ? null : Number(x));
 
 /** Lunes de la semana de una fecha «AAAA-MM-DD», menos n semanas. */
@@ -73,7 +74,7 @@ export default async function Competencia({ subpartida, nombreProducto, hasta, n
     return (
       <section className="tarjeta mer-tarjeta" id="competencia">
         <h2>Competencia</h2>
-        <div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de equivalencias de marcas (20271012000100).' : `No se pudo leer la competencia: ${error.message}`}</div>
+        <div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer la competencia: ${detalleError(error)}`}</div>
       </section>
     );
   }
@@ -197,7 +198,7 @@ export default async function Competencia({ subpartida, nombreProducto, hasta, n
       )}
 
       <h3>Marcas por clasificar</h3>
-      {porClasificar.error ? <p className="mensaje-error">No se pudo leer la lista: {porClasificar.error.message}</p>
+      {porClasificar.error ? <p className="mensaje-error">No se pudo leer la lista: {detalleError(porClasificar.error)}</p>
         : marcasNuevas.length === 0 ? <p className="ayuda">Todas las marcas de origen Bolivia de las últimas 9 semanas están en la tabla de equivalencias.</p> : (
           <>
             <p className="ayuda">Marcas de origen Bolivia (todos los productos vigilados) que no están en la tabla. Mientras tanto se muestran tal cual.{edita ? '' : ' Las clasifica gerencia.'}</p>

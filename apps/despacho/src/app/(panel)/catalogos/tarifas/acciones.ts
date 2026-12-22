@@ -17,7 +17,7 @@ function numero(f: FormData, k: string): number | null {
 }
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01' || error.message.includes('tipos_tarifa') && error.message.includes('does not exist')) {
-    return 'Falta aplicar en Supabase la migración de tarifas (20270112000100_tipos_tarifa.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   if (error.code === '23505') return 'Ya existe una forma de cobro con ese nombre y esos kg.';
   if (error.code === '42501') return 'Solo el administrador o logística cambian las tarifas.';

@@ -1,5 +1,7 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -37,7 +39,7 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -53,7 +55,7 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
     supabase.rpc('cuentas_para_pagos'),
   ]);
   if (pen.error) {
-    return <section className="tarjeta"><h1>Por revisar</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del libro de tesorería (20280202000100_erp_e2a_libro.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Por revisar</h1><div className="mensaje-error">{mensajeLectura('esta información', pen.error)}</div></section></>;
   }
   const todos = ((pen.data ?? []) as Pendiente[]).map((p) => ({ ...p, monto: Number(p.monto), equivalente_bs: Number(p.equivalente_bs) }));
   // E2b: de qué módulo viene cada pendiente (sin la migración E2b todo cuenta como «Tesorería»).
@@ -80,6 +82,8 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
     .filter((x) => x.n > 0).map((x) => monto(x.n, x.m)).join(' + ');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -180,7 +184,7 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
                 </tr>
                 );
               })}
-              {!pendientes.length && <tr><td colSpan={7} className="ayuda">{filtroOrigen === 'todos' ? 'Nada pendiente. Todo lo registrado ya suma en el libro o fue devuelto.' : `Nada pendiente de ${NOMBRE_ORIGEN[filtroOrigen]}.`}</td></tr>}
+              {!pendientes.length && <tr><td colSpan={7} className="ayuda">{hayLecturasFallidas() ? 'No se pudo comprobar.' : filtroOrigen === 'todos' ? 'Nada pendiente. Todo lo registrado ya suma en el libro o fue devuelto.' : `Nada pendiente de ${NOMBRE_ORIGEN[filtroOrigen]}.`}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -271,7 +275,7 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
                   </tr>
                 );
               })}
-              {!transito.length && <tr><td colSpan={5} className="ayuda">No hay dinero en tránsito.</td></tr>}
+              {!transito.length && <tr><td colSpan={5} className="ayuda">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'No hay dinero en tránsito.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -296,5 +300,6 @@ export default async function PaginaRevisar({ searchParams }: { searchParams: Pr
       </details>
       <p className="ayuda">Lo que llega de Acopio, Estiba o Cobranzas no se devuelve desde aquí: si está mal, se anula en su módulo y el libro se corrige solo con una reversa. «Devolver» y «Rechazar» piden motivo y quien registró lo ve en el libro. Nada se borra: un error se corrige con una reversa unida al original. «Revertir» una transferencia devuelve el monto a la cuenta de salida, con motivo.</p>
     </div>
+    </>
   );
 }

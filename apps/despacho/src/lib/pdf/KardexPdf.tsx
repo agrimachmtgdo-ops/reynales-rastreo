@@ -40,7 +40,7 @@ const s = StyleSheet.create({
 
 /** Helvetica no trae «−» (U+2212): se usa el guion. */
 const t = (x: string) => x.replace(/−/g, '-');
-const fechaHora = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
+const fechaHora = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
 
 export interface EncabezadoKardex { filtros: string; autor: string; emitido: string }
 

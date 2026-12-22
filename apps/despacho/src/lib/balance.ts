@@ -2,6 +2,7 @@
  * Balance de planta (Control de producción · Fase 3a). La base calcula con
  * calcular_balance_planta (balance_turno / balance_dia); aquí solo se arma lo que se muestra.
  */
+import { fechaBo } from './fechas.ts';
 
 /**
  * incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga.
@@ -168,7 +169,7 @@ export const diferenciaReferencia = (b: Pick<Balance, 'diferencia_ms_pct' | 'dif
   b.diferencia_ms_pct ?? b.diferencia_pct;
 
 const fechaCorta = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  fechaBo(iso);
 
 /** «En observación hasta el 2 de febrero» o null. */
 export const textoObservacion = (b: Pick<Balance, 'en_observacion' | 'observacion_hasta'>) =>

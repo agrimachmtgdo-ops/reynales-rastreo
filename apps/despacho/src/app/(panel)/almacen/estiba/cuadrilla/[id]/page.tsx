@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -11,10 +14,7 @@ import { cargarMovimientosEstiba } from '@/lib/estibaServidor';
 export const dynamic = 'force-dynamic';
 
 interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string | null; activa: boolean; tipo: TipoCuadrilla }
-const dia = (f: string) => {
-  const x = new Date(`${f}T12:00:00Z`);
-  return x.toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
-};
+const dia = (f: string) => fechaBo(f);
 
 /** Semana todavía sin cerrar (en curso o terminada sin cerrar), calculada en vivo. */
 interface SemanaAbierta { semana: string; camiones: number; unidades: Unidades; total: number; enCurso: boolean }
@@ -62,7 +62,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
     supabase.from('pagos_estiba').select('recibio, recibio_ci').eq('cuadrilla_id', id).not('recibio_ci', 'is', null).order('pagada_en', { ascending: false }).limit(1),
     supabase.rpc('cuenta_cuadrilla_estiba', { p_cuadrilla: id, p_semanas: 26 }),
   ]);
-  const error = liqR.error?.message ?? movR.error ?? cuentaR.error?.message ?? null;
+  const error = (liqR.error ? detalleError(liqR.error) : null) ?? movR.error ?? (cuentaR.error ? detalleError(cuentaR.error) : null) ?? null;
   const cuenta = cuentaR.data as Cuenta | null;
   const liqs = (liqR.data ?? []) as FilaLiquidacion[];
   const movs = movR.lista;
@@ -95,6 +95,8 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
   const ultimaPorPagar = saldo.semanasPorPagar[0];
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-estiba pagina-cuadrilla-estiba">
       <div className="cabecera-estiba">
         <div>
@@ -221,5 +223,6 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
         </>
       )}
     </section>
+    </>
   );
 }

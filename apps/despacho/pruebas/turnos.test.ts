@@ -177,7 +177,7 @@ test('«Presentación · lote» con el mismo formato', () => {
   assert.deepEqual(p.lineas, ['Saco 50 kg · 180', 'Granel · 4.150 kg']);
   assert.deepEqual(p.lotes, ['SG-261208-01', 'SG-261208-02']);
   assert.equal(pctSigno(-3.2), '−3,2 %'); assert.equal(pctSigno(0.8), '+0,8 %');
-  assert.equal(turnoCorto('Tarde - SG', '2026-12-07'), 'Tarde 7/12');
+  assert.equal(turnoCorto('Tarde - SG', '2026-12-07'), 'Tarde 07/12/2026');
 });
 
 test('horómetro: coma decimal, punto de miles y apertura opcional', () => {

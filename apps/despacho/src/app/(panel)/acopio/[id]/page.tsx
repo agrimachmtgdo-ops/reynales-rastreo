@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { fechaBoleta, kgTexto, numeroBoleta, taraDistinta } from '@/lib/acopio';
@@ -28,7 +29,7 @@ export default async function PaginaBoleta({ params, searchParams }: {
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const b = await leerBoleta(supabase, id);
   if (!b) notFound();
   const [calidad, pactado] = await Promise.all([
@@ -37,6 +38,8 @@ export default async function PaginaBoleta({ params, searchParams }: {
   ]);
   const decide = decideAcopio(permisos);
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Boleta ${numeroBoleta(b.numero)}`} seccion="boletas"
         bajada={`${b.productor.nombre} · ${fechaBoleta(b.fecha)} · ${b.producto}`}
@@ -94,6 +97,7 @@ export default async function PaginaBoleta({ params, searchParams }: {
       )}
       <p><Link href="/acopio">← Volver a las boletas</Link></p>
     </section>
+    </>
   );
 }
 

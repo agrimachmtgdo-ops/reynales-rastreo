@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
-import { mensajeError } from '@/lib/errores';
+import { detalleError, mensajeError } from '@/lib/errores';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -30,7 +30,7 @@ function refrescar(envio: string, pedido?: string) {
 function mensajeAmable(m: string): string {
   const completo = mensajeEnvioCompleto(m);
   if (completo) return `Envío completo: ${completo}`;
-  if (m.includes('Could not find the function')) return 'Falta aplicar la migración del requerimiento de camiones en Supabase.';
+  if (m.includes('Could not find the function')) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   if (m.includes('misiones_envio_vivo')) return 'El envío ya tiene una misión activa.';
   return mensajeError(m);
 }
@@ -128,7 +128,8 @@ export async function agregarCamion(solicitud: string, envio: string, _: Resulta
   if (!conductor) return { ok: false, mensaje: 'Elija el chofer.', campo: 'conductor_id', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   if (f.get('asignar_igual') !== 'on') {
-    const { data } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+    const { data, error: errViajes } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+    if (errViajes) return { ok: false, mensaje: `No se pudo comprobar si el camión o el chofer ya están en otro viaje: ${detalleError(errViajes)}. No se guardó.` };
     const lista = (data ?? []) as { mision_codigo: string; placa: string; chofer: string; por_chofer: boolean; por_vehiculo: boolean }[];
     if (lista.length > 0) {
       const detalle = lista

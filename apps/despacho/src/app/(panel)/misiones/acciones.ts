@@ -612,7 +612,7 @@ export async function fijarAjusteCosto(asignacionId: string, misionId: string, _
   const { error } = await supabase.rpc('fijar_ajuste_costo', { p_asignacion: asignacionId, p_monto: monto, p_moneda: moneda, p_motivo: motivo });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : mensajeError(error) };
+    return { ok: false, mensaje: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/reportes/costos');
@@ -632,7 +632,7 @@ export async function fijarCostoViaje(asignacionId: string, misionId: string, _:
   const { error } = await supabase.rpc('fijar_costo_viaje', { p_asignacion: asignacionId, p_tarifa: tarifa, p_tipo: tipo, p_moneda: moneda });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo de cada viaje en Supabase.' : mensajeError(error) };
+    return { ok: false, mensaje: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/reportes', 'layout');

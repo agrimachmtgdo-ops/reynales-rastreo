@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -10,7 +12,7 @@ import { guardarTarea, registrarMantenimiento } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'America/La_Paz' });
+const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/La_Paz' });
 
 /** Campos de una tarea (nueva o editar). */
 function CamposTarea({ equipos, t }: { equipos: { id: string; nombre: string; linea: string }[]; t?: TareaMant }) {
@@ -63,7 +65,7 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
   );
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de mantenimiento (20270502000100_mantenimiento_t3b.sql).' : error.message}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div></section></>;
   }
   const tareas = (data ?? []) as TareaMant[];
   const equipos = ((eq ?? []) as unknown as { id: string; nombre: string; linea: { nombre: string } | null }[])
@@ -83,6 +85,8 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
   const n = (e: string) => tareas.filter((t) => t.estado === e).length;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera(n('vencida'), n('semana'))}
       <div className="cs-reja mt-reja">
@@ -170,5 +174,6 @@ export default async function PaginaMantenimiento({ searchParams }: { searchPara
         )}
       </div>
     </section>
+    </>
   );
 }

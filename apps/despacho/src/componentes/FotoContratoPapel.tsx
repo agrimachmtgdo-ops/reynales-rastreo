@@ -1,4 +1,5 @@
 'use client';
+import { fechaHoraBo } from '@/lib/fechas';
 import { useEffect, useState } from 'react';
 import jsQR from 'jsqr';
 import FormularioAccion from './FormularioAccion';
@@ -14,9 +15,7 @@ export interface FotoRecibida {
 
 type Lectura = { estado: 'leyendo' } | { estado: 'ok' } | { estado: 'otro'; texto: string } | { estado: 'sin_qr' } | { estado: 'no_imagen' };
 
-const hora = (iso: string) => new Date(iso).toLocaleString('es-BO', {
-  timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-});
+const hora = (iso: string) => fechaHoraBo(iso);
 
 /** Lee el QR de la foto en el navegador (la foto no sale del panel). Prueba en dos tamaños: las fotos de celular son grandes. */
 async function leerQr(url: string): Promise<string | null> {

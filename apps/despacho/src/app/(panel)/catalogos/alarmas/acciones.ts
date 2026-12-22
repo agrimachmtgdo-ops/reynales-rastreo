@@ -8,7 +8,7 @@ export type ResultadoRegla = { ok: boolean; mensaje: string };
 const NIVELES = ['urgente', 'decidir', 'escalada', 'resumen'];
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración del centro de alarmas (E2 o E3).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 
 export async function guardarRegla(tipo: string, nivel: string, plazo: string, activa: boolean): Promise<ResultadoRegla> {

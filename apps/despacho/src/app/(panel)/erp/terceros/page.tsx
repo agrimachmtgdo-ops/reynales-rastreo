@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { ROLES_TERCERO, leerYo } from '@/lib/erp';
@@ -15,9 +16,9 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
   const { ok, error, q, rol } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Terceros" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Terceros" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.terceros) return <SinAcceso titulo="Terceros" />;
+  if (!yo.terceros) return <><AvisoLectura /><SinAcceso titulo="Terceros" /></>;
   const { data: permisos } = await consultarPermisosYModulos(supabase);
   // Comercial sin cargo de finanzas: registra clientes; no ve la columna de cuentas bancarias.
   const soloCliente = !veFinanzasErp(permisos);
@@ -28,6 +29,7 @@ export default async function PaginaTerceros({ searchParams }: { searchParams: P
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Terceros" ayuda="Cada persona o empresa se registra una sola vez y puede tener varios papeles. El NIT o CI es obligatorio.">
         <Link className="boton" href="/erp/terceros/nuevo">{soloCliente ? 'Nuevo cliente' : 'Nuevo tercero'}</Link>
       </Encabezado>

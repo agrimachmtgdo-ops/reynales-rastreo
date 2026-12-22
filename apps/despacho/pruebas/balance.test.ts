@@ -37,7 +37,7 @@ test('base húmeda: sin agua ni materia seca; transferencia como salida', () => 
 test('textos de cabecera', () => {
   assert.match(textoDiferencia(base), /^79 kg · 0,79 %$/);
   assert.equal(textoDiferencia({ ...base, semaforo: 'sin_datos', diferencia_kg: null }), 'Sin consumos registrados');
-  assert.match(textoObservacion(base)!, /En observación hasta el 2 de febrero/);
+  assert.match(textoObservacion(base)!, /En observación hasta el 02\/02\/2027/);
   assert.equal(textoObservacion({ ...base, en_observacion: false }), null);
   assert.equal(diferenciaReferencia({ diferencia_ms_pct: null, diferencia_pct: 3 }), 3);
 });

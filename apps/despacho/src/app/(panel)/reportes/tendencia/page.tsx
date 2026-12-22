@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarCumplimiento } from '@/lib/cumplimientoServidor';
@@ -57,6 +58,7 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="tendencia" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Últimos 12 meses"
         descripcion={<>

@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerCamiones, type CamionCosto } from './costos';
@@ -16,7 +17,7 @@ export async function cargarCostos(desde: string, hasta: string): Promise<{
   const { data, error } = await supabase.rpc('reporte_costos', { p_desde: desde, p_hasta: hasta });
   if (error) {
     const falta = error.message.includes('Could not find the function') || error.code === 'PGRST202';
-    return { camiones: [], tipoCambio: TIPO_CAMBIO_INICIAL, falta, error: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : error.message };
+    return { camiones: [], tipoCambio: TIPO_CAMBIO_INICIAL, falta, error: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error) };
   }
   const d = (data ?? {}) as { tipo_cambio?: number; camiones?: unknown };
   return { camiones: leerCamiones(d.camiones), tipoCambio: Number(d.tipo_cambio ?? TIPO_CAMBIO_INICIAL) || TIPO_CAMBIO_INICIAL };
@@ -30,7 +31,7 @@ export async function cargarViajes(desde: string, hasta: string, transportista?:
   const { data, error } = await supabase.rpc('viajes_costos', { p_desde: desde, p_hasta: hasta, p_transportista: transportista ?? null, p_estado: estado });
   if (error) {
     const falta = error.message.includes('Could not find the function') || error.code === 'PGRST202';
-    return { viajes: [], tipoCambio: TIPO_CAMBIO_INICIAL, falta, error: falta ? 'Falta aplicar la migración del costo de cada viaje en Supabase.' : error.message };
+    return { viajes: [], tipoCambio: TIPO_CAMBIO_INICIAL, falta, error: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error) };
   }
   const d = (data ?? {}) as { tipo_cambio?: number; viajes?: unknown };
   return { viajes: leerViajes(d.viajes), tipoCambio: Number(d.tipo_cambio ?? TIPO_CAMBIO_INICIAL) || TIPO_CAMBIO_INICIAL };

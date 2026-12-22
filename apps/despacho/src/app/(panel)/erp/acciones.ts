@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
 import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
-import { mensajeError } from '@/lib/errores';
+import { esFuncionFaltante, mensajeError } from '@/lib/errores';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -19,13 +19,13 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 function mensaje(error: { code?: string; message: string }, fase: 1 | 2 | 3 | 4 | 5 | 6 = 1) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    if (fase === 6) return 'Falta aplicar en Supabase la migración de la recepción parcial y la firma de conciliaciones (20280329000100_erp_recepcion_parcial_firma_conciliacion.sql).';
-    if (fase === 5) return 'Falta aplicar en Supabase la migración del saldo inicial por cobrar (20280316000100_erp_menu_contadora_cxc_inicial.sql).';
-    if (fase === 4) return 'Falta aplicar en Supabase la migración del ERP fase 4 (20280311000100_erp_fase4_posicion_cierre.sql).';
-    if (fase === 3) return 'Falta aplicar en Supabase la migración del ERP fase 3 (20280310000100_erp_fase3_pagos_caja_bancos.sql).';
+    if (fase === 6) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
+    if (fase === 5) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
+    if (fase === 4) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
+    if (fase === 3) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
     return fase === 2
-      ? 'Falta aplicar en Supabase la migración del ERP fase 2 (20280304000100_erp_fase2_ventas_cobros.sql).'
-      : 'Falta aplicar en Supabase la migración del ERP fase 1 (20280303000100_erp_fase1_compras_deudas.sql).';
+      ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
+      : 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }
@@ -75,7 +75,8 @@ async function llamar(f: FormData, nombre: string, args: Record<string, unknown>
   // Fase 4: aviso de posible duplicado (mismo tercero, monto y número). Avisa; no bloquea. Sin la fase 4 no dice nada.
   let aviso = '';
   if (duplicado && typeof data === 'string') {
-    const { data: parecido } = await supabase.rpc('erp_duplicado', { p_clase: duplicado, p_id: data });
+    const { data: parecido, error: errParecido } = await supabase.rpc('erp_duplicado', { p_clase: duplicado, p_id: data });
+    if (errParecido && !esFuncionFaltante(errParecido)) aviso = ' No se pudo comprobar si está repetido: revíselo en la lista.';
     if (typeof parecido === 'string' && parecido) aviso = ` Atención: se parece a ${parecido}. Revise que no esté registrado dos veces.`;
   }
   volver(f, { ok: true, texto: ok + aviso }, ruta?.(data));

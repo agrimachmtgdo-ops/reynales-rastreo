@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
@@ -41,7 +43,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.esAdmin) {
-    return <div className="tarjeta"><h1>Usuarios</h1><p>Solo un administrador puede ver y cambiar los usuarios.</p></div>;
+    return <><AvisoLectura /><div className="tarjeta"><h1>Usuarios</h1><p>Solo un administrador puede ver y cambiar los usuarios.</p></div></>;
   }
   const [{ data, error }, app, appIos] = await Promise.all([supabase.rpc('listar_personal'), obtenerEnlaceApp(), obtenerEnlaceAppIos()]);
   const personas = (data ?? []) as Persona[];
@@ -50,6 +52,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
 
   return (
     <>
+      <AvisoLectura />
       <h1>Usuarios</h1>
       <section className="tarjeta">
         <h2>Perfiles</h2>
@@ -104,7 +107,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
             <CasillasPerfiles />
           </FormularioCatalogo>
         </details>
-        {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
+        {error && <div className="mensaje-error">No se pudo cargar la lista: {detalleError(error)}</div>}
         <div className="tabla-desplazable"><table>
           <thead><tr><th>Nombre</th><th>Correo o carnet</th><th>Perfiles</th><th>Estado</th><th>Último ingreso</th><th>Clientes</th><th></th></tr></thead>
           <tbody>{personas.map((p) => (

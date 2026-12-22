@@ -1,3 +1,5 @@
+import { descarga } from '@/lib/supabase/server';
+import { fechaHoraBo } from '@/lib/fechas';
 import { cargarDatosMes, indicadoresDelMes, leerMes, notasDelMes } from '@/lib/reporteMesServidor';
 import { fichasTransportistas, hoyBolivia, servicioPor, tiempos } from '@/lib/reportes';
 import { cumplimientoPorCliente, motivoFalla, textoCausa } from '@/lib/cumplimiento';
@@ -13,10 +15,10 @@ export const dynamic = 'force-dynamic';
 const redondear = (n: number | null | undefined, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 10 ** d) / 10 ** d);
 const porcentaje = (p: number | null | undefined) => (p === null || p === undefined ? null : Math.round(p * 1000) / 10);
 const fechaHora = (iso: string | null) =>
-  iso ? new Intl.DateTimeFormat('es-BO', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/La_Paz' }).format(new Date(iso)) : null;
+  iso ? fechaHoraBo(iso) : null;
 
 /** Reportes R5: el mes en un Excel con una hoja por sección. */
-export async function GET(req: Request) {
+async function generar(req: Request) {
   const url = new URL(req.url);
   const mes = leerMes(url.searchParams.get('mes'));
   const d = await cargarDatosMes(mes);
@@ -95,3 +97,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

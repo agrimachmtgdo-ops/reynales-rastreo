@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { basesDescuento } from '@/lib/recepcionesServidor';
@@ -64,12 +66,14 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
   const muestra = edita ? productos.find((p) => p.id === sp.muestra) : undefined;
 
   return (
+    <>
+    <AvisoLectura />
     <section>
       <CabeceraCatalogo activa="materias" titulo="Materias primas"
         descripcion="Los tipos de soya y de aditivo que se reciben, cada uno con su tabla de descuentos al proveedor, sus silos y las líneas que lo usan."
         acciones={edita ? <Link href="/catalogos?pestana=productos" className="boton secundario">+ Nuevo tipo en Productos</Link> : undefined} />
       {error ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('esta información', error)}</div>
       ) : (
         <section className="tarjeta">
           {!edita && <p className="ayuda">Las tablas de descuento las editan administración, gerencia y producción.</p>}
@@ -172,5 +176,6 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
         </section>
       )}
     </section>
+    </>
   );
 }

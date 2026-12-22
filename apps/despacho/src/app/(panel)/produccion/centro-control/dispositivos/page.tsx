@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -29,13 +31,15 @@ export default async function PaginaDispositivos() {
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina cc-pagina">
       <div className="rp-cabecera">
         <p className="rp-migas"><Link href="/produccion/turnos">Producción</Link> › <Link href="/produccion/centro-control">Centro de control</Link> › <span>Dispositivos</span></p>
         <h1>Dispositivos</h1>
         <p className="rp-bajada">ESP32 que envían el estado de cada extrusora. Solo leen señales: no mandan nada a los motores.</p>
       </div>
-      {disp.error && <div className="mensaje-error">No se pudo leer la lista: {disp.error.message}</div>}
+      {disp.error && <div className="mensaje-error">No se pudo leer la lista: {detalleError(disp.error)}</div>}
       <div className="cc-dispositivos">
         <div className="rp-tarjeta">
           <h2>Dados de alta</h2>
@@ -65,5 +69,6 @@ export default async function PaginaDispositivos() {
         <FormularioAlta equipos={equipos} hoy={hoy} />
       </div>
     </section>
+    </>
   );
 }

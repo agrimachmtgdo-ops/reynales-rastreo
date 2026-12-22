@@ -11,7 +11,7 @@ const texto = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
-const FALTA_MIGRACION = 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).';
+const FALTA_MIGRACION = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const limpio = (m: string) => mensajeError(m);
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra el conteo de los silos escritos, con la firma del jefe de turno. */
@@ -88,7 +88,7 @@ export async function pedirRecontar(conteoId: string, _: Resultado | null, f: Fo
   return { ok: true, mensaje: 'Pedido de recontar enviado: el silo vuelve a «Recontar».' };
 }
 
-const FALTA_E2 = 'Falta aplicar en Supabase la migración de medida por altura y cierre de lote (20271209000100_silos_altura_cierre_lote.sql).';
+const FALTA_E2 = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 
 /** E2 · PRODUCCIÓN O ADMINISTRADOR: cierre de lote = el silo quedó vacío; sus lotes quedan en 0. */
 export async function registrarCierreLote(_: Resultado | null, f: FormData): Promise<Resultado> {

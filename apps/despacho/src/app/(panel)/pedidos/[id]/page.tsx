@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -144,6 +145,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
 
   return (
     <>
+      <AvisoLectura />
       <p className="migas"><Link href="/pedidos">Pedidos</Link> › {p.codigo}</p>
       <section className="tarjeta">
         <div className="cabecera-seccion">

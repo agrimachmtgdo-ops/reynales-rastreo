@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo } from '@/lib/fechas';
 import { nombrePais } from '@/lib/paises';
 import { cargarProductos } from '@/lib/productosServidor';
 import Link from 'next/link';
@@ -18,13 +20,8 @@ const ZONA = 'America/La_Paz';
 /** Día local (AAAA-MM-DD) de una fecha con hora. */
 const diaLocal = (f: string) => new Date(f).toLocaleDateString('en-CA', { timeZone: ZONA });
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** «Sáb 5 dic» */
-const fechaCorta = (dia: string) => {
-  const d = new Date(`${dia}T12:00:00Z`);
-  const sem = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
-  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
-  return `${mayuscula(sem)} ${d.getUTCDate()} ${mes}`;
-};
+/** «Sáb 05/12/2026» */
+const fechaCorta = (dia: string) => diaCortoBo(dia);
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const textoDias = (d: number) => (d === 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`);
 
@@ -88,6 +85,8 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
   const atrasadasPagina = misiones.filter((m) => m.etapa !== 'entregado' && m.etapa !== 'cancelado' && m.entrega_comprometida && diaLocal(m.entrega_comprometida) < hoy).length;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-misiones">
       <div className="cabecera-pagina">
         <div>
@@ -296,6 +295,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
         )}
       </section>
     </div>
+    </>
   );
 }
 

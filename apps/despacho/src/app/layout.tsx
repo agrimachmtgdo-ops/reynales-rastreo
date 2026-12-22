@@ -37,7 +37,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const empresa = await empresaPublica();
   return (
-    <html lang="es" className={`${montserrat.variable} ${inter.variable}`}>
+    <html lang="es-BO" className={`${montserrat.variable} ${inter.variable}`}>
       <body>
         <EmpresaProveedor empresa={empresa}>
           {children}

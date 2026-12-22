@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -29,9 +30,9 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
   const { ok, error, lote: abierto } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Soya por lote" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Soya por lote" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Soya por lote" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Soya por lote" /></>;
   await supabase.rpc('erp_soya_sincronizar');
   const { data } = await supabase.rpc('erp_soya_lotes');
   const lotes = (data ?? []) as Lote[];
@@ -45,6 +46,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Soya por lote" ayuda="Elija un lote para ver sus camiones y registrar o aprobar el precio negociado." />
       <ComoFunciona>
         <p>Cada camión de soya cerrado en báscula entra solo al lote abierto de su proveedor. Al registrar el precio, el lote se cierra;

@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import { documentoConNumero, nombrePais, PAISES_DESTINO } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { textoDiasRecepcion } from '@/lib/nuevoPedido';
@@ -688,6 +690,8 @@ export default async function PaginaCatalogos({
       </FormularioCatalogo>
     );
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-catalogos pagina-edicion-catalogo">
         <CabeceraCatalogo
           activa={pestana}
@@ -705,10 +709,13 @@ export default async function PaginaCatalogos({
           </section>
         )}
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos">
       <CabeceraCatalogo
         activa={pestana}
@@ -740,7 +747,7 @@ export default async function PaginaCatalogos({
       )}
 
       {sp.guardado && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
-      {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
+      {error && <div className="mensaje-error">No se pudo cargar la lista: {detalleError(error)}</div>}
 
       <div className="franja-cifras">
         {lista.map((c) => (
@@ -802,5 +809,6 @@ export default async function PaginaCatalogos({
       )}
       {pestana === 'transportistas' && <SeccionOperadores transportistas={transportistas} />}
     </div>
+    </>
   );
 }

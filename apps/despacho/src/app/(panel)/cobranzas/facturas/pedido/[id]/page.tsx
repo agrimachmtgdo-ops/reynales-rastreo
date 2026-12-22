@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -21,7 +23,7 @@ export default async function PaginaFacturasPedido({ params }: { params: Promise
   const { data: permisos } = await consultarPermisos(supabase);
   const volver = `/pedidos/${id}`;
   if (!permisos.veCobranzas) {
-    return <section className="tarjeta"><h1>Facturas del pedido</h1><p>Las facturas las ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href={volver}>Volver al pedido</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Facturas del pedido</h1><p>Las facturas las ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href={volver}>Volver al pedido</Link></section></>;
   }
   const [{ data: ped }, { data: cond }, { data: cq }, { data: fp, error }] = await Promise.all([
     supabase.from('pedidos').select('id, codigo, toneladas, estado, cliente_id, clientes(razon_social)').eq('id', id).maybeSingle(),
@@ -31,7 +33,7 @@ export default async function PaginaFacturasPedido({ params }: { params: Promise
   ]);
   if (!ped) notFound();
   if (error) {
-    return <section className="tarjeta"><h1>Facturas del pedido</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de Ventas E4a (20280205000100_erp_e4a_facturas.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Facturas del pedido</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const p = ped as unknown as { id: string; codigo: string; toneladas: number; estado: string; cliente_id: string; clientes: { razon_social: string } | null };
   const c = cond as { precio_t: number | null; moneda: Moneda; terminos_pago: string } | null;
@@ -51,6 +53,8 @@ export default async function PaginaFacturasPedido({ params }: { params: Promise
   const numeroDe = new Map(facturas.map((d) => [d.id, d.numero]));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cobranzas pagina-ventas">
       <div className="cabecera-pagina cob-cabecera">
         <div>
@@ -164,5 +168,6 @@ export default async function PaginaFacturasPedido({ params }: { params: Promise
         </section>
       )}
     </div>
+    </>
   );
 }

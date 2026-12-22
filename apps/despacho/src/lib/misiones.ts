@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { ETAPAS, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -91,7 +92,7 @@ export async function buscarMisiones(
   if (filtros.producto && /^[0-9a-f-]{36}$/i.test(filtros.producto)) consulta = consulta.eq('producto_id', filtros.producto);
 
   const { data, error, count } = await consulta;
-  if (error) return { filas: [], total: 0, error: error.message };
+  if (error) return { filas: [], total: 0, error: detalleError(error) };
   return { filas: (data ?? []) as unknown as FilaMision[], total: count ?? (data ?? []).length };
 }
 
