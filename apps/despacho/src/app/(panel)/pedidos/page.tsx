@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
+import ChipFaltaCarga from '@/componentes/ChipFaltaCarga';
+import { leerFaltaCarga } from '@/lib/documentosCarga';
 import PestanasPedidos from '@/componentes/PestanasPedidos';
 import { COLUMNAS_DESPACHO, formatoFecha, nombreEstadoPedido, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
 import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
@@ -101,6 +103,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
     envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camionesPorEnvio.get(e.id) ?? [] })),
   }, fechaHoy)]));
   const calc = (p: FilaPedido) => calculos.get(p.id)!;
+  const faltaCarga = await leerFaltaCarga(supabase, filas.filter((p) => ABIERTOS.includes(p.estado) || p.estado === 'borrador').map((p) => p.id));
   const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
   // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
   const prioridadAbierta = (p: FilaPedido) => (ABIERTOS.includes(p.estado) ? p.prioridad : 'normal');
@@ -267,6 +270,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                         <span>
                           <strong>{nombre}</strong>{abierto && <> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></>}
                           <span className="sub-celda">{p.codigo}{p.orden_compra ? ` · OC ${p.orden_compra}` : ''}</span>
+                          <ChipFaltaCarga faltan={faltaCarga.get(p.id)} />
                         </span>
                       </Link>
                     </td>
