@@ -64,7 +64,7 @@ export default async function PaginaRecorrido({ searchParams }: { searchParams: 
               const cifra = (v: number) => (m && v !== 0 ? monto(v, m) : '—');
               return (
                 <tr key={o.tipo + o.id}>
-                  <td><Link href={`/erp/documento?tipo=${o.tipo}&id=${o.id}`}><strong>{o.documento}</strong></Link> · <Link href={`/erp/terceros/${o.tercero_id}`}>{o.tercero}</Link><span className="erp-secundario">{[fechaCorta(o.fecha), o.detalle, (o.docs_numeros ?? o.factura_recepcion) && `Respaldo ${o.docs_numeros ?? o.factura_recepcion}`].filter(Boolean).join(' · ')}</span></td>
+                  <td><Link href={`/erp/documento?tipo=${o.tipo}&id=${o.id}`}><strong>{o.documento}</strong></Link> · <Link href={`/erp/terceros/${o.tercero_id}`}>{o.tercero}</Link><span className="erp-secundario">{fechaCorta(o.fecha)} · {o.detalle}</span>{o.docs_numeros ?? o.factura_recepcion ? <span className="erp-secundario">Respaldo: {o.docs_numeros ?? o.factura_recepcion}</span> : null}</td>
                   <td className="num">{o.recibido_kg === null ? '—' : kilos(num(o.recibido_kg))}{num(o.descuento_kg) > 0 ? <span className="erp-secundario">Calidad −{kilos(num(o.descuento_kg))}</span> : null}
                     {num(o.pendiente_kg) > 0 ? <span className="erp-secundario">Sin precio {kilos(num(o.pendiente_kg))}</span> : null}{o.estimado && o.ref_moneda ? <span className="erp-secundario">Estimado {monto(num(o.estimado), o.ref_moneda)}</span> : null}</td>
                   <td className="num">{o.deuda === null ? (m && o.importe ? <span className="erp-secundario">Por {monto(num(o.importe), m)}: {(ESTADOS[o.estado] ?? o.estado).toLowerCase()}</span> : 'Sin determinar') : m && monto(num(o.deuda), m)}</td>

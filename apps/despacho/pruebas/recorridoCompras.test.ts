@@ -30,7 +30,7 @@ test('el documento del proveedor se compara solo en la misma moneda', () => {
 });
 
 test('avisos: lo vencido primero; la factura anotada al recibir cuenta como respaldo', () => {
-  assert.deepEqual(avisosCompra(o({ vence: '2026-12-10' }), '2026-12-22', bs).map((a) => a.texto), ['Pago vencido', 'Falta el documento del proveedor']);
+  assert.deepEqual(avisosCompra(o({ vence: '2026-12-10' }), '2026-12-22', bs).map((a) => a.texto), ['Pago vencido', 'Sin documento']);
   assert.equal(sinDocumento(o({ factura_recepcion: 'F-1' })), false);
   assert.deepEqual(avisosCompra(soya(10, { revisar_el: '2026-12-20' }), '2026-12-22', bs).map((a) => a.texto), ['Revisión de precio atrasada', 'Sin precio']);
   assert.deepEqual(avisosCompra(soya(10, { precio_propuesto: true }), '2026-12-22', bs).map((a) => a.texto), ['Precio por aprobar']);

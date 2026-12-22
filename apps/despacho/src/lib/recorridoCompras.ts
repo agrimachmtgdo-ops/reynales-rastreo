@@ -42,7 +42,7 @@ export function avisosCompra(o: Obligacion, hoy: string, dinero: (v: number, m: 
   if (dif && o.moneda) a.push({ texto: `Documento por ${dinero(Math.abs(dif), o.moneda)} ${dif > 0 ? 'más' : 'menos'}`, grave: true });
   if (o.precio_propuesto) a.push({ texto: 'Precio por aprobar', grave: false });
   else if (o.pendiente_kg !== null && n(o.pendiente_kg) > 0) a.push({ texto: 'Sin precio', grave: false });
-  if (sinDocumento(o)) a.push({ texto: 'Falta el documento del proveedor', grave: false });
+  if (sinDocumento(o)) a.push({ texto: 'Sin documento', grave: false });
   return a;
 }
 
