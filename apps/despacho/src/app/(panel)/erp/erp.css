@@ -425,3 +425,8 @@
 .erp-desplegable form.erp-rejilla { grid-template-columns: 1fr; }
 /* El menú de una fila se abre dentro de la tabla: con el formulario abierto, la tabla le hace lugar. */
 .erp-tabla-envoltura:has(.erp-menu[open] .erp-desplegable[open]) { padding-bottom: 210px; }
+
+/* F5 · Existencias por estado */
+.erp-tabla tr.exi-grupo td { background: var(--e-tenue); }
+.erp-tabla td.exi-lote { padding-left: 24px; }
+.exi-proteccion { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); align-items: center; justify-content: space-between; }

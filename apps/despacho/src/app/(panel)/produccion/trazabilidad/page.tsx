@@ -1,8 +1,10 @@
-import { fechaBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
+import { ACCIONES, type DetalleLote } from '@/lib/existencias';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,9 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
   }
   const { data, error } = loteId ? await supabase.rpc('trazabilidad_lote', { p_lote: loteId }) : { data: null, error: null };
   const tz = data as Trazabilidad | null;
+  // F5: ventas locales, devoluciones y reservas de la cadena. Si la base todavía no lo tiene, se muestra lo anterior.
+  const { data: extra } = tz && loteId ? await supabase.rpc('exi_lote', { p_lote: loteId, p_lotes: tz.adelante.map((l) => l.lote_id) }) : { data: null };
+  const mas = extra as DetalleLote | null;
   return (
     <>
     <AvisoLectura />
@@ -58,6 +63,7 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
       <div className="rp-cabecera">
         <h1>Trazabilidad de un lote</h1>
         <p className="rp-bajada">Para un retiro de producto: de qué se hizo el lote (hasta la recepción y el proveedor) y a quién llegó (lotes hechos con él, cargas y clientes).</p>
+        <p><Link href="/existencias/vinculos">Vínculos por revisar</Link></p>
       </div>
       <form method="get" className="cd-elegir">
         <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. HIS-261213-01 o parte del código" /></label>
@@ -77,6 +83,9 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
           <h2><Link href={`/lotes/${tz.lote.id}`}>{tz.lote.codigo}</Link> · {tz.lote.producto ?? ''}</h2>
           <p className="sf-gris">
             {ORIGEN[tz.lote.origen ?? ''] ?? tz.lote.origen ?? 'Sin origen'} · producido el {dia(tz.lote.fecha)} · vence {dia(tz.lote.vence)} · {kg(tz.lote.kg_producidos)} producidos, {kg(tz.lote.saldo_kg)} en saldo · {tz.lote.estado}
+            {mas?.estado && (<><br />
+              En planta: {kg(mas.estado.retenido_kg)} retenidos, {kg(mas.estado.reservado_kg)} reservados, {kg(mas.estado.disponible_kg)} disponibles y {kg(mas.estado.en_carga_kg)} en carga.</>)}
+            <br /><Link href={`/lotes/ficha?lote=${encodeURIComponent(tz.lote.codigo)}`}>Ficha de entrega para un reclamo</Link>
           </p>
           {tz.sin_origen.length > 0 && (
             <p className="mensaje-aviso">
@@ -123,6 +132,49 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
                 <tr key={i}><td>{dia(d.fecha)}</td><td>{d.lote}{d.por_texto ? ' (anotado a mano)' : ''}</td><td>{d.mision ?? '—'}</td><td>{d.cliente ?? '—'}</td><td>{d.placa ?? '—'}</td><td>{kg(d.kg)}</td><td>{d.unidades ?? '—'}</td></tr>
               ))}</tbody>
             </table>
+          )}
+          {mas && (
+            <>
+              <h3>Ventas locales</h3>
+              {mas.ventas.length === 0 ? <p className="vacio-catalogo">Sin ventas locales de este lote.</p> : (
+                <table className="tabla">
+                  <thead><tr><th>Fecha</th><th>Lote</th><th>Nota</th><th>Cliente</th><th>Placa</th><th>Kg</th><th>Sacos</th></tr></thead>
+                  <tbody>{mas.ventas.map((v, i) => (
+                    <tr key={i}><td>{fechaHoraBo(v.fecha)}</td><td>{v.lote}</td><td>{v.nota}{v.devuelta ? ' (carga anulada)' : v.estado === 'cargada' ? ' (sin salir)' : ''}</td><td>{v.cliente ?? '—'}</td><td>{v.placa ?? '—'}</td><td>{kg(v.kg)}</td><td>{v.sacos}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+              {mas.devoluciones.length > 0 && (
+                <>
+                  <h3>Devoluciones de clientes</h3>
+                  <table className="tabla">
+                    <thead><tr><th>Fecha</th><th>Lote</th><th>Nota</th><th>Kg</th><th>Por decidir</th></tr></thead>
+                    <tbody>{mas.devoluciones.map((d, i) => (
+                      <tr key={i}><td>{fechaHoraBo(d.fecha)}</td><td>{d.lote}</td><td>{d.nota}</td><td>{kg(d.kg)}</td><td>{d.pendiente_kg > 0 ? kg(d.pendiente_kg) : 'Resuelta'}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              )}
+              <h3>Cuadre de kilos del lote</h3>
+              <table className="tabla">
+                <thead><tr><th>Movimiento</th><th>Kg</th></tr></thead>
+                <tbody>
+                  {mas.cuadre.map((c) => <tr key={c.tipo}><td>{TIPOS_MOVIMIENTO[c.tipo] ?? c.tipo}</td><td>{kg(c.kg)}</td></tr>)}
+                  <tr><td><strong>Saldo</strong></td><td><strong>{kg(mas.cuadre.reduce((t, c) => t + Number(c.kg), 0))}</strong></td></tr>
+                </tbody>
+              </table>
+              {mas.historial.length > 0 && (
+                <>
+                  <h3>Reservas y decisiones de Calidad</h3>
+                  <table className="tabla">
+                    <thead><tr><th>Fecha</th><th>Qué pasó</th><th>Kg</th><th>Venta</th><th>Quién</th></tr></thead>
+                    <tbody>{mas.historial.map((h, i) => (
+                      <tr key={i}><td>{fechaHoraBo(h.creado_en)}</td><td>{ACCIONES[h.accion] ?? h.accion}{h.motivo ? `: ${h.motivo}` : ''}</td><td>{kg(h.kg)}</td><td>{h.venta ?? '—'}</td><td>{h.usuario ?? 'Sistema'}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              )}
+            </>
           )}
         </>
       )}

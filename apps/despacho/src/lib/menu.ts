@@ -71,6 +71,7 @@ const DEFINICION: DefGrupo[] = [
   { titulo: 'Planificación', icono: 'programa', enlaces: [
     { href: '/produccion', modulo: 'plan_produccion', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', claves: 'programa planta', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/produccion/cumplimiento', modulo: 'plan_produccion', texto: 'Cumplimiento del plan', corto: 'Cumplimiento', icono: 'graficaProduccion', claves: 'avance plan', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/existencias/compromisos', modulo: 'plan_produccion', texto: 'Compromisos por fecha', corto: 'Compromisos', icono: 'pedidos', claves: 'reservar demanda faltante pedidos por cargar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen', 'comercial') },
   ] },
   { titulo: 'Compras y Acopio', icono: 'recepciones', enlaces: [
     { href: '/erp/compras', modulo: 'erp', texto: 'Compras y órdenes', corto: 'Compras', icono: 'pedidos', claves: 'insumos proveedores orden de compra bolsas servicios', ver: veFinanzasErp },
@@ -102,7 +103,13 @@ const DEFINICION: DefGrupo[] = [
     { href: '/acopio/microlotes', modulo: 'acopio', texto: 'Microlotes', icono: 'lotes', claves: 'mani liberar retener', ver: veAcopio },
     { href: '/lotes', texto: 'Lotes y existencias', corto: 'Lotes', icono: 'lotes', claves: 'inventario producto terminado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
     { href: '/lotes/movimientos', texto: 'Movimientos', icono: 'tareas', claves: 'kardex inventario', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-    { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/existencias', texto: 'Existencias y reservas', corto: 'Existencias', icono: 'lotes', claves: 'disponible reservado retenido en carga stock saldo devolucion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen'),
+      sub: [
+        { href: '/existencias', texto: 'Por estado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/existencias/reservas', texto: 'Reservas', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/existencias/vinculos', texto: 'Vínculos por revisar', claves: 'sin lote', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+      ] },
+    { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Carga local', icono: 'envasado', claves: 'ventas locales nota de venta sacos lote retiro mostrador', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
   ] },

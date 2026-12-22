@@ -1,0 +1,106 @@
+import { Fragment } from 'react';
+import Link from 'next/link';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
+import { nombrePresentacion } from '@/lib/lotes';
+import { agrupar, CAMPOS, cantidad, contiene, enUnidades, kgTexto, nombreUnidad, type Existencia, type Retencion } from '@/lib/existencias';
+import { ComoFunciona, Encabezado, FaltaMigracion, Resultado } from '../erp/Pestanas';
+import { Chip, Menu } from '../erp/Controles';
+import Confirmar from '../erp/Confirmar';
+import { decidirRetencion, liberarParte, retenerParte } from './acciones';
+
+export const dynamic = 'force-dynamic';
+const TITULO = 'Existencias por estado';
+
+/** Calidad y Almacenes › Existencias: cada kilo de producto terminado en un solo estado. */
+export default async function PaginaExistencias({ searchParams }: { searchParams: Promise<{ q?: string; ok?: string; error?: string }> }) {
+  const sinAcceso = await avisoSinAcceso('/existencias');
+  if (sinAcceso) return sinAcceso;
+  const q = await searchParams;
+  const supabase = await crearClienteServidor();
+  const [{ data, error }, ret, { data: permisos }] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase)]);
+  if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
+  const filas = ((data ?? []) as Existencia[]).filter((f) => contiene(q.q, f.codigo, f.producto, f.nave));
+  const grupos = agrupar(filas);
+  const retenciones = ((ret.data ?? []) as Retencion[]).filter((r) => contiene(q.q, r.lote, r.producto, r.nota));
+  const volver = q.q ? `/existencias?q=${encodeURIComponent(q.q)}` : '/existencias';
+  const decide = permisos.registraLotes;
+  return (
+    <>
+      <AvisoLectura />
+      <Encabezado titulo={TITULO} ayuda="Producto terminado en planta: retenido, reservado, disponible o en carga.">
+        <Link className="boton secundario erp-boton-link" href="/existencias/compromisos">Compromisos por fecha</Link>
+        <Link className="boton secundario erp-boton-link" href="/lotes">Lotes</Link>
+      </Encabezado>
+      <ComoFunciona>
+        <p>Cada kilo está en un solo estado. Físico es la suma de los otros cuatro.</p>
+        <p>Retenido: falta que Calidad lo libere, está vencido o lo devolvió un cliente. Reservado: liberado y apartado para una venta. En carga: ya subió al camión y todavía no salió.</p>
+        <p>Al cargar, la reserva de esa venta se convierte en salida. Si la carga se quita, vuelve a su reserva.</p>
+      </ComoFunciona>
+      <Resultado ok={q.ok} error={q.error} />
+      <form className="erp-filtros-cartera" action="/existencias" role="search">
+        <input type="search" name="q" defaultValue={q.q ?? ''} placeholder="Producto, lote o nave" aria-label="Producto, lote o nave" />
+        <button className="boton secundario boton-chico">Buscar</button>
+      </form>
+      {retenciones.length > 0 && (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Partes retenidas por decidir</h2></div>
+          <div className="erp-tabla-envoltura"><table className="erp-tabla">
+            <thead><tr><th>Lote</th><th>Motivo</th><th className="num">Retenido</th><th className="num"><span className="sr-only">Acciones</span></th></tr></thead>
+            <tbody>{retenciones.map((r) => (
+              <tr key={r.id}>
+                <td><Link href={`/lotes/${r.lote_id}`}>{r.lote}</Link><span className="erp-secundario">{r.producto}</span></td>
+                <td>{r.origen === 'devolucion' ? <Chip tono="espera">Devolución</Chip> : null} {r.motivo}<span className="erp-secundario">{fechaHoraBo(r.registrado_en)}{r.registro ? ` · ${r.registro}` : ''}</span></td>
+                <td className="num"><strong>{cantidad(r.presentacion, r.pendiente_kg)}</strong><span className="erp-secundario">{kgTexto(r.pendiente_kg)}</span></td>
+                <td>{r.por_aprobar ? <Link href="/lotes/ajustes">Baja por aprobar</Link> : r.puede ? (
+                  <div className="erp-acciones-fila">
+                    {(['liberar', 'baja'] as const).map((d) => (
+                      <form key={d} action={decidirRetencion}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value={d} /><input type="hidden" name="volver" value={volver} />
+                        <Confirmar texto={d === 'liberar' ? 'Liberar' : 'Dar de baja'} peligro={d === 'baja'} motivo titulo={`${d === 'liberar' ? 'Liberar' : 'Dar de baja'} del lote ${r.lote}`} confirmar={d === 'liberar' ? 'Liberar' : 'Dar de baja'}
+                          detalle={d === 'liberar' ? 'Vuelve a disponible para la venta.' : 'Sale del saldo del lote como merma.'}>
+                          <label className="erp-campo">Cantidad ({nombreUnidad(r.presentacion)})<input name="cantidad" inputMode="decimal" required defaultValue={enUnidades(r.presentacion, r.pendiente_kg)} /></label></Confirmar></form>
+                    ))}
+                  </div>) : null}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        {grupos.length === 0 ? <p className="erp-vacio">{q.q ? 'No hay lotes con esa búsqueda.' : 'No hay producto terminado en planta.'}</p> : (
+          <div className="erp-tabla-envoltura"><table className="erp-tabla">
+            <thead><tr><th>Producto y lote</th><th className="num">Físico</th><th className="num">Retenido</th><th className="num">Reservado</th><th className="num">Disponible</th><th className="num">En carga</th><th className="num"><span className="sr-only">Acciones</span></th></tr></thead>
+            <tbody>{grupos.map((g) => (
+              <Fragment key={g.clave}>
+                <tr className="exi-grupo"><td><strong>{g.producto}</strong><span className="erp-secundario">{nombrePresentacion(g.presentacion)}</span></td>
+                  {CAMPOS.map((c) => <td key={c} className="num"><strong>{cantidad(g.presentacion, g.total[c])}</strong>{g.presentacion === 'granel' ? null : <span className="erp-secundario">{kgTexto(g.total[c])}</span>}</td>)}<td /></tr>
+                {g.lotes.map((l) => (
+                  <tr key={l.lote_id}>
+                    <td className="exi-lote"><Link href={`/lotes/${l.lote_id}`}>{l.codigo}</Link>{l.impedimento ? <> <Chip tono={l.impedimento === 'Vencido' ? 'error' : 'espera'}>{l.impedimento}</Chip></> : null}{l.sin_respaldo_kg > 0 ? <> <Chip tono="error">Faltan {cantidad(l.presentacion, l.sin_respaldo_kg)} para sus reservas</Chip></> : null}
+                      <span className="erp-secundario">{l.vence ? `Vence ${fechaBo(l.vence)}` : 'Sin vencimiento'}{l.nave ? ` · ${l.nave}` : ''}</span></td>
+                    {CAMPOS.map((c) => <td key={c} className="num">{Number(l[c]) ? cantidad(l.presentacion, l[c]) : '—'}</td>)}
+                    <td><div className="erp-acciones-fila"><Menu>
+                      <Link href={`/produccion/trazabilidad?lote=${l.lote_id}`}>Trazabilidad</Link>
+                      {decide && !l.impedimento && l.fisico_kg - l.en_carga_kg > l.retenido_kg ? (
+                        <form action={retenerParte}><input type="hidden" name="id" value={l.lote_id} /><input type="hidden" name="volver" value={volver} />
+                          <Confirmar texto="Retener una parte" motivo titulo={`Retener una parte de ${l.codigo}`} confirmar="Retener" detalle="Deja de ofrecerse hasta que Calidad decida.">
+                            <label className="erp-campo">Cantidad ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label></Confirmar></form>) : null}
+                      {decide && (l.impedimento === 'Retenido' || l.impedimento === 'En análisis') ? (
+                        <form action={liberarParte}><input type="hidden" name="id" value={l.lote_id} /><input type="hidden" name="volver" value={volver} />
+                          <Confirmar texto="Liberar una parte" motivo titulo={`Liberar una parte de ${l.codigo}`} confirmar="Liberar la parte" detalle="Pide los mismos análisis que liberar el lote completo. El resto sigue retenido.">
+                            <label className="erp-campo">Cantidad que se libera ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label>
+                            {l.presentacion === 'granel' ? null : <label className="erp-campo">Nave<input name="nave" required maxLength={40} defaultValue={l.nave ?? ''} /></label>}</Confirmar></form>) : null}
+                    </Menu></div></td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
+    </>
+  );
+}

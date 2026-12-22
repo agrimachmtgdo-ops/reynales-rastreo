@@ -190,7 +190,7 @@ export default async function PaginaFichaLote({ searchParams }: { searchParams: 
   return (
     <>
       <AvisoLectura />
-      <p className="no-imprimir"><Link href={`/lotes?q=${encodeURIComponent(ficha.lote)}`}>← Lotes</Link></p>
+      <p className="no-imprimir"><Link href={`/lotes?q=${encodeURIComponent(ficha.lote)}`}>← Lotes</Link> · <Link href={`/produccion/trazabilidad?codigo=${encodeURIComponent(ficha.lote)}`}>Trazabilidad completa</Link></p>
       <section className="tarjeta">
         <div className="carga-titulo">
           <h1 style={{ margin: 0 }}>Ficha del lote {ficha.lote}</h1>

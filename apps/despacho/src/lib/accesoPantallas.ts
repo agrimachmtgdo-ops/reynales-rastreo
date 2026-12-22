@@ -25,6 +25,8 @@ const consultaDespacho: Ver = (p) => operacion(p) || tiene(p, 'comercial', 'alma
 /** Pantallas: se compara la ruta completa, sin los parámetros. */
 const PANTALLAS: [RegExp, Ver][] = [
   [/^\/lotes\/ficha$/, planta],
+  [/^\/existencias(\/(reservas|vinculos))?$/, (p) => planta(p) || tiene(p, 'logistica')],
+  [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
   [/^\/misiones\/nueva$/, operacion],
   [/^\/misiones\/[0-9a-f-]{36}$/i, consultaDespacho],
   [/^\/reportes\/documentos$/, reportesClientes],
