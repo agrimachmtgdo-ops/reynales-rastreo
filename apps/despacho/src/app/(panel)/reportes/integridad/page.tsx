@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { agruparIntegridad, MODULOS_INTEGRIDAD, type CasoIntegridad } from '@/lib/integridad';
@@ -22,6 +23,7 @@ export default async function PaginaIntegridad({ searchParams }: { searchParams:
   const n = grupos.reduce((s, g) => s + g.casos.length, 0);
   return (
     <>
+      <AvisoLectura />
       <h1>Registros que no coinciden</h1>
       <p className="ayuda">Compara lo que registró cada módulo sobre la misma operación. Solo avisa: cada caso se corrige en su pantalla y desaparece de aquí.</p>
       <form className="tarjeta" style={{ display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap' }}>
