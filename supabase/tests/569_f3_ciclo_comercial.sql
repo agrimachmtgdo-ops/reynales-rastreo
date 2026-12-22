@@ -197,7 +197,7 @@ update public.vl_notas set factura_numero = 'F-SINFECHA' where id = :'n4';
 
 -- 6 ter. Mismo número en otra sucursal o con otra autorización.
 select pg_temp.como(:'con'); set local role authenticated;
-select pg_temp.verificar((select x ->> 'emision' = '2026-12-10' and not (x ->> 'emision_anotada')::boolean from jsonb_array_elements(pg_temp.en('2026-12-01', '2026-12-31', 'NV-569-4')) x), 'con número y sin fecha anotada, se usa la de la nota y se avisa');
+select pg_temp.verificar((select jsonb_typeof(x -> 'emision') = 'null' and x ->> 'factura' = 'F-SINFECHA' and x ->> 'fecha_venta' = '2026-12-10' from jsonb_array_elements(pg_temp.en('2026-12-01', '2026-12-31', 'NV-569-4')) x), 'con número y sin fecha de emisión queda pendiente de regularización: no se le inventa una fecha');
 select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L)', :'n3', 'F-1000', '2026-12-17')) like '%ya está en la nota%', 'el mismo número sin nada que los distinga se rechaza');
 select public.erp_factura_identificar(:'nf1', '{"sucursal":"0","punto_venta":"1","autorizacion":"ABC123DEF"}');
 select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L)', :'n3', 'F-1000', '2026-12-17')) like '%ya está en la nota%', 'si a una le falta la sucursal, sigue sin distinguirse');
@@ -223,6 +223,25 @@ select pg_temp.como(:'con'); set local role authenticated;
 select pg_temp.verificar(pg_temp.c(:'pfca', 'facturado') = 480 and pg_temp.c(:'pfca', 'acreditado') = 0.01 and pg_temp.c(:'pfca', 'saldo') = 479.99, 'una factura sin camión cuenta en el pedido de su venta y la nota de crédito baja un centavo exacto');
 reset role;
 select pg_temp.verificar((select sum(public.erp__porcion(100.00, i / 3.0, case when i = 2 then 1 else (i + 1) / 3.0 end)) = 100.00 from generate_series(0, 2) i), 'repartir Bs 100,00 en tres partes suma Bs 100,00');
+
+-- 6 quinquies. Períodos reportados: la versión informada no cambia; la corrección lleva motivo, usuario y fecha.
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar(public.erp_facturacion_reportar('2026-12-01', '2026-12-15') = 1, 'se guarda la primera quincena como se informó');
+select pg_temp.verificar(pg_temp.error_de('select public.erp_facturacion_reportar(''2026-12-01'', ''2026-12-15'', ''Sin cambios'')') like '%no cambió%', 'sin cambios no se crea otra versión');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_facturacion_reportar(%L, %L)', :'hoy', :'hoy')) like '%no terminó%', 'un período en curso no se reporta');
+select pg_temp.verificar((select not (x ->> 'cambio')::boolean from jsonb_array_elements(public.erp_facturacion_periodos()) x where x ->> 'hasta' = '2026-12-15'), 'recién guardado, coincide con el sistema');
+select public.vl_factura_vincular(:'n4', 'F-SINFECHA', '2026-12-11', 'Fecha comprobada en la factura');
+select pg_temp.verificar((select (x ->> 'cambio')::boolean from jsonb_array_elements(public.erp_facturacion_periodos()) x where x ->> 'hasta' = '2026-12-15'), 'regularizar una factura del período se permite y lo marca como cambiado');
+select pg_temp.verificar(pg_temp.error_de('select public.erp_facturacion_reportar(''2026-12-01'', ''2026-12-15'')') like '%motivo%', 'la versión corregida exige motivo');
+select pg_temp.verificar(public.erp_facturacion_reportar('2026-12-01', '2026-12-15', 'Se comprobó la fecha de una factura') = 2, 'la corrección es la versión 2');
+select pg_temp.verificar((select jsonb_array_length(v) = 2 and (select jsonb_typeof(x -> 'emision') from jsonb_array_elements(v #> '{0,filas}') x where x ->> 'documento' = 'NV-569-4') = 'null'
+    and (select x ->> 'emision' from jsonb_array_elements(v #> '{1,filas}') x where x ->> 'documento' = 'NV-569-4') = '2026-12-11' and v #>> '{1,motivo}' like 'Se comprobó%' and v #> '{1,en}' is not null
+  from public.erp_facturacion_versiones('2026-12-01', '2026-12-15') v), 'se conservan lo informado y lo corregido, con motivo, usuario y fecha');
+select pg_temp.verificar(pg_temp.error_de('update public.erp_reportes_facturacion set motivo = ''Otro motivo''') like '42501%', 'una versión guardada no se edita');
+reset role; select pg_temp.como(:'com'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de('select public.erp_facturacion_reportar(''2026-12-01'', ''2026-12-15'', ''Prueba de permiso'')') like '42501%' and pg_temp.error_de('select public.erp_facturacion_versiones(''2026-12-01'', ''2026-12-15'')') like '42501%'
+  and pg_temp.error_de('select public.erp_facturacion_periodos()') like '42501%', 'Comercial no guarda ni ve los períodos reportados');
+reset role;
 
 -- 7. Permisos.
 select pg_temp.como(:'log'); set local role authenticated;

@@ -338,16 +338,16 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 3. Control de facturación: nacional, exportación y notas sin factura, cada una con su total
 -- ---------------------------------------------------------------------------------------------------------------------
--- El período es el de la emisión de la factura. Una nota sin factura no tiene emisión: entra por la fecha de su venta. Si una nota tiene
--- número pero nadie anotó su fecha, se usa la de la nota y se avisa («emision_anotada» falso). Cada fecha del recorrido va por separado.
+-- El período es el de la emisión de la factura. Una nota sin factura no tiene emisión: entra por la fecha de su venta. Una nota con
+-- número y sin fecha de emisión anotada queda pendiente de regularización: se lista por su venta, con «emision» vacía, y no suma. Cada fecha del recorrido va por separado.
 create function public.erp_facturacion(p_desde date, p_hasta date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.erp_acceso() or public.fin__restringido() then raise exception 'El control de facturación lo ven administración y gerencia.' using errcode = '42501'; end if;
   if p_desde is null or p_hasta is null or p_desde > p_hasta then raise exception 'Elija un período válido.'; end if;
   return (select coalesce(jsonb_agg(to_jsonb(x) order by coalesce(x.emision, x.fecha_venta), x.documento, x.id), '[]') from (
-    select f.id, b.clase, f.numero documento, b.factura, case when b.factura is not null then coalesce(case when n.id is null then f.fecha else n.factura_fecha end, f.fecha) end emision,
-           n.id is null or n.factura_fecha is not null emision_anotada, f.sucursal, f.punto_venta, f.autorizacion, u.nombre planta, n.id nota_id,
+    select f.id, b.clase, f.numero documento, b.factura, case when b.factura is null then null when n.id is null then f.fecha else n.factura_fecha end emision,
+           f.sucursal, f.punto_venta, f.autorizacion, u.nombre planta, n.id nota_id,
            (coalesce(p.confirmado_en, p.creado_en) at time zone 'America/La_Paz')::date fecha_pedido,
            coalesce(n.fecha, (v.registrado_en at time zone 'America/La_Paz')::date) fecha_venta,
            case when n.id is null then d.despacho else (n.salida_en at time zone 'America/La_Paz')::date end fecha_despacho,
@@ -368,13 +368,78 @@ begin
      where not f.inicial and coalesce(case when b.factura is not null then n.factura_fecha end, f.fecha) between p_desde and p_hasta) x);
 end $$;
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 4. Períodos reportados: cada versión queda como se informó. No bloquea ninguna operación.
+-- ---------------------------------------------------------------------------------------------------------------------
+create table public.erp_reportes_facturacion (
+  id         uuid primary key default gen_random_uuid(),
+  desde      date not null,
+  hasta      date not null check (hasta >= desde),
+  version    integer not null check (version > 0),
+  filas      jsonb not null,
+  motivo     text check (motivo is null or length(btrim(motivo)) between 5 and 300),
+  usuario_id uuid references public.usuarios (id) on delete set null default auth.uid(),
+  creado_en  timestamptz not null default now(),
+  unique (desde, hasta, version),
+  check (version = 1 or motivo is not null)
+);
+comment on table public.erp_reportes_facturacion is 'Control de facturación tal como se informó, por período y versión. Solo se agrega.';
+alter table public.erp_reportes_facturacion enable row level security;
+revoke all on public.erp_reportes_facturacion from anon, authenticated;
+
+-- Lo que un informe afirma de cada documento. El saldo, el cobro y las fechas de despacho siguen su curso y no son una corrección.
+create function public.erp__reporte_datos(p_filas jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x -> 'id', 'clase', x -> 'clase', 'factura', x -> 'factura', 'emision', x -> 'emision', 'sucursal', x -> 'sucursal', 'punto_venta', x -> 'punto_venta',
+    'autorizacion', x -> 'autorizacion', 'nit', x -> 'nit', 'moneda', x -> 'moneda', 'total', x -> 'total', 'estado', x -> 'estado', 'acreditado', x -> 'acreditado') order by x ->> 'id'), '[]')
+    from jsonb_array_elements(p_filas) x
+$$;
+
+create function public.erp_facturacion_reportar(p_desde date, p_hasta date, p_motivo text default null) returns integer
+language plpgsql security definer set search_path = public as $$
+declare v_filas jsonb; v_ult public.erp_reportes_facturacion; v_mot text := nullif(btrim(p_motivo), '');
+begin
+  if not public.erp_registra() then raise exception 'Los períodos reportados los guarda administración.' using errcode = '42501'; end if;
+  v_filas := public.erp_facturacion(p_desde, p_hasta);
+  if p_hasta >= public.erp__hoy() then raise exception 'El período todavía no terminó.'; end if;
+  lock table public.erp_reportes_facturacion in share row exclusive mode;
+  select * into v_ult from public.erp_reportes_facturacion where desde = p_desde and hasta = p_hasta order by version desc limit 1;
+  if v_ult.id is not null then
+    if public.erp__reporte_datos(v_ult.filas) = public.erp__reporte_datos(v_filas) then raise exception 'La información no cambió desde la versión %.', v_ult.version; end if;
+    if length(coalesce(v_mot, '')) < 5 then raise exception 'Escriba el motivo de la corrección.'; end if;
+  end if;
+  insert into public.erp_reportes_facturacion (desde, hasta, version, filas, motivo) values (p_desde, p_hasta, coalesce(v_ult.version, 0) + 1, v_filas, v_mot);
+  return coalesce(v_ult.version, 0) + 1;
+end $$;
+
+-- Versiones de un período, con sus documentos.
+create function public.erp_facturacion_versiones(p_desde date, p_hasta date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.erp_acceso() or public.fin__restringido() then raise exception 'El control de facturación lo ven administración y gerencia.' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('version', r.version, 'en', r.creado_en, 'quien', u.nombre, 'motivo', r.motivo, 'filas', r.filas) order by r.version), '[]')
+            from public.erp_reportes_facturacion r left join public.usuarios u on u.id = r.usuario_id where r.desde = p_desde and r.hasta = p_hasta);
+end $$;
+
+-- Últimos períodos reportados y si lo que hoy dice el sistema ya no es lo informado.
+create function public.erp_facturacion_periodos() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.erp_acceso() or public.fin__restringido() then raise exception 'El control de facturación lo ven administración y gerencia.' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('desde', r.desde, 'hasta', r.hasta, 'version', r.version, 'en', r.creado_en, 'quien', u.nombre,
+             'cambio', public.erp__reporte_datos(r.filas) <> public.erp__reporte_datos(public.erp_facturacion(r.desde, r.hasta))) order by r.hasta desc, r.desde desc), '[]')
+            from (select distinct on (desde, hasta) * from public.erp_reportes_facturacion order by desde, hasta, version desc) r
+            left join public.usuarios u on u.id = r.usuario_id where r.hasta > public.erp__hoy() - 400);
+end $$;
+
 -- Permisos: las funciones internas (doble guion) no se llaman desde fuera.
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('erp__venta_pedido', 'erp__factura_camion_pedido', 'erp_venta_vincular', 'vl__numero_factura', 'vl_factura_vincular', 'vl_factura_historial', 'erp__otra_serie', 'erp__factura_identidad', 'erp_factura_identificar', 'erp__porcion', 'erp__ve_ciclo', 'erp__ciclo_envios', 'erp__ciclo_facturas',
-                       'erp__ciclo', 'erp_ciclo_lista', 'erp_ciclo_pedido', 'erp_pedidos_sin_venta', 'erp_facturacion') loop
+                       'erp__ciclo', 'erp_ciclo_lista', 'erp_ciclo_pedido', 'erp_pedidos_sin_venta', 'erp_facturacion',
+                       'erp__reporte_datos', 'erp_facturacion_reportar', 'erp_facturacion_versiones', 'erp_facturacion_periodos') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text !~ '^(public\.)?(erp|vl)__' then execute format('grant execute on function %s to authenticated', f); end if;
   end loop;

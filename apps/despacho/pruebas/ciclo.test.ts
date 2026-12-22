@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { avisos, enCurso, filtrarCiclos, pendientes, type Ciclo } from '../src/lib/ciclo.ts';
 import { centavos, deCentavos, leerCentavos } from '../src/lib/centavos.ts';
-import { claveFactura, compararFacturas, leerRegistro, totalesFacturacion, type FilaFactura } from '../src/lib/facturacion.ts';
+import { claveFactura, compararFacturas, compararVersiones, porRegularizar, leerRegistro, totalesFacturacion, type FilaFactura } from '../src/lib/facturacion.ts';
 import { completas, todasLasFilas } from '../src/lib/paginar.ts';
 import { register } from 'node:module';
 
@@ -61,7 +61,7 @@ test('T02: con 1.001 conversaciones y 301 cotizaciones, la última también se c
   assert.equal(falla.data, null, 'una lectura a medias no se muestra como completa');
 });
 
-const fila = (x: Partial<FilaFactura>): FilaFactura => ({ id: 'x', clase: 'nacional', documento: 'F-1', factura: 'F-1', emision: '2026-12-10', emision_anotada: true, sucursal: null, punto_venta: null, autorizacion: null, planta: null, nota_id: null, fecha_pedido: null, fecha_venta: '2026-12-10', fecha_despacho: null, fecha_entrega: null, fecha_vencimiento: null, fecha_cobro: null, cliente: 'C', nit: '1', moneda: 'BOB', tc: 1, kg: 1000, total: 100, saldo: 0, estado: 'emitida', acreditado: 0, pedido: null, ...x });
+const fila = (x: Partial<FilaFactura>): FilaFactura => ({ id: 'x', clase: 'nacional', documento: 'F-1', factura: 'F-1', emision: '2026-12-10', sucursal: null, punto_venta: null, autorizacion: null, planta: null, nota_id: null, fecha_pedido: null, fecha_venta: '2026-12-10', fecha_despacho: null, fecha_entrega: null, fecha_vencimiento: null, fecha_cobro: null, cliente: 'C', nit: '1', moneda: 'BOB', tc: 1, kg: 1000, total: 100, saldo: 0, estado: 'emitida', acreditado: 0, pedido: null, ...x });
 test('A24: totales separados por clase y moneda; la anulada no suma', () => {
   const t = totalesFacturacion([fila({}), fila({ clase: 'exportacion', moneda: 'USD', total: 500 }), fila({ clase: 'nota_sin_factura', factura: null, total: 2300 }), fila({ total: 70, estado: 'anulada' }), fila({ total: 0.1 }), fila({ total: 0.2 })]);
   assert.deepEqual(t.map((x) => [x.clase, x.moneda, x.documentos, x.total]), [['nacional', 'BOB', 3, 100.3], ['exportacion', 'USD', 1, 500], ['nota_sin_factura', 'BOB', 1, 2300]]);
@@ -131,8 +131,20 @@ test('duplicadas en cada fuente, anuladas y diferencias de moneda, identificaci�
   assert.equal(comparar([{ moneda: 'USD' }], 'F-1\tUSD 100').coinciden, 1);
   assert.deepEqual(comparar([{ nit: '1020' }], `${CAB}F-1\t100\t\t1021`).tipos, [['F-1', 'identificacion']]);
   assert.deepEqual(comparar([{}], `${CAB}F-1\t100,01\t11/12/2026\t1`).tipos, [['F-1', 'importe', 'fecha']]);
-  assert.deepEqual(comparar([{ emision_anotada: false }], `${CAB}F-1\t100\t11/12/2026`).coinciden, 1);
+  assert.deepEqual(comparar([{ emision: null }], `${CAB}F-1\t100\t11/12/2026`).coinciden, 1);
   assert.deepEqual(comparar([], `${CAB}F-9\t100\t05/01/2027`, { desde: '2026-12-01', hasta: '2026-12-31' }).tipos, [['F-9', 'fuera_periodo']]);
+});
+test('sin fecha de emisión comprobada: se lista y no suma', () => {
+  const f = fila({ emision: null, total: 900 });
+  assert.equal(porRegularizar(f), true); assert.equal(porRegularizar(fila({ factura: null, emision: null, clase: 'nota_sin_factura' })), false);
+  assert.deepEqual(totalesFacturacion([f, fila({})]).map((t) => [t.documentos, t.total]), [[1, 100]]);
+});
+test('versiones de un período: lo que entra, sale y cambia, con la diferencia por moneda', () => {
+  const dia = (x: string) => x; const antes = [fila({ id: 'a' }), fila({ id: 'b', total: 50 }), fila({ id: 'c', emision: null, total: 30 })];
+  const r = compararVersiones(antes, [fila({ id: 'a', total: 100.01, saldo: 5 }), fila({ id: 'c', total: 30 }), fila({ id: 'd', moneda: 'USD', total: 10 })], dinero, dia);
+  assert.deepEqual(r.cambios.map((c) => [c.que, c.fila.id, ...c.detalle.map((d) => d.campo)]), [['entra', 'd'], ['sale', 'b'], ['cambia', 'a', 'Total'], ['cambia', 'c', 'Emisión']]);
+  assert.deepEqual(r.totales.map((t) => [t.moneda, t.diferencia]), [['BOB', -19.99], ['USD', 10]]);
+  assert.deepEqual(compararVersiones(antes, antes.map((f) => ({ ...f, saldo: 99, fecha_cobro: '2026-12-20' })), dinero, dia), { cambios: [], totales: [] });
 });
 test('toda factura y toda línea termina en algún resultado', () => {
   let x = 7; const azar = (n: number) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n; };

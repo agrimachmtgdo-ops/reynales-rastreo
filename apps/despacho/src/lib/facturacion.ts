@@ -9,20 +9,23 @@ export type ClaseFactura = 'nacional' | 'exportacion' | 'nota_con_factura' | 'no
 export const CLASES_FACTURA: Record<ClaseFactura, string> = {
   nacional: 'Venta nacional', exportacion: 'Exportación', nota_con_factura: 'Nota local con factura', nota_sin_factura: 'Nota local sin factura',
 };
-/** Un documento con cada fecha de su recorrido por separado. `emision` es la de la factura; sin factura es null. */
+/** Un documento con cada fecha de su recorrido por separado. `emision` es la de la factura: null si no hay factura o si falta comprobarla. */
 export interface FilaFactura {
-  id: string; clase: ClaseFactura; documento: string; factura: string | null; emision: string | null; emision_anotada: boolean;
+  id: string; clase: ClaseFactura; documento: string; factura: string | null; emision: string | null;
   sucursal: number | null; punto_venta: number | null; autorizacion: string | null; planta: string | null; nota_id: string | null;
   fecha_pedido: string | null; fecha_venta: string; fecha_despacho: string | null; fecha_entrega: string | null; fecha_vencimiento: string | null; fecha_cobro: string | null;
   cliente: string; nit: string | null; moneda: Moneda; tc: number; kg: number | null; total: number; saldo: number | null; estado: 'emitida' | 'anulada'; acreditado: number; pedido: string | null;
 }
+/** Tiene número de factura y nadie comprobó su fecha de emisión: no suma en un informe hasta regularizarla. */
+export const porRegularizar = (f: FilaFactura) => f.factura !== null && !f.emision && f.estado === 'emitida';
+
 export interface TotalClase { clase: ClaseFactura; moneda: Moneda; documentos: number; kg: number; total: number; acreditado: number }
 
-/** Totales por clase y moneda, sumados en centavos. Las anuladas no suman; bolivianos y dólares no se mezclan. */
+/** Totales por clase y moneda, sumados en centavos. Las anuladas y las pendientes de regularización no suman; bolivianos y dólares no se mezclan. */
 export function totalesFacturacion(filas: FilaFactura[]): TotalClase[] {
   const r = new Map<string, TotalClase>();
   for (const f of filas) {
-    if (f.estado === 'anulada') continue;
+    if (f.estado === 'anulada' || porRegularizar(f)) continue;
     const k = `${f.clase}|${f.moneda}`;
     const t = r.get(k) ?? { clase: f.clase, moneda: f.moneda, documentos: 0, kg: 0, total: 0, acreditado: 0 };
     t.documentos += 1; t.kg += Number(f.kg ?? 0); t.total += centavos(f.total); t.acreditado += centavos(f.acreditado);
@@ -115,7 +118,7 @@ function diferenciasDe(f: FilaFactura, l: LineaRegistro): TipoDiferencia[] {
   if (centavos(f.total) !== l.centavos) t.push('importe');
   if (distinto(nitDe(f), l.nit) || distinto(f.sucursal, l.sucursal) || distinto(f.punto_venta, l.punto_venta) || claveFactura(f.factura!) !== claveFactura(l.numero)) t.push('identificacion');
   // Sin fecha anotada en la nota no hay nada que contradecir.
-  if (f.emision_anotada && distinto(f.emision, l.fecha)) t.push('fecha');
+  if (distinto(f.emision, l.fecha)) t.push('fecha');
   return t;
 }
 /** Mismos datos en todo lo que se conoce: el mismo documento cargado dos veces. */
@@ -190,4 +193,37 @@ export function compararFacturas(filas: FilaFactura[], registro: LineaRegistro[]
   for (const l of libresL) anotar([periodo && l.fecha && (l.fecha < periodo.desde || l.fecha > periodo.hasta) ? 'fuera_periodo' : 'solo_registro'], null, l);
   for (const f of libresE) anotar([f.estado === 'anulada' ? 'anulada_sin_registro' : 'solo_erp'], f, null);
   return r;
+}
+
+// Períodos reportados ------------------------------------------------------------------------------------------------
+export interface VersionReporte { version: number; en: string; quien: string | null; motivo: string | null; filas: FilaFactura[] }
+export interface PeriodoReportado { desde: string; hasta: string; version: number; en: string; quien: string | null; cambio: boolean }
+export interface CambioReporte { que: 'entra' | 'sale' | 'cambia'; fila: FilaFactura; detalle: { campo: string; antes: string; ahora: string }[] }
+export interface DiferenciaTotal { clase: ClaseFactura; moneda: Moneda; antes: number; ahora: number; diferencia: number }
+
+const CAMPOS_REPORTE: [string, (f: FilaFactura, dinero: (v: number, m: Moneda) => string, dia: (f: string) => string) => string][] = [
+  ['Clase', (f) => CLASES_FACTURA[f.clase]], ['Factura', (f) => f.factura ?? 'sin factura'], ['Emisión', (f, _d, dia) => (f.emision ? dia(f.emision) : f.factura ? 'por regularizar' : '—')],
+  ['Identificación', (f) => [f.sucursal !== null ? `sucursal ${f.sucursal}` : null, f.punto_venta !== null ? `punto de venta ${f.punto_venta}` : null, f.autorizacion].filter(Boolean).join(' · ') || '—'],
+  ['NIT o CI', (f) => f.nit ?? '—'], ['Total', (f, dinero) => dinero(Number(f.total), f.moneda)], ['Notas de crédito', (f, dinero) => dinero(Number(f.acreditado), f.moneda)], ['Estado', (f) => (f.estado === 'anulada' ? 'Anulada' : 'Vigente')],
+];
+/** Qué cambió entre lo informado y otra versión (o lo que hoy dice el sistema). El saldo y los cobros no son una corrección del informe. */
+export function compararVersiones(antes: FilaFactura[], ahora: FilaFactura[], dinero: (v: number, m: Moneda) => string, dia: (f: string) => string): { cambios: CambioReporte[]; totales: DiferenciaTotal[] } {
+  const a = new Map(antes.map((f) => [f.id, f])); const b = new Map(ahora.map((f) => [f.id, f]));
+  const cambios: CambioReporte[] = [
+    ...ahora.filter((f) => !a.has(f.id)).map((fila) => ({ que: 'entra' as const, fila, detalle: [] })),
+    ...antes.filter((f) => !b.has(f.id)).map((fila) => ({ que: 'sale' as const, fila, detalle: [] })),
+    ...ahora.flatMap((fila) => {
+      const v = a.get(fila.id);
+      const detalle = v ? CAMPOS_REPORTE.map(([campo, leer]) => ({ campo, antes: leer(v, dinero, dia), ahora: leer(fila, dinero, dia) })).filter((x) => x.antes !== x.ahora) : [];
+      return detalle.length > 0 ? [{ que: 'cambia' as const, fila, detalle }] : [];
+    }),
+  ];
+  const ta = totalesFacturacion(antes); const tb = totalesFacturacion(ahora);
+  const claves = [...new Set([...ta, ...tb].map((t) => `${t.clase}|${t.moneda}`))];
+  const totales = claves.map((k) => {
+    const [clase, moneda] = k.split('|') as [ClaseFactura, Moneda];
+    const de = (l: TotalClase[]) => l.find((t) => t.clase === clase && t.moneda === moneda)?.total ?? 0;
+    return { clase, moneda, antes: de(ta), ahora: de(tb), diferencia: deCentavos(centavos(de(tb)) - centavos(de(ta))) };
+  }).filter((t) => t.diferencia !== 0);
+  return { cambios, totales };
 }

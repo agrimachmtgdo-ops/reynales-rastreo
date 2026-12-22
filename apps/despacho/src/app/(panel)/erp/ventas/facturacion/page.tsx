@@ -4,32 +4,35 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { mensajeError } from '@/lib/errores';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { hoyLaPaz, leerYoVentas, num } from '@/lib/erp';
-import { CLASES_FACTURA, identificacion, totalesFacturacion, type ClaseFactura, type FilaFactura } from '@/lib/facturacion';
+import { CLASES_FACTURA, identificacion, porRegularizar, totalesFacturacion, type ClaseFactura, type FilaFactura, type PeriodoReportado, type VersionReporte } from '@/lib/facturacion';
 import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import CamposIdentidad from '../../CamposIdentidad';
 import { identificarFactura } from '../../acciones';
 import CampoFecha from '../../CampoFecha';
 import Comparar from './Comparar';
+import Reportado from './Reportado';
 
 export const dynamic = 'force-dynamic';
 const RUTA = '/erp/ventas/facturacion';
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Comercial y Ventas › Control de facturación (F3, A24): nacionales, exportaciones y notas sin factura, con sus diferencias. */
-export default async function PaginaFacturacion({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; clase?: string; ok?: string; error?: string }> }) {
+export default async function PaginaFacturacion({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; clase?: string; version?: string; ok?: string; error?: string }> }) {
   const q = await searchParams;
   const hoy = hoyLaPaz();
   const desde = FECHA.test(q.desde ?? '') ? q.desde! : `${hoy.slice(0, 8)}01`;
   const hasta = FECHA.test(q.hasta ?? '') ? q.hasta! : hoy;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: yoCrudo }] = await Promise.all([supabase.rpc('erp_facturacion', { p_desde: desde, p_hasta: hasta }), supabase.rpc('erp_yo_ventas')]);
+  const [{ data, error }, { data: yoCrudo }, versiones, periodos] = await Promise.all([supabase.rpc('erp_facturacion', { p_desde: desde, p_hasta: hasta }), supabase.rpc('erp_yo_ventas'),
+    supabase.rpc('erp_facturacion_versiones', { p_desde: desde, p_hasta: hasta }), supabase.rpc('erp_facturacion_periodos')]);
   const yo = leerYoVentas(yoCrudo);
   const titulo = 'Control de facturación';
   if (error?.code === 'PGRST202') return <><AvisoLectura /><FaltaMigracion error={error} titulo={titulo} /></>;
   if (error?.code === '42501') return <><AvisoLectura /><SinAcceso titulo={titulo} /></>;
   const filas = (data ?? []) as FilaFactura[];
   const totales = totalesFacturacion(filas);
+  const pendientes = filas.filter(porRegularizar);
   const clase = q.clase && q.clase in CLASES_FACTURA ? (q.clase as ClaseFactura) : null;
   const lista = clase ? filas.filter((f) => f.clase === clase) : filas;
   const enlace = (c: string) => `${RUTA}?desde=${desde}&hasta=${hasta}${c ? `&clase=${c}` : ''}`;
@@ -58,6 +61,11 @@ export default async function PaginaFacturacion({ searchParams }: { searchParams
           </table></div>
         )}
       </section>
+      {pendientes.length > 0 && (
+        <p className="erp-aviso espera" role="status"><strong>{pendientes.length} {pendientes.length === 1 ? 'factura pendiente' : 'facturas pendientes'} de regularización.</strong> Sin fecha de emisión comprobada, el importe no entra en los totales. Anótela en la nota de venta: {pendientes.slice(0, 8).map((f, i) => <span key={f.id}>{i > 0 ? ', ' : ''}<Link href={`/erp/ventas-locales?id=${f.nota_id}`}>{f.documento}</Link></span>)}{pendientes.length > 8 ? ` y ${pendientes.length - 8} más` : ''}.</p>
+      )}
+      <Reportado filas={filas} versiones={(versiones.data ?? []) as VersionReporte[]} periodos={(periodos.data ?? []) as PeriodoReportado[]} version={Number(q.version) || null}
+        puede={yo.factura} termino={hasta < hoy} enlace={enlace('')} ruta={RUTA} excel={`${RUTA}/exportar?desde=${desde}&hasta=${hasta}`} />
       <Comparar filas={filas} desde={desde} hasta={hasta} />
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>{clase ? CLASES_FACTURA[clase] : 'Documentos'}</h2>{clase ? <Link href={enlace('')}>Ver todos</Link> : null}</div>
@@ -65,9 +73,9 @@ export default async function PaginaFacturacion({ searchParams }: { searchParams
           <div className="erp-tabla-envoltura"><table className="erp-tabla">
             <thead><tr><th>Emisión</th><th>Venta</th><th>Clase</th><th>Documento</th><th>Factura</th><th>Cliente</th><th className="num">Kilos</th><th className="num">Total</th><th className="num">Saldo</th></tr></thead>
             <tbody>{lista.map((f) => (
-              <tr key={f.id}><td>{f.emision ? fechaCorta(f.emision) : '—'}{f.emision && !f.emision_anotada ? <Chip tono="espera">Fecha sin anotar</Chip> : null}</td><td>{fechaCorta(f.fecha_venta)}</td><td>{CLASES_FACTURA[f.clase]}{f.pedido ? <span className="erp-secundario">{f.pedido}</span> : null}</td>
+              <tr key={f.id}><td>{f.emision ? fechaCorta(f.emision) : porRegularizar(f) ? <Chip tono="espera">Por regularizar</Chip> : '—'}</td><td>{fechaCorta(f.fecha_venta)}</td><td>{CLASES_FACTURA[f.clase]}{f.pedido ? <span className="erp-secundario">{f.pedido}</span> : null}</td>
                 <td><Link href={f.nota_id ? `/erp/ventas-locales?id=${f.nota_id}` : `/erp/documento?tipo=factura&id=${f.id}`}><strong>{f.documento}</strong></Link>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
-                <td>{f.factura ?? <Chip tono="espera">Sin factura</Chip>}{identificacion(f) ? <span className="erp-secundario">{identificacion(f)}</span> : null}
+                <td>{f.factura ?? <Chip tono="espera">Sin factura</Chip>}{identificacion(f) ? <span className="erp-secundario larga">{identificacion(f)}</span> : null}
                   {f.factura && f.estado === 'emitida' && yo.factura ? (
                     <details className="erp-desplegable"><summary>{identificacion(f) ? 'Corregir identificación' : 'Identificar'}</summary>
                       <form action={identificarFactura} className="erp-rejilla"><input type="hidden" name="id" value={f.id} /><input type="hidden" name="volver" value={enlace(clase ?? '')} />

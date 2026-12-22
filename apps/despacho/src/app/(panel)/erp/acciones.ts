@@ -291,6 +291,12 @@ export async function emitirFactura(f: FormData) {
     undefined, 'factura');
 }
 
+/** F3 · Guarda el período tal como se informa. No bloquea operaciones ni cambia documentos. */
+export async function reportarFacturacion(f: FormData) {
+  const p = new URLSearchParams(texto(f, 'periodo') ?? '');
+  await llamar(f, 'erp_facturacion_reportar', { p_desde: p.get('desde'), p_hasta: p.get('hasta'), p_motivo: texto(f, 'motivo') }, 'Período guardado como reportado.');
+}
+
 /** F3 · Sucursal, punto de venta y autorización de una factura ya registrada. No cambia número, fecha ni importe. */
 export async function identificarFactura(f: FormData) {
   await llamar(f, 'erp_factura_identificar', { p_factura: uuid(texto(f, 'id')), p: { sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion') }, p_motivo: texto(f, 'motivo') },
