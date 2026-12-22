@@ -1,7 +1,7 @@
-# Gestión documental comercial · GD-01
+# Gestión documental comercial · GD-01 y GD-02
 
-Base privada del módulo: tablas, permisos, depósito, versiones, duplicados y bitácora. **Nace apagado y no tiene pantallas**
-(llegan en GD-02). Este repositorio es público: aquí no van documentos reales, nombres de clientes, importes ni credenciales.
+GD-01: base privada (tablas, permisos, depósito, versiones, duplicados y bitácora). GD-02: expedientes y pantallas, al final de este
+documento. **El módulo nace apagado.** Este repositorio es público: aquí no van documentos reales, nombres de clientes, importes ni credenciales.
 
 ## Quién es dueño de cada dato
 
@@ -173,3 +173,59 @@ no corresponda (docs/GD-RESPALDO.md).
 `supabase/tests/600_gd_base.sql` (T01, T02, T13, identidad fiscal, anulación y ausencia de efectos), `601_gd_concurrencia.sh` (cargas simultáneas) y
 `apps/despacho/pruebas/gdArchivo.test.ts`. Todas con emisores y CUF ficticios, armados con el algoritmo público; el único
 CUF real es el de ejemplo que publica el SIN.
+
+## GD-02 · Expedientes y pantallas
+
+Migración `20280605000100_gd_expediente.sql` (agrega a GD-01, no la edita) y pantallas en `apps/despacho/src/app/expedientes/`.
+
+| Pantalla | Quién la ve | Para qué |
+|---|---|---|
+| `/expedientes` | Comercial (sus clientes), Comercio Exterior (sus exportaciones), Contabilidad y Gerencia | Bandeja, «Mis pendientes», avisos, buscador y filtros |
+| `/expedientes/nuevo` | Los mismos | Abrir una venta nacional o una exportación, sin pedido, misión ni factura |
+| `/expedientes/[id]` | Quien ve el expediente | Documentos, facturas, operación, observaciones e historial |
+| `/expedientes/corporativos` | Los mismos | Certificados de la empresa, con vigencia, para varios expedientes |
+| `/expedientes/movimientos` | Almacén, Contabilidad y Gerencia | Carga y salida, sin facturas, clientes ni importes |
+| `/expedientes/panel` | Contabilidad y Gerencia | Qué falta, qué bloquea y a cargo de quién; reglas y asignación, solo Gerencia |
+
+### Documentos que pide cada operación (propuesta inicial, la confirma Gerencia)
+
+| Operación | Obligatorios | Si corresponde |
+|---|---|---|
+| Venta nacional | Factura del SIN, comprobación ante el SIN | Orden de compra, guía |
+| Exportación | Factura del SIN, lista de empaque, certificado de origen, DEX, comprobación ante el SIN | Contrato, certificado de análisis, CRT, MIC/DTA |
+| Exportación a Perú | Lo anterior y certificado fitosanitario | Lo anterior |
+
+- Las reglas se copian al abrir el expediente: cambiarlas no altera los que ya están abiertos.
+- No se da por completo ni se cierra con un obligatorio sin cubrir o una observación que bloquea.
+- Un obligatorio lo exceptúa Contabilidad o Gerencia, con motivo. La factura y su comprobación ante el SIN, solo Gerencia.
+- Un certificado de la empresa queda enlazado con la versión de ese momento: renovarlo no cambia los expedientes anteriores. Vencido, no cubre.
+
+### Tablas nuevas
+
+`gd_requisitos` (reglas generales y lo pedido a cada expediente) y `gd_avisos` (uno por persona, expediente y clase mientras no se vea). Además,
+`gd_expedientes.pais` y `gd_vinculos.version_id`. El plan preveía 14 tablas para todo el módulo; con estas dos serán 16.
+
+### Relación con «Control de exportaciones»
+
+Aquella pantalla controla contrato y anticipo **antes de cargar** un camión. Los expedientes reúnen los documentos de la venta y su respaldo fiscal. No
+comparten reglas ni se escriben entre sí; el contrato aparece aquí solo como documento, si corresponde.
+
+### Archivos
+
+El navegador sube a una ruta opaca; el servidor vuelve a leer lo guardado, comprueba el tipo por su contenido, calcula la huella y registra la versión. Al abrir,
+la base comprueba el permiso, anota quién abrió y entrega un enlace de 60 segundos. Sin ensayo de restauración registrado, el depósito rechaza todo original.
+
+### Lo compartido que toca
+
+`lib/perfiles.ts` (registra el módulo `gestion_documental`, que cuenta como apagado si su fila no dice lo contrario), `lib/menu.ts` (dos entradas) y la prueba que
+enumera los módulos apagados. Nada más fuera de `gd`.
+
+### Comercio Exterior: decisión pendiente
+
+Un usuario necesita al menos un perfil, y casi todos abren consultas del ERP. No existe uno para Comercio Exterior; crearlo toca el módulo Usuarios, fuera de esta
+entrega. Hasta decidirlo **no dar de alta** a esa persona en producción. Las pruebas usan un perfil aislado y la asignación de Gerencia.
+
+### Pruebas
+
+`supabase/tests/602_gd_expediente.sql` recorre ambas operaciones con cada persona; `run-local.sh` la ejecuta, repite la de GD-01 con GD-02 aplicada y comprueba que la
+reversión deje la base igual. `pruebas/gdTextos.test.ts` cubre textos, importes, menú e historial.
