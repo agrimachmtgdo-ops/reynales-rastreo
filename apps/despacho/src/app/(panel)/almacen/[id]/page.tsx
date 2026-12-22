@@ -18,6 +18,7 @@ import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCami
 import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/componentes/FormularioCierre';
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { documentosCamion, textoFaltaCarga } from '@/lib/documentosCarga';
 import { Req } from '@/componentes/Obligatorio';
 import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, regularizarCamion, verificarIdentidad } from '../acciones';
 import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
@@ -38,11 +39,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, fin_carga, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, inicio_carga, fin_carga, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
-    id: string; mision_id: string; etapa: Etapa; tramo: number | null; fin_carga: string | null; toneladas_cargadas: number | null; kg_lotes: number | null;
+    id: string; mision_id: string; etapa: Etapa; tramo: number | null; inicio_carga: string | null; fin_carga: string | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
     vehiculo_id: string | null; sacos_contados: number | null; sacos_rotos: number | null; lote_repuesto: string | null;
     cuadrilla_id: string | null; cuadrilla: CuadrillaFicha | null;
@@ -87,6 +88,9 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const prioridadPedido = primero(envioPedido?.pedido);
   // Cobro del pedido sin montos (Cobranzas K3): semáforo y aviso de anticipado sin pago; no bloquea la carga.
   const pagoPedido = envioPedido?.pedido_id ? (await leerPagosPedidos(supabase, [envioPedido.pedido_id])).get(envioPedido.pedido_id) : undefined;
+  // Contrato y anticipo antes de cargar: solo mientras no empezó la carga (la base es la que detiene).
+  const sinEmpezar = c.etapa === 'programado' && !c.inicio_carga && !!envioPedido?.pedido_id;
+  const documentos = documentosCamion(sinEmpezar ? (await supabase.rpc('camion_documentos_carga', { p_asignacion: id })).data : null);
   const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
   const sacos: SacosCamion | null = enSacos.length
     ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
@@ -240,6 +244,9 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
         {telefono && <a className="boton secundario boton-llamar no-imprimir" href={`tel:${telefono}`}><Icono d={ICONO_TELEFONO} />Llamar al chofer</a>}
       </header>
 
+      {documentos.faltan.length > 0 && !documentos.autorizado && (
+        <div className="mensaje-error" role="alert"><strong>No cargue todavía: falta {textoFaltaCarga(documentos.faltan)}.</strong> Avise a Comercial. Solo el Gerente General autoriza este camión sin eso.</div>
+      )}
       {etapas && !cancelado && (
         <BarraEtapasCamion resumen={etapas} fichaAlmacen=""
           marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null}

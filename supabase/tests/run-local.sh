@@ -175,6 +175,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
   [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
+  # Documentos antes de cargar: cambia los requisitos del pedido que revisan pruebas anteriores; va al final, con su prueba.
+  [[ "$f" == *20280503000100_documentos_antes_de_cargar.sql ]] && continue
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
@@ -3203,6 +3205,15 @@ echo "→ ida y vuelta de la reversión (F3)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280501000100_f3_ciclo_comercial.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f3-antes.sql - || { echo "FALLÓ: la reversión de F3 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280501000100_f3_ciclo_comercial.sql
+# Pedido al aceptar la proforma: contrato y anticipo se exigen antes de cargar. La reversión debe dejar la base como estaba.
+echo "→ documentos antes de cargar"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/doc-carga-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+"${PSQL[@]}" -d "$DB" -f tests/570_documentos_antes_de_cargar.sql
+echo "→ ida y vuelta de la reversión (documentos antes de cargar)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280503000100_documentos_antes_de_cargar.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-antes.sql - || { echo "FALLÓ: la reversión de documentos antes de cargar no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
 # Plan Maestro · F4: compras y acopio hasta el pago. La reversión debe dejar la base como estaba.
 echo "→ F4 · compras y acopio"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f4-antes.sql

@@ -258,6 +258,7 @@ export interface RequisitosPedido {
   anticipo_exigido: boolean;
   anticipo_pct: number | null;
   hay_anticipo: boolean;
+  /** Desde 20280503 siempre «aviso»: el pedido no se bloquea; se exige antes de cargar. */
   modo: 'aviso' | 'bloqueo';
   pendientes: ('contrato' | 'anticipo')[];
   /** E6 · sin la migración no vienen. */
