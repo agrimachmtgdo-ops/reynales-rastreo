@@ -91,4 +91,48 @@ select set_config('request.jwt.claims', '{}', false);
 select pg_temp.verificar(public.erp_roles_tercero(:'ter') = '{cuadrilla}', 'las tareas internas de la base siguen calculando');
 select pg_temp.verificar(not exists (select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'
                                       and table_name in ('configuracion', 'tramos', 'operadores_transbordo', 'cxc_limites_credito')), 'los visitantes ya no conservan permisos en esas tablas');
+
+-- Cargos del ERP: los importes de compras, proveedores y bancos son de Finanzas; Despacho conserva fletes y estiba; Comercial, ventas.
+do $$
+declare c text; v uuid;
+begin
+  foreach c in array array['gerente_general', 'jefe_adm_financiero', 'auxiliar_adm', 'contadora', 'despacho', 'comercial'] loop
+    insert into auth.users (email) values ('c-' || c || '567@reynales.test') returning id into v;
+    update public.usuarios set activo = true, nombre = 'Cargo ' || c || ' 567', perfiles = array[case when c = 'comercial' then 'comercial' else 'logistica' end] where id = v;
+    delete from public.erp_cargos where cargo = c and c = 'gerente_general';
+    insert into public.erp_cargos (usuario_id, cargo) values (v, c);
+    insert into u values ('c_' || c, v);
+  end loop;
+end $$;
+select id as gg from u where perfil = 'c_gerente_general' \gset
+insert into public.erp_cuentas_bancarias (tercero_id, banco, numero, titular, moneda) values (:'ter', 'Banco Ejemplo', '5670', 'Tercero 567', 'BOB');
+insert into public.erp_libro (tercero_id, moneda, monto, fecha, tipo, concepto, origen_tipo, origen_id) values (:'ter', 'BOB', 567, current_date, 'deuda', 'Deuda 567', 'compra', gen_random_uuid());
+insert into public.erp_compras (tercero_id, moneda, forma_pago, total, registrado_por) values (:'ter', 'BOB', 'credito', 567, :'gg');
+insert into public.erp_fletes (tercero_id, modalidad, total, registrado_por) values (:'ter', 'viaje', 567, :'gg');
+create function pg_temp.ve(usuario uuid) returns text language plpgsql as $$
+declare v text; t uuid := (select id from public.terceros where nombre = 'Tercero 567');
+begin
+  perform pg_temp.como(usuario);
+  set local role authenticated;
+  select concat_ws(' ',
+    case when exists (select 1 from public.erp_compras_lista(null) where tercero_id = t) then 'compras' end,
+    case when exists (select 1 from public.erp_saldos() where tercero_id = t) then 'saldos' end,
+    case when exists (select 1 from public.erp_compras) or exists (select 1 from public.erp_libro) or exists (select 1 from public.erp_cuentas_bancarias) then 'tablas' end,
+    case when exists (select 1 from public.erp_terceros(null) where id = t and cuenta is not null) then 'cuenta' end,
+    case when exists (select 1 from public.erp_pendientes() where clase = 'compra') then 'firma-compra' end,
+    case when exists (select 1 from public.erp_pendientes() where clase = 'flete') then 'firma-flete' end,
+    case when exists (select 1 from public.erp_fletes_lista() where tercero_id = t) and exists (select 1 from public.erp_fletes) then 'fletes' end,
+    case when exists (select 1 from public.erp_terceros(null) where id = t) then 'terceros' end,
+    case when public.erp_ve_ventas() then 'ventas' end) into v;
+  reset role;
+  return v;
+end $$;
+create temp table ve as select perfil, pg_temp.ve(id) as v from u where perfil ~ '^c_' or perfil in ('administrador', 'comercial', 'logistica', 'almacen', 'produccion', 'porteria', 'planta', 'chofer');
+select pg_temp.verificar((select count(*) = 5 from ve where v = 'compras saldos tablas cuenta firma-compra firma-flete fletes terceros ventas'
+                           and perfil in ('administrador', 'c_gerente_general', 'c_jefe_adm_financiero', 'c_auxiliar_adm', 'c_contadora')), 'Administrador, Gerencia General y los cargos financieros conservan compras, saldos, bancos y aprobaciones');
+select pg_temp.verificar((select v = 'firma-flete fletes terceros ventas' from ve where perfil = 'c_despacho'), 'el cargo Despacho conserva fletes y terceros; no ve compras, saldos ni cuentas bancarias');
+select pg_temp.verificar((select count(*) = 2 from ve where v = 'terceros ventas' and perfil in ('c_comercial', 'comercial')), 'Comercial, con cargo o sin él, conserva clientes y ventas; no ve compras, saldos ni cuentas bancarias');
+select pg_temp.verificar((select count(*) = 6 from ve where v = '' and perfil in ('logistica', 'almacen', 'produccion', 'porteria', 'planta', 'chofer')), 'Logística, Almacén, Producción, Portería, la tableta y el chofer no ven importes de Finanzas');
+select pg_temp.verificar(pg_temp.abre((select id from u where perfil = 'c_comercial'), :'df', :'rf') = 'false,42501' and pg_temp.abre((select id from u where perfil = 'c_contadora'), :'df', :'rf') = 'true,abre',
+                         'el cargo Comercial no abre facturas de clientes ajenos; la Contadora sí');
 rollback;

@@ -32,7 +32,7 @@ export default async function PaginaSoya({ searchParams }: { searchParams: Promi
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Soya por lote" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Soya por lote" /></>;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Soya por lote" /></>;
   await supabase.rpc('erp_soya_sincronizar');
   const { data } = await supabase.rpc('erp_soya_lotes');
   const lotes = (data ?? []) as Lote[];

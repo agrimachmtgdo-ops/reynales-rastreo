@@ -34,7 +34,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoBase }, { data: yoCrudo, error: eYo }] = await Promise.all([supabase.rpc('erp_yo'), supabase.rpc('erp_yo_cierre')]);
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Contabilidad" /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Contabilidad" /></>;
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Contabilidad" /></>;
   const yo = (yoCrudo ?? {}) as YoCierre;
   if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Contabilidad" /></>;

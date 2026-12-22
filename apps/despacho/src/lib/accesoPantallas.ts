@@ -19,20 +19,20 @@ const operacion: Ver = (p) => direccion(p) || tiene(p, 'logistica') || despachoE
 /** Reportes de clientes y documentos: finanzas por cargo; el perfil Tesorería sin cargo no los usa. */
 const reportesClientes: Ver = (p) => direccion(p) || veFinanzasErp(p) || tiene(p, 'comercial', 'produccion', 'almacen', 'logistica') || p.cargoErp === 'despacho';
 const cotizaciones: Ver = (p) => p.vePrecios || p.cargoErp === 'gerente_general';
-/** El comercial sigue el despacho de sus propios clientes (la base solo le entrega esos). */
-const conComercial = (ver: Ver): Ver => (p) => ver(p) || tiene(p, 'comercial');
+/** Consulta operativa: el comercial sigue el despacho de sus clientes (la base solo le entrega esos); almacén y producción preparan la carga. */
+const consultaDespacho: Ver = (p) => operacion(p) || tiene(p, 'comercial', 'almacen', 'produccion');
 
 /** Pantallas: se compara la ruta completa, sin los parámetros. */
 const PANTALLAS: [RegExp, Ver][] = [
   [/^\/lotes\/ficha$/, planta],
   [/^\/misiones\/nueva$/, operacion],
-  [/^\/misiones\/[0-9a-f-]{36}$/i, conComercial(operacion)],
+  [/^\/misiones\/[0-9a-f-]{36}$/i, consultaDespacho],
   [/^\/reportes\/documentos$/, reportesClientes],
   [/^\/reportes\/cartera$/, reportesClientes],
   [/^\/catalogos\/cuentas-bancarias$/, (p) => veFinanzasErp(p)],
-  [/^\/pedidos\/[0-9a-f-]{36}$/i, (p) => operacion(p) || veFinanzasErp(p) || tiene(p, 'tesoreria', 'comercial', 'produccion')],
+  [/^\/pedidos\/[0-9a-f-]{36}$/i, (p) => consultaDespacho(p) || veFinanzasErp(p) || tiene(p, 'tesoreria')],
   [/^\/pedidos\/cotizaciones\/[0-9a-f-]{36}(\/editar)?$/i, cotizaciones],
-  [/^\/programa\/[0-9a-f-]{36}$/i, (p) => conComercial(operacion)(p) || tiene(p, 'almacen')],
+  [/^\/programa\/[0-9a-f-]{36}$/i, consultaDespacho],
 ];
 
 /** Descargas: el mismo permiso que su pantalla. */

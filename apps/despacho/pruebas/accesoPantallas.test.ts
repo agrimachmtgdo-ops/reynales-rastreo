@@ -14,14 +14,14 @@ const abren = (ruta: string) => TODOS.filter((p) => puedeAbrir(ruta, permisosDe(
 test('pantallas de prioridad alta y media: quién las abre', () => {
   assert.equal(abren('/lotes/ficha'), 'administrador gerencia almacen produccion');
   assert.equal(abren('/misiones/nueva'), 'administrador gerencia logistica');
-  assert.equal(abren(`/misiones/${ID}`), 'administrador gerencia comercial logistica');
-  assert.equal(abren(`/programa/${ID}`), 'administrador gerencia comercial logistica almacen');
+  assert.equal(abren(`/misiones/${ID}`), 'administrador gerencia comercial logistica almacen produccion');
+  assert.equal(abren(`/programa/${ID}`), 'administrador gerencia comercial logistica almacen produccion');
   assert.equal(abren('/reportes/documentos'), 'administrador gerencia comercial logistica almacen produccion');
   assert.equal(abren('/reportes/cartera'), 'administrador gerencia comercial logistica almacen produccion');
   assert.equal(abren('/catalogos'), 'administrador gerencia comercial logistica produccion');
   assert.equal(abren('/catalogos?pestana=conductores'), 'administrador gerencia logistica produccion');
   assert.equal(abren('/catalogos/cuentas-bancarias'), 'administrador');
-  assert.equal(abren(`/pedidos/${ID}`), 'administrador gerencia tesoreria comercial logistica produccion');
+  assert.equal(abren(`/pedidos/${ID}`), 'administrador gerencia tesoreria comercial logistica almacen produccion');
   assert.equal(abren(`/pedidos/cotizaciones/${ID}/editar`), 'administrador gerencia comercial');
 });
 test('el cargo del ERP abre lo suyo', () => {

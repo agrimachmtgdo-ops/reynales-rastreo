@@ -107,6 +107,45 @@ AS $function$
     (select c.tipo from public.cuadrillas c where c.id = p_cuadrilla))
 $function$;
 
+-- Los importes de compras y bancos vuelven a leerse con cualquier cargo del ERP.
+do $$
+declare f text; d text; r record;
+begin
+  -- Lecturas de compras, proveedores, pagos, bancos y caja: solo cambia quién puede leer, no el cálculo.
+  foreach f in array array['erp_compras_lista', 'erp_compra_detalle', 'erp_soya_lotes', 'erp_soya_lote_camiones', 'erp_soya_lote_ajustes',
+    'erp_soya_sincronizar', 'erp_soya_sin_tercero', 'erp_saldos', 'erp_libro_tercero', 'erp_pagos_lista',
+    'erp_pagos_fase3', 'erp_propuestas_lista', 'erp_cuentas_propias', 'erp_movimientos_cuenta', 'erp_traspasos_lista',
+    'erp_conciliaciones_lista', 'erp_conciliacion_ver', 'erp_conciliacion_pendientes_lista', 'erp_arqueos_lista', 'erp_cc_estado',
+    'erp_cc_gastos_lista', 'erp_cc_rendiciones_lista', 'erp_cheques_cartera', 'erp_dif_cambio', 'erp_pendientes_caja',
+    'erp_pendientes_cierre', 'erp_duplicado', 'erp_posibles_duplicados', 'fin_apertura_por_pagar', 'erp_facturacion',
+    'erp_facturacion_versiones', 'erp_facturacion_periodos'] loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f;
+    if strpos(d, 'public.erp_registra()') > 0 then execute replace(d, 'public.erp_registra()', 'public.erp_acceso()');
+    elsif strpos(d, 'public.erp_acceso()') = 0 then raise exception '% no es la versión esperada.', f; end if;
+  end loop;
+  -- Aprobaciones: Despacho sigue solo las de fletes y estiba. Terceros: la cuenta bancaria, solo para Finanzas.
+  for r in select * from (values
+    ('erp_pendientes', E'  where (public.erp_registra() or (x.clase in (''flete'', ''estiba'') and public.erp_liquida_fletes()))\n', E'  where public.erp_acceso()\n'),
+    ('erp_terceros', E'where c.tercero_id = t.id and c.vigente and public.erp_registra())', E'where c.tercero_id = t.id and c.vigente)')) v (f, antes, despues) loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = r.f;
+    if strpos(d, r.antes) > 0 then execute replace(d, r.antes, r.despues);
+    elsif strpos(d, r.despues) = 0 then raise exception '% no es la versión esperada.', r.f; end if;
+  end loop;
+  -- Las mismas tablas, si se consultan directo.
+  foreach f in array array['erp_cuentas_bancarias', 'erp_libro', 'erp_compras', 'erp_compra_lineas', 'erp_lotes_soya',
+    'erp_lote_camiones', 'erp_lote_ajustes', 'erp_pagos', 'erp_saldos_iniciales', 'erp_traspasos',
+    'erp_movimientos_banco', 'erp_propuestas_pago', 'erp_cc_rendiciones', 'erp_cc_gastos', 'erp_arqueos',
+    'erp_conciliaciones', 'erp_conciliacion_marcas', 'erp_conciliacion_pendientes', 'erp_conciliacion_devoluciones', 'erp_meses',
+    'erp_ajustes_cierre'] loop
+    execute format('alter policy %I on public.%I using (public.erp_acceso())', f || '_leer', f);
+  end loop;
+  alter policy erp_fletes_leer on public.erp_fletes using (public.erp_acceso());
+  alter policy erp_flete_viajes_leer on public.erp_flete_viajes using (public.erp_acceso());
+  -- Facturas de proveedores y extractos bancarios. Producción conserva las facturas que recibe.
+  alter policy erp_archivo_leer on storage.objects
+    using (bucket_id = 'erp' and (public.erp_acceso() or (split_part(name, '/', 1) = 'recepciones' and public.erp_recibe_compras())));
+end $$;
+
 drop function if exists public.archivo_factura_reservada(text);
 drop function if exists public.puede_abrir_factura(uuid);
 drop function if exists public.es_usuario_o_sistema();

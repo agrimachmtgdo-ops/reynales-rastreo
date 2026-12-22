@@ -2,14 +2,17 @@
 -- Plan Maestro 1.0 · F0-E · Accesos: correcciones 1, 9, 12, 15 y 16 de la matriz de riesgos.
 --
 --   1. El ARCHIVO de una factura de exportación solo lo abre quien trabaja con importes: Administrador, Gerencia,
---      Tesorería, Comercial del cliente, quien tiene cargo en el ERP y, mientras Gerencia no decida lo contrario,
---      Logística (configuracion «facturas_ve_logistica»). Almacén y Producción siguen viendo que la factura existe y su
+--      Tesorería, Comercial del cliente, los cargos financieros del ERP y, mientras Gerencia no decida lo contrario,
+--      Logística y el cargo de Despacho (configuracion «facturas_ve_logistica»). Almacén y Producción siguen viendo que la factura existe y su
 --      número, así ningún control de documentos cambia de resultado.
 --   2. abrir_documento comprueba el permiso (también el del comercial sobre su cliente) y que el archivo exista ANTES de
 --      anotar la apertura: el registro ya no atribuye a nadie un documento que no vio.
 --   3. Cinco funciones auxiliares y las plantas de venta local responden solo a usuarios activos del panel: la aplicación
 --      del chofer comparte el rol «authenticated», pero no es un usuario.
---   4. Se retiran permisos sobrantes de visitantes (anon) en tablas que ninguna regla les entrega.
+--   4. Los importes de compras, soya, pagos, bancos y caja, y los saldos de proveedores, los lee quien registra en Finanzas
+--      (Gerente General, Jefe administrativo financiero, Auxiliar, Contadora) y el Administrador. Antes bastaba cualquier
+--      cargo del ERP, también Comercial y Despacho. Despacho conserva fletes y estiba; Comercial, ventas y clientes.
+--   5. Se retiran permisos sobrantes de visitantes (anon) en tablas que ninguna regla les entrega.
 --
 -- No cambia documentos, archivos, aperturas anteriores ni perfiles.
 -- Reversión: supabase/revertir/20280502000100_accesos_f0e.sql.
@@ -33,9 +36,9 @@ language sql stable security definer set search_path = public as $$
        and (u.perfiles && array['administrador', 'gerencia']::text[]
             -- Tesorería limitada a una planta (F2) no abre facturas de la operación general.
             or ('tesoreria' = any(u.perfiles) and not public.fin__restringido())
-            or public.erp_cargo() is not null
+            or public.erp_registra()
             or ('comercial' = any(u.perfiles) and public.mision_propia(p_mision))
-            or ('logistica' = any(u.perfiles)
+            or (('logistica' = any(u.perfiles) or public.erp_cargo() = 'despacho')
                 and coalesce((select c.valor = 'true'::jsonb from public.configuracion c where c.clave = 'facturas_ve_logistica'), false))))
 $$;
 revoke all on function public.puede_abrir_factura(uuid) from public, anon;
@@ -141,6 +144,44 @@ $$;
 drop policy if exists vl_plantas_leer on public.vl_plantas;
 create policy vl_plantas_leer on public.vl_plantas for select to authenticated
   using (auth.uid() is not null and public.es_usuario_o_sistema());
+
+do $$
+declare f text; d text; r record;
+begin
+  -- Lecturas de compras, proveedores, pagos, bancos y caja: solo cambia quién puede leer, no el cálculo.
+  foreach f in array array['erp_compras_lista', 'erp_compra_detalle', 'erp_soya_lotes', 'erp_soya_lote_camiones', 'erp_soya_lote_ajustes',
+    'erp_soya_sincronizar', 'erp_soya_sin_tercero', 'erp_saldos', 'erp_libro_tercero', 'erp_pagos_lista',
+    'erp_pagos_fase3', 'erp_propuestas_lista', 'erp_cuentas_propias', 'erp_movimientos_cuenta', 'erp_traspasos_lista',
+    'erp_conciliaciones_lista', 'erp_conciliacion_ver', 'erp_conciliacion_pendientes_lista', 'erp_arqueos_lista', 'erp_cc_estado',
+    'erp_cc_gastos_lista', 'erp_cc_rendiciones_lista', 'erp_cheques_cartera', 'erp_dif_cambio', 'erp_pendientes_caja',
+    'erp_pendientes_cierre', 'erp_duplicado', 'erp_posibles_duplicados', 'fin_apertura_por_pagar', 'erp_facturacion',
+    'erp_facturacion_versiones', 'erp_facturacion_periodos'] loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f;
+    if strpos(d, 'public.erp_acceso()') > 0 then execute replace(d, 'public.erp_acceso()', 'public.erp_registra()');
+    elsif strpos(d, 'public.erp_registra()') = 0 then raise exception '% no es la versión esperada.', f; end if;
+  end loop;
+  -- Aprobaciones: Despacho sigue solo las de fletes y estiba. Terceros: la cuenta bancaria, solo para Finanzas.
+  for r in select * from (values
+    ('erp_pendientes', E'  where public.erp_acceso()\n', E'  where (public.erp_registra() or (x.clase in (''flete'', ''estiba'') and public.erp_liquida_fletes()))\n'),
+    ('erp_terceros', E'where c.tercero_id = t.id and c.vigente)', E'where c.tercero_id = t.id and c.vigente and public.erp_registra())')) v (f, antes, despues) loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = r.f;
+    if strpos(d, r.antes) > 0 then execute replace(d, r.antes, r.despues);
+    elsif strpos(d, r.despues) = 0 then raise exception '% no es la versión esperada.', r.f; end if;
+  end loop;
+  -- Las mismas tablas, si se consultan directo.
+  foreach f in array array['erp_cuentas_bancarias', 'erp_libro', 'erp_compras', 'erp_compra_lineas', 'erp_lotes_soya',
+    'erp_lote_camiones', 'erp_lote_ajustes', 'erp_pagos', 'erp_saldos_iniciales', 'erp_traspasos',
+    'erp_movimientos_banco', 'erp_propuestas_pago', 'erp_cc_rendiciones', 'erp_cc_gastos', 'erp_arqueos',
+    'erp_conciliaciones', 'erp_conciliacion_marcas', 'erp_conciliacion_pendientes', 'erp_conciliacion_devoluciones', 'erp_meses',
+    'erp_ajustes_cierre'] loop
+    execute format('alter policy %I on public.%I using (public.erp_registra())', f || '_leer', f);
+  end loop;
+  alter policy erp_fletes_leer on public.erp_fletes using (public.erp_liquida_fletes());
+  alter policy erp_flete_viajes_leer on public.erp_flete_viajes using (public.erp_liquida_fletes());
+  -- Facturas de proveedores y extractos bancarios. Producción conserva las facturas que recibe.
+  alter policy erp_archivo_leer on storage.objects
+    using (bucket_id = 'erp' and (public.erp_registra() or (split_part(name, '/', 1) = 'recepciones' and public.erp_recibe_compras())));
+end $$;
 
 -- Visitantes: estas tablas tienen RLS y ninguna regla para anon; el permiso no entregaba nada y se retira.
 do $$
