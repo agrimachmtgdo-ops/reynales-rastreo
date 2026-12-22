@@ -64,11 +64,19 @@ set search_path = public, pg_temp as $$
      and not exists (select 1 from public.erp_lote_camiones c where c.recepcion_id = r.id)
   union all
   select 'soya_sin_precio', 'Compras', 'Finanzas', 'alta', 'Lote de soya recibido y sin precio',
-         coalesce('Lote ' || s.numero, 'Lote'), t.nombre || ': ' || replace(to_char(sum(r.neto_kg), 'FM999,999,990'), ',', '.') || ' kg en ' || count(*) || ' camiones, sin deuda reconocida.',
+         coalesce('Lote ' || s.numero, 'Lote'), t.nombre || ': ' || replace(to_char(sum(public.erp_kilos_recepcion(r.id)), 'FM999,999,990'), ',', '.') || ' kg a pagar en ' || count(*) || ' camiones, sin deuda reconocida.',
          'Registrar el precio acordado. La deuda nace al aprobarlo.', min(r.fecha), '/erp/soya'
     from public.erp_lotes_soya s join public.terceros t on t.id = s.tercero_id
     join public.erp_lote_camiones c on c.lote_id = s.id join public.recepciones_planta r on r.id = c.recepcion_id
    where s.precio_t is null and s.estado <> 'aprobado' group by s.id, s.numero, t.nombre
+  union all
+  select 'ticket_repetido', 'Compras', 'Báscula', 'alta', 'Dos recepciones con el mismo ticket, placa y peso bruto',
+         'Ticket ' || r.ticket_entrada || ' · ' || coalesce(r.placa, 'sin placa'),
+         count(*) || ' recepciones con ' || replace(to_char(r.bruto_kg, 'FM999,999,990'), ',', '.') || ' kg brutos. Netos: ' || string_agg(replace(to_char(r.neto_kg, 'FM999,999,990'), ',', '.'), ' y ' order by r.creado_en) || ' kg.',
+         'Comparar con el boleto de balanza. Si es la misma entrega, anular la recepción que sobra con su motivo.', min(r.fecha), '/produccion/recepciones'
+    from public.recepciones_planta r
+   where r.tipo = 'materia_prima' and r.estado = 'cerrada' and r.anulada_en is null and r.ticket_entrada is not null and r.bruto_kg > 0
+   group by r.ticket_entrada, r.placa, r.bruto_kg having count(*) > 1
   -- ── Producción ──────────────────────────────────────────────────────────────────────────
   union all
   select 'turno_sin_aprobar', 'Producción', 'Almacén', 'media', 'Turno cerrado hace más de 48 horas sin aprobar',
@@ -90,6 +98,14 @@ set search_path = public, pg_temp as $$
     from camion c join public.cargas_lote g on g.asignacion_id = c.id join public.lotes_producidos l on l.id = g.lote_producido_id
    where l.estado::text <> 'liberado'
   union all
+  select 'liberado_despues_de_cargar', 'Almacén', 'Producción', 'alta', 'El lote se liberó después de cargarlo',
+         c.placa || ' · ' || c.codigo || ' · ' || l.codigo, 'Cargado el ' || to_char(min(g.creado_en) at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI') || ' y liberado el ' || to_char(x.liberado at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI') || '.',
+         'Calidad confirma el resultado del análisis y deja constancia. No cambiar la fecha de liberación.', min(g.creado_en)::date, '/almacen/' || c.id
+    from camion c join public.cargas_lote g on g.asignacion_id = c.id join public.lotes_producidos l on l.id = g.lote_producido_id
+    join lateral (select min(k.creado_en) as liberado from public.cambios_estado_lote k where k.lote_id = l.id and k.estado_nuevo::text = 'liberado') x on true
+   where l.estado::text = 'liberado' and x.liberado > g.creado_en
+   group by c.id, c.placa, c.codigo, l.codigo, x.liberado
+  union all
   select 'salio_sin_lotes', 'Almacén', 'Despacho', 'alta', 'Camión en viaje o entregado sin lotes registrados',
          c.placa || ' · ' || c.codigo, c.cliente || '. Sin lote no hay trazabilidad del envío.', 'Registrar los lotes con el parte de carga del día.',
          coalesce(c.fin_carga, c.creado_en)::date, '/almacen/' || c.id
@@ -105,6 +121,14 @@ set search_path = public, pg_temp as $$
          c.placa || ' · ' || c.codigo, 'Bruto ' || replace(to_char(c.peso_bruto_kg, 'FM999,999,990'), ',', '.') || ' kg; máximo ' || replace(to_char(c.peso_bruto_max_kg, 'FM999,999,990'), ',', '.') || ' kg.',
          'Verificar el máximo registrado del vehículo. Si es correcto, dejar constancia de quién autorizó la salida.', coalesce(c.fin_carga, c.creado_en)::date, '/almacen/' || c.id
     from camion c where c.peso_bruto_kg > c.peso_bruto_max_kg
+  union all
+  select 'maximo_sin_sustento', 'Despacho', 'Báscula', 'media', 'El peso máximo del vehículo no corresponde a sus ejes',
+         v.placa, case when v.configuracion is null then 'Sin configuración de ejes' else 'Configuración ' || v.configuracion || ': referencia ' || replace(to_char(public.peso_bruto_referencia(v.configuracion), 'FM999,999,990'), ',', '.') || ' kg' end
+           || case when v.peso_bruto_max_kg is null then '; sin máximo registrado.' else '; máximo registrado ' || replace(to_char(v.peso_bruto_max_kg, 'FM999,999,990'), ',', '.') || ' kg.' end,
+         'Confirmar los ejes con los documentos del camión y corregir el máximo en Catálogos.', v.creado_en::date, '/catalogos?pestana=vehiculos'
+    from public.vehiculos v
+   where exists (select 1 from camion c where c.vehiculo_id = v.id and c.peso_bruto_kg is not null)
+     and (v.configuracion is null or v.peso_bruto_max_kg is null or v.peso_bruto_max_kg > public.peso_bruto_referencia(v.configuracion))
   -- ── Portería ────────────────────────────────────────────────────────────────────────────
   union all
   select 'viaje_sin_salida', 'Portería', 'Despacho', 'alta', 'Camión en viaje o entregado sin salida en Portería',
@@ -174,11 +198,24 @@ set search_path = public, pg_temp as $$
                                                 where v.asignacion_id = c.id and f.estado in ('registrada', 'aprobada'))
   union all
   select 'estiba_sin_liquidar', 'Finanzas', 'Almacén', 'media', 'Carga cerrada con la estiba sin liquidar',
-         c.placa || ' · ' || c.codigo, coalesce('Cuadrilla ' || q.nombre, 'Sin cuadrilla registrada') || '.',
-         case when q.id is null then 'Registrar la cuadrilla que cargó y liquidar la semana.' else 'Liquidar la semana en ERP › Estiba.' end, c.fin_carga::date, '/almacen/' || c.id
-    from camion c left join public.cuadrillas q on q.id = c.cuadrilla_id
-   where c.fin_carga is not null and coalesce(c.tramo, 1) = 1 and coalesce(q.tipo, '') <> 'planta' -- la cuadrilla de planta no cobra
+         c.placa || ' · ' || c.codigo,
+         case when q.id is null and q2.id is null then 'Sin cuadrilla registrada.' else 'Cuadrilla ' || concat_ws(' y ', q.nombre, q2.nombre) || '.' end,
+         case when q.id is null and q2.id is null then 'Registrar la cuadrilla que cargó y liquidar la semana.' else 'Liquidar la semana en ERP › Estiba.' end, c.fin_carga::date, '/almacen/' || c.id
+    from camion c left join public.cuadrillas q on q.id = c.cuadrilla_id left join public.cuadrillas q2 on q2.id = c.cuadrilla_relevo_id
+   where c.fin_carga is not null and coalesce(c.tramo, 1) = 1
+     -- La cuadrilla de planta no cobra; si hubo relevo, basta que una de las dos sea externa.
+     and ((q.id is null and q2.id is null) or coalesce(q.tipo, 'planta') <> 'planta' or coalesce(q2.tipo, 'planta') <> 'planta')
      and not exists (select 1 from public.erp_estiba_cargas x join public.erp_estiba e on e.id = x.liquidacion_id where x.asignacion_id = c.id and e.estado in ('registrada', 'aprobada'))
+  union all
+  select 'pedido_sin_cuenta', 'Finanzas', 'Comercial', 'alta', 'Pedido con camiones cargados y sin cuenta por cobrar',
+         p.codigo, coalesce(cl.razon_social, 'Sin cliente') || ': ' || count(*) || ' camiones cargados. '
+           || case when k.pedido_id is null then 'El pedido no tiene precio ni condiciones de pago.' else 'Tiene condiciones de pago, pero ninguna cuota.' end,
+         'Registrar las condiciones y la factura, o unir el pedido con su saldo inicial.', min(c.fin_carga)::date, '/pedidos/' || p.id
+    from camion c join public.programa_envios e on e.id = c.envio_id join public.pedidos p on p.id = e.pedido_id
+    left join public.clientes cl on cl.id = p.cliente_id left join public.condiciones_pedido k on k.pedido_id = p.id
+   where c.fin_carga is not null and coalesce(c.tramo, 1) = 1 and p.estado::text <> 'cancelado'
+     and not exists (select 1 from public.cxc_cuotas q where q.pedido_id = p.id and not q.anulada)
+   group by p.id, p.codigo, cl.razon_social, k.pedido_id
   union all
   select 'cuota_vencida', 'Finanzas', 'Comercial', 'alta', 'Cuota vencida sin cobro aplicado completo',
          coalesce(p.codigo, 'Saldo inicial') || ' · cuota ' || k.numero, coalesce(cl.razon_social, 'Sin cliente') || ': ' || k.moneda || ' ' || translate(to_char(k.monto - x.pagado, 'FM999,999,990.00'), ',.', '.,') || ', venció el ' || to_char(k.vence_el, 'DD/MM/YYYY') || '.',
