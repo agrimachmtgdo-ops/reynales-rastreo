@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { formatoHora } from '../src/lib/tipos.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agruparAlarmas, esperaGerencia, type Alarma } from '../src/lib/alarmas.ts';
@@ -114,4 +117,12 @@ test('A14 · una cuenta en cero sin apertura ni extracto se avisa como cobertura
   assert.match(avisoCobertura([], new Set())!, /todavía no hay cuentas/);
   assert.match(avisoCobertura([c('b', 'caja', 'aprobado')], null)!, /no se pudieron leer las conciliaciones/);
   assert.equal(avisoCobertura([c('a', 'banco', 'aprobado'), c('b', 'caja', 'aprobado'), c('z', 'banco', null, false)], new Set(['a'])), null);
+});
+
+test('las fechas visibles llevan día, mes y año de cuatro cifras, en hora de Bolivia', () => {
+  assert.equal(formatoHora('2026-12-22T02:11:00Z'), '21/12/2026 22:11');
+  const src = path.resolve(import.meta.dirname, '../src');
+  const cortas = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f))
+    .filter((f) => /dateStyle:|year: '2-digit'/.test(fs.readFileSync(path.join(src, f), 'utf8')));
+  assert.deepEqual(cortas, [], 'use fechaBo o fechaHoraBo de lib/fechas');
 });

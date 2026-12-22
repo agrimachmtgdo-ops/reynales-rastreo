@@ -1,3 +1,4 @@
+import { fechaHoraBo } from '@/lib/fechas';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -56,7 +57,7 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
         </div>
       </div>
       {emitido ? (
-        <p className="ayuda no-imprimir">Contrato emitido el {new Date(emitido.generado_en).toLocaleString('es-BO', { timeZone: 'America/La_Paz', hour12: false })} · huella {huellaCorta(emitido.huella)}. Este contenido ya no cambia; para firmar use el PDF (lleva el QR de verificación y la hoja de constancia).</p>
+        <p className="ayuda no-imprimir">Contrato emitido el {fechaHoraBo(emitido.generado_en)} · huella {huellaCorta(emitido.huella)}. Este contenido ya no cambia; para firmar use el PDF (lleva el QR de verificación y la hoja de constancia).</p>
       ) : (
         <>
           <p className="clave-aviso no-imprimir">Vista previa con los datos actuales. {estado === 'aprobada' ? 'Al abrir la cotización se emite el contrato con su huella.' : 'El contrato se emite cuando el cliente aprueba la proforma.'}</p>

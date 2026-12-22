@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
@@ -21,7 +22,7 @@ interface Trazabilidad {
 }
 
 const kg = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`);
-const dia = (f: string | null | undefined) => (f ? new Date(f.length === 10 ? `${f}T12:00:00Z` : f).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz' }) : '—');
+const dia = (f: string | null | undefined) => fechaBo(f);
 const ORIGEN: Record<string, string> = { recepcion: 'Recepción', produccion: 'Producción', inventario_inicial: 'Inventario inicial' };
 
 /**

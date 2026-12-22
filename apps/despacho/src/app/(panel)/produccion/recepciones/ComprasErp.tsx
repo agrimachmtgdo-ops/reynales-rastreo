@@ -1,3 +1,4 @@
+import { fechaHoraBo } from '@/lib/fechas';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -30,9 +31,7 @@ interface ParaRecibir {
 const codigo = (c: { con_oc: boolean; numero: number }) => `${c.con_oc ? 'OC' : 'C'}-${c.numero}`;
 const fecha = (iso: string | null) => (iso
   ? new Date(iso).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
-const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-BO', {
-  timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-});
+const fechaHora = (iso: string) => fechaHoraBo(iso);
 
 /** Cuántas compras de bienes esperan llegar (para el conteo de la pestaña). Sin la migración o sin permiso: null. */
 export async function contarPorLlegar(supabase: SupabaseClient): Promise<number | null> {

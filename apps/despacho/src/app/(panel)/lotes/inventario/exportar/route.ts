@@ -1,3 +1,4 @@
+import { fechaHoraBo } from '@/lib/fechas';
 import { detalleError } from '@/lib/errores';
 import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
@@ -46,7 +47,7 @@ async function generar(peticion: Request) {
       anchos: [18, 16, 22, 18, 18, 10, 12, 40],
       filas: (movs ?? []).map((m) => {
         const l = porId.get(m.lote_id);
-        return [new Date(m.creado_en).toLocaleString('es-BO', { timeZone: 'America/La_Paz' }), l?.codigo, l?.producto?.nombre,
+        return [fechaHoraBo(m.creado_en), l?.codigo, l?.producto?.nombre,
           TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo, nombreMotivo(m.motivo_tipo), m.unidades, Number(m.kg), m.motivo];
       }),
     },

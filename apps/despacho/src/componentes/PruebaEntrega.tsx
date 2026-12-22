@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import FormularioAccion from './FormularioAccion';
 import { Req } from './Obligatorio';
 import { diferenciaKg, KG_UNIDAD, NOVEDAD, textoCantidad, type Novedad, type PruebaEntrega as TPrueba } from '@/lib/entrega';
@@ -58,7 +59,7 @@ export default function PruebaEntrega({
             {prueba.sin_guia && <li className="alerta">El chofer indicó que no le dieron guía firmada.</li>}
             {prueba.fotos_borradas_en && (
               <li className="nota-estimado">
-                Las fotos se borraron el {new Date(prueba.fotos_borradas_en).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz' })} al cumplir el plazo de conservación de la política de rastreo.
+                Las fotos se borraron el {fechaBo(prueba.fotos_borradas_en)} al cumplir el plazo de conservación de la política de rastreo.
               </li>
             )}
             {fotosPendientes > 0 && (
