@@ -22,23 +22,23 @@ create function pg_temp.r(p_id uuid) returns jsonb language sql as $$
   select x from jsonb_array_elements(public.erp_compras_recorrido(current_date - 60, current_date + 1)) x where x ->> 'id' = p_id::text
 $$;
 
-insert into auth.users (email) values ('gg570@reynales.test') returning id as gg \gset
-insert into auth.users (email) values ('jaf570@reynales.test') returning id as jaf \gset
-insert into auth.users (email) values ('con570@reynales.test') returning id as con \gset
-insert into auth.users (email) values ('alm570@reynales.test') returning id as alm \gset
+insert into auth.users (email) values ('gg572@reynales.test') returning id as gg \gset
+insert into auth.users (email) values ('jaf572@reynales.test') returning id as jaf \gset
+insert into auth.users (email) values ('con572@reynales.test') returning id as con \gset
+insert into auth.users (email) values ('alm572@reynales.test') returning id as alm \gset
 update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'gg';
 update public.usuarios set activo = true, perfiles = '{tesoreria}' where id in (:'con', :'jaf');
 update public.usuarios set activo = true, perfiles = '{almacen}' where id = :'alm';
 delete from public.erp_cargos;
 insert into public.erp_cargos (usuario_id, cargo) values (:'gg', 'gerente_general'), (:'jaf', 'jefe_adm_financiero'), (:'con', 'contadora');
-insert into public.terceros (nombre, documento) values ('Productor A 570', '5700001') returning id as ta \gset
-insert into public.terceros (nombre, documento) values ('Productor B 570', '5700002') returning id as tb \gset
-insert into public.terceros (nombre, documento) values ('Taller 570', '5700003') returning id as tc \gset
+insert into public.terceros (nombre, documento) values ('Productor A 572', '5720001') returning id as ta \gset
+insert into public.terceros (nombre, documento) values ('Productor B 572', '5720002') returning id as tb \gset
+insert into public.terceros (nombre, documento) values ('Taller 572', '5720003') returning id as tc \gset
 select id as soya from public.productos where nombre = 'Soya en grano' \gset
-insert into public.cuentas_bancarias (banco, moneda, tipo, clase) values ('Caja 570', 'BOB', 'efectivo', 'caja') returning id as ba \gset
+insert into public.cuentas_bancarias (banco, moneda, tipo, clase) values ('Caja 572', 'BOB', 'efectivo', 'caja') returning id as ba \gset
 insert into public.erp_saldos_iniciales (cuenta_id, fecha, monto, estado) values (:'ba', :'hoy'::date - 30, 1000000, 'aprobado');
 
-insert into public.proveedores (codigo, nombre, tercero_id) values ('P570', 'Productor A 570', :'ta') returning id as prv \gset
+insert into public.proveedores (codigo, nombre, tercero_id) values ('P572', 'Productor A 572', :'ta') returning id as prv \gset
 
 -- La báscula y la calidad tienen sus propias pruebas: aquí quedan los camiones cerrados, con su descuento.
 set local session_replication_role = replica;
@@ -47,7 +47,7 @@ insert into public.erp_lotes_soya (tercero_id, producto_id) values (:'tb', :'soy
 create temp table cam as select gen_random_uuid() id, l lote, n, kg from (values ('a', 474640.0), ('b', 808018.0)) t (l, total)
   cross join lateral (select n, case when n < ceil(total / 30000) then 30000 else total - 30000 * (ceil(total / 30000) - 1) end kg from generate_series(1, ceil(total / 30000)::integer) n) g;
 insert into public.recepciones_planta (id, fecha, proveedor_id, producto_id, placa, bruto_kg, tara_kg, descuento_kg, humedad_pct, impurezas_pct, humedad_base, impurezas_base, silo_id, lote_id, estado, tipo)
-  select id, now() - interval '2 days', :'prv', :'soya', '570' || upper(lote) || n, kg + 15000 + 100, 15000, 100, 12, 1, 13, 1, gen_random_uuid(), gen_random_uuid(), 'cerrada', 'materia_prima' from cam;
+  select id, now() - interval '2 days', :'prv', :'soya', '572' || upper(lote) || n, kg + 15000 + 100, 15000, 100, 12, 1, 13, 1, gen_random_uuid(), gen_random_uuid(), 'cerrada', 'materia_prima' from cam;
 insert into public.erp_lote_camiones (recepcion_id, lote_id) select id, case lote when 'a' then :'la'::uuid else :'lb'::uuid end from cam;
 set local session_replication_role = origin;
 select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') as libro from public.erp_libro t \gset
@@ -137,7 +137,7 @@ reset role;
 -- A08 · Compra de Bs 100.000 con anticipo previo de 15.000 y pago de 40.000: saldo 45.000.
 select pg_temp.como(:'con'); set local role authenticated;
 select public.erp_pago_registrar(format('{"tipo":"anticipo","tercero_id":"%s","moneda":"BOB","monto":15000,"medio":"efectivo","nota":"Anticipo"}', :'tc')::jsonb) as an \gset
-select public.erp_pago_urgente(:'an', 'Prueba 570');
+select public.erp_pago_urgente(:'an', 'Prueba 572');
 select public.erp_compra_registrar(format('{"tercero_id":"%s","area":"Mantenimiento","moneda":"BOB","forma_pago":"credito","plazo_dias":30,"lineas":[{"descripcion":"Repuestos","cantidad":100,"unidad":"u","precio":1000}]}', :'tc')::jsonb) as co \gset
 reset role;
 select pg_temp.como(:'gg'); set local role authenticated;
@@ -157,7 +157,7 @@ reset role;
 select pg_temp.verificar(public.erp__saldo_cuenta(:'ba', :'hoy') = :caja, 'A08: aplicar el anticipo no mueve la caja');
 select pg_temp.como(:'con'); set local role authenticated;
 select public.erp_pago_registrar(format('{"tipo":"pago","tercero_id":"%s","moneda":"BOB","monto":40000,"medio":"efectivo","origen_tipo":"compra","origen_id":"%s"}', :'tc', :'co')::jsonb) as pg \gset
-select public.erp_pago_urgente(:'pg', 'Prueba 570');
+select public.erp_pago_urgente(:'pg', 'Prueba 572');
 reset role;
 select pg_temp.como(:'gg'); set local role authenticated;
 select public.erp_pago_decidir(:'pg', true, null); select public.erp_pago_hacer(:'pg', :'ba', 'T-2');
@@ -187,8 +187,8 @@ select pg_temp.verificar(not exists (
    where coalesce(r.saldo, 0) <> coalesce(p.saldo, 0)), 'cada saldo del recorrido es igual al de Finanzas');
 
 -- La parte hereda la planta de su lote, sin asignarla de nuevo.
-insert into public.unidades_negocio (nombre, orden) values ('Planta 570', 970) returning id as pla \gset
-insert into public.fin_ambitos (origen_tipo, origen_id, unidad_id, motivo) values ('soya', :'la', :'pla', 'Prueba 570');
+insert into public.unidades_negocio (nombre, orden) values ('Planta 572', 970) returning id as pla \gset
+insert into public.fin_ambitos (origen_tipo, origen_id, unidad_id, motivo) values ('soya', :'la', :'pla', 'Prueba 572');
 select pg_temp.verificar(public.fin__unidad('soya', :'pa') = :'pla' and public.fin__unidad('soya_ajuste', :'aj') = :'pla' and public.fin__unidad('soya', :'lb') is null, 'la parte y sus ajustes son de la planta del lote');
 
 -- Accesos.

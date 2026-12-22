@@ -1,5 +1,5 @@
 /**
- * F4 · Compras hasta el pago. La deuda, los pagos y los anticipos salen de la base (20280503000100_f4_compras_acopio.sql);
+ * F4 · Compras hasta el pago. La deuda, los pagos y los anticipos salen de la base (20280505000100_f4_compras_acopio.sql);
  * aquí se ordenan los avisos, los filtros y los totales. Lo recibido sin precio se cuenta en kilos y nunca en dinero.
  */
 import type { Moneda } from './erp.ts';

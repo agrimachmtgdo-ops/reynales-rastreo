@@ -175,7 +175,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
   [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
-  [[ "$f" == *20280503000100_f4_compras_acopio.sql ]] && continue
+  [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3206,12 +3206,12 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f3-antes.s
 # Plan Maestro · F4: compras y acopio hasta el pago. La reversión debe dejar la base como estaba.
 echo "→ F4 · compras y acopio"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f4-antes.sql
-"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_f4_compras_acopio.sql
-"${PSQL[@]}" -d "$DB" -f tests/570_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f tests/572_f4_compras_acopio.sql
 echo "→ ida y vuelta de la reversión (F4)"
-"${PSQL[@]}" -d "$DB" -f revertir/20280503000100_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280505000100_f4_compras_acopio.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f4-antes.sql - || { echo "FALLÓ: la reversión de F4 no dejó la base como estaba"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

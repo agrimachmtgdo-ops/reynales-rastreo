@@ -1,4 +1,4 @@
--- Revierte 20280503000100_f4_compras_acopio. Se detiene si ya hay partes de lote, referencias o documentos: primero hay que copiarlos.
+-- Revierte 20280505000100_f4_compras_acopio. Se detiene si ya hay partes de lote, referencias o documentos: primero hay que copiarlos.
 do $$
 begin
   if exists (select 1 from public.erp_lotes_soya where lote_origen_id is not null or revisar_el is not null or ref_precio_t is not null) or exists (select 1 from public.erp_docs_proveedor) then
