@@ -22,5 +22,5 @@ test('cuándo: hoy solo la hora; mañana y ayer con palabra', () => {
   assert.equal(cuandoTarea('2026-12-05T15:00:00-04:00', ahora), '15:00');
   assert.equal(cuandoTarea('2026-12-06T09:00:00-04:00', ahora), 'mañana 09:00');
   assert.equal(cuandoTarea('2026-12-04T09:00:00-04:00', ahora), 'ayer 09:00');
-  assert.match(cuandoTarea('2026-12-12T09:00:00-04:00', ahora), /12 dic 09:00$/);
+  assert.match(cuandoTarea('2026-12-12T09:00:00-04:00', ahora), /^sáb 12\/12\/2026 09:00$/);
 });

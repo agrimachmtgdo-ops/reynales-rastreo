@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -30,14 +32,19 @@ export default async function HojaPolitica({ searchParams }: { searchParams: Pro
 
   if (error || !pol) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
-        <p className="mensaje-error">{error ? `No se pudo cargar la política: ${error.message}` : 'No hay una política vigente.'}</p>
+        <p className="mensaje-error">{error ? `No se pudo cargar la política: ${detalleError(error)}` : 'No hay una política vigente.'}</p>
         <Link href="/catalogos/politica">← Volver a la política de rastreo</Link>
       </section>
+      </>
     );
   }
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta hoja-politica">
       <div className="acciones-reporte no-imprimir" style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 12 }}>
         <Link className="enlace-secundario" href="/catalogos/politica">← Política de rastreo</Link>
@@ -103,5 +110,6 @@ export default async function HojaPolitica({ searchParams }: { searchParams: Pro
       <h2 style={{ fontSize: 16 }}>Política de rastreo · versión {pol.version}</h2>
       <div style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.45 }}>{pol.texto}</div>
     </section>
+    </>
   );
 }

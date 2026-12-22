@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { horaBolivia, horarioTurnoTexto } from '@/lib/turnos';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 const t1 = (kg: number) => Math.round(kg / 100) / 10;
 
 /** Turnos v3: la lista de turnos en Excel, con los mismos filtros de la pantalla (todas las páginas). */
-export async function GET(req: Request) {
+async function generar(req: Request) {
   const sp = Object.fromEntries(new URL(req.url).searchParams.entries());
   const f = leerFiltros(sp);
   const { data: permisos } = await consultarPermisos();
@@ -45,3 +46,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

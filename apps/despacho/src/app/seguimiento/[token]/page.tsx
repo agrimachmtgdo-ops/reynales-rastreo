@@ -1,3 +1,4 @@
+import { diaCortoBo, fechaBo } from '@/lib/fechas';
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import { ErrorConsulta } from '@/lib/errores';
@@ -131,21 +132,18 @@ async function consultar(token: string): Promise<{ s: Seguimiento; pedido: Pedid
   };
 }
 
-/** «jue 3 dic» en la zona del destino. */
+/** «jue 03/12/2026» en la zona del destino. */
 function diaCorto(iso: string, zona: string): string {
-  return new Intl.DateTimeFormat('es-BO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zona })
-    .format(new Date(iso)).replace(/\./g, '').replace(',', '');
+  return diaCortoBo(iso, zona).toLowerCase();
 }
 const horaCorta = (iso: string, zona: string) =>
   new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zona }).format(new Date(iso));
 /** Fecha calendario (AAAA-MM-DD) de un instante en la zona dada. */
 const diaIso = (iso: string, zona: string) =>
   new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zona }).format(new Date(iso));
-/** 2026-12-04 → «vie 4 dic 2026» (la fecha comprometida no tiene hora). */
+/** 2026-12-04 → «vie 04/12/2026» (la fecha comprometida no tiene hora). */
 function fechaCompromiso(fecha: string): string {
-  const d = new Date(`${fecha.slice(0, 10)}T12:00:00Z`);
-  return new Intl.DateTimeFormat('es-BO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-    .format(d).replace(/\./g, '').replace(/,/g, '').replace(/ de /g, ' ');
+  return diaCortoBo(fecha.slice(0, 10)).toLowerCase();
 }
 /** Redondea un rango a la media hora (el inicio hacia abajo y el fin hacia arriba): una estimación no lleva minutos exactos. */
 function redondear(r: { desde: string; hasta: string }): { desde: string; hasta: string } {
@@ -155,24 +153,20 @@ function redondear(r: { desde: string; hasta: string }): { desde: string; hasta:
     hasta: new Date(Math.ceil(new Date(r.hasta).getTime() / media) * media).toISOString(),
   };
 }
-const diaMes = (iso: string, zona: string) =>
-  new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', timeZone: zona }).format(new Date(iso)).replace(/\./g, '');
 const diaSemana = (iso: string, zona: string) =>
   new Intl.DateTimeFormat('es-BO', { weekday: 'short', timeZone: zona }).format(new Date(iso)).replace(/\./g, '');
-/** Rango de llegada legible: «jue 3 dic» + «entre 14:00 y 18:00», o «2 al 3 dic» + «entre mié 14:00 y jue 02:00». */
+/** Rango de llegada legible: «jue 03/12/2026» + «entre 14:00 y 18:00», o «02/12/2026 al 03/12/2026» + «entre mié 14:00 y jue 02:00». */
 function textoRango(r: { desde: string; hasta: string }, zona: string): { dia: string; horas: string; corto: string } {
   const { desde, hasta } = redondear(r);
   if (diaIso(desde, zona) === diaIso(hasta, zona)) {
     return { dia: diaCorto(desde, zona), horas: `entre ${horaCorta(desde, zona)} y ${horaCorta(hasta, zona)}`,
       corto: `${mayuscula(diaCorto(desde, zona))}, ${horaCorta(desde, zona)}–${horaCorta(hasta, zona)}` };
   }
-  const mismoMes = diaIso(desde, zona).slice(0, 7) === diaIso(hasta, zona).slice(0, 7);
-  const inicio = mismoMes ? diaMes(desde, zona).split(' ')[0] : diaMes(desde, zona);
-  return { dia: `${inicio} al ${diaMes(hasta, zona)}`,
+  return { dia: `${fechaBo(desde, zona)} al ${fechaBo(hasta, zona)}`,
     horas: `entre ${diaSemana(desde, zona)} ${horaCorta(desde, zona)} y ${diaSemana(hasta, zona)} ${horaCorta(hasta, zona)}`,
     corto: `${mayuscula(diaCorto(desde, zona))} ${horaCorta(desde, zona)} a ${diaSemana(hasta, zona)} ${horaCorta(hasta, zona)}` };
 }
-/** Primera letra en mayúscula («jue 3 dic» → «Jue 3 dic»). */
+/** Primera letra en mayúscula («jue 03/12/2026» → «Jue 03/12/2026»). */
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function Encabezado({ whatsapp, actualizado }: { whatsapp?: string | null; actualizado?: string }) {

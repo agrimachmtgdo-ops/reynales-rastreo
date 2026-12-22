@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { veLiquidacionAcopio } from '@/lib/perfiles';
 import { hoyBolivia } from '@/lib/reportes';
@@ -19,20 +20,20 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export default async function PaginaNuevaLiquidacion({ searchParams }: { searchParams: Promise<{ productor?: string; id?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const id = sp.id && UUID.test(sp.id) ? sp.id : null;
   const cabecera = (
     <CabeceraAcopio titulo={id ? 'Recalcular liquidación' : 'Nueva liquidación'} seccion="liquidaciones" permisos={permisos}
       bajada="Se ve el cálculo antes de guardar. Se guarda como borrador; después se envía a revisión y la aprueba gerencia o el administrador." />
   );
   if (!veLiquidacionAcopio(permisos)) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las liquidaciones las preparan producción, gerencia y el administrador.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las liquidaciones las preparan producción, gerencia y el administrador.</div></section></>;
   }
   const reglas = await leerConfiguracionLiquidacion(supabase);
-  if (!reglas) return <section className="rp-pagina">{cabecera}<SinLiquidacion /></section>;
+  if (!reglas) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinLiquidacion /></section></>;
   const borrador = id ? await leerLiquidacion(supabase, id) : null;
   if (id && (!borrador || borrador.estado !== 'borrador')) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Solo se recalcula una liquidación en borrador. <Link href="/acopio/liquidaciones">Volver</Link></div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Solo se recalcula una liquidación en borrador. <Link href="/acopio/liquidaciones">Volver</Link></div></section></>;
   }
   const productor = borrador?.productor.id ?? (sp.productor && UUID.test(sp.productor) ? sp.productor : null);
   const config = await leerConfiguracion(supabase);
@@ -47,6 +48,8 @@ export default async function PaginaNuevaLiquidacion({ searchParams }: { searchP
     : [[], [], null];
   const seleccion = borrador ? borrador.boletas.map((b) => b.id) : [];
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {borrador ? (
@@ -71,5 +74,6 @@ export default async function PaginaNuevaLiquidacion({ searchParams }: { searchP
           seleccion={seleccion} observaciones={borrador?.observaciones ?? null} />
       )}
     </section>
+    </>
   );
 }

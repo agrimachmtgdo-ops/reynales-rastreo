@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -27,9 +29,9 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
   const [{ data: yoBase }, { data: crudo, error: eP }] = await Promise.all([
     supabase.rpc('erp_yo'), supabase.rpc('erp_posicion', { p_dias: dias === '30' ? 30 : 7 }),
   ]);
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Posición diaria" />;
-  if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <FaltaMigracion titulo="Posición diaria" fase={4} />;
-  if (eP || !crudo) return <><Encabezado titulo="Posición diaria" /><Resultado error={eP?.message ?? 'No se pudo leer la posición.'} /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Posición diaria" /></>;
+  if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <><AvisoLectura /><FaltaMigracion error={eP} titulo="Posición diaria" /></>;
+  if (eP || !crudo) return <><AvisoLectura /><Encabezado titulo="Posición diaria" /><Resultado error={eP ? detalleError(eP) : 'No se pudo leer la posición.'} /></>;
   const p = crudo as Posicion;
   const [ctas, concil] = await Promise.all([supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_conciliaciones_lista')]);
   const cobertura = ctas.error ? 'No se pudo comprobar si las cuentas tienen su saldo inicial aprobado.'
@@ -48,6 +50,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Posición diaria" ayuda={`Hoy ${fechaCorta(p.hoy)}, con lo previsto hasta el ${fechaCorta(p.hasta)}.`}>
         <nav className="segmento-estado" aria-label="Período">
           <Link href="/erp/posicion" aria-current={p.dias === 7 ? 'page' : undefined}>7 días</Link>

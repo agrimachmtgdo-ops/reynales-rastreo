@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { cierraPorDia, type LineaCierre } from '@/lib/cierreDia';
 import { Fragment } from 'react';
 import Link from 'next/link';
@@ -398,6 +399,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   };
 
   return (
+    <>
+    <AvisoLectura />
     <section className={`rp-pagina rv-pagina${decision.muestra ? ' con-decision' : ''}`}>
       <header className="rv-cabecera">
         <div>
@@ -537,6 +540,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
       <ParteImpreso d={datosParte} />
     </section>
+    </>
   );
 }
 

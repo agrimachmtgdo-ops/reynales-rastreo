@@ -1,3 +1,4 @@
+import { fechaHoraBo } from './fechas.ts';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -24,7 +25,7 @@ export async function datosDespachosExportar(url: string): Promise<
   if (!permisos.veReportesPlanta && !permisos.esComercial) return { ok: false, respuesta: new Response('Sin acceso a este reporte.', { status: 403 }) };
   const [r, autor] = await Promise.all([cargarReporteDespachos(supabase, f), nombreAutor(supabase)]);
   if (r.error) return { ok: false, respuesta: new Response(`No se pudo leer: ${r.error}`, { status: 500 }) };
-  const emitido = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+  const emitido = fechaHoraBo(new Date().toISOString());
   return { ok: true, f, filas: r.filas, t: r.t, programado: r.programado, filtros: textoFiltros(f, r.opciones), autor, emitido, empresa: (await empresaPublica()).nombre_corto };
 }
 

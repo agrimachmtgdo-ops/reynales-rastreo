@@ -1,29 +1,27 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { FilaRecordada } from '@/lib/porteria';
+import { fechaHoraBo } from '@/lib/fechas';
+import { listaRecordada, olvidarDeOtros, recordarLista, type FilaRecordada } from '@/lib/porteria';
 
 type Guardada = { leida: string; filas: FilaRecordada[] };
 
 /**
  * Última lista válida de una fuente de Portería. Con `filas` la guarda en esta pestaña del navegador; con `null`
  * (la consulta falló) muestra la guardada con su hora. Es solo de consulta: no tiene botones ni semáforo.
+ * Pertenece a quien la leyó: al entrar otra persona en el mismo equipo se borra y nunca se muestra.
  */
-export default function UltimaLista({ clave, leida, filas }: { clave: string; leida: string; filas: FilaRecordada[] | null }) {
+export default function UltimaLista({ usuario, clave, leida, filas }: { usuario: string; clave: string; leida: string; filas: FilaRecordada[] | null }) {
   const [guardada, setGuardada] = useState<Guardada | null>(null);
   useEffect(() => {
     try {
-      if (filas) {
-        sessionStorage.setItem(`porteria:${clave}`, JSON.stringify({ leida, filas } satisfies Guardada));
-        setGuardada(null);
-      } else {
-        const t = sessionStorage.getItem(`porteria:${clave}`);
-        setGuardada(t ? (JSON.parse(t) as Guardada) : null);
-      }
+      olvidarDeOtros(sessionStorage, usuario);
+      if (filas && usuario) recordarLista(sessionStorage, usuario, clave, leida, filas);
+      setGuardada(filas ? null : listaRecordada(sessionStorage, usuario, clave));
     } catch { /* sin almacenamiento: no hay última lista que mostrar */ }
-  }, [clave, leida, filas]);
+  }, [usuario, clave, leida, filas]);
   if (filas) return null;
   if (!guardada) return <p className="pt-vacio">No hay una lista anterior guardada en este equipo. Confirme por teléfono con logística o almacén.</p>;
-  const hora = new Date(guardada.leida).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const hora = fechaHoraBo(guardada.leida);
   return (
     <div className="pt-ultima">
       <p><strong>Última lista leída: {hora}.</strong> Es solo de consulta y puede haber cambiado: no autoriza ninguna salida. Confirme con almacén.</p>

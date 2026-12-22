@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -16,7 +17,7 @@ import { cargarEventos, leerFiltrosEventos, parametrosEventos } from './datos';
 
 export const dynamic = 'force-dynamic';
 
-const fecha = (iso: string) => new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fecha = (iso: string) => new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const bs = (n: number) => formatoBs(n, 0);
 
 /** Reportes R3b: eventos de transportistas del mes y liquidación sugerida para la reunión mensual. */
@@ -40,6 +41,7 @@ export default async function PaginaEventos({ searchParams }: { searchParams: Pr
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Eventos y liquidación"
         descripcion={<>{titulo}. El sistema detecta los eventos; logística, gerencia o el administrador los confirman o justifican. La liquidación es una propuesta para la reunión mensual: el pago se hace fuera del sistema.</>}

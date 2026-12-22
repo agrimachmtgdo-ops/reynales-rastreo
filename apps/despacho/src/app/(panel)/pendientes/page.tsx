@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaFechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -59,11 +61,14 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
 
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <div className="alr-pagina">
         <h1>Pendientes</h1>
         <p className="aviso-alerta" role="alert">{mensajeLectura('el centro de alarmas', { code: codigo, message: error })} Mientras tanto no se sabe cuántas alarmas esperan su intervención.</p>
         <Link className="boton secundario" href="/pendientes">Volver a leer</Link>
       </div>
+      </>
     );
   }
 
@@ -83,7 +88,7 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
   const lista = vista === 'abiertas' ? abiertas : vista === 'atencion' ? enAtencion : vista === 'pospuestas' ? pospuestas : vista === 'resumen' ? deResumen : hoy;
   const areas = [...new Set(todas.concat(resueltasHoy.filas).map((a) => a.area))];
   const conVista = (x: Vista) => `/pendientes?v=${x}${area ? `&area=${area}` : ''}`;
-  const fecha = new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' });
+  const fecha = diaFechaBo(new Date().toISOString());
   const avisos = (avisosMes as AvisosResumen | null) ?? null;
   const mes = tiemposMes ? calcularTiempos(tiemposMes as FilaTiempo[]) : null;
   const metaMes = avisos?.meta ?? 90;
@@ -91,6 +96,8 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
   const quien = (a: Alarma) => (a.tomada_por ? a.tomada_nombre ?? 'alguien' : null);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="alr-pagina">
       <div className="alr-cabecera">
         <div>
@@ -194,6 +201,7 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
         está atendiendo pasan a «En atención». Para recibir avisos con el panel cerrado, active los avisos en este mismo equipo.
       </p>
     </div>
+    </>
   );
 }
 

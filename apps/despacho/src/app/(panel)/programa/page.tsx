@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo, fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -17,11 +19,10 @@ const diaSemana = (f: string) => DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()];
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const textoDias = (d: number) => d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : d > 0 ? `en ${d} días` : `hace ${-d} días`;
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** «vie 4 dic» */
-const fechaCorta = (f: string) => `${DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+/** «Vie 04/12/2026» */
+const fechaCorta = (f: string) => diaCortoBo(f.slice(0, 10));
 
 /** Programa de envíos: envíos confirmados por fecha de carga, con su etapa y su riesgo. */
 export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; cliente?: string; plan?: string }> }) {
@@ -52,11 +53,14 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   ]);
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta"><h1>Programa de despachos</h1>
         <div className="mensaje-error">
           {mensajeLectura('el programa de envíos', error)}
         </div>
       </section>
+      </>
     );
   }
   const diasAnticipacion = Number(dias ?? 4);
@@ -142,6 +146,8 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const enviosIncompletos = activos.filter((f) => camionesCubiertos(f) < f.camiones_necesarios).length;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-programa">
       <div className="cabecera-pagina">
         <div>
@@ -288,7 +294,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               </span>
               <div>
                 <h2>
-                  Carga del {diaSemana(fecha)} {Number(fecha.slice(8, 10))} de {MESES_LARGOS[Number(fecha.slice(5, 7)) - 1]}
+                  Carga del {diaSemana(fecha)} {fechaBo(fecha)}
                   <span className={`chip-dia dia-${tono}`}>{mayuscula(textoDias(d))}</span>
                 </h2>
                 <span className="meta-fecha-carga">
@@ -380,6 +386,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
         </section>
       )}
     </div>
+    </>
   );
 }
 

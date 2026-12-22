@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { ETIQUETA_ETAPA } from '@reynales/shared';
 import { buscarMisiones } from '@/lib/misiones';
 import { formatoHora } from '@/lib/tipos';
@@ -10,7 +11,7 @@ const celda = (v: unknown) => {
   return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const p = new URL(peticion.url).searchParams;
   const { filas, error } = await buscarMisiones(
     { q: p.get('q') ?? undefined, etapa: p.get('etapa') ?? undefined, desde: p.get('desde') ?? undefined, hasta: p.get('hasta') ?? undefined,
@@ -41,3 +42,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
@@ -21,7 +22,7 @@ type Fila = {
 export default async function PaginaAcopio({ searchParams }: { searchParams: Promise<{ periodo?: string; q?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const periodo = PERIODOS[sp.periodo ?? ''] ? sp.periodo! : 'semana';
   const q = (sp.q ?? '').trim().toLowerCase();
   const hoy = hoyBolivia();
@@ -42,6 +43,8 @@ export default async function PaginaAcopio({ searchParams }: { searchParams: Pro
   const falta = !config?.tipo_proveedor_id || !config.producto_id || config.tara_saco_kg == null;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <CabeceraAcopio
         titulo="Boletas de acopio"
@@ -104,5 +107,6 @@ export default async function PaginaAcopio({ searchParams }: { searchParams: Pro
         </table>
       </div>
     </section>
+    </>
   );
 }

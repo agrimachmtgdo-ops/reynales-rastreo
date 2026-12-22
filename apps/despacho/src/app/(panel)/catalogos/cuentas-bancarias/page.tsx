@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -125,7 +126,7 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
   const edita = permisos.gestionaCobranzas;
   const aviso = !permisos.veCobranzas
     ? 'Las cuentas bancarias las ven administración, gerencia, tesorería y comercial.'
-    : error ? 'Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).' : null;
+    : error ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : null;
 
   const editando = edita && !aviso ? cuentas.find((c) => c.id === sp.editar) : undefined;
   const creando = edita && !aviso && !editando && sp.nueva === '1';
@@ -152,6 +153,8 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
       ],
     };
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-catalogos pagina-edicion-catalogo">
         <CabeceraCatalogo
           activa="cuentas"
@@ -170,6 +173,7 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
           <CamposCuenta c={editando} />
         </FormularioCatalogo>
       </div>
+      </>
     );
   }
 
@@ -178,6 +182,8 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
   const enUsd = activas.filter((c) => c.moneda === 'USD').length;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos pagina-cuentas-bancarias">
       <CabeceraCatalogo
         activa="cuentas"
@@ -280,5 +286,6 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
         </>
       )}
     </div>
+    </>
   );
 }

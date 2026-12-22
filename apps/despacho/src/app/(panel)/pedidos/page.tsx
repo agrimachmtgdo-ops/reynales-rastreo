@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo } from '@/lib/fechas';
 import { mensajeLectura } from '@/lib/errores';
 import { todasLasFilas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
@@ -31,13 +33,8 @@ const ABIERTOS = ['borrador', 'confirmado', 'en_ejecucion'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Día de la semana de una fecha AAAA-MM-DD («Viernes»). */
 const diaSemana = (f: string) => mayuscula(new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', timeZone: 'UTC' }));
-/** «Jue 3 dic» para la tarjeta de próxima carga. */
-const fechaCorta = (f: string) => {
-  const d = new Date(`${f}T12:00:00Z`);
-  const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
-  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
-  return `${mayuscula(dia)} ${d.getUTCDate()} ${mes}`;
-};
+/** «Jue 03/12/2026» para la tarjeta de próxima carga. */
+const fechaCorta = (f: string) => diaCortoBo(f);
 /** Toneladas sin decimales para las tarjetas («931 t»). */
 const redondo = (t: number) => formatoToneladas(Math.round(t));
 const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'vence hoy' : d === 1 ? 'mañana' : `en ${d} días`;
@@ -70,9 +67,12 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   ]);
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta"><h1>Pedidos</h1>
         <div className="mensaje-error">{mensajeLectura('la lista de pedidos', { code: codigo, message: error })}</div>
       </section>
+      </>
     );
   }
   const filas = leidas as unknown as FilaPedido[];
@@ -144,6 +144,8 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos">
       <div className="cabecera-pagina">
         <div>
@@ -326,6 +328,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         )}
       </section>
     </div>
+    </>
   );
 }
 

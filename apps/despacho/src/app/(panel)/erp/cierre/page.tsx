@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -24,19 +27,19 @@ type Ajuste = {
 type YoCierre = { ve: boolean; registra: boolean; gg: boolean; jefe: boolean };
 
 const TONO_MES: Record<string, Tono> = { abierto: 'neutral', firmado_jefe: 'espera', devuelto: 'error', cerrado: 'ok' };
-const fechaHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' }) : '');
+const fechaHora = (iso: string | null) => (iso ? fechaHoraBo(iso) : '');
 
 /** ERP › Cierre mensual: lista de control, paquete para la contadora y las dos firmas (Jefe adm. financiero y Gerente General). */
 export default async function PaginaCierre({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; mes?: string }> }) {
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoBase }, { data: yoCrudo, error: eYo }] = await Promise.all([supabase.rpc('erp_yo'), supabase.rpc('erp_yo_cierre')]);
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Cierre mensual" />;
-  if (eYo) return <FaltaMigracion titulo="Cierre mensual" fase={4} />;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Cierre mensual" /></>;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Cierre mensual" /></>;
   const yo = (yoCrudo ?? {}) as YoCierre;
-  if (!yo.ve) return <SinAcceso titulo="Cierre mensual" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Cierre mensual" /></>;
 
-  if (mes && /^\d{4}-\d{2}-01$/.test(mes)) return <DetalleMes mes={mes} yo={yo} ok={ok} error={error} />;
+  if (mes && /^\d{4}-\d{2}-01$/.test(mes)) return <><AvisoLectura /><DetalleMes mes={mes} yo={yo} ok={ok} error={error} /></>;
 
   const [{ data: ls }, { data: aj }] = await Promise.all([supabase.rpc('erp_cierre_lista'), supabase.rpc('erp_ajustes_cierre_lista')]);
   const meses = (ls ?? []) as Fila[];
@@ -44,6 +47,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Cierre mensual" ayuda="Cada mes lo firma el Jefe administrativo financiero hasta el día 5 y después el Gerente General. Con las dos firmas, el mes queda cerrado." />
       <ComoFunciona>
         <p>Antes de firmar, la lista de control debe quedar en cero: compras sin aprobar o recibir, cobros sin confirmar, caja chica sin rendir o sin arqueo y bancos sin conciliar. La soya sin precio se informa, pero no impide cerrar.</p>
@@ -88,7 +92,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
 async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; ok?: string; error?: string }) {
   const supabase = await crearClienteServidor();
   const { data, error: eM } = await supabase.rpc('erp_cierre_ver', { p_mes: mes });
-  if (eM || !data) return <><Encabezado titulo="Cierre mensual" /><Resultado error={eM?.message ?? 'No se encontró ese mes.'} /></>;
+  if (eM || !data) return <><Encabezado titulo="Cierre mensual" /><Resultado error={eM ? detalleError(eM) : 'No se encontró ese mes.'} /></>;
   const m = data as MesCierre;
   const cerrado = m.estado === 'cerrado';
   const [{ data: aj }, { data: ctas }, { data: ters }] = await Promise.all([

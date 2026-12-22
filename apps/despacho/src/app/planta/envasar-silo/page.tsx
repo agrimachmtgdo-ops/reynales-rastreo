@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -19,5 +20,5 @@ export default async function PaginaEnvasarSilo({ searchParams }: { searchParams
     if (sp.linea) q.set('linea', sp.linea);
     redirect(`/produccion/envasado${q.size ? `?${q}` : ''}`);
   }
-  return <PantallaEnvasado silo={sp.silo} linea={sp.linea} volver={{ href: '/planta', texto: 'Turnos' }} />;
+  return <><AvisoLectura /><PantallaEnvasado silo={sp.silo} linea={sp.linea} volver={{ href: '/planta', texto: 'Turnos' }} /></>;
 }

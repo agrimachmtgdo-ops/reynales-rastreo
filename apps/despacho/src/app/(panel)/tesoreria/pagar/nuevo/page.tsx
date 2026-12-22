@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -16,7 +18,7 @@ export default async function PaginaNuevoDocumento({ searchParams }: { searchPar
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [ter, con, cen, tcData, lim, ret, ban] = await Promise.all([
     supabase.rpc('terceros_lista'),
@@ -28,7 +30,7 @@ export default async function PaginaNuevoDocumento({ searchParams }: { searchPar
     supabase.from('configuracion').select('valor').eq('clave', 'cxp_bancarizacion').maybeSingle(),
   ]);
   if (!ret.data) {
-    return <section className="tarjeta"><h1>Registrar documento por pagar</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cuentas por pagar (20280207000100_erp_e5a_cxp.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Registrar documento por pagar</h1><div className="mensaje-error">{mensajeLectura('esta información', ret.error)}</div></section></>;
   }
   const l = (lim.data ?? {}) as Partial<Limites>;
   const limites: Limites = {
@@ -61,6 +63,8 @@ export default async function PaginaNuevoDocumento({ searchParams }: { searchPar
   }
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -75,5 +79,6 @@ export default async function PaginaNuevoDocumento({ searchParams }: { searchPar
         hoy={hoyLaPaz()} tcHoy={leerEstado(tcData.data)?.valor_hoy ?? null} limites={limites} retenciones={leerRetenciones(ret.data.valor)}
         umbralBanco={Number(ban.data?.valor ?? UMBRAL_BANCARIZACION)} inicial={inicial} />
     </div>
+    </>
   );
 }

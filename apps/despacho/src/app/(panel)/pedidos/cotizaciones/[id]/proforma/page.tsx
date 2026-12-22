@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -46,6 +47,8 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
   const k = contenidoProforma(datos);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-documento carta">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/pedidos/cotizaciones/${id}`}>‹ Volver a la cotización</Link>
@@ -137,5 +140,6 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
         </div>
       ))}
     </section>
+    </>
   );
 }

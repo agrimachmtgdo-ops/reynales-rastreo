@@ -20,7 +20,7 @@ const numero = (v: string | null): number | null => {
 };
 
 function mensajeComercial(m: string): string {
-  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración del flujo comercial (V0).';
+  if (m.includes('Could not find') || m.includes('does not exist')) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   return mensajeError(m);
 }
 

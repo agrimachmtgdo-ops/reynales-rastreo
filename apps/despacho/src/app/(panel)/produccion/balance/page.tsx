@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -24,7 +26,7 @@ const textoSemaforo = (s: Semaforo, d: number | null | undefined) =>
   s === 'sin_datos' ? 'Sin datos' : s === 'incompleto' ? 'Incompleto' : s === 'error_datos' ? 'Error de datos' : s === 'estimado' ? 'Estimado' : pct(d);
 const hora = (h: string) => h.slice(0, 5);
 const diaCorto = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Producción → Balance oficial (diseño Subframe «Balance T1 - día y semana oficial»): el balance que cuenta es el del día
@@ -87,10 +89,10 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
     </nav>
   );
 
-  if (!linea) return <section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section>;
+  if (!linea) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section></>;
   if (error) {
-    return <section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
-      {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración del balance oficial (20270423000100_balance_t1b.sql).' : error.message}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
+      {error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div></section></>;
   }
 
   const rend = b ? cifrasRendimiento(b) : null;
@@ -115,6 +117,8 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   if (o?.periodo === 'semana') {
     const excl = o.excluidos ?? [];
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         {cabecera}{pestañas}
         {resumen ?? <p className="vacio-catalogo">Ningún día de esta semana se puede calcular todavía.</p>}
@@ -176,6 +180,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         </div>
         <p className="ayuda">La semana va de lunes a domingo, con tolerancia de ± {Number(b?.tolerancias?.semana ?? 1).toLocaleString('es-BO')} %. Comercial y logística no ven esta página.</p>
       </section>
+      </>
     );
   }
 
@@ -185,6 +190,8 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const ini = Number(p?.inicio_kg ?? 0), fin = Number(p?.fin_kg ?? 0);
   const md = b?.merma_destino;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}{pestañas}
       {resumen ?? <p className="vacio-catalogo">No hay turnos de {linea.nombre} este día.</p>}
@@ -236,5 +243,6 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
       </p>
       <p className="ayuda">Envasado con peso real: big bags con peso de balanza y sacos corregidos con la muestra de 5 sacos del turno. Comercial y logística no ven esta página.</p>
     </section>
+    </>
   );
 }

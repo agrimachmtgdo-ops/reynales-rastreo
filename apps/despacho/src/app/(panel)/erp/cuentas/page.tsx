@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -31,14 +32,14 @@ export default async function PaginaCuentas({ searchParams }: {
   const { ok, error, nuevo, cuenta, dias = '7' } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
-  if (eYo) return <FaltaMigracion titulo="Cuentas y movimientos" fase={3} />;
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Cuentas y movimientos" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Cuentas y movimientos" /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Cuentas y movimientos" /></>;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
   const [{ data: ctas, error: eCtas }, { data: trs, error: eTrs }, concil] = await Promise.all([
     supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_traspasos_lista'), supabase.rpc('erp_conciliaciones_lista'),
   ]);
-  if (eCtas) return <><Encabezado titulo="Cuentas y movimientos" /><Resultado error={mensajeLectura('las cuentas', eCtas)} /></>;
+  if (eCtas) return <><AvisoLectura /><Encabezado titulo="Cuentas y movimientos" /><Resultado error={mensajeLectura('las cuentas', eCtas)} /></>;
   const cuentas = (ctas ?? []) as CuentaPropia[];
   const activas = cuentas.filter((c) => c.activa);
   const cobertura = avisoCobertura(cuentas, concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((x) => x.cerrada_en).map((x) => x.cuenta_id)));
@@ -48,6 +49,8 @@ export default async function PaginaCuentas({ searchParams }: {
     const { data: us } = await supabase.rpc('erp_usuarios_activos');
     const usuarios = (us ?? []) as Usuario[];
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver="/erp/cuentas" origen="Cuentas y movimientos" titulo="Nueva cuenta de la empresa" action={guardarCuentaPropia}
         ayuda="Bancos en bolivianos o dólares, y una caja por planta. Del banco se guardan solo los 4 últimos dígitos."
         resumen={<>
@@ -89,12 +92,15 @@ export default async function PaginaCuentas({ searchParams }: {
           </Seccion>
         </Condicional>
       </PaginaFormulario>
+      </>
     );
   }
 
   if (nuevo === 'traspaso' && yo.paga) {
     const opcion = (c: CuentaPropia) => <option key={c.id} value={c.id}>{nombreCuenta(c)} ({c.moneda}) · {monto(num(c.saldo), c.moneda)}</option>;
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver="/erp/cuentas" origen="Cuentas y movimientos" titulo="Traspaso o cambio de dólares" action={registrarTraspaso}
         ayuda="Misma moneda: queda hecho al registrarlo. Monedas distintas: es un cambio de dólares y lo decide el Gerente General."
         resumen={<>
@@ -125,6 +131,7 @@ export default async function PaginaCuentas({ searchParams }: {
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
@@ -132,6 +139,8 @@ export default async function PaginaCuentas({ searchParams }: {
 
   if (nuevo === 'movimiento' && sel && sel.clase === 'banco') {
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver={`/erp/cuentas?cuenta=${sel.id}`} origen="Cuentas y movimientos" titulo="Cargo o abono del banco" action={registrarMovBanco}
         ayuda={`Lo que el banco carga o abona por su cuenta en ${nombreCuenta(sel)}: comisiones, ITF, intereses.`}
         resumen={<>
@@ -151,6 +160,7 @@ export default async function PaginaCuentas({ searchParams }: {
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
@@ -164,6 +174,7 @@ export default async function PaginaCuentas({ searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Cuentas y movimientos" ayuda="Bancos y cajas de Yacuiba: saldo al día, movimientos, traspasos y cambio de dólares.">
         {yo.paga && <Link href="/erp/cuentas?nuevo=cuenta" className="boton secundario erp-boton-link">Nueva cuenta</Link>}
         {yo.paga && <Link href="/erp/cuentas?nuevo=traspaso" className="boton erp-boton-link">Traspaso o cambio</Link>}

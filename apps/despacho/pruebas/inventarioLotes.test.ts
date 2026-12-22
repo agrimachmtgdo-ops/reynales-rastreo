@@ -24,7 +24,7 @@ test('granel no suma unidades; presentaciones mezcladas dicen «unidades»', () 
 
 test('origen del lote', () => {
   assert.equal(textoOrigen('inventario_inicial', null), 'Inventario inicial');
-  assert.equal(textoOrigen('produccion', { fecha: '2026-12-05', turno: { nombre: 'Tarde' }, linea: { nombre: 'Línea 1' } }), 'Turno Tarde 05/12 · Línea 1');
+  assert.equal(textoOrigen('produccion', { fecha: '2026-12-05', turno: { nombre: 'Tarde' }, linea: { nombre: 'Línea 1' } }), 'Turno Tarde 05/12/2026 · Línea 1');
   assert.equal(textoOrigen('produccion', null), 'Registro manual');
 });
 

@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -22,14 +24,17 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Precios de venta local</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve && !yo.vende) return <SinAcceso titulo="Precios de venta local" />;
+  if (!yo.ve && !yo.vende) return <><AvisoLectura /><SinAcceso titulo="Precios de venta local" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = (pData ?? []) as Planta[];
   const planta = plantas.find((p) => p.unidad_id === elegida) ?? plantas[0];
@@ -47,6 +52,7 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Precios y plantas" ayuda="Precio de lista en Bs por saco, sin IVA, de cada planta. El vendedor descuenta hasta el porcentaje permitido; más, lo aprueba gerencia.">
         <Link className="boton secundario" href="/erp/ventas-locales">Ventas locales</Link>
       </Encabezado>

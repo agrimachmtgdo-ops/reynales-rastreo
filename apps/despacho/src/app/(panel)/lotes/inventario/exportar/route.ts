@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoFecha } from '@/lib/pedidos';
 import { nombrePresentacion } from '@/lib/lotes';
@@ -9,7 +10,7 @@ import { empresaPublica } from '@/lib/empresa';
 export const dynamic = 'force-dynamic';
 
 /** Inventario de lotes en Excel: hoja de saldos (con saldo, FEFO) y hoja de movimientos. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const producto = new URL(peticion.url).searchParams.get('producto');
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('lotes_producidos')
@@ -17,7 +18,7 @@ export async function GET(peticion: Request) {
     .eq('clase', 'terminado').limit(5000);
   if (producto && /^[0-9a-f-]{36}$/i.test(producto)) consulta = consulta.eq('producto_id', producto);
   const { data, error } = await consulta;
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const lotes = (data ?? []) as unknown as LoteProducido[];
   const ids = lotes.map((l) => l.id);
   const { data: movs } = ids.length
@@ -58,3 +59,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

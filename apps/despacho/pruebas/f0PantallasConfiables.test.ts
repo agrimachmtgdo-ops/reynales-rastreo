@@ -39,7 +39,8 @@ test('T03 · tarjetas, pestaña y lista suman lo mismo; en atención y resumen v
 
 test('una página que falla a mitad de lectura informa el error con su código', async () => {
   const r = await todasLasFilas((d) => Promise.resolve(d === 0 ? { data: Array(1000).fill(1), error: null } : { data: null, error: { message: 'corte', code: '57014' } }));
-  assert.equal(r.error, 'corte');
+  assert.match(r.error ?? '', /código E-\w{5}/);
+  assert.doesNotMatch(r.error ?? '', /corte/);
   assert.equal(r.codigo, '57014');
 });
 
@@ -47,7 +48,7 @@ test('«falta una actualización» solo cuando la base lo dice; un corte o un pe
   assert.equal(faltaMigracion({ code: 'PGRST202' }), true);
   assert.equal(faltaMigracion({ code: '57014' }), false);
   assert.equal(faltaMigracion(null), false);
-  assert.match(mensajeLectura('la lista de pedidos', { code: '42P01', message: 'relation "pedidos" does not exist' }), /Falta aplicar una actualización/);
+  assert.match(mensajeLectura('la lista de pedidos', { code: '42P01', message: 'relation "pedidos" does not exist' }), /todavía no está habilitada/);
   // Antes, cualquier error que nombrara la tabla «pedidos» salía como migración sin aplicar.
   assert.match(mensajeLectura('la lista de pedidos', { code: '57014', message: 'canceling statement on pedidos' }), /No se pudo leer la lista de pedidos/);
   assert.match(mensajeLectura('la lista de pedidos', { code: '42501', message: 'permission denied for table pedidos' }), /No tiene permiso/);

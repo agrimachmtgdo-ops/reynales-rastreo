@@ -13,7 +13,7 @@ export interface LoteDisponible {
 }
 
 const ESTADO: Record<string, string> = { liberado: 'Liberado', en_produccion: 'En producción', en_analisis: 'En análisis', retenido: 'Retenido' };
-const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : 'sin venc.');
+const fecha = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : 'sin venc.');
 const unidad = (p: string, n?: number | null) => (p === 'granel' ? 'kg' : p === 'big_bag_1200' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos');
 const saldo = (l: LoteDisponible) => l.presentacion === 'granel'
   ? `${Number(l.saldo_kg).toLocaleString('es-BO')} kg`

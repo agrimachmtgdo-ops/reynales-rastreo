@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
 
-const FALTA = 'Falta aplicar en Supabase la migración de P4 de Producción (20271229000100_produccion_p4.sql).';
+const FALTA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const limpio = (m: string) => mensajeError(m);
 
 /** P4 · Conciliación: motivo de la diferencia de harina de un turno (vacío = quitarlo). */
@@ -19,7 +19,7 @@ export async function guardarMotivoConciliacion(turnoId: string, _: Resultado | 
   return { ok: true, mensaje: motivo ? 'Motivo guardado.' : 'Motivo quitado.' };
 }
 
-const FALTA_J4 = 'Falta aplicar en Supabase la migración de J4 (20280407000100_mano_obra_j4.sql).';
+const FALTA_J4 = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 
 /** J4 · Revisión del lunes: guarda hasta dos acuerdos de la semana (vacío = quitarlo). */
 export async function guardarAcuerdosSemana(lineaId: string, semana: string, _: Resultado | null, f: FormData): Promise<Resultado> {

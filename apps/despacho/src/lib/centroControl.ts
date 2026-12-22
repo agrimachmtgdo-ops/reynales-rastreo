@@ -3,6 +3,7 @@
  * escribir horas y tiempos. La página la usa con lo que devuelve iot_centro_control (migración 20280312000100).
  * Diseño aprobado el 16-dic-2026 (lienzo «Centro de control», paleta revisada): color fuerte solo para estados.
  */
+import { diaCortoBo } from './fechas.ts';
 import type { TareaMant } from './mantenimiento';
 
 export type EstadoMaquina = 'RUNNING' | 'STOPPED' | 'FAULT' | 'UNKNOWN';
@@ -195,12 +196,10 @@ export function estadoVivo(
   return { vista, conectado, enEstadoS, marchaHoyS, edadS: f.edad_s == null ? null : Math.round(f.edad_s + transcurridoS) };
 }
 
-const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-/** «Mié 16 dic 2026 · 10:04:12» en hora de La Paz (UTC−4). */
+/** «Mié 16/12/2026 · 10:04:12» en hora de La Paz (UTC−4). */
 export function fechaHoraLaPaz(ms: number): string {
   const d = new Date(ms - 4 * 3_600_000);
-  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${d.toISOString().slice(11, 19)}`;
+  return `${diaCortoBo(d.toISOString().slice(0, 10))} · ${d.toISOString().slice(11, 19)}`;
 }
 
 /** Número con coma decimal y punto de miles: 4.782 · 14,9. */

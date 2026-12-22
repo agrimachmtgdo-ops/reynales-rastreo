@@ -5,14 +5,14 @@ import { entregaDesde, fechaCorta, nombreDia } from '@/lib/planProduccion';
 import { empresaPublica } from '@/lib/empresa';
 import { armarLibres, cargarCapacidadLineas } from '@/lib/libresServidor';
 import { DIAS_LIBRES } from '@/lib/libres';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 const t = (kg: number) => Math.round(kg / 100) / 10;
 
 /** Plan de producción en Excel: 14 días, horizonte completo (70 días), 8 semanas, resumen, libres, faltantes, materia prima y clases. */
-export async function GET() {
+async function generar() {
   const supabase = await crearClienteServidor();
   const [datos, lineas] = await Promise.all([cargarPlan(supabase), cargarCapacidadLineas(supabase)]);
   const { hoy, planes, paradas, error } = datos;
@@ -113,3 +113,5 @@ export async function GET() {
     },
   });
 }
+
+export const GET = descarga(generar);

@@ -4,7 +4,7 @@ import { diferenciaKg, KG_UNIDAD, NOVEDAD, textoCantidad, type Novedad, type Pru
 import { registrarEntrega } from '@/app/(panel)/misiones/acciones';
 
 const hora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const miles = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
 
 /**

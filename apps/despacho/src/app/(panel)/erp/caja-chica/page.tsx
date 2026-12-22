@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -31,8 +32,8 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
   const { ok, error, nuevo, caja: cajaId } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
-  if (eYo) return <FaltaMigracion titulo="Caja chica" fase={3} />;
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Caja chica" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Caja chica" /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Caja chica" /></>;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
   const { data: est } = await supabase.rpc('erp_cc_estado');
@@ -42,6 +43,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
   if (!caja) {
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo="Caja chica" ayuda="Todavía no hay una caja chica registrada." />
         <section className="erp-tarjeta"><p className="erp-vacio">
           La registra el Jefe administrativo financiero o el Gerente General en <Link href="/erp/cuentas?nuevo=cuenta">Cuentas y movimientos</Link>: una caja en bolivianos, marcada como caja chica, con su fondo fijo (Bs 10.000) y su custodio.
@@ -53,6 +55,8 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
 
   if (nuevo === 'gasto' && caja.soy_custodio) {
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver={volver} origen="Caja chica" titulo="Registrar gasto de caja chica" action={registrarGastoCC}
         ayuda="Gastos menores, con su comprobante. Un gasto de más de Bs 1.000 va como pago normal, con su firma."
         resumen={<>
@@ -83,11 +87,14 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
   if (nuevo === 'arqueo' && yo.paga && !caja.soy_custodio) {
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver={volver} origen="Caja chica" titulo={`Arqueo de ${caja.nombre}`} action={registrarArqueo}
         ayuda="Cuente el efectivo en presencia del custodio, sin aviso previo. Si no cuadra, explique la diferencia."
         resumen={<>
@@ -108,6 +115,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
@@ -129,6 +137,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Caja chica" ayuda={`${caja.nombre} · custodio ${caja.custodio ?? '—'} · fondo fijo ${monto(num(caja.fondo), 'BOB')}.`}>
         {yo.paga && !caja.soy_custodio && <Link href={`/erp/caja-chica?caja=${caja.caja_id}&nuevo=arqueo`} className="boton secundario erp-boton-link">Arqueo sorpresa</Link>}
         {caja.soy_custodio && <Link href={`/erp/caja-chica?caja=${caja.caja_id}&nuevo=gasto`} className="boton erp-boton-link">Registrar gasto</Link>}

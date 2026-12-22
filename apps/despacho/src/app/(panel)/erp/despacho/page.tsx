@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -24,10 +25,10 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
-  if (eYo) return <FaltaMigracion titulo="Control de despacho" fase={2} />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Control de despacho" /></>;
   const yo = leerYoVentas(yoCrudo);
   const { data: lista } = await supabase.rpc('erp_despachos_control', { p_dias: 7 });
-  if (!yo.ve && !yo.autoriza_peso && !(lista ?? []).length) return <SinAcceso titulo="Control de despacho" />;
+  if (!yo.ve && !yo.autoriza_peso && !(lista ?? []).length) return <><AvisoLectura /><SinAcceso titulo="Control de despacho" /></>;
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const mesSel = /^\d{4}-\d{2}$/.test(mes ?? '') ? (mes as string) : hoy.slice(0, 7);
   const [basculaR, creditoR, tercerosR] = await Promise.all([
@@ -47,6 +48,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Control de despacho" ayuda="Camiones que necesitan autorización antes de salir, por crédito del cliente o por peso en báscula." />
       <ComoFunciona>
         <p>Un camión de venta nacional espera la autorización del Gerente General si el cliente tiene deuda vencida o si, con lo que debe,

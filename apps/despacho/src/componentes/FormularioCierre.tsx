@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -241,7 +242,7 @@ export default function FormularioCierre({
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo cerrar la carga.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo cerrar la carga.') });
     } finally {
       setOcupado(false);
     }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -13,10 +14,12 @@ export default async function PaginaNuevoProspecto() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Nuevo prospecto</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Nuevo prospecto</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { productos, lugares } = await opcionesProspecto(supabase);
   return (
+    <>
+    <AvisoLectura />
     <div className="pros-pagina">
       <div>
         <p className="wa-migas"><Link href="/comercial/prospectos">Prospectos</Link> › Nuevo</p>
@@ -29,5 +32,6 @@ export default async function PaginaNuevoProspecto() {
         </FormularioAccion>
       </section>
     </div>
+    </>
   );
 }

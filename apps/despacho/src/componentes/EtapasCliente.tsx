@@ -1,10 +1,11 @@
+import { fechaBo } from '@/lib/fechas';
 import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
 import IconoSeguimiento from './IconoSeguimiento';
 
-/** «1 dic · 16:02» en la zona del destino. */
+/** «01/12/2026 · 16:02» en la zona del destino. */
 export function fechaHoraCorta(iso: string, zona: string): string {
   const d = new Date(iso);
-  const fecha = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', timeZone: zona }).format(d).replace('.', '');
+  const fecha = fechaBo(iso, zona);
   const hora = new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zona }).format(d);
   return `${fecha} · ${hora}`;
 }

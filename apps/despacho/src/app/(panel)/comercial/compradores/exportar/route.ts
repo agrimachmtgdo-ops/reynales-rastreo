@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { ADUANAS, TEXTO_OPORTUNIDAD, elegirSubpartida, nombreEmpresa, nombreMarca, textoRelacion, type FiltroAduanas, type ListaCompradores } from '@/lib/compradores';
 
@@ -12,7 +13,7 @@ const celda = (v: unknown) => {
 const num = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Exporta la lista de Compradores del Perú (mismos filtros de producto y aduanas que la pantalla). */
-export async function GET(req: Request) {
+async function generar(req: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven los compradores.', { status: 403 });
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   const sub = elegirSubpartida(sp.get('sub'));
   const ad = ADUANAS.includes(sp.get('ad') as FiltroAduanas) ? (sp.get('ad') as FiltroAduanas) : 'desaguadero';
   const { data, error } = await supabase.rpc('mercado_compradores', { p_subpartida: sub, p_aduanas: ad, p_semanas: 9 });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const l = data as ListaCompradores;
   if (!l?.hay_datos) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });
   const encabezado = ['RUC', 'Comprador', 'Relación', 'Cliente registrado', 'Toneladas del periodo', 'Compra por mes (t)', 'Últimos 30 días (t)', '30 días anteriores (t)',
@@ -36,3 +37,5 @@ export async function GET(req: Request) {
   const nombre = `compradores-${sub}-${ad}-${l.hasta ?? ''}.csv`;
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nombre}"` } });
 }
+
+export const GET = descarga(generar);

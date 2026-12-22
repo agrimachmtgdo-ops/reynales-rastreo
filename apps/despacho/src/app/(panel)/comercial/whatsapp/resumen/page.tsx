@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaFechaBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -25,7 +28,7 @@ type Resumen = {
 const ZONA = 'America/La_Paz';
 const hora = (iso: string) => new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, hour: 'numeric', minute: '2-digit', hour12: false }).format(new Date(iso));
 const diaHora = (iso: string) => `${new Intl.DateTimeFormat('es-BO', { timeZone: ZONA, weekday: 'short' }).format(new Date(iso)).replace('.', '')} ${hora(iso)}`;
-const diaLargo = (fecha: string) => new Intl.DateTimeFormat('es-BO', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${fecha}T12:00:00Z`));
+const diaLargo = (fecha: string) => diaFechaBo(fecha);
 const hoyLaPaz = () => new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(new Date());
 const ayerDe = (fecha: string) => new Date(Date.parse(`${fecha}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10);
 const usd = (n: number) => `US$ ${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -44,7 +47,7 @@ export default async function PaginaResumenManana({ searchParams }: { searchPara
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Resumen de la mañana</h1><p>Solo lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Resumen de la mañana</h1><p>Solo lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) && sp.dia <= hoy ? sp.dia : hoy;
@@ -52,10 +55,13 @@ export default async function PaginaResumenManana({ searchParams }: { searchPara
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta"><h1>Resumen de la mañana</h1>
-        <div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del resumen (A3: 20270606000100_whatsapp_a3).' : error.message}</div>
+        <div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div>
         <Link href="/comercial/whatsapp">Volver a la bandeja</Link>
       </section>
+      </>
     );
   }
   const r = data as Resumen;
@@ -70,6 +76,8 @@ export default async function PaginaResumenManana({ searchParams }: { searchPara
   const verMas = r.otros + (r.no_requiere ?? 0);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="wa-rm">
       <header className="wa-rm-cabecera">
         <div>
@@ -188,5 +196,6 @@ export default async function PaginaResumenManana({ searchParams }: { searchPara
         </aside>
       </div>
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { textoCausa, textoHoras } from '@/lib/bloqueos';
@@ -1073,6 +1074,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <p className="migas no-imprimir"><Link href="/misiones">Misiones</Link> › {m.codigo}</p>
       <section className="tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -30,6 +31,7 @@ export default async function PaginaPuntoMedicion() {
 
   return (
     <>
+      <AvisoLectura />
       <section className="tarjeta">
         <p className="antetitulo-prioridad">Pedidos · revisión única</p>
         <h1 style={{ margin: '4px 0' }}>Dónde se mide la entrega</h1>

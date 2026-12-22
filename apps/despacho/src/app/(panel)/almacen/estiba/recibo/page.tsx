@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -12,9 +14,9 @@ import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 export const dynamic = 'force-dynamic';
 
 const zona = { timeZone: 'America/La_Paz' } as const;
-const fechaLarga = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { ...zona, day: 'numeric', month: 'long', year: 'numeric' });
-const diaMes = (iso: string) => new Date(iso).toLocaleDateString('es-BO', { ...zona, day: 'numeric', month: 'short' }).replace('.', '');
-const ahora = () => new Date().toLocaleString('es-BO', { ...zona, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fechaLarga = (f: string) => fechaBo(f);
+const diaMes = (iso: string) => fechaBo(iso);
+const ahora = () => fechaHoraBo(new Date().toISOString());
 
 /** P3 · Recibo de pago de estiba imprimible (diseño «Estiba - v3 recibo imprimible»). */
 export default async function PaginaReciboEstiba({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -26,7 +28,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
   if (!permisos.manejaDineroEstiba) notFound();
   const { error, fila } = await cargarLiquidacionCuadrilla(supabase, semana, cuadrilla);
   if (!error && !fila) notFound();
-  if (error || !fila) return <section className="pagina-almacen"><p className="mensaje-error">No se pudo cargar la liquidación: {error}</p></section>;
+  if (error || !fila) return <><AvisoLectura /><section className="pagina-almacen"><p className="mensaje-error">No se pudo cargar la liquidación: {error}</p></section></>;
 
   const pago = fila.pago ?? null;
   const borrador = fila.estado !== 'aprobada' && fila.estado !== 'pagada';
@@ -43,6 +45,8 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
   const saldo = Number(fila.saldo ?? 0);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-recibo-estiba">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/almacen/estiba?semana=${semana}`}>‹ Volver a Estiba</Link>
@@ -78,7 +82,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
 
         <div className="datos-recibo">
           <div><span className="rotulo">Cuadrilla</span><strong>{nombre}</strong><span>Jefe: {jefe}{ci && recibio === jefe ? ` · C.I. ${ci}` : ''}</span></div>
-          <div><span className="rotulo">Semana</span><strong>{textoSemana(semana)} de {semana.slice(0, 4)}</strong>
+          <div><span className="rotulo">Semana</span><strong>{textoSemana(semana)}</strong>
             <span>{fila.camiones} {fila.camiones === 1 ? 'camión' : 'camiones'} · {textoUnidades(unidades)}</span></div>
         </div>
 
@@ -131,5 +135,6 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         <p className="pie-recibo">Cerró: {fila.cerrada_por ?? '—'} · Aprobó: {fila.aprobada_por ?? '—'}{pago?.pagada_por ? ` · Registró el pago: ${pago.pagada_por}` : ''} · Generado por el sistema de despacho el {ahora()}</p>
       </article>
     </section>
+    </>
   );
 }

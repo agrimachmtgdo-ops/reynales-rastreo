@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -75,6 +76,7 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="tiempos" esComercial={false} veCostos={permisos.veCostos}
         titulo="Tiempos y esperas"
         descripcion={<>Misiones que salieron de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Solo se registran las horas; no se calculan estadías.</>}
@@ -109,7 +111,7 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
               <Cifra titulo="Llegadas a fábrica anotadas" valor={r.deFabrica ? formatoPct((r.deFabrica - r.sinLlegadaFabrica) / r.deFabrica) : '—'} detalle={`${r.deFabrica - r.sinLlegadaFabrica} de ${r.deFabrica} salidas`}
                 alerta={r.sinLlegadaFabrica > 0} definicion="Camiones que salieron de fábrica con su llegada anotada en el programa. Sin llegada no se puede medir la espera en fábrica." />
             </div>
-            {!datos.migracion && <p className="clave-aviso">La llegada automática a destino todavía no está activa en la base: falta aplicar la migración de esta entrega.</p>}
+            {!datos.migracion && <p className="clave-aviso">La llegada automática a destino todavía no está habilitada. Avise al administrador del sistema.</p>}
             {r.camiones > 0 && r.camiones < MINIMO_REPRESENTATIVO && (
               <p className="clave-aviso">Pocos datos todavía ({r.camiones} camiones): las medianas pueden cambiar mucho con cada viaje.</p>
             )}

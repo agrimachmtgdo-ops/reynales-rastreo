@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
 import { mensajeLectura } from '@/lib/errores';
 import { todasLasFilas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
@@ -32,7 +34,7 @@ const haceCuanto = (iso: string) => {
   if (min < 60 * 24) return `hace ${Math.round(min / 60)} h`;
   return `hace ${plural(Math.round(min / 1440), 'día', 'días')}`;
 };
-const horaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' }).format(new Date(iso));
+const horaCorta = (iso: string) => fechaHoraBo(iso);
 
 /** Cotizaciones (= proformas): de la oferta al cliente hasta el pedido. Solo administración, gerencia y el comercial del cliente. */
 export default async function PaginaCotizaciones({ searchParams }: { searchParams: Promise<{ ver?: string; q?: string; comercial?: string }> }) {
@@ -46,16 +48,19 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
     nombresComerciales(),
   ]);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Cotizaciones</h1><p>Las cotizaciones solo las ven administración, gerencia y comercial.</p><Link href="/pedidos">Volver a pedidos</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Cotizaciones</h1><p>Las cotizaciones solo las ven administración, gerencia y comercial.</p><Link href="/pedidos">Volver a pedidos</Link></section></>;
   }
   if (error) {
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-pedidos">
         <PestanasPedidos activa="cotizaciones" />
         <section className="tarjeta"><h1>Cotizaciones</h1>
           <div className="mensaje-error">{mensajeLectura('las cotizaciones', { code: codigo, message: error })}</div>
         </section>
       </div>
+      </>
     );
   }
   const hoy = hoyLaPaz();
@@ -106,6 +111,8 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   const idsComerciales = [...new Set(todas.map((c) => c.comercial_id).filter(Boolean))] as string[];
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cotizaciones">
       <div className="cabecera-pagina">
         <div>
@@ -263,5 +270,6 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
         )}
       </section>
     </div>
+    </>
   );
 }

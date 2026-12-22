@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -29,7 +30,7 @@ export default async function PaginaCalidadRecepcion({ searchParams }: { searchP
     <NavReportes activa="calidad-planta" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
       titulo="Calidad y castigos" descripcion="Qué rubros nos cuestan más kilos y dónde se aplicaron condiciones o rechazos." acciones={acciones} />
   );
-  if (!permisos.veReportesPlanta) return <>{nav()}<SinAccesoPlanta /></>;
+  if (!permisos.veReportesPlanta) return <><AvisoLectura />{nav()}<SinAccesoPlanta /></>;
 
   const [{ filas, error }, opciones] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f)]);
   const soya = baseProveedores(filas, { productos: [] }, opciones.productos) as RecepcionReporte[];
@@ -46,6 +47,7 @@ export default async function PaginaCalidadRecepcion({ searchParams }: { searchP
 
   return (
     <>
+      <AvisoLectura />
       {nav(<AccionesRecepcionesReporte base={RUTA} f={f} />)}
       <BarraRecepcionesReporte ruta={RUTA} f={f} opciones={opciones} hoy={hoy} />
       {error && <p className="mensaje-error tarjeta">No se pudieron leer las recepciones: {error}</p>}

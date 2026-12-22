@@ -8,7 +8,7 @@ import { mensajeError } from '@/lib/errores';
 
 const CLAVES: (keyof ValoresMetas)[] = ['disponibilidad_bien', 'disponibilidad_bajo', 'calidad_bien', 'calidad_bajo', 'capacidad_bien',
   'capacidad_bajo', 'capacidad_revisar', 'velocidad_meta', 'factor_atencion', 'factor_bajo', 'silo_atencion', 'silo_bajo', 'hh_t_meta'];
-const FALTA = 'Falta aplicar en Supabase la migración de P4 de Producción (20271229000100_produccion_p4.sql).';
+const FALTA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const limpio = (m: string) => mensajeError(m);
 
 /** P4 · Gerencia o el administrador guardan las metas de todas las líneas con un solo motivo. */

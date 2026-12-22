@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración de tareas (W3c).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 const refrescar = (prospecto?: string | null) => {
   revalidatePath('/comercial/tareas');

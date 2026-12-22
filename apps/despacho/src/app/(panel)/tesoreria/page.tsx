@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -58,7 +60,7 @@ export default async function PaginaTesoreria({ searchParams }: {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const { data: sesion } = await supabase.auth.getClaims();
@@ -79,7 +81,7 @@ export default async function PaginaTesoreria({ searchParams }: {
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (uni.error) {
-    return <section className="tarjeta"><h1>Tesorería</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del ERP (20280201000100_erp_e1_base.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><div className="mensaje-error">{mensajeLectura('esta información', uni.error)}</div></section></>;
   }
   const fechaCorte = (cor.data as string | null) ?? null;
   const unidades = (uni.data ?? []) as Unidad[];
@@ -101,6 +103,8 @@ export default async function PaginaTesoreria({ searchParams }: {
   };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -122,7 +126,7 @@ export default async function PaginaTesoreria({ searchParams }: {
           configura={configura} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
       )}
       {ver === 'terceros' && (
-        <VistaTerceros terceros={terceros} duplicados={duplicados} configura={configura} rol={sp.rol} q={sp.q} soloFaltan={sp.faltan === '1'} error={ter.error?.message ?? null} />
+        <VistaTerceros terceros={terceros} duplicados={duplicados} configura={configura} rol={sp.rol} q={sp.q} soloFaltan={sp.faltan === '1'} error={(ter.error ? detalleError(ter.error) : null) ?? null} />
       )}
       {ver === 'conceptos' && <VistaConceptos conceptos={conceptos} configura={configura} />}
       {ver === 'centros' && (
@@ -130,6 +134,7 @@ export default async function PaginaTesoreria({ searchParams }: {
           nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
       )}
     </div>
+    </>
   );
 }
 

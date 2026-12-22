@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -19,7 +22,7 @@ import { asignarProspecto, cambiarEtapa, guardarContacto, guardarDatos, marcarPe
 export const dynamic = 'force-dynamic';
 
 const ZONA = 'America/La_Paz';
-const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', timeZone: ZONA }).format(new Date(iso)).replace('.', '');
+const fechaCorta = (iso: string) => fechaBo(iso);
 const fechaHora = (iso: string) => `${fechaCorta(iso)} ${new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA }).format(new Date(iso))}`;
 const PASOS = ['nuevo', 'contactado', 'calificado', 'cotizado', 'ganado'] as const;
 
@@ -29,12 +32,12 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: claims }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getClaims()]);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Prospecto</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Prospecto</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { data, error } = await supabase.from('prospectos').select(COLUMNAS_PROSPECTO).eq('id', id).maybeSingle();
   if (error) {
     const falta = error.message.includes('does not exist') || error.message.includes('Could not find');
-    return <section className="tarjeta"><h1>Prospecto</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de prospectos (W3a).' : `No se pudo leer: ${error.message}`}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Prospecto</h1><div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div></section></>;
   }
   if (!data) notFound();
   const p = data as Prospecto;
@@ -73,6 +76,8 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
   const telConv = (conv as { telefono: string | null } | null)?.telefono ?? null;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pros-pagina">
       <div className="pros-cabecera">
         <div>
@@ -288,5 +293,6 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
         </aside>
       </div>
     </div>
+    </>
   );
 }

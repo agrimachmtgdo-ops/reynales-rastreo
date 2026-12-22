@@ -9,7 +9,7 @@ import { mensajeError } from '@/lib/errores';
 export type ResultadoAlarma = { ok: boolean; mensaje: string };
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración del centro de alarmas (E1).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 
 function refrescar() {
@@ -78,7 +78,7 @@ export async function suscribirAvisos(s: { endpoint: string; p256dh: string; aut
   if (!/^https:\/\//.test(s.endpoint) || !s.p256dh || !s.auth) return { ok: false, mensaje: 'El navegador no entregó una suscripción válida.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('alarmas_suscribir', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_agente: s.agente.slice(0, 200) });
-  if (error) return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración del centro de alarmas E3.' : mensajeError(error) };
+  if (error) return { ok: false, mensaje: error.message.includes('Could not find') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   return { ok: true, mensaje: 'Avisos activos en este celular.' };
 }
 

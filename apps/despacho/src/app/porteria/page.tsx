@@ -26,7 +26,7 @@ function cuando(iso: string | null): string {
   if (!iso) return '—';
   const hora = new Date(iso).toLocaleTimeString('es-BO', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });
   const d = dia(iso);
-  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8)}/${d.slice(5, 7)} ${hora}`;
+  return d === dia(new Date().toISOString()) ? hora : `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${hora}`;
 }
 
 /** Pantalla del guardia: buscar la placa, ver si puede salir y marcar entrada o salida. */
@@ -34,6 +34,9 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const { placa: placaBuscada } = await searchParams;
   const placa = (placaBuscada ?? '').slice(0, 20).trim();
   const supabase = await crearClienteServidor();
+  // La última lista guardada en el equipo es de esta persona y de nadie más.
+  const { data: sesion } = await supabase.auth.getClaims();
+  const usuario = sesion?.claims.sub ?? '';
   const [hoy, buscados] = await Promise.all([
     supabase.rpc('porteria_camiones', { p_placa: null }),
     placa ? supabase.rpc('porteria_camiones', { p_placa: placa }) : Promise.resolve({ data: null, error: null }),
@@ -93,7 +96,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
             <div key={p.unidad_id} className="pt-planta">
               <div className="pt-fuente"><h3>{p.planta}</h3><Estado estado={p.estado} hora={hora} /></div>
               {!seLeyo(p.estado) && <Falla texto={mensajeLectura(`las ventas locales de ${p.planta}`, p.error)} reintentar={reintentar} />}
-              <UltimaLista clave={`vl-${p.unidad_id}`} leida={leida} filas={seLeyo(p.estado) ? p.notas.map(recordarNota) : null} />
+              <UltimaLista usuario={usuario} clave={`vl-${p.unidad_id}`} leida={leida} filas={seLeyo(p.estado) ? p.notas.map(recordarNota) : null} />
               {p.estado === 'con_datos' && !p.notas.some(coincide) && <p className="pt-vacio">Ninguna nota de hoy coincide con «{placa}».</p>}
               {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} />)}
             </div>
@@ -104,7 +107,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
       <section aria-labelledby="pt-hoy" className="pt-hoy">
         <div className="pt-fuente"><h2 id="pt-hoy">Camiones de hoy</h2><Estado estado={estadoCamiones} hora={hora} /></div>
         {!seLeyo(estadoCamiones) && <Falla texto={mensajeLectura('los camiones de hoy', hoy.error)} reintentar={reintentar} />}
-        <UltimaLista clave="camiones" leida={leida} filas={seLeyo(estadoCamiones) ? camiones.map(recordarCamion) : null} />
+        <UltimaLista usuario={usuario} clave="camiones" leida={leida} filas={seLeyo(estadoCamiones) ? camiones.map(recordarCamion) : null} />
         {estadoCamiones === 'sin_cargas' && <p className="pt-vacio">No hay camiones programados para hoy.</p>}
         {enPlanta.length > 0 && <h3>En planta ({enPlanta.length})</h3>}
         {enPlanta.map((c) => <Fila key={c.asignacion_id} c={c} />)}

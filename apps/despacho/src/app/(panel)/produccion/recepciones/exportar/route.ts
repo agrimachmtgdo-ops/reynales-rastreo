@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
@@ -8,7 +9,7 @@ import { empresaPublica } from '@/lib/empresa';
 export const dynamic = 'force-dynamic';
 
 /** Recepciones en Excel desde una fecha (por defecto, los últimos 30 días). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const hoy = hoyBolivia();
   const pedido = new URL(peticion.url).searchParams.get('desde');
   const desde = pedido && /^\d{4}-\d{2}-\d{2}$/.test(pedido)
@@ -17,7 +18,7 @@ export async function GET(peticion: Request) {
   const { data, error } = await supabase.from('recepciones_planta')
     .select(SELECT_RECEPCION)
     .gte('fecha', `${desde}T00:00:00-04:00`).order('fecha').limit(10000);
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const filas = (data ?? []) as unknown as Recepcion[];
   const libro = libroXlsx([{
     nombre: 'Recepciones',
@@ -52,3 +53,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

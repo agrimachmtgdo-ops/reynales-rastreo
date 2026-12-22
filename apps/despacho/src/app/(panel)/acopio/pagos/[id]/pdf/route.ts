@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { moduloActivo, veCuentasAcopio } from '@/lib/perfiles';
 import { empresaCompleta } from '@/lib/empresa';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** Fase 1 · D · Comprobante de un pago o anticipo a un productor de maní en PDF. */
-export async function GET(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
+async function generar(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
@@ -21,3 +21,5 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
   const pdf = await pdfComprobantePagoAcopio(d, empresa);
   return respuestaPdf(pdf, `comprobante-pago-acopio-${d.pago.numero}.pdf`, new URL(peticion.url).searchParams.has('descargar'));
 }
+
+export const GET = descarga(generar);

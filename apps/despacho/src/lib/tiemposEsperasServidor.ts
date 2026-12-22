@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { BLOQUE, salidaDeEventos, salidasDeFabrica } from './salidasServidor';
@@ -22,7 +23,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
   const idsMision = new Set<string>();
   for (let i = 0; i < idsSalida.length; i += BLOQUE) {
     const { data, error } = await supabase.from('asignaciones').select('mision_id').in('id', idsSalida.slice(i, i + BLOQUE));
-    if (error) return { camiones: [], migracion: true, error: error.message };
+    if (error) return { camiones: [], migracion: true, error: detalleError(error) };
     for (const a of data ?? []) idsMision.add(a.mision_id as string);
   }
 
@@ -45,7 +46,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
       migracion = false;
       r = await supabase.from('asignaciones').select(camposBase).in('mision_id', ids).neq('etapa', 'cancelado');
     }
-    if (r.error) return { camiones: [], migracion, error: r.error.message };
+    if (r.error) return { camiones: [], migracion, error: detalleError(r.error) };
     filas.push(...((r.data ?? []) as unknown as FilaAsig[]));
   }
   // Solo misiones visibles (comercial ve solo sus clientes).
@@ -71,7 +72,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
       .in('asignacion_id', ids.slice(i, i + BLOQUE)).order('creado_en');
     // Sin la migración de aduana (entrega 5) no hay tabla: se sigue sin pasos. Otro error se muestra (R1, QA-R8).
     if (error && /pasos_frontera/.test(error.message)) break;
-    if (error) return { camiones: [], migracion, error: error.message };
+    if (error) return { camiones: [], migracion, error: detalleError(error) };
     for (const p of (data ?? []) as unknown as (Omit<PasoFrontera, 'frontera'> & { asignacion_id: string; frontera: Uno<{ nombre: string }> })[]) {
       // Un camión cruza una sola frontera en su tramo: se usa el primer paso registrado.
       if (!pasos.has(p.asignacion_id)) pasos.set(p.asignacion_id, { ...p, frontera: uno(p.frontera)?.nombre ?? null });

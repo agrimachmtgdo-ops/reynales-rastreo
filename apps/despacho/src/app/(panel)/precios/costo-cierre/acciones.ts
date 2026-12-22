@@ -9,7 +9,7 @@ import { mensajeError } from '@/lib/errores';
 /** Etapa 2B · Costo de cierre: cargar (administración), conciliar (otra persona de administración) y aprobar (gerencia). */
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración del costo de cierre (20271223000100).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 const refrescar = () => {
   revalidatePath('/precios/costo-cierre');

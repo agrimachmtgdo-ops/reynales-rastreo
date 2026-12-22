@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -31,6 +32,7 @@ export default async function AjustesTablero() {
   const editaDetenido = puedeEditar === true;
   return (
     <>
+      <AvisoLectura />
       <Link className="volver-arriba" href="/">← Tablero en vivo</Link>
       <h1>Ajustes del tablero</h1>
       <p className="ayuda">Cuándo el Tablero en vivo marca un camión como «Detenido» o «Sin contacto». Los cambios rigen para todos los usuarios.</p>

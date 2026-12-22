@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const PRESENTACIONES_SILO = ['saco_50', 'saco_40', 'big_bag_1200'] as const;
-const FALTA = 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.';
+const FALTA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 
 function errorBase(error: { code?: string; message: string }): Resultado {
   if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: FALTA };
@@ -82,7 +82,7 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     const { data: c, error: ec } = await supabase.rpc('cerrar_lote_al_envasar', { p_uid: uid });
     if (ec) {
       cierre = ec.code === 'PGRST202' || ec.code === '42883'
-        ? 'El lote del silo no se cerró: falta aplicar en Supabase la migración 20280330000100_produccion_auditoria_f2.sql. Ciérrelo en Producción › Silos.'
+        ? 'El lote del silo no se cerró: esta función todavía no está habilitada. Avise al administrador del sistema.'
         : `El envasado quedó registrado, pero el lote del silo no se cerró (${errorBase(ec).mensaje}). Ciérrelo en Producción › Silos.`;
     } else {
       const d = Number((c as { diferencia_kg?: number } | null)?.diferencia_kg ?? 0);

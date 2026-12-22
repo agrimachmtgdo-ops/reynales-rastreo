@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -167,6 +169,8 @@ export default async function PaginaPersonal({ searchParams }: { searchParams: P
   );
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos">
       <CabeceraCatalogo
         activa="personal"
@@ -175,7 +179,7 @@ export default async function PaginaPersonal({ searchParams }: { searchParams: P
       />
 
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de personal (20280324000100_personal_equipos_turno.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('esta información', trab.error)}</div>
       ) : !edita && !veCosto ? (
         <div className="mensaje-error">El personal lo ven administración, gerencia y producción.</div>
       ) : (
@@ -337,5 +341,6 @@ export default async function PaginaPersonal({ searchParams }: { searchParams: P
         </>
       )}
     </div>
+    </>
   );
 }

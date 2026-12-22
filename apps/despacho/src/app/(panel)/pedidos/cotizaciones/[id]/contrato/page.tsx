@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -22,9 +23,12 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const { c, lineas } = datos;
   if (!c.emitida_en) {
     return (
+      <>
+      <AvisoLectura />
       <section className="pagina-documento carta">
         <p className="clave-aviso">El contrato se genera desde una proforma emitida. <Link href={`/pedidos/cotizaciones/${id}`}>Volver a la cotización</Link></p>
       </section>
+      </>
     );
   }
   const supabase = await crearClienteServidor();
@@ -40,6 +44,8 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const sinFicha = lineas.filter((l) => !l.ficha);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-documento carta">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/pedidos/cotizaciones/${id}`}>‹ Volver a la cotización</Link>
@@ -91,5 +97,6 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
         </footer>
       </article>
     </section>
+    </>
   );
 }

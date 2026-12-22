@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -41,6 +43,8 @@ export default async function PaginaPolitica() {
   ];
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-catalogos">
       <CabeceraCatalogo
         activa="politica"
@@ -54,9 +58,9 @@ export default async function PaginaPolitica() {
       />
 
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de la política v2 (20270104000100_politica_v2.sql).</div>
+        <div className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
       ) : error ? (
-        <div className="mensaje-error">No se pudo cargar la política: {error.message}</div>
+        <div className="mensaje-error">No se pudo cargar la política: {detalleError(error)}</div>
       ) : (
         <>
           <div className="franja-cifras">
@@ -169,6 +173,7 @@ export default async function PaginaPolitica() {
         </>
       )}
     </div>
+    </>
   );
 }
 

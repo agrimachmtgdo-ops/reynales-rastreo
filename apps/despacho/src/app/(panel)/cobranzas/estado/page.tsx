@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { empresaPublica } from '@/lib/empresa';
@@ -23,7 +24,7 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCobranzas || !sp.cliente) {
-    return <section className="tarjeta"><h1>Estado de cuenta</h1><p>Elija un cliente en Cobranzas.</p><Link href="/cobranzas">Volver a Cobranzas</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Estado de cuenta</h1><p>Elija un cliente en Cobranzas.</p><Link href="/cobranzas">Volver a Cobranzas</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [{ data: cli }, { data: ctas }, { data: exp }, todo] = await Promise.all([
@@ -34,7 +35,7 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
   ]);
   const cliente = cli as { id: string; razon_social: string; nit_ruc: string | null; pais: string } | null;
   if (!cliente || todo.error) {
-    return <section className="tarjeta"><h1>Estado de cuenta</h1><p>No se encontró el cliente o no tiene permiso para verlo.</p><Link href="/cobranzas">Volver a Cobranzas</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Estado de cuenta</h1><p>No se encontró el cliente o no tiene permiso para verlo.</p><Link href="/cobranzas">Volver a Cobranzas</Link></section></>;
   }
   const monedas = monedasCliente(todo.cuotas, todo.abonos);
   const moneda: Moneda = sp.moneda === 'BOB' && monedas.includes('BOB') ? 'BOB' : sp.moneda === 'USD' && monedas.includes('USD') ? 'USD' : monedas[0] ?? 'USD';
@@ -54,6 +55,8 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
   // Detalle para el cliente: toneladas y vencimiento, sin términos internos.
   const detalle = (titulo: string, d: string) => `${titulo}${d.match(/vence [^·]+/) ? ` · ${d.match(/vence [^·]+/)![0].trim()}` : ''}`;
   return (
+    <>
+    <AvisoLectura />
     <div className="cob-impreso-pagina">
       <div className="cob-impreso-barra no-imprimir">
         <Link className="boton secundario" href={`/cobranzas?cliente=${cliente.id}&desde=${desde}&hasta=${hasta}&moneda=${moneda}`}>Volver al estado de cuenta</Link>
@@ -111,5 +114,6 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
         <footer className="cob-hoja-pie"><small>Consultas: su ejecutivo comercial{e.correo ? ` · ${e.correo}` : ''}</small></footer>
       </article>
     </div>
+    </>
   );
 }

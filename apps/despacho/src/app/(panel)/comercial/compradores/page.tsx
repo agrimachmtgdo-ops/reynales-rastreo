@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -30,7 +32,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Compradores del Perú</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Compradores del Perú</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [{ data, error }, { data: prodData }] = await Promise.all([
     supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 9 }),
@@ -86,19 +88,25 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
     return (
+      <>
+      <AvisoLectura />
       <div className="cpr-pagina">{cabecera}
-        <section className="tarjeta"><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de Compradores (F1a).' : `No se pudo leer: ${error.message}`}</div></section>
+        <section className="tarjeta"><div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div></section>
       </div>
+      </>
     );
   }
   const lista = data as ListaCompradores;
   if (!lista?.hay_datos) {
     return (
+      <>
+      <AvisoLectura />
       <div className="cpr-pagina">{cabecera}{filtros()}
         <section className="tarjeta"><p>{f.aduanas === 'desaguadero'
           ? 'Todavía no hay datos de la SUNAT para este producto. La lectura corre cada martes.'
           : 'Todavía no hay datos de otras aduanas: se están leyendo las semanas publicadas (tarda unas horas después de aplicar la migración).'}</p></section>
       </div>
+      </>
     );
   }
 
@@ -137,6 +145,8 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
   };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="cpr-pagina">
       {cabecera}
       {filtros(lista)}
@@ -209,5 +219,6 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
         </aside>
       </div>
     </div>
+    </>
   );
 }

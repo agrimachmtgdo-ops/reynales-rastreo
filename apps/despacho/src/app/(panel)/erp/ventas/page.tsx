@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -36,9 +37,9 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const { ok, error, ver, nuevo, venta: ventaElegida } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
-  if (eYo) return <FaltaMigracion titulo="Ventas y facturas" fase={2} />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Ventas y facturas" /></>;
   const yo = leerYoVentas(yoCrudo);
-  if (!yo.ve) return <SinAcceso titulo="Ventas y facturas" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Ventas y facturas" /></>;
   const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR] = await Promise.all([
     supabase.rpc('erp_ventas_lista', { p_estado: null }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
@@ -64,6 +65,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (nuevo === 'venta' && yo.vende) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Nueva venta" action={registrarVenta}
           ayuda="Registre la proforma, el contrato o el pedido con sus condiciones. Cada camión despachado se factura después contra esta venta."
@@ -139,6 +141,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (nuevo === 'factura' && yo.factura) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Facturar camiones" action={emitirFactura}
           ayuda="Marque el camión, o los camiones si la venta se factura por pedido. La factura queda como cuenta por cobrar."
@@ -212,6 +215,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   // Lista ------------------------------------------------------------------------------------------------------
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Ventas y facturas"
         ayuda="Cada venta fija las condiciones; cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar.">
         {yo.factura && <Link className="boton secundario" href={`${RUTA}?nuevo=factura`}>Facturar camiones{camiones.length ? ` (${camiones.length})` : ''}</Link>}

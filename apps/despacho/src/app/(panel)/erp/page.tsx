@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -18,9 +19,9 @@ export default async function PaginaDeudas({ searchParams }: { searchParams: Pro
   const { ok, error, q } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Deudas" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Deudas" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Deudas" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Deudas" /></>;
   await supabase.rpc('erp_soya_sincronizar');
   const [saldos, avisos, cargos, sinTercero] = await Promise.all([
     supabase.rpc('erp_saldos'),
@@ -41,6 +42,7 @@ export default async function PaginaDeudas({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Deudas y saldos" ayuda="Cuánto se debe a cada tercero: soya, compras, fletes y estiba, menos anticipos y pagos.">
         <Link href="/erp/pagos?nuevo=1" className="boton erp-boton-link">Registrar pago</Link>
       </Encabezado>

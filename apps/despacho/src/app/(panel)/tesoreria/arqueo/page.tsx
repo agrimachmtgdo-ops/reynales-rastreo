@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -34,7 +36,7 @@ export default async function PaginaArqueo({ searchParams }: { searchParams: Pro
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [ctas, cor, per, pend] = await Promise.all([
@@ -67,6 +69,8 @@ export default async function PaginaArqueo({ searchParams }: { searchParams: Pro
   const porResolver = arqueos.filter((a) => a.estado === 'por_resolver');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -78,7 +82,7 @@ export default async function PaginaArqueo({ searchParams }: { searchParams: Pro
       <PestanasTesoreria activa="arqueo" conteos={{ revisar: pend.count ?? 0 }} />
 
       {sinMigracion ? (
-        <section className="tarjeta"><div className="mensaje-error">Falta aplicar en Supabase la migración de arqueo y conciliación (20280204000100_erp_e3_arqueo_conciliacion.sql).</div></section>
+        <section className="tarjeta"><div className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div></section>
       ) : !cajas.length ? (
         <section className="tarjeta"><p>No hay cajas activas. Agréguelas en <Link href="/tesoreria?ver=cuentas">Cuentas y cajas</Link>.</p></section>
       ) : !abierto && inicio ? (
@@ -98,7 +102,7 @@ export default async function PaginaArqueo({ searchParams }: { searchParams: Pro
             <button className="boton secundario" type="submit">Ver</button>
           </form>
           {prev.error ? (
-            <section className="tarjeta"><div className="mensaje-error">{prev.error.message}</div>
+            <section className="tarjeta"><div className="mensaje-error">{detalleError(prev.error)}</div>
               {/saldo inicial/i.test(prev.error.message) && <p><Link href="/tesoreria?ver=cuentas">Cargar el saldo inicial</Link></p>}</section>
           ) : previo && caja && (
             <ArqueoCaja key={`${caja.id}-${fecha}`} cuentaId={caja.id} fecha={fecha} previo={previo} personas={personas} />
@@ -167,5 +171,6 @@ export default async function PaginaArqueo({ searchParams }: { searchParams: Pro
         </>
       )}
     </div>
+    </>
   );
 }

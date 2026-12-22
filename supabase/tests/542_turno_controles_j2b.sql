@@ -89,8 +89,11 @@ reset role;
 select pg_temp.verificar((select cierre_tardio from public.turnos_planta where id = :'t1'), 'la marca queda en el turno');
 
 -- 3. Turno en curso: no es tardío; sin registrar envasado 3 h → aviso; con una parada abierta, no.
+-- Con plantilla propia: entre las 00:00 y las 03:00 el turno en curso empezó ayer y chocaría con el del punto 1.
+insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, orden, linea_id, activo)
+values ('Turno en curso 542', :'ini_c', :'fin_c', 542, :'lin', false) returning id as pl2 \gset
 insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, abierto_por, hora_inicio, hora_fin)
-values (:'lin', :'fecha_c', :'pl', :'pin', now() - interval '3 hours', 'abierto', :'jefu', :'ini_c', :'fin_c') returning id as t2 \gset
+values (:'lin', :'fecha_c', :'pl2', :'pin', now() - interval '3 hours', 'abierto', :'jefu', :'ini_c', :'fin_c') returning id as t2 \gset
 set role authenticated;
 select pg_temp.verificar(not (public.controles_cierre_turno(:'t2') ->> 'tardio')::boolean, 'turno en curso: el cierre no sería tardío');
 reset role;
@@ -115,7 +118,7 @@ delete from public.lotes_producidos where id = :'lote';
 delete from public.equipos_turno where linea_id = :'lin';
 delete from public.trabajadores where id in (:'j', :'o1');
 delete from public.jefes_turno where id = :'pin';
-delete from public.turnos_plantilla where id = :'pl';
+delete from public.turnos_plantilla where id in (:'pl', :'pl2');
 delete from public.iot_devices where id = :'dev';
 delete from public.equipos_planta where id = :'maq';
 delete from public.lineas_planta where id = :'lin';

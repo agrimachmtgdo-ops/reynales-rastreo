@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaCalidadBoleta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ microlote?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const config = await leerConfiguracionCalidad(supabase);
   const b = await leerBoletaBase(supabase, id);
   if (!b) notFound();
@@ -29,12 +30,12 @@ export default async function PaginaCalidadBoleta({ params, searchParams }: { pa
     <CabeceraAcopio titulo={ml ? `Calidad del microlote ${ml.codigo}` : `Calidad de la boleta ${numeroBoleta(b.numero)}`} seccion="calidad"
       bajada={`${b.productor?.nombre ?? '—'} · muestra de recepción: resultados por rubro y distribución por calibre.`} />
   );
-  if (!config) return <section className="rp-pagina">{cabecera}<SinCalidad /></section>;
+  if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCalidad /></section></>;
   if (!permisos.registraRecepciones) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">La calidad la registran almacén, producción o el administrador.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">La calidad la registran almacén, producción o el administrador.</div></section></>;
   }
   if (b.anulada_en || ml?.estado === 'anulado') {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">{b.anulada_en ? 'La boleta está anulada.' : 'El microlote está anulado.'}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">{b.anulada_en ? 'La boleta está anulada.' : 'El microlote está anulado.'}</div></section></>;
   }
   const [{ rubros, clases }, analisis] = await Promise.all([leerMuestraProducto(supabase, b.producto_id), leerCalidadBoleta(supabase, b.id)]);
   const vigente = analisis.find((a) => a.microlote_id === (ml?.id ?? null));
@@ -43,6 +44,8 @@ export default async function PaginaCalidadBoleta({ params, searchParams }: { pa
     calibres: Object.fromEntries(vigente.calibres.map((c) => [c.clase_id, numeroTexto(c.pct)])),
   } : null;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {rubros.length === 0 && clases.length === 0 ? (
@@ -52,5 +55,6 @@ export default async function PaginaCalidadBoleta({ params, searchParams }: { pa
           rubros={rubros} clases={clases} tolerancia={config.calibres_tolerancia_pct} previos={previos} />
       )}
     </section>
+    </>
   );
 }

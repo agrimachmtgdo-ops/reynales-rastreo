@@ -37,7 +37,7 @@ test('textos', () => {
   assert.equal(textoCuentas(1, 2), '1 cuenta bancaria y 2 cajas');
   assert.equal(textoCuentas(2, 0), '2 cuentas bancarias');
   assert.equal(textoCuentas(0, 0), 'Sin cuentas');
-  assert.equal(fechaCorta('2026-12-31'), '31-dic-2026');
+  assert.equal(fechaCorta('2026-12-31'), '31/12/2026');
   assert.equal(fechaCorta(null), '—');
   assert.match(monto(1234.5, 'BOB'), /^Bs 1.234,50$/);
   assert.match(monto(86410, 'USD'), /^\$us 86.410,00$/);

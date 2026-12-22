@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Presentacion } from './lotes';
 
@@ -29,7 +30,7 @@ export interface FilaLote {
 export async function buscarLote(texto: string): Promise<{ filas: FilaLote[]; error: string | null }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('buscar_lote', { p_texto: texto });
-  return { filas: (data ?? []) as FilaLote[], error: error?.message ?? null };
+  return { filas: (data ?? []) as FilaLote[], error: error ? detalleError(error) : null };
 }
 
 /**
@@ -59,7 +60,7 @@ export async function buscarDestinos(texto: string): Promise<{ filas: FilaLote[]
   const asignaciones = new Set([...(porMision ?? []), ...(porVehiculo ?? [])].map((a) => (a as { id: string }).id));
   if (!asignaciones.size) return { filas: [], error: null, por: 'cliente o placa' };
   const { data: cargas, error } = await supabase.from('cargas_lote').select('lote').in('asignacion_id', [...asignaciones].slice(0, 300)).limit(500);
-  if (error) return { filas: [], error: error.message, por: 'cliente o placa' };
+  if (error) return { filas: [], error: detalleError(error), por: 'cliente o placa' };
   const codigos = [...new Set((cargas ?? []).map((c) => c.lote as string))].slice(0, 25);
   const resultados = await Promise.all(codigos.map((c) => buscarLote(c)));
   const vistas = new Set<string>();

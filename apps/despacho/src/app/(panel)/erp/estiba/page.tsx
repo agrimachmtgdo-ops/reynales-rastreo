@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, leerYo, num } from '@/lib/erp';
@@ -19,9 +20,9 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const { ok, error } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Estiba" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Estiba" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.registra) return <SinAcceso titulo="Estiba" />;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Estiba" /></>;
   const [pend, lista] = await Promise.all([supabase.rpc('erp_estiba_pendientes'), supabase.rpc('erp_estiba_lista')]);
   const pendientes = (pend.data ?? []) as Pendiente[];
   const liqs = (lista.data ?? []) as Liq[];
@@ -30,6 +31,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Estiba" ayuda="Marque las cargas de una cuadrilla y liquídelas del día o acumuladas." />
       <ComoFunciona>
         <p>Se liquida el día de la carga o acumulado. La aprueba el Jefe administrativo financiero o el Gerente General, sin importar el monto.</p>

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -43,8 +44,8 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   const vista = VISTAS.find((v) => v === vistaCruda) ?? null;
   const supabase = await crearClienteServidor();
   const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
-  if (eYo) return <FaltaMigracion titulo="Conciliación bancaria" fase={3} />;
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Conciliación bancaria" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Conciliación bancaria" /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Conciliación bancaria" /></>;
   const yo = leerYoCaja(yoCrudo);
   const { data: pend } = await supabase.rpc('erp_conciliacion_pendientes_lista');
   const pendientes = (pend ?? []) as Pendiente[];
@@ -52,7 +53,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   if (id) {
     const { data: det } = await supabase.rpc('erp_conciliacion_ver', { p_id: id });
     const k = ((det ?? []) as Detalle[])[0];
-    if (!k) return <Encabezado titulo="Conciliación bancaria" ayuda="No se encontró esa conciliación." />;
+    if (!k) return <><AvisoLectura /><Encabezado titulo="Conciliación bancaria" ayuda="No se encontró esa conciliación." /></>;
     const { data: ms } = await supabase.rpc('erp_movimientos_cuenta', { p_cuenta: k.cuenta_id, p_desde: null, p_hasta: finDeMes(k.mes) });
     const movs = ((ms ?? []) as Movimiento[]).filter((m) => !m.conciliado || m.conciliacion_mes === k.mes);
     const abierta = k.estado === 'abierta';
@@ -67,6 +68,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
 
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo={`Conciliación · ${k.cuenta}`} ayuda={`Mes de ${nombreMes(k.mes)}, contra el extracto impreso del banco.`}>
           <Link href="/erp/conciliacion" className="boton secundario erp-boton-link">Volver</Link>
         </Encabezado>
@@ -191,6 +193,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
     const cuadran = porFirmar.filter((c) => c.puedo_firmar && num(c.diferencia) === 0);
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo="Conciliación bancaria" ayuda="El Gerente General revisa cada cuenta con su extracto y firma, o la devuelve a la contadora con el motivo.">
           {vista === 'por_firmar' && cuadran.length > 0 ? (
             <form action={firmarConciliacionesQueCuadran}>
@@ -263,6 +266,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Conciliación bancaria" ayuda="Cada mes, la contadora compara lo registrado con el extracto impreso de cada banco." />
       <ComoFunciona>
         <p>Abra el mes de una cuenta, anote el saldo final del extracto y marque los movimientos que aparecen en él. Lo que está en el extracto y no en el sistema (comisiones, ITF) se anota para que el Jefe administrativo financiero lo registre.</p>

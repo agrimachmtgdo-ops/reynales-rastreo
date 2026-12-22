@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { veLiquidacionAcopio } from '@/lib/perfiles';
 import { fechaCorta, montoTexto, numeroLiquidacion, ESTADOS_LIQUIDACION, type Moneda } from '@/lib/acopioLiquidacion';
@@ -19,14 +20,14 @@ type Fila = {
 export default async function PaginaLiquidaciones({ searchParams }: { searchParams: Promise<{ estado?: string; q?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const puede = veLiquidacionAcopio(permisos);
   const cabecera = (
     <CabeceraAcopio titulo="Liquidaciones" seccion="liquidaciones" permisos={permisos}
       bajada="Lo que se paga a cada productor por sus microlotes, con los precios por calibre vigentes en la fecha de la boleta y los descuentos por calidad. Los importes quedan fijos al aprobar."
       acciones={puede ? <Link className="boton" href="/acopio/liquidaciones/nueva">Nueva liquidación</Link> : undefined} />
   );
-  if (!puede) return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las liquidaciones las ven producción, gerencia y el administrador.</div></section>;
+  if (!puede) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las liquidaciones las ven producción, gerencia y el administrador.</div></section></>;
   const estado = sp.estado && sp.estado in ESTADOS_LIQUIDACION ? sp.estado : sp.estado === 'todas' ? 'todas' : 'abiertas';
   let consulta = supabase.from('liquidaciones_acopio')
     .select('id, numero, fecha, estado, moneda, total, total_kg, productor:proveedores(id, nombre, codigo)')
@@ -34,11 +35,13 @@ export default async function PaginaLiquidaciones({ searchParams }: { searchPara
   if (estado === 'abiertas') consulta = consulta.in('estado', ['borrador', 'en_revision']);
   else if (estado !== 'todas') consulta = consulta.eq('estado', estado);
   const { data, error } = await consulta;
-  if (error && ['42P01', 'PGRST205', '42703'].includes(error.code ?? '')) return <section className="rp-pagina">{cabecera}<SinLiquidacion /></section>;
+  if (error && ['42P01', 'PGRST205', '42703'].includes(error.code ?? '')) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinLiquidacion /></section></>;
   const q = (sp.q ?? '').trim().toLowerCase();
   const filas = ((data ?? []) as unknown as Fila[])
     .filter((l) => !q || String(l.numero).includes(q) || (l.productor?.nombre ?? '').toLowerCase().includes(q) || (l.productor?.codigo ?? '').toLowerCase().includes(q));
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer las liquidaciones. Vuelva a intentarlo.</div>}
@@ -74,5 +77,6 @@ export default async function PaginaLiquidaciones({ searchParams }: { searchPara
         </table>
       </div>
     </section>
+    </>
   );
 }

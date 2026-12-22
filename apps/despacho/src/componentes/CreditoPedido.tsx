@@ -1,5 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { esFuncionFaltante, mensajeLectura } from '@/lib/errores';
 import { monto } from '@/lib/cobranzas';
 import { leerControl } from '@/lib/creditoCobranza';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -11,11 +12,14 @@ import { resolverCredito, solicitarCredito } from '@/app/(panel)/cobranzas/gesti
  */
 export default async function CreditoPedido({ pedido, cliente }: { pedido: string; cliente: string }) {
   const supabase = await crearClienteServidor();
-  const [{ data: ve }, { data, error }, { data: permisos }] = await Promise.all([
+  const [{ data: ve, error: eVe }, { data, error }, { data: permisos }] = await Promise.all([
     supabase.rpc('ve_cobranzas', { p_cliente: cliente }),
     supabase.rpc('control_credito_pedido', { p_pedido: pedido }),
     consultarPermisos(supabase),
   ]);
+  // Un corte no es «cabe en el límite»: se dice que no se pudo revisar.
+  const falla = [eVe, error].find((e) => e && !esFuncionFaltante(e) && e.code !== '42501');
+  if (falla) return <section className="tarjeta credito-pedido credito-pasa"><h2>Límite de crédito</h2><p className="mensaje-error">{mensajeLectura('el límite de crédito', falla)} No confirme el pedido a crédito hasta revisarlo.</p></section>;
   if (!ve || error) return null;
   const c = leerControl(data);
   if (!c || !c.aplica || !c.moneda) return null;

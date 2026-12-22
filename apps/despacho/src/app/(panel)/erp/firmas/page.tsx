@@ -1,5 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { CLASES_FIRMA, leerYo, num } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
@@ -28,9 +29,9 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   const { ok, error } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Por aprobar" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Por aprobar" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Por aprobar" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Por aprobar" /></>;
   // Fase 2 (ventas, cobros y notas de crédito): si su migración aún no está, la bandeja muestra solo lo de la fase 1.
   // Fase 3 (caja y bancos): saldos iniciales, cambios de dólares, rendiciones de caja chica y arqueos. Los pagos se firman
   // en la propuesta semanal, salvo los urgentes.
@@ -51,14 +52,17 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   const firmables = new Set(((f3 ?? []) as { id: string; firmable: boolean }[]).filter((x) => x.firmable).map((x) => x.id));
   const filas = [...((data ?? []) as Pendiente[]), ...((ventas ?? []) as Pendiente[]), ...((caja ?? []) as Pendiente[]), ...((cierre ?? []) as Pendiente[]), ...ventaLocal]
     .sort((a, b) => Number(b.puedo_aprobar) - Number(a.puedo_aprobar) || a.registrado_en.localeCompare(b.registrado_en));
+  const incompleta = hayLecturasFallidas();
+  const nada = incompleta ? 'No se pudo comprobar todo lo que espera firma.' : 'Nada espera su firma.';
   const mias = filas.filter((f) => f.puedo_aprobar).length;
 
   const ajenas = filas.length - mias;
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Por aprobar"
-        ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : 'Nada espera su firma.'} />
+        ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : nada} />
       <ComoFunciona>
         <p>Nadie aprueba lo que registró. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Lo que registra el Gerente General lo aprueba el Jefe administrativo financiero.</p>
         <p>«Posible duplicado» marca lo que tiene el mismo tercero, monto y número que otro registro: revíselo antes de aprobar. Un ajuste de cierre corrige un mes ya cerrado y lo aprueba el Gerente General.</p>
@@ -67,7 +71,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
       <section className="erp-tarjeta erp-tarjeta-tabla">
-        {filas.length === 0 ? <p className="erp-vacio">Nada espera su firma.</p> : (
+        {filas.length === 0 ? <p className="erp-vacio">{nada}</p> : (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla">
               <thead><tr><th>Qué</th><th>Tercero</th><th>Detalle</th><th className="num">Monto</th><th>Registró</th><th>Aprueba</th><th className="num"><span className="sr-only">Decidir</span></th></tr></thead>

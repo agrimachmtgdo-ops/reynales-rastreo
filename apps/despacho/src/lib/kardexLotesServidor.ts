@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { finDiaBolivia, type FiltrosKardex, type MovimientoKardex } from './kardexLotes';
@@ -58,7 +59,7 @@ export async function cargarKardex(supabase: Cliente, f: FiltrosKardex): Promise
       usuarios: [...usuarios].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
       tipos,
     },
-    error: error?.message ?? null,
+    error: error ? detalleError(error) : null,
   };
 }
 

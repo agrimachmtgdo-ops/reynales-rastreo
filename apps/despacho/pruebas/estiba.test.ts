@@ -10,9 +10,9 @@ test('lunes de la semana', () => {
 });
 
 test('texto de la semana', () => {
-  assert.equal(textoSemana('2026-11-23'), '23 al 29 de noviembre');
-  assert.equal(textoSemana('2026-11-30'), '30 de noviembre al 6 de diciembre');
-  assert.equal(textoSemana('2026-12-28'), '28 de diciembre de 2026 al 3 de enero de 2027');
+  assert.equal(textoSemana('2026-11-23'), '23/11/2026 al 29/11/2026');
+  assert.equal(textoSemana('2026-11-30'), '30/11/2026 al 06/12/2026');
+  assert.equal(textoSemana('2026-12-28'), '28/12/2026 al 03/01/2027');
 });
 
 test('la semana se paga desde el lunes siguiente', () => {
@@ -223,8 +223,8 @@ test('P5: saldo de la cuadrilla y carga del mes', () => {
 });
 
 test('P5: rango de la semana y mes válido', () => {
-  assert.equal(rangoSemana('2026-11-23'), '23 al 29 nov');
-  assert.equal(rangoSemana('2026-11-30'), '30 nov al 6 dic');
+  assert.equal(rangoSemana('2026-11-23'), '23/11/2026 al 29/11/2026');
+  assert.equal(rangoSemana('2026-11-30'), '30/11/2026 al 06/12/2026');
   assert.equal(mesValido('2026-11', '2026-12-03'), '2026-11');
   assert.equal(mesValido('2027-01', '2026-12-03'), '2026-12');
   assert.equal(mesValido('nada', '2026-12-03'), '2026-12');

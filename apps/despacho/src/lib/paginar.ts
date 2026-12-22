@@ -10,8 +10,9 @@ export async function todasLasFilas<T>(
   const filas: T[] = [];
   for (let desde = 0; ; desde += pagina) {
     const { data, error } = await consulta(desde, desde + pagina - 1);
-    if (error) return { filas, error: error.message, codigo: error.code };
+    if (error) return { filas, error: detalleError(error), codigo: error.code };
     filas.push(...(data ?? []));
     if (!data || data.length < pagina) return { filas };
   }
-}
+}import { detalleError } from './errores.ts';
+

@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -51,7 +52,7 @@ export default function SubirDocumentoComercial({
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo subir el documento.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo subir el documento.') });
     } finally {
       setOcupado(false);
     }

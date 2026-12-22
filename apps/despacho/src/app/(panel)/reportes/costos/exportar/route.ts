@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarCostos } from '@/lib/costosServidor';
 import { hojasCostos } from '@/lib/costosExcel';
@@ -10,7 +10,7 @@ import { empresaPublica } from '@/lib/empresa';
 export const dynamic = 'force-dynamic';
 
 /** Reportes R6: costo del flete del período en Excel (resumen, por ruta, transportista, cliente y camión). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
@@ -29,3 +29,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -19,16 +21,18 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Compras</h1><p>Las compras las ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Compras</h1><p>Las compras las ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [ord, sin] = await Promise.all([supabase.rpc('fin_ordenes_compra', { p_estado: null }), supabase.rpc('fin_recibido_sin_facturar')]);
-  if (ord.error) return <section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de compras (20280226000100_fin_f2_compras.sql).</div></section>;
+  if (ord.error) return <><AvisoLectura /><section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">{mensajeLectura('esta información', ord.error)}</div></section></>;
   const todas = leerOrdenes(ord.data);
   const ordenes = filtro === 'todas' ? todas : todas.filter((o) => o.estado === filtro);
   const sinFacturar = leerSinFacturar(sin.data);
   const cuenta = (c: EstadoOc | 'todas') => (c === 'todas' ? todas.length : todas.filter((o) => o.estado === c).length);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -106,5 +110,6 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
         )}
       </section>
     </div>
+    </>
   );
 }

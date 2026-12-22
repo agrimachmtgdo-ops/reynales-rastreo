@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { limitesPeriodo } from './salidasServidor';
@@ -37,8 +38,8 @@ export async function cargarExtrasAlmacen(supabase: Cliente, desde: string, hast
     supabase.from('lotes_producidos').select('estado, vence, saldo_kg').eq('clase', 'terminado').gt('saldo_kg', 0).limit(5000),
     supabase.from('pruebas_rojo_fenol').select('id', { count: 'exact', head: true }).eq('resultado', 'crudo').gte('creado_en', ini).lt('creado_en', fin),
   ]);
-  const error = conf.error?.message ?? ev.error?.message ?? usados.error?.message ?? anulados.error?.message ?? tal.error?.message
-    ?? stock.error?.message ?? crudos.error?.message;
+  const error = (conf.error ? detalleError(conf.error) : null) ?? (ev.error ? detalleError(ev.error) : null) ?? (usados.error ? detalleError(usados.error) : null) ?? (anulados.error ? detalleError(anulados.error) : null) ?? (tal.error ? detalleError(tal.error) : null)
+    ?? (stock.error ? detalleError(stock.error) : null) ?? (crudos.error ? detalleError(crudos.error) : undefined);
   const valor = (k: string) => (conf.data ?? []).find((c) => c.clave === k)?.valor;
 
   type FilaEv = {

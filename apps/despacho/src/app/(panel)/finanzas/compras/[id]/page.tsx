@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -32,11 +34,11 @@ export default async function PaginaOrden({ params, searchParams }: {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Compras</h1><p>Las compras las ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Compras</h1><p>Las compras las ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const { data: o, error: eo } = await supabase.from('ordenes_compra').select('*').eq('id', id).maybeSingle();
   if (eo) {
-    return <section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de compras (20280226000100_fin_f2_compras.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Compras</h1><div className="mensaje-error">{mensajeLectura('esta información', eo)}</div></section></>;
   }
   if (!o) notFound();
   const orden = o as Orden;
@@ -82,6 +84,8 @@ export default async function PaginaOrden({ params, searchParams }: {
   const lineaDe = new Map(lineas.map((l) => [l.id, l]));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -257,5 +261,6 @@ export default async function PaginaOrden({ params, searchParams }: {
         </section>
       )}
     </div>
+    </>
   );
 }

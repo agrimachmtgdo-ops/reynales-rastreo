@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -58,7 +59,7 @@ export async function asegurarProformaPdf(cotizacion: string): Promise<Resultado
     if (otra) return { ok: true, documento: otra.id, nuevo: false };
     return {
       ok: false,
-      mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración del PDF de la proforma (W4a).' : error.message,
+      mensaje: error.message.includes('Could not find') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error),
       pdf, nombre,
     };
   }

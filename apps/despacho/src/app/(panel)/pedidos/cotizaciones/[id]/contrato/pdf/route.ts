@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import type { NextRequest } from 'next/server';
 import { asegurarContrato, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
 import { nombreArchivoContrato } from '@/lib/contrato';
@@ -10,7 +11,7 @@ export const runtime = 'nodejs';
  * que tenga en este momento. Si la proforma está aprobada y todavía no hay contrato, lo genera.
  * Cada cambio de estado deja además una copia guardada en los documentos de la cotización.
  */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function generar(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response('No encontrado.', { status: 404 });
   const r = await asegurarContrato(id);
@@ -26,3 +27,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 }
+
+export const GET = descarga(generar);

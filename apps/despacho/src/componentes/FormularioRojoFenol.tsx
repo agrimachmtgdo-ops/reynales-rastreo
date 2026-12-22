@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RESULTADOS_ROJO_FENOL, type ResultadoRojoFenol } from '@/lib/calidad';
@@ -54,7 +55,7 @@ export default function FormularioRojoFenol({
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar la prueba.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar la prueba.') });
     } finally {
       setOcupado(false);
     }

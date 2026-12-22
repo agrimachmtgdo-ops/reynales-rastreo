@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import EditorFicha, { type FuenteFicha } from '@/componentes/EditorFicha';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -16,14 +18,14 @@ export default async function PaginaFichas({ searchParams }: { searchParams: Pro
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios && !permisos.autorizaPrecios) {
-    return <section className="tarjeta"><h1>Fichas técnicas</h1><p>Solo el administrador, gerencia y comercial las ven.</p></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Fichas técnicas</h1><p>Solo el administrador, gerencia y comercial las ven.</p></section></>;
   }
   const [{ data: prods }, { data: fichas, error }] = await Promise.all([
     supabase.from('productos').select('id, nombre, partida_arancelaria, producto_base_id').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('fichas_especificacion').select(COLUMNAS_FICHA).order('version', { ascending: false }),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Fichas técnicas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de fichas técnicas (V1b).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Fichas técnicas</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   // Los productos base (con calidades que dependen de él) no se venden: se muestran al final.
   const productos = ((prods ?? []) as Producto[]);
@@ -32,13 +34,15 @@ export default async function PaginaFichas({ searchParams }: { searchParams: Pro
   const todas = (fichas ?? []) as FichaEspecificacion[];
   const vigente = new Map(todas.filter((f) => f.vigente).map((f) => [f.producto_id, f]));
   const elegido = ordenados.find((p) => p.id === sp.producto) ?? ordenados.find((p) => vigente.has(p.id)) ?? ordenados[0];
-  if (!elegido) return <section className="tarjeta"><h1>Fichas técnicas</h1><p>No hay productos activos.</p></section>;
+  if (!elegido) return <><AvisoLectura /><section className="tarjeta"><h1>Fichas técnicas</h1><p>No hay productos activos.</p></section></>;
   const f = vigente.get(elegido.id) ?? null;
   const versiones = todas.filter((x) => x.producto_id === elegido.id);
   const fuentes: FuenteFicha[] = ordenados.filter((p) => p.id !== elegido.id && vigente.has(p.id))
     .map((p) => ({ nombre: p.nombre, parametros: vigente.get(p.id)!.parametros, textos: vigente.get(p.id)!.textos }));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-fichas">
       <div className="cabecera-pagina">
         <div>
@@ -101,5 +105,6 @@ export default async function PaginaFichas({ searchParams }: { searchParams: Pro
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -33,10 +34,10 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
   const { ok, error, id, nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_caja');
-  if (eYo) return <FaltaMigracion titulo="Propuesta de pagos" fase={3} />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Propuesta de pagos" /></>;
   const yo = leerYoCaja(yoCrudo);
   const { data: yoBase } = await supabase.rpc('erp_yo');
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Propuesta de pagos" />;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Propuesta de pagos" /></>;
   const dia = yo.dia_pagos ? DIAS_SEMANA[String(yo.dia_pagos)] : null;
 
   if (nuevo === '1' && yo.registra) {
@@ -47,6 +48,8 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
     base.setDate(base.getDate() + suma);
     const sugerida = base.toISOString().slice(0, 10);
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver="/erp/propuestas" origen="Propuesta de pagos" titulo="Nueva propuesta de pagos" action={crearPropuesta}
         ayuda="Elija el día de pagos. Después agrega los pagos registrados que entran en la propuesta."
         resumen={<>
@@ -64,6 +67,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
@@ -83,6 +87,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
     const armando = prop.estado === 'armando';
     return (
       <>
+      <AvisoLectura />
         <Encabezado titulo={`Propuesta ${prop.numero} · ${fechaCorta(prop.fecha_pago)}`}
           ayuda={armando ? 'Marque los pagos que entran y guarde. Al presentarla ya no se cambia.' : `${prop.por_firmar} por firmar · ${prop.por_pagar} por pagar · ${prop.pagados} pagados.`}>
           <Link href="/erp/propuestas" className="boton secundario erp-boton-link">Volver</Link>
@@ -172,6 +177,7 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Propuesta de pagos" ayuda={dia ? `Día fijo de pagos: ${dia.toLowerCase()}.` : 'Todavía no hay un día fijo de pagos.'}>
         {yo.registra && <Link href="/erp/propuestas?nuevo=1" className="boton erp-boton-link">Nueva propuesta</Link>}
       </Encabezado>

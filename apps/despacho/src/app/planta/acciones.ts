@@ -27,7 +27,7 @@ const texto = (f: FormData, k: string) => {
 
 function errorBase(error: { code?: string; message: string }): Resultado {
   if (error.code === 'PGRST202' || error.code === '42883') {
-    return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
   }
   // Turnos · E0: un 42501 con texto propio de la base («Usted registró este turno…», «Solo producción…») es una
   // regla del negocio y se muestra tal cual. Solo el rechazo genérico de Postgres («permission denied…», sesión
@@ -378,7 +378,7 @@ export async function terminarParada(turnoId: string, eventoId: string, fin: str
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('terminar_parada', { p_evento: eventoId, p_fin: fin || null });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas (20270429000100_paradas_oee_t2c.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return errorBase(error);
   }
   revalidatePath(`/planta/${turnoId}`);
@@ -428,7 +428,7 @@ export type ResultadoLote = Resultado & { codigo?: string };
 
 const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883'
-    ? { ok: false as const, mensaje: 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' }
+    ? { ok: false as const, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' }
     : errorBase(error);
 
 /** «Cambiar jefe»: olvida la firma vigente de este navegador. */
@@ -654,7 +654,7 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     jefe_id: fir.jefe, pin: fir.pin,
   } });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return errorBase(error);
   }
   const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean };

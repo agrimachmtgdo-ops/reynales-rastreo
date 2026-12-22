@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import '../../erp/erp.css';
@@ -72,8 +73,7 @@ export default async function ComprasErp({ supabase, vista, compra, ok, error }:
       {error ? <div className="erp-aviso error" role="alert">{error}</div> : null}
       {ok ? <div className="mensaje-ok" role="status">{ok}</div> : null}
       {porLlegar.error ? (
-        <div className="mensaje-error">Las compras por llegar no están disponibles. Falta aplicar en Supabase la migración
-          20280329000100_erp_recepcion_parcial_firma_conciliacion.sql o su usuario no recibe compras.</div>
+        <div className="mensaje-error">Las compras por llegar no están disponibles: {detalleError(porLlegar.error)}.</div>
       ) : vista === 'compras' ? (
         <section className="erp-tarjeta erp-tarjeta-tabla">
           <div className="erp-tarjeta-cabeza"><h2>Compras aprobadas que esperan llegar a planta</h2></div>
