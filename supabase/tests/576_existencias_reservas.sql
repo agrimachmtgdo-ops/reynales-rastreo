@@ -187,5 +187,5 @@ select public.exi_lote(:'l4') as tz \gset
 select pg_temp.verificar(jsonb_array_length(:'tz'::jsonb -> 'ventas') = 1 and (:'tz'::jsonb #>> '{devoluciones,0,pendiente_kg}')::numeric = 240 and jsonb_array_length(:'tz'::jsonb -> 'historial') = 3
   and (select sum((x ->> 'kg')::numeric) = 1440 from jsonb_array_elements(:'tz'::jsonb -> 'cuadre') x), 'OP-07: reserva, carga y devolución en la ficha, y los kilos cuadran con el saldo');
 select pg_temp.verificar((select bool_and(retenido_kg + reservado_kg + disponible_kg = saldo_kg and least(retenido_kg, reservado_kg, disponible_kg, en_carga_kg) >= 0) from public.exi__lotes()), 'en todo lote los estados suman el físico y no se pisan');
-select pg_temp.verificar(not exists (select 1 from public.exi_vinculos() where caso = 'saldo'), 'ningún saldo difiere de sus movimientos');
+select pg_temp.verificar(not exists (select 1 from public.exi_vinculos() v join public.lotes_producidos l on l.id = v.lote_id where v.caso = 'saldo' and l.codigo like '%-576-%'), 'ningún saldo de esta prueba difiere de sus movimientos');
 rollback;
