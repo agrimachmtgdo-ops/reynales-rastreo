@@ -1,0 +1,31 @@
+/* Menú por módulos (F1, diseño Subframe «F1 · 01 a 12»). Se apoya en .menu-lateral de globals.css. */
+.planta-lateral { margin: -12px 6px 0; font-size: 13px; font-weight: 600; color: var(--verde-oscuro); }
+.menu-modulos { gap: 4px; }
+.menu-modulos .boton-grupo, .menu-lateral a.modulo-aparte { min-height: 40px; gap: 10px; border-radius: 8px; font-size: 14.5px; font-weight: 500; color: #4a3a2c; }
+.menu-modulos .titulo-grupo.boton-grupo { padding: 0 10px; font-size: 14.5px; font-weight: 500; color: #4a3a2c; }
+.menu-modulos .boton-grupo > span:first-of-type, .menu-lateral a.modulo-aparte > span { flex: 1; text-align: left; }
+.menu-modulos .cuenta-grupo { display: none; }
+.menu-modulos .enlaces-grupo { padding-left: 20px; margin-bottom: 6px; }
+.menu-modulos .enlaces-grupo a { min-height: 34px; font-size: 13.5px; }
+.menu-modulos .enlaces-grupo .icono-menu { display: none; }
+.menu-lateral.menu-modulo { gap: 12px; }
+.menu-lateral a.menu-volver { color: var(--verde-oscuro); font-weight: 600; }
+.menu-modulo-titulo { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+.menu-modulo-titulo strong { font-family: var(--fuente-titulo, Montserrat, sans-serif); font-size: 18px; color: #1d2420; }
+.menu-modulo-titulo span { font-size: 12.5px; color: var(--gris); }
+.menu-sub { display: flex; flex-direction: column; padding-left: 30px; margin: 2px 0 6px; }
+.menu-lateral .menu-sub a { min-height: 34px; font-size: 13.5px; }
+.menu-lateral .menu-sub a.en-seccion { color: #00612a; font-weight: 600; }
+
+/* Secciones de la entrada actual, arriba de la página. */
+.secciones-entrada { display: flex; gap: 4px 20px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--borde); margin: 0 0 12px; }
+.secciones-entrada a {
+  display: flex; align-items: center; min-height: 36px; padding: 0 2px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  color: var(--gris); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap;
+}
+.secciones-entrada a:hover { color: #1d2420; }
+.secciones-entrada a[aria-current='page'] { color: #1d2420; font-weight: 600; border-bottom-color: var(--verde-oscuro); }
+.secciones-entrada a:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+@media (min-width: 901px) { .secciones-entrada.solo-movil { display: none; } }
+@media (max-width: 900px) { .secciones-entrada a { min-height: 44px; } }
+@media print { .secciones-entrada { display: none; } }

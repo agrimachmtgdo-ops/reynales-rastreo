@@ -3,10 +3,12 @@ import { diaFechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { AREAS, CAMPOS_ALARMA, NIVELES, agruparAlarmas, horaLaPaz, ordenar, type Alarma, type ResumenDiario } from '@/lib/alarmas';
 import { mensajeLectura } from '@/lib/errores';
 import { todasLasFilas } from '@/lib/paginar';
+import { MENU_ANTERIOR } from '@/lib/menu';
+import Trabajo from './Trabajo';
 import FilaAlarma from './FilaAlarma';
 import FueraOficina from './FueraOficina';
 import ActivarAvisos from './ActivarAvisos';
@@ -32,11 +34,17 @@ function inicioHoyLaPaz(): string {
 /** Fecha de hoy en La Paz (AAAA-MM-DD). */
 const hoyLaPaz = () => new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
 
-export default async function PaginaPendientes({ searchParams }: { searchParams: Promise<{ v?: string; area?: string }> }) {
-  const { v, area } = await searchParams;
+export default async function PaginaPendientes({ searchParams }: { searchParams: Promise<{ v?: string; area?: string; f?: string; m?: string; p?: string; q?: string }> }) {
+  const { v, area, f, m, p, q } = await searchParams;
   const vista: Vista = VISTAS.some((x) => x.id === v) ? (v as Vista) : 'abiertas';
   const supabase = await crearClienteServidor();
-  const { data: permisos } = await consultarPermisos(supabase);
+  const { data: permisos } = await consultarPermisosYModulos(supabase);
+  // F1: sin «v» ni «area» se abre el inicio con los pendientes de todos los módulos; el centro de alarmas conserva sus enlaces.
+  if (!MENU_ANTERIOR && ((!v && !area) || !permisos.vePendientes)) {
+    if (permisos.soloPlanta) redirect('/planta');
+    if (permisos.soloPorteria) redirect('/porteria');
+    return <Trabajo supabase={supabase} permisos={permisos} filtros={{ f, m, p, q }} />;
+  }
   if (!permisos.vePendientes) redirect('/');
 
   // Refresca las fuentes al abrir (además de la revisión automática de cada minuto).
@@ -101,7 +109,7 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
     <div className="alr-pagina">
       <div className="alr-cabecera">
         <div>
-          <h1>Pendientes</h1>
+          <h1>{MENU_ANTERIOR ? 'Pendientes' : 'Centro de alarmas'}</h1>
           <p className="alr-subtitulo">
             {fecha.charAt(0).toUpperCase() + fecha.slice(1)} · {esperan === 0 ? 'nada espera su intervención' : `${esperan} ${esperan === 1 ? 'espera' : 'esperan'} su intervención`} · actualizado {horaLaPaz(new Date().toISOString())}
           </p>

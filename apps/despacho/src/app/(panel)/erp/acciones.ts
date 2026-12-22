@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { volverSeguro } from '@/lib/carteras';
 import { leerMonto } from '@/lib/erp';
 import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 import { esFuncionFaltante, mensajeError } from '@/lib/errores';
@@ -38,7 +39,8 @@ function destino(f: FormData) {
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
   if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
-  return v.split('?')[0] ?? '/erp';
+  // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
+  return volverSeguro(v, v.split('?')[0] ?? '/erp');
 }
 
 /**
@@ -47,7 +49,7 @@ function destino(f: FormData) {
  */
 function destinoError(f: FormData) {
   const v = texto(f, 'volver_error');
-  return v && /^\/erp(\/[\w-]+)*(\?[\w-]+=[\w.-]*(&[\w-]+=[\w.-]*)*)?$/.test(v) ? v : null;
+  return v && /^\/erp(\/[\w-]+)*(\?[\w-]+=[\w.%+-]*(&[\w-]+=[\w.%+-]*)*)?$/.test(v) ? v : null;
 }
 
 function volver(f: FormData, r: { ok: boolean; texto: string }, ruta?: string): never {

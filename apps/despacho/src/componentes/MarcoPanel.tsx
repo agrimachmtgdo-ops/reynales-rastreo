@@ -1,7 +1,9 @@
-import Navegacion, { BarraInferior, EncabezadoMovil } from '@/componentes/Navegacion';
+import Navegacion, { BarraInferior, EncabezadoMovil, SeccionesEntrada } from '@/componentes/Navegacion';
 import AvisoFormatoFecha from '@/componentes/AvisoFormatoFecha';
 import InstalarApp from '@/componentes/InstalarApp';
 import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
+import { MENU_ANTERIOR } from '@/lib/menu';
+import './menuModulos.css';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -16,8 +18,10 @@ function iniciales(nombre: string) {
  * Marco del panel: menú lateral en la computadora, barra inferior en el celular.
  * Lo usan el panel y las pantallas de turnos de planta (la cuenta «planta» solo ve Turnos).
  */
-export default function MarcoPanel({ nombre, permisos, arriba, children }: {
+export default function MarcoPanel({ nombre, permisos, planta, arriba, children }: {
   nombre: string; permisos: Permisos;
+  /** Ciudad de la planta de esta base: se muestra bajo el logo para no confundir una planta con otra. */
+  planta?: string | null;
   /** Arriba del contenido (p. ej. registros sin enviar). Se monta una sola vez. */
   arriba?: React.ReactNode;
   children: React.ReactNode;
@@ -49,8 +53,9 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>
       <aside className="barra-lateral">
         <LogoEmpresa className="logo-lateral" />
+        {planta && !MENU_ANTERIOR ? <span className="planta-lateral">Planta {planta}</span> : null}
         <BotonBuscar />
-        <Navegacion permisos={permisos} />
+        <Navegacion permisos={permisos} planta={planta} />
         <div className="pie-lateral">
           <InstalarApp />
           {cuenta}
@@ -61,6 +66,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
         <main className="contenido" id="contenido" tabIndex={-1}>
           <AvisoFormatoFecha />
           {arriba}
+          <SeccionesEntrada permisos={permisos} />
           {children}
         </main>
       </div>

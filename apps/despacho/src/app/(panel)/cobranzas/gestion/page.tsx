@@ -87,6 +87,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
           <Link className="boton secundario" href="/cobranzas">Volver a Cobranzas</Link>
         </div>
       </div>
+      <p className="mensaje-aviso" role="status">Este límite lo revisa la confirmación del pedido. La salida del camión y la venta local revisan el de Cuentas por cobrar, Crédito.</p>
 
       <form className="ven-filtros" method="get" action="/cobranzas/gestion">
         <label>Cliente

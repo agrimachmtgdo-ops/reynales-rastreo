@@ -105,7 +105,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Compras" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
+      <Encabezado titulo="Compras y órdenes" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
         {yo.registra && <Link href="/erp/compras?nuevo=1" className="boton erp-boton-link">Nueva compra</Link>}
       </Encabezado>
       <ComoFunciona>

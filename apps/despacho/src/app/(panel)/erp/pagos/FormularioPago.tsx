@@ -24,17 +24,21 @@ const dinero = (n: number, m: Moneda) => `${m === 'USD' ? '$us' : 'Bs'} ${cifraC
  * lo que ya está en trámite y hasta cuánto se puede pagar; lista solo sus documentos; dice quién aprueba según el monto
  * y avisa del límite de efectivo antes de registrar. Guarda con la misma acción de siempre (erp_pago_registrar).
  */
-export default function FormularioPago({ action, terceros, documentos, saldos, enTramite, tc, cargo, hoy }: {
+export default function FormularioPago({ action, terceros, documentos, saldos, enTramite, tc, cargo, hoy, inicial, volver = '/erp/pagos', origen: desde = 'Pagos y anticipos' }: {
   action: (f: FormData) => Promise<void>; terceros: TerceroPago[]; documentos: DocumentoPago[];
   saldos: Record<string, SaldoTercero>; enTramite: PagoEnTramite[]; tc: number | null; cargo: string | null; hoy: string;
+  /** Lo que trae el enlace: a quién se le paga y si es un anticipo. */
+  inicial?: { tercero?: string; tipo?: string; moneda?: string };
+  /** Pantalla desde la que se abrió el formulario (la cartera, la ficha del proveedor…): se vuelve a ella. */
+  volver?: string; origen?: string;
 }) {
-  const [tercero, setTercero] = useState('');
+  const [tercero, setTercero] = useState(inicial?.tercero && terceros.some((x) => x.id === inicial.tercero) ? inicial.tercero : '');
   const [buscar, setBuscar] = useState('');
   const [otro, setOtro] = useState(false);
   const [beneficiario, setBeneficiario] = useState('');
-  const [tipo, setTipo] = useState<'pago' | 'anticipo'>('pago');
+  const [tipo, setTipo] = useState<'pago' | 'anticipo'>(inicial?.tipo === 'anticipo' ? 'anticipo' : 'pago');
   const [origen, setOrigen] = useState('');
-  const [moneda, setMoneda] = useState<Moneda>('BOB');
+  const [moneda, setMoneda] = useState<Moneda>(inicial?.moneda === 'USD' ? 'USD' : 'BOB');
   const [montoTxt, setMontoTxt] = useState('');
   const [medio, setMedio] = useState<string>('transferencia');
   const [fecha, setFecha] = useState(hoy);
@@ -99,12 +103,12 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
 
   return (
     <form action={action} className="erp-formulario" onSubmit={guardarBorrador}>
-      <input type="hidden" name="volver" value="/erp/pagos" />
+      <input type="hidden" name="volver" value={volver} />
       <input type="hidden" name="volver_error" value={ruta} />
       {error ? <div className="erp-toast error" role="alert">{error}</div> : null}
       <div className="erp-form-barra">
-        <Link href="/erp/pagos" className="erp-volver" aria-label="Volver a Pagos y anticipos">←</Link>
-        <Link href="/erp/pagos">Pagos y anticipos</Link>
+        <Link href={volver} className="erp-volver" aria-label={`Volver a ${desde}`}>←</Link>
+        <Link href={volver}>{desde}</Link>
         <span aria-hidden="true">›</span>
         <h1 className="erp-form-h1">Registrar pago o anticipo</h1>
         <p className="erp-form-ayuda">Elija a quién se le paga: el sistema le muestra cuánto se le debe y qué documentos tiene pendientes.</p>
@@ -242,7 +246,7 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
             (usted no, porque lo registra). La deuda baja al marcarlo pagado.</p>
           <div className="erp-resumen-botones">
             <BotonEnviar texto={tipo === 'anticipo' ? 'Registrar anticipo' : 'Registrar pago'} disabled={lista.some((a) => a.tono === 'error')} />
-            <Link href="/erp/pagos" className="erp-cancelar">Cancelar</Link>
+            <Link href={volver} className="erp-cancelar">Cancelar</Link>
           </div>
         </aside>
       </div>

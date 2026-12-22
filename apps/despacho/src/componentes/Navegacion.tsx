@@ -2,7 +2,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { activoDe, activoEnBarra, barraPara, esNuevo, gruposPara, mismoEnlace, plegadosPorDefecto, type Enlace, type Grupo, type NombreIcono } from '@/lib/menu';
+import {
+  activoDe, activoEnBarra, barraPara, esNuevo, gruposBuscador, gruposPara, MENU_ANTERIOR, mismoEnlace, plegadosPorDefecto, ubicacionDe,
+  type Enlace, type Grupo, type NombreIcono,
+} from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
 import { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -76,13 +79,58 @@ function EnlaceMenu({ e, activo, hoy, onClick }: { e: Enlace; activo: boolean; h
   );
 }
 
-const CLAVE_PLEGADOS = 'reynales:menu-plegados';
+/** F1 usa su propia memoria de grupos plegados: los nombres de los grupos cambiaron. */
+const CLAVE_PLEGADOS = MENU_ANTERIOR ? 'reynales:menu-plegados' : 'reynales:menu-f1-plegados';
+
+/** Un módulo con menú propio (Finanzas): al entrar, reemplaza al menú general, con «Volver al ERP» arriba. */
+function MenuDeModulo({ grupo, entrada, seccion, planta, inicio }: { grupo: Grupo; entrada: Enlace; seccion: string; planta?: string | null; inicio: string }) {
+  return (
+    <nav aria-label={`Menú de ${grupo.titulo}`} className="menu-lateral menu-modulo">
+      <Link href={inicio} className="menu-volver">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+        <span>Volver al ERP</span>
+      </Link>
+      <div className="menu-modulo-titulo"><strong>{grupo.titulo}</strong>{planta ? <span>Planta {planta}</span> : null}</div>
+      <div className="enlaces-grupo">
+        {grupo.enlaces.map((e) => {
+          const activa = e.href === entrada.href;
+          return (
+            <div key={e.href}>
+              <EnlaceMenu e={e} activo={activa} />
+              {activa && e.subEnLateral && e.sub && (
+                <div className="menu-sub">
+                  {e.sub.map((s) => <Link key={s.href} href={s.href} className={s.href === seccion ? 'en-seccion' : undefined} aria-current={s.href === seccion ? 'page' : undefined}>{s.texto}</Link>)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
 
 /**
- * Menú lateral (computadora): ocho grupos por proceso, filtrados por los permisos.
+ * Secciones de la entrada actual (p. ej. Cuentas por cobrar: Cartera, Por facturar, Anticipos, Crédito e Histórico).
+ * Va arriba de la página. Las que ya se ven en el menú lateral (Tesorería) solo aparecen aquí en el celular.
+ */
+export function SeccionesEntrada({ permisos }: { permisos: Permisos }) {
+  const ruta = usePathname();
+  if (MENU_ANTERIOR) return null;
+  const u = ubicacionDe(ruta, gruposPara(permisos));
+  if (!u?.entrada.sub) return null;
+  return (
+    <nav className={`secciones-entrada${u.entrada.subEnLateral ? ' solo-movil' : ''}`} aria-label={`Secciones de ${u.entrada.texto}`}>
+      {u.entrada.sub.map((s) => <Link key={s.href} href={s.href} aria-current={s.href === u.seccion ? 'page' : undefined}>{s.texto}</Link>)}
+    </nav>
+  );
+}
+
+/**
+ * Menú lateral (computadora): los módulos del ERP, filtrados por perfil, cargo y planta.
  * Los grupos se pliegan; cada equipo recuerda cómo los dejó y el grupo de la página actual siempre se abre.
  */
-export default function Navegacion({ permisos }: { permisos: Permisos }) {
+export default function Navegacion({ permisos, planta }: { permisos: Permisos; planta?: string | null }) {
   const ruta = usePathname();
   const grupos = gruposPara(permisos);
   const activo = activoDe(ruta, grupos.flatMap((g) => g.enlaces));
@@ -101,14 +149,30 @@ export default function Navegacion({ permisos }: { permisos: Permisos }) {
     return nuevo;
   });
 
+  const ubicacion = MENU_ANTERIOR ? null : ubicacionDe(ruta, grupos);
+  if (ubicacion?.grupo.aparte) {
+    return <MenuDeModulo grupo={ubicacion.grupo} entrada={ubicacion.entrada} seccion={ubicacion.seccion} planta={planta} inicio={grupos[0]?.enlaces[0]?.href ?? '/'} />;
+  }
+
   return (
-    <nav aria-label="Menú principal" className="menu-lateral">
+    <nav aria-label="Menú principal" className={MENU_ANTERIOR ? 'menu-lateral' : 'menu-lateral menu-modulos'}>
       {grupos.map((g) => {
         const conActivo = g.enlaces.some((e) => e.href === activo);
+        if (g.aparte) {
+          return (
+            <div key={g.titulo} className="grupo-lateral">
+              <Link href={g.enlaces[0]!.href} className="modulo-aparte">
+                {g.icono && <Icono nombre={g.icono} />}
+                <span>{g.titulo}</span>
+                <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+              </Link>
+            </div>
+          );
+        }
         // Un grupo de un solo enlace (Análisis, o Inicio con solo Tablero) no lleva título ni se pliega.
         const unico = g.enlaces.length === 1 ? g.enlaces[0] : undefined;
         if (unico) {
-          return <div key={g.titulo} className="grupo-lateral"><EnlaceMenu e={unico} activo={unico.href === activo} hoy={hoy} /></div>;
+          return <div key={g.titulo} className="grupo-lateral"><EnlaceMenu e={g.titulo === 'Inicio' && !MENU_ANTERIOR ? { ...unico, texto: 'Inicio' } : unico} activo={unico.href === activo} hoy={hoy} /></div>;
         }
         const plegable = g.titulo !== 'Inicio';
         const abierto = !plegable || conActivo || !plegados.includes(g.titulo);
@@ -117,6 +181,7 @@ export default function Navegacion({ permisos }: { permisos: Permisos }) {
           <div key={g.titulo} className="grupo-lateral">
             {plegable ? (
               <button type="button" className="titulo-grupo boton-grupo" aria-expanded={abierto} aria-controls={id} onClick={() => alternar(g.titulo)} disabled={conActivo} title={conActivo ? 'Contiene la página actual' : undefined}>
+                {g.icono && <Icono nombre={g.icono} />}
                 <span>{g.titulo}</span>
                 {!abierto && <span className="cuenta-grupo">{g.enlaces.length}</span>}
                 <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -146,7 +211,8 @@ export function EncabezadoMovil({ permisos, iniciales }: { permisos: Permisos; i
   const ruta = usePathname();
   const enlaces = gruposPara(permisos).flatMap((g) => g.enlaces);
   const activo = activoDe(ruta, enlaces);
-  const titulo = enlaces.find((e) => e.href === activo)?.texto ?? '';
+  const seccion = MENU_ANTERIOR ? null : ubicacionDe(ruta, gruposBuscador(permisos))?.entrada.texto;
+  const titulo = seccion ?? enlaces.find((e) => e.href === activo)?.texto ?? '';
   return (
     <header className="encabezado-movil">
       <LogoEmpresa />

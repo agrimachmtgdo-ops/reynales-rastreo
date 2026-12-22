@@ -29,5 +29,8 @@ export async function consultarPermisosYModulos(supabase?: ClienteServidor): Pro
     cliente.rpc('erp_cargo'),
   ]);
   const cargoErp = !cargo.error && typeof cargo.data === 'string' && cargo.data ? cargo.data : null;
-  return { data: permisosDe(data, modulosApagadosDe(modulos.error ? null : modulos.data), cargoErp) };
+  const apagados = modulosApagadosDe(modulos.error ? null : modulos.data);
+  // Base sin ERP (la función no existe): sus entradas no se muestran. Un corte o un permiso no la apagan.
+  if (cargo.error?.code === 'PGRST202' && !apagados.includes('erp')) apagados.push('erp');
+  return { data: permisosDe(data, apagados, cargoErp) };
 }

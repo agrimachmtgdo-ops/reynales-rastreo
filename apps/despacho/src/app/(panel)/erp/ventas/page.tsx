@@ -216,7 +216,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Ventas y facturas"
+      <Encabezado titulo="Ventas y facturación"
         ayuda="Cada venta fija las condiciones; cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar.">
         {yo.factura && <Link className="boton secundario" href={`${RUTA}?nuevo=factura`}>Facturar camiones{camiones.length ? ` (${camiones.length})` : ''}</Link>}
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=venta`}>Nueva venta</Link>}
@@ -294,7 +294,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza">
           <h2>Últimas facturas</h2>
-          <Link href="/erp/cobros">Cobros, cartera y estado de cuenta</Link>
+          <Link href="/erp/cobros">Ver saldos en Cuentas por cobrar</Link>
         </div>
         {facturas.length === 0 ? <p className="erp-vacio">Todavía no hay facturas.</p> : (
           <div className="erp-tabla-envoltura">

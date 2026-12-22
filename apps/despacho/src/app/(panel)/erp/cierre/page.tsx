@@ -34,10 +34,10 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
   const { ok, error, mes } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoBase }, { data: yoCrudo, error: eYo }] = await Promise.all([supabase.rpc('erp_yo'), supabase.rpc('erp_yo_cierre')]);
-  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Cierre mensual" /></>;
-  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Cierre mensual" /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Contabilidad" /></>;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Contabilidad" /></>;
   const yo = (yoCrudo ?? {}) as YoCierre;
-  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Cierre mensual" /></>;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Contabilidad" /></>;
 
   if (mes && /^\d{4}-\d{2}-01$/.test(mes)) return <><AvisoLectura /><DetalleMes mes={mes} yo={yo} ok={ok} error={error} /></>;
 
@@ -48,7 +48,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Cierre mensual" ayuda="Cada mes lo firma el Jefe administrativo financiero hasta el día 5 y después el Gerente General. Con las dos firmas, el mes queda cerrado." />
+      <Encabezado titulo="Contabilidad" ayuda="Cierre mensual: lo firma el Jefe administrativo financiero hasta el día 5 y después el Gerente General. Con las dos firmas, el mes queda cerrado." />
       <ComoFunciona>
         <p>Antes de firmar, la lista de control debe quedar en cero: compras sin aprobar o recibir, cobros sin confirmar, caja chica sin rendir o sin arqueo y bancos sin conciliar. La soya sin precio se informa, pero no impide cerrar.</p>
         <p>Un mes cerrado no se vuelve a abrir: no se registra, cambia ni anula nada con fecha de ese mes. Un error se corrige con un ajuste de cierre con fecha de hoy, que cita el documento original y su motivo, y lo aprueba el Gerente General. Los meses se cierran en orden.</p>
@@ -92,7 +92,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
 async function DetalleMes({ mes, yo, ok, error }: { mes: string; yo: YoCierre; ok?: string; error?: string }) {
   const supabase = await crearClienteServidor();
   const { data, error: eM } = await supabase.rpc('erp_cierre_ver', { p_mes: mes });
-  if (eM || !data) return <><Encabezado titulo="Cierre mensual" /><Resultado error={eM ? detalleError(eM) : 'No se encontró ese mes.'} /></>;
+  if (eM || !data) return <><Encabezado titulo="Contabilidad" /><Resultado error={eM ? detalleError(eM) : 'No se encontró ese mes.'} /></>;
   const m = data as MesCierre;
   const cerrado = m.estado === 'cerrado';
   const [{ data: aj }, { data: ctas }, { data: ters }] = await Promise.all([

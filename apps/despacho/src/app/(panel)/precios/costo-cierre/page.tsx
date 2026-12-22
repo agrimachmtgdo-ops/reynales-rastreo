@@ -41,8 +41,8 @@ export default async function PaginaCostoCierre({ searchParams }: { searchParams
   const cabecera = (
     <div className="cabecera-pagina">
       <div>
-        <h1>Precios</h1>
-        <p className="ayuda">Costo de cierre de cada mes por planta y producto, en USD por tonelada. Lo carga Administración Financiera, lo concilia Contabilidad y lo aprueba Gerencia. Un costo aprobado queda fijo: para corregirlo se carga una versión nueva del mismo mes.</p>
+        <h1>Costos y presupuestos</h1>
+        <p className="ayuda"><strong>Costo parcial.</strong> Costo de cierre de cada mes por planta y producto, en USD por tonelada. Lo carga Administración Financiera, lo concilia Contabilidad y lo aprueba Gerencia. Un costo aprobado queda fijo: para corregirlo se carga una versión nueva del mismo mes.</p>
       </div>
       {permisos.esAdmin && <div className="botones"><Link className="boton" href="/precios/costo-cierre?nuevo=1#carga-costo">+ Cargar costo</Link></div>}
     </div>

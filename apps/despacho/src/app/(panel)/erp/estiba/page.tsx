@@ -32,7 +32,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Estiba" ayuda="Marque las cargas de una cuadrilla y liquídelas del día o acumuladas." />
+      <Encabezado titulo="Liquidación de estiba" ayuda="Marque las cargas de una cuadrilla y liquídelas del día o acumuladas." />
       <ComoFunciona>
         <p>Se liquida el día de la carga o acumulado. La aprueba el Jefe administrativo financiero o el Gerente General, sin importar el monto.</p>
         <p>Los anticipos se registran en «Pagos y anticipos».</p>

@@ -51,7 +51,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/almacen/estiba?semana=${semana}`}>‹ Volver a Estiba</Link>
         <div className="acciones-empaque">
-          {fila.estado === 'aprobada' && <Link className="boton secundario" href={`/almacen/estiba/pagar?semana=${semana}&cuadrilla=${cuadrilla}`}>Registrar pago</Link>}
+          {fila.estado === 'aprobada' && <Link className="boton secundario" href="/erp/pagos?nuevo=1">Registrar pago en Tesorería</Link>}
           {pago?.comprobante && <a className="boton secundario" href={`/almacen/estiba/comprobante/${pago.id}`} target="_blank" rel="noreferrer">Ver comprobante</a>}
           {pago?.comprobante && permisos.esAdmin && <SubirComprobanteEstiba tipo="pago" id={pago.id} semana={semana} cuadrilla={cuadrilla} guardar={subirComprobanteEstiba} cambiar />}
           <BotonImprimir principal texto="Imprimir / PDF" />

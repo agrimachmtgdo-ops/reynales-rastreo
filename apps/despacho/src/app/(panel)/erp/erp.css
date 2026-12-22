@@ -362,3 +362,26 @@
 .erp-aviso { margin: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px; border: 1px solid #ecd690; background: var(--e-ambar-50); color: var(--e-ambar-700); }
 .erp-aviso.error { border-color: #f1c7c1; background: var(--e-rojo-50); color: var(--e-rojo-700); }
 .erp-tabla tr.erp-fila-h8 td { height: 32px; padding-top: 2px; padding-bottom: 2px; }
+
+/* F1: carteras consolidadas, fichas y resumen financiero (diseño Subframe «F1 · 02, 06 a 10»). */
+.erp-filtros-cartera { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.erp-filtros-cartera input[type='search'] { flex: 1 1 260px; max-width: 420px; min-height: 38px; padding: 0 12px; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; }
+.erp-filtros-cartera label { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--gris); }
+.erp-filtros-cartera select { min-height: 38px; width: auto; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; padding: 0 8px; }
+.erp-tabla.erp-cartera td, .erp-tabla.erp-resumen td { padding-top: 9px; padding-bottom: 9px; }
+.erp-tabla.erp-cartera .erp-cartera-moneda th { text-align: left; padding: 8px 16px 6px; color: #00612a; font-size: 13px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--e-borde); }
+.erp-tabla.erp-cartera .erp-cartera-total td { background: #eaf6ef; color: #00612a; font-weight: 600; border-bottom: 0; }
+.erp-tabla .erp-vencido, .erp-vencido { color: #b3261e; }
+.erp-falta { color: #8a5a00; }
+.erp-corte { margin: 0; color: var(--gris); font-size: 13.5px; }
+.erp-cifra.alerta strong { color: #b3261e; }
+.erp-indice { display: flex; flex-wrap: wrap; gap: 4px 18px; border-bottom: 1px solid var(--e-borde); font-size: 14px; }
+.erp-indice a { padding: 8px 0; color: var(--gris); font-weight: 500; text-decoration: none; }
+.erp-indice a:hover { color: #1d2420; text-decoration: underline; }
+.erp-origen-saldo { text-align: left; margin-top: 4px; font-size: 13px; }
+.erp-origen-saldo summary { cursor: pointer; color: #00612a; text-align: right; }
+.erp-origen-saldo dl { margin: 6px 0 0; min-width: 230px; }
+.erp-origen-saldo dl div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.erp-origen-saldo dl div:last-child { border-top: 1px solid var(--e-borde); font-weight: 600; }
+.erp-origen-saldo dt, .erp-origen-saldo dd { margin: 0; }
+@media (max-width: 760px) { .erp-filtros-cartera label { flex: 1 1 100%; justify-content: space-between; } .erp-indice a { min-height: 44px; display: inline-flex; align-items: center; } }
