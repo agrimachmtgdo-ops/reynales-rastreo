@@ -1,4 +1,5 @@
 -- Gestión documental · GD-01. Datos ficticios. Pruebas T01 (mismo CUF), T02 (mismo número, dos sucursales) y T13 (accesos),
+-- identidad fiscal (NIT + CUF comprobado), copia firmada que llega primero, anulación y sustitución, cotejo con Finanzas,
 -- más versiones, bitácora, rectificación, vínculo único con Finanzas, hechos físicos y ausencia de efectos en otros módulos.
 -- Todo dentro de una transacción que se deshace. La carga simultánea (T01) se prueba aparte, con dos sesiones: 601_gd_concurrencia.sh.
 \set QUIET on
@@ -34,6 +35,18 @@ begin
   insert into storage.objects (bucket_id, name) values ('gd', r); return r;
 end $$;
 create function pg_temp.sha(t text) returns text language sql as $$ select encode(sha256(convert_to(t, 'UTF8')), 'hex') $$;
+
+-- CUF ficticio, armado con el algoritmo que publica el SIN (emisor inventado). Es una implementación aparte de la que se prueba.
+create function pg_temp.cuf(p_numero bigint, p_sucursal int default 0, p_cuando text default '20260614101500123', p_control text default 'A19E23EF34124CD', p_nit bigint default 1000000600, p_punto int default 0) returns text language plpgsql as $$
+declare b text := lpad(p_nit::text, 13, '0') || p_cuando || lpad(p_sucursal::text, 4, '0') || '11101' || lpad(p_numero::text, 10, '0') || lpad(p_punto::text, 4, '0'); m int; n numeric; r text := '';
+begin
+  select sum(substr(b, 54 - k, 1)::int * (array[2,3,4,5,6,7,8,9])[(k - 1) % 8 + 1]) % 11 into m from generate_series(1, 53) k;
+  n := (b || case when m = 10 then 1 else m end)::numeric;
+  while n > 0 loop r := upper(to_hex((n % 16)::int)) || r; n := div(n, 16); end loop;
+  return r || p_control;
+end $$;
+create function pg_temp.registrar(p_exp uuid, p jsonb) returns jsonb language sql as $$ select public.gd_factura_registrar(jsonb_build_object('expediente_id', p_exp, 'emisor_nit', '1000000600') || p) $$;
+create function pg_temp.abiertas(p_factura uuid) returns text language sql as $$ select coalesce(string_agg(regla, ',' order by regla collate "C"), '') from public.gd_observaciones where factura_id = p_factura and estado = 'abierta' $$;
 
 -- 0 · Personas y datos ficticios -----------------------------------------------------------------------------------------
 insert into auth.users (email) values ('gg600@reynales.test') returning id as gg \gset
@@ -75,8 +88,15 @@ insert into public.lotes_producidos (producto_id, codigo, kg_producidos, unidade
 select id, 'LOT-600', 30000, 600, 0, 0, '2026-06-01', '2026-12-01', 'saco_50', 'liberado', 'produccion' from public.productos order by nombre limit 1 returning id as l1 \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg, asignacion_id, creado_en) values (:'l1', 'carga', -560, -28000, :'a1', '2026-06-15 14:00-04');
 set local session_replication_role = origin;
-insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('600-A', :'t1', '2026-06-14', 'USD', 6.96, 15000, true, '2026-07-14') returning id as fe1 \gset
-insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('600-B', :'t1', '2026-06-14', 'USD', 6.96, 900, true, '2026-07-14') returning id as fe2 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo, autorizacion) values ('0074', :'t1', '2026-06-14', 'USD', 6.96, 15000, true, '2026-07-14', pg_temp.cuf(74)) returning id as fe1 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo, autorizacion) values ('600-B', :'t1', '2026-06-14', 'USD', 6.96, 900, true, '2026-07-14', lower(pg_temp.cuf(74, 1))) returning id as fe2 \gset
+-- Finanzas tiene otro código (fe3) u otro número y ningún código (fe4).
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo, autorizacion) values ('74', :'t1', '2026-06-14', 'USD', 6.96, 15000, true, '2026-07-14', pg_temp.cuf(74, 5)) returning id as fe3 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('75', :'t1', '2026-06-14', 'USD', 6.96, 15000, true, '2026-07-14') returning id as fe4 \gset
+-- El mismo número, sin código, y dos registros iguales de la factura 90.
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('74', :'t1', '2026-06-14', 'USD', 6.96, 15000, true, '2026-07-14') returning id as fe5 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('90/26', :'t1', '2026-06-14', 'BOB', 1, 100, true, '2026-07-14') returning id as fe6 \gset
+insert into public.erp_facturas (numero, tercero_id, fecha, moneda, tc, importe, inicial, vence_fijo) values ('90', :'t1', '2026-06-14', 'BOB', 1, 100, true, '2026-07-14') returning id as fe7 \gset
 
 select pg_temp.huella() as antes \gset
 
@@ -102,7 +122,7 @@ select public.gd_comercio_exterior_asignar(:'cex', true);
 
 -- 3 · El depósito no recibe nada sin un ensayo de restauración vigente -----------------------------------------------------------
 reset role; select pg_temp.como(:'com'); set local role authenticated;
-select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', 'F1C71C10F1C71C10F1C71C10F1C71C10F1C71C10F1C71C1000000001', 'numero', '74', 'sucursal', 0, 'punto_venta', 0,
+select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', pg_temp.cuf(74), 'numero', '74', 'sucursal', 0, 'punto_venta', 0,
   'fecha_emision', '2026-06-14', 'moneda', 'USD', 'tipo_cambio', 6.96, 'mercaderia', 14000, 'flete_nacional', 600, 'flete_internacional', 400, 'total', 15000)) as r1 \gset
 select :'r1'::jsonb ->> 'id' as f1, :'r1'::jsonb ->> 'documento_id' as d1 \gset
 select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.archivo(%L)', :'d1')) like '42501%', 'sin ensayo de restauración el depósito no recibe originales');
@@ -116,20 +136,20 @@ select public.gd_respaldo_registrar((now() at time zone 'America/La_Paz')::date,
 reset role; select pg_temp.como(:'com'); set local role authenticated;
 select pg_temp.archivo(:'d1') as r_orig \gset
 select public.gd_version_registrar(:'d1', :'r_orig', pg_temp.sha('original'), 1000, 'application/pdf', 'original_digital', 'factura.pdf') as v_orig \gset
-select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', 'f1c71c10 f1c71c10f1c71c10f1c71c10f1c71c10f1c71c1000000001', 'numero', '74', 'total', 15000)) as r2 \gset
-select pg_temp.verificar((:'r2'::jsonb ->> 'repetida')::boolean and :'r2'::jsonb ->> 'id' = :'f1' and (select count(*) from public.gd_facturas where numero = '74') = 1, 'T01: el escaneo con el mismo CUF (minúsculas y espacios) no crea otra factura');
+select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', lower(left(pg_temp.cuf(74), 20)) || E'\n   ' || substr(pg_temp.cuf(74), 21, 20) || E'\r\n' || substr(pg_temp.cuf(74), 41), 'numero', '74', 'total', 15000)) as r2 \gset
+select pg_temp.verificar((:'r2'::jsonb ->> 'repetida')::boolean and :'r2'::jsonb ->> 'id' = :'f1' and (select count(*) from public.gd_facturas where numero = '74') = 1, 'T01: el escaneo con el mismo CUF (minúsculas, espacios y en tres renglones) no crea otra factura');
 select pg_temp.archivo(:'d1', 'jpg') as r_esc \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_version_registrar(%L, %L, %L, 900, ''image/jpeg'', ''escaneo'')', :'d1', :'r_esc', pg_temp.sha('escaneo'))) like '%motivo%', 'T01: la segunda versión exige motivo');
 select pg_temp.verificar((public.gd_version_registrar(:'d1', :'r_esc', pg_temp.sha('escaneo'), 900, 'image/jpeg', 'escaneo', 'escaneo.jpg', 'Copia firmada escaneada') ->> 'numero')::int = 2, 'T01: el escaneo queda como versión 2 de la misma factura');
 select pg_temp.archivo(:'d1') as r_rep \gset
 select pg_temp.verificar((public.gd_version_registrar(:'d1', :'r_rep', pg_temp.sha('original'), 1000, 'application/pdf', 'original_digital', null, 'Carga repetida') ->> 'repetida')::boolean
   and (select count(*) from public.gd_versiones where documento_id = :'d1') = 2, 'T01: el mismo archivo no crea una versión nueva');
-select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', 'F1C71C10F1C71C10F1C71C10F1C71C10F1C71C10F1C71C1000000001', 'numero', '74', 'total', 15500)) as r3 \gset
+select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', pg_temp.cuf(74), 'numero', '74', 'total', 15500)) as r3 \gset
 select pg_temp.verificar(:'r3'::jsonb -> 'distinto' = '["total"]' and (select total = 15000 from public.gd_facturas where id = :'f1')
   and exists (select 1 from public.gd_observaciones where factura_id = :'f1' and regla = 'mismo_cuf_datos_distintos'), 'T01: mismo CUF con otro total: se observa y no se pisa');
 
 -- 5 · T02 · Número 74 en dos sucursales con CUF distintos --------------------------------------------------------------------------------
-select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', 'F1C71C10F1C71C10F1C71C10F1C71C10F1C71C10F1C71C1000000002', 'numero', '74', 'sucursal', 1, 'punto_venta', 0,
+select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', pg_temp.cuf(74, 1), 'numero', '74', 'sucursal', 1, 'punto_venta', 0,
   'fecha_emision', '2026-06-14', 'moneda', 'USD', 'mercaderia', 900, 'total', 900)) as r4 \gset
 select :'r4'::jsonb ->> 'id' as f2, :'r4'::jsonb ->> 'documento_id' as d2 \gset
 select pg_temp.verificar(:'f2' <> :'f1' and (select count(*) from public.gd_facturas where numero = '74' and emisor_nit = '1000000600') = 2, 'T02: dos facturas separadas');
@@ -137,8 +157,8 @@ select pg_temp.verificar(not exists (select 1 from public.gd_observaciones where
 -- Sin CUF no hay unión automática.
 select public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e1', 'emisor_nit', '1000000600', 'cuf', 'ilegible', 'numero', '74')) as r5 \gset
 select :'r5'::jsonb ->> 'id' as f3 \gset
-select pg_temp.verificar((:'r5'::jsonb ->> 'provisional')::boolean and (select string_agg(regla, ',' order by regla) from public.gd_observaciones where factura_id = :'f3') = 'factura_sin_cuf,numero_repetido', 'sin CUF utilizable queda provisional, con aviso, y no se une a ninguna');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.gd_factura_rectificar(%L, 1, '{"cuf":"F1C71C10F1C71C10F1C71C10F1C71C10F1C71C10F1C71C1000000001"}', 'Se leyó el original')$$, :'f3')) like '23505%', 'una provisional no toma el CUF de otra factura');
+select pg_temp.verificar((:'r5'::jsonb ->> 'provisional')::boolean and pg_temp.abiertas(:'f3') = 'cuf_no_comprobado,numero_repetido', 'sin CUF utilizable queda provisional, con aviso, y no se une a ninguna');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_rectificar(%L, 1, %L, ''Se leyó el original'')', :'f3', jsonb_build_object('cuf', pg_temp.cuf(74)))) like '23505%', 'una provisional no toma el CUF de otra factura');
 select public.gd_factura_descartar(:'f3', :'f1', 'Era la misma factura 74');
 select pg_temp.verificar((select etapa = 'descartada' and sustituida_por = :'f1' from public.gd_facturas where id = :'f3'), 'la provisional repetida se descarta señalando a la correcta');
 
@@ -158,28 +178,132 @@ select public.gd_factura_validar(:'f1', 3);
 -- 7 · Vínculo único con Finanzas ----------------------------------------------------------------------------------------------------------------
 reset role; select pg_temp.como(:'com'); set local role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe1', :'f1')) like '42501%', 'comercial no enlaza la factura financiera');
-select public.gd_vincular(:'e1', 'mision', :'m1') as l_m1 \gset
-select pg_temp.verificar(public.gd_vincular(:'e1', 'mision', :'m1') = :'l_m1', 'enlazar dos veces la misma misión deja un solo vínculo');
+select public.gd_vincular(:'e1', 'mision', :'m1') ->> 'id' as l_m1 \gset
+select pg_temp.verificar(public.gd_vincular(:'e1', 'mision', :'m1') ->> 'id' = :'l_m1', 'enlazar dos veces la misma misión deja un solo vínculo');
 select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''mision'', %L)', :'e1', :'m2')) like '42501%', 'no se enlaza la misión de otro cliente');
 reset role; select pg_temp.como(:'con'); set local role authenticated;
-select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') as l_f1 \gset
-select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe2', :'f1')) like '23505%', 'una factura del SIN no se une a dos financieras');
+select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') ->> 'id' as l_f1 \gset
+-- Ajuste F: una inconsistencia de identidad impide enlazar y queda observada; no la cierra nadie a mano.
+select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe3', :'f1') ->> 'vinculado' = 'false' and pg_temp.abiertas(:'f1') like '%identidad_distinta_finanzas%' and not exists (select 1 from public.gd_vinculos where destino_id = :'fe3'), 'Finanzas con otro CUF: no se enlaza y queda la observación');
+select public.gd_vincular(:'e1', 'factura_erp', :'fe4', :'f1') ->> 'vinculado' as v4, public.gd_vincular(:'e1', 'factura_erp', :'fe5', :'f1') -> 'inconsistencias' ->> 0 as v5 \gset
+select pg_temp.verificar(:'v4' = 'false' and :'v5' like 'Hay otra factura con el mismo número%', 'sin CUF en Finanzas, un número distinto o repetido no alcanza para enlazar');
+select pg_temp.verificar((select count(*) from public.gd_eventos where factura_id = :'f1' and tipo = 'inconsistencia') = 3 and (select count(*) from public.gd_vinculos where factura_id = :'f1' and activo) = 1, 'cada intento queda en la bitácora y el vínculo bueno sigue');
+select id as oid from public.gd_observaciones where factura_id = :'f1' and regla = 'identidad_distinta_finanzas' \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_observacion_resolver(%L, ''descartada'', ''Lo reviso y está bien'')', :'oid')) like '42501%a mano%', 'Contabilidad no cierra a mano una inconsistencia de identidad');
 reset role; select pg_temp.como(:'com'); set local role authenticated;
 select pg_temp.archivo(:'d2') as r_f2 \gset
 select public.gd_version_registrar(:'d2', :'r_f2', pg_temp.sha('f2'), 10, 'application/pdf', 'original_digital');
 select public.gd_factura_validar(:'f2', 1);
 reset role; select pg_temp.como(:'con'); set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe1', :'f2')) like '23505%', 'una factura financiera no se une a dos del SIN');
+select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f2') ->> 'vinculado' = 'false', 'una factura financiera con el CUF de otra sucursal no se enlaza');
 select public.gd_desvincular(:'l_f1', 'Se enlazó por error');
-select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') as l_f1b \gset
+select public.gd_vincular(:'e1', 'factura_erp', :'fe1', :'f1') ->> 'id' as l_f1b \gset
+select pg_temp.verificar(pg_temp.abiertas(:'f1') not like '%identidad_distinta%' and exists (select 1 from public.gd_observaciones where factura_id = :'f1' and regla = 'identidad_distinta_finanzas' and estado = 'resuelta' and detalle like 'Finanzas tiene otro%'), 'al enlazar la correcta la observación se cierra y sigue en el historial');
 select pg_temp.verificar(:'l_f1b' <> :'l_f1' and (select count(*) from public.gd_vinculos where factura_id = :'f1') = 2, 'el vínculo quitado queda en el historial y se puede rehacer');
 select public.gd_vincular(:'e1', 'factura_erp', :'fe2', :'f2');
+select pg_temp.verificar(pg_temp.abiertas(:'f2') = 'numero_distinto_finanzas', 'con el mismo CUF, otro número en Finanzas solo se observa');
 select pg_temp.verificar(not exists (select 1 from public.gd_observaciones where regla = 'importe_distinto_finanzas'), 'los importes iguales no generan observación');
+
+-- 7 bis · Identidad fiscal: NIT del emisor + CUF comprobado ----------------------------------------------------------------------------------------
+reset role;
+select pg_temp.verificar(public.gd__cuf_leer('8727F63A15F8976591FDDE5B387C5D015A29E06A1A19E23EF34124CD') @> '{"nit":"123456789","fecha":"2019-01-13","sucursal":0,"numero":"1","punto_venta":0,"control":"A19E23EF34124CD"}', 'el CUF de ejemplo que publica el SIN se descifra completo');
+select pg_temp.verificar((select bool_and(public.gd__cuf_leer(pg_temp.cuf(n, n % 7, '2026061410150012' || n % 10, 'A19E23EF34124CD', 12345 * (10 ^ (n % 9))::bigint, n % 4)) @> jsonb_build_object('nit', (12345 * (10 ^ (n % 9))::bigint)::text, 'numero', n::text, 'sucursal', n % 7, 'punto_venta', n % 4)) from generate_series(1, 200) n), 'doscientos CUF ficticios, con NIT de 5 a 13 cifras, se leen sin error');
+select pg_temp.como(:'com'); set local role authenticated;
+select count(*) as cuantas from public.gd_facturas where etapa = 'registrada' or etapa = 'validada' \gset
+-- Cada lectura defectuosa de la factura 74 queda provisional: ninguna crea otra factura registrada.
+create function pg_temp.mala(p_exp uuid, p jsonb) returns text language plpgsql as $$ declare r jsonb := pg_temp.registrar(p_exp, p); begin return case when (r ->> 'repetida')::boolean then 'repetida' when (r ->> 'provisional')::boolean then (select string_agg(x ->> 'regla', ',') from jsonb_array_elements(r -> 'inconsistencias') x) else 'REGISTRADA' end; end $$;
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', pg_temp.cuf(74), 'numero', '74', 'emisor_nit', '0001000000600')) = 'repetida', 'NIT con ceros a la izquierda: es la misma factura');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', pg_temp.cuf(74), 'numero', '74', 'emisor_nit', '1000000601')) = 'repetida', 'el mismo CUF con otro NIT no crea otra factura');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', replace(pg_temp.cuf(74), '0', 'O'), 'numero', '74')) = 'cuf_no_comprobado', 'letra O en lugar de cero: provisional');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', 'COD. AUTORIZACION: ' || pg_temp.cuf(74), 'numero', '74')) = 'cuf_no_comprobado', 'la etiqueta pegada al código: provisional');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', 'ESTONOESUNCUFPEROTIENEFORMA', 'numero', '74')) = 'cuf_no_comprobado', 'un texto con forma de código: provisional');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', overlay(pg_temp.cuf(74) placing case substr(pg_temp.cuf(74), 9, 1) when 'A' then 'B' else 'A' end from 9), 'numero', '74')) = 'cuf_no_comprobado', 'un carácter equivocado en los datos: provisional');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', left(pg_temp.cuf(74), -1) || 'E', 'numero', '74')) = 'posible_misma_factura', 'ajuste B: solo cambia el final del CUF: provisional, posible misma factura');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', pg_temp.cuf(76), 'numero', '67', 'fecha_emision', '2026-06-15', 'sucursal', 3)) = 'numero_distinto_cuf,fecha_distinta_cuf,sucursal_distinta_cuf', 'número, fecha y sucursal que contradicen el CUF: provisional con cada inconsistencia');
+select pg_temp.verificar(pg_temp.mala(:'e1', jsonb_build_object('cuf', pg_temp.cuf(77, p_nit => 1000000999), 'numero', '77')) = 'nit_distinto_cuf', 'CUF de otro emisor: provisional');
+select pg_temp.verificar((select count(*) from public.gd_facturas where etapa in ('registrada', 'validada')) = :cuantas and not exists (select 1 from public.gd_facturas where etapa = 'provisional' and cuf is not null), 'nueve lecturas defectuosas: ninguna factura registrada de más');
+-- La validación manual es corregir el dato: la inconsistencia se cierra sola y queda en el historial.
+select id as fm, documento_id as dm from public.gd_facturas where cuf_leido = pg_temp.cuf(76) \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_validar(%L, 1)', :'fm')) like '%provisional%', 'una provisional no se valida');
+select public.gd_factura_rectificar(:'fm', 1, '{"numero":"76","fecha_emision":"2026-06-14"}', 'Corregido con el original');
+select pg_temp.verificar((select etapa from public.gd_facturas where id = :'fm') = 'provisional' and pg_temp.abiertas(:'fm') = 'sucursal_distinta_cuf', 'corregida a medias sigue provisional, con lo que falta');
+select public.gd_factura_rectificar(:'fm', 2, '{"sucursal":0}', 'Corregido con el original');
+select pg_temp.verificar((select etapa = 'registrada' and cuf = pg_temp.cuf(76) and punto_venta = 0 from public.gd_facturas where id = :'fm') and pg_temp.abiertas(:'fm') = ''
+  and (select count(*) from public.gd_observaciones where factura_id = :'fm' and gravedad = 'critica' and estado = 'resuelta') = 3, 'corregida del todo queda registrada y conserva sus tres inconsistencias en el historial');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.gd_factura_rectificar(%L, 3, '{"numero":"99"}', 'Corrección equivocada')$$, :'fm')) like '%contradice el CUF%', 'una factura comprobada no admite un dato que contradiga su CUF');
+-- Final del CUF incompleto: lo comprueba Contabilidad contra el original.
+select pg_temp.registrar(:'e1', jsonb_build_object('cuf', left(pg_temp.cuf(78), -2), 'numero', '78', 'moneda', 'BOB', 'total', 5)) as r78 \gset
+select :'r78'::jsonb ->> 'id' as f78, :'r78'::jsonb ->> 'documento_id' as d78 \gset
+select pg_temp.archivo(:'d78') as p78 \gset
+select public.gd_version_registrar(:'d78', :'p78', pg_temp.sha('f78'), 10, 'application/pdf', 'original_digital');
+select pg_temp.verificar(pg_temp.abiertas(:'f78') = 'cuf_largo_inusual' and pg_temp.error_de(format('select public.gd_factura_validar(%L, 1)', :'f78')) like '%bloquean%', 'un CUF con el final corto no se valida');
+select id as o78 from public.gd_observaciones where factura_id = :'f78' \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_observacion_resolver(%L, ''resuelta'', ''Igual al original'')', :'o78')) like '42501%', 'comercial no la da por buena');
+
+-- 7 ter · Ilegible por completo, copia firmada que llega primero y archivos juntos ------------------------------------------------------------------
+select pg_temp.registrar(:'e1', '{"emisor_nit":"","numero":""}') as rf \gset
+select :'rf'::jsonb ->> 'id' as ff, :'rf'::jsonb ->> 'documento_id' as df \gset
+select pg_temp.verificar(pg_temp.abiertas(:'ff') = 'factura_sin_cuf,identidad_incompleta', 'ajuste D: sin NIT, número ni CUF se guarda como provisional');
+select pg_temp.archivo(:'df', 'jpg') as pf \gset
+select public.gd_version_registrar(:'df', :'pf', pg_temp.sha('firmada'), 900, 'image/jpeg', 'firmado', 'firmada.jpg');
+select pg_temp.registrar(:'e1', jsonb_build_object('cuf', pg_temp.cuf(81), 'numero', '81', 'moneda', 'USD', 'total', 50)) as r81 \gset
+select :'r81'::jsonb ->> 'id' as f81, :'r81'::jsonb ->> 'documento_id' as d81 \gset
+select pg_temp.archivo(:'d81') as p81 \gset
+select public.gd_version_registrar(:'d81', :'p81', pg_temp.sha('original81'), 900, 'application/pdf', 'original_digital');
+select public.gd_factura_descartar(:'ff', :'f81', 'Es la copia firmada de la 81');
+select pg_temp.verificar((select string_agg(variante, ',' order by variante) from public.gd_factura_archivos(:'f81')) = 'firmado,original_digital' and (select count(*) from public.gd_versiones where sha256 = pg_temp.sha('firmada')) = 1, 'ajuste C: la firmada que llegó antes se ve en su factura, sin volver a cargarla');
+select pg_temp.verificar((select count(*) = 2 and bool_and(estado = 'descartada') from public.gd_observaciones where factura_id = :'ff'), 'lo observado en la descartada sigue en el historial');
+select public.gd_factura_validar(:'f81', 1);
+
+-- 7 quáter · Anulación y sustitución ---------------------------------------------------------------------------------------------------------------
+select pg_temp.registrar(:'e1', jsonb_build_object('cuf', pg_temp.cuf(82, 0, '20260620090000000'), 'numero', '82', 'moneda', 'USD', 'total', 50)) ->> 'id' as f82 \gset
+select pg_temp.registrar(:'e1', jsonb_build_object('cuf', pg_temp.cuf(90), 'numero', '90', 'moneda', 'BOB', 'total', 100)) as r90 \gset
+select :'r90'::jsonb ->> 'id' as f90, :'r90'::jsonb ->> 'documento_id' as d90 \gset
+select pg_temp.archivo(:'d90') as p90 \gset
+select public.gd_version_registrar(:'d90', :'p90', pg_temp.sha('f90'), 10, 'application/pdf', 'original_digital');
+select public.gd_factura_validar(:'f90', 1);
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_rectificar(%L, 2, ''{"estado_sin":"anulada"}'', ''Atajo indebido'')', :'f90')) like '42501%', 'el estado ante el SIN no se cambia por rectificación');
+reset role; select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_rectificar(%L, 2, ''{"estado_sin":"anulada"}'', ''Atajo indebido'')', :'f90')) like '%no se rectifica aquí%', 'tampoco por Contabilidad');
+select public.gd_observacion_resolver(:'o78', 'resuelta', 'Igual al original impreso');
+select pg_temp.verificar(public.gd_factura_validar(:'f78', 1) = 2, 'comprobado por Contabilidad, el CUF con final corto se valida');
+select pg_temp.verificar(public.gd_vincular(:'e1', 'factura_erp', :'fe6', :'f90') ->> 'vinculado' = 'true', 'sin CUF en Finanzas y con un solo «90/26», el número alcanza para enlazar');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe7', :'f90')) like '23505%', 'una factura del SIN no se une a dos financieras');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.gd_factura_rectificar(%L, 2, '{"numero":"91"}', 'Cambio con vínculo')$$, :'f90')) like '%quite antes el vínculo%', 'enlazada con Finanzas no se corrige su identidad');
+select public.gd_factura_estado_sin(:'f90', 2, 'anulada', 'Anulada en el SIN', null, :'f82');
+select pg_temp.verificar((select estado_sin = 'anulada' and cuf = pg_temp.cuf(90) and sustituida_por = :'f82' and etapa = 'registrada' from public.gd_facturas where id = :'f90')
+  and pg_temp.abiertas(:'f90') = 'anulacion_sin_respaldo,anulada_con_vinculo' and (select count(*) from public.gd_vinculos where factura_id = :'f90' and activo) = 1, 'ajuste E: la anulada conserva CUF y vínculo, señala a la que la reemplaza y avisa a Contabilidad');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_validar(%L, 3)', :'f90')) like '%anulada%', 'una anulada no se valida');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 1, ''anulada'', ''Al revés'', null, %L)', :'f82', :'f90')) like '%al revés%', 'dos facturas no se reemplazan una a otra');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 3, ''vigente'', ''Volvió a estar vigente'')', :'f90')) like '%evidencia%', 'sin evidencia del SIN no vuelve a estar vigente');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 3, ''vigente'', ''Volvió a estar vigente'', %L)', :'f90', :'d90')) like '%reporte%', 'su propio archivo no es evidencia de vigencia');
+select public.gd_documento_crear(jsonb_build_object('expediente_id', :'e1', 'tipo', 'reporte_sin')) as ev1 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 3, ''vigente'', ''Volvió a estar vigente'', %L)', :'f90', :'ev1')) like '%archivo cargado%', 'un reporte sin archivo tampoco');
+select pg_temp.archivo(:'ev1') as pev \gset
+select public.gd_version_registrar(:'ev1', :'pev', pg_temp.sha('reporte'), 10, 'application/pdf', 'original_digital');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 3, ''vigente'', ''Volvió a estar vigente'', %L)', :'f90', :'ev1')) like '%la reemplaza%', 'con otra que la reemplaza y sigue en pie, no vuelve a estar vigente');
+select public.gd_factura_estado_sin(:'f82', 1, 'anulada', 'También se anuló', :'ev1');
+select public.gd_factura_estado_sin(:'f90', 3, 'vigente', 'El SIN revirtió la anulación', :'ev1');
+select pg_temp.verificar((select estado_sin = 'vigente' and respaldo_id = :'ev1' and sustituida_por = :'f82' and etapa = 'registrada' from public.gd_facturas where id = :'f90')
+  and (select count(*) from public.gd_eventos where factura_id = :'f90' and tipo = 'rectificacion' and despues ? 'estado_sin') = 2, 'con evidencia vuelve a estar vigente, hay que validarla de nuevo y la relación se conserva');
+select public.gd_factura_estado_sin(:'f90', 4, 'anulada', 'Se anuló otra vez');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_estado_sin(%L, 5, ''vigente'', ''Volvió a estar vigente'', %L)', :'f90', :'ev1')) like '%ya se usó%', 'una evidencia anterior a la nueva anulación no sirve para revalidarla');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_vincular(%L, ''factura_erp'', %L, %L)', :'e1', :'fe7', :'f90')) like '%Valide antes%', 'una anulada no se enlaza con Finanzas');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_documento_anular(%L, ''Ya no sirve'')', :'ev1')) like '%respalda%', 'la evidencia en uso no se anula');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_descartar(%L, %L, ''Cargada por error'')', :'f82', :'f81')) like '%historial fiscal%', 'una anulada no se descarta');
+-- Una registrada por error la descarta Contabilidad, señalando la correcta.
+select public.gd_factura_descartar(:'fm', :'f81', 'Se cargó por error');
+select pg_temp.verificar((select etapa = 'descartada' and sustituida_por = :'f81' from public.gd_facturas where id = :'fm') and pg_temp.registrar(:'e1', jsonb_build_object('cuf', pg_temp.cuf(76), 'numero', '76')) ->> 'id' = :'f81', 'la descartada señala a la correcta y su CUF lleva a ella');
+-- Nada de esto se rodea desde el servidor.
+reset role; select set_config('request.jwt.claims', '{}', true);
+select pg_temp.verificar(pg_temp.error_de(format('update public.gd_facturas set emisor_nit = ''1000000601'' where id = %L', :'f81')) like '23514%' and pg_temp.error_de(format('update public.gd_facturas set cuf = ''%s'' where id = %L', repeat('A1B2C3D4', 7), :'f81')) like '23514%', 'la tabla no admite un CUF que no se descifre o que sea de otro emisor');
+select pg_temp.verificar(pg_temp.error_de('update public.gd_observaciones set detalle = ''Todo en orden''') like '55000%' and pg_temp.error_de('update public.gd_observaciones set estado = ''abierta'', resolucion = null where estado = ''resuelta''') like '55000%' and pg_temp.error_de('delete from public.gd_observaciones') like '55000%', 'el historial de inconsistencias no se reescribe ni se borra');
+select pg_temp.como(:'con'); set local role authenticated;
 
 -- 8 · Hechos físicos por separado: el GPS no decide la salida --------------------------------------------------------------------------------------
 select pg_temp.verificar((select string_agg(hecho || ':' || fecha || ':' || fuente, ' ' order by fecha, hecho) from public.gd_hechos(:'e1') where hecho <> 'facturacion')
   = 'carga:2026-06-15:almacen en_ruta:2026-06-15:geocerca porteria:2026-06-18:porteria', 'carga, GPS y portería conservan cada una su fecha y su fuente');
-select pg_temp.verificar((select count(*) from public.gd_hechos(:'e1') where hecho = 'facturacion') = 2 and (select kg from public.gd_hechos(:'e1') where hecho = 'carga') = 28000, 'la facturación va aparte y la carga se lee del kardex una sola vez');
+select pg_temp.verificar((select count(*) = 2 from public.gd_hechos(:'e1') where hecho = 'facturacion' and referencia_id in (:'f1', :'f2')) and not exists (select 1 from public.gd_hechos(:'e1') h where h.hecho = 'facturacion' and h.referencia_id in (select id from public.gd_facturas where etapa in ('provisional', 'descartada') or estado_sin = 'anulada')) and (select kg from public.gd_hechos(:'e1') where hecho = 'carga') = 28000, 'la facturación va aparte, sin provisionales ni anuladas, y la carga se lee del kardex una sola vez');
 select pg_temp.verificar(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name like 'gd\_%' and (column_name like '%salida%' or column_name like '%ministerial%')), 'ninguna tabla guarda una «salida definitiva» automática ni mezcla el precio ministerial');
 
 -- 9 · T13 · Accesos -----------------------------------------------------------------------------------------------------------------------------------
@@ -222,7 +346,7 @@ select pg_temp.como(:'otro'); set local role authenticated;
 select pg_temp.verificar(pg_temp.ve() = '0/1/0/0/0/0/0' and (select id = :'dcorp' from public.gd_documentos), 'T13: el comercial de otro cliente ve solo el certificado corporativo (' || pg_temp.ve() || ')');
 select pg_temp.verificar(public.gd_version_abrir(:'v1') = '{"permitido": false}', 'T13: no abre la factura de un cliente ajeno');
 select public.gd_expediente_crear(jsonb_build_object('titulo', 'Expediente del otro', 'unidad_id', :'pb', 'mercado', 'nacional', 'cliente_id', :'c2')) as e3 \gset
-select pg_temp.verificar(public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e3', 'emisor_nit', '1000000600', 'cuf', 'F1C71C10F1C71C10F1C71C10F1C71C10F1C71C10F1C71C1000000001', 'numero', '74')) - 'mensaje' = '{"id": null, "visible": false, "repetida": true}',
+select pg_temp.verificar(public.gd_factura_registrar(jsonb_build_object('expediente_id', :'e3', 'emisor_nit', '1000000600', 'cuf', pg_temp.cuf(74), 'numero', '74')) - 'mensaje' = '{"id": null, "visible": false, "repetida": true}',
   'T13: si el CUF está en un expediente ajeno, no se duplica ni se revela dónde');
 -- Planta B: su contadora ve lo de B y nada de A.
 reset role; select pg_temp.como(:'conb'); set local role authenticated;
@@ -263,7 +387,7 @@ insert into public.gd_eventos (tipo, version_id, factura_id, detalle) values
   ('extraccion', :'v1', :'f1', '{"motor":"texto_pdf","version_motor":"1","campos":[{"campo":"total","leido":"15.000,00","pagina":1}]}'),
   ('ejecucion', null, null, '{"proceso":"caipj_preparar","clave":"2026-06-Q1-r1","estado":"terminada"}'),
   ('remision', null, null, '{"periodo":"2026-06-Q1","revision":1,"canal":"ficticio","acuse":null}');
-select pg_temp.verificar((select count(distinct tipo) from public.gd_eventos) = 12, 'la bitácora recibió sus doce tipos de hecho, incluidos extracción, ejecución y remisión');
+select pg_temp.verificar((select count(distinct tipo) from public.gd_eventos) = 13, 'la bitácora recibió sus trece tipos de hecho, incluidos extracción, ejecución y remisión');
 select pg_temp.verificar((select count(*) from public.gd_manifiesto()) = (select count(*) from public.gd_versiones) and (select array_agg(ruta) from public.gd_archivos_sueltos()) = array[:'r_rep'], 'el manifiesto lista cada versión y el archivo repetido aparece como suelto');
 
 -- 11 · Sin efectos en Finanzas ni en inventario ------------------------------------------------------------------------------------------------------------

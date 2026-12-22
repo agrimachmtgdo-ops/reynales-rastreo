@@ -3,7 +3,9 @@
 -- Qué trae:
 --   · Expediente comercial que puede existir solo: el pedido, la misión, la nota o la factura financiera se enlazan después.
 --   · Documentos con versiones que no se sobrescriben. Cada versión guarda la huella SHA-256 del archivo.
---   · Evidencia fiscal de la factura del SIN. Una sola por emisor y CUF. Sin CUF queda «provisional» y no se une a otra sola.
+--   · Evidencia fiscal de la factura del SIN. La identifica NIT del emisor + CUF. El CUF se descifra y se compara con el NIT, el
+--     número, la fecha, la sucursal y el punto de venta. Lo que no se lee o no coincide queda «provisional», con su inconsistencia
+--     registrada, y no se valida ni se enlaza con Finanzas. El número es un dato de búsqueda: puede repetirse.
 --   · Un vínculo único entre la factura del SIN y la factura de Finanzas. Enlazar no crea deuda, cobro ni salida de almacén.
 --   · Hechos físicos por separado (carga, portería, GPS, salida local y facturación). El sistema no elige cuál es la salida.
 --   · Bitácora que solo admite agregar: guarda el antes y el después de cada cambio, las extracciones, las rectificaciones,
@@ -27,6 +29,44 @@ insert into public.configuracion_modulos (modulo, nombre, descripcion, activo, o
 create function public.gd_activo() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select activo from public.configuracion_modulos where modulo = 'gestion_documental'), false)
+$$;
+
+-- CUF ------------------------------------------------------------------------------------------------------------------
+create function public.gd__cuf(p text) returns text
+language sql immutable set search_path = public as $$
+  select nullif(upper(regexp_replace(coalesce(p, ''), '[^0-9A-Za-z]', '', 'g')), '')
+$$;
+-- Descifra el CUF con el algoritmo publicado por el SIN (siatinfo.impuestos.gob.bo, «Generación CUF»): 53 dígitos (NIT 13, fecha y
+-- hora 17, sucursal 4, modalidad 1, emisión 1, tipo 1, sector 2, número 10, punto de venta 4) más un dígito módulo 11, en base 16,
+-- y al final el código de control del CUFD. El largo de la parte en base 16 cambia con el NIT: se prueba cada uno y solo vale si
+-- cuadra uno y nada más que uno. Devuelve null si no se descifra. Que se descifre NO demuestra que la factura siga vigente.
+create function public.gd__cuf_leer(p text) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare v text := public.gd__cuf(p); n numeric := 0; d text; s integer; m integer; r jsonb; v_fecha text;
+begin
+  if v is null or v !~ '^[0-9A-F]{37,80}$' then return null; end if;
+  for l in 1..least(length(v) - 1, 45) loop
+    n := n * 16 + (strpos('0123456789ABCDEF', substr(v, l, 1)) - 1);
+    continue when l < 36 or n >= 1e54;
+    d := lpad(n::text, 54, '0'); s := 0;
+    for i in 1..53 loop s := s + substr(d, 54 - i, 1)::integer * (2 + (i - 1) % 8); end loop;
+    m := s % 11; if m = 10 then m := 1; end if;
+    continue when m <> substr(d, 54, 1)::integer;
+    v_fecha := substr(d, 14, 14);
+    continue when substr(d, 14, 4) not between '2018' and '2099' or substr(d, 18, 2) not between '01' and '12' or substr(d, 20, 2) not between '01' and '31'
+      or substr(d, 22, 2) > '23' or substr(d, 24, 2) > '59' or substr(d, 26, 2) > '59' or ltrim(substr(d, 1, 13), '0') !~ '^[0-9]{5,13}$'
+      or substr(d, 35, 1) = '0' or substr(d, 36, 1) = '0' or substr(d, 37, 1) = '0' or substr(d, 40, 10)::bigint = 0;
+    continue when substr(d, 20, 2)::integer > extract(day from (make_date(substr(d, 14, 4)::integer, substr(d, 18, 2)::integer, 1) + interval '1 month - 1 day'));
+    if r is not null then return null; end if;  -- dos lecturas posibles: no se elige
+    r := jsonb_build_object('nit', ltrim(substr(d, 1, 13), '0'), 'fecha', substr(d, 14, 4) || '-' || substr(d, 18, 2) || '-' || substr(d, 20, 2), 'hora', substr(d, 22, 9),
+      'sucursal', substr(d, 31, 4)::integer, 'numero', (substr(d, 40, 10)::bigint)::text, 'punto_venta', substr(d, 50, 4)::integer, 'base', left(v, l), 'control', substr(v, l + 1));
+  end loop;
+  return r;
+end $$;
+-- «0074», « 74 » y «74/26» (número/año de emisión) son el mismo número. Sirve para comparar; se guarda como vino.
+create function public.gd__numero(p text, p_fecha date) returns text
+language sql immutable set search_path = public as $$
+  select nullif(regexp_replace(regexp_replace(upper(regexp_replace(coalesce(p, ''), '\s', '', 'g')), '^([0-9]+)/(' || coalesce(to_char(p_fecha, 'YYYY') || '|' || to_char(p_fecha, 'YY'), 'x') || ')$', '\1'), '^0+(?=[0-9])', ''), '')
 $$;
 
 -- 2 · Tablas ---------------------------------------------------------------------------------------------------------
@@ -100,11 +140,13 @@ create table public.gd_facturas (
   id                  uuid primary key default gen_random_uuid(),
   expediente_id       uuid not null references public.gd_expedientes (id) on delete restrict,
   documento_id        uuid not null unique references public.gd_documentos (id) on delete restrict,
-  emisor_nit          text not null check (emisor_nit ~ '^[0-9]{5,15}$'),
-  cuf                 text check (cuf ~ '^[0-9A-Z]{20,100}$'),
+  emisor_nit          text check (emisor_nit ~ '^[1-9][0-9]{4,12}$'),
+  cuf                 text,                              -- solo el comprobado; lo leído que no se comprobó queda en cuf_leido
+  cuf_base            text,                              -- el CUF sin el código de control final: dos iguales son la misma factura
+  cuf_leido           text,
   sucursal            integer check (sucursal >= 0),
   punto_venta         integer check (punto_venta >= 0),
-  numero              text not null check (length(btrim(numero)) between 1 and 30),
+  numero              text check (length(btrim(numero)) between 1 and 30),  -- dato comercial y de búsqueda: puede repetirse
   fecha_emision       date,
   comprador_nit       text,
   comprador           text,
@@ -118,17 +160,24 @@ create table public.gd_facturas (
   total               numeric(20, 6) check (total >= 0),
   estado_sin          text not null default 'por_confirmar' check (estado_sin in ('por_confirmar', 'vigente', 'anulada')),
   etapa               text not null default 'provisional' check (etapa in ('provisional', 'registrada', 'validada', 'descartada')),
-  sustituida_por      uuid references public.gd_facturas (id) on delete restrict,
+  respaldo_id         uuid references public.gd_documentos (id) on delete restrict,   -- evidencia del estado en el SIN
+  sustituida_por      uuid references public.gd_facturas (id) on delete restrict,     -- anulada: la que la reemplaza; descartada: la correcta
   revision            integer not null default 1,
   validado_por        uuid references public.usuarios (id) on delete set null,
   validado_en         timestamptz,
   creado_por          uuid references public.usuarios (id) on delete set null default auth.uid(),
   creado_en           timestamptz not null default now(),
   actualizado_en      timestamptz not null default now(),
-  check (etapa in ('provisional', 'descartada') or cuf is not null)
+  check (etapa in ('provisional', 'descartada') or (cuf is not null and emisor_nit is not null and numero is not null)),
+  -- Ni siquiera desde el servidor entra un CUF que no se descifre o que sea de otro emisor.
+  constraint gd_facturas_cuf_comprobado check ((cuf is null and cuf_base is null) or coalesce(public.gd__cuf_leer(cuf) ->> 'nit' = emisor_nit and public.gd__cuf_leer(cuf) ->> 'base' = cuf_base, false)),
+  check (estado_sin <> 'vigente' or respaldo_id is not null),
+  check (sustituida_por <> id)
 );
 -- La regla que evita duplicados: emisor + CUF. El número solo NO identifica (dos sucursales pueden repetirlo).
 create unique index gd_facturas_emisor_cuf on public.gd_facturas (emisor_nit, cuf) where cuf is not null;
+create unique index gd_facturas_emisor_base on public.gd_facturas (emisor_nit, cuf_base) where cuf_base is not null;
+create index gd_facturas_sustituida on public.gd_facturas (sustituida_por) where sustituida_por is not null;
 create index gd_facturas_numero on public.gd_facturas (emisor_nit, numero);
 create index gd_facturas_expediente on public.gd_facturas (expediente_id);
 comment on table public.gd_facturas is 'GD-01: evidencia fiscal de la factura del SIN. No es deuda ni venta: eso lo lleva Finanzas.';
@@ -164,7 +213,7 @@ create table public.gd_observaciones (
   documento_id   uuid references public.gd_documentos (id) on delete restrict,
   factura_id     uuid references public.gd_facturas (id) on delete restrict,
   regla          text not null check (regla ~ '^[a-z0-9_]{3,60}$'),
-  gravedad       text not null default 'aviso' check (gravedad in ('aviso', 'importante', 'bloquea')),
+  gravedad       text not null default 'aviso' check (gravedad in ('aviso', 'importante', 'bloquea', 'critica')),
   detalle        text not null check (length(btrim(detalle)) >= 5),
   responsable_id uuid references public.usuarios (id) on delete set null,
   vence          date,
@@ -179,7 +228,7 @@ create table public.gd_observaciones (
 );
 create unique index gd_observaciones_abierta on public.gd_observaciones (regla, coalesce(factura_id, documento_id, expediente_id)) where estado = 'abierta';
 create index gd_observaciones_expediente on public.gd_observaciones (expediente_id);
-comment on table public.gd_observaciones is 'GD-01: lo que falta o no cuadra, con responsable y vencimiento.';
+comment on table public.gd_observaciones is 'GD-01: lo que falta o no cuadra. No se borra ni se reescribe. La «critica» es de identidad fiscal: se cierra sola cuando los datos corregidos coinciden, nunca a mano.';
 
 -- Sin claves foráneas a propósito: la bitácora conserva lo ocurrido aunque el objeto cambie.
 create table public.gd_eventos (
@@ -187,7 +236,7 @@ create table public.gd_eventos (
   en            timestamptz not null default clock_timestamp(),
   actor         uuid default auth.uid(),
   tipo          text not null check (tipo in ('alta', 'cambio', 'apertura', 'acceso_denegado', 'repetido', 'validacion', 'rectificacion', 'permiso',
-                                              'respaldo', 'extraccion', 'ejecucion', 'remision')),
+                                              'respaldo', 'extraccion', 'ejecucion', 'remision', 'inconsistencia')),
   tabla         text,
   registro_id   uuid,
   expediente_id uuid,
@@ -220,6 +269,19 @@ begin
     execute format('create trigger %I before truncate on public.%I for each statement execute function public.gd__inmutable()', t || '_sin_vaciar', t);
   end loop;
 end $$;
+
+-- De una observación solo cambia cómo se cerró, y una vez: lo observado queda como se escribió.
+create function public.gd__observacion_fija() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if (old.estado <> 'abierta' and (old.estado, old.resolucion, old.resuelta_en) is distinct from (new.estado, new.resolucion, new.resuelta_en))
+     or (old.expediente_id, old.documento_id, old.factura_id, old.regla, old.gravedad, old.detalle, old.creado_en)
+     is distinct from (new.expediente_id, new.documento_id, new.factura_id, new.regla, new.gravedad, new.detalle, new.creado_en) then
+    raise exception 'Una observación no se reescribe: se cierra con su resolución o se agrega otra.' using errcode = '55000';
+  end if;
+  return new;
+end $$;
+create trigger gd_observaciones_fija before update on public.gd_observaciones for each row execute function public.gd__observacion_fija();
 
 -- Bitácora automática: cualquier alta o cambio queda, venga de donde venga. De las filas cambiadas guarda solo lo distinto.
 create function public.gd__bitacora() returns trigger
@@ -417,6 +479,7 @@ begin
     raise exception 'La observación no existe o no le corresponde.' using errcode = '42501'; end if;
   if o.estado <> 'abierta' then raise exception 'Esa observación ya se cerró.'; end if;
   if p_estado not in ('resuelta', 'descartada') then raise exception 'Indique si se resolvió o se descarta.'; end if;
+  if o.gravedad = 'critica' then raise exception 'Una inconsistencia de identidad no se cierra a mano: corrija el dato con el documento a la vista y se cerrará sola.' using errcode = '42501'; end if;
   if o.gravedad = 'bloquea' and not public.gd__valida_contable() then raise exception 'Lo que bloquea lo cierra Contabilidad o Gerencia.' using errcode = '42501'; end if;
   if length(btrim(coalesce(p_resolucion, ''))) < 5 then raise exception 'Escriba cómo se resolvió.'; end if;
   update public.gd_observaciones set estado = p_estado, resolucion = btrim(p_resolucion), resuelta_por = auth.uid(), resuelta_en = now() where id = p_id;
@@ -447,39 +510,90 @@ begin
   if d.id is null or not public.gd_ve_documento(p_id) then raise exception 'El documento no existe o no le corresponde.' using errcode = '42501'; end if;
   if not (public.gd__ve_todo() or d.creado_por = auth.uid()) then raise exception 'Lo anula quien lo cargó, Contabilidad o Gerencia.' using errcode = '42501'; end if;
   if exists (select 1 from public.gd_facturas where documento_id = p_id and etapa <> 'descartada') then raise exception 'Ese documento respalda una factura registrada: descarte antes la factura.'; end if;
+  if exists (select 1 from public.gd_facturas where respaldo_id = p_id) then raise exception 'Ese documento respalda el estado de una factura ante el SIN.'; end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
   update public.gd_documentos set estado = 'anulado', motivo = btrim(p_motivo) where id = p_id and estado = 'activo';
 end $$;
 
--- 8 · Factura del SIN ------------------------------------------------------------------------------------------------------
-create function public.gd__cuf(p text) returns text
-language sql immutable set search_path = public as $$
-  select nullif(upper(regexp_replace(coalesce(p, ''), '[^0-9A-Za-z]', '', 'g')), '')
+-- 8 · Factura del SIN: identidad = NIT del emisor + CUF comprobado ---------------------------------------------------------
+-- Compara el CUF con lo que dice la factura. Todo lo que contradice la identidad es «critica»: la factura queda provisional y no
+-- se valida ni se enlaza con Finanzas hasta corregir el dato. No hay forma de darla por buena a mano.
+create function public.gd__identidad(p_id uuid, p_nit text, p_leido text, p_numero text, p_fecha date, p_sucursal integer, p_punto integer) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare i jsonb := public.gd__cuf_leer(p_leido); f jsonb := '[]'; v_ok boolean;
+begin
+  if p_leido is null then f := f || jsonb_build_object('regla', 'factura_sin_cuf', 'gravedad', 'critica', 'detalle', 'La factura no tiene CUF leído. Queda provisional hasta comprobar el original.');
+  elsif i is null then f := f || jsonb_build_object('regla', 'cuf_no_comprobado', 'gravedad', 'critica', 'detalle', 'El CUF leído no se descifra: está incompleto, mal leído o es de otra modalidad (' || left(p_leido, 80) || ').'); end if;
+  if p_nit is null or p_numero is null then
+    f := f || jsonb_build_object('regla', 'identidad_incompleta', 'gravedad', 'critica', 'detalle', 'No se pudo leer: ' || concat_ws(' y ', case when p_nit is null then 'el NIT del emisor' end, case when p_numero is null then 'el número' end) || '.'); end if;
+  if i is not null then
+    if p_nit <> i ->> 'nit' then f := f || jsonb_build_object('regla', 'nit_distinto_cuf', 'gravedad', 'critica', 'detalle', 'El NIT del emisor es ' || p_nit || ' y el CUF es de ' || (i ->> 'nit') || '.'); end if;
+    if public.gd__numero(p_numero, (i ->> 'fecha')::date) <> i ->> 'numero' then f := f || jsonb_build_object('regla', 'numero_distinto_cuf', 'gravedad', 'critica', 'detalle', 'El número es ' || p_numero || ' y el CUF es de la ' || (i ->> 'numero') || '.'); end if;
+    if p_fecha <> (i ->> 'fecha')::date then f := f || jsonb_build_object('regla', 'fecha_distinta_cuf', 'gravedad', 'critica', 'detalle', 'La fecha es ' || p_fecha || ' y el CUF es del ' || (i ->> 'fecha') || '.'); end if;
+    if p_sucursal <> (i ->> 'sucursal')::integer or p_punto <> (i ->> 'punto_venta')::integer then
+      f := f || jsonb_build_object('regla', 'sucursal_distinta_cuf', 'gravedad', 'critica', 'detalle', 'La sucursal o el punto de venta no son los del CUF (' || (i ->> 'sucursal') || ' y ' || (i ->> 'punto_venta') || ').'); end if;
+    if exists (select 1 from public.gd_facturas x where x.id is distinct from p_id and x.emisor_nit = i ->> 'nit' and x.cuf_base = i ->> 'base' and x.cuf <> p_leido) then
+      f := f || jsonb_build_object('regla', 'posible_misma_factura', 'gravedad', 'critica', 'detalle', 'Ya hay una factura con el mismo emisor, sucursal, número, fecha y hora, y solo cambia el final del CUF. Una de las dos lecturas está mal.'); end if;
+    -- El código de control no se puede comprobar sin el SIN; los publicados tienen 15 caracteres. Otro largo lo revisa Contabilidad.
+    if length(i ->> 'control') <> 15 then f := f || jsonb_build_object('regla', 'cuf_largo_inusual', 'gravedad', 'bloquea', 'detalle', 'El final del CUF (' || (i ->> 'control') || ') no tiene el largo habitual: puede estar incompleto. Compruébelo con el original.'); end if;
+  end if;
+  v_ok := i is not null and not exists (select 1 from jsonb_array_elements(f) x where x ->> 'gravedad' = 'critica');
+  return jsonb_build_object('ok', v_ok, 'lectura', i, 'faltas', f);
+end $$;
+-- Deja abiertas las inconsistencias que siguen y cierra, sin borrarlas, las que ya no corresponden.
+create function public.gd__identidad_observar(p_factura uuid, p_faltas jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare f public.gd_facturas; x jsonb;
+begin
+  select * into f from public.gd_facturas where id = p_factura;
+  update public.gd_observaciones o set estado = 'resuelta', resuelta_por = auth.uid(), resuelta_en = now(),
+    resolucion = case when exists (select 1 from jsonb_array_elements(p_faltas) y where y ->> 'regla' = o.regla) then 'La reemplaza una observación más reciente.' else 'El dato corregido ya no presenta esta inconsistencia.' end
+   where o.factura_id = p_factura and o.estado = 'abierta'
+     and o.regla in ('factura_sin_cuf', 'cuf_no_comprobado', 'identidad_incompleta', 'nit_distinto_cuf', 'numero_distinto_cuf', 'fecha_distinta_cuf', 'sucursal_distinta_cuf', 'posible_misma_factura', 'cuf_largo_inusual')
+     and not exists (select 1 from jsonb_array_elements(p_faltas) y where y ->> 'regla' = o.regla and y ->> 'detalle' = o.detalle);
+  for x in select * from jsonb_array_elements(p_faltas) loop
+    -- Lo que Contabilidad ya comprobó no se vuelve a preguntar mientras el CUF sea el mismo.
+    continue when x ->> 'gravedad' = 'bloquea' and exists (select 1 from public.gd_observaciones where factura_id = p_factura and regla = x ->> 'regla' and detalle = x ->> 'detalle');
+    perform public.gd__observar(f.expediente_id, f.documento_id, f.id, x ->> 'regla', x ->> 'gravedad', x ->> 'detalle');
+  end loop;
+end $$;
+create function public.gd__critica_abierta(p_factura uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  -- «identidad_distinta_finanzas» habla de un registro de Finanzas, no de la factura: se vuelve a comparar en cada intento de enlace.
+  select exists (select 1 from public.gd_observaciones where factura_id = p_factura and estado = 'abierta' and gravedad = 'critica' and regla <> 'identidad_distinta_finanzas')
 $$;
--- Devuelve la factura registrada. Si el mismo emisor + CUF ya estaba, devuelve esa misma y no crea otra: el archivo nuevo
--- se agrega como versión del documento que ya existe. Lo que venga distinto queda como observación, no se pisa.
+create function public.gd__nit(p text) returns text
+language sql immutable set search_path = public as $$
+  select case when x ~ '^[1-9][0-9]{4,12}$' then x end from (select ltrim(regexp_replace(coalesce(p, ''), '\D', '', 'g'), '0') x) y
+$$;
+
+-- Devuelve la factura registrada. Si el mismo CUF ya estaba, devuelve esa misma y no crea otra: el archivo nuevo se agrega como
+-- versión del documento que ya existe. Lo que venga distinto queda como observación, no se pisa.
 create function public.gd_factura_registrar(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  e public.gd_expedientes; f public.gd_facturas; v_doc uuid; v_id uuid;
-  v_nit text := regexp_replace(coalesce(p ->> 'emisor_nit', ''), '\D', '', 'g');
-  v_leido text := public.gd__cuf(p ->> 'cuf'); v_cuf text; v_num text := btrim(coalesce(p ->> 'numero', '')); v_dif text[];
+  e public.gd_expedientes; f public.gd_facturas; v_doc uuid; v_id uuid; v_nit text := public.gd__nit(p ->> 'emisor_nit'); v_leido text := left(public.gd__cuf(p ->> 'cuf'), 200);
+  v_num text := nullif(btrim(coalesce(p ->> 'numero', '')), ''); v_fecha date := (p ->> 'fecha_emision')::date; v_suc integer := (p ->> 'sucursal')::integer; v_pto integer := (p ->> 'punto_venta')::integer;
+  i jsonb := public.gd__cuf_leer(p ->> 'cuf'); r jsonb; v_ok boolean; v_dif text[];
 begin
   e := public.gd__exigir_expediente((p ->> 'expediente_id')::uuid);
-  v_cuf := case when v_leido ~ '^[0-9A-Z]{20,100}$' then v_leido end;
-  if v_cuf is not null then
-    -- Dos cargas a la vez del mismo CUF esperan una a la otra: la segunda encuentra la primera.
-    perform pg_advisory_xact_lock(hashtextextended('gd_factura|' || v_nit || '|' || v_cuf, 0));
-    select * into f from public.gd_facturas where emisor_nit = v_nit and cuf = v_cuf;
-    if found then
+  if i is not null then
+    -- Dos cargas a la vez de la misma factura esperan una a la otra: la segunda encuentra la primera.
+    perform pg_advisory_xact_lock(hashtextextended('gd_factura|' || (i ->> 'nit') || '|' || (i ->> 'base'), 0));
+    select * into f from public.gd_facturas where emisor_nit = i ->> 'nit' and cuf = v_leido;
+    while f.etapa = 'descartada' and f.sustituida_por is not null loop select * into f from public.gd_facturas where id = f.sustituida_por; end loop;
+    if f.id is not null then
       if not public.gd_ve_expediente(f.expediente_id) then
         insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, factura_id, detalle)
         values ('repetido', 'gd_facturas', f.id, f.expediente_id, f.id, jsonb_build_object('desde_expediente', e.id, 'visible', false));
         return jsonb_build_object('id', null, 'repetida', true, 'visible', false, 'mensaje', 'Esa factura ya está registrada en otro expediente. Consulte con Contabilidad.');
       end if;
-      select array_agg(k) into v_dif from unnest(array['numero', 'fecha_emision', 'moneda', 'total', 'sucursal', 'punto_venta']) k
+      select array_agg(k) into v_dif from unnest(array['emisor_nit', 'numero', 'fecha_emision', 'moneda', 'total', 'sucursal', 'punto_venta']) k
        where nullif(btrim(p ->> k), '') is not null and to_jsonb(f) ->> k is not null
-         and case when k in ('total', 'sucursal', 'punto_venta') then (p ->> k)::numeric is distinct from (to_jsonb(f) ->> k)::numeric else btrim(p ->> k) is distinct from to_jsonb(f) ->> k end;
+         and case when k in ('total', 'sucursal', 'punto_venta') then (p ->> k)::numeric is distinct from (to_jsonb(f) ->> k)::numeric
+                  when k = 'emisor_nit' then v_nit is distinct from f.emisor_nit
+                  when k = 'numero' then public.gd__numero(v_num, f.fecha_emision) is distinct from public.gd__numero(f.numero, f.fecha_emision)
+                  else btrim(p ->> k) is distinct from to_jsonb(f) ->> k end;
       if v_dif is not null then
         perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'mismo_cuf_datos_distintos', 'importante',
           'Se cargó otra vez el mismo CUF con datos distintos en: ' || array_to_string(v_dif, ', ') || '. Se conservó lo registrado.');
@@ -489,34 +603,33 @@ begin
       return jsonb_build_object('id', f.id, 'documento_id', f.documento_id, 'expediente_id', f.expediente_id, 'repetida', true, 'visible', true, 'distinto', to_jsonb(v_dif));
     end if;
   end if;
-  insert into public.gd_documentos (expediente_id, corporativo, tipo, numero, emisor, fecha)
-  values (e.id, false, 'factura_sin', v_num, v_nit, (p ->> 'fecha_emision')::date) returning id into v_doc;
-  insert into public.gd_facturas (expediente_id, documento_id, emisor_nit, cuf, sucursal, punto_venta, numero, fecha_emision, comprador_nit, comprador, moneda, tipo_cambio,
+  r := public.gd__identidad(null, v_nit, v_leido, v_num, v_fecha, v_suc, v_pto); v_ok := (r ->> 'ok')::boolean;
+  if v_ok then v_fecha := (i ->> 'fecha')::date; v_suc := (i ->> 'sucursal')::integer; v_pto := (i ->> 'punto_venta')::integer; end if;
+  insert into public.gd_documentos (expediente_id, corporativo, tipo, numero, emisor, fecha) values (e.id, false, 'factura_sin', v_num, v_nit, v_fecha) returning id into v_doc;
+  insert into public.gd_facturas (expediente_id, documento_id, emisor_nit, cuf, cuf_base, cuf_leido, sucursal, punto_venta, numero, fecha_emision, comprador_nit, comprador, moneda, tipo_cambio,
                                   mercaderia, flete_nacional, flete_internacional, otros_gastos, descuento, total, etapa)
-  values (e.id, v_doc, v_nit, v_cuf, (p ->> 'sucursal')::int, (p ->> 'punto_venta')::int, v_num, (p ->> 'fecha_emision')::date, nullif(btrim(p ->> 'comprador_nit'), ''),
+  values (e.id, v_doc, v_nit, case when v_ok then v_leido end, case when v_ok then i ->> 'base' end, v_leido, v_suc, v_pto, v_num, v_fecha, nullif(btrim(p ->> 'comprador_nit'), ''),
           nullif(btrim(p ->> 'comprador'), ''), p ->> 'moneda', (p ->> 'tipo_cambio')::numeric, (p ->> 'mercaderia')::numeric, (p ->> 'flete_nacional')::numeric,
-          (p ->> 'flete_internacional')::numeric, (p ->> 'otros_gastos')::numeric, (p ->> 'descuento')::numeric, (p ->> 'total')::numeric,
-          case when v_cuf is null then 'provisional' else 'registrada' end)
+          (p ->> 'flete_internacional')::numeric, (p ->> 'otros_gastos')::numeric, (p ->> 'descuento')::numeric, (p ->> 'total')::numeric, case when v_ok then 'registrada' else 'provisional' end)
   returning id into v_id;
-  if v_cuf is null then
-    perform public.gd__observar(e.id, v_doc, v_id, 'factura_sin_cuf', 'bloquea',
-      case when v_leido is null then 'La factura no tiene CUF registrado.' else 'El CUF leído no es utilizable: ' || left(v_leido, 40) || '.' end || ' Queda provisional hasta comprobar el original.');
-  end if;
-  -- El mismo número no une ni bloquea: solo avisa. Dos sucursales con número igual y sucursal conocida no son sospechosas.
-  if exists (select 1 from public.gd_facturas x where x.id <> v_id and x.emisor_nit = v_nit and x.numero = v_num and x.etapa <> 'descartada'
-               and (x.cuf is null or v_cuf is null or ((x.sucursal, x.punto_venta) is not distinct from ((p ->> 'sucursal')::int, (p ->> 'punto_venta')::int)))) then
+  perform public.gd__identidad_observar(v_id, r -> 'faltas');
+  -- El mismo número no une ni bloquea. Con los dos CUF comprobados son dos facturas; solo se avisa si a una le falta comprobarse o
+  -- si repite también la sucursal y el punto de venta.
+  if exists (select 1 from public.gd_facturas x where x.id <> v_id and x.emisor_nit = v_nit and public.gd__numero(x.numero, x.fecha_emision) = public.gd__numero(v_num, v_fecha) and x.etapa <> 'descartada'
+               and (x.cuf is null or not v_ok or (x.sucursal, x.punto_venta) is not distinct from (v_suc, v_pto))) then
     perform public.gd__observar(e.id, v_doc, v_id, 'numero_repetido', 'importante', 'Hay otra factura del mismo emisor con el número ' || v_num || '. Compruebe con el CUF si es la misma.');
   end if;
-  return jsonb_build_object('id', v_id, 'documento_id', v_doc, 'expediente_id', e.id, 'repetida', false, 'visible', true, 'provisional', v_cuf is null);
+  return jsonb_build_object('id', v_id, 'documento_id', v_doc, 'expediente_id', e.id, 'repetida', false, 'visible', true, 'provisional', not v_ok, 'inconsistencias', r -> 'faltas');
 end $$;
 
--- Rectificación: exige la revisión que la persona tenía a la vista y el motivo. El valor anterior queda en la bitácora.
+-- Rectificación: exige la revisión que la persona tenía a la vista y el motivo. El valor anterior queda en la bitácora. Es también la
+-- validación manual: se corrige lo mal leído y el sistema vuelve a comparar. El estado ante el SIN no se cambia aquí.
 create function public.gd_factura_rectificar(p_id uuid, p_revision integer, p jsonb, p_motivo text) returns integer
 language plpgsql security definer set search_path = public as $$
 declare
-  f public.gd_facturas; n public.gd_facturas; v_ajeno text; v_cuf text;
-  v_campos constant text[] := array['cuf', 'sucursal', 'punto_venta', 'numero', 'fecha_emision', 'comprador_nit', 'comprador', 'moneda', 'tipo_cambio', 'mercaderia',
-                                    'flete_nacional', 'flete_internacional', 'otros_gastos', 'descuento', 'total', 'estado_sin'];
+  f public.gd_facturas; n public.gd_facturas; v_ajeno text; v_leido text; r jsonb; i jsonb; v_ok boolean; v_toca boolean;
+  v_campos constant text[] := array['cuf', 'emisor_nit', 'sucursal', 'punto_venta', 'numero', 'fecha_emision', 'comprador_nit', 'comprador', 'moneda', 'tipo_cambio', 'mercaderia',
+                                    'flete_nacional', 'flete_internacional', 'otros_gastos', 'descuento', 'total'];
 begin
   perform public.gd__exigir_activo();
   select * into f from public.gd_facturas where id = p_id for update;
@@ -528,28 +641,37 @@ begin
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo de la rectificación.'; end if;
   select k into v_ajeno from jsonb_object_keys(p) k where not k = any (v_campos) limit 1;
   if v_ajeno is not null then raise exception 'El dato «%» no se rectifica aquí.', v_ajeno; end if;
+  v_toca := p ?| array['cuf', 'emisor_nit', 'numero', 'fecha_emision', 'sucursal', 'punto_venta'];
+  if v_toca and exists (select 1 from public.gd_vinculos where factura_id = f.id and activo) then raise exception 'La factura está enlazada con Finanzas: quite antes el vínculo para corregir su identidad.'; end if;
   if p ? 'cuf' then
-    v_cuf := public.gd__cuf(p ->> 'cuf');
-    if v_cuf is null or v_cuf !~ '^[0-9A-Z]{20,100}$' then raise exception 'El CUF no es válido.'; end if;
-    perform pg_advisory_xact_lock(hashtextextended('gd_factura|' || f.emisor_nit || '|' || v_cuf, 0));
-    if exists (select 1 from public.gd_facturas where emisor_nit = f.emisor_nit and cuf = v_cuf and id <> f.id) then
-      raise exception 'Ese CUF ya pertenece a otra factura registrada. Descarte esta y agregue el archivo como versión de aquella.' using errcode = '23505'; end if;
-    p := p || jsonb_build_object('cuf', v_cuf);
+    v_leido := left(public.gd__cuf(p ->> 'cuf'), 200);
+    if v_leido is null then raise exception 'Escriba el CUF.'; end if;
+  else v_leido := f.cuf_leido; end if;
+  if p ? 'emisor_nit' then
+    if public.gd__nit(p ->> 'emisor_nit') is null then raise exception 'El NIT del emisor no es válido.'; end if;
+    p := p || jsonb_build_object('emisor_nit', public.gd__nit(p ->> 'emisor_nit'));
   end if;
-  n := jsonb_populate_record(f, p);
-  update public.gd_facturas set (cuf, sucursal, punto_venta, numero, fecha_emision, comprador_nit, comprador, moneda, tipo_cambio, mercaderia, flete_nacional,
-                                 flete_internacional, otros_gastos, descuento, total, estado_sin)
-       = (n.cuf, n.sucursal, n.punto_venta, n.numero, n.fecha_emision, n.comprador_nit, n.comprador, n.moneda, n.tipo_cambio, n.mercaderia, n.flete_nacional,
-          n.flete_internacional, n.otros_gastos, n.descuento, n.total, n.estado_sin),
-      etapa = case when n.cuf is null then 'provisional' else 'registrada' end, validado_por = null, validado_en = null, revision = f.revision + 1, actualizado_en = now()
+  i := public.gd__cuf_leer(v_leido);
+  if i is not null then
+    perform pg_advisory_xact_lock(hashtextextended('gd_factura|' || (i ->> 'nit') || '|' || (i ->> 'base'), 0));
+    if exists (select 1 from public.gd_facturas where emisor_nit = i ->> 'nit' and cuf = v_leido and id <> f.id) then
+      raise exception 'Ese CUF ya pertenece a otra factura registrada. Descarte esta señalando a aquella: sus archivos se verán juntos.' using errcode = '23505'; end if;
+  end if;
+  n := jsonb_populate_record(f, p - 'cuf'); n.numero := nullif(btrim(n.numero), '');
+  r := public.gd__identidad(f.id, n.emisor_nit, v_leido, n.numero, n.fecha_emision, n.sucursal, n.punto_venta); v_ok := (r ->> 'ok')::boolean;
+  -- Una factura ya comprobada no vuelve a quedar en duda por una corrección equivocada.
+  if f.cuf is not null and not v_ok then raise exception 'La corrección contradice el CUF: %', (select string_agg(x ->> 'detalle', ' ') from jsonb_array_elements(r -> 'faltas') x where x ->> 'gravedad' = 'critica'); end if;
+  if v_ok then n.fecha_emision := (i ->> 'fecha')::date; n.sucursal := (i ->> 'sucursal')::integer; n.punto_venta := (i ->> 'punto_venta')::integer; end if;
+  update public.gd_facturas set (cuf, cuf_base, cuf_leido, emisor_nit, sucursal, punto_venta, numero, fecha_emision, comprador_nit, comprador, moneda, tipo_cambio, mercaderia, flete_nacional,
+                                 flete_internacional, otros_gastos, descuento, total)
+       = (case when v_ok then v_leido end, case when v_ok then i ->> 'base' end, v_leido, n.emisor_nit, n.sucursal, n.punto_venta, n.numero, n.fecha_emision, n.comprador_nit, n.comprador, n.moneda, n.tipo_cambio,
+          n.mercaderia, n.flete_nacional, n.flete_internacional, n.otros_gastos, n.descuento, n.total),
+      etapa = case when v_ok then 'registrada' else 'provisional' end, validado_por = null, validado_en = null, revision = f.revision + 1, actualizado_en = now()
    where id = f.id;
   insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, antes, despues, detalle)
-  select 'rectificacion', 'gd_facturas', f.id, f.expediente_id, f.documento_id, f.id, (select jsonb_object_agg(k, to_jsonb(f) -> k) from jsonb_object_keys(p) k), p,
-         jsonb_build_object('motivo', btrim(p_motivo), 'estaba_validada', f.etapa = 'validada');
-  if f.cuf is null and n.cuf is not null then
-    update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se registró el CUF al rectificar.', resuelta_por = auth.uid(), resuelta_en = now()
-     where factura_id = f.id and regla = 'factura_sin_cuf' and estado = 'abierta';
-  end if;
+  select 'rectificacion', 'gd_facturas', f.id, f.expediente_id, f.documento_id, f.id, (select jsonb_object_agg(k, to_jsonb(f) -> case when k = 'cuf' then 'cuf_leido' else k end) from jsonb_object_keys(p) k), p,
+         jsonb_build_object('motivo', btrim(p_motivo), 'estaba_validada', f.etapa = 'validada', 'inconsistencias', r -> 'faltas');
+  perform public.gd__identidad_observar(f.id, r -> 'faltas');
   return f.revision + 1;
 end $$;
 
@@ -563,12 +685,15 @@ begin
   e := public.gd__exigir_expediente(f.expediente_id);
   if not (public.gd__valida_contable() or public.es_comercial()) then raise exception 'La factura la valida Comercial o Contabilidad.' using errcode = '42501'; end if;
   if f.revision <> p_revision then raise exception 'Otra persona cambió la factura. Vuelva a abrirla para ver lo nuevo.' using errcode = '40001'; end if;
-  if f.etapa <> 'registrada' then raise exception 'Solo se valida una factura registrada con su CUF (esta está %).', f.etapa; end if;
+  if f.etapa <> 'registrada' then raise exception 'Solo se valida una factura registrada con su CUF comprobado (esta está %).', f.etapa; end if;
+  if f.estado_sin = 'anulada' then raise exception 'La factura está anulada en el SIN: solo vuelve a estar vigente con su evidencia fiscal.'; end if;
   if f.fecha_emision is null or f.moneda is null or f.total is null then raise exception 'Faltan la fecha, la moneda o el total.'; end if;
   if e.mercado = 'pendiente' then raise exception 'Indique antes si el expediente es nacional o de exportación.'; end if;
-  if not exists (select 1 from public.gd_versiones where documento_id = f.documento_id) then raise exception 'Cargue antes el archivo de la factura.'; end if;
+  if not exists (select 1 from public.gd_factura_archivos(f.id)) then raise exception 'Cargue antes el archivo de la factura.'; end if;
   v_suma := f.mercaderia + coalesce(f.flete_nacional, 0) + coalesce(f.flete_internacional, 0) + coalesce(f.otros_gastos, 0) - coalesce(f.descuento, 0);
   if v_suma is not null and abs(v_suma - f.total) > 0.01 then raise exception 'Las partes suman % y el total dice %.', round(v_suma, 2), round(f.total, 2); end if;
+  if public.gd__critica_abierta(f.id) or not (public.gd__identidad(f.id, f.emisor_nit, f.cuf, f.numero, f.fecha_emision, f.sucursal, f.punto_venta) ->> 'ok')::boolean then
+    raise exception 'La identidad de la factura tiene una inconsistencia sin resolver.'; end if;
   if exists (select 1 from public.gd_observaciones where factura_id = f.id and estado = 'abierta' and gravedad = 'bloquea') then raise exception 'Resuelva antes las observaciones que bloquean.'; end if;
   update public.gd_facturas set etapa = 'validada', validado_por = auth.uid(), validado_en = now(), revision = revision + 1, actualizado_en = now() where id = f.id;
   insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)
@@ -576,28 +701,103 @@ begin
   return f.revision + 1;
 end $$;
 
--- Para la provisional que resultó ser otra ya registrada. No se borra: queda señalando a la correcta.
+-- Para la que resultó ser otra ya registrada. No se borra: queda señalando a la correcta y sus archivos se ven en aquella.
+-- La provisional la descarta quien la ve; una registrada por error, solo Contabilidad, sin vínculo activo y señalando la correcta.
 create function public.gd_factura_descartar(p_id uuid, p_correcta uuid, p_motivo text) returns void
 language plpgsql security definer set search_path = public as $$
-declare f public.gd_facturas;
+declare f public.gd_facturas; c public.gd_facturas;
 begin
   perform public.gd__exigir_activo();
   select * into f from public.gd_facturas where id = p_id for update;
   if f.id is null or not public.gd_ve_expediente(f.expediente_id) then raise exception 'La factura no existe o no le corresponde.' using errcode = '42501'; end if;
-  if f.etapa <> 'provisional' then raise exception 'Solo se descarta una factura provisional. Una con CUF se rectifica o se marca anulada en el SIN.'; end if;
+  if f.etapa = 'descartada' then raise exception 'Esa factura ya fue descartada.'; end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
-  if p_correcta is not null and (p_correcta = p_id or not exists (select 1 from public.gd_facturas x where x.id = p_correcta and x.etapa <> 'descartada' and public.gd_ve_expediente(x.expediente_id))) then
-    raise exception 'La factura correcta no existe o no le corresponde.' using errcode = '42501'; end if;
-  update public.gd_facturas set etapa = 'descartada', sustituida_por = p_correcta, revision = revision + 1, actualizado_en = now() where id = p_id;
+  if p_correcta is not null then
+    select * into c from public.gd_facturas where id = p_correcta;
+    if c.id is null or c.id = p_id or c.etapa = 'descartada' or not public.gd_ve_expediente(c.expediente_id) then raise exception 'La factura correcta no existe o no le corresponde.' using errcode = '42501'; end if;
+  end if;
+  if f.etapa <> 'provisional' then
+    if not public.gd__valida_contable() then raise exception 'Una factura con CUF la descarta Contabilidad o Gerencia.' using errcode = '42501'; end if;
+    if f.estado_sin = 'anulada' or exists (select 1 from public.gd_facturas x where x.sustituida_por = f.id and x.etapa <> 'descartada') then raise exception 'Una factura anulada o que reemplaza a otra no se descarta: forma parte del historial fiscal.'; end if;
+    if c.cuf is null then raise exception 'Señale la factura correcta, ya registrada con su CUF.'; end if;
+    if exists (select 1 from public.gd_vinculos where factura_id = f.id and activo) then raise exception 'Quite antes su vínculo con Finanzas.'; end if;
+  end if;
+  update public.gd_facturas set etapa = 'descartada', sustituida_por = p_correcta, validado_por = null, validado_en = null, revision = revision + 1, actualizado_en = now() where id = p_id;
   update public.gd_observaciones set estado = 'descartada', resolucion = btrim(p_motivo), resuelta_por = auth.uid(), resuelta_en = now() where factura_id = p_id and estado = 'abierta';
+end $$;
+
+-- Archivos de la factura: los suyos y los de las cargas que se descartaron señalándola (una copia firmada que llegó antes y no se
+-- leía, por ejemplo). Nada se mueve ni se vuelve a cargar.
+create function public.gd_factura_archivos(p_factura uuid) returns table (version_id uuid, documento_id uuid, factura_id uuid, numero integer, variante text, mime text, nombre text, sha256 text, subido_en timestamptz)
+language sql stable security definer set search_path = public as $$
+  with recursive g as (
+    select f.id, f.documento_id from public.gd_facturas f where f.id = p_factura
+    union select f.id, f.documento_id from public.gd_facturas f join g on f.sustituida_por = g.id where f.etapa = 'descartada'
+  )
+  select v.id, v.documento_id, g.id, v.numero, v.variante, v.mime, v.nombre_original, v.sha256, v.subido_en
+    from g join public.gd_versiones v on v.documento_id = g.documento_id where public.gd_ve_documento(g.documento_id) order by v.subido_en, v.numero
+$$;
+
+-- Estado ante el SIN. La anulada conserva su CUF, sus archivos y su vínculo, y señala a la que la reemplaza. «Vigente» siempre exige
+-- evidencia: un reporte o consulta del SIN ya cargado. Ni descifrar el CUF ni leer el QR prueban la vigencia.
+create function public.gd_factura_estado_sin(p_id uuid, p_revision integer, p_estado text, p_motivo text, p_evidencia uuid default null, p_sustituta uuid default null) returns integer
+language plpgsql security definer set search_path = public as $$
+declare f public.gd_facturas; s public.gd_facturas; x uuid;
+begin
+  perform public.gd__exigir_activo();
+  select * into f from public.gd_facturas where id = p_id for update;
+  if f.id is null or not public.gd_ve_expediente(f.expediente_id) then raise exception 'La factura no existe o no le corresponde.' using errcode = '42501'; end if;
+  perform public.gd__exigir_expediente(f.expediente_id);
+  if p_estado not in ('vigente', 'anulada') then raise exception 'Indique si la factura está vigente o anulada.'; end if;
+  if not (public.gd__valida_contable() or (p_estado = 'anulada' and public.es_comercial())) then raise exception 'El estado ante el SIN lo registra Contabilidad.' using errcode = '42501'; end if;
+  if f.revision <> p_revision then raise exception 'Otra persona cambió la factura. Vuelva a abrirla para ver lo nuevo.' using errcode = '40001'; end if;
+  if f.cuf is null or f.etapa = 'descartada' then raise exception 'Compruebe antes el CUF de la factura.'; end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba el motivo.'; end if;
+  if p_evidencia is not null and not exists (select 1 from public.gd_documentos d where d.id = p_evidencia and d.tipo = 'reporte_sin' and d.estado = 'activo' and public.gd_ve_documento(d.id)
+                                               and exists (select 1 from public.gd_versiones v where v.documento_id = d.id)) then
+    raise exception 'La evidencia es un reporte o una consulta del SIN, con su archivo cargado.'; end if;
+  if p_estado = 'vigente' then
+    if p_evidencia is null then raise exception 'Para darla por vigente cargue la evidencia fiscal del SIN.'; end if;
+    if p_sustituta is not null then raise exception 'Solo una factura anulada tiene reemplazo.'; end if;
+    if f.estado_sin = 'anulada' and exists (select 1 from public.gd_eventos where factura_id = f.id and despues ->> 'respaldo_id' = p_evidencia::text) then
+      raise exception 'Esa evidencia ya se usó antes en esta factura: cargue la que muestra que volvió a estar vigente.'; end if;
+    if f.sustituida_por is not null and exists (select 1 from public.gd_facturas where id = f.sustituida_por and estado_sin <> 'anulada') then
+      raise exception 'Otra factura la reemplaza: registre antes la anulación de aquella.'; end if;
+  else
+    if p_sustituta is not null then
+      select * into s from public.gd_facturas where id = p_sustituta;
+      if s.id is null or s.id = f.id or s.cuf is null or s.etapa = 'descartada' or s.emisor_nit <> f.emisor_nit or not public.gd_ve_expediente(s.expediente_id) then
+        raise exception 'La factura que reemplaza debe ser del mismo emisor y tener su CUF comprobado.'; end if;
+      if f.sustituida_por is not null and f.sustituida_por <> s.id and not public.gd__valida_contable() then raise exception 'La relación ya registrada la corrige Contabilidad.' using errcode = '42501'; end if;
+      x := s.sustituida_por;
+      while x is not null loop
+        if x = f.id then raise exception 'Esas facturas ya se reemplazan al revés.'; end if;
+        select sustituida_por into x from public.gd_facturas where id = x;
+      end loop;
+    elsif f.estado_sin = 'anulada' and p_evidencia is null then raise exception 'La factura ya está anulada.'; end if;
+  end if;
+  update public.gd_facturas set estado_sin = p_estado, respaldo_id = case when p_estado = f.estado_sin then coalesce(p_evidencia, f.respaldo_id) else p_evidencia end,
+    sustituida_por = coalesce(p_sustituta, f.sustituida_por), etapa = case when p_estado = 'anulada' or f.estado_sin = 'anulada' then 'registrada' else etapa end,
+    validado_por = case when p_estado = 'anulada' or f.estado_sin = 'anulada' then null else validado_por end, validado_en = case when p_estado = 'anulada' or f.estado_sin = 'anulada' then null else validado_en end,
+    revision = revision + 1, actualizado_en = now() where id = f.id returning * into s;
+  insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, antes, despues, detalle)
+  values ('rectificacion', 'gd_facturas', f.id, f.expediente_id, f.documento_id, f.id, jsonb_build_object('estado_sin', f.estado_sin, 'sustituida_por', f.sustituida_por, 'respaldo_id', f.respaldo_id),
+          jsonb_build_object('estado_sin', s.estado_sin, 'sustituida_por', s.sustituida_por, 'respaldo_id', s.respaldo_id), jsonb_build_object('motivo', btrim(p_motivo), 'estaba_validada', f.etapa = 'validada'));
+  if p_estado = 'anulada' and s.respaldo_id is null then perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'anulacion_sin_respaldo', 'importante', 'Falta el reporte o la consulta del SIN que muestra la anulación.');
+  else update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se cargó la evidencia del SIN.', resuelta_por = auth.uid(), resuelta_en = now() where factura_id = f.id and regla = 'anulacion_sin_respaldo' and estado = 'abierta'; end if;
+  if p_estado = 'anulada' and exists (select 1 from public.gd_vinculos where factura_id = f.id and activo) then
+    perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'anulada_con_vinculo', 'importante', 'La factura se anuló en el SIN y sigue enlazada con Finanzas. Contabilidad decide qué hacer con la deuda: aquí no cambió.'); end if;
+  return s.revision;
 end $$;
 
 -- 9 · Vínculos -----------------------------------------------------------------------------------------------------------
 -- Lo financiero lo enlaza quien lleva la contabilidad. Se lee el registro de Finanzas como dato suelto (to_jsonb): no se
--- depende de sus columnas ni se lo modifica. Si no coincide, se observa.
-create function public.gd_vincular(p_expediente uuid, p_tipo text, p_destino uuid, p_factura uuid default null, p_nota text default null) returns uuid
+-- depende de sus columnas ni se lo modifica. Con la factura del SIN, primero se compara la identidad: si Finanzas tiene otro CUF, o
+-- no lo tiene y el número falta, es distinto o está repetido, NO se enlaza y queda la observación. Moneda, importe, o el número cuando el CUF es el
+-- mismo, solo se observan. Devuelve {vinculado, id, inconsistencias}.
+create function public.gd_vincular(p_expediente uuid, p_tipo text, p_destino uuid, p_factura uuid default null, p_nota text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare e public.gd_expedientes; f public.gd_facturas; d jsonb; v_id uuid; v_cliente uuid; v_total numeric;
+declare e public.gd_expedientes; f public.gd_facturas; d jsonb; v_id uuid; v_cliente uuid; v_total numeric; v_cuf text; v_num text; v_mal text;
 begin
   e := public.gd__exigir_expediente(p_expediente);
   d := case p_tipo
@@ -626,23 +826,44 @@ begin
     select * into f from public.gd_facturas where id = p_factura and expediente_id = e.id for update;
     if f.id is null then raise exception 'Elija la factura del SIN de este expediente.'; end if;
     if f.etapa <> 'validada' then raise exception 'Valide antes la factura del SIN.'; end if;
+    if f.estado_sin = 'anulada' then raise exception 'La factura está anulada en el SIN: no se enlaza.'; end if;
+    if public.gd__critica_abierta(f.id) then raise exception 'La identidad de la factura tiene una inconsistencia sin resolver.'; end if;
     if coalesce(d ->> 'estado', '') like 'anulad%' then raise exception 'Esa factura financiera está anulada.'; end if;
+    v_cuf := public.gd__cuf(d ->> 'autorizacion');  -- lo guarda F3; si la columna no existe, es como no tenerlo
+    -- La nota local lleva en Finanzas su código propio: el número fiscal está anotado en la nota.
+    v_num := public.gd__numero(case when d ->> 'nota_venta_id' is not null then (select to_jsonb(x) ->> 'factura_numero' from public.vl_notas x where id = (d ->> 'nota_venta_id')::uuid) else d ->> 'numero' end, f.fecha_emision);
+    v_mal := case when v_cuf <> f.cuf then 'Finanzas tiene otro código de autorización.'
+                  when v_cuf is null and v_num is null then 'Finanzas no tiene el código de autorización ni el número de la factura.'
+                  when v_cuf is null and v_num <> public.gd__numero(f.numero, f.fecha_emision) then 'Finanzas tiene otro número y no tiene el código de autorización.'
+                  when v_cuf is null and exists (select 1 from public.gd_facturas x where x.id <> f.id and x.emisor_nit = f.emisor_nit and x.etapa <> 'descartada' and public.gd__numero(x.numero, x.fecha_emision) = v_num)
+                    then 'Hay otra factura con el mismo número y Finanzas no tiene el código de autorización para saber cuál es.' end;
+    if v_mal is not null then
+      perform public.gd__observar(e.id, f.documento_id, f.id, 'identidad_distinta_finanzas', 'critica', v_mal || ' No se enlazó ni se cambió ninguna de las dos.');
+      insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)
+      values ('inconsistencia', 'gd_vinculos', p_destino, e.id, f.documento_id, f.id, jsonb_build_object('motivo', 'identidad_distinta_finanzas', 'destino_tipo', p_tipo, 'detalle', v_mal));
+      return jsonb_build_object('vinculado', false, 'id', null, 'inconsistencias', jsonb_build_array(v_mal));
+    end if;
   elsif p_factura is not null then raise exception 'La factura del SIN solo se une a una factura financiera.'; end if;
   begin
     insert into public.gd_vinculos (expediente_id, factura_id, destino_tipo, destino_id, nota) values (e.id, p_factura, p_tipo, p_destino, nullif(btrim(p_nota), '')) returning id into v_id;
   exception when unique_violation then
     select id into v_id from public.gd_vinculos where activo and expediente_id = e.id and destino_tipo = p_tipo and destino_id = p_destino and factura_id is not distinct from p_factura;
     if v_id is null then raise exception 'Ya hay un vínculo activo entre una de esas facturas y otra. Quítelo antes con su motivo.' using errcode = '23505'; end if;
-    return v_id;
+    return jsonb_build_object('vinculado', true, 'id', v_id, 'inconsistencias', '[]'::jsonb);
   end;
   if f.id is not null then
+    update public.gd_observaciones set estado = 'resuelta', resolucion = 'Se enlazó con un registro de Finanzas que coincide.', resuelta_por = auth.uid(), resuelta_en = now()
+     where factura_id = f.id and regla = 'identidad_distinta_finanzas' and estado = 'abierta';
+    if v_num is distinct from public.gd__numero(f.numero, f.fecha_emision) then
+      perform public.gd__observar(e.id, f.documento_id, f.id, 'numero_distinto_finanzas', 'importante', 'El CUF es el mismo y el número anotado en Finanzas es otro. No se cambió ninguno.');
+    end if;
     v_total := coalesce((d ->> 'total')::numeric, coalesce((d ->> 'importe')::numeric, 0) + coalesce((d ->> 'flete')::numeric, 0));
     if f.moneda is distinct from d ->> 'moneda' or abs(coalesce(f.total, 0) - v_total) > 0.01 then
       perform public.gd__observar(e.id, f.documento_id, f.id, 'importe_distinto_finanzas', 'importante',
         'La factura del SIN y la financiera no coinciden en moneda o total. No se cambió ninguna.');
     end if;
   end if;
-  return v_id;
+  return jsonb_build_object('vinculado', true, 'id', v_id, 'inconsistencias', '[]'::jsonb);
 end $$;
 create function public.gd_desvincular(p_id uuid, p_motivo text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -677,7 +898,7 @@ begin
     union all select 'porteria', c.salida_porteria, null, 'porteria', c.id, c.id, null from camiones c where c.salida_porteria is not null
     union all select 'en_ruta', e.ocurrido_en, null, e.origen::text, e.id, e.asignacion_id, null from public.eventos e where e.etapa_nueva = 'en_ruta' and e.asignacion_id in (select c.id from camiones c)
     union all select 'salida_local', n.salida_en, null, 'almacen', n.id, null, null from notas n where n.salida_en is not null
-    union all select 'facturacion', null, f.fecha_emision, 'sin', f.id, null, null from public.gd_facturas f where f.expediente_id = p_expediente and f.etapa <> 'descartada' and f.fecha_emision is not null
+    union all select 'facturacion', null, f.fecha_emision, 'sin', f.id, null, null from public.gd_facturas f where f.expediente_id = p_expediente and f.etapa in ('registrada', 'validada') and f.estado_sin <> 'anulada' and f.fecha_emision is not null
   )
   select h.hecho, h.en, coalesce(h.dia, (h.en at time zone 'America/La_Paz')::date), h.fuente, h.ref, h.camion, h.kg from h order by 3, 2 nulls first;
 end $$;

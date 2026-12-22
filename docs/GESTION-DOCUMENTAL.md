@@ -22,10 +22,45 @@ cobro, pago o carga. Los enlaces se guardan como tipo + id, igual que `fin_ambit
 | `gd_expedientes` | Puede existir sin cliente, pedido, misión ni registro financiero |
 | `gd_documentos` | De un expediente o corporativo. Lo que junta datos de toda la empresa es siempre reservado |
 | `gd_versiones` | No se cambia ni se borra. Huella SHA-256 y motivo desde la segunda versión |
-| `gd_facturas` | Única por **emisor + CUF**. El número repetido solo avisa. Sin CUF queda provisional |
+| `gd_facturas` | Única por **NIT del emisor + CUF comprobado**. El número repetido solo avisa. Sin CUF comprobado queda provisional |
 | `gd_vinculos` | Una factura del SIN ↔ una factura financiera. Quitar un vínculo lo deja en el historial |
-| `gd_observaciones` | Lo que falta o no cuadra, con responsable |
+| `gd_observaciones` | Lo que falta o no cuadra, con responsable. El contenido no se reescribe ni se borra: solo se cierra, una vez |
 | `gd_eventos` | Bitácora que solo admite agregar |
+
+## Identidad fiscal: NIT del emisor + CUF
+
+El CUF es el campo «CÓD. AUTORIZACIÓN» de la factura. No es un texto cualquiera: lleva dentro el NIT del emisor, la fecha y hora, la
+sucursal, el número y el punto de venta, con un dígito verificador, y al final el código de control del CUFD. `gd__cuf_leer` lo
+descifra con el algoritmo que publica el SIN y el sistema compara cada dato con lo leído o escrito. Solo si todo coincide la
+factura queda **registrada**; si algo falla queda **provisional**, sin CUF, y nadie la valida ni la enlaza.
+
+| Inconsistencia | Regla | Efecto |
+|---|---|---|
+| No hay CUF | `factura_sin_cuf` | Crítica |
+| El CUF no se descifra (incompleto, mal leído, de otra modalidad) | `cuf_no_comprobado` | Crítica |
+| Falta el NIT del emisor o el número | `identidad_incompleta` | Crítica |
+| El NIT, el número, la fecha, la sucursal o el punto de venta no son los del CUF | `nit_`, `numero_`, `fecha_`, `sucursal_distinta_cuf` | Crítica |
+| Otra factura tiene los mismos datos y solo cambia el final del CUF | `posible_misma_factura` | Crítica |
+| Finanzas tiene otro CUF; o no lo tiene y el número falta, es otro o está repetido | `identidad_distinta_finanzas` | Crítica: no se enlaza ese registro |
+| El final del CUF no tiene 15 caracteres | `cuf_largo_inusual` | Bloquea la validación hasta que Contabilidad lo compruebe con el original |
+| Mismo CUF y otro número anotado en Finanzas | `numero_distinto_finanzas` | Solo se observa |
+| Moneda o total distinto en Finanzas | `importe_distinto_finanzas` | Solo se observa |
+| Número repetido con otro CUF | `numero_repetido` | Solo se observa |
+| Anulada sin reporte del SIN, o anulada que sigue enlazada con Finanzas | `anulacion_sin_respaldo`, `anulada_con_vinculo` | Solo se observa: la deuda no cambia |
+
+**Una crítica no se cierra a mano**, tampoco Gerencia: se corrige el dato con el original a la vista (`gd_factura_rectificar`), se
+vuelve a comparar y se cierra sola. Queda en el historial con su texto original. Una corrección que contradiga un CUF ya
+comprobado se rechaza.
+
+- **Original y firmada, en cualquier orden.** Las dos son versiones del documento de la misma factura. Si la firmada llegó primero e
+  ilegible, se descarta su registro señalando la factura correcta y `gd_factura_archivos` muestra los archivos de ambas.
+- **Anulación y sustitución** (`gd_factura_estado_sin`). La anulada conserva CUF, archivos y vínculo, y señala a la que la reemplaza,
+  del mismo emisor. Solo vuelve a estar vigente con un reporte o consulta del SIN cargado, que no se haya usado antes en esa
+  factura, y si la que la reemplaza también está anulada. Después hay que validarla de nuevo.
+- **Cargada por error.** Contabilidad la descarta señalando la correcta. Una anulada, o una que reemplaza a otra, no se descarta.
+- **Sin CUF.** Quedan provisionales hasta que Gerencia defina el tratamiento de otras modalidades.
+- **Descifrar no es vigencia.** El CUF comprobado prueba que los datos son coherentes, no que la factura esté vigente en el SIN. Un
+  error en los 15 caracteres del final no se detecta sin consultarlo; por eso existe `posible_misma_factura`.
 
 ## Dónde queda la trazabilidad
 
@@ -36,6 +71,7 @@ cobro, pago o carga. Los enlaces se guardan como tipo + id, igual que `fin_ambit
 | Extracciones | Evento `extraccion` por cada lectura: versión del archivo, motor, campo, valor, página | Lugar listo en GD-01; se llena en GD-03 |
 | Ejecuciones del agente | Evento `ejecucion` por cada corrida, con su clave y resultado | Lugar listo en GD-01; se llena en CA-01 |
 | Remisiones | Evento `remision` por cada envío, con canal, paquete y acuse; el corte muestra la última | Lugar listo en GD-01; se llena en CA-03 |
+| Inconsistencias de identidad | Observación con su texto original, abierta o cerrada; y evento `inconsistencia` cuando se rechaza un enlace con Finanzas | GD-01 |
 | Aperturas y accesos denegados | Eventos `apertura` y `acceso_denegado` | GD-01 |
 
 ## Permisos
@@ -43,8 +79,8 @@ cobro, pago o carga. Los enlaces se guardan como tipo + id, igual que `fin_ambit
 | Función | Ve | Puede |
 |---|---|---|
 | Gerente General | Todo | Validar, enlazar Finanzas, asignar Comercio Exterior, registrar el ensayo de respaldo |
-| Contabilidad y Jefatura financiera | Todo, o solo sus plantas si tienen plantas asignadas | Validar, rectificar lo validado, enlazar Finanzas |
-| Comercial | Sus clientes, lo que abrió y lo que se le asignó | Abrir expedientes, cargar, registrar y validar facturas |
+| Contabilidad y Jefatura financiera | Todo, o solo sus plantas si tienen plantas asignadas | Validar, rectificar lo validado, enlazar Finanzas, registrar vigencia, descartar lo cargado por error |
+| Comercial | Sus clientes, lo que abrió y lo que se le asignó | Abrir expedientes, cargar, registrar y validar facturas, anotar una anulación |
 | Comercio Exterior | Solo exportaciones que abrió o se le asignaron, sin documentos reservados | Cargar documentos y registrar facturas de esas exportaciones |
 | Logística, Almacén, Producción, Planta, Portería, chofer y visitante | Nada | Nada |
 | Administrador del sistema | Todo | No valida facturas ni registra el ensayo de respaldo |
@@ -52,6 +88,33 @@ cobro, pago o carga. Los enlaces se guardan como tipo + id, igual que `fin_ambit
 **Comercio Exterior** es una función propia del módulo (`gd_comercio_exterior_asignar`). No es un cargo del ERP, porque un cargo
 abre Finanzas, ni un perfil general, porque un perfil de personal abre misiones y documentos de Logística. Antes de crear el
 usuario, GD-02 debe agregar el perfil al panel y excluirlo de `es_personal()`; hasta entonces no conviene darlo de alta.
+
+## Especificación para GD-03: leer el CUF de la factura
+
+Nada de esto está programado: es el encargo aprobado por Gerencia para GD-03.
+
+1. **Código QR.** Leerlo de forma automática de cada página, con una biblioteca local. Se espera la dirección de consulta del SIN con
+   el NIT del emisor, el CUF y el número. No se abre esa dirección: solo se leen sus parámetros.
+2. **Texto del PDF.** Extraer el CUF del texto: el bloque «CÓD. AUTORIZACIÓN», que suele venir partido en varias líneas, debajo del
+   número de factura.
+3. **Comparar** ambos resultados, carácter por carácter.
+4. **Validar la consistencia** de lo leído con `gd__cuf_leer`: NIT, número, fecha, sucursal y punto de venta.
+5. **Revisión manual** si difieren, si falta uno o si no se descifra. La persona ve los dos resultados junto al original.
+6. **Trazabilidad.** Conservar los dos resultados en eventos `extraccion`, uno por método, con la versión del archivo, el motor, el
+   valor y la página, también cuando coinciden y también después de la revisión manual.
+7. **Sin depender de IA.** QR y texto se leen sin servicios externos. La IA puede ayudar con otros campos; nunca decide el CUF.
+8. **El QR no es vigencia.** Que coincida no confirma que la factura esté vigente ante el SIN: ese estado exige su evidencia.
+
+| QR | Texto | Resultado |
+|---|---|---|
+| Se lee y se descifra | Igual | Se registra; quedan las dos lecturas |
+| Se lee y se descifra | No se lee (foto o firmada escaneada) | Se registra con el QR y se observa que falta la segunda lectura |
+| Se lee | Distinto | Provisional, revisión manual con los dos valores |
+| No se lee | Se lee y se descifra | Se registra con el texto y se observa que falta la segunda lectura |
+| No se lee | No se lee | Provisional: validación manual |
+
+La estructura del QR viene de una prueba de la revisión externa con una sola factura nacional. Antes de programar hay que
+repetirla con una muestra de facturas nacionales y de exportación, originales y firmadas, fuera de este repositorio.
 
 ## Fechas físicas
 
@@ -78,5 +141,6 @@ no corresponda (docs/GD-RESPALDO.md).
 
 ## Pruebas
 
-`supabase/tests/600_gd_base.sql` (T01, T02, T13 y ausencia de efectos), `601_gd_concurrencia.sh` (cargas simultáneas) y
-`apps/despacho/pruebas/gdArchivo.test.ts`. Todas con datos ficticios.
+`supabase/tests/600_gd_base.sql` (T01, T02, T13, identidad fiscal, anulación y ausencia de efectos), `601_gd_concurrencia.sh` (cargas simultáneas) y
+`apps/despacho/pruebas/gdArchivo.test.ts`. Todas con emisores y CUF ficticios, armados con el algoritmo público; el único
+CUF real es el de ejemplo que publica el SIN.
