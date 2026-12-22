@@ -239,7 +239,7 @@ function Documento({ d, edita, volver }: { d: DocApertura; edita: boolean; volve
     <tr>
       <td>{NOMBRE_RUBRO[d.rubro]}</td><td>{d.titular}</td>
       <td>{d.documento}<span className="erp-secundario">{[d.banco, d.extracto !== null ? `Extracto: ${cifra(d.extracto, d.moneda)}` : null, d.nota].filter(Boolean).join(' · ')}</span></td>
-      <td>{fechaCorta(d.fecha)}{d.vence ? <span className="erp-secundario">Vence {fechaCorta(d.vence)}</span> : null}</td><td className="num">{cifra(d.importe, d.moneda)}</td><td className="num">{d.rubro === 'por_conciliar' ? '—' : cifra(d.sistema, d.moneda)}</td>
+      <td>{fechaCorta(d.fecha)}{d.vence ? <span className="erp-secundario">Vence {fechaCorta(d.vence)}</span> : null}</td><td className="num">{cifra(d.importe, d.moneda)}</td><td className="num">{d.rubro === 'por_conciliar' || (d.situacion === 'nuevo' && Number(d.sistema) === 0) ? '—' : cifra(d.sistema, d.moneda)}</td>
       <td><Chip tono={TONO_DOC[d.situacion]}>{SITUACIONES[d.situacion]}</Chip><span className="erp-secundario">{d.situacion === 'parecido' ? `Se parece a ${d.parecido_a}` : d.distinto ? 'Confirmado como otro documento' : ''}</span></td>
       <td>{d.fuente}<span className="erp-secundario">{d.responsable}</span></td>
       {edita ? <td><div className="erp-acciones-fila">
