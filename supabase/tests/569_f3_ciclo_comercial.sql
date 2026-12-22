@@ -162,14 +162,76 @@ select pg_temp.verificar((select sum((x ->> 'total')::numeric) filter (where x -
     and sum((x ->> 'total')::numeric) filter (where x ->> 'clase' = 'nota_con_factura') = 2300 and sum((x ->> 'total')::numeric) filter (where x ->> 'clase' = 'nota_sin_factura') = 2300
   from jsonb_array_elements(public.erp_facturacion(:'hoy', :'hoy')) x where x ->> 'nit' = '5690001'), 'A24: exportación USD 30.000, nota con factura Bs 2.300 y nota sin factura Bs 2.300; la anulada se ve aparte');
 reset role;
+-- 6 bis. Fecha de emisión: la nota se vendió el 14/12/2026 y su factura se emitió el 17/12/2026; otra pasó de año.
+reset role;
+insert into public.vl_notas (unidad_id, numero, codigo, fecha, tercero_id, modalidad, forma_pago, total_lista, total, estado)
+select :'yac', 569000 + g, 'NV-569-' || g, (array['2026-12-14', '2025-12-30', '2026-12-14', '2026-12-10'])[g]::date, :'ter', 'retiro', 'contado', 100, 100, 'por_cobrar' from generate_series(1, 4) g;
+set local session_replication_role = replica;
+insert into public.erp_facturas (numero, nota_venta_id, tercero_id, fecha, moneda, tc, sacos, peso_saco_kg, kg, precio_t, importe, flete, vence_fijo)
+select n.codigo, n.id, n.tercero_id, n.fecha, 'BOB', 1, 1, 50, 50, 2000, 100, 0, n.fecha from public.vl_notas n where n.codigo like 'NV-569-%';
+update public.vl_notas n set estado = 'salio', factura_id = f.id, salida_en = (n.fecha + 1)::timestamptz + interval '12 hours' from public.erp_facturas f where f.nota_venta_id = n.id and n.codigo like 'NV-569-%';
+insert into public.erp_cobros (tipo, tercero_id, fecha, moneda, tc, recibido, medio, cuenta_id, estado, confirmado_en) values ('cobro', :'ter', '2026-12-15', 'BOB', 1, 100, 'efectivo', :'caja', 'confirmado', now()) returning id as cob \gset
+insert into public.erp_cobro_aplicaciones (cobro_id, factura_id, monto, fecha) select :'cob', factura_id, 100, '2026-12-15' from public.vl_notas where codigo = 'NV-569-1';
+set local session_replication_role = origin;
+select id as n1, factura_id as nf1 from public.vl_notas where codigo = 'NV-569-1' \gset
+select id as n2 from public.vl_notas where codigo = 'NV-569-2' \gset
+select id as n3, factura_id as nf3 from public.vl_notas where codigo = 'NV-569-3' \gset
+select id as n4 from public.vl_notas where codigo = 'NV-569-4' \gset
+create function pg_temp.en(d date, h date, doc text) returns jsonb language sql as $$ select coalesce(jsonb_agg(x), '[]') from jsonb_array_elements(public.erp_facturacion(d, h)) x where x ->> 'documento' = doc $$;
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar(jsonb_array_length(pg_temp.en('2026-12-01', '2026-12-15', 'NV-569-1')) = 1, 'sin factura, la nota del 14/12 figura en la primera quincena como nota sin factura');
+select public.vl_factura_vincular(:'n1', 'F-1000', '2026-12-17');
+select pg_temp.verificar(jsonb_array_length(pg_temp.en('2026-12-01', '2026-12-15', 'NV-569-1')) = 0 and jsonb_array_length(pg_temp.en('2026-12-16', '2026-12-31', 'NV-569-1')) = 1 and jsonb_array_length(pg_temp.en('2026-12-01', '2026-12-31', 'NV-569-1')) = 1,
+  'emitida el 17/12, la factura entra una sola vez y en la segunda quincena');
+select pg_temp.verificar((select x ->> 'fecha_venta' = '2026-12-14' and x ->> 'emision' = '2026-12-17' and x ->> 'fecha_despacho' = '2026-12-15' and x ->> 'fecha_cobro' = '2026-12-15' and x ->> 'fecha_vencimiento' is not null
+    and (x ->> 'total')::numeric = 100 and (x ->> 'saldo')::numeric = 0 from jsonb_array_elements(pg_temp.en('2026-12-16', '2026-12-31', 'NV-569-1')) x), 'venta, despacho, emisión, vencimiento y cobro quedan por separado');
+select public.vl_factura_vincular(:'n2', 'F-2000', '2026-01-05', null, '{"sucursal":"9"}');
+select pg_temp.verificar(jsonb_array_length(pg_temp.en('2025-12-01', '2025-12-31', 'NV-569-2')) = 0 and jsonb_array_length(pg_temp.en('2026-01-01', '2026-01-31', 'NV-569-2')) = 1, 'vendida en diciembre y facturada en enero: va al año de la factura');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L)', :'n1', 'F-1000', '2026-12-18')) like '%motivo%', 'cambiar la fecha de emisión exige motivo');
+select public.vl_factura_vincular(:'n1', 'F-1000', '2026-12-18', 'Fecha mal copiada');
+select pg_temp.verificar((select jsonb_array_length(h) = 2 and h #>> '{1,antes}' = 'F-1000 del 17/12/2026' and h #>> '{1,despues}' = 'F-1000 del 18/12/2026' from public.vl_factura_historial(:'n1') h), 'el historial conserva las dos fechas y el motivo');
+reset role;
+select pg_temp.verificar((select count(*) = 1 and bool_and(fecha = '2026-12-14') and sum(total) = 100 from public.erp_facturas where nota_venta_id = :'n1') and (select count(*) = 1 from public.erp_cobro_aplicaciones where factura_id = :'nf1' and activa),
+  'una venta, un cobro y la misma deuda: anotar la factura no mueve la fecha de la cuenta');
+update public.vl_notas set factura_numero = 'F-SINFECHA' where id = :'n4';
+
+-- 6 ter. Mismo número en otra sucursal o con otra autorización.
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar((select x ->> 'emision' = '2026-12-10' and not (x ->> 'emision_anotada')::boolean from jsonb_array_elements(pg_temp.en('2026-12-01', '2026-12-31', 'NV-569-4')) x), 'con número y sin fecha anotada, se usa la de la nota y se avisa');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L)', :'n3', 'F-1000', '2026-12-17')) like '%ya está en la nota%', 'el mismo número sin nada que los distinga se rechaza');
+select public.erp_factura_identificar(:'nf1', '{"sucursal":"0","punto_venta":"1","autorizacion":"ABC123DEF"}');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L)', :'n3', 'F-1000', '2026-12-17')) like '%ya está en la nota%', 'si a una le falta la sucursal, sigue sin distinguirse');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_factura_vincular(%L, %L, %L, null, %L)', :'n3', 'F-1000', '2026-12-17', '{"sucursal":"2","autorizacion":"abc123def"}')) like '%autorización ya está%', 'la misma autorización no va en dos documentos');
+select public.vl_factura_vincular(:'n3', 'F-1000', '2026-12-17', null, '{"sucursal":"2"}');
+select pg_temp.verificar((select count(*) = 2 and count(distinct x ->> 'sucursal') = 2 from jsonb_array_elements(public.erp_facturacion('2026-12-16', '2026-12-31')) x where x ->> 'factura' = 'F-1000'), 'el mismo número en dos sucursales: los dos documentos figuran');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_factura_identificar(%L, %L)', :'nf1', '{"sucursal":"3"}')) like '%motivo%', 'cambiar la identificación exige motivo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_factura_identificar(%L, %L)', :'nf3', '{"sucursal":"dos"}')) like '%son números%', 'la sucursal es un número');
+reset role;
+
+-- 6 quáter. Nota de crédito, documento sin camión, reparto exacto y ventas FCA.
+select pg_temp.como(:'com'); set local role authenticated;
+select public.erp_venta_registrar(jsonb_build_object('tipo', 'exportacion', 'documento', 'contrato', 'tercero_id', :'ter', 'toneladas', 30, 'moneda', 'USD', 'precio_t', 480, 'incoterm', 'FCA Yacuiba', 'forma_pago', 'credito', 'plazo_dias', 30, 'facturacion', 'camion')) as fca \gset
+reset role;
+insert into public.pedidos (cliente_id, producto, destino_id, incoterm, estado, toneladas, entrega_hasta, confirmado_en) values (:'cli', 'Harina 569', :'dst', 'FCA', 'confirmado', 30, :'hoy'::date + 60, now()) returning id as pfca \gset
+select pg_temp.como(:'gg'); set local role authenticated;
+select public.erp_venta_vincular(:'fca', :'pfca'); select public.erp_venta_decidir(:'fca', true, null);
+select pg_temp.verificar(pg_temp.c(:'pfca', 'compromiso') = 14400 and pg_temp.c(:'pfca', 'saldo') = 0, 'FCA: compromiso de USD 14.400 y ninguna deuda, igual que CPT');
+reset role;
+insert into public.erp_facturas (numero, venta_id, tercero_id, fecha, moneda, tc, kg, precio_t, importe, flete) values ('E-569-9', :'fca', :'ter', :'hoy', 'USD', 6.96, 1000, 480, 480, 0) returning id as sincam \gset
+insert into public.erp_notas_credito (factura_id, tercero_id, tipo, fecha, moneda, monto, motivo, estado) values (:'sincam', :'ter', 'otro', :'hoy', 'USD', 0.01, 'Ajuste de prueba', 'aprobada');
+select pg_temp.como(:'con'); set local role authenticated;
+select pg_temp.verificar(pg_temp.c(:'pfca', 'facturado') = 480 and pg_temp.c(:'pfca', 'acreditado') = 0.01 and pg_temp.c(:'pfca', 'saldo') = 479.99, 'una factura sin camión cuenta en el pedido de su venta y la nota de crédito baja un centavo exacto');
+reset role;
+select pg_temp.verificar((select sum(public.erp__porcion(100.00, i / 3.0, case when i = 2 then 1 else (i + 1) / 3.0 end)) = 100.00 from generate_series(0, 2) i), 'repartir Bs 100,00 en tres partes suma Bs 100,00');
 
 -- 7. Permisos.
 select pg_temp.como(:'log'); set local role authenticated;
 select pg_temp.verificar(pg_temp.error_de('select public.erp_ciclo_lista()') like '42501%' and pg_temp.error_de(format('select public.erp_ciclo_pedido(%L)', :'ped')) like '42501%'
   and pg_temp.error_de('select public.erp_facturacion(current_date, current_date)') like '42501%', 'Logística no ve importes');
 reset role; select pg_temp.como(:'com'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_factura_identificar(%L, %L)', :'nf1', '{}')) like '42501%', 'Comercial no cambia la identificación de una factura');
 select pg_temp.verificar(pg_temp.error_de('select public.erp_facturacion(current_date, current_date)') like '42501%' and pg_temp.error_de('select * from public.erp__ciclo()') like '42501%', 'Comercial no ve el control de facturación ni las funciones internas');
 select pg_temp.verificar(pg_temp.error_de('select * from public.erp_vinculos') like '42501%' and pg_temp.error_de('insert into public.erp_vinculos (origen_tipo, origen_id, despues) values (''venta'', gen_random_uuid(), ''x'')') like '42501%', 'la bitácora no se lee ni se escribe directo');
 reset role;
-select pg_temp.verificar(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(erp_ciclo|erp__ciclo|erp_facturacion|erp_venta_vincular|vl_factura_vincular|erp_pedidos_sin_venta)' and has_function_privilege('anon', p.oid, 'execute')), 'nada queda abierto sin sesión');
+select pg_temp.verificar(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(erp_ciclo|erp__ciclo|erp_facturacion|erp_venta_vincular|vl_factura_vincular|erp_pedidos_sin_venta|erp_factura_identificar|erp__factura_identidad|erp__otra_serie|erp__porcion|vl_factura_historial)' and has_function_privilege('anon', p.oid, 'execute')), 'nada queda abierto sin sesión');
 rollback;

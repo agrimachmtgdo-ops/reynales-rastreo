@@ -6,6 +6,7 @@ import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, nu
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
+import CamposIdentidad from '../CamposIdentidad';
 import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
@@ -212,6 +213,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
               </label>
               <label className="erp-campo">N° de factura comercial<input name="numero" required maxLength={40} /></label>
               <label className="erp-campo">Fecha de la factura<input type="date" name="fecha" defaultValue={hoy} required /></label>
+              <CamposIdentidad />
             </div>
           </Seccion>
           <Seccion n={3} titulo="Ajustes" nota="Solo si la factura dice otra cosa">

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { avisos, enCurso, filtrarCiclos, pendientes, type Ciclo } from '../src/lib/ciclo.ts';
+import { centavos, deCentavos, leerCentavos } from '../src/lib/centavos.ts';
 import { claveFactura, compararFacturas, leerRegistro, totalesFacturacion, type FilaFactura } from '../src/lib/facturacion.ts';
 import { completas, todasLasFilas } from '../src/lib/paginar.ts';
 import { register } from 'node:module';
@@ -60,18 +61,87 @@ test('T02: con 1.001 conversaciones y 301 cotizaciones, la última también se c
   assert.equal(falla.data, null, 'una lectura a medias no se muestra como completa');
 });
 
-const fila = (x: Partial<FilaFactura>): FilaFactura => ({ id: 'x', clase: 'nacional', documento: 'F-1', factura: 'F-1', factura_fecha: null, nota_id: null, fecha: '2026-12-10', cliente: 'C', nit: '1', moneda: 'BOB', tc: 1, kg: 1000, total: 100, saldo: 0, estado: 'emitida', acreditado: 0, pedido: null, ...x });
+const fila = (x: Partial<FilaFactura>): FilaFactura => ({ id: 'x', clase: 'nacional', documento: 'F-1', factura: 'F-1', emision: '2026-12-10', emision_anotada: true, sucursal: null, punto_venta: null, autorizacion: null, planta: null, nota_id: null, fecha_pedido: null, fecha_venta: '2026-12-10', fecha_despacho: null, fecha_entrega: null, fecha_vencimiento: null, fecha_cobro: null, cliente: 'C', nit: '1', moneda: 'BOB', tc: 1, kg: 1000, total: 100, saldo: 0, estado: 'emitida', acreditado: 0, pedido: null, ...x });
 test('A24: totales separados por clase y moneda; la anulada no suma', () => {
   const t = totalesFacturacion([fila({}), fila({ clase: 'exportacion', moneda: 'USD', total: 500 }), fila({ clase: 'nota_sin_factura', factura: null, total: 2300 }), fila({ total: 70, estado: 'anulada' }), fila({ total: 0.1 }), fila({ total: 0.2 })]);
   assert.deepEqual(t.map((x) => [x.clase, x.moneda, x.documentos, x.total]), [['nacional', 'BOB', 3, 100.3], ['exportacion', 'USD', 1, 500], ['nota_sin_factura', 'BOB', 1, 2300]]);
 });
-test('A24: diferencias documento por documento contra el registro', () => {
-  const filas = [fila({ id: 'a', factura: '0101' }), fila({ id: 'b', factura: '102', total: 200 }), fila({ id: 'c', factura: '103', estado: 'anulada' }), fila({ id: 'd', factura: '104' }), fila({ id: 'e', clase: 'nota_sin_factura', factura: null })];
-  const { lineas, errores } = leerRegistro('Número\tImporte\n101\t100,00\n102\tBs 250,00\n103;100\n999\t1.300,50\n999\t1.300,50\n105\tsin dato');
+const comparar = (filas: Partial<FilaFactura>[], registro: string, periodo?: { desde: string; hasta: string }) => {
+  const { lineas, errores } = leerRegistro(registro); assert.deepEqual(errores, []);
+  const r = compararFacturas(filas.map((f, i) => fila({ id: `d${i}`, ...f })), lineas, periodo);
+  return { ...r, tipos: r.diferencias.map((d) => [d.numero, ...d.tipos]) };
+};
+const CAB = 'N° de la factura\tImporte total\tFecha\tNIT / CI\tMoneda\tSucursal\tPunto de venta\tCódigo de autorización\tEstado\n';
+
+test('importes: un centavo se detecta siempre y el formato no crea diferencias', () => {
+  for (const [a, b] of [['10,00', '10,01'], ['100,00', '100,01'], ['1.300,50', '1.300,51'], ['999.999.999,99', '1.000.000.000,00']]) {
+    assert.equal(leerCentavos(b!)! - leerCentavos(a!)!, 1);
+    assert.deepEqual(comparar([{ total: deCentavos(leerCentavos(a!)!) }], `F-1\t${b}`).tipos, [['F-1', 'importe']]);
+    assert.equal(comparar([{ total: deCentavos(leerCentavos(a!)!) }], `F-1\t${a}`).coinciden, 1);
+  }
+  for (const t of ['1300,50', '1.300,50', '1,300.50', '1300.5', 'Bs 1 300,50', '1300,50 Bs', '1.300,500', '1300,495']) assert.equal(leerCentavos(t), 130050, t);
+  assert.deepEqual(['1.300', '1,300', '0,125', '1.234.567', '-5,10', '100'].map(leerCentavos), [130000, 130000, 13, 123456700, -510, 10000]);
+  assert.deepEqual(['', 'abc', '1,2,3', '12.34.567', '1.2,3.4', '-'].map(leerCentavos), [null, null, null, null, null, null]);
+  assert.deepEqual([centavos(100.01), centavos(1.005), centavos('1.005'), centavos(0.1 + 0.2), centavos('-0.01'), centavos(null)], [10001, 101, 101, 30, -1, 0]);
+});
+test('importes: el redondeo del número y del texto es el mismo', () => {
+  for (let c = 0; c < 20000; c += 7) assert.equal(centavos(c / 100), c);
+});
+test('A24: lista sin encabezados, con números repetidos y líneas que no se entienden', () => {
+  const { lineas, errores } = leerRegistro('101\t100,00\n102\tBs 250,00\n103;100\n999\t1.300,50\n999\t1.300,50\n105\tsin dato');
   assert.equal(lineas.length, 5); assert.equal(errores.length, 1);
-  assert.equal(lineas[3]!.importe, 1300.5);
-  const r = compararFacturas(filas, lineas);
-  assert.equal(r.coinciden, 1);
-  assert.deepEqual(r.diferencias.map((d) => [d.tipo, d.numero]), [['importe', '102'], ['anulada', '103'], ['solo_registro', '999'], ['repetida', '999'], ['solo_erp', '104']]);
+  const r = compararFacturas([fila({ id: 'a', factura: '0101' }), fila({ id: 'b', factura: '102', total: 200 }), fila({ id: 'c', factura: '103', estado: 'anulada' }), fila({ id: 'd', factura: '104' }), fila({ id: 'e', clase: 'nota_sin_factura', factura: null })], lineas);
+  assert.equal(r.coinciden, 1); assert.equal(r.sinMoneda, 4);
+  assert.deepEqual(r.diferencias.map((d) => [d.numero, ...d.tipos]), [['999', 'duplicada_registro'], ['102', 'importe'], ['103', 'anulada_erp'], ['999', 'solo_registro'], ['104', 'solo_erp']]);
   assert.equal(claveFactura(' F-001 '), claveFactura('f-1')); assert.notEqual(claveFactura('F-100'), claveFactura('F-1'));
+  assert.match(leerRegistro('Fecha\tCliente\n1\t2').errores[0]!, /encabezados/);
+});
+test('el mismo número en dos sucursales, puntos de venta o series son facturas distintas', () => {
+  const dos = [{ factura: '50', sucursal: 0, punto_venta: 1 }, { factura: '50', sucursal: 1, punto_venta: 1 }];
+  assert.equal(comparar(dos, `${CAB}50\t100\t\t\t\t0\t1\n50\t100\t\t\t\t1\t1`).coinciden, 2);
+  assert.deepEqual(comparar(dos, `${CAB}50\t100\t\t\t\t1\t1`).tipos, [['50', 'solo_erp']]);
+  assert.deepEqual(comparar([dos[0]!], `${CAB}50\t100\t\t\t\t2\t1`).tipos, [['50', 'solo_registro'], ['50', 'solo_erp']]);
+  // Nacional y exportación con el mismo número: las distingue el NIT o la moneda.
+  const series = [{ factura: '7', nit: '111' }, { factura: '7', nit: '222', clase: 'exportacion' as const, moneda: 'USD' as const, total: 500 }];
+  assert.equal(comparar(series, `${CAB}7\t500\t\t222\tUSD\n7\t100\t\t111\tBs`).coinciden, 2);
+});
+test('sin datos para distinguirlas, la coincidencia queda ambigua y no se descarta ninguna', () => {
+  const dos = [{ factura: '50', sucursal: 0 }, { factura: '50', sucursal: 1 }];
+  const r = comparar(dos, '50\t100');
+  assert.deepEqual(r.tipos, [['50', 'ambigua']]); assert.equal(r.diferencias[0]!.opciones.length, 2); assert.equal(r.coinciden, 0);
+  assert.deepEqual(comparar([{ nit: '111' }], `${CAB}F-1\t900\t\t222`).tipos, [['F-1', 'ambigua']]);
+  assert.deepEqual(comparar([{ factura: '8', total: 100 }], '8\t150\n8\t170').tipos, [['8', 'ambigua'], ['8', 'ambigua']]);
+});
+test('la autorización manda sobre el número', () => {
+  const r = comparar([{ factura: '9', autorizacion: 'ABC123DEF' }, { factura: '9', autorizacion: 'XYZ999' }], `${CAB}9\t100\t\t\t\t\t\txyz999\n9\t100\t\t\t\t\t\tabc123def`);
+  assert.equal(r.coinciden, 2); assert.deepEqual(r.tipos, []);
+  assert.deepEqual(comparar([{ factura: '9', autorizacion: 'ABC123' }], `${CAB}10\t100\t\t\t\t\t\tABC123`).tipos, [['10', 'identificacion']]);
+});
+test('duplicadas en cada fuente, anuladas y diferencias de moneda, identificación y fecha', () => {
+  assert.deepEqual(comparar([{}, {}], 'F-1\t100').tipos, [['F-1', 'duplicada_erp']]);
+  assert.deepEqual(comparar([{ clase: 'nota_con_factura' }, {}], 'F-1\t100').tipos, [['F-1', 'duplicada_erp']], 'la venta local y la factura comercial con el mismo número y datos');
+  assert.deepEqual(comparar([{}], 'F-1\t100\nF-1\t100').tipos, [['F-1', 'duplicada_registro']]);
+  assert.deepEqual(comparar([{ estado: 'anulada' }], `${CAB}F-1\t100\t\t\t\t\t\t\tANULADA`).anuladas, 1);
+  assert.deepEqual(comparar([{}], `${CAB}F-1\t100\t\t\t\t\t\t\tANULADA`).tipos, [['F-1', 'anulada_registro']]);
+  assert.deepEqual(comparar([{ estado: 'anulada' }], '').tipos, [['F-1', 'anulada_sin_registro']]);
+  // Anulada y vuelta a emitir con el mismo número: cada una con la suya.
+  assert.equal(comparar([{ estado: 'anulada' }, {}], `${CAB}F-1\t100\t\t\t\t\t\t\tVALIDA\nF-1\t100\t\t\t\t\t\t\tANULADA`).coinciden, 2);
+  assert.deepEqual(comparar([{ moneda: 'USD' }], 'F-1\tBs 100').tipos, [['F-1', 'moneda']], '100 USD no es 100 Bs');
+  assert.deepEqual(comparar([{ moneda: 'USD' }], 'F-1\t100').tipos, [['F-1', 'ambigua']], 'sin moneda en la línea no se da por bueno');
+  assert.equal(comparar([{ moneda: 'USD' }], 'F-1\tUSD 100').coinciden, 1);
+  assert.deepEqual(comparar([{ nit: '1020' }], `${CAB}F-1\t100\t\t1021`).tipos, [['F-1', 'identificacion']]);
+  assert.deepEqual(comparar([{}], `${CAB}F-1\t100,01\t11/12/2026\t1`).tipos, [['F-1', 'importe', 'fecha']]);
+  assert.deepEqual(comparar([{ emision_anotada: false }], `${CAB}F-1\t100\t11/12/2026`).coinciden, 1);
+  assert.deepEqual(comparar([], `${CAB}F-9\t100\t05/01/2027`, { desde: '2026-12-01', hasta: '2026-12-31' }).tipos, [['F-9', 'fuera_periodo']]);
+});
+test('toda factura y toda línea termina en algún resultado', () => {
+  let x = 7; const azar = (n: number) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n; };
+  for (let v = 0; v < 400; v += 1) {
+    const filas = Array.from({ length: azar(6) }, (_, i) => fila({ id: String(i), factura: String(1 + azar(2)), total: 100 + azar(2), nit: String(1 + azar(2)), sucursal: [null, 0, 1][azar(3)]!, estado: azar(4) ? 'emitida' : 'anulada' }));
+    const lineas = leerRegistro(CAB + Array.from({ length: azar(6) }, () => `${1 + azar(2)}\t${100 + azar(2)}\t\t${['', '1', '2'][azar(3)]}\t\t${['', '0', '1'][azar(3)]}\t\t\t${['', 'ANULADA', 'VALIDA'][azar(3)]}`).join('\n')).lineas;
+    const r = compararFacturas(filas, lineas);
+    assert.equal(r.coinciden + r.diferencias.filter((d) => d.linea).length, lineas.length);
+    const vistas = new Set(r.diferencias.flatMap((d) => [d.fila, ...d.opciones]).filter(Boolean).map((f) => f!.id));
+    assert.equal(r.coinciden + vistas.size, filas.length);
+  }
 });

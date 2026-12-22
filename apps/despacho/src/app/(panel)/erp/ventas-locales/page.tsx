@@ -10,6 +10,7 @@ import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
 import CampoFecha from '../CampoFecha';
+import CamposIdentidad from '../CamposIdentidad';
 import BotonEnviar from '../Envio';
 import Condicional from '../Condicional';
 import { BotonesResumen, PaginaFormulario, Seccion } from '../Formulario';
@@ -182,7 +183,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
       );
     }
     const vuelta = `${RUTA}?id=${n.id}`;
-    const { data: { user } } = await supabase.auth.getUser();
+    const [{ data: { user } }, { data: hCrudo }] = await Promise.all([supabase.auth.getUser(), supabase.rpc('vl_factura_historial', { p_nota: n.id })]);
+    const historial = (hCrudo ?? []) as { en: string; antes: string | null; despues: string; motivo: string | null; quien: string | null }[];
     const propia = n.registrado_por === user?.id;
     const puedeAnular = !['salio', 'anulada', 'rechazada'].includes(n.estado) && (yo.aprueba || (propia && ['por_aprobar', 'por_cobrar'].includes(n.estado)));
     const descuento = num(n.total_lista) - num(n.total);
@@ -214,7 +216,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
               <div><dt>Entrega</dt><dd>{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.fecha_entrega ? ` · ${fechaCorta(n.fecha_entrega)}` : ''}</dd></div>
               <div><dt>Camión</dt><dd>{[n.placa, n.conductor].filter(Boolean).join(' · ') || '—'}</dd></div>
               <div><dt>Pago</dt><dd>{textoPago(n.forma_pago, n.plazo_dias)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
-              <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}{n.factura_fecha ? ` · ${fechaCorta(n.factura_fecha)}` : ''}</dd></div>
+              <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}{n.factura_fecha ? ` · emitida el ${fechaCorta(n.factura_fecha)}` : ''}</dd></div>
               <div><dt>Vendedor</dt><dd>{n.vendedor ?? '—'}</dd></div>
               {n.cobro && <div><dt>Cobro</dt><dd>{MEDIOS_COBRO[n.cobro.medio] ?? n.cobro.medio}{n.cobro.cuenta ? ` · ${n.cobro.cuenta}` : ''}{n.cobro.referencia ? ` · op. ${n.cobro.referencia}` : ''} · {fechaCorta(n.cobro.fecha)}</dd></div>}
               {n.saldo !== null && n.forma_pago === 'credito' && <div><dt>Saldo por cobrar</dt><dd>{bs(num(n.saldo))}</dd></div>}
@@ -229,12 +231,14 @@ export default async function PaginaVentasLocales({ searchParams }: {
                   <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
                   <label className="erp-campo">N° de factura<input name="numero" required maxLength={40} defaultValue={numeroFactura(n.factura_numero) ?? ''} /></label>
                   <CampoFecha nombre="fecha" etiqueta="Fecha de la factura" valor={n.factura_fecha} max={hoyLaPaz()} />
+                  {n.estado !== 'por_cobrar' && <CamposIdentidad />}
                   {numeroFactura(n.factura_numero) && <label className="erp-campo ancho">Motivo del cambio<input name="motivo" minLength={5} maxLength={300} /></label>}
                   <p className="ayuda ancho">La nota sigue siendo la venta: anotar la factura no cambia el importe, el cobro ni el saldo.</p>
                   <button className="boton boton-chico">Guardar</button>
                 </form>
               </details>
             )}
+            {historial.length > 0 && <ul className="erp-lista-simple" aria-label="Historial de la factura">{historial.map((h) => <li key={h.en}><span className="ayuda">{fechaHoraBo(h.en)} · {h.quien ?? 'Usuario'} anotó {h.despues}{h.antes ? ` (antes ${h.antes})` : ''}{h.motivo ? `: ${h.motivo}` : ''}</span></li>)}</ul>}
             {puedeAnular && (
               <form action={anularNota} className="vl-anular">
                 <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />

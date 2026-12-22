@@ -413,6 +413,7 @@
 .erp-desplegable summary { cursor: pointer; color: var(--e-marca-700); font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 .erp-desplegable form { display: grid; gap: 8px; margin-top: 6px; min-width: 220px; white-space: normal; }
 .erp-registro { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+.erp-tabla-comparar .erp-secundario { white-space: normal; max-width: none; }
 .erp-tabla-ciclo .erp-chip { white-space: normal; border-radius: 10px; }
 .erp-tarjeta-texto > p { margin: 0; padding: 8px 12px; }
 .erp-desplegable form.erp-rejilla { grid-template-columns: 1fr; }

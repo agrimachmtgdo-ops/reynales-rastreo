@@ -285,9 +285,16 @@ export async function emitirFactura(f: FormData) {
     venta_id: uuid(texto(f, 'venta')), numero: texto(f, 'numero'), fecha: texto(f, 'fecha'), camiones,
     sacos: texto(f, 'sacos'), peso_saco_kg: leerMonto(texto(f, 'peso_saco')), kg: leerMonto(texto(f, 'kg')),
     precio_t: leerMonto(texto(f, 'precio_t')), flete: leerMonto(texto(f, 'flete')), dex: texto(f, 'dex'), certificados: texto(f, 'certificados'),
+    sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion'),
   };
   await llamar(f, 'erp_factura_emitir', { p: datos }, 'Factura registrada como cuenta por cobrar. Se descontó el anticipo que corresponde.',
     undefined, 'factura');
+}
+
+/** F3 · Sucursal, punto de venta y autorización de una factura ya registrada. No cambia número, fecha ni importe. */
+export async function identificarFactura(f: FormData) {
+  await llamar(f, 'erp_factura_identificar', { p_factura: uuid(texto(f, 'id')), p: { sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion') }, p_motivo: texto(f, 'motivo') },
+    'Identificación de la factura guardada.');
 }
 
 export async function documentosFactura(f: FormData) {

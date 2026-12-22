@@ -8,7 +8,7 @@
 -- ---------------------------------------------------------------------------------------------------------------------
 create table public.erp_vinculos (
   id          bigint generated always as identity primary key,
-  origen_tipo text not null check (origen_tipo in ('venta', 'nota_venta')),
+  origen_tipo text not null check (origen_tipo in ('venta', 'nota_venta', 'factura')),
   origen_id   uuid not null,
   antes       text,
   despues     text not null,
@@ -17,12 +17,66 @@ create table public.erp_vinculos (
   creado_en   timestamptz not null default now()
 );
 create index erp_vinculos_origen on public.erp_vinculos (origen_tipo, origen_id);
-comment on table public.erp_vinculos is 'Bitácora de los vínculos venta–pedido y nota–factura. Solo se agrega.';
+comment on table public.erp_vinculos is 'Bitácora de los vínculos venta–pedido y nota–factura, y de la identificación de las facturas. Solo se agrega.';
 alter table public.erp_vinculos enable row level security;
 revoke all on public.erp_vinculos from anon, authenticated;
 
 alter table public.vl_notas add column factura_fecha date;
-comment on column public.vl_notas.factura_fecha is 'Fecha de la factura fiscal vinculada. La nota conserva su clase aunque tenga factura.';
+comment on column public.vl_notas.factura_fecha is 'Fecha de emisión de la factura fiscal vinculada. La fecha de la nota (la venta) no cambia.';
+
+-- Dos facturas pueden llevar el mismo número si son de otra sucursal, otro punto de venta u otra autorización. Todo es opcional.
+alter table public.erp_facturas add column sucursal smallint check (sucursal >= 0), add column punto_venta smallint check (punto_venta >= 0),
+  add column autorizacion text check (autorizacion ~ '^[0-9A-Za-z-]{6,100}$');
+comment on column public.erp_facturas.autorizacion is 'Código de autorización de la factura fiscal: la identifica sin importar su número.';
+create unique index erp_facturas_autorizacion on public.erp_facturas (lower(autorizacion)) where autorizacion is not null and estado = 'emitida';
+
+-- Verdadero si los datos permiten distinguir las dos facturas. Lo que falta en una de ellas no distingue.
+create function public.erp__otra_serie(p_sucursal smallint, p_punto smallint, p_autorizacion text, p jsonb) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(p_sucursal <> nullif(p ->> 'sucursal', '')::smallint, false) or coalesce(p_punto <> nullif(p ->> 'punto_venta', '')::smallint, false)
+      or coalesce(lower(p_autorizacion) <> lower(nullif(btrim(p ->> 'autorizacion'), '')), false)
+$$;
+
+create function public.erp__factura_identidad(p_id uuid, p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_aut text := nullif(btrim(p ->> 'autorizacion'), ''); v_suc text := nullif(btrim(p ->> 'sucursal'), ''); v_pto text := nullif(btrim(p ->> 'punto_venta'), ''); v_otra text;
+begin
+  if v_suc !~ '^\d{1,4}$' or v_pto !~ '^\d{1,4}$' then raise exception 'La sucursal y el punto de venta son números.'; end if;
+  if v_aut !~ '^[0-9A-Za-z-]{6,100}$' then raise exception 'El código de autorización lleva solo letras, números y guiones.'; end if;
+  select f.numero into v_otra from public.erp_facturas f where f.id <> p_id and f.estado = 'emitida' and lower(f.autorizacion) = lower(v_aut) limit 1;
+  if v_otra is not null then raise exception 'Ese código de autorización ya está en el documento %.', v_otra; end if;
+  update public.erp_facturas set sucursal = v_suc::smallint, punto_venta = v_pto::smallint, autorizacion = v_aut where id = p_id;
+end $$;
+
+-- Completa o corrige la identificación de una factura ya registrada. No toca número, fecha, importe, cobro ni saldo.
+create function public.erp_factura_identificar(p_factura uuid, p jsonb, p_motivo text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare f public.erp_facturas; n public.erp_facturas; v_antes text; v_despues text;
+begin
+  if not public.erp_registra() then raise exception 'La identificación de una factura la anota administración.' using errcode = '42501'; end if;
+  select * into f from public.erp_facturas where id = p_factura and not inicial for update;
+  if not found then raise exception 'La factura no existe.'; end if;
+  perform public.erp__factura_identidad(p_factura, p);
+  select * into n from public.erp_facturas where id = p_factura;
+  if (f.sucursal, f.punto_venta, f.autorizacion) is not distinct from (n.sucursal, n.punto_venta, n.autorizacion) then return; end if;
+  v_antes := nullif(concat_ws(' · ', 'sucursal ' || f.sucursal, 'punto de venta ' || f.punto_venta, 'autorización ' || f.autorizacion), '');
+  v_despues := coalesce(nullif(concat_ws(' · ', 'sucursal ' || n.sucursal, 'punto de venta ' || n.punto_venta, 'autorización ' || n.autorizacion), ''), 'sin identificación');
+  if (f.sucursal is distinct from n.sucursal and f.sucursal is not null or f.punto_venta is distinct from n.punto_venta and f.punto_venta is not null
+      or f.autorizacion is distinct from n.autorizacion and f.autorizacion is not null) and length(btrim(coalesce(p_motivo, ''))) < 5 then
+    raise exception 'Escriba el motivo del cambio de identificación.';
+  end if;
+  insert into public.erp_vinculos (origen_tipo, origen_id, antes, despues, motivo) values ('factura', p_factura, v_antes, v_despues, nullif(btrim(p_motivo), ''));
+end $$;
+
+-- Al facturar una venta, el mismo número solo se rechaza si nada distingue a las dos facturas. Lo demás de la función no cambia.
+do $$
+declare d text := pg_get_functiondef('public.erp_factura_emitir(jsonb)'::regprocedure);
+begin
+  if position(' and estado = ''emitida'' and venta_id in' in d) = 0 or position('returning id into v_id;' in d) = 0 then raise exception 'erp_factura_emitir no es la versión esperada.'; end if;
+  d := replace(d, ' and estado = ''emitida'' and venta_id in', ' and estado = ''emitida'' and not public.erp__otra_serie(sucursal, punto_venta, autorizacion, p) and venta_id in');
+  d := replace(d, 'returning id into v_id;', 'returning id into v_id; perform public.erp__factura_identidad(v_id, p);');
+  execute d;
+end $$;
 
 -- Un pedido tiene una sola venta vigente: así su compromiso no se cuenta dos veces.
 create unique index erp_ventas_un_pedido on public.erp_ventas (pedido_id) where pedido_id is not null and estado in ('registrada', 'aprobada', 'cerrada');
@@ -86,9 +140,9 @@ language sql immutable set search_path = public as $$
 $$;
 
 -- La nota se cobra sin factura y su número llega después: se vincula sin tocar la venta, el cobro ni el saldo.
-create function public.vl_factura_vincular(p_nota uuid, p_numero text, p_fecha date, p_motivo text default null) returns void
+create function public.vl_factura_vincular(p_nota uuid, p_numero text, p_fecha date, p_motivo text default null, p_identidad jsonb default '{}') returns void
 language plpgsql security definer set search_path = public as $$
-declare n public.vl_notas; v_num text := public.vl__numero_factura(p_numero); v_antes text; v_otra text;
+declare n public.vl_notas; v_num text := public.vl__numero_factura(p_numero); v_antes text; v_otra text; v_ident boolean := coalesce(p_identidad ->> 'sucursal', p_identidad ->> 'punto_venta', p_identidad ->> 'autorizacion', '') <> '';
 begin
   if not (public.erp_registra() or public.vl_cobra()) then raise exception 'La factura de una nota la anota administración.' using errcode = '42501'; end if;
   select * into n from public.vl_notas where id = p_nota for update;
@@ -98,17 +152,33 @@ begin
   if p_fecha is null then raise exception 'Escriba la fecha de la factura.'; end if;
   if p_fecha < n.fecha or p_fecha > public.erp__hoy() then raise exception 'La fecha de la factura va desde la fecha de la nota (%) hasta hoy.', to_char(n.fecha, 'DD/MM/YYYY'); end if;
   v_antes := public.vl__numero_factura(n.factura_numero);
-  if v_antes = v_num and n.factura_fecha is not distinct from p_fecha then return; end if;
-  if v_antes is not null and v_antes <> v_num and length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'La nota ya tiene la factura %: escriba el motivo del cambio.', v_antes; end if;
+  if v_ident and not exists (select 1 from public.erp_facturas f where f.id = n.factura_id and f.estado = 'emitida') then raise exception 'Cobre la nota antes de anotar la sucursal o la autorización de su factura.'; end if;
+  if v_antes = v_num and n.factura_fecha is not distinct from p_fecha and not v_ident then return; end if;
+  -- Completar la fecha que faltaba no exige motivo; cambiar un dato ya anotado, sí.
+  if v_antes is not null and (v_antes <> v_num or n.factura_fecha <> p_fecha) and length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'La nota ya tiene la factura %: escriba el motivo del cambio.', v_antes; end if;
   perform pg_advisory_xact_lock(hashtext('vl_factura'), hashtext(lower(v_num)));
-  select o.codigo into v_otra from public.vl_notas o where o.id <> p_nota and o.estado not in ('rechazada', 'anulada') and lower(public.vl__numero_factura(o.factura_numero)) = lower(v_num) limit 1;
+  select o.codigo into v_otra from public.vl_notas o left join public.erp_facturas f on f.id = o.factura_id
+   where o.id <> p_nota and o.estado not in ('rechazada', 'anulada') and lower(public.vl__numero_factura(o.factura_numero)) = lower(v_num)
+     and not public.erp__otra_serie(f.sucursal, f.punto_venta, f.autorizacion, p_identidad) limit 1;
   if v_otra is not null then raise exception 'La factura % ya está en la nota %.', v_num, v_otra; end if;
-  if exists (select 1 from public.erp_facturas f join public.erp_ventas v on v.id = f.venta_id where v.tipo = 'nacional' and f.estado = 'emitida' and lower(f.numero) = lower(v_num)) then
+  if exists (select 1 from public.erp_facturas f join public.erp_ventas v on v.id = f.venta_id where v.tipo = 'nacional' and f.estado = 'emitida' and lower(f.numero) = lower(v_num)
+                and not public.erp__otra_serie(f.sucursal, f.punto_venta, f.autorizacion, p_identidad)) then
     raise exception 'La factura % ya está registrada en una venta nacional.', v_num;
   end if;
+  if v_ident then perform public.erp__factura_identidad(n.factura_id, p_identidad); end if;
   update public.vl_notas set factura_numero = v_num, factura_fecha = p_fecha where id = p_nota;
   insert into public.erp_vinculos (origen_tipo, origen_id, antes, despues, motivo)
-  values ('nota_venta', p_nota, v_antes, v_num || ' del ' || to_char(p_fecha, 'DD/MM/YYYY'), nullif(btrim(p_motivo), ''));
+  values ('nota_venta', p_nota, v_antes || coalesce(' del ' || to_char(n.factura_fecha, 'DD/MM/YYYY'), ''), v_num || ' del ' || to_char(p_fecha, 'DD/MM/YYYY'), nullif(btrim(p_motivo), ''));
+end $$;
+
+-- Lo que se anotó sobre la factura de una nota: quién, cuándo, antes y después.
+create function public.vl_factura_historial(p_nota uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.vl_ve() or not exists (select 1 from public.vl_notas where id = p_nota) then raise exception 'La nota no existe.' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('en', b.creado_en, 'antes', b.antes, 'despues', b.despues, 'motivo', b.motivo, 'quien', u.nombre) order by b.id), '[]')
+            from public.erp_vinculos b left join public.usuarios u on u.id = b.usuario_id
+           where (b.origen_tipo = 'nota_venta' and b.origen_id = p_nota) or (b.origen_tipo = 'factura' and b.origen_id in (select f.id from public.erp_facturas f where f.nota_venta_id = p_nota)));
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -153,19 +223,24 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- La parte de cada factura que toca a cada pedido. Una factura puede llevar varios camiones: se reparte por el peso de cada uno.
+-- Sin camión (un cargo o una factura a granel), toca al pedido de su venta. Los tramos «ini» y «fin» reparten sin perder un centavo.
 create function public.erp__ciclo_facturas(p_pedido uuid default null)
-returns table (pedido_id uuid, factura_id uuid, parte numeric)
+returns table (pedido_id uuid, factura_id uuid, parte numeric, ini numeric, fin numeric)
 language sql stable security definer set search_path = public as $$
   with cam as (
     select f.id, coalesce(e.pedido_id, v.pedido_id) pedido_id, coalesce(nullif(fc.kg_neto, 0), nullif(fc.sacos, 0) * coalesce(f.peso_saco_kg, 50), 1) peso
-      from public.erp_facturas f join public.erp_ventas v on v.id = f.venta_id join public.erp_factura_camiones fc on fc.factura_id = f.id and fc.activa
-      join public.asignaciones a on a.id = fc.asignacion_id join public.misiones m on m.id = a.mision_id left join public.programa_envios e on e.id = m.envio_id
+      from public.erp_facturas f join public.erp_ventas v on v.id = f.venta_id left join public.erp_factura_camiones fc on fc.factura_id = f.id and fc.activa
+      left join public.asignaciones a on a.id = fc.asignacion_id left join public.misiones m on m.id = a.mision_id left join public.programa_envios e on e.id = m.envio_id
      where f.estado = 'emitida'
   )
-  select x.pedido_id, x.id, x.parte from (
-    select c.pedido_id, c.id, sum(c.peso) / sum(sum(c.peso)) over (partition by c.id) parte from cam c group by c.pedido_id, c.id
+  select x.pedido_id, x.id, x.parte, (x.hasta - x.peso) / x.total, case when x.hasta = x.total then 1 else x.hasta / x.total end from (
+    select c.pedido_id, c.id, sum(c.peso) peso, sum(c.peso) / sum(sum(c.peso)) over (partition by c.id) parte, sum(sum(c.peso)) over (partition by c.id) total,
+           sum(sum(c.peso)) over (partition by c.id order by c.pedido_id nulls last) hasta from cam c group by c.pedido_id, c.id
   ) x where x.pedido_id is not null and (p_pedido is null or x.pedido_id = p_pedido)
 $$;
+
+create function public.erp__porcion(p_monto numeric, p_ini numeric, p_fin numeric) returns numeric
+language sql immutable set search_path = public as $$ select round(p_monto * p_fin, 2) - round(p_monto * p_ini, 2) $$;
 
 -- Un renglón por pedido. Los importes van en la moneda de su venta; sin venta registrada no se inventa un precio.
 create function public.erp__ciclo(p_pedido uuid default null)
@@ -184,8 +259,8 @@ language sql stable security definer set search_path = public as $$
     left join public.erp_ventas v on v.pedido_id = p.id and v.estado in ('registrada', 'aprobada', 'cerrada')
     left join (select x.pedido_id, sum(x.programado_kg) programado, sum(x.despachado_kg) despachado, sum(x.estimado_kg) estimado, sum(x.entregado_kg) entregado, sum(x.aceptado_kg) aceptado,
                       sum(x.sin_constancia_kg) sin_constancia, sum(x.faltante_kg) faltante from public.erp__ciclo_envios(p_pedido) x group by 1) e on e.pedido_id = p.id
-    left join (select x.pedido_id, sum(fa.kg * x.parte) kg, sum(round(fa.total * x.parte, 2)) total, sum(round(ap.v * x.parte, 2)) cobrado, sum(round(nc.v * x.parte, 2)) nc,
-                      sum(round((fa.total - ap.v - nc.v) * x.parte, 2)) filter (where public.erp__vence(fa.id) < public.erp__hoy()) vencido
+    left join (select x.pedido_id, sum(fa.kg * x.parte) kg, sum(public.erp__porcion(fa.total, x.ini, x.fin)) total, sum(public.erp__porcion(ap.v, x.ini, x.fin)) cobrado, sum(public.erp__porcion(nc.v, x.ini, x.fin)) nc,
+                      sum(public.erp__porcion(fa.total, x.ini, x.fin) - public.erp__porcion(ap.v, x.ini, x.fin) - public.erp__porcion(nc.v, x.ini, x.fin)) filter (where public.erp__vence(fa.id) < public.erp__hoy()) vencido
                  from public.erp__ciclo_facturas(p_pedido) x join public.erp_facturas fa on fa.id = x.factura_id
                  cross join lateral (select coalesce(sum(a.monto), 0) v from public.erp_cobro_aplicaciones a where a.factura_id = fa.id and a.activa) ap
                  cross join lateral (select coalesce(sum(n.monto), 0) v from public.erp_notas_credito n where n.factura_id = fa.id and n.estado = 'aprobada') nc
@@ -263,19 +338,34 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 3. Control de facturación: nacional, exportación y notas sin factura, cada una con su total
 -- ---------------------------------------------------------------------------------------------------------------------
+-- El período es el de la emisión de la factura. Una nota sin factura no tiene emisión: entra por la fecha de su venta. Si una nota tiene
+-- número pero nadie anotó su fecha, se usa la de la nota y se avisa («emision_anotada» falso). Cada fecha del recorrido va por separado.
 create function public.erp_facturacion(p_desde date, p_hasta date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.erp_acceso() or public.fin__restringido() then raise exception 'El control de facturación lo ven administración y gerencia.' using errcode = '42501'; end if;
   if p_desde is null or p_hasta is null or p_desde > p_hasta then raise exception 'Elija un período válido.'; end if;
-  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.fecha, x.documento), '[]') from (
-    select f.id, case when f.nota_venta_id is null then v.tipo when public.vl__numero_factura(n.factura_numero) is not null then 'nota_con_factura' else 'nota_sin_factura' end clase,
-           f.numero documento, case when f.nota_venta_id is null then f.numero else public.vl__numero_factura(n.factura_numero) end factura, n.factura_fecha, n.id nota_id,
-           f.fecha, t.nombre cliente, t.documento nit, f.moneda, f.tc, f.kg, f.total, public.erp__saldo_factura(f.id) saldo, f.estado,
-           coalesce((select sum(c.monto) from public.erp_notas_credito c where c.factura_id = f.id and c.estado = 'aprobada'), 0) acreditado,
-           (select p.codigo from public.pedidos p where p.id = v.pedido_id) pedido
+  return (select coalesce(jsonb_agg(to_jsonb(x) order by coalesce(x.emision, x.fecha_venta), x.documento, x.id), '[]') from (
+    select f.id, b.clase, f.numero documento, b.factura, case when b.factura is not null then coalesce(case when n.id is null then f.fecha else n.factura_fecha end, f.fecha) end emision,
+           n.id is null or n.factura_fecha is not null emision_anotada, f.sucursal, f.punto_venta, f.autorizacion, u.nombre planta, n.id nota_id,
+           (coalesce(p.confirmado_en, p.creado_en) at time zone 'America/La_Paz')::date fecha_pedido,
+           coalesce(n.fecha, (v.registrado_en at time zone 'America/La_Paz')::date) fecha_venta,
+           case when n.id is null then d.despacho else (n.salida_en at time zone 'America/La_Paz')::date end fecha_despacho,
+           case when n.id is null then d.entrega when n.modalidad = 'retiro' then (n.salida_en at time zone 'America/La_Paz')::date end fecha_entrega,
+           case when f.estado = 'emitida' then public.erp__vence(f.id) end fecha_vencimiento,
+           (select max(k.fecha) from public.erp_cobro_aplicaciones a join public.erp_cobros k on k.id = a.cobro_id where a.factura_id = f.id and a.activa) fecha_cobro,
+           t.nombre cliente, t.documento nit, f.moneda, f.tc, f.kg, f.total, public.erp__saldo_factura(f.id) saldo, f.estado,
+           coalesce((select sum(c.monto) from public.erp_notas_credito c where c.factura_id = f.id and c.estado = 'aprobada'), 0) acreditado, p.codigo pedido
       from public.erp_facturas f join public.terceros t on t.id = f.tercero_id left join public.erp_ventas v on v.id = f.venta_id left join public.vl_notas n on n.id = f.nota_venta_id
-     where not f.inicial and f.fecha between p_desde and p_hasta) x);
+      left join public.pedidos p on p.id = v.pedido_id left join public.unidades_negocio u on u.id = n.unidad_id
+      cross join lateral (select case when f.nota_venta_id is null then v.tipo when public.vl__numero_factura(n.factura_numero) is not null then 'nota_con_factura' else 'nota_sin_factura' end clase,
+                                 case when f.nota_venta_id is null then f.numero else public.vl__numero_factura(n.factura_numero) end factura) b
+      -- Último despacho de fábrica y última entrega al cliente; con transbordo, la entrega es la del tramo siguiente.
+      left join lateral (select (max(coalesce(a.salida_porteria, a.fin_carga)) at time zone 'America/La_Paz')::date despacho,
+                                (max((select max(coalesce(q.hora_dispositivo, q.registrada_en)) from public.asignaciones z join public.pruebas_entrega q on q.asignacion_id = z.id
+                                       where z.etapa <> 'cancelado' and (z.id = a.id or (z.mision_id = a.mision_id and coalesce(z.tramo, 1) > 1)))) at time zone 'America/La_Paz')::date entrega
+                           from public.erp_factura_camiones fc join public.asignaciones a on a.id = fc.asignacion_id where fc.factura_id = f.id and fc.activa) d on true
+     where not f.inicial and coalesce(case when b.factura is not null then n.factura_fecha end, f.fecha) between p_desde and p_hasta) x);
 end $$;
 
 -- Permisos: las funciones internas (doble guion) no se llaman desde fuera.
@@ -283,7 +373,7 @@ do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('erp__venta_pedido', 'erp__factura_camion_pedido', 'erp_venta_vincular', 'vl__numero_factura', 'vl_factura_vincular', 'erp__ve_ciclo', 'erp__ciclo_envios', 'erp__ciclo_facturas',
+     and p.proname in ('erp__venta_pedido', 'erp__factura_camion_pedido', 'erp_venta_vincular', 'vl__numero_factura', 'vl_factura_vincular', 'vl_factura_historial', 'erp__otra_serie', 'erp__factura_identidad', 'erp_factura_identificar', 'erp__porcion', 'erp__ve_ciclo', 'erp__ciclo_envios', 'erp__ciclo_facturas',
                        'erp__ciclo', 'erp_ciclo_lista', 'erp_ciclo_pedido', 'erp_pedidos_sin_venta', 'erp_facturacion') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text !~ '^(public\.)?(erp|vl)__' then execute format('grant execute on function %s to authenticated', f); end if;

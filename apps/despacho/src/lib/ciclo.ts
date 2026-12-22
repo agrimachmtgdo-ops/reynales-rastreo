@@ -4,6 +4,7 @@
  * El compromiso (lo pedido) y la deuda (lo facturado) nunca se suman.
  */
 import type { Moneda } from './erp.ts';
+import { centavos, deCentavos, mismoImporte } from './centavos.ts';
 
 export interface Ciclo {
   id: string; codigo: string; tercero_id: string | null; cliente: string; producto: string; estado: string; cerrado: boolean; entrega_hasta: string;
@@ -39,7 +40,7 @@ export function pendientes(c: Ciclo) {
     porDespachar: c.cerrado ? 0 : resto(c.pedido_kg, c.despachado_kg), porAceptar: c.cerrado ? 0 : resto(c.pedido_kg, c.aceptado_kg),
     enTransito: resto(c.despachado_kg, c.entregado_kg), porFacturar: n(c.por_facturar_kg),
     /** Parte del compromiso que todavía no se facturó: no es deuda del cliente. */
-    compromisoSinFacturar: c.compromiso === null ? null : c.cerrado ? 0 : resto(c.compromiso, c.facturado),
+    compromisoSinFacturar: c.compromiso === null ? null : c.cerrado ? 0 : Math.max(0, deCentavos(centavos(c.compromiso) - centavos(c.facturado))),
   };
 }
 
@@ -58,10 +59,10 @@ export function avisos(c: Ciclo & Partial<Pick<CicloPedido, 'facturas' | 'credit
   if (n(c.entregado_sin_factura_kg) > 0) a.push({ clave: 'entregado_sin_factura', texto: `Entregado y sin factura: ${toneladas(n(c.entregado_sin_factura_kg))}`, grave: true });
   if (n(c.faltante_kg) > 0) a.push({ clave: 'faltante', texto: `El cliente recibió ${n(c.faltante_kg).toLocaleString('es-BO')} kg menos de lo entregado`, grave: true });
   if (c.venta_id && n(c.facturado_kg) - n(c.pedido_kg) > n(c.pedido_kg) * 0.03) a.push({ clave: 'facturado_de_mas', texto: `Facturado por encima del pedido: ${toneladas(n(c.facturado_kg) - n(c.pedido_kg))}`, grave: true });
-  if (m && c.credito && n(c.credito.deuda) > n(c.credito.limite)) a.push({ clave: 'credito', texto: `El cliente supera su límite de crédito en ${dinero(n(c.credito.deuda) - n(c.credito.limite), m)}`, grave: true });
+  if (m && c.credito && n(c.credito.deuda) > n(c.credito.limite)) a.push({ clave: 'credito', texto: `El cliente supera su límite de crédito en ${dinero(deCentavos(centavos(c.credito.deuda) - centavos(c.credito.limite)), m)}`, grave: true });
   for (const f of c.facturas ?? []) {
     if (f.neto_kg !== null && Math.abs(n(f.kg) - n(f.neto_kg)) > TOLERANCIA_BASCULA * f.camiones) a.push({ clave: 'peso_factura', texto: `Factura ${f.numero}: ${n(f.kg).toLocaleString('es-BO')} kg facturados y ${n(f.neto_kg).toLocaleString('es-BO')} kg en báscula`, grave: false });
-    if (m && c.precio_t !== null && Math.abs(n(f.precio_t) - n(c.precio_t)) >= 0.01) a.push({ clave: 'precio_factura', texto: `Factura ${f.numero}: precio de ${dinero(n(f.precio_t), m)}/t y la venta dice ${dinero(n(c.precio_t), m)}/t`, grave: false });
+    if (m && c.precio_t !== null && !mismoImporte(f.precio_t, c.precio_t)) a.push({ clave: 'precio_factura', texto: `Factura ${f.numero}: precio de ${dinero(n(f.precio_t), m)}/t y la venta dice ${dinero(n(c.precio_t), m)}/t`, grave: false });
   }
   if (n(c.sin_constancia_kg) > 0) a.push({ clave: 'sin_constancia', texto: `Entregado sin constancia del cliente: ${toneladas(n(c.sin_constancia_kg))}`, grave: false });
   return a;
