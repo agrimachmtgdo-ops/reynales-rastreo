@@ -70,11 +70,11 @@ export function lotesPara(c: Pick<Compromiso, 'producto_id' | 'presentacion'>, f
 
 export const CASOS: Record<string, string> = {
   lote_a_mano: 'Lote sin vincular', sin_lote: 'Salida sin lotes', carga_cancelada: 'Carga por devolver', saldo: 'Saldo por revisar',
-  sin_respaldo: 'Reserva sin respaldo', carga_sobre_reserva: 'Cargó lo reservado', carga_sobre_retenido: 'Cargó sin liberar', salida_retenida: 'Salió sin liberar',
+  sin_respaldo: 'Reserva sin respaldo', carga_sobre_reserva: 'Cargó lo reservado', carga_sobre_retenido: 'Cargó sin liberar', salida_retenida: 'Salió sin liberar', vuelve_tras_salida: 'Volvió al saldo tras salir',
 };
 export const ACCIONES: Record<string, string> = {
   reservada: 'Reservado', consumida: 'Cargado de su reserva', devuelta: 'Volvió a su reserva', liberada: 'Reserva liberada', retenida: 'Retenido', aprobada: 'Liberado por Calidad',
-  baja: 'Dado de baja', carga_sobre_reserva: 'Cargado sobre lo reservado', carga_sobre_retenido: 'Cargado sin liberar', salida_retenida: 'Salió sin liberar',
+  baja: 'Dado de baja', carga_sobre_reserva: 'Cargado sobre lo reservado', carga_sobre_retenido: 'Cargado sin liberar', salida_retenida: 'Salió sin liberar', vuelve_tras_salida: 'Volvió al saldo tras salir',
 };
 
 /** Resultado de reservar, para el aviso en pantalla. */

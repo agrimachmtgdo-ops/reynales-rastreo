@@ -82,7 +82,7 @@ create table public.exi_eventos (
   retencion_id uuid references public.exi_retenciones(id) on delete cascade,
   pedido_id uuid references public.pedidos(id) on delete set null,
   nota_id uuid references public.vl_notas(id) on delete set null,
-  accion text not null check (accion in ('reservada', 'consumida', 'devuelta', 'liberada', 'retenida', 'aprobada', 'baja', 'carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida')),
+  accion text not null check (accion in ('reservada', 'consumida', 'devuelta', 'liberada', 'retenida', 'aprobada', 'baja', 'carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida', 'vuelve_tras_salida')),
   kg numeric(12,1) not null,
   motivo text,
   usuario_id uuid default auth.uid() references public.usuarios(id) on delete set null,
@@ -408,6 +408,10 @@ begin
       return null;
     end if;
   end if;
+  -- Quitar un lote de un camión que ya salió repone el saldo: puede ser una corrección, pero hay que contarlo.
+  if new.tipo = 'devolucion' and exists (select 1 from public.asignaciones a where a.id = new.asignacion_id and (a.salida_porteria is not null or a.etapa not in ('programado', 'cargado', 'cancelado'))) then
+    insert into public.exi_eventos (lote_id, pedido_id, accion, kg) values (new.lote_id, v_pedido, 'vuelve_tras_salida', new.kg);
+  end if;
   if v_pedido is null and new.nota_venta_id is null then return null; end if;
   if new.tipo = 'carga' then
     for r in select x.* from public.exi_reservas x where x.lote_id = new.lote_id and x.estado = 'activa'
@@ -624,6 +628,16 @@ language sql stable security definer set search_path = public as $$
    order by a.fecha, a.venta, a.linea
 $$;
 
+-- Cuánto de cada lote puede subir a ese camión sin tocar lo retenido ni lo reservado para otra venta. «propio» es lo reservado para su pedido.
+create function public.exi_para_cargar(p_asignacion uuid) returns table (lote_id uuid, libre_kg numeric, propio_kg numeric)
+language sql stable security definer set search_path = public as $$
+  select x.lote_id, x.disponible_kg + least(p.kg, greatest(0, x.saldo_kg - x.retenido_kg - x.disponible_kg)), p.kg
+    from public.exi__lotes() x
+    cross join lateral (select coalesce(sum(r.kg - r.consumido_kg - r.liberado_kg), 0) as kg from public.exi_reservas r
+                         where r.lote_id = x.lote_id and r.estado = 'activa' and r.pedido_id = public.exi__pedido_de_asignacion(p_asignacion)) p
+   where public.puede_cargar() and x.apto and x.saldo_kg > 0
+$$;
+
 -- Vínculos que faltan: se señalan con su dato original, no se corrigen solos.
 create function public.exi_vinculos(p_dias integer default 90) returns table (caso text, referencia text, mision_id uuid, lote_id uuid, detalle text, kg numeric, fecha timestamptz)
 language sql stable security definer set search_path = public as $$
@@ -649,9 +663,9 @@ language sql stable security definer set search_path = public as $$
     select 'sin_respaldo', l.codigo, null, l.id, 'Hay reservas por más de lo que queda liberado', e.sin_respaldo_kg, l.actualizado_en
       from public.exi__lotes() e join public.lotes_producidos l on l.id = e.lote_id where e.sin_respaldo_kg > 0
     union all
-    select v.accion, l.codigo, null, v.lote_id, case v.accion when 'carga_sobre_reserva' then 'Se cargó producto reservado para otra venta' when 'salida_retenida' then 'Salió con el lote sin liberar' else 'Se cargó producto que Calidad no liberó' end, v.kg, v.creado_en
+    select v.accion, l.codigo, null, v.lote_id, case v.accion when 'carga_sobre_reserva' then 'Se cargó producto reservado para otra venta' when 'salida_retenida' then 'Salió con el lote sin liberar' when 'vuelve_tras_salida' then 'Volvió al saldo desde un camión que ya había salido: cuente el lote' else 'Se cargó producto que Calidad no liberó' end, v.kg, v.creado_en
       from public.exi_eventos v join public.lotes_producidos l on l.id = v.lote_id
-     where v.accion in ('carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida') and v.creado_en > now() - make_interval(days => greatest(1, least(coalesce(p_dias, 90), 730)))
+     where v.accion in ('carga_sobre_reserva', 'carga_sobre_retenido', 'salida_retenida', 'vuelve_tras_salida') and v.creado_en > now() - make_interval(days => greatest(1, least(coalesce(p_dias, 90), 730)))
   ) x (caso, referencia, mision_id, lote_id, detalle, kg, fecha)
    where public.es_personal() order by x.fecha desc limit 300
 $$;

@@ -225,6 +225,7 @@ begin
 end $$;
 select pg_temp.matriz(:'aq', :'m1', :'ger', :'alm');
 select pg_temp.verificar(pg_temp.e(:'m1') = '1000/200/500/300/0', 'los intentos no dejaron rastro');
+select pg_temp.verificar((select libre_kg = 15000 and propio_kg = 0 from public.exi_para_cargar(:'aq') where lote_id = :'m1'), 'la pantalla de carga ofrece solo lo libre para ese camión: 300 de 1.000');
 
 -- Con Calidad obligatoria nada comercial, financiero ni documental la salta, ni a mano, ni en venta local, ni en Portería.
 select pg_temp.como(:'ger'); select public.exi_politica_guardar(false, true); select pg_temp.como(:'alm');
@@ -246,6 +247,8 @@ select pg_temp.como(:'ger'); select public.exi_politica_guardar(null, false); se
 savepoint sale;
 update public.asignaciones set salida_porteria = now(), salida_porteria_por = :'alm', salida_porteria_autorizada = true where id = :'aq';
 select pg_temp.verificar((select kg = 500 from public.exi_eventos where lote_id = :'m5' and accion = 'salida_retenida') and exists (select 1 from public.exi_vinculos() where caso = 'salida_retenida' and lote_id = :'m5'), 'en aviso, sale y queda señalado');
+select public.quitar_lote(:'cm5');
+select pg_temp.verificar((select count(*) = 1 from public.exi_vinculos() where caso = 'vuelve_tras_salida' and lote_id = :'m5' and kg = 500), 'quitar el lote de un camión que ya salió repone el saldo y queda señalado para contarlo');
 rollback to sale;
 select public.quitar_lote(:'cm5');
 update public.configuracion set valor = 'true'::jsonb where clave = 'lotes_bloquear_no_liberado';

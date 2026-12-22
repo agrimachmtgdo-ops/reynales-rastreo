@@ -123,7 +123,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const cierre = carga.cierres[0];
   // B3: lotes con saldo del producto de la misión, primero el que vence antes.
   const inventario = puedeCargar && c.etapa === 'programado'
-    ? { ...(await cargarDisponibles(supabase, c.mision?.producto_id ?? null)), hoy: hoyBolivia() }
+    ? { ...(await cargarDisponibles(supabase, c.mision?.producto_id ?? null, id)), hoy: hoyBolivia() }
     : undefined;
 
   const estado = cierre ? estadoCarga(cierre, carga.inspecciones) : 'sin_inspeccion';
