@@ -50,6 +50,7 @@ import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/ma
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { empresaPublica } from '@/lib/empresa';
+import { AVISO_SIN_PEDIDO } from '@/lib/exportaciones';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import EnlaceCliente from '@/componentes/EnlaceCliente';
 import SubirDocumento from '@/componentes/SubirDocumento';
@@ -1157,6 +1158,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           {m.tonelaje_objetivo ? `· ${m.tonelaje_objetivo} TN objetivo` : ''}
         </p>
         {pagoPedido?.anticipadoSinPago && m.etapa !== 'entregado' && m.etapa !== 'cancelado' && <p className="aviso-anticipado" role="note">{AVISO_ANTICIPADO}</p>}
+        {(m.cliente?.pais ?? 'BO') !== 'BO' && !m.envio?.pedido_id && !['entregado', 'cancelado'].includes(m.etapa) && (
+          <p className="aviso-anticipado" role="note"><strong>{AVISO_SIN_PEDIDO}</strong> Si corresponde a un pedido, cree la misión desde el Programa de envíos.</p>
+        )}
         {sugerirTransbordo && (
           <div className="aviso-transbordo no-imprimir" role="note">
             <div>

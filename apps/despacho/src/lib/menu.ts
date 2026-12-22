@@ -112,6 +112,7 @@ const DEFINICION: DefGrupo[] = [
     { href: '/', texto: 'Seguimiento en vivo', corto: 'Seguimiento', icono: 'tablero', claves: 'tablero camiones mapa rastreo', ver: operaDespacho },
     { href: '/misiones/bloqueos', modulo: 'despacho', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', claves: 'carretera paro', ver: operaDespacho },
     { href: '/erp/despacho', modulo: 'erp', texto: 'Autorización de salida', corto: 'Salida', icono: 'firmas', claves: 'control de despacho camion limite credito', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
+    { href: '/erp/despacho/exportaciones', modulo: 'erp', texto: 'Control de exportaciones', corto: 'Exportaciones', icono: 'reportes', claves: 'exportacion contrato anticipo pedido proforma autorizacion excepciones historial', ver: (p) => todo(p) || veFinanzasErp(p) || despachoErp(p) },
     { href: '/porteria', modulo: 'despacho', texto: 'Portería', icono: 'almacen', claves: 'guardia puerta entrada salida placa', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion', 'logistica') },
     { href: '/erp/fletes', modulo: 'erp', texto: 'Liquidación de fletes', corto: 'Fletes', icono: 'fletes', claves: 'transporte camiones choferes liquidar', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
     { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba semanal', corto: 'Estiba', icono: 'estiba', claves: 'estibadores carguio cuadrilla', ver: operaDespacho },
