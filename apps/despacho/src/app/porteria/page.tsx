@@ -142,6 +142,8 @@ function Falla({ texto, reintentar }: { texto: string; reintentar: string }) {
 }
 
 function Acciones({ c }: { c: CamionPorteria }) {
+  const soloApp = c.faltantes.length > 0 && c.faltantes.every((f) => f.startsWith('Aplicación'));
+  const cargaCerrada = !c.faltantes.includes('Cierre de carga');
   if (c.salida) return null;
   return (
     <div className="pt-acciones">
@@ -150,11 +152,13 @@ function Acciones({ c }: { c: CamionPorteria }) {
       )}
       {c.puede_salir ? (
         <FormularioAccion accion={marcarSalida.bind(null, c.asignacion_id)} boton="Marcar salida"><span hidden /></FormularioAccion>
-      ) : c.llegada ? (
+      ) : c.llegada || cargaCerrada ? (
         <FormularioAccion accion={marcarSalida.bind(null, c.asignacion_id)} boton="Salió igual: registrar" claseBoton="boton peligro"
           confirmar={{
-            titulo: `¿El camión ${c.placa} salió sin autorización?`,
-            texto: `Falta: ${c.faltantes.join(', ')}. Se registra la salida y se avisa de inmediato a gerencia, logística y almacén.`,
+            titulo: soloApp ? `¿El camión ${c.placa} sale sin la aplicación verificada?` : `¿El camión ${c.placa} salió sin autorización?`,
+            texto: soloApp
+              ? 'La carga está cerrada, pero el teléfono del chofer no se comunicó. Se registra la salida con el motivo y logística recibe el aviso.'
+              : `Falta: ${c.faltantes.join(', ')}. Se registra la salida y se avisa de inmediato a gerencia, logística y almacén.`,
             accion: 'Sí, registrar la salida', peligro: true,
             motivo: { etiqueta: 'Qué pasó (al menos 10 letras)', minimo: 10 },
           }}>

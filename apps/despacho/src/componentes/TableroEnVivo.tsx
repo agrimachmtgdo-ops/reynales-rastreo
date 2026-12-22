@@ -10,6 +10,7 @@ import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { aplicarCambio, decidirCambio, filtroEnViaje, FILTRO_CERRADOS, type CambioTablero } from '@/lib/tableroEnVivo';
 import { accionCamion, bloqueosVencidos, estadoCorto, franjaTablero, HORAS_BLOQUEO_GESTION, llegadaCorta, requiereAccion, seccionDe, tonoAccion, type AccionCamion, type BloqueoFranja, type SeccionTablero } from '@/lib/franjaTablero';
 import { textoCausa } from '@/lib/bloqueos';
+import { SITUACION, type SeguimientoCamion } from '@/lib/seguimiento';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import {
@@ -103,6 +104,8 @@ function IconoCampana({ activa }: { activa: boolean }) {
   );
 }
 
+/** Constante: un arreglo nuevo por defecto en cada dibujo rompería los useMemo. */
+const SIN_SEGUIMIENTO: SeguimientoCamion[] = [];
 const SIN_BLOQUEOS: BloqueoFranja[] = [];
 const SIN_FUENTES: EstadoFuentes = {};
 
@@ -116,6 +119,7 @@ export default function TableroEnVivo({
   bloqueos: bloqueosIniciales = SIN_BLOQUEOS,
   horasBloqueo = HORAS_BLOQUEO_GESTION,
   fuentesIniciales = SIN_FUENTES,
+  seguimiento = SIN_SEGUIMIENTO,
   puedeAjustar = false,
 }: {
   iniciales: AsignacionEnVivo[];
@@ -131,6 +135,8 @@ export default function TableroEnVivo({
   llegadaInicial?: DatosLlegadaConsulta | null;
   /** Bloqueos de ruta activos (M3c): van en la franja única, en el último nivel. */
   bloqueos?: BloqueoFranja[];
+  /** F0-B: situación del seguimiento de cada camión en viaje (aplicación sin vincular, sin posición, manual…). */
+  seguimiento?: SeguimientoCamion[];
   /** Horas tras las que un bloqueo registrado vuelve a pedir gestión. */
   horasBloqueo?: number;
   /** Resultado de cada consulta al abrir (F0-A): lo que falló se avisa con la hora de su último dato. */
@@ -433,11 +439,12 @@ export default function TableroEnVivo({
     () => [...asignaciones].sort((a, b) => prioridad(a, ahora, minDetenido) - prioridad(b, ahora, minDetenido)),
     [asignaciones, ahora, minDetenido],
   );
+  const seguimientoDe = useMemo(() => new Map(seguimiento.map((s) => [s.asignacion_id, s])), [seguimiento]);
   const vencidos = useMemo(() => bloqueosVencidos(bloqueos, horasBloqueo, ahora), [bloqueos, horasBloqueo, ahora]);
   /** Qué necesita cada camión (mismos cálculos de siempre: grupoDe, nivelSinContacto, bloqueo y desvío). */
   const acciones = useMemo(
     () => new Map<string, AccionCamion>(ordenadas.map((a) => [a.id, accionCamion(a, ahora, minDetenido, minSinContacto, vencidos)])),
-    [ordenadas, ahora, minDetenido, minSinContacto, vencidos],
+    [ordenadas, ahora, minDetenido, minSinContacto, vencidos, seguimientoDe],
   );
   const accionDe = (a: AsignacionEnVivo) => acciones.get(a.id) ?? null;
   const enFiltro = (a: AsignacionEnVivo, f: Filtro) =>
@@ -490,7 +497,7 @@ export default function TableroEnVivo({
     const tono = tonoAccion(accion, a.etapa);
     const abierto = seleccion === a.id;
     const llegada = llegadaDelCamion(a);
-    const estado = estadoCorto(a, accion, ahora, minSinContacto)
+    const estado = estadoCorto(a, accion, ahora, minSinContacto, seguimientoDe.get(a.id))
       ?? (llegada?.estado === 'rango' ? llegadaCorta(llegada.desde, llegada.hasta, ahora)
         : a.etapa === 'programado' ? 'Por iniciar' : ETIQUETA_ETAPA[a.etapa]);
     const bateria = nivelBateria(a);
@@ -531,6 +538,7 @@ export default function TableroEnVivo({
     const enViajeSinSenal = a.etapa !== 'programado' && grupoDe(a, ahora, minDetenido) === 'sin_senal';
     const contacto = enViajeSinSenal ? nivelSinContacto(a, ahora, minSinContacto) : null;
     const diagnostico = enViajeSinSenal ? diagnosticoTelefono(a) : null;
+    const seg = seguimientoDe.get(a.id);
     const atraso = atrasoUltimoEnvio(a);
     const bateria = nivelBateria(a);
     const telChofer = normalizarTelefono(a.conductor?.telefono);
@@ -566,8 +574,11 @@ export default function TableroEnVivo({
           <p>Última señal: {haceCuanto(a.ultima_senal, ahora)} ({soloHora(a.ultima_senal)})</p>
         )}
         {diagnostico && <p className={diagnostico.grave ? 'tv-det-alerta' : undefined}>{diagnostico.texto}.</p>}
-        {contacto?.nivel === 'sin_senal' && <p className="tv-det-suave">Acción: esperar; la app envía los puntos al recuperar señal.</p>}
-        {contacto?.nivel === 'llamar' && !enBloqueo && <p>Confirme por teléfono dónde está el camión.</p>}
+        {enViajeSinSenal && seg && seg.situacion !== 'en_linea' && seg.situacion !== 'sin_senal' && (
+          <p><Link className="tv-enlace" href={`/misiones/${a.mision_id}?camion=${a.id}`}>{SITUACION[seg.situacion].texto}: {SITUACION[seg.situacion].ayuda}</Link></p>
+        )}
+        {contacto?.nivel === 'sin_senal' && seg?.situacion !== 'manual' && <p className="tv-det-suave">Acción: esperar; la app envía los puntos al recuperar señal.</p>}
+        {contacto?.nivel === 'llamar' && !enBloqueo && seg?.situacion !== 'manual' && <p>Confirme por teléfono dónde está el camión.</p>}
         {a.etapa !== 'programado' && a.tel_estado_en && (bateria === 'baja' || bateria === 'critica' || a.tel_ahorro || a.tel_datos === false) && (
           <p className={bateria === 'critica' || a.tel_ahorro || a.tel_datos === false ? 'tv-det-alerta' : undefined}>
             {[

@@ -7,6 +7,10 @@ import {
   duracion, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO, nivelSinContacto, textoEmergencia,
   type AsignacionEnVivo, type MinutosSinContacto,
 } from './tipos.ts';
+import type { SeguimientoCamion } from './seguimiento.ts';
+
+/** Lo que el tablero necesita del seguimiento de un camión (F0-B). */
+export type SeguimientoTablero = Pick<SeguimientoCamion, 'situacion' | 'verificacion_vencida' | 'proxima_verificacion'>;
 
 /**
  * Lo que pide un camión, de lo más urgente a lo menos:
@@ -41,12 +45,16 @@ export function accionCamion(
   minDetenido = MINUTOS_DETENIDO,
   minSinContacto: MinutosSinContacto = MINUTOS_SIN_CONTACTO,
   vencidos: ReadonlySet<string> = new Set(),
+  seguimiento: SeguimientoTablero | null = null,
 ): AccionCamion {
   if (a.emergencia_en) return 'emergencia';
   if (a.etapa === 'programado') return null;
   if (a.bloqueo_id) return vencidos.has(a.bloqueo_id) ? 'bloqueo_pendiente' : 'bloqueo';
   const g = grupoDe(a, ahora, minDetenido);
   if (g === 'sin_senal') {
+    // Seguimiento manual autorizado: no se espera señal; pide llamar solo cuando venció la próxima verificación.
+    if (seguimiento?.situacion === 'sin_cobertura') return 'sin_senal';
+    if (seguimiento?.situacion === 'manual') return verificacionVencida(seguimiento, ahora) ? 'llamar' : 'sin_senal';
     const n = nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).nivel;
     if (n === 'llamar' || n === 'sin_contacto') return n;
     return bloqueoAvisado(a, ahora) ? 'bloqueo_pendiente' : 'sin_senal';
@@ -56,6 +64,9 @@ export function accionCamion(
   if (a.desvio_desde) return 'desvio';
   return null;
 }
+
+const verificacionVencida = (s: SeguimientoTablero, ahora: number) =>
+  s.verificacion_vencida || (!!s.proxima_verificacion && Date.parse(s.proxima_verificacion) < ahora);
 
 export const requiereAccion = (accion: AccionCamion) => REQUIEREN_ACCION.includes(accion);
 
@@ -84,8 +95,18 @@ export function estadoCorto(
   accion: AccionCamion,
   ahora = Date.now(),
   minSinContacto: MinutosSinContacto = MINUTOS_SIN_CONTACTO,
+  seguimiento: SeguimientoTablero | null = null,
 ): string | null {
   const sinContacto = () => duracion(nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).minutos);
+  if (seguimiento?.situacion === 'sin_cobertura' && accion === 'sin_senal') return 'Sin cobertura autorizada';
+  if (seguimiento?.situacion === 'manual' && (accion === 'llamar' || accion === 'sin_senal')) {
+    return accion === 'llamar' ? 'Manual · verificar ahora' : 'Seguimiento manual';
+  }
+  // Nunca hubo teléfono: se dice por qué (la situación viene de la base; si el teléfono ya se conectó, manda lo que llegó).
+  if (accion === 'llamar' && !a.ultima_senal && !a.tel_estado_en) {
+    if (seguimiento?.situacion === 'sin_app') return 'Llamar · app sin vincular';
+    if (seguimiento?.situacion === 'sin_gps') return 'Llamar · sin primera posición';
+  }
   switch (accion) {
     case 'emergencia': return `Emergencia · ${textoEmergencia(a.emergencia_motivo)}`;
     case 'llamar': return a.ultima_senal || a.tel_estado_en ? `Llamar · ${sinContacto()}` : 'Llamar · nunca envió';

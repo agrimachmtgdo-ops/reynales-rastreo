@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO } from '@/lib/tipos';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { fijarHorasSinContacto, fijarMinutosDetenido } from '../misiones/acciones';
+import { fijarHorasSinContacto, fijarMinutosDetenido, fijarPlazosSeguimiento } from '../misiones/acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,8 @@ export const dynamic = 'force-dynamic';
 export default async function AjustesTablero() {
   const supabase = await crearClienteServidor();
   const [{ data: config }, { data: puedeEditar }, { data: permisos }] = await Promise.all([
-    supabase.from('configuracion').select('clave, valor').in('clave', ['detenido_minutos', 'sin_contacto_aviso_min', 'sin_contacto_alerta_min']),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['detenido_minutos', 'sin_contacto_aviso_min', 'sin_contacto_alerta_min',
+      'seguimiento_app_antes', 'seguimiento_sin_app_min', 'seguimiento_sin_gps_min', 'seguimiento_verificar_h', 'seguimiento_escalar_h']),
     supabase.rpc('puede_editar'),
     consultarPermisos(supabase),
   ]);
@@ -55,6 +56,24 @@ export default async function AjustesTablero() {
           <FormularioAccion accion={fijarHorasSinContacto} boton="Guardar">
             <label>Amarillo (horas)<input name="aviso" inputMode="decimal" defaultValue={minSinContacto.aviso / 60} style={{ maxWidth: 140 }} /></label>
             <label>Rojo (horas)<input name="alerta" inputMode="decimal" defaultValue={minSinContacto.alerta / 60} style={{ maxWidth: 140 }} /></label>
+          </FormularioAccion>
+        </section>
+      )}
+      {permisos.esAdmin && (
+        <section className="tarjeta" style={{ marginTop: 16 }}>
+          <h2>Seguimiento de camiones en viaje</h2>
+          <p className="ayuda">Parámetros del piloto. Los avisos llegan a logística; a gerencia solo si nadie tiene noticias del camión o hay una excepción por autorizar.</p>
+          <FormularioAccion accion={fijarPlazosSeguimiento} boton="Guardar">
+            <label>Verificar la aplicación antes de la salida
+              <select name="app_antes" defaultValue={config?.find((c) => c.clave === 'seguimiento_app_antes')?.valor === false ? 'no' : 'si'} style={{ maxWidth: 320 }}>
+                <option value="si">Sí: portería pide el motivo si falta</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            <label>Aplicación sin vincular en viaje (minutos)<input name="sin_app_min" inputMode="numeric" defaultValue={valor('seguimiento_sin_app_min', 15)} style={{ maxWidth: 140 }} /></label>
+            <label>Primera posición GPS (minutos desde la salida)<input name="sin_gps_min" inputMode="numeric" defaultValue={valor('seguimiento_sin_gps_min', 15)} style={{ maxWidth: 140 }} /></label>
+            <label>Comprobación manual cada (horas)<input name="verificar_h" inputMode="numeric" defaultValue={valor('seguimiento_verificar_h', 2)} style={{ maxWidth: 140 }} /></label>
+            <label>Avisar a gerencia sin noticias (horas)<input name="escalar_h" inputMode="numeric" defaultValue={valor('seguimiento_escalar_h', 6)} style={{ maxWidth: 140 }} /></label>
           </FormularioAccion>
         </section>
       )}

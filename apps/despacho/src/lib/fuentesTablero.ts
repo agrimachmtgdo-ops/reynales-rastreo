@@ -2,11 +2,12 @@
  * Fuentes del Tablero en vivo (F0-A): qué consulta falló y de cuándo es su último dato bueno.
  * Una fuente que falla no se muestra como «sin novedades»: se conserva lo último leído y se avisa.
  */
-export type FuenteTablero = 'camiones' | 'desvios' | 'bloqueos' | 'rutas' | 'llegada' | 'estelas';
+export type FuenteTablero = 'camiones' | 'desvios' | 'bloqueos' | 'rutas' | 'llegada' | 'estelas' | 'seguimiento';
 
 export const NOMBRE_FUENTE: Record<FuenteTablero, string> = {
   camiones: 'los camiones en viaje', desvios: 'los desvíos de ruta', bloqueos: 'los bloqueos de ruta', rutas: 'las rutas y su avance',
   llegada: 'la llegada estimada', estelas: 'el recorrido reciente',
+  seguimiento: 'el seguimiento de los camiones',
 };
 
 /** Hora ISO del último dato bueno (null si nunca se leyó) y si la última lectura falló. */
