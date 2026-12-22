@@ -133,7 +133,7 @@ reset role;
 select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
 insert into public.cuentas_bancarias (banco, moneda, tipo, clase, uso) values ('Caja 569', 'BOB', 'efectivo', 'caja', 'cobros') returning id as caja \gset
 insert into public.vl_plantas (unidad_id, prefijo, caja_id, activa) values (:'yac', 'YAC', :'caja', true) on conflict (unidad_id) do update set caja_id = excluded.caja_id, activa = true;
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 569', 'terminado', 'HI', 'saco_50', 180) returning id as pro \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 569', 'terminado', 'HI', 'Sacos de 50 kg', 180) returning id as pro \gset
 select pg_temp.como(:'gg'); set local role authenticated;
 select public.vl_precio_fijar(:'yac', :'pro', 230, null);
 reset role; select pg_temp.como(:'com'); set local role authenticated;
