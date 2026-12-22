@@ -523,3 +523,45 @@ export async function registrarAjusteCierre(f: FormData) {
   };
   await llamar(f, 'erp_ajuste_cierre_registrar', { p: datos }, 'Ajuste de cierre registrado con fecha de hoy. Lo aprueba el Gerente General.', rutaMes(f));
 }
+
+// F2 · Apertura y consolidado por planta -------------------------------------------------------------------------
+export async function asignarPlanta(f: FormData) {
+  const lista = f.getAll('operacion').flatMap((v) => {
+    const [tipo, id] = String(v).split('|');
+    return tipo && uuid(id ?? null) ? [{ tipo, id }] : [];
+  });
+  await llamar(f, 'fin_unidad_asignar_varias', { p_lista: lista, p_unidad: uuid(texto(f, 'unidad')), p_motivo: texto(f, 'motivo') }, 'Planta asignada.');
+}
+
+export async function fijarPlantaAcopio(f: FormData) {
+  await llamar(f, 'fin_unidad_acopio_fijar', { p_unidad: uuid(texto(f, 'unidad')) }, 'Planta guardada.');
+}
+
+export async function fijarPlantasUsuario(f: FormData) {
+  await llamar(f, 'fin_usuario_unidades_fijar', { p_usuario: uuid(texto(f, 'usuario')), p_unidades: f.getAll('unidad').map((v) => uuid(String(v))).filter(Boolean) }, 'Plantas guardadas.');
+}
+
+export async function crearApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_crear', { p_unidad: uuid(texto(f, 'unidad')), p_corte: texto(f, 'corte') }, 'Acta creada.',
+    (id) => (typeof id === 'string' ? `/erp/consolidado?id=${id}` : '/erp/consolidado'));
+}
+
+export async function anotarApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_anotar', {
+    p_id: uuid(texto(f, 'id')), p_rubro: texto(f, 'rubro'), p_moneda: texto(f, 'moneda'), p_documentado: leerMonto(texto(f, 'documentado')),
+    p_fuente: texto(f, 'fuente'), p_responsable: texto(f, 'responsable'),
+  }, 'Importe guardado.');
+}
+
+export async function presentarApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_presentar', { p_id: uuid(texto(f, 'id')) }, 'Acta presentada al Gerente General.');
+}
+
+export async function decidirApertura(f: FormData) {
+  const validar = texto(f, 'decision') === 'validar';
+  await llamar(f, 'fin_apertura_decidir', { p_id: uuid(texto(f, 'id')), p_validar: validar, p_motivo: texto(f, 'motivo') }, validar ? 'Apertura validada.' : 'Acta devuelta.');
+}
+
+export async function anularApertura(f: FormData) {
+  await llamar(f, 'fin_apertura_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Acta anulada.');
+}

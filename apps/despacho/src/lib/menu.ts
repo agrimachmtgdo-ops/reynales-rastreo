@@ -108,7 +108,11 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/estiba', modulo: 'erp', texto: 'Liquidación de estiba', corto: 'Liq. estiba', icono: 'estiba', claves: 'estibadores carguio liquidar', ver: veFinanzasErp },
   ] },
   { titulo: FINANZAS, icono: 'cuentas', aparte: true, enlaces: [
-    { href: '/erp/posicion', modulo: 'erp', texto: 'Resumen financiero', corto: 'Resumen', icono: 'tablero', claves: 'posicion diaria flujo de caja liquidez', ver: veFinanzasErp },
+    { href: '/erp/posicion', modulo: 'erp', texto: 'Resumen financiero', corto: 'Resumen', icono: 'tablero', claves: 'posicion diaria flujo de caja liquidez', ver: veFinanzasErp,
+      sub: [
+        { href: '/erp/posicion', modulo: 'erp', texto: 'Posición diaria', ver: veFinanzasErp },
+        { href: '/erp/consolidado', modulo: 'erp', texto: 'Consolidado por planta', claves: 'apertura saldos planta corte acta', ver: veFinanzasErp },
+      ] },
     { href: '/erp/cobros', modulo: 'erp', texto: 'Cuentas por cobrar', corto: 'Por cobrar', icono: 'cobranzas', claves: 'cartera clientes saldo vencido cobranzas', ver: veFinanzasErp,
       textoSi: { '/cobranzas': 'Cobranzas' },
       sub: [
