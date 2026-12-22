@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -49,6 +51,8 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
   }
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina tb-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -69,7 +73,7 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
       </div>
 
       {error ? (
-        <div className="mensaje-error">No se pudo leer el resumen de producción: {error.message}</div>
+        <div className="mensaje-error">No se pudo leer el resumen de producción: {detalleError(error)}</div>
       ) : (
         <>
           <PorAtender avisos={avisos} />
@@ -94,5 +98,6 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
         </>
       )}
     </section>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { detalleError, mensajeExcepcion } from './errores.ts';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 
 /**
@@ -40,7 +41,7 @@ export async function subirConAvance(
       } catch {
         /* respuesta sin JSON */
       }
-      rechazar(new Error(`No se pudo subir el archivo${detalle ? `: ${detalle}` : ''}.`));
+      rechazar(new Error(`No se pudo subir el archivo: ${detalleError({ message: detalle || `respuesta ${xhr.status}` })}.`));
     };
     xhr.onerror = () => rechazar(new Error('Se cortó la conexión al subir el archivo. Revise la señal e intente de nuevo.'));
     xhr.ontimeout = xhr.onerror;
@@ -66,7 +67,7 @@ export function mensajeFallo(err: unknown, porDefecto: string): string {
     || (err instanceof TypeError && /fetch|network|load failed/i.test(err.message))
     || (err instanceof Error && /network|failed to fetch|load failed|sin conexi|cort[oó] la conexi/i.test(err.message));
   if (sinRed) return 'No se envió: no hay señal. Sus datos y fotos siguen aquí; pulse de nuevo cuando tenga señal.';
-  return err instanceof Error && err.message ? err.message : porDefecto;
+  return mensajeExcepcion(err, porDefecto);
 }
 
 /** Texto corto de cada estado, para mostrar junto al documento. */

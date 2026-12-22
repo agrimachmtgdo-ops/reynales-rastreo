@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { moduloActivo, veAcopio } from '@/lib/perfiles';
 import { empresaCompleta } from '@/lib/empresa';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** Fase 1 · A · Boleta de acopio en PDF (media carta), con los datos de la empresa de esta base (y, Parte B, su calidad). */
-export async function GET(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
+async function generar(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
@@ -25,3 +25,5 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
   const pdf = await pdfBoletaAcopio({ ...b, calidad: muestra ? resumenCalidad(muestra) : null }, empresa);
   return respuestaPdf(pdf, `boleta-acopio-${b.numero}.pdf`, new URL(peticion.url).searchParams.has('descargar'));
 }
+
+export const GET = descarga(generar);

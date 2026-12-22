@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -23,7 +25,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -36,7 +38,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (res.error) {
-    return <section className="tarjeta"><h1>Caja chica</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de fondos y caja chica (20280220000100_erp_e6b_fondos_caja_chica.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Caja chica</h1><div className="mensaje-error">{mensajeLectura('esta información', res.error)}</div></section></>;
   }
   const cajas = leerCajas(res.data);
   const caja = cajas.find((c) => c.caja_id === cajaParam) ?? cajas[0] ?? null;
@@ -46,6 +48,8 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
 
   if (!caja) {
     return (
+      <>
+      <AvisoLectura />
       <div className="pagina-pedidos pagina-tesoreria">
         <div className="cabecera-pagina teso-cabecera"><div><p className="teso-antetitulo">Gestión · Tesorería · Caja chica</p><h1>Caja chica de fondo fijo</h1></div></div>
         {pestanas}
@@ -54,6 +58,7 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
           <p>Una caja chica es una caja con <strong>fondo fijo</strong> (por ejemplo Bs 3.000 por planta). Créela o edítela en <Link href="/tesoreria">Tesorería → Cuentas y cajas</Link> y escriba su fondo fijo; luego cárguele el efectivo con una transferencia desde el banco.</p>
         </section>
       </div>
+      </>
     );
   }
 
@@ -71,6 +76,8 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
   const m = caja.moneda;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -204,5 +211,6 @@ export default async function PaginaCajaChica({ searchParams }: { searchParams: 
         </aside>
       </div>
     </div>
+    </>
   );
 }

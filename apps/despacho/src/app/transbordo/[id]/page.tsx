@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import {
   ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, esInternacional, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta, type Etapa,
@@ -69,10 +70,13 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
   const vista = (conteosData ?? null) as VistaConteos | null;
   if (error || !data) {
     return (
+      <>
+      <AvisoLectura />
       <div className="tarjeta">
         <p className="mensaje-error">{error?.message.includes('no está asignada') ? 'Esta carga no está asignada a su empresa.' : 'No se pudo abrir la carga.'}</p>
         <Link href="/transbordo">← Volver a mis cargas</Link>
       </div>
+      </>
     );
   }
   const c = data as Carga;
@@ -100,6 +104,7 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
 
   return (
     <>
+      <AvisoLectura />
       <p><Link href="/transbordo">← Mis cargas</Link></p>
       <section className="tarjeta">
         <div className="carga-titulo">

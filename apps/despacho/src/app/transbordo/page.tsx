@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -17,11 +19,12 @@ export default async function PaginaMisCargas() {
   const cargas = (data ?? []) as Carga[];
   return (
     <>
+      <AvisoLectura />
       <div className="barra-tablero">
         <h1 style={{ margin: 0 }}>Mis cargas</h1>
         <RefrescoPeriodico segundos={60} />
       </div>
-      {error && <div className="mensaje-error">No se pudieron cargar las cargas: {error.message}</div>}
+      {error && <div className="mensaje-error">No se pudieron cargar las cargas: {detalleError(error)}</div>}
       {cargas.length === 0 && !error && (
         <div className="tarjeta"><p>No tiene cargas asignadas por ahora. Cuando despacho le asigne un transbordo aparecerá aquí.</p></div>
       )}

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -27,9 +28,9 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   const { ok, error, estado, nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Compras" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compras" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Compras" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
   const [{ data }, { data: ters }] = await Promise.all([
     supabase.rpc('erp_compras_lista', { p_estado: estado || null }),
     yo.registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
@@ -41,6 +42,8 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
 
   if (nuevo === '1' && yo.registra) {
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver="/erp/compras" origen="Compras" titulo="Nueva compra" action={registrarCompra}
         ayuda="Insumos o servicios. Un bien lo recibe Producción al llegar a planta (también por partes); la deuda nace por lo que llega."
         resumen={<>
@@ -95,12 +98,14 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
   return (
     <>
-      <Encabezado titulo="Compras" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
+      <AvisoLectura />
+      <Encabezado titulo="Compras y órdenes" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
         {yo.registra && <Link href="/erp/compras?nuevo=1" className="boton erp-boton-link">Nueva compra</Link>}
       </Encabezado>
       <ComoFunciona>

@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { SELECT_RECEPCION, type Recepcion } from './recepciones';
@@ -19,7 +20,7 @@ export async function cargarRecepciones(supabase: Cliente, f: FiltrosRecepcion, 
   if (f.placa) q = q.ilike('placa', `%${f.placa.replace(/[%_,()]/g, '')}%`);
   if (f.guia) q = q.eq('guia', f.guia);
   const { data, error } = await q.order('fecha').limit(10000);
-  if (error) return { filas: [], error: error.message };
+  if (error) return { filas: [], error: detalleError(error) };
   return { filas: filtrarEnMemoria((data ?? []) as unknown as Recepcion[], f), error: null };
 }
 
@@ -106,7 +107,7 @@ function listaGuias(filas: { guia: string; placa: string | null; fecha: string }
     if (x) x.n += 1; else porGuia.set(g, { n: 1, fecha: r.fecha });
   }
   return [...porGuia].map(([guia, x]) => {
-    const dia = new Date(x.fecha).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit' });
+    const dia = new Date(x.fecha).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric' });
     return { guia, detalle: `${x.n} ${x.n === 1 ? 'camión' : 'camiones'} · ${dia}` };
   });
 }

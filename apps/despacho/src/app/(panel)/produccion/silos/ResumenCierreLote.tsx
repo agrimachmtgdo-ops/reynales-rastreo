@@ -4,7 +4,7 @@ import type { DesdeCierre } from '@/lib/conteoSilos';
 import type { EstimadoReal } from '@/lib/estimado';
 
 const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
-const fecha = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'America/La_Paz' });
+const fecha = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/La_Paz' });
 
 /**
  * E2: vista previa del cierre de lote del silo elegido en el select «cierre-silo» (diseño D2): lo recibido desde el

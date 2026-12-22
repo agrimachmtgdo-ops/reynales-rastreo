@@ -124,6 +124,14 @@ export interface CamionDespacho {
   peso_bruto_kg?: number | null;
 }
 
+/**
+ * Viajes de camión de un período: cada día se redondea hacia arriba por separado, porque lo que falta para llenar un
+ * camión de hoy no se completa con la carga de otro día. Dividir el total del período da de menos.
+ */
+export function viajesPorDia(toneladasPorDia: number[], capacidad = TONELADAS_POR_CAMION): number {
+  return toneladasPorDia.reduce((t, tn) => t + (tn > 0 ? Math.ceil(tn / capacidad - 1e-9) : 0), 0);
+}
+
 /** Columnas de asignaciones que necesita resumenDespacho (todas las de los tramos de la misión). */
 export const COLUMNAS_DESPACHO = 'etapa, tramo, toneladas_cargadas, toneladas_declaradas, ticket_balanza, peso_bruto_kg';
 

@@ -1,9 +1,14 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_CAJA, TIPOS_MOV_BANCO, hoyLaPaz, leerYo, leerYoCaja, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
+import { CLASES_FIRMA, ESTADOS_CAJA, TIPOS_MOV_BANCO, avisoCobertura, hoyLaPaz, leerYo, leerYoCaja, leerYoVentas, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
+import { MONEDAS_CARTERA, NOMBRE_MONEDA } from '@/lib/carteras';
+import { comprobacion, type Arqueo, type Concil } from '@/lib/comprobacion';
+import { enlaceAprobacion, leerAprobaciones } from '@/lib/aprobacionesServidor';
+import { mensajeLectura } from '@/lib/errores';
 import Confirmar from '../Confirmar';
 import CifraViva from '../CifraViva';
 import Condicional from '../Condicional';
@@ -23,27 +28,35 @@ type Usuario = { id: string; nombre: string };
 const DIAS = [['7', '7 días'], ['30', '30 días'], ['todo', 'Todo']] as const;
 const TIPO_TRASPASO: Record<string, string> = { traspaso: 'Traspaso', cambio: 'Cambio de dólares', reposicion: 'Reposición de caja chica' };
 
-/** ERP › Cuentas y movimientos: bancos y cajas de Yacuiba, su saldo, sus movimientos, traspasos y cambio de dólares. */
+/** Finanzas › Tesorería › Cuentas y cajas: bancos y cajas de Yacuiba, su saldo, sus movimientos, traspasos y cambio de dólares. */
 export default async function PaginaCuentas({ searchParams }: {
   searchParams: Promise<{ ok?: string; error?: string; nuevo?: string; cuenta?: string; dias?: string }>;
 }) {
   const { ok, error, nuevo, cuenta, dias = '7' } = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: yoCrudo, error: eYo }, { data: yoBase }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo')]);
-  if (eYo) return <FaltaMigracion titulo="Cuentas y movimientos" fase={3} />;
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Cuentas y movimientos" />;
+  const [{ data: yoCrudo, error: eYo }, { data: yoBase }, { data: yoVentas }] = await Promise.all([supabase.rpc('erp_yo_caja'), supabase.rpc('erp_yo'), supabase.rpc('erp_yo_ventas')]);
+  const ventasYo = leerYoVentas(yoVentas);
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Tesorería" /></>;
+  if (!leerYo(yoBase).acceso) return <><AvisoLectura /><SinAcceso titulo="Tesorería" /></>;
   const yo = leerYoCaja(yoCrudo);
   const hoy = hoyLaPaz();
-  const [{ data: ctas }, { data: trs }] = await Promise.all([supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_traspasos_lista')]);
+  const [{ data: ctas, error: eCtas }, { data: trs, error: eTrs }, concil, arqueosR, firmas] = await Promise.all([
+    supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_traspasos_lista'), supabase.rpc('erp_conciliaciones_lista'),
+    supabase.rpc('erp_arqueos_lista'), leerAprobaciones(supabase),
+  ]);
+  if (eCtas) return <><AvisoLectura /><Encabezado titulo="Tesorería" /><Resultado error={mensajeLectura('las cuentas', eCtas)} /></>;
   const cuentas = (ctas ?? []) as CuentaPropia[];
   const activas = cuentas.filter((c) => c.activa);
+  const cobertura = avisoCobertura(cuentas, concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((x) => x.cerrada_en).map((x) => x.cuenta_id)));
   const traspasos = (trs ?? []) as Traspaso[];
 
   if (nuevo === 'cuenta' && yo.paga) {
     const { data: us } = await supabase.rpc('erp_usuarios_activos');
     const usuarios = (us ?? []) as Usuario[];
     return (
-      <PaginaFormulario volver="/erp/cuentas" origen="Cuentas y movimientos" titulo="Nueva cuenta de la empresa" action={guardarCuentaPropia}
+      <>
+      <AvisoLectura />
+      <PaginaFormulario volver="/erp/cuentas" origen="Tesorería" titulo="Nueva cuenta de la empresa" action={guardarCuentaPropia}
         ayuda="Bancos en bolivianos o dólares, y una caja por planta. Del banco se guardan solo los 4 últimos dígitos."
         resumen={<>
           <h2>Cuenta</h2>
@@ -84,13 +97,16 @@ export default async function PaginaCuentas({ searchParams }: {
           </Seccion>
         </Condicional>
       </PaginaFormulario>
+      </>
     );
   }
 
   if (nuevo === 'traspaso' && yo.paga) {
     const opcion = (c: CuentaPropia) => <option key={c.id} value={c.id}>{nombreCuenta(c)} ({c.moneda}) · {monto(num(c.saldo), c.moneda)}</option>;
     return (
-      <PaginaFormulario volver="/erp/cuentas" origen="Cuentas y movimientos" titulo="Traspaso o cambio de dólares" action={registrarTraspaso}
+      <>
+      <AvisoLectura />
+      <PaginaFormulario volver="/erp/cuentas" origen="Tesorería" titulo="Traspaso o cambio de dólares" action={registrarTraspaso}
         ayuda="Misma moneda: queda hecho al registrarlo. Monedas distintas: es un cambio de dólares y lo decide el Gerente General."
         resumen={<>
           <h2>Monto que sale</h2>
@@ -120,6 +136,7 @@ export default async function PaginaCuentas({ searchParams }: {
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
@@ -127,7 +144,9 @@ export default async function PaginaCuentas({ searchParams }: {
 
   if (nuevo === 'movimiento' && sel && sel.clase === 'banco') {
     return (
-      <PaginaFormulario volver={`/erp/cuentas?cuenta=${sel.id}`} origen="Cuentas y movimientos" titulo="Cargo o abono del banco" action={registrarMovBanco}
+      <>
+      <AvisoLectura />
+      <PaginaFormulario volver={`/erp/cuentas?cuenta=${sel.id}`} origen="Tesorería" titulo="Cargo o abono del banco" action={registrarMovBanco}
         ayuda={`Lo que el banco carga o abona por su cuenta en ${nombreCuenta(sel)}: comisiones, ITF, intereses.`}
         resumen={<>
           <h2>Monto</h2>
@@ -146,10 +165,12 @@ export default async function PaginaCuentas({ searchParams }: {
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
-  const suma = (f: (c: CuentaPropia) => boolean) => activas.filter(f).reduce((s, c) => s + num(c.saldo), 0);
+  const comprobar = comprobacion((concil.data ?? []) as Concil[], (arqueosR.data ?? []) as Arqueo[]);
+  const enCurso = firmas.filter((f) => ['pago', 'cobro', 'cambio', 'saldo_inicial', 'rendicion', 'arqueo'].includes(f.clase));
   let movs: Movimiento[] = [];
   if (sel) {
     const desde = dias === 'todo' ? null : (() => { const d = new Date(`${hoy}T12:00:00`); d.setDate(d.getDate() - Number(dias)); return d.toISOString().slice(0, 10); })();
@@ -159,39 +180,45 @@ export default async function PaginaCuentas({ searchParams }: {
 
   return (
     <>
-      <Encabezado titulo="Cuentas y movimientos" ayuda="Bancos y cajas de Yacuiba: saldo al día, movimientos, traspasos y cambio de dólares.">
-        {yo.paga && <Link href="/erp/cuentas?nuevo=cuenta" className="boton secundario erp-boton-link">Nueva cuenta</Link>}
-        {yo.paga && <Link href="/erp/cuentas?nuevo=traspaso" className="boton erp-boton-link">Traspaso o cambio</Link>}
+      <AvisoLectura />
+      <Encabezado titulo="Tesorería" ayuda="Bancos y cajas: cuánto dice el libro y cuánto se comprobó con el extracto o el arqueo.">
+        {yo.registra && <Link href="/erp/pagos?nuevo=1&tipo=anticipo&volver=%2Ferp%2Fcuentas" className="boton secundario erp-boton-link">Registrar anticipo</Link>}
+        {yo.registra && <Link href="/erp/pagos?nuevo=1&volver=%2Ferp%2Fcuentas" className="boton secundario erp-boton-link">Registrar pago</Link>}
+        {ventasYo.factura && <Link href="/erp/tesoreria/cobros?nuevo=cobro&volver=%2Ferp%2Fcuentas" className="boton erp-boton-link">Registrar cobro</Link>}
       </Encabezado>
       <ComoFunciona>
         <p>El saldo de cada cuenta se arma con su saldo inicial aprobado, los cobros confirmados, los pagos hechos, los traspasos, los cargos del banco y, en caja, los gastos de caja chica y los ajustes de arqueo. El efectivo cobrado entra a la caja marcada para cobros.</p>
         <p>El cambio de dólares lo decide el Gerente General (banco o casa de cambio). Al hacerse se anota el tipo de cambio real; la diferencia con el oficial del día queda como diferencia de cambio.</p>
       </ComoFunciona>
-      <Resultado ok={ok} error={error} />
-
-      <section className="erp-cifras" aria-label="Totales">
-        <div className="erp-cifra"><span>Bancos en bolivianos</span><strong>{monto(suma((c) => c.clase === 'banco' && c.moneda === 'BOB'), 'BOB')}</strong></div>
-        <div className="erp-cifra"><span>Bancos en dólares</span><strong>{monto(suma((c) => c.clase === 'banco' && c.moneda === 'USD'), 'USD')}</strong></div>
-        <div className="erp-cifra"><span>Efectivo en cajas</span><strong>{monto(suma((c) => c.clase === 'caja' && c.moneda === 'BOB'), 'BOB')}</strong>
-          <small>Incluye caja chica</small></div>
-        <div className="erp-cifra"><span>Movimientos sin conciliar</span><strong>{activas.filter((c) => c.clase === 'banco').reduce((s, c) => s + num(c.sin_conciliar), 0)}</strong>
-          <small><Link href="/erp/conciliacion">Ir a conciliación</Link></small></div>
-      </section>
+      <Resultado ok={ok} error={error ?? (eTrs ? mensajeLectura('los traspasos', eTrs) : undefined)} />
+      {cobertura && <p className="mensaje-aviso" role="status">{cobertura}</p>}
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
-        <div className="erp-tarjeta-cabeza"><h2>Cuentas</h2></div>
+        <div className="erp-tarjeta-cabeza"><h2>Cuentas y cajas</h2>
+          {yo.paga && <Link href="/erp/cuentas?nuevo=traspaso" className="boton boton-chico secundario erp-boton-link">Traspaso o cambio</Link>}
+          {yo.paga && <Link href="/erp/cuentas?nuevo=cuenta" className="boton boton-chico secundario erp-boton-link">Nueva cuenta</Link>}</div>
         {cuentas.length === 0 ? <p className="erp-vacio">Todavía no hay cuentas de la empresa.</p> : (
           <div className="erp-tabla-envoltura">
-            <table className="erp-tabla">
-              <thead><tr><th>Cuenta</th><th>Clase</th><th className="num">Saldo</th><th>Saldo inicial</th><th className="num"><span className="sr-only">Acciones</span></th></tr></thead>
-              <tbody>
-                {cuentas.map((c) => (
+            <table className="erp-tabla erp-cartera">
+              <thead><tr><th>Cuenta o caja</th><th>Tipo</th><th className="num">Saldo en libro</th><th className="num">Extracto o arqueo</th><th className="num">Diferencia</th><th>Fecha</th><th>Situación</th><th>Saldo inicial</th><th className="num"><span className="sr-only">Acciones</span></th></tr></thead>
+              {MONEDAS_CARTERA.filter((m) => cuentas.some((c) => c.moneda === m)).map((m) => {
+                const suyas = cuentas.filter((c) => c.moneda === m);
+                const vivas = suyas.filter((c) => c.activa);
+                const sin = vivas.filter((c) => comprobar(c).valor === null).length;
+                return (
+                <tbody key={m}>
+                <tr className="erp-cartera-moneda"><th colSpan={9} scope="rowgroup">{NOMBRE_MONEDA[m]}</th></tr>
+                {suyas.map((c) => { const x = comprobar(c); return (
                   <tr key={c.id} aria-current={c.id === cuenta ? 'true' : undefined}>
                     <td><strong>{nombreCuenta(c)}</strong>{!c.activa ? <span className="erp-secundario">Inactiva</span> : null}
                       {c.caja_cobros ? <span className="erp-secundario">Recibe el efectivo cobrado</span> : null}
                       {c.fondo_fijo !== null ? <span className="erp-secundario">Caja chica · custodio {c.custodio ?? '—'}</span> : null}</td>
-                    <td>{c.clase === 'banco' ? 'Banco' : 'Caja'} · {c.moneda}</td>
+                    <td>{c.clase === 'banco' ? 'Banco' : 'Caja'}</td>
                     <td className="num"><strong>{monto(num(c.saldo), c.moneda)}</strong></td>
+                    <td className="num">{x.valor === null ? <span className="ayuda">{c.clase === 'banco' ? 'Sin extracto' : 'Sin arqueo'}</span> : monto(x.valor, c.moneda)}</td>
+                    <td className={`num${x.diferencia ? ' erp-vencido' : ''}`}>{x.diferencia === null ? <span className="ayuda">No se sabe</span> : monto(x.diferencia, c.moneda)}</td>
+                    <td>{x.fecha ? fechaCorta(x.fecha) : '—'}</td>
+                    <td className={x.tono === 'falta' ? 'erp-falta' : undefined}>{x.situacion}</td>
                     <td>{c.saldo_inicial_estado ? <Chip tono={tonoEstado(c.saldo_inicial_estado)}>{ESTADOS_CAJA[c.saldo_inicial_estado]}</Chip> : null}
                       {(!c.saldo_inicial_estado || c.saldo_inicial_estado === 'rechazado') && (yo.paga ? (
                         <form action={registrarSaldoInicial}>
@@ -206,6 +233,31 @@ export default async function PaginaCuentas({ searchParams }: {
                     <td><div className="erp-acciones-fila">
                       <Link href={`/erp/cuentas?cuenta=${c.id}`} className="boton boton-chico secundario erp-boton-link">Movimientos</Link>
                     </div></td>
+                  </tr>
+                ); })}
+                <tr className="erp-cartera-total"><td colSpan={2}>Total {m === 'USD' ? 'USD' : 'Bs'}</td><td className="num">{monto(vivas.reduce((a, c) => a + num(c.saldo), 0), m)}</td>
+                  <td colSpan={6}>{sin > 0 ? `${sin} ${sin === 1 ? 'cuenta' : 'cuentas'} sin comprobación` : 'Comprobadas a la fecha indicada'}</td></tr>
+                </tbody>
+                );
+              })}
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Operaciones en curso</h2><span className="ayuda">No cambian el saldo hasta ejecutarse o confirmarse.</span></div>
+        {enCurso.length === 0 ? <p className="erp-vacio">No hay pagos, cobros ni cambios esperando firma.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Operación</th><th className="num">Importe</th><th>Registró</th><th>Aprueba o confirma</th><th></th></tr></thead>
+              <tbody>
+                {enCurso.slice(0, 30).map((f) => (
+                  <tr key={`${f.clase}-${f.id}`}>
+                    <td><strong>{CLASES_FIRMA[f.clase] ?? f.clase}{f.numero ? ` ${f.numero}` : ''}</strong><span className="erp-secundario">{f.tercero}</span></td>
+                    <td className="num">{monto(num(f.monto), f.moneda)}</td><td>{f.registrado_por ?? '—'}<span className="erp-secundario">{fechaCorta(f.registrado_en)}</span></td>
+                    <td>{f.puedo_aprobar ? <Chip tono="espera">Usted</Chip> : f.nivel}</td>
+                    <td><Link href={f.puedo_aprobar ? '/erp/firmas' : enlaceAprobacion(f)}>{f.puedo_aprobar ? 'Revisar y firmar' : 'Ver'}</Link></td>
                   </tr>
                 ))}
               </tbody>

@@ -1,7 +1,9 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { volverSeguro } from '@/lib/carteras';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
+import { estadoPago, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -22,13 +24,13 @@ const FILTROS = [['', 'Todos'], ['registrado', 'Por aprobar'], ['aprobado', 'Por
 const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba' };
 
 /** ERP › Anticipos y pagos: se registran, se aprueban en dos niveles y solo al marcarse pagados bajan la deuda. */
-export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string }> }) {
-  const { ok, error, estado, nuevo } = await searchParams;
+export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string; tercero?: string; tipo?: string; moneda?: string; volver?: string }> }) {
+  const { ok, error, estado, nuevo, tercero, tipo, moneda, volver: pedido } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Anticipos y pagos" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Anticipos y pagos" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Anticipos y pagos" />;
+  if (!yo.acceso) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
   const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas] = await Promise.all([
     supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
@@ -78,15 +80,22 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     const enTramite: PagoEnTramite[] = pagos.filter((p) => p.tipo === 'pago' && ['registrado', 'aprobado'].includes(p.estado))
       .map((p) => ({ tercero_id: p.tercero_id, moneda: p.moneda, monto: num(p.monto), origen_id: p.origen_id }));
     const tc = num(tcr.data) > 0 ? num(tcr.data) : null;
+    const volver = volverSeguro(pedido, '/erp/pagos');
     return (
+      <>
+      <AvisoLectura />
       <FormularioPago action={registrarPago} terceros={terceros} documentos={documentos} saldos={saldos}
-        enTramite={enTramite} tc={tc} cargo={yo.cargo} hoy={hoy} />
+        enTramite={enTramite} tc={tc} cargo={yo.cargo} hoy={hoy}
+        inicial={{ tercero, tipo, moneda }} volver={volver} origen={/^\/erp(\?|$|\/proveedores)/.test(volver) ? 'Cuentas por pagar' : 'Pagos y anticipos'} />
+      </>
     );
   }
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Pagos y anticipos" ayuda="Se registran, se aprueban y bajan la deuda solo cuando se marcan como pagados.">
+        {registra && <Link href="/erp/pagos?nuevo=1&tipo=anticipo" className="boton secundario erp-boton-link">Registrar anticipo</Link>}
         {registra && <Link href="/erp/pagos?nuevo=1" className="boton erp-boton-link">Registrar pago</Link>}
       </Encabezado>
       <ComoFunciona>
@@ -128,7 +137,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                         {p.referencia ? <span className="erp-secundario">Ref. {p.referencia}</span> : null}
                         {p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
                       <td className="num"><strong>{monto(num(p.monto), p.moneda)}</strong></td>
-                      <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>
+                      <td><Chip tono={tonoEstado(p.estado)}>{estadoPago(p.estado)}</Chip>
                         <span className="erp-secundario">Registró {p.registrado_por}{p.aprobado_por ? ` · aprobó ${p.aprobado_por}` : ''}</span>
                         {x?.urgente ? <span className="erp-secundario"><Chip tono="error">Urgente</Chip> {x.urgente_motivo}</span> : null}
                         {x?.propuesta_numero ? <span className="erp-secundario"><Link href={`/erp/propuestas?id=${x.propuesta_id}`}>Propuesta {x.propuesta_numero}</Link></span> : null}

@@ -1,3 +1,6 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -51,14 +54,17 @@ export default async function PaginaVentasLocales({ searchParams }: {
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Ventas locales</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve && !yo.vende) return <SinAcceso titulo="Ventas locales" />;
+  if (!yo.ve && !yo.vende) return <><AvisoLectura /><SinAcceso titulo="Ventas locales" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = (pData ?? []) as Planta[];
   const activas = plantas.filter((p) => p.activa);
@@ -101,6 +107,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota} clase="vl-form"
           ayuda="Planta Yacuiba · precios en Bs por saco, sin IVA."
@@ -163,11 +170,14 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const n = dCrudo as Detalle | null;
     if (!n) {
       return (
+        <>
+        <AvisoLectura />
         <section className="tarjeta">
           <h1>Nota de venta</h1>
           <p>La nota no existe o no tiene acceso a ella.</p>
           <Link href={RUTA}>Volver a Ventas locales</Link>
         </section>
+        </>
       );
     }
     const vuelta = `${RUTA}?id=${n.id}`;
@@ -177,6 +187,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const descuento = num(n.total_lista) - num(n.total);
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <Encabezado titulo={`Nota ${n.codigo}`} ayuda={`${n.planta} · ${fechaCorta(n.fecha)} · ${n.cliente}`}>
           <Link className="boton secundario" href={RUTA}>Volver</Link>
@@ -294,6 +305,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Ventas locales"
         ayuda="Notas de venta de Yacuiba y Monteagudo en Bs por saco, sin IVA: al contado se cobran antes de cargar; a crédito, dentro del límite.">
         {yo.cobra && <Link className="boton secundario" href={`${RUTA}/caja${unidad ? `?planta=${unidad}` : ''}`}>Caja del día{porCobrar ? ` (${porCobrar})` : ''}</Link>}
@@ -367,9 +379,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
   );
 }
 
-const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', {
-  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz',
-}) : null);
+const hora = (iso: string | null) => (iso ? fechaHoraBo(iso) : null);
 
 /** Avance de la nota: los pasos del registro, quién hace cada uno y el botón del paso que sigue (si le toca a usted). */
 function PasosNota({ n, yo }: { n: Detalle; yo: YoVl }) {

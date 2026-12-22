@@ -133,7 +133,7 @@ export const montoUsd = (n: number | null | undefined) =>
   n == null ? '—' : Number(n).toLocaleString('es-BO', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
 
 /** «01/12» (día y mes). */
-export const diaMes = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+export const diaMes = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 
 /** Fase 2 · precio propuesto por el comercial, que administración o gerencia aprueba o devuelve. */
 export interface PropuestaPrecio {

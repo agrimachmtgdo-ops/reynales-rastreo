@@ -171,6 +171,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
   # INDREY IoT · auditoría del 21-dic (parada abierta al cerrar el turno, lecturas sin tensión): al final, después de 20280411.
   [[ "$f" == *20280424000100_iot_paradas_abiertas_medidor.sql ]] && continue
+  # Plan Maestro · F0-B (seguimiento de camiones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
+  [[ "$f" == *20280425000100_seguimiento_camiones.sql ]] && continue
+  # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
+  [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3166,6 +3170,28 @@ echo "→ ida y vuelta de la reversión (paradas abiertas y lecturas sin tensió
 "${PSQL[@]}" -d "$DB" -f revertir/20280424000100_iot_paradas_abiertas_medidor.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_marcar_lecturas_sin_tension()') is null and position('Auditoría 21-dic' in pg_get_functiondef('public.iot_detectar_paradas(uuid,timestamptz)'::regprocedure)) = 0 and exists (select 1 from public.iot_telemetry_raw where motor_voltage_v = 2.1 and not quality ? 'medidor')" | grep -qx t || { echo "FALLÓ: la reversión de paradas abiertas y lecturas sin tensión no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280424000100_iot_paradas_abiertas_medidor.sql
+# Plan Maestro · F0-B: camiones sin aplicación o sin primera posición, contacto humano, responsable y escalamiento.
+echo "→ F0-B · seguimiento de camiones"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" > "/tmp/$DB.alarmas_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+echo "→ ida y vuelta de la reversión (seguimiento de camiones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" | cmp -s - "/tmp/$DB.alarmas_antes" || { echo "FALLÓ: la reversión de F0-B no dejó alarmas_fuentes y portería como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.seguimiento_contactos') is null and to_regclass('public.seguimiento_excepciones') is null and to_regprocedure('public.seguimiento_base()') is null and to_regprocedure('public.seguimiento_app_lista(uuid)') is null and not exists (select 1 from public.alarma_tipos where tipo like 'seguimiento%' or tipo in ('camion_sin_app', 'camion_sin_gps', 'camion_por_salir_sin_app', 'excepcion_por_autorizar')) and not exists (select 1 from public.configuracion where clave like 'seguimiento%')" | grep -qx t || { echo "FALLÓ: la reversión de F0-B no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+# Plan Maestro · F0-D: diagnóstico de integridad entre módulos (solo lectura).
+echo "→ F0-D · integridad de operaciones"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" > "/tmp/$DB.integridad_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/566_integridad_operaciones.sql
+echo "→ ida y vuelta de la reversión (integridad de operaciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" | cmp -s - "/tmp/$DB.integridad_antes" || { echo "FALLÓ: la reversión de F0-D no dejó alarmas_fuentes como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.integridad_base()') is null and not exists (select 1 from public.alarma_tipos where tipo = 'integridad')" | grep -qx t || { echo "FALLÓ: la reversión de F0-D no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

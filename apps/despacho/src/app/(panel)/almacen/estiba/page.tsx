@@ -1,7 +1,9 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { horaCorta } from '@/lib/inspeccion';
@@ -136,8 +138,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           confirmar={`¿Aprobar ${bs(f.total)} para ${f.nombre}?`}><></></FormularioAccion>
       ) : <small className="motivo-paso">Falta aprobar: gerencia o administrador, no quien cerró</small>;
     }
-    // Fase 0: el pago de la estiba se registra solo en ERP › Estiba (evita pagar dos veces la misma semana).
-    if (estado === 'aprobada') return <Link className="boton" href="/erp/estiba">Pagar en ERP › Estiba</Link>;
+    // Fase 0: el pago de la estiba se registra solo en Finanzas › Tesorería (evita pagar dos veces la misma semana).
+    if (estado === 'aprobada') return <Link className="boton" href="/erp/estiba">Pasar a Cuentas por pagar</Link>;
     return <Link className="boton secundario" href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Ver recibo</Link>;
   };
 
@@ -207,7 +209,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <div className="pie-cuadrilla-semana">
           {abierta && semana <= hoy && (
             <span className="anticipo-cuadrilla-semana">
-              <Link className="boton boton-chico boton-anticipo" href="/erp/estiba">Anticipo en ERP › Estiba</Link>
+              <Link className="boton boton-chico boton-anticipo" href="/erp/pagos?nuevo=1&tipo=anticipo">Anticipo en Tesorería</Link>
               {disp && <small>Disponible {bs(disp.disponible)} · más de {bs(disp.aprobar_desde, 0)} pasa a gerencia para aprobar</small>}
             </span>
           )}
@@ -410,6 +412,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     : semana > hoy ? 'Esta semana todavía no empezó.' : null;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen pagina-estiba">
       <div className="cabecera-estiba">
         <div>
@@ -438,7 +442,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <Link href={url('tarifas')} className={vista === 'tarifas' ? 'activa' : undefined} aria-current={vista === 'tarifas' ? 'page' : undefined}>Tarifas y trabajos</Link>
       </nav>
 
-      {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {error.message}</p> : (
+      {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {detalleError(error)}</p> : (
         <>
           {semanasPend.length > 0 && (
             <section className="pendiente-anteriores-estiba" aria-labelledby="titulo-pendiente-anteriores">
@@ -463,7 +467,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
           {(pendientes.length > 0 || notaSemana || semanasPend.length === 0) && (
             <section className={`para-hacer-estiba${pendientes.length ? '' : ' al-dia'}`} aria-labelledby="titulo-para-hacer">
-              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : semanasPend.length ? 'Esta semana, al día' : 'Todo al día'}</h2>
+              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : hayLecturasFallidas() ? 'No se pudo comprobar qué falta' : semanasPend.length ? 'Esta semana, al día' : 'Todo al día'}</h2>
               {pendientes.map((p) => (
                 <div key={p.clave} className="pendiente-estiba">
                   <span className="icono-pendiente" aria-hidden="true">⚠</span>
@@ -551,7 +555,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
               <p className="nota-estimado">Una tarifa cambió a mitad de semana: cada camión se paga con la tarifa del día de su cierre de carga.</p>
             )}
             {ve && semana <= hoy && (
-              <p className="nota-estimado no-imprimir">Los anticipos y pagos de estiba se registran en <Link href="/erp/estiba">ERP › Estiba</Link>.</p>
+              <p className="nota-estimado no-imprimir">Los anticipos y pagos de estiba se registran en <Link href="/erp/pagos">Finanzas › Tesorería</Link>.</p>
             )}
           </section>
         </>
@@ -736,5 +740,6 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         </section>
       )}
     </section>
+    </>
   );
 }

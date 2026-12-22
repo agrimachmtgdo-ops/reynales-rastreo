@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -18,6 +19,8 @@ export default async function PaginaNotaImpresa({ params }: { params: Promise<{ 
   if (!n) notFound();
   const anulada = ['anulada', 'rechazada'].includes(n.estado);
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-documento carta vl-impresa">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/erp/ventas-locales?id=${n.id}`}>‹ Volver a la nota</Link>
@@ -26,5 +29,6 @@ export default async function PaginaNotaImpresa({ params }: { params: Promise<{ 
       {anulada && <p className="clave-aviso no-imprimir">Esta nota está {n.estado === 'anulada' ? 'anulada' : 'rechazada'}: no la entregue.</p>}
       <NotaImpresa n={n} empresa={empresa} impreso={new Date()} />
     </section>
+    </>
   );
 }

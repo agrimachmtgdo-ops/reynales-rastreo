@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { LineaCierre } from './cierreDia';
 import { hoyBolivia } from '@/lib/reportes';
@@ -115,7 +116,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     plantillas: (pla.data ?? []) as { id: string; nombre: string; linea_id?: string | null }[], jefes: (jef.data ?? []) as { id: string; nombre: string }[],
   };
   const vacio: Record<EstadoLista, number> = { abierto: 0, por_aprobar: 0, en_correccion: 0, aprobado: 0, vencido: 0 };
-  if (tur.error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: tur.error.message };
+  if (tur.error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: detalleError(tur.error) };
   const turnos = (tur.data ?? []) as unknown as FilaTurno['t'][];
   // Plazo de registros (24 h por defecto): lo usa el menú «Corregir» de producción.
   const plazoConf = (conf.data as { clave: string; valor: unknown }[] | null)?.find((c) => c.clave === CLAVE_PLAZO_REGISTRO)?.valor;
@@ -131,7 +132,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
       const { data, error } = await supabase.from('eventos_turno')
         .select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en, parada_inicio, parada_fin, producto_id, detalle')
         .in('turno_id', grupo).order('id').range(desde, desde + 999);
-      if (error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: error.message };
+      if (error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: detalleError(error) };
       eventos.push(...((data ?? []) as unknown as EventoLista[]));
       if (!data || data.length < 1000) break;
     }

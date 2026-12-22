@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import {
@@ -62,7 +63,7 @@ export const leerCentro = cache(async (): Promise<{ extrusoras: Extrusora[]; lei
       lista.push({ equipo_id: f.equipo_id, nombre: f.nombre, potencia_kw: f.potencia_kw, capacidad_kg_h: f.capacidad_kg_h, fila: f });
     }
   }
-  return { extrusoras: numerarExtrusoras(lista), leidoMs, error: error?.message ?? null };
+  return { extrusoras: numerarExtrusoras(lista), leidoMs, error: error ? detalleError(error) : null };
 });
 
 /** Inicio del día de hoy en La Paz (UTC−4, sin horario de verano) como ISO UTC. */
@@ -244,7 +245,7 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
   const cortes = (await Promise.all(equipos.map((e) => cortesDe(supabase, e.equipo_id, desde, ahora)))).flat();
   const lineas = [...new Set(equipos.map((e) => e.linea_id))];
   if (!lineas.length) {
-    return { paradas: esp, filas: [], totales: [], turnos: [], equipos, cortes, leidoMs: ahora, error: error?.message ?? errDisp?.message ?? null };
+    return { paradas: esp, filas: [], totales: [], turnos: [], equipos, cortes, leidoMs: ahora, error: (error ? detalleError(error) : null) ?? errDisp ? detalleError(errDisp) : null };
   }
 
   // Turnos de esas líneas que se cruzan con hoy, y las paradas que el jefe anotó en ellos (sin anular).
@@ -267,7 +268,7 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
     const { data: ev, error: e } = await supabase.from('eventos_turno')
       .select('id, turno_id, equipo_id, parada_inicio, parada_fin, minutos, motivo:motivos_planta(nombre)')
       .eq('tipo', 'parada').is('anulado_en', null).in('turno_id', turnos.map((t) => t.id)).limit(500);
-    errEventos = e?.message ?? null;
+    errEventos = e ? detalleError(e) : null;
     delTurno = (ev ?? []).map((r) => ({
       id: r.id as string,
       turno_id: r.turno_id as string,
@@ -290,7 +291,7 @@ export const leerParadasHoy = cache(async (): Promise<ParadasHoy> => {
     equipos,
     cortes,
     leidoMs: ahora,
-    error: error?.message ?? errDisp?.message ?? errTurnos?.message ?? errEventos,
+    error: (error ? detalleError(error) : null) ?? (errDisp ? detalleError(errDisp) : null) ?? (errTurnos ? detalleError(errTurnos) : null) ?? errEventos,
   };
 });
 

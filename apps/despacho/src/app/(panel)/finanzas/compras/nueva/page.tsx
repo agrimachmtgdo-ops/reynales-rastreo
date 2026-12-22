@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -13,7 +14,7 @@ export default async function PaginaNuevaOrden() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Compras</h1><p>Las compras las registran administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Compras</h1><p>Las compras las registran administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const [ter, con, cen, tc, fir] = await Promise.all([
@@ -31,6 +32,8 @@ export default async function PaginaNuevaOrden() {
   const firmas: Firmas = { gerente: Number(f.gerente ?? FIRMAS_INICIALES.gerente), propietario: Number(f.propietario ?? FIRMAS_INICIALES.propietario) };
   const tcHoy = tc.data ? Number((tc.data as { bs_por_usd: number }).bs_por_usd) : null;
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -43,5 +46,6 @@ export default async function PaginaNuevaOrden() {
       <NuevaOrden proveedores={proveedores} conceptos={conceptos.map((c) => ({ id: c.id, nombre: c.nombre, codigo: c.codigo }))}
         centros={((cen.data ?? []) as Opcion[])} hoy={hoy} tcHoy={tcHoy} firmas={firmas} />
     </div>
+    </>
   );
 }

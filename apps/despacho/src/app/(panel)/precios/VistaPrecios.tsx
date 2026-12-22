@@ -24,7 +24,7 @@ const ESTADO_PROPUESTA = { pendiente: 'Por aprobar', aprobada: 'Aprobada', devue
 /** «04/12 · 02:40» en hora de La Paz. */
 const momento = (t: string) => {
   const f = new Date(new Date(t).getTime() - 4 * 3600 * 1000).toISOString(); // La Paz: UTC−4 todo el año
-  return `${f.slice(8, 10)}/${f.slice(5, 7)} · ${f.slice(11, 16)}`;
+  return `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)} · ${f.slice(11, 16)}`;
 };
 const pct = (n: number | null) => (n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`);
 export type Producto = { id: string; nombre: string; presentacion: string | null };

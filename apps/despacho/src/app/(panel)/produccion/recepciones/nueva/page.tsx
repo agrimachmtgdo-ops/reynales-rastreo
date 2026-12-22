@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -58,10 +59,10 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     </div>
   );
   if (!permisos.registraRecepciones) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Las recepciones las registran producción, almacén o el administrador.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">Las recepciones las registran producción, almacén o el administrador.</div></section></>;
   }
   if (error) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section></>;
   }
   type FilaProducto = { id: string; nombre: string; prefijo_lote: string | null; producto_base_id: string | null; recepcion_plataforma?: boolean | null;
     recepcion_humedad_tope: number | null;
@@ -93,12 +94,15 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   const materia = filasProd.every((x) => /soya/i.test(x.nombre)) ? 'soya' : 'materia prima';
   if (lista.length === 0) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">{cabecera}
         <div className="mensaje-error">{soya
           ? 'No hay un producto de materia prima activo. Márquelo en Catálogos → Productos (Tipo de material: Materia prima).'
           : 'No hay aditivos activos. Créelos en Catálogos → Productos con Tipo de material «Aditivo» y su alérgeno.'}</div>
         {!soya && <p><Link href="/produccion/recepciones/nueva">← Volver a materia prima</Link></p>}
       </section>
+      </>
     );
   }
 
@@ -120,6 +124,8 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   }
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       <FormularioRecepcionPlanta
@@ -145,5 +151,6 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
         autorizan={(autorizan ?? []) as { id: string; nombre: string; perfil: string }[]}
       />
     </section>
+    </>
   );
 }

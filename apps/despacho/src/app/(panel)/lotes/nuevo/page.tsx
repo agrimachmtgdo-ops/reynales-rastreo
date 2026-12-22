@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { navesSugeridas } from '@/lib/naves';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -25,11 +26,14 @@ export default async function NuevoLote({ searchParams }: { searchParams: Promis
 
   if (!permisos.registraLotes) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Nuevo lote</h1>
         <p>Registran lotes los perfiles Producción, Almacén, Logística y el administrador. Pídale a un administrador que le agregue el perfil.</p>
         <Link href="/lotes" className="boton secundario">Volver al inventario</Link>
       </section>
+      </>
     );
   }
 
@@ -49,6 +53,8 @@ export default async function NuevoLote({ searchParams }: { searchParams: Promis
   const naves = navesSugeridas((recientes ?? []).map((r) => r.nave));
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-lote-nuevo-v2">
       <p className="migas"><Link href="/lotes">Lotes</Link> / Nuevo lote</p>
       <h1>Nuevo lote</h1>
@@ -62,5 +68,6 @@ export default async function NuevoLote({ searchParams }: { searchParams: Promis
         registrar={registrarLote}
       />
     </section>
+    </>
   );
 }

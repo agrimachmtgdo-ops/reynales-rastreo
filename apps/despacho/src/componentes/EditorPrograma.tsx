@@ -146,7 +146,7 @@ export default function EditorPrograma({
       if (r.ok) { setFilas([]); router.refresh(); }
     });
   }
-  const ddmm = (f: string) => `${Number(f.slice(8, 10))}/${f.slice(5, 7)}`;
+  const ddmm = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 
   return (
     <div className="editor-programa">

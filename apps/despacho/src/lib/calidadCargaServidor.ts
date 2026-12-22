@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { TOLERANCIA_LOTES_PCT } from './lotes';
@@ -42,7 +43,7 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
       .select('asignacion_id, registrada_en, novedad, kg_despachados, kg_recibidos, asignacion:asignaciones(mision_id, transportista:transportistas(razon_social), mision:misiones(codigo, cliente:clientes(razon_social)))')
       .gte('registrada_en', ini).lt('registrada_en', fin).limit(5000),
   ]);
-  const error = conf.error?.message ?? sal.error ?? insp.error?.message ?? pruebas.error?.message;
+  const error = (conf.error ? detalleError(conf.error) : null) ?? sal.error ?? (insp.error ? detalleError(insp.error) : null) ?? (pruebas.error ? detalleError(pruebas.error) : null);
   if (error) return { ...vacio, error };
 
   const valor = (k: string) => (conf.data ?? []).find((c) => c.clave === k)?.valor;
@@ -63,7 +64,7 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
       supabase.from('inspecciones_camion').select('asignacion_id, realizada_en, resultado').in('asignacion_id', ids).order('realizada_en'),
     ]);
     const e = asig.error ?? ins.error;
-    if (e) return { ...vacio, error: e.message };
+    if (e) return { ...vacio, error: detalleError(e) };
     filas.push(...((asig.data ?? []) as unknown as FilaAsignacion[]));
     for (const x of (ins.data ?? []) as { asignacion_id: string; realizada_en: string; resultado: 'aprobado' | 'rechazado' }[]) {
       inspDeCamion.set(x.asignacion_id, [...(inspDeCamion.get(x.asignacion_id) ?? []), { realizada_en: x.realizada_en, resultado: x.resultado }]);
@@ -118,7 +119,7 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
     const { data, error: e } = await supabase.from('cargas_lote')
       .select('lote, producto:productos(nombre), asignacion:asignaciones!inner(mision_id, tramo)')
       .eq('asignacion.tramo', 1).in('asignacion.mision_id', misionesFaltante.slice(i, i + BLOQUE));
-    if (e) return { ...vacio, error: e.message };
+    if (e) return { ...vacio, error: detalleError(e) };
     for (const l of (data ?? []) as unknown as { lote: string; producto: Uno<{ nombre: string }>; asignacion: Uno<{ mision_id: string }> }[]) {
       const k = uno(l.asignacion)?.mision_id;
       if (k) lotesDeMision.set(k, [...(lotesDeMision.get(k) ?? []), { lote: l.lote, producto: uno(l.producto)?.nombre ?? '—' }]);

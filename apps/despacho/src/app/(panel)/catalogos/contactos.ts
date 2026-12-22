@@ -11,7 +11,7 @@ const texto = (f: FormData, k: string) => {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración W3b (20270503000100_whatsapp_w3b).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 
 export async function guardarContactoCliente(_: Resultado | null, f: FormData): Promise<Resultado> {
@@ -45,7 +45,7 @@ export async function guardarContactoCliente(_: Resultado | null, f: FormData): 
 }
 
 const amableFacultades = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'falta aplicar en Supabase la migración E2 (20270816000100_contactos_facultades).'
+  ? 'esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 
 /** E2 · «Puede aprobar» (su «Acepto» por WhatsApp aprueba la proforma) y «Puede firmar» (recibe el enlace del contrato). */

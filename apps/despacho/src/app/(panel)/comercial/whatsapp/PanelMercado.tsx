@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -45,7 +46,7 @@ type Contexto = {
 
 const t = (x: number | null | undefined) => (x == null ? '—' : Math.round(Number(x)).toLocaleString('es-BO'));
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(Number(x))} %`);
-const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
+const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '—');
 /** «1 declaración con FOB fuera de rango no entra…» / «N declaraciones … no entran…» (más de 30 % de la mediana). */
 const avisoAtipicas = (n: number | undefined) => (!n ? null
   : n === 1 ? '1 declaración con FOB fuera de rango no entra en el promedio.'
@@ -70,7 +71,7 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
   if (error) {
     // Sin permiso de mercado o sin la migración: el panel no se muestra (no estorba la atención).
     if (error.code === '42501' || error.message.includes('Could not find') || error.message.includes('does not exist')) return null;
-    return <div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">No se pudo leer el mercado: {error.message}</p></div>;
+    return <div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">No se pudo leer el mercado: {detalleError(error)}</p></div>;
   }
   const k = data as Contexto | null;
   if (!k) return null;

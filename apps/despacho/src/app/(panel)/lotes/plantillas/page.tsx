@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -81,6 +82,8 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
   const momentos: Momento[] = elegido?.control_fisico ? ['planta', 'laboratorio'] : ['laboratorio', 'planta'];
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta pagina-plantillas">
       <p className="migas"><Link href="/lotes">Lotes</Link> / Plantillas de análisis</p>
       <h1>Plantillas de análisis</h1>
@@ -191,5 +194,6 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
         </details>
       )}
     </section>
+    </>
   );
 }

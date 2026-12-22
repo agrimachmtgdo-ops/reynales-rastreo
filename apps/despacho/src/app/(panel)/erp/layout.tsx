@@ -1,4 +1,4 @@
-import { erpGruposPara } from '@/lib/menu';
+import { erpGruposPara, MENU_ANTERIOR } from '@/lib/menu';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import NavErp from './NavErp';
 import './erp.css';
@@ -9,10 +9,11 @@ import './erp.css';
  * decide qué hace cada cargo.
  */
 export default async function LayoutErp({ children }: { children: React.ReactNode }) {
-  const { data: permisos } = await consultarPermisosYModulos();
+  // F1: las secciones salen del menú por módulos (MarcoPanel). Las pestañas anteriores quedan para la reversión.
+  const anteriores = MENU_ANTERIOR ? erpGruposPara((await consultarPermisosYModulos()).data) : null;
   return (
     <div className="erp">
-      <NavErp grupos={erpGruposPara(permisos)} />
+      {anteriores ? <NavErp grupos={anteriores} /> : null}
       <div className="erp-contenido">{children}</div>
     </div>
   );

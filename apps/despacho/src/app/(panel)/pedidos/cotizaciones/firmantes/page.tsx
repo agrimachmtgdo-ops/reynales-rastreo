@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import PadFirma from '@/componentes/PadFirma';
@@ -29,13 +31,13 @@ export default async function PaginaFirmantes() {
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><div className="mensaje-error">Falta aplicar en Supabase la migración del contrato (W5a).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const admin = permisos.esAdmin;
   const firmantes = (lista ?? []) as Firmante[];
   const yo = usuario?.user?.id ?? null;
   if (!admin && !permisos.autorizaPrecios && !firmantes.some((f) => f.usuario_id === yo)) {
-    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section></>;
   }
   const { data: usuarios } = admin
     ? await supabase.from('usuarios').select('id, nombre, perfiles').eq('activo', true).order('nombre')
@@ -52,6 +54,8 @@ export default async function PaginaFirmantes() {
   const vista = new Map(vistas);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-config-comercial pagina-firmantes">
       <div className="cabecera-pagina">
         <div>
@@ -147,5 +151,6 @@ export default async function PaginaFirmantes() {
         </FormularioAccion>
       </section>
     </div>
+    </>
   );
 }

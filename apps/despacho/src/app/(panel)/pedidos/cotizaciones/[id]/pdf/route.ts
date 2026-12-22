@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 
@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
  * Si todavía no existe (cotizaciones emitidas antes de W4a o un fallo al emitir) la genera y la guarda.
  * Quien ve el precio pero no puede guardar (gerencia) recibe el PDF directamente, sin copia.
  */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function generar(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response('No encontrado.', { status: 404 });
   const r = await asegurarProformaPdf(id);
@@ -42,3 +42,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   res.headers.set('Referrer-Policy', 'no-referrer');
   return res;
 }
+
+export const GET = descarga(generar);

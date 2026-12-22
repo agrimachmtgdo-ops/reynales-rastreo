@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import AvisoMercado from '@/componentes/AvisoMercado';
@@ -15,13 +16,12 @@ import PestanasPrecios from '../PestanasPrecios';
 import { revisarAnalisis } from './acciones';
 import Competencia from './Competencia';
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-/** «2026-10-05» → «5 oct». */
-const diaMesCorto = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
-const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
+/** «2026-10-05» → «05/10/2026». */
+const diaMesCorto = (f: string) => fechaBo(f);
+const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '—');
 const t = (x: number | null | undefined) => (x == null ? '—' : Math.round(x).toLocaleString('es-BO'));
 const fechaHora = (iso: string | null) => (iso
-  ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   : '—');
 
 /** Próximo martes (lectura de la SUNAT y análisis de la IA), en formato «08/12». */
@@ -90,7 +90,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
         {cabecera}
         <section className="tarjeta">
           {resError
-            ? <div className="mensaje-error">No se pudo leer el mercado: {resError.includes('Could not find') ? 'falta aplicar en Supabase la migración de indicadores de mercado (M2).' : resError}</div>
+            ? <div className="mensaje-error">No se pudo leer el mercado: {resError}</div>
             : <p className="vacio-pedidos">Todavía no hay datos de la SUNAT. La lectura corre cada martes.</p>}
         </section>
       </div>

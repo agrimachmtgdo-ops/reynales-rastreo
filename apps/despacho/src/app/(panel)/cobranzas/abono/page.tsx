@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -14,7 +16,7 @@ export default async function PaginaRegistrarAbono({ searchParams }: { searchPar
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCobranzas) {
-    return <section className="tarjeta"><h1>Registrar abono</h1><p>Los abonos los registran administración, gerencia, tesorería y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Registrar abono</h1><p>Los abonos los registran administración, gerencia, tesorería y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const [{ data: cli }, { data: ctas, error }, { data: cq }, { data: tcData }] = await Promise.all([
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
@@ -23,11 +25,13 @@ export default async function PaginaRegistrarAbono({ searchParams }: { searchPar
     supabase.rpc('estado_tipo_cambio'),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Registrar abono</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Registrar abono</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const clientes: ClienteOpcion[] = ((cli ?? []) as { id: string; razon_social: string }[]).map((c) => ({ id: c.id, nombre: c.razon_social }));
   const cliente = sp.cliente && clientes.some((c) => c.id === sp.cliente) ? sp.cliente : null;
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cobranzas">
       <div className="cabecera-pagina cob-cabecera">
         <div>
@@ -40,5 +44,6 @@ export default async function PaginaRegistrarAbono({ searchParams }: { searchPar
       <FormularioAbono clientes={clientes} cuentas={(ctas ?? []) as CuentaOpcion[]} cuotas={leerCuotas(cq)} clienteInicial={cliente}
         puedeConfirmar={permisos.gestionaCobranzas} hoy={hoyLaPaz()} tcHoy={leerEstado(tcData)?.valor_hoy ?? null} />
     </div>
+    </>
   );
 }

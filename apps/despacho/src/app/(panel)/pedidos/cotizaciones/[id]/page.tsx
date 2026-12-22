@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -309,6 +310,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const nombres = lineas.map((l) => l.nombre).join(', ');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-cotizacion">
       <div className="cabecera-pagina">
         <div>
@@ -804,6 +807,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   </ul>
                   <details open={anticipos.some((a) => a.anticipo_monto == null)}>
                     <summary>Anotar monto y fecha del anticipo</summary>
+                    <p className="mensaje-aviso">Es lo que informa Comercial con el comprobante: no es un cobro confirmado. El cobro lo registra y lo confirma Tesorería.</p>
                     <FormularioAccion accion={registrarAnticipo.bind(null, id)} boton="Guardar anticipo" clase="pros-form-linea">
                       <label>Comprobante<Req /><select name="documento" required defaultValue={anticipos.find((a) => a.anticipo_monto == null)?.id ?? anticipos[0]!.id}>
                         {anticipos.map((a) => <option key={a.id} value={a.id}>{a.descripcion ?? 'Comprobante'} · {formatoFecha(diaLaPaz(a.subido_en))}</option>)}
@@ -877,5 +881,6 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </aside>
       </div>
     </div>
+    </>
   );
 }

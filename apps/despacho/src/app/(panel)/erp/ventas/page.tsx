@@ -1,7 +1,8 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, num } from '@/lib/erp';
+import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, num, origenFactura } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -25,7 +26,7 @@ type Camion = {
   etapa: string; sacos: number | null; peso_saco: number | null; kg_nominal: number | null; neto_kg: number | null;
 };
 type Factura = {
-  id: string; numero: string; venta_numero: number | null; cliente: string; fecha: string; moneda: 'BOB' | 'USD'; sacos: number | null;
+  id: string; numero: string; tipo: string | null; venta_numero: number | null; cliente: string; fecha: string; moneda: 'BOB' | 'USD'; sacos: number | null;
   kg: number | null; total: number; saldo: number; camiones: string | null; estado: string;
 };
 
@@ -36,9 +37,9 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const { ok, error, ver, nuevo, venta: ventaElegida } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo_ventas');
-  if (eYo) return <FaltaMigracion titulo="Ventas y facturas" fase={2} />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Ventas y facturas" /></>;
   const yo = leerYoVentas(yoCrudo);
-  if (!yo.ve) return <SinAcceso titulo="Ventas y facturas" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Ventas y facturas" /></>;
   const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR] = await Promise.all([
     supabase.rpc('erp_ventas_lista', { p_estado: null }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
@@ -64,6 +65,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (nuevo === 'venta' && yo.vende) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Nueva venta" action={registrarVenta}
           ayuda="Registre la proforma, el contrato o el pedido con sus condiciones. Cada camión despachado se factura después contra esta venta."
@@ -139,6 +141,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (nuevo === 'factura' && yo.factura) {
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas y facturas" titulo="Facturar camiones" action={emitirFactura}
           ayuda="Marque el camión, o los camiones si la venta se factura por pedido. La factura queda como cuenta por cobrar."
@@ -212,7 +215,8 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   // Lista ------------------------------------------------------------------------------------------------------
   return (
     <>
-      <Encabezado titulo="Ventas y facturas"
+      <AvisoLectura />
+      <Encabezado titulo="Ventas y facturación"
         ayuda="Cada venta fija las condiciones; cada camión despachado se factura por sacos × peso por saco y queda como cuenta por cobrar.">
         {yo.factura && <Link className="boton secundario" href={`${RUTA}?nuevo=factura`}>Facturar camiones{camiones.length ? ` (${camiones.length})` : ''}</Link>}
         {yo.vende && <Link className="boton" href={`${RUTA}?nuevo=venta`}>Nueva venta</Link>}
@@ -290,7 +294,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza">
           <h2>Últimas facturas</h2>
-          <Link href="/erp/cobros">Cobros, cartera y estado de cuenta</Link>
+          <Link href="/erp/cobros">Ver saldos en Cuentas por cobrar</Link>
         </div>
         {facturas.length === 0 ? <p className="erp-vacio">Todavía no hay facturas.</p> : (
           <div className="erp-tabla-envoltura">
@@ -299,7 +303,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
               <tbody>
                 {facturas.map((f) => (
                   <tr key={f.id}>
-                    <td><strong>{f.numero}</strong><span className="erp-secundario">{f.venta_numero ? `V-${f.venta_numero}` : 'Saldo inicial'}</span>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
+                    <td><strong>{f.numero}</strong><span className="erp-secundario">{origenFactura(f)}</span>{f.estado === 'anulada' ? <Chip>Anulada</Chip> : null}</td>
                     <td>{fechaCorta(f.fecha)}</td><td>{f.cliente}</td><td>{f.camiones ?? '—'}</td>
                     <td className="num">{f.kg === null ? '—' : <>{f.sacos ? `${f.sacos} sacos · ` : ''}{kilos(num(f.kg))}</>}</td>
                     <td className="num">{monto(num(f.total), f.moneda)}</td>

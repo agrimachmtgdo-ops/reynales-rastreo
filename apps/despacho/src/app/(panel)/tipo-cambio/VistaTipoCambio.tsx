@@ -10,7 +10,6 @@ import { aceptarRevision, guardarTipoCambio, leerAhora } from './acciones';
 
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const diaSemana = (f: string) => new Date(`${f}T12:00:00Z`).getUTCDay();
 const fechaCorta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 const masUnDia = (f: string, n = 1) => {
@@ -100,12 +99,12 @@ export default function VistaTipoCambio({ estado, hoy, dias, revision, bitacora,
 
       <div className="tc-cifras" role="status">
         <div className={`tc-cifra tc-cifra-hoy${estado && !estado.tiene_hoy ? ' tc-cifra-sin-hoy' : ''}`}>
-          <span className="cifra-titulo">Hoy · {DIAS_LARGOS[dHoy]} {Number(hoy.slice(8, 10))} de {MESES_LARGOS[Number(hoy.slice(5, 7)) - 1]}</span>
+          <span className="cifra-titulo">Hoy · {DIAS_LARGOS[dHoy]} {fechaCorta(hoy)}</span>
           <strong>Bs {formatoTc(valorHoy)}</strong>
           <span className="cifra-detalle">
             {!estado?.tiene_hoy
               ? `Sin valor de hoy: se usa el del ${estado?.fecha_valor ? fechaCorta(estado.fecha_valor) : '—'}`
-              : diaHoy?.fuente === 'manual' ? 'Cargado a mano' : `Oficial BCB${diaHoy?.fecha_corte ? ` · corte del ${DIAS_LARGOS[diaSemana(diaHoy.fecha_corte)]} ${Number(diaHoy.fecha_corte.slice(8, 10))}` : ''}`}
+              : diaHoy?.fuente === 'manual' ? 'Cargado a mano' : `Oficial BCB${diaHoy?.fecha_corte ? ` · corte del ${DIAS_LARGOS[diaSemana(diaHoy.fecha_corte)]} ${fechaCorta(diaHoy.fecha_corte)}` : ''}`}
           </span>
         </div>
         <div className="tc-cifra">
@@ -170,7 +169,7 @@ export default function VistaTipoCambio({ estado, hoy, dias, revision, bitacora,
                       const nota = d.fuente === 'manual'
                         ? [d.valor_bcb != null && d.valor_bcb !== d.bs_por_usd ? `El BCB publicó ${formatoTc(d.valor_bcb)}` : null,
                           d.motivo, d.actualizado_por ? nombres.get(d.actualizado_por) : null].filter(Boolean).join(' · ')
-                        : [d.fecha > hoy ? 'Vigente mañana' : null, d.fecha_corte ? `Corte del ${DIAS_LARGOS[diaSemana(d.fecha_corte)]} ${Number(d.fecha_corte.slice(8, 10))}` : null, d.motivo].filter(Boolean).join(' · ');
+                        : [d.fecha > hoy ? 'Vigente mañana' : null, d.fecha_corte ? `Corte del ${DIAS_LARGOS[diaSemana(d.fecha_corte)]} ${fechaCorta(d.fecha_corte)}` : null, d.motivo].filter(Boolean).join(' · ');
                       return (
                         <tr key={d.fecha} className={`${d.fuente === 'manual' ? 'tc-fila-manual' : ''}${d.fecha === hoy ? ' tc-fila-hoy' : ''}`}>
                           <td data-etiqueta="Vigente el día">{DIAS_SEMANA[diaSemana(d.fecha)]} {fechaCorta(d.fecha)}</td>

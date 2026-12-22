@@ -1,8 +1,9 @@
+import { fechaHoraBo } from './fechas.ts';
 import { costosPor, resumirCostos, textoAjuste, textoTarifa, type CamionCosto, type GrupoCosto } from './costos';
 import type { Hoja } from './xlsx';
 
 const r2 = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 100) / 100);
-const fechaHora = (iso: string) => new Intl.DateTimeFormat('es-BO', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/La_Paz' }).format(new Date(iso));
+const fechaHora = (iso: string) => fechaHoraBo(iso);
 
 const grupo = (nombre: string, primera: string, viajes: string, grupos: GrupoCosto[], titulo: string[]): Hoja => ({
   nombre, titulo,

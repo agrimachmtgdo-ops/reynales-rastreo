@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { decideAcopio, veCuentasAcopio } from '@/lib/perfiles';
 import { fechaCorta } from '@/lib/acopioLiquidacion';
@@ -20,12 +21,12 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const { supabase, permisos, activo } = await contextoAcopio();
   const ve = veCuentasAcopio(permisos);
-  if (!activo) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const cabecera = (
     <CabeceraAcopio titulo="Pagos a productores" seccion="cuentas" permisos={permisos}
       bajada="Lo que se debe a cada productor por sus liquidaciones aprobadas, los anticipos y pagos registrados y su estado de cuenta. La app registra los pagos: no mueve dinero." />
   );
-  if (!ve) return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div></section>;
+  if (!ve) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div></section></>;
   const decide = decideAcopio(permisos);
   const [{ filas, error }, reglas, tablero] = await Promise.all([
     leerSaldosProductores(supabase), decide ? leerReglasPago(supabase) : Promise.resolve(undefined),
@@ -33,7 +34,7 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
     // que no entra a la página de boletas.
     leerTableroAcopio(supabase),
   ]);
-  if (faltaMigracion(error)) return <section className="rp-pagina">{cabecera}<SinCuentas /></section>;
+  if (faltaMigracion(error)) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCuentas /></section></>;
   // Un productor por fila, con sus monedas.
   const porProductor = new Map<string, SaldoProductor[]>();
   for (const f of filas) porProductor.set(f.proveedor_id, [...(porProductor.get(f.proveedor_id) ?? []), f]);
@@ -56,6 +57,8 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
       .or(`nombre.ilike.%${patron}%,codigo.ilike.%${patron}%`).order('nombre').limit(20)).data ?? []) as { id: string; codigo: string; nombre: string }[]
     : [];
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer los saldos. Vuelva a intentarlo.</div>}
@@ -115,5 +118,6 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
       {decide && reglas !== undefined && <FormularioPlazo accion={guardarPlazo} plazo={reglas.plazo} />}
       {decide && reglas !== undefined && <FormularioReglasPagos accion={guardarReglasPagos} toleranciaPct={reglas.toleranciaPct} atrasDias={reglas.atrasDias} />}
     </section>
+    </>
   );
 }

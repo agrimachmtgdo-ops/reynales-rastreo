@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -51,7 +53,7 @@ export default async function PaginaConciliar({ searchParams }: { searchParams: 
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tesorería</h1><p>Tesorería la ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
@@ -66,7 +68,7 @@ export default async function PaginaConciliar({ searchParams }: { searchParams: 
     supabase.rpc('tesoreria_plazos'),
   ]);
   if (ctl.error) {
-    return <section className="tarjeta"><h1>Conciliación</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de arqueo y conciliación (20280204000100_erp_e3_arqueo_conciliacion.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Conciliación</h1><div className="mensaje-error">{mensajeLectura('esta información', ctl.error)}</div></section></>;
   }
   const bancos = (ctas.data ?? []) as Banco[];
   const corte = (cor.data as string | null) ?? null;
@@ -96,6 +98,8 @@ export default async function PaginaConciliar({ searchParams }: { searchParams: 
   const yaConciliada = !!ultimaVigente && fecha <= ultimaVigente.fecha;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -140,7 +144,7 @@ export default async function PaginaConciliar({ searchParams }: { searchParams: 
           </form>
 
           {prev.error ? (
-            <section className="tarjeta"><div className="mensaje-error">{prev.error.message}</div>
+            <section className="tarjeta"><div className="mensaje-error">{detalleError(prev.error)}</div>
               {/saldo inicial/i.test(prev.error.message) && <p><Link href="/tesoreria?ver=cuentas">Cargar el saldo inicial</Link></p>}</section>
           ) : banco && p && (yaConciliada ? (
             <section className="tarjeta"><p>Este banco ya está conciliado al {fechaCorta(ultimaVigente!.fecha)}. Elija una fecha posterior para la siguiente conciliación.</p></section>
@@ -270,5 +274,6 @@ export default async function PaginaConciliar({ searchParams }: { searchParams: 
         )}
       </details>
     </div>
+    </>
   );
 }

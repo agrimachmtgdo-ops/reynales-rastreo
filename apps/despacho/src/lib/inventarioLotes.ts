@@ -62,7 +62,7 @@ export interface TurnoOrigen { fecha: string; turno: { nombre: string } | null; 
 export function textoOrigen(origen: string, turno: TurnoOrigen | null): string {
   if (origen === 'inventario_inicial') return 'Inventario inicial';
   if (turno) {
-    const dia = `${turno.fecha.slice(8, 10)}/${turno.fecha.slice(5, 7)}`;
+    const dia = `${turno.fecha.slice(8, 10)}/${turno.fecha.slice(5, 7)}/${turno.fecha.slice(0, 4)}`;
     return `Turno ${turno.turno?.nombre ?? ''} ${dia}${turno.linea?.nombre ? ` · ${turno.linea.nombre}` : ''}`.replace(/\s+/g, ' ');
   }
   return 'Registro manual';

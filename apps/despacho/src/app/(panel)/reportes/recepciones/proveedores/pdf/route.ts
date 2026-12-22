@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { datosExportacion } from '@/lib/recepcionesExportar';
 import { pdfRankingProveedores, pdfResumenProveedor, respuestaPdf } from '@/lib/pdf/RecepcionesPdf';
 import { baseProveedores } from '@/lib/recepcionesReportes';
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
  * PDF de Proveedores: con un solo proveedor elegido, el «Resumen del proveedor» (con firmas y la tabla aplicada);
  * con varios o ninguno, el ranking por peso líquido.
  */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const d = await datosExportacion(peticion.url);
   if (!d.ok) return d.respuesta;
   const base = baseProveedores(d.filas, d.f, d.opciones.productos);
@@ -32,3 +33,5 @@ export async function GET(peticion: Request) {
   const pdf = await pdfRankingProveedores({ titulo: 'Recepciones por proveedor', filtros: d.filtros, autor: d.autor, emitido }, base);
   return respuestaPdf(pdf, `proveedores-recepcion-${d.f.desde}-al-${d.f.hasta}.pdf`, descargar);
 }
+
+export const GET = descarga(generar);

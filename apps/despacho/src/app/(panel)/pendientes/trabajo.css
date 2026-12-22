@@ -1,0 +1,46 @@
+/* Mi trabajo de hoy (F1, diseño Subframe «F1 · 04 y 05»). */
+.tra-pagina { display: flex; flex-direction: column; gap: var(--e14, 14px); }
+.tra-cabecera { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--e12, 12px) var(--e24, 24px); flex-wrap: wrap; }
+.tra-cabecera h1 { margin: 0; font-size: var(--t22, 22px); }
+.tra-cabecera p { margin: 2px 0 0; color: var(--gris); font-size: 13.5px; }
+.tra-cabecera form { display: flex; gap: 8px; }
+.tra-cabecera input[type='search'] { min-width: 280px; }
+.tra-cifras { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+.tra-cifras a { padding: var(--e12, 12px) var(--e16, 16px); color: #4a3a2c; text-decoration: none; font-size: var(--t14, 14px); border-left: 1px solid var(--borde); }
+.tra-cifras a:first-child { border-left: 0; }
+.tra-cifras a:hover { background: #f6faf7; }
+.tra-cifras a[aria-current] { background: #e8f5ed; }
+.tra-cifras strong { font-size: var(--t18, 18px); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tra-cifras .rojo strong, .tra-rojo { color: #b3261e; }
+.tra-cifras .ambar strong, .tra-ambar { color: #8a5a00; }
+.tra-filtros { display: flex; flex-wrap: wrap; gap: 8px var(--e20, 20px); align-items: center; }
+.tra-modulos { display: flex; flex-wrap: wrap; gap: 4px var(--e14, 14px); font-size: 13.5px; }
+.tra-modulos a { color: var(--gris); text-decoration: none; padding: 6px 0; }
+.tra-modulos a:hover { color: #1d2420; }
+.tra-modulos a[aria-current] { color: #00612a; font-weight: 600; }
+.tra-tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+.tra-envoltura { overflow-x: auto; }
+.tra-tabla { width: 100%; border-collapse: collapse; font-size: var(--t14, 14px); }
+.tra-tabla th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--gris); padding: var(--e10, 10px) var(--e14, 14px); border-bottom: 1px solid var(--borde); background: #fafbfa; }
+.tra-tabla td { padding: var(--e10, 10px) var(--e14, 14px); border-bottom: 1px solid #eef0ee; vertical-align: top; }
+.tra-tabla tr:last-child td { border-bottom: 0; }
+.tra-tabla td a { font-weight: 600; white-space: nowrap; }
+.tra-detalle { display: block; color: var(--gris); font-size: 13px; }
+.tra-prioridad { font-weight: 600; }
+.tra-prioridad.alta { color: #b3261e; }
+.tra-prioridad.baja { font-weight: 500; color: var(--gris); }
+.tra-vacio { padding: var(--e28, 28px) var(--e18, 18px); color: var(--gris); text-align: center; margin: 0; }
+.tra-pie { margin: 0; font-size: 13px; color: var(--gris); }
+@media (max-width: 760px) {
+  .tra-cifras { grid-template-columns: 1fr 1fr; }
+  .tra-cifras a:nth-child(3) { border-left: 0; }
+  .tra-cifras a:nth-child(n + 3) { border-top: 1px solid var(--borde); }
+  .tra-cabecera form { width: 100%; }
+  .tra-cabecera input[type='search'] { min-width: 0; flex: 1; }
+  .tra-tabla thead { display: none; }
+  .tra-tabla tr { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--e12, 12px); padding: var(--e12, 12px) var(--e14, 14px); border-bottom: 1px solid var(--borde); }
+  .tra-tabla td { padding: 0; border: 0; }
+  .tra-tabla td[data-t='Pendiente'] { grid-column: 1 / -1; order: -1; }
+  .tra-tabla td[data-t='Módulo'] { grid-column: 1; }
+  .tra-tabla td[data-t='Acción'] a { display: inline-flex; align-items: center; min-height: var(--a44, 44px); }
+}

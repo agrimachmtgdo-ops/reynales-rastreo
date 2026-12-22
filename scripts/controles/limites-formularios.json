@@ -4,9 +4,9 @@
     { "archivo": "apps/despacho/src/app/(panel)/erp/ventas-locales/page.tsx", "campo": "placa", "tabla": "vl_notas", "columna": "placa" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/ventas-locales/page.tsx", "campo": "conductor", "tabla": "vl_notas", "columna": "conductor" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/ventas-locales/page.tsx", "campo": "destino", "tabla": "vl_notas", "columna": "destino" },
-    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "referencia", "tabla": "erp_cobros", "columna": "referencia" },
-    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "cheque_numero", "tabla": "erp_cobros", "columna": "cheque_numero" },
-    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "cheque_banco", "tabla": "erp_cobros", "columna": "cheque_banco" },
+    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/Cobros.tsx", "campo": "referencia", "tabla": "erp_cobros", "columna": "referencia" },
+    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/Cobros.tsx", "campo": "cheque_numero", "tabla": "erp_cobros", "columna": "cheque_numero" },
+    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/Cobros.tsx", "campo": "cheque_banco", "tabla": "erp_cobros", "columna": "cheque_banco" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "documento", "tabla": "erp_cxc_iniciales", "columna": "documento" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "nota", "tabla": "erp_cxc_iniciales", "columna": "nota" }
   ]

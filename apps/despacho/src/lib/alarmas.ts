@@ -37,6 +37,28 @@ export const NIVELES: { id: NivelAlarma; titulo: string; ayuda: string }[] = [
   { id: 'escalada', titulo: 'Escaladas', ayuda: 'Su equipo no las atendió a tiempo' },
 ];
 
+/**
+ * Definición única de «espera a gerencia»: abierta (nadie la tomó ni la pospuso) y de un nivel que pide a gerencia.
+ * La usan el contador de la cabecera, las tarjetas, las pestañas y la lista de «Pendientes», para que digan lo mismo.
+ */
+export const NIVELES_GERENCIA: NivelAlarma[] = ['urgente', 'decidir', 'escalada'];
+export const esperaGerencia = (a: Pick<Alarma, 'estado' | 'nivel'>) => a.estado === 'abierta' && NIVELES_GERENCIA.includes(a.nivel);
+
+/** Grupos de «Pendientes» (vistas y tarjetas), siempre sobre la misma lista. */
+export function agruparAlarmas(vivas: Alarma[]): {
+  abiertas: Alarma[]; enAtencion: Alarma[]; pospuestas: Alarma[]; deResumen: Alarma[]; porNivel: Record<string, number>; atencionPorNivel: Record<string, number>;
+} {
+  const abiertas = vivas.filter(esperaGerencia);
+  const enAtencion = vivas.filter((a) => a.estado === 'en_atencion' && a.nivel !== 'resumen');
+  const contar = (lista: Alarma[]) => Object.fromEntries(NIVELES_GERENCIA.map((n) => [n, lista.filter((a) => a.nivel === n).length]));
+  return {
+    abiertas, enAtencion,
+    pospuestas: vivas.filter((a) => a.estado === 'pospuesta' && a.nivel !== 'resumen'),
+    deResumen: vivas.filter((a) => a.nivel === 'resumen'),
+    porNivel: contar(abiertas), atencionPorNivel: contar(enAtencion),
+  };
+}
+
 export const AREAS: Record<string, string> = {
   misiones: 'Logística', comercial: 'Comercial', precios: 'Comercial', almacen: 'Almacén',
   produccion: 'Producción', administracion: 'Administración',

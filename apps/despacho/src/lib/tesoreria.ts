@@ -3,6 +3,7 @@
  * Textos y cálculos puros de las pantallas Cuentas y cajas, Terceros, Conceptos y Centros de costo (una sola empresa).
  * Los permisos y las reglas viven en la base (20280201000100_erp_e1_base.sql); aquí solo se muestran.
  */
+import { fechaBo } from './fechas.ts';
 
 export type Moneda = 'USD' | 'BOB';
 export type VistaTesoreria = 'cuentas' | 'terceros' | 'conceptos' | 'centros';
@@ -56,12 +57,10 @@ export function textoFaltan(n: number): string {
   return n === 1 ? 'Falta 1' : `Faltan ${n}`;
 }
 
-/** Fecha AAAA-MM-DD → «31-dic-2026». */
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+/** Fecha AAAA-MM-DD → «31/12/2026». */
 export function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const [a, m, d] = iso.slice(0, 10).split('-').map(Number);
-  return `${d}-${MESES[(m ?? 1) - 1]}-${a}`;
+  return fechaBo(iso.slice(0, 10));
 }
 
 export interface SaldoCuenta {

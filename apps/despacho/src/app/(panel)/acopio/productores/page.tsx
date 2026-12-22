@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ImportarProductores from '@/componentes/ImportarProductores';
 import { importarProductores, revisarProductores } from '../acciones';
@@ -14,7 +15,7 @@ type Productor = { id: string; codigo: string; nombre: string; documento: string
 export default async function PaginaProductores({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const sp = await searchParams;
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const config = await leerConfiguracion(supabase);
   const cabecera = (
     <CabeceraAcopio titulo="Productores de maní" seccion="productores" permisos={permisos}
@@ -22,10 +23,13 @@ export default async function PaginaProductores({ searchParams }: { searchParams
   );
   if (!config?.tipo_proveedor_id) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">{cabecera}
         <div className="mensaje-error">Falta elegir el tipo de proveedor de los productores.
           {permisos.esAdmin ? <> Hágalo en <Link href="/acopio/configuracion">Configuración</Link>.</> : ' Pídaselo al administrador.'}</div>
       </section>
+      </>
     );
   }
   const { data, error } = await supabase.from('proveedores')
@@ -36,6 +40,8 @@ export default async function PaginaProductores({ searchParams }: { searchParams
   const lista = q ? todos.filter((p) => `${p.codigo} ${p.nombre} ${p.documento ?? ''} ${p.zona ?? ''} ${p.municipio ?? ''}`.toLowerCase().includes(q)) : todos;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       {permisos.editaPlanta && <ImportarProductores revisar={revisarProductores} importar={importarProductores} />}
@@ -64,5 +70,6 @@ export default async function PaginaProductores({ searchParams }: { searchParams
       </div>
       {lista.length > 1000 && <p className="rp-ayuda">Se muestran los primeros 1.000: use el buscador para encontrar a los demás.</p>}
     </section>
+    </>
   );
 }

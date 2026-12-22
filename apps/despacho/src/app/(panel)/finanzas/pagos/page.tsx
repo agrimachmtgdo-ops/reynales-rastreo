@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -20,14 +22,14 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Pagos</h1><p>Los pagos los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Pagos</h1><p>Los pagos los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const { domingo } = semanaDe(hoy);
   const hasta = sp.hasta && /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta) ? sp.hasta : domingo;
   const [pg, pr] = await Promise.all([supabase.rpc('fin_pagables', { p_hasta: hasta }), supabase.rpc('fin_propuestas', { p_estado: null })]);
   if (pg.error || pr.error) {
-    return <section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de pagos (20280228000100_fin_f4_pagos.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Pagos</h1><div className="mensaje-error">{mensajeLectura('esta información', pg.error ?? pr.error)}</div></section></>;
   }
   const pagables = leerPagables(pg.data);
   const libres = pagables.filter((p) => !p.en_propuesta);
@@ -36,6 +38,8 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const totalLibre = porMoneda(libres, (p) => p.saldo);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -119,5 +123,6 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
         )}
       </section>
     </div>
+    </>
   );
 }

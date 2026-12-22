@@ -61,7 +61,7 @@ export async function reasignarCartera(de: string, _: Resultado | null, f: FormD
   const { data, error } = await supabase.rpc('reasignar_cartera', { p_de: de, p_a: a });
   if (error) {
     const falta = error.message.includes('reasignar_cartera') && (error.message.includes('Could not find') || error.message.includes('does not exist'));
-    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de Pedidos · Entrega 2.' : mensajeError(error) };
+    return { ok: false, mensaje: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath('/usuarios');
   revalidatePath('/pedidos');
@@ -79,7 +79,7 @@ export async function fijarEnlaceApp(_: Resultado | null, f: FormData): Promise<
   const { error } = await supabase.rpc('fijar_enlace_app_chofer', { p_enlace: enlace });
   if (error) {
     if (/fijar_enlace_app_chofer|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
-      return { ok: false, mensaje: 'Falta aplicar la migración 20270117000100_enlace_app_chofer en Supabase.' };
+      return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     }
     return { ok: false, mensaje: mensajeError(error) };
   }
@@ -98,7 +98,7 @@ export async function fijarEnlaceAppIos(_: Resultado | null, f: FormData): Promi
   const { error } = await supabase.rpc('fijar_enlace_app_chofer_ios', { p_enlace: enlace });
   if (error) {
     if (/fijar_enlace_app_chofer_ios|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
-      return { ok: false, mensaje: 'Falta aplicar la migración 20280302000100_enlace_app_chofer_ios en Supabase.' };
+      return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     }
     return { ok: false, mensaje: mensajeError(error) };
   }

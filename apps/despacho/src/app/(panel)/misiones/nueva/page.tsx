@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCatalogosCamion } from '@/lib/catalogos';
@@ -23,6 +24,8 @@ export default async function PaginaNuevaMision() {
   const destinos = (ubicaciones.data ?? []).filter((u) => u.tipo === 'destino');
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-formulario-pedido pagina-nueva-mision">
       <div className="cabecera-pagina">
         <div>
@@ -116,5 +119,6 @@ export default async function PaginaNuevaMision() {
         </>}
       />
     </div>
+    </>
   );
 }

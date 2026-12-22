@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioCotizacion from '@/componentes/FormularioCotizacion';
 import { opcionesCotizacion } from '@/lib/cotizacionesServidor';
@@ -16,7 +17,7 @@ type DesdeProspecto = { id: string; empresa: string | null; cliente_id: string |
 export default async function PaginaNuevaCotizacion({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { puedeCargar } = await permisosPedidos();
   if (!puedeCargar) {
-    return <section className="tarjeta"><h1>Nueva cotización</h1><p>Solo el administrador o un comercial cotizan.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Nueva cotización</h1><p>Solo el administrador o un comercial cotizan.</p><Link href="/pedidos/cotizaciones">Volver</Link></section></>;
   }
   const sp = await searchParams;
   const [o, libres] = await Promise.all([opcionesCotizacion(), cargarLibres()]);
@@ -109,6 +110,8 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
   }
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
         <div>
@@ -135,5 +138,6 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
         : <FormularioCotizacion id={null} {...o} libres={libres} inicial={inicial} lineasIniciales={lineasIniciales} conversacion={desdeChat?.conversacion ?? null}
             lugarPedidoInicial={desdeChat?.datos.destino ?? null} />}
     </div>
+    </>
   );
 }

@@ -1,6 +1,7 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
-import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
+import ChipPagoPedido, { AVISO_ANTICIPADO, AVISO_SIN_COMPROBAR, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { notFound } from 'next/navigation';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -207,6 +208,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     ...(sacos && c.sacos_contados != null && sacos.esperados !== c.sacos_contados ? [`Se contaron ${c.sacos_contados.toLocaleString('es-BO')} sacos y los lotes suman ${sacos.esperados.toLocaleString('es-BO')}`] : []),
     ...(cerrada && !c.cuadrilla ? ['Carga cerrada sin cuadrilla de estiba'] : []),
     ...(pagoPedido?.anticipadoSinPago ? [AVISO_ANTICIPADO] : []),
+    ...(pagoPedido?.sinComprobar ? [AVISO_SIN_COMPROBAR] : []),
   ];
   const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
   const accionCierre = enFabrica && !cerrada && puedeCerrar;
@@ -215,6 +217,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const editable = enFabrica && puedeCargar;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen ficha-camion">
       <nav className="migas-ficha no-imprimir" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Camión {c.vehiculo?.placa ?? ''}</span></nav>
 
@@ -390,6 +394,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
         </div>
       )}
     </section>
+    </>
   );
 }
 

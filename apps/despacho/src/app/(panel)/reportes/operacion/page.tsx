@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarMetas } from '@/lib/metasServidor';
@@ -10,7 +12,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fechaCorta = (f: string) => fechaBo(f);
 
 /** Reporte de operación: misiones entregadas, por fecha de entrega (hora de Bolivia). */
 export default async function PaginaOperacion({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -29,6 +31,7 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
   const mes = mesAnterior();
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="operacion" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
         titulo="Reporte de operación"
         descripcion={<>

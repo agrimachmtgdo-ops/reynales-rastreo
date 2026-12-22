@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -30,7 +31,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
     <NavReportes activa="recepciones" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
       titulo="Resumen de recepciones" descripcion="Soya y aditivos recibidos en planta, con su calidad y descuentos. Cifras en kg." acciones={acciones} />
   );
-  if (!permisos.veReportesPlanta) return <>{nav()}<SinAccesoPlanta /></>;
+  if (!permisos.veReportesPlanta) return <><AvisoLectura />{nav()}<SinAccesoPlanta /></>;
 
   const [{ filas, anteriores, error }, opciones, { metas }] = await Promise.all([
     cargarConAnterior(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase),
@@ -57,6 +58,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
 
   return (
     <>
+      <AvisoLectura />
       {nav(<AccionesRecepcionesReporte base={RUTA} f={f} />)}
       <BarraRecepcionesReporte ruta={RUTA} f={f} opciones={opciones} hoy={hoy} />
       {error && <p className="mensaje-error tarjeta">No se pudieron leer las recepciones: {error}</p>}

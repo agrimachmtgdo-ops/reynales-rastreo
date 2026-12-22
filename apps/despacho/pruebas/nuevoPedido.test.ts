@@ -67,7 +67,7 @@ test('paso 3: semáforo del plazo y textos de días', () => {
   assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: '2026-12-11', dias_carga: 5 }), 'ok');
   assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: '2026-12-05', dias_carga: 0 }), 'no_alcanza');
   assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: null, dias_carga: null }), 'sin_ruta');
-  assert.equal(diaCorto('2026-12-12'), 'sáb 12 dic');
+  assert.equal(diaCorto('2026-12-12'), 'sáb 12/12/2026');
   assert.equal(textoDiasRecepcion([1, 2, 3, 4, 5, 6]), 'lunes a sábado');
   assert.equal(textoDiasRecepcion([1, 2, 3, 4, 5]), 'lunes a viernes');
   assert.equal(textoDiasRecepcion([1, 3, 5]), 'lun, mié, vie');

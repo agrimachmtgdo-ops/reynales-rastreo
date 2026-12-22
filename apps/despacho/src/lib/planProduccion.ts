@@ -494,4 +494,4 @@ export function claseStock(kg: number, seguridadKg: number): 'cubierto' | 'bajo'
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 export const nombreDia = (fecha: string) => DIAS[diaSemana(fecha)];
 /** «03/12». */
-export const fechaCorta = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
+export const fechaCorta = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}`;

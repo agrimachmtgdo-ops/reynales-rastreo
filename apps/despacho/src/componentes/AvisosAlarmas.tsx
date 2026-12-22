@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { sonar } from './AvisosWhatsApp';
+import { NIVELES_GERENCIA } from '@/lib/alarmas';
 
 type Aviso = { id: string; tipo: string; nivel: 'urgente' | 'decidir' | 'escalada'; titulo: string; detalle: string | null };
-/** Bandeja v3: los chats por responder viven en la bandeja de WhatsApp; esta barra no los mezcla. */
+/** Los chats por responder ya suenan en la bandeja de WhatsApp: aquí se cuentan (igual que en «Pendientes»), pero no suenan otra vez. */
 const TIPOS_CHAT = ['whatsapp_escalada', 'whatsapp_urgente'];
 const CLAVE = 'alarmas-avisadas';
 const CLAVE_RESUMEN = 'alarmas-resumen-avisado';
@@ -38,30 +39,36 @@ function avisarResumen(c: Campana | null) {
  * Campana del centro de alarmas en todo el panel, para gerencia y administración: cada minuto
  * cuenta lo que espera su intervención. Lo nuevo suena (urgente con tres tonos) y, si se permitió,
  * sale como notificación del navegador. «Por decidir» y «Escaladas» suenan a gerencia, o al
- * administrador cuando gerencia marcó «Fuera de oficina» (E2); las urgentes, a ambos. Solo con el panel abierto: el aviso al celular llega en E3.
+ * administrador cuando gerencia marcó «Fuera de oficina» (E2); las urgentes, a ambos.
+ * El número es el total exacto de la base, con la misma definición que «Pendientes» (esperaGerencia en lib/alarmas).
  */
 export default function AvisosAlarmas() {
   const ruta = usePathname();
-  const [avisos, setAvisos] = useState<Aviso[]>([]);
+  const [total, setTotal] = useState(0);
+  const [urgentes, setUrgentes] = useState(0);
+  const [primera, setPrimera] = useState<Aviso | null>(null);
+  const [falla, setFalla] = useState(false);
   const [permiso, setPermiso] = useState<NotificationPermission | 'no'>('no');
   const avisadas = useRef<Set<string> | null>(null);
 
   const leer = useCallback(async () => {
     const supabase = crearClienteNavegador();
-    const [{ data, error }, { data: c }] = await Promise.all([
-      supabase
-        .from('alarmas')
-        .select('id, tipo, nivel, titulo, detalle')
-        .eq('estado', 'abierta')
-        .in('nivel', ['urgente', 'decidir', 'escalada'])
-        .not('tipo', 'in', `(${TIPOS_CHAT.join(',')})`)
-        .order('desde')
-        .limit(100),
+    const abiertas = (niveles: string[]) => supabase.from('alarmas')
+      .select('id, tipo, nivel, titulo, detalle', { count: 'exact' }).eq('estado', 'abierta').in('nivel', niveles);
+    const [recientes, porUrgencia, { data: c }] = await Promise.all([
+      // Las más nuevas primero: una alarma recién nacida siempre entra en esta lista, aunque haya cientos abiertas.
+      abiertas(NIVELES_GERENCIA).order('creada_en', { ascending: false }).limit(100),
+      abiertas(['urgente']).order('desde').limit(100),
       supabase.rpc('alarmas_campana'),
     ]);
-    if (error) return; // sin la migración, o sin señal: no se muestra nada
-    const lista = (data ?? []) as Aviso[];
-    setAvisos(lista);
+    if (recientes.error || porUrgencia.error) { setFalla(true); return; } // se conserva el último número, marcado «sin actualizar»
+    setFalla(false);
+    const deUrgencia = (porUrgencia.data ?? []) as Aviso[];
+    const todas = [...deUrgencia, ...((recientes.data ?? []) as Aviso[]).filter((a) => a.nivel !== 'urgente')];
+    setTotal(recientes.count ?? todas.length);
+    setUrgentes(porUrgencia.count ?? deUrgencia.length);
+    setPrimera(todas[0] ?? null);
+    const lista = todas.filter((a) => !TIPOS_CHAT.includes(a.tipo));
     // E2: «Por decidir» y «Escaladas» le suenan a gerencia; al administrador, solo si gerencia está fuera de oficina.
     // Sin la migración E2 (c nulo), suenan como en E1.
     const campana = (c ?? null) as Campana | null;
@@ -76,12 +83,12 @@ export default function AvisosAlarmas() {
     if (!nuevas.some(meSuena)) return; // se ven en la barra, sin sonido
     const urgente = nuevas.find((a) => a.nivel === 'urgente');
     sonar(Boolean(urgente));
-    const primera = urgente ?? nuevas.find(meSuena)!;
+    const aviso = urgente ?? nuevas.find(meSuena)!;
     if ('Notification' in window && Notification.permission === 'granted') {
       try {
-        const n = new Notification(primera.nivel === 'urgente' ? `Urgente: ${primera.titulo}` : primera.titulo, {
-          body: primera.detalle ?? (nuevas.length > 1 ? `y ${nuevas.length - 1} más en Pendientes` : 'Abra Pendientes para atenderla.'),
-          tag: `alarma-${primera.id}`, icon: '/iconos/icono-192.png',
+        const n = new Notification(aviso.nivel === 'urgente' ? `Urgente: ${aviso.titulo}` : aviso.titulo, {
+          body: aviso.detalle ?? (nuevas.length > 1 ? `y ${nuevas.length - 1} más en Pendientes` : 'Abra Pendientes para atenderla.'),
+          tag: `alarma-${aviso.id}`, icon: '/iconos/icono-192.png',
         });
         n.onclick = () => { window.focus(); window.location.href = '/pendientes'; };
       } catch { /* algunos celulares solo permiten notificaciones desde el service worker */ }
@@ -95,16 +102,16 @@ export default function AvisosAlarmas() {
     return () => clearInterval(id);
   }, [leer]);
 
-  if (avisos.length === 0 || ruta.startsWith('/pendientes')) return null;
-  const urgentes = avisos.filter((a) => a.nivel === 'urgente');
-  const primera = urgentes[0] ?? avisos[0]!;
-  const resto = avisos.length - 1;
+  if (ruta.startsWith('/pendientes') || (total === 0 && !falla)) return null;
+  const resto = total - 1;
   // Revisión 12-dic-2026: botón compacto en la cabecera (antes, una franja en cada página). El detalle va en el nombre accesible.
   return (
     <>
-      <Link className={`aviso-chip${urgentes.length ? ' urgente' : ''}`} href="/pendientes"
-        aria-label={`Pendientes de gerencia: ${avisos.length}. ${urgentes.length ? 'Urgente: ' : ''}${primera.titulo}${resto > 0 ? `, y ${resto} más` : ''}.`}>
-        Pendientes <span className="aviso-chip-n">{avisos.length}</span>{urgentes.length > 0 && <span className="aviso-chip-nota">urgente</span>}
+      <Link className={`aviso-chip${urgentes ? ' urgente' : ''}`} href="/pendientes"
+        title={falla ? 'No se pudo leer el centro de alarmas. Se vuelve a intentar cada minuto.' : undefined}
+        aria-label={`Pendientes de gerencia: ${total}. ${primera ? `${urgentes ? 'Urgente: ' : ''}${primera.titulo}${resto > 0 ? `, y ${resto} más` : ''}.` : ''}${falla ? ' Sin actualizar: no se pudo leer el centro de alarmas.' : ''}`}>
+        Pendientes <span className="aviso-chip-n">{falla && total === 0 ? '?' : total}</span>
+        {falla ? <span className="aviso-chip-nota">sin actualizar</span> : urgentes > 0 && <span className="aviso-chip-nota">urgente</span>}
       </Link>
       {permiso === 'default' && !ruta.startsWith('/comercial/whatsapp') && (
         <button type="button" className="aviso-chip aviso-chip-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>

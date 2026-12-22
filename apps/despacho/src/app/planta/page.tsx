@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -22,6 +23,8 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     redirect(`/produccion/turnos${q ? `?${q}` : ''}${sp.linea ? '#abrir' : ''}`);
   }
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <h1>Turnos</h1>
@@ -32,5 +35,6 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       )}
       <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/planta" />
     </section>
+    </>
   );
 }

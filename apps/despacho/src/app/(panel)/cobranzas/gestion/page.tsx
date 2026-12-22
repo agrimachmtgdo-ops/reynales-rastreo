@@ -1,5 +1,7 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
@@ -27,7 +29,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCobranzas) {
-    return <section className="tarjeta"><h1>Gestión de cobranza</h1><p>La ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Gestión de cobranza</h1><p>La ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const fecha = fechaValida(sp.fecha) && sp.fecha! <= hoy ? sp.fecha! : hoy;
@@ -38,7 +40,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
     supabase.rpc('comerciales'),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Gestión de cobranza</h1><div className="mensaje-error">Falta aplicar en Supabase la migración E4b (20280206000100_erp_e4b_credito_gestion.sql).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Gestión de cobranza</h1><div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
   const clientes = (cli ?? []) as { id: string; razon_social: string; comercial_id: string | null }[];
   const cliente = sp.cliente && clientes.some((c) => c.id === sp.cliente) ? clientes.find((c) => c.id === sp.cliente)! : null;
@@ -71,6 +73,8 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
   const puedeAnotar = permisos.gestionaCobranzas || permisos.esComercial;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-cobranzas pagina-ventas">
       <div className="cabecera-pagina cob-cabecera">
         <div>
@@ -83,6 +87,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
           <Link className="boton secundario" href="/cobranzas">Volver a Cobranzas</Link>
         </div>
       </div>
+      <p className="mensaje-aviso" role="status">Este límite lo revisa la confirmación del pedido. La salida del camión y la venta local revisan el de Cuentas por cobrar, Crédito.</p>
 
       <form className="ven-filtros" method="get" action="/cobranzas/gestion">
         <label>Cliente
@@ -162,7 +167,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
       {!cliente && (
         <section className="tarjeta">
           <h2>Promesas y acciones atrasadas ({atrasadas.length})</h2>
-          {!atrasadas.length ? <p className="ayuda">No hay promesas vencidas ni acciones atrasadas.</p> : (
+          {!atrasadas.length ? <p className="ayuda">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'No hay promesas vencidas ni acciones atrasadas.'}</p> : (
             <ul className="gc-lista">
               {atrasadas.map((g) => <FilaGestion key={g.id} g={g} hoy={hoy} cliente={nombreCliente.get(g.cliente_id)} puede={puedeAnotar} />)}
             </ul>
@@ -243,6 +248,7 @@ export default async function PaginaGestionCobranza({ searchParams }: { searchPa
         </div>
       )}
     </div>
+    </>
   );
 }
 

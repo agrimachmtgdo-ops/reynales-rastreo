@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -55,7 +56,7 @@ export default function ConciliarBanco({ cuentaId, cuenta, moneda, fecha, saldoL
       setEstado({ tipo: 'ok', texto: r.mensaje });
       router.refresh();
     } catch (e) {
-      setEstado({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo guardar la conciliación.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(e, 'No se pudo guardar la conciliación.') });
     } finally {
       setEnviando(false);
     }

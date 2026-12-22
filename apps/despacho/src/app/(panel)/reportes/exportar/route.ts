@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { celdaCsv } from '@/lib/csv';
 import { cargarReporte } from '@/lib/reportesServidor';
 import { leerFiltros, llegadaEstimada, textoMotivo, tiempos } from '@/lib/reportes';
@@ -11,7 +12,7 @@ const celda = celdaCsv;
 const horas = (h: number | null) => (h === null ? '' : h.toFixed(1).replace('.', ','));
 
 /** Exporta el detalle del reporte con los mismos filtros de la página. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const p = Object.fromEntries(new URL(peticion.url).searchParams.entries());
   const filtros = leerFiltros(p);
   const { filas, error } = await cargarReporte(filtros);
@@ -47,3 +48,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);
