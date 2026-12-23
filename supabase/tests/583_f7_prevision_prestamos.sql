@@ -116,11 +116,11 @@ insert into public.cuentas_bancarias (banco, moneda, tipo, clase, unidad_id) val
 insert into public.erp_saldos_iniciales (cuenta_id, fecha, monto, estado) values (:'cb', :'hoy'::date - 1, 300, 'aprobado'), (:'cu', :'hoy'::date - 1, 100, 'aprobado');
 insert into public.tipos_cambio (fecha, bs_por_usd) values (:'hoy', 7) on conflict (fecha) do update set bs_por_usd = 7;
 select pg_temp.como(:'con'); set local role authenticated;
-select pg_temp.verificar((p -> 'inicial' ->> 'BOB')::numeric = 300 and (p -> 'inicial' ->> 'USD')::numeric = 100 and (p ->> 'tc')::numeric = 7
-  and (p -> 'inicial' ->> 'BOB')::numeric + (p -> 'inicial' ->> 'USD')::numeric * (p ->> 'tc')::numeric = 1000, 'A13: 300 Bs y 100 USD con su tasa a la vista; equivalen a 1.000 Bs') from (select pg_temp.prev(:'pb') p) x;
+select pg_temp.verificar((p -> 'inicial' ->> 'BOB')::numeric = 300 and (p -> 'inicial' ->> 'USD')::numeric = 100 and (p -> 'tc' ->> 'valor')::numeric = 7 and (p -> 'tc' ->> 'fecha')::date = :'hoy'::date
+  and (p -> 'inicial' ->> 'BOB')::numeric + (p -> 'inicial' ->> 'USD')::numeric * (p -> 'tc' ->> 'valor')::numeric = 1000, 'A13: 300 Bs y 100 USD con su tasa a la vista; equivalen a 1.000 Bs') from (select pg_temp.prev(:'pb') p) x;
 
 -- ===== Préstamos =====
-select format('{"tercero_id":"%s","unidad_id":"%s","moneda":"USD","capital":10000,"tasa_anual":8,"fecha":"%s","contrato":"PR-583","cuotas":[{"vence":"%s","capital":4000,"interes":200},{"vence":"%s","capital":6000,"interes":120,"cargos":15}]}',
+select format('{"tercero_id":"%s","unidad_id":"%s","moneda":"USD","capital":10000,"tasa_anual":8,"fecha":"%s","contrato":"PR-583","cuotas":[{"vence":"%s","capital":4000,"interes":200},{"vence":"%s","capital":6000,"interes":120,"seguro":9,"comision":4,"otros":2}]}',
   :'acre', :'pa', :'hoy', :'hoy'::date + 30, :'hoy'::date + 60) as prj \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_registrar(%L)', (:'prj'::jsonb || '{"capital":9000}')::text)) like '%suma 10000%', 'las cuotas deben sumar el capital');
 select public.tes_prestamo_registrar(:'prj'::jsonb) as pr \gset
@@ -136,26 +136,78 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_des
 select public.tes_prestamo_desembolsar(:'pr', :'bu', :'hoy', 10000, 'D-1') as de \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_desembolsar(%L, %L, %L, 1, %L)', :'pr', :'bu', :'hoy', 'D-2')) like '%supera el préstamo%', 'no se recibe más que el préstamo');
 select id as cu1 from (select (c ->> 'id')::uuid id, c ->> 'numero' n from jsonb_array_elements(public.tes_prestamo_ver(:'pr') -> 'cuotas') c) x where n = '1' \gset
-select public.tes_prestamo_pagar(:'cu1', :'bu', :'hoy', 1000, 200, 0, 'P-1') as p1 \gset
+select public.tes_prestamo_pagar(:'cu1', :'bu', :'hoy', '{"capital":1000,"interes":200}', 'P-1') as p1 \gset
 reset role;
 select pg_temp.verificar(public.tes__capital(:'pr') = 9000 and public.erp__saldo_cuenta(:'bu', :'hoy') = 8800, 'salen 1.200 de caja y el capital baja solo 1.000');
 select pg_temp.verificar((select sum(saldo) = 9000 and max(lado) = 'pasivo' and max(rubro) = 'prestamos' from public.fin__partidas(:'hoy') where origen_id = :'pr'), 'el consolidado muestra 9.000 de deuda con el banco');
 select pg_temp.como(:'jaf'); set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, 3001, 0, 0, %L)', :'cu1', :'bu', :'hoy', 'P-2')) like '%3000.00 de capital pendiente%', 'no se paga más capital que el de la cuota');
-select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, 0, 50, 0, %L)', :'cu1', :'bu', :'hoy', 'P-2')) like '%los registra el Gerente General%', 'un interés mayor que el del plan lo registra Gerencia');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, %L, %L)', :'cu1', :'bu', :'hoy', '{"capital":3001}', 'P-2')) like '%3000.00 de capital pendiente%', 'no se paga más capital que el de la cuota');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, %L, %L)', :'cu1', :'bu', :'hoy', '{"interes":50}', 'P-2')) like '%los registra el Gerente General%', 'un interés mayor que el del plan lo registra Gerencia');
 select pg_temp.verificar(pg_temp.saldo(pg_temp.prev(:'pa'), 'USD', :'hoy'::date + 30) = 5800 and pg_temp.saldo(pg_temp.prev(:'pa'), 'USD', :'hoy'::date + 60) = -335, 'la previsión descuenta lo ya pagado');
 select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_mov_anular(%L, %L)', :'de', 'Error')) like '%anule antes los pagos%', 'no se anula un desembolso que ya se devolvió en parte');
 select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_anular(%L, %L)', :'pr', 'Error')) like '%Gerente General%', 'un préstamo aprobado lo anula Gerencia');
 select public.tes_prestamo_mov_anular(:'p1', 'Pagado en otra fecha');
 select pg_temp.verificar((select saldo = 10000 from public.tes_prestamos_lista() where id = :'pr') and (public.tes_prestamo_ver(:'pr') -> 'movimientos' -> 1 ->> 'motivo') = 'Pagado en otra fecha', 'anular el pago devuelve el capital y conserva el motivo');
--- Un préstamo anterior al sistema reconoce la deuda sin sumar dinero.
-select public.tes_prestamo_registrar((:'prj'::jsonb || format('{"contrato":"PR-583-I","inicial":true,"fecha":"%s"}', :'hoy'::date - 5)::jsonb)) as pi \gset
+-- Un préstamo anterior al sistema reconoce lo que falta devolver a la fecha de corte, sin sumar dinero.
+select (:'prj'::jsonb || format('{"contrato":"PR-583-I","inicial":true,"fecha":"%s","desembolsado_en":"%s","corte":"%s","capital_original":25000}', :'hoy'::date - 400, :'hoy'::date - 395, :'hoy'::date - 1)::jsonb)::text as pij \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_registrar(%L)', (:'pij'::jsonb || '{"capital_original":9000}')::text)) like '%capital original%'
+  and pg_temp.error_de(format('select public.tes_prestamo_registrar(%L)', (:'pij'::jsonb - 'corte')::text)) like '%a qué fecha corresponde%', 'un préstamo inicial exige el capital original y la fecha de corte');
+reset role;
+select public.erp__saldo_cuenta(:'bu', :'hoy') as antes_usd, (select coalesce(sum(monto), 0) from public.erp__movimientos()) as antes_mov \gset
+select pg_temp.como(:'jaf'); set local role authenticated;
+select public.tes_prestamo_registrar(:'pij'::jsonb) as pi \gset
 select pg_temp.como(:'gg'); select public.tes_prestamo_decidir(:'pi', true, null);
-select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_desembolsar(%L, %L, %L, 1, %L)', :'pi', :'bu', :'hoy', 'D-9')) like '%antes de usar el sistema%' and (select saldo = 10000 from public.tes_prestamos_lista() where id = :'pi'), 'un préstamo inicial reconoce la deuda sin tocar la caja');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_desembolsar(%L, %L, %L, 1, %L)', :'pi', :'bu', :'hoy', 'D-9')) like '%antes de usar el sistema%'
+  and (select saldo = 10000 and capital_original = 25000 and desembolsado_en = :'hoy'::date - 395 from public.tes_prestamos_lista() where id = :'pi'), 'un préstamo inicial reconoce 10.000 pendientes de 25.000');
+reset role;
+select pg_temp.verificar(public.erp__saldo_cuenta(:'bu', :'hoy') = :antes_usd and (select coalesce(sum(monto), 0) from public.erp__movimientos()) = :antes_mov, 'ni la cuenta ni el libro de caja cambian con la apertura');
+select pg_temp.verificar((select sum(saldo) = 10000 from public.fin__partidas(:'hoy') where origen_id = :'pi') and not exists (select 1 from public.fin__partidas(:'hoy'::date - 2) where origen_id = :'pi'), 'la deuda aparece desde la fecha de corte');
+select id as ci1 from public.tes_prestamo_cuotas where prestamo_id = :'pi' and numero = 1 \gset
+select id as ci2 from public.tes_prestamo_cuotas where prestamo_id = :'pi' and numero = 2 \gset
+select pg_temp.como(:'jaf'); set local role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, %L, %L)', :'ci1', :'bu', :'hoy'::date - 1, '{"capital":1}', 'P-9')) like '%ya están descontados%', 'no se registra otra vez un pago anterior al corte');
+select public.tes_prestamo_pagar(:'ci2', :'bu', :'hoy', '{"interes":100,"seguro":9,"comision":4,"otros":2}', 'P-10') as pc \gset
+select pg_temp.verificar((select saldo = 10000 from public.tes_prestamos_lista() where id = :'pi') and (public.tes_prestamo_ver(:'pi') -> 'cuotas' -> 1 -> 'falta') = '{"capital":6000,"interes":20,"seguro":0,"comision":0,"otros":0}'::jsonb, 'interés, seguro, comisión y otros cargos salen de caja sin bajar el capital');
+
+-- ===== Reprogramación =====
+select format('{"prestamo_id":"%s","motivo":"Adenda 1 del banco","cuotas":[{"vence":"%s","capital":10000,"interes":500}]}', :'pi', :'hoy'::date + 80) as plj \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_plan_proponer(%L)', jsonb_set(:'plj'::jsonb, '{cuotas,0,capital}', '9000')::text)) like '%debe sumar 10000%', 'el plan nuevo suma el capital que falta programar');
+select public.tes_plan_proponer(:'plj'::jsonb) as pl2 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_plan_decidir(%L, true, null)', :'pl2')) like '%Gerente General%' and jsonb_array_length(public.tes_prestamo_ver(:'pi') -> 'cuotas') = 2, 'propuesto no cambia nada y lo aprueba Gerencia');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, %L, %L)', :'ci1', :'bu', :'hoy', '{"capital":1}', 'P-9')) like '%en trámite%', 'con un cambio en trámite no se paga capital');
+select pg_temp.como(:'gg'); select public.tes_plan_decidir(:'pl2', true, null);
+select pg_temp.verificar((select saldo = 10000 and proximo_vence = :'hoy'::date + 80 and proximo_monto = 10500 from public.tes_prestamos_lista() where id = :'pi') and jsonb_array_length(public.tes_prestamo_ver(:'pi') -> 'planes') = 2, 'reprogramado: misma deuda, plan nuevo y el anterior guardado');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_prestamo_pagar(%L, %L, %L, %L, %L)', :'ci1', :'bu', :'hoy', '{"capital":1}', 'P-9')) like '%ya no está vigente%', 'no se paga una cuota del plan reemplazado');
+
+-- ===== Pago anticipado de capital =====
+select pg_temp.como(:'jaf');
+select public.tes_plan_proponer(format('{"prestamo_id":"%s","motivo":"Pago anticipado con carta del banco","anticipo_capital":4000,"anticipo_interes":30,"anticipo_cargos":5,"anticipo_fecha":"%s","cuotas":[{"vence":"%s","capital":6000,"interes":250}]}', :'pi', :'hoy'::date + 5, :'hoy'::date + 80)::jsonb) as pl3 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_plan_pagar(%L, %L, %L, %L)', :'pl3', :'bu', :'hoy', 'A-1')) like '%todavía no está aprobado%', 'el anticipo espera a Gerencia');
+select pg_temp.como(:'gg'); select public.tes_plan_decidir(:'pl3', true, null);
+select pg_temp.verificar((select count(*) = 2 and sum((f ->> 'monto')::numeric) = 10285 and sum((f ->> 'capital')::numeric) = 10000 from jsonb_array_elements(pg_temp.prev(:'pa') -> 'flujo') f where f ->> 'concepto' like 'Préstamo ' || (select numero from public.tes_prestamos_lista() where id = :'pi') || '%'), 'la previsión pasa al anticipo y al plan nuevo, sin sumar el anterior');
+select pg_temp.como(:'jaf');
+select public.tes_plan_pagar(:'pl3', :'bu', :'hoy', 'A-1') as an \gset
+select pg_temp.verificar((select saldo = 6000 and proximo_monto = 6250 from public.tes_prestamos_lista() where id = :'pi'), 'al pagarlo el capital baja 4.000 y rige el plan nuevo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.tes_plan_pagar(%L, %L, %L, %L)', :'pl3', :'bu', :'hoy', 'A-1')) like '%ya se hizo%', 'el anticipo no se paga dos veces');
+reset role;
+select pg_temp.verificar(public.erp__saldo_cuenta(:'bu', :'hoy') = :antes_usd - 115 - 4035, 'de la cuenta salen 4.035');
+select pg_temp.como(:'jaf'); set local role authenticated;
+select public.tes_prestamo_mov_anular(:'an', 'El banco lo devolvió');
+select pg_temp.verificar((select saldo = 10000 and proximo_monto = 10500 from public.tes_prestamos_lista() where id = :'pi'), 'al anular el anticipo vuelven el capital y el plan anterior');
+select pg_temp.como(:'gg'); select public.tes_plan_retirar(:'pl3', 'Ya no se pagará');
+select pg_temp.verificar((select sum((f ->> 'capital')::numeric) = 10000 and count(*) = 1 from jsonb_array_elements(pg_temp.prev(:'pa') -> 'flujo') f where f ->> 'concepto' like 'Préstamo ' || (select numero from public.tes_prestamos_lista() where id = :'pi') || '%'), 'retirado el cambio, la previsión vuelve al plan vigente');
+
+-- ===== Escenarios =====
+select pg_temp.verificar((e -> 'base' ->> 'cobros_pct')::numeric = 100 and (e -> 'conservador' ->> 'cobros_pct')::numeric = 100 and (e -> 'optimista' ->> 'cobros_atraso')::int = 0 and e -> 'conservador' ->> 'ajustado_en' is null, 'los porcentajes y días nacen neutros: los define Gerencia') from (select pg_temp.prev(:'pa') -> 'escenarios' e) x;
+select pg_temp.verificar(pg_temp.error_de('select public.tes_escenario_fijar(''base'', ''{}'')') like '%no se ajusta%', 'el escenario base no se ajusta');
+select public.tes_escenario_fijar('conservador', '{"cobros_pct":80,"cobros_atraso":15,"estimaciones":"salidas","vencido_pagar":true,"vencido_cobrar_pct":0,"vencido_cobrar_dias":0}');
+select pg_temp.verificar((pg_temp.prev(:'pa') -> 'escenarios' -> 'conservador' ->> 'cobros_pct')::numeric = 80, 'Gerencia ajusta el conservador');
+select pg_temp.como(:'jaf');
+select pg_temp.verificar(pg_temp.error_de('select public.tes_escenario_fijar(''optimista'', ''{}'')') like '%Gerente General%', 'los supuestos los fija el Gerente General');
 
 -- ===== Compromisos, mínimo y versiones =====
 select pg_temp.como(:'con');
-select public.tes_compromiso_registrar(format('{"sentido":"salida","clase":"compromiso","concepto":"Sueldos 583","unidad_id":"%s","moneda":"BOB","monto":70,"fecha":"%s","veces":3,"cada":"mes"}', :'pb', :'hoy'::date + 1)::jsonb);
+select public.tes_compromiso_registrar(format('{"sentido":"salida","clase":"compromiso","rubro":"sueldos","concepto":"Sueldos 583","unidad_id":"%s","moneda":"BOB","monto":70,"fecha":"%s","veces":3,"cada":"mes"}', :'pb', :'hoy'::date + 1)::jsonb);
 select public.tes_compromiso_registrar(format('{"sentido":"entrada","clase":"estimacion","concepto":"Venta esperada 583","unidad_id":"%s","moneda":"BOB","monto":1000,"fecha":"%s"}', :'pb', :'hoy'::date + 2)::jsonb);
 select pg_temp.verificar(pg_temp.saldo(pg_temp.prev(:'pb'), 'BOB', :'hoy'::date + 80) = 90 and pg_temp.saldo(pg_temp.prev(:'pb'), 'BOB', :'hoy'::date + 80, true) = 1090, 'los sueldos se repiten tres meses; la venta esperada solo está en el escenario ampliado');
 select pg_temp.verificar(pg_temp.error_de('select public.tes_minimo_fijar(''BOB'', 100)') like '%lo fija%', 'la contadora no fija el saldo mínimo');

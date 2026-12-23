@@ -710,7 +710,7 @@ export async function registrarPrestamo(f: FormData) {
   if (plan.error) volver(f, { ok: false, texto: plan.error });
   const datos = {
     tercero_id: uuid(texto(f, 'tercero')), unidad_id: uuid(texto(f, 'unidad')), moneda: texto(f, 'moneda'), capital: leerMonto(texto(f, 'capital')), tasa_anual: leerMonto(texto(f, 'tasa')),
-    fecha: fechaO(f, 'fecha'), contrato: texto(f, 'contrato'), inicial: texto(f, 'inicial') === 'si', nota: texto(f, 'nota'), cuotas: plan.cuotas,
+    fecha: fechaO(f, 'fecha'), contrato: texto(f, 'contrato'), inicial: texto(f, 'inicial') === 'si', capital_original: leerMonto(texto(f, 'capital_original')), desembolsado_en: fechaO(f, 'desembolsado_en'), corte: fechaO(f, 'corte'), nota: texto(f, 'nota'), cuotas: plan.cuotas,
   };
   await llamar(f, 'tes_prestamo_registrar', { p: datos }, 'Préstamo registrado. Espera la decisión del Gerente General.', (id) => `/erp/prestamos?id=${id}`);
 }
@@ -732,9 +732,42 @@ export async function desembolsarPrestamo(f: FormData) {
 
 export async function pagarCuota(f: FormData) {
   await llamar(f, 'tes_prestamo_pagar', {
-    p_cuota: uuid(texto(f, 'cuota')), p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_capital: leerMonto(texto(f, 'capital')) ?? 0,
-    p_interes: leerMonto(texto(f, 'interes')) ?? 0, p_cargos: leerMonto(texto(f, 'cargos')) ?? 0, p_referencia: texto(f, 'referencia'),
+    p_cuota: uuid(texto(f, 'cuota')), p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_referencia: texto(f, 'referencia'),
+    p_montos: Object.fromEntries(['capital', 'interes', 'seguro', 'comision', 'otros'].map((k) => [k, leerMonto(texto(f, k)) ?? 0])),
   }, 'Pago de la cuota registrado.');
+}
+
+export async function proponerPlan(f: FormData) {
+  const lineas = texto(f, 'cuotas') ?? '';
+  const plan = lineas.trim() ? leerCuotas(lineas) : { cuotas: [], error: null };
+  if (plan.error) volver(f, { ok: false, texto: plan.error });
+  const datos = {
+    prestamo_id: uuid(texto(f, 'id')), motivo: texto(f, 'motivo'), anticipo_capital: leerMonto(texto(f, 'anticipo_capital')), anticipo_interes: leerMonto(texto(f, 'anticipo_interes')),
+    anticipo_cargos: leerMonto(texto(f, 'anticipo_cargos')), anticipo_fecha: fechaO(f, 'anticipo_fecha'), cuotas: plan.cuotas,
+  };
+  await llamar(f, 'tes_plan_proponer', { p: datos }, 'Cambio de plan registrado. Espera la decisión del Gerente General.');
+}
+
+export async function decidirPlan(f: FormData) {
+  const si = texto(f, 'decision') === 'aprobar';
+  await llamar(f, 'tes_plan_decidir', { p_plan: uuid(texto(f, 'id')), p_aprobar: si, p_motivo: texto(f, 'motivo') }, si ? 'Cambio de plan aprobado.' : 'Cambio de plan rechazado.');
+}
+
+export async function retirarPlan(f: FormData) {
+  await llamar(f, 'tes_plan_retirar', { p_plan: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Cambio de plan retirado.');
+}
+
+export async function pagarAnticipo(f: FormData) {
+  await llamar(f, 'tes_plan_pagar', { p_plan: uuid(texto(f, 'id')), p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_referencia: texto(f, 'referencia') }, 'Pago anticipado registrado. Rige el plan nuevo.');
+}
+
+export async function fijarEscenario(f: FormData) {
+  await llamar(f, 'tes_escenario_fijar', {
+    p_clave: texto(f, 'clave'), p: {
+      cobros_pct: leerMonto(texto(f, 'cobros_pct')), cobros_atraso: texto(f, 'cobros_atraso'), estimaciones: texto(f, 'estimaciones'), vencido_pagar: texto(f, 'vencido_pagar') === 'si',
+      vencido_cobrar_pct: leerMonto(texto(f, 'vencido_cobrar_pct')), vencido_cobrar_dias: texto(f, 'vencido_cobrar_dias'),
+    },
+  }, 'Supuestos guardados.');
 }
 
 export async function anularMovPrestamo(f: FormData) {
@@ -752,7 +785,7 @@ export async function fijarMinimo(f: FormData) {
 
 export async function registrarCompromiso(f: FormData) {
   const datos = {
-    sentido: texto(f, 'sentido'), clase: texto(f, 'clase'), concepto: texto(f, 'concepto'), unidad_id: uuid(texto(f, 'unidad')), moneda: texto(f, 'moneda'),
+    sentido: texto(f, 'sentido'), clase: texto(f, 'clase'), rubro: texto(f, 'rubro'), concepto: texto(f, 'concepto'), unidad_id: uuid(texto(f, 'unidad')), moneda: texto(f, 'moneda'),
     monto: leerMonto(texto(f, 'monto')), fecha: fechaO(f, 'fecha'), veces: texto(f, 'veces'), cada: texto(f, 'cada'),
   };
   await llamar(f, 'tes_compromiso_registrar', { p: datos }, 'Anotado en la previsión.');

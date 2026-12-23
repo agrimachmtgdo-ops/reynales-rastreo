@@ -2,7 +2,7 @@
 do $$
 begin
   if exists (select 1 from public.tes_prestamos) or exists (select 1 from public.tes_compromisos) or exists (select 1 from public.tes_fechas) or exists (select 1 from public.tes_versiones)
-     or exists (select 1 from public.tes_minimos) or exists (select 1 from public.erp_movimientos_banco where traspaso_id is not null) then
+     or exists (select 1 from public.tes_minimos) or exists (select 1 from public.tes_escenarios where ajustado_en is not null) or exists (select 1 from public.erp_movimientos_banco where traspaso_id is not null) then
     raise exception 'Hay préstamos, compromisos, previsiones o comisiones registrados: vuelva a la versión anterior del panel sin revertir la base.';
   end if;
 end $$;
@@ -26,5 +26,5 @@ begin
   end loop;
 end $$;
 alter table public.erp_movimientos_banco drop column traspaso_id;
-drop table public.tes_versiones, public.tes_minimos, public.tes_fechas, public.tes_compromisos, public.tes_prestamo_movs, public.tes_prestamo_cuotas, public.tes_prestamos;
+drop table public.tes_versiones, public.tes_minimos, public.tes_fechas, public.tes_compromisos, public.tes_prestamo_movs, public.tes_prestamo_cuotas, public.tes_prestamo_planes, public.tes_prestamos, public.tes_escenarios;
 drop function public.tes__version_fija();
