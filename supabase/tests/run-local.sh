@@ -182,6 +182,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
   [[ "$f" == *20280507000100_control_documental_pagos.sql ]] && continue
+  [[ "$f" == *20280511000100_erp_fecha_la_paz.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3261,6 +3262,13 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/cd-antes.s
 "${PSQL[@]}" -d "$DB" -f migrations/20280507000100_control_documental_pagos.sql
 for t in 572_f4_compras_acopio 575_control_documental_pagos 568_f2_apertura_consolidacion 569_f3_ciclo_comercial; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
 bash tests/574_pagos_simultaneos.sh "$DB"
+echo "→ el ERP fecha con el día de La Paz (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/fecha-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280511000100_erp_fecha_la_paz.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280511000100_erp_fecha_la_paz.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/fecha-antes.sql - || { echo "FALLÓ: la reversión de la fecha no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280511000100_erp_fecha_la_paz.sql
+bash tests/580_fecha_la_paz.sh "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

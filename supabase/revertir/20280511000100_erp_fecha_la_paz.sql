@@ -1,0 +1,15 @@
+-- Vuelve a la fecha del servidor (hora universal). No toca registros.
+do $$
+declare f record; n int := 0;
+begin
+  for f in select p.oid, pg_get_functiondef(p.oid) as d from pg_proc p where p.pronamespace = 'public'::regnamespace
+              and p.proname = any (array['erp__pago_pagado', 'erp_cambio_hecho', 'erp_cc_gasto_registrar', 'erp_cc_rendicion_decidir', 'erp_compra_anular', 'erp_compra_recibir', 'erp_compra_registrar', 'erp_conciliacion_pendiente', 'erp_estiba_decidir', 'erp_flete_decidir', 'erp_mov_banco_registrar', 'erp_pago_registrar', 'erp_soya_ajuste_decidir', 'erp_soya_decidir_precio', 'erp_traspaso_registrar']) loop
+    if position('(now() at time zone ''America/La_Paz'')::date' in f.d) = 0 then raise exception 'No toma la fecha de La Paz: %', f.oid::regprocedure; end if;
+    execute replace(f.d, '(now() at time zone ''America/La_Paz'')::date', 'current_date');
+    n := n + 1;
+  end loop;
+  if n <> 15 then raise exception 'Se esperaban 15 funciones del ERP y hay %.', n; end if;
+end $$;
+alter table public.erp_compras alter column fecha set default current_date;
+alter table public.erp_pagos alter column fecha set default current_date;
+alter table public.erp_arqueos alter column fecha set default current_date;
