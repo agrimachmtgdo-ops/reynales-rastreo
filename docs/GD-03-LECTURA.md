@@ -44,6 +44,33 @@ Con una sola página omitida la lectura es **parcial**: la pantalla dice cuáles
 factura no se cuenta en ventas hasta que Contabilidad compare lo que falta. La base también da por omitida la página que la pantalla no
 mencione.
 
+## Productos, gastos, moneda y tipo de cambio
+
+La auditoría independiente de la prueba local del 23 de diciembre de 2026 encontró errores que las facturas ficticias anteriores no mostraban: tenían los
+rótulos en un solo renglón. `modeloPdf` reproduce ahora los modelos que publica el SIN (`formatoGrafico.pdf` y `FacturaComercialExportacionHidro.pdf`, en
+siatinfo), con rótulos en dos idiomas y partidos, y con ellos cada error apareció igual.
+
+| Error | Causa | Ahora |
+|---|---|---|
+| Nacionales sin productos | La cantidad y su unidad van pegadas y se leían como un solo texto; los títulos ocupan hasta tres renglones | `detalle.ts` trabaja palabra por palabra y arma los títulos por columna. Si no hay títulos legibles, acepta solo los números que cumplen cantidad × precio − descuento = importe, y lo avisa |
+| Otros gastos = mercadería + fletes | «TOTAL GENERAL (DÓLAR / ESTADOUNIDENSE)» ocupa dos renglones: el segundo, con el importe, parecía un gasto | Los rótulos partidos se vuelven a unir. Un acumulado no es un gasto aunque su rótulo no diga «total». `gastos` guarda de qué rótulo salió cada importe |
+| Total en divisa = total en bolivianos | El mismo corte dejaba el total en dólares sin leer, y se usaba el otro | En una exportación, el total en bolivianos nunca ocupa el lugar del total en divisa |
+| Moneda vacía | El mismo corte, y «Moneda de la Transacción Comercial» tiene su valor en otro renglón | Se lee de su campo, del total y del detalle. Si se contradicen, queda vacía y se avisa |
+| Tipo de cambio ajeno | Se tomaba el último número del renglón: en el modelo, a la derecha está el código de cliente | Se toma solo lo que sigue a su rótulo |
+
+**Tipo de cambio.** Se guarda lo impreso y se compara con el implícito (total en bolivianos ÷ total en divisa). No hay valores fijos. Si no concuerdan, se
+avisa y no se cambia. Solo cuando el impreso se puede leer de dos maneras («11.674» es 11,674 u 11674) deciden los dos totales.
+
+**Hojas escaneadas.** Primero se endereza la hoja (hasta 2,5 grados). Si algún renglón de productos no sale entero, se lee otra vez solo la tabla, ampliada,
+y se conserva la lectura más completa, sin mezclar números de dos lecturas. Lo que falta queda vacío y se avisa.
+
+## Respaldos de anulación
+
+Una hoja que habla de una anulación y no es una factura es un respaldo (`documento: 'anulacion'`). No se registra como factura ni cuenta como venta. Se vincula
+con su factura **solo por el CUF**. Sin CUF, se sugieren las que tienen el mismo número y decide una persona, porque el número se repite entre sucursales. Una
+factura con el sello «ANULADA» sigue siendo la factura, marcada. En el panel, el respaldo indica a qué factura registrada corresponde; la anulación se anota
+con el procedimiento de siempre (`gd_factura_estado_sin`). El SIN no publica un modelo de este respaldo: falta comprobarlo con los reales.
+
 ## Segunda lectura del CUF impreso
 
 En una hoja escaneada o fotografiada, el OCR de la página entera confunde letras del CUF (S por 5, B por 8) y casi nunca lo daba completo. Ahora se
@@ -174,5 +201,5 @@ Gerencia tendría que autorizarlo.
 
 ## Pruebas
 
-`supabase/tests/604_gd_facturas_lineas.sql`, `apps/despacho/pruebas/gdLectura.test.ts` y `gdSin.test.ts`, con las facturas ficticias de
+`supabase/tests/604_gd_facturas_lineas.sql`, `apps/despacho/pruebas/gdLectura.test.ts`, `gdAuditoria.test.ts` (un caso por cada punto de la auditoría) y `gdSin.test.ts`, con las facturas ficticias de
 `facturasFicticias.ts`. Las pruebas 600 y 602 parten de un CUF ya contrastado; sin contrastar se prueba en 604.

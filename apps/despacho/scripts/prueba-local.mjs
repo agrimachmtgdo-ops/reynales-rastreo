@@ -2,7 +2,7 @@
  * Arma la prueba con facturas reales: UN archivo HTML que se abre con doble clic en Windows, sin instalar nada y sin internet. Ver docs/GD-03-PRUEBA-LOCAL.md.
  *   node scripts/prueba-local.mjs [salida.html]
  * Lleva dentro el mismo lector del panel y sus motores. El navegador le prohíbe conectarse (política de contenido: solo lo que el propio archivo
- * contiene), no guarda nada y lo único que se puede descargar son estadísticas del conjunto. Los originales nunca entran al repositorio.
+ * contiene), no guarda nada por su cuenta. La persona puede bajar las estadísticas del conjunto y, para su equipo, el Excel de verificación, que sí lleva datos fiscales. Los originales nunca entran al repositorio.
  */
 import { createHash } from 'node:crypto'; import fs from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { facturaPdf } from '../pruebas/facturasFicticias.ts';
@@ -16,7 +16,7 @@ const pdf = carpeta('pdfjs-dist'); const tes = carpeta('tesseract.js'); const HA
 const comun = (t) => { const x = t.replaceAll('import.meta.url', 'self.location.href').replace(/;?export\s*\{\s*WorkerMessageHandler\s*\};?\s*$/, ';'); if (/import\.meta|\bexport\s*\{|\bimport\s*\{/.test(x)) throw new Error('Cambió la forma del lector de PDF: revise esta conversión.'); return `(()=>{"use strict";${x}})();`; };
 const datos = {
   'm-jsqr': `const module={exports:{}},exports=module.exports;${lee(carpeta('jsqr'), 'dist/jsQR.js')};export default module.exports.default??module.exports;`, 'm-pdfjs': lee(pdf, 'build/pdf.min.mjs'), 'm-tesseractmotor': lee(tes, 'dist/tesseract.esm.min.js'), 'm-tesseract': "import T from '@@tesseractmotor@@';export const {createWorker,OEM}=T;",
-  ...Object.fromEntries(['lectura/cuf', 'lectura/ampliada', 'lectura/paginas', 'lectura/interpretar', 'lectura/resumen', 'lectura/leer', 'sin/reporte', 'sin/archivo'].map((f) => [`m-${path.basename(f)}`, modulo(f)])),
+  ...Object.fromEntries(['lectura/cuf', 'lectura/ampliada', 'lectura/paginas', 'lectura/texto', 'lectura/detalle', 'lectura/interpretar', 'lectura/resumen', 'lectura/libro', 'lectura/verificacion', 'lectura/leer', 'sin/reporte', 'sin/archivo'].map((f) => [`m-${path.basename(f)}`, modulo(f)])),
   'b-pdftrabajador': comun(lee(pdf, 'build/pdf.worker.min.mjs').toString()), 'b-jbig2': lee(pdf, 'wasm/jbig2.wasm'), 'b-openjpeg': lee(pdf, 'wasm/openjpeg.wasm'), 'b-nucleo': lee(nucleo, 'tesseract-core-simd-lstm.wasm.js'), 'b-lector': lee(tes, 'dist/worker.min.js'), 'b-spa': lee(carpeta('@tesseract.js-data/spa'), '4.0.0_best_int/spa.traineddata.gz'),
   'b-ejemplo': await facturaPdf({ numero: 45, lineas: [HARINA] }),
 };

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { mensajeExcepcion } from '@/lib/errores';
 import { leerFactura, type Leida } from '@/lib/gd/lectura/leer';
-import { noCuadra, type LineaLeida } from '@/lib/gd/lectura/interpretar';
+import { noCuadra, observar, type LineaLeida } from '@/lib/gd/lectura/interpretar';
 import { resumenPaginas } from '@/lib/gd/lectura/paginas';
 import { enCampo } from '@/lib/gd/textos';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
@@ -53,7 +53,7 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
     const d = new FormData(e.currentTarget); setAviso(null);
     try {
       setFase('Registrando…');
-      const campos = Object.fromEntries(Object.entries(l.r.datos).filter(([k, v]) => k !== 'cufs' && v !== '' && v !== null));
+      const campos = Object.fromEntries(Object.entries(l.r.datos).filter(([k, v]) => !['cufs', 'gastos', 'notas'].includes(k) && v !== '' && v !== null));
       d.set('lecturas', JSON.stringify(l.r.lecturas.map((x) => (x.metodo === 'qr' ? x : { ...x, campos })))); d.set('archivo_leido', JSON.stringify({ sha256: l.r.sha256, paginas: l.r.paginas.length, detalle: l.r.paginas }));
       const r = await registrarLeida(d); let texto = r.mensaje;
       if (r.ok && r.documento && recibe) { const s = await subirVersion({ archivo: l.archivo, documento: r.documento, expediente, variante: 'original_digital', motivo: '' }, setFase); texto += ` ${s.mensaje}`; }
@@ -61,7 +61,7 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
     } catch (x) { setAviso({ ok: false, texto: mensajeExcepcion(x, 'No se pudo registrar la factura.') }); } finally { setFase(null); }
   }
   const d = l?.r.datos; const res = l ? RESULTADO[l.c.estado] : null; const rep = l?.c.repetida; const otra = l?.c.mercado && l.c.mercado_expediente !== 'pendiente' && l.c.mercado !== l.c.mercado_expediente;
-  const cuentas = d ? noCuadra(d) : []; const hojas = l ? resumenPaginas(l.r.paginas) : null;
+  const cuentas = d ? [...observar(d), ...noCuadra(d)] : []; const anula = d?.documento === 'anulacion'; const hojas = l ? resumenPaginas(l.r.paginas) : null;
   const texto = (k: string, etiqueta: string, v: string, max: number, clase = '') => <label className={`erp-campo ${clase}`}>{etiqueta}<input name={k} maxLength={max} defaultValue={v} autoComplete="off" className={k === 'cuf' ? 'gd-cuf' : undefined} /></label>;
   const monto = (k: string, etiqueta: string, v: number | null) => <label className="erp-campo">{etiqueta}<input name={k} inputMode="decimal" maxLength={20} defaultValue={enCampo(v)} autoComplete="off" /></label>;
   return (
@@ -71,7 +71,8 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
         <small>Se lee en este equipo, sin enviarla a ningún servicio. {recibe ? 'Al registrarla se guarda el original.' : 'Se guardan los datos; el original no se guarda mientras el depósito siga cerrado.'}</small></label>
       {fase ? <p role="status" className="ayuda">{fase}</p> : null}
       {aviso ? <div role="status" className={aviso.ok ? 'mensaje-ok' : 'mensaje-error'}>{aviso.texto}</div> : null}
-      {l && d && res ? (
+      {l && d && anula ? <div className="erp-aviso espera" role="status"><strong>{l.archivo.name}</strong> es un respaldo de anulación, no una factura: no se registra como venta. {rep ? <>Corresponde a una factura {rep.visible ? <>registrada en <a href={`/expedientes/${rep.expediente_id}?ver=facturas`}>{rep.codigo}</a></> : 'registrada en otro expediente'}, por el mismo CUF. Anote ahí la anulación y cargue este archivo como su evidencia.</> : l.c.cuf ? 'Su CUF no es el de ninguna factura registrada.' : 'No se pudo leer el CUF: compárelo con el original para saber a qué factura corresponde.'}</div> : null}
+      {l && d && res && !anula ? (
         <form onSubmit={registrar} key={l.r.sha256}>
           <p><strong>{l.archivo.name}</strong></p>
           {rep ? <p className="erp-aviso error" role="alert">Esa factura ya está registrada{rep.visible ? <> en <a href={`/expedientes/${rep.expediente_id}?ver=facturas`}>{rep.codigo}</a></> : ' en otro expediente'} (mismo NIT y CUF). No se registra otra vez.</p>

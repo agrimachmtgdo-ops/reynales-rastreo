@@ -3,75 +3,19 @@
  * no encuentra queda vacío y lo completa la persona. Es una función pura: se prueba sin navegador ni red.
  */
 import { leerCuf, limpiarCuf } from './cuf.ts';
+import { detalle, type Columna } from './detalle.ts';
+import { cifra, decimalesDe, llano, renglones, separador, type LineaLeida, type Pagina, type Renglon } from './texto.ts';
 
-export interface Palabra { t: string; x: number; y: number; w: number; h: number }
-export interface Pagina { n: number; ancho: number; palabras: Palabra[] }
-export interface LineaLeida { codigo: string; descripcion: string; unidad: string; cantidad: number | null; precio: number | null; descuento: number; importe: number | null; clase: 'producto' | 'servicio' }
+export { cifra, renglones, separador } from './texto.ts';
+export type { LineaLeida, Pagina, Palabra } from './texto.ts';
 export interface DatosLeidos {
   cuf: string; cufs: { n: number; cuf: string }[]; emisor_nit: string; numero: string; fecha_emision: string; comprador: string; comprador_nit: string; moneda: 'BOB' | 'USD' | ''; tipo_cambio: number | null; incoterm: string;
   mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null; total_bob: number | null; lineas: LineaLeida[];
+  /** Un respaldo de anulación no es una factura: no se registra ni se cuenta como venta. anulada: es la factura, con «ANULADA» escrito encima. */
+  documento: 'factura' | 'anulacion'; anulada: boolean; fecha_anulacion: string; motivo_anulacion: string;
+  /** Lo que está impreso, tal cual, y de dónde salió cada gasto y subtotal: para comparar, no para calcular. */
+  exportacion: boolean; moneda_impresa: string; tipo_cambio_impreso: string; subtotal: number | null; gastos: { rotulo: string; valor: number; campo: string }[]; notas: string[];
 }
-interface Celda { t: string; x0: number; x1: number }
-interface Renglon { y: number; h: number; celdas: Celda[]; t: string }
-
-const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-
-/** Junta las palabras en renglones, y dentro del renglón en celdas separadas por un espacio ancho. */
-export function renglones(p: Pagina): Renglon[] {
-  const ps = p.palabras.filter((x) => x.t.trim()).sort((a, b) => a.y - b.y || a.x - b.x); const filas: Palabra[][] = [];
-  for (const x of ps) { const f = filas.at(-1); const c = x.y + x.h / 2; const r = f?.[0]; if (f && r && Math.abs(r.y + r.h / 2 - c) < Math.max(r.h, x.h) * 0.45) f.push(x); else filas.push([x]); }
-  return filas.map((f) => {
-    f.sort((a, b) => a.x - b.x); const h = Math.max(...f.map((x) => x.h)); const celdas: Celda[] = [];
-    for (const x of f) { const c = celdas.at(-1); const hueco = c ? x.x - c.x1 : 0; if (c && hueco < h * 0.9) { c.t += (hueco > h * 0.12 && !/\s$/.test(c.t) ? ' ' : '') + x.t; c.x1 = x.x + x.w; } else celdas.push({ t: x.t, x0: x.x, x1: x.x + x.w }); }
-    for (const c of celdas) c.t = c.t.replace(/\s+/g, ' ').trim();
-    return { y: f[0]!.y, h, celdas, t: celdas.map((c) => c.t).join('  ') };
-  });
-}
-
-const CIFRA = /^-?\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/;
-/** «1.234,56» o «1,234.56»: se decide mirando todas las cifras del documento, no una sola. */
-export function separador(cifras: string[]): ',' | '.' {
-  let coma = 0; let punto = 0;
-  for (const c of cifras) { if (/\.\d{3},\d+$/.test(c)) coma += 5; else if (/,\d{3}\.\d+$/.test(c)) punto += 5; else if (/,\d{1,2}$/.test(c)) coma++; else if (/\.\d{1,2}$/.test(c)) punto++; }
-  return punto > coma ? '.' : ',';
-}
-export function cifra(t: string | undefined, decimal: ',' | '.'): number | null {
-  const x = (t ?? '').replace(/(Bs\.?|BOB|USD|US\$|\$us\.?|\$)/gi, '').trim();
-  if (!CIFRA.test(x)) return null;
-  const n = Number(decimal === ',' ? x.replace(/[.\s]/g, '').replace(',', '.') : x.replace(/[,\s]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
-const COLUMNAS: [keyof typeof VACIA, RegExp][] = [['codigo', /^(COD|NANDINA)/], ['cantidad', /^CANT/], ['unidad', /^UNI(DAD)?\b/], ['descripcion', /^(DESCRIP|DETALLE|CONCEPTO)/], ['precio', /^(PRECIO|P\.? ?UNIT)/], ['descuento', /^(DESCUENTO|DESC\.)/], ['importe', /^(SUB ?TOTAL|IMPORTE|TOTAL)/]];
-const VACIA = { codigo: '', cantidad: '', unidad: '', descripcion: '', precio: '', descuento: '', importe: '' };
-const FIN = /^(SUB ?TOTAL|TOTAL|SON\b|MONTO|IMPORTE|DESCUENTO|COSTOS|GASTOS|DESGLOSE)/;
-
-/** Detalle: las columnas salen de los títulos de la tabla; cada renglón se ancla donde están la cantidad y el importe. */
-function detalle(rs: Renglon[], decimal: ',' | '.'): { lineas: LineaLeida[]; desde: number; hasta: number } | null {
-  const i = rs.findIndex((r) => { const k = r.celdas.map((c) => llano(c.t)); return k.some((x) => /^CANT/.test(x)) && k.some((x) => /^(DESCRIP|DETALLE|CONCEPTO)/.test(x)); });
-  if (i < 0) return null;
-  // Los títulos pueden ocupar dos o tres renglones: «PRECIO / UNITARIO».
-  const titulos = [rs[i]!, ...[rs[i - 1], rs[i + 1], rs[i - 2]].filter((r): r is Renglon => !!r && Math.abs(r.y - rs[i]!.y) < rs[i]!.h * 2.6 && !r.celdas.some((c) => cifra(c.t, decimal) !== null))];
-  const cols: { k: keyof typeof VACIA; x0: number; x1: number }[] = [];
-  for (const r of titulos) for (const c of r.celdas) { const k = COLUMNAS.find(([, re]) => re.test(llano(c.t)))?.[0]; if (k && !cols.some((z) => z.k === k)) cols.push({ k, x0: c.x0, x1: c.x1 }); }
-  if (!cols.some((c) => c.k === 'importe') || !cols.some((c) => c.k === 'precio')) return null;
-  cols.sort((a, b) => a.x0 - b.x0);
-  const columna = (c: Celda) => { const m = (c.x0 + c.x1) / 2; let mejor = cols[0]!; let d = Infinity; for (const z of cols) { const e = m < z.x0 ? z.x0 - m : m > z.x1 ? m - z.x1 : 0; if (e < d) { d = e; mejor = z; } } return mejor.k; };
-  const cuerpo: { y: number; v: typeof VACIA }[] = []; let j = Math.max(...titulos.map((r) => rs.indexOf(r))) + 1; const desde = j;
-  for (; j < rs.length; j++) { const r = rs[j]!; if (FIN.test(llano(r.celdas[0]!.t)) || (r.celdas.length <= 3 && r.celdas.some((c) => /^(SUB ?TOTAL|TOTAL)\b/.test(llano(c.t))))) break; const v = { ...VACIA }; for (const c of r.celdas) { const k = columna(c); v[k] = v[k] ? `${v[k]} ${c.t}` : c.t; } cuerpo.push({ y: r.y, v }); }
-  const anclas = cuerpo.filter((x) => cifra(x.v.cantidad, decimal) !== null && cifra(x.v.importe, decimal) !== null);
-  // Una descripción en varios renglones queda centrada respecto de sus cifras: entre dos cifras, se corta donde hay más espacio.
-  const dueno = cuerpo.map((x) => anclas.indexOf(x)); const pos = anclas.map((a) => cuerpo.indexOf(a));
-  pos.forEach((p, a) => {
-    if (a === 0) for (let k = 0; k < p; k++) dueno[k] = 0;
-    const q = pos[a + 1] ?? cuerpo.length; let corte = q; let mayor = 0;
-    if (q < cuerpo.length) for (let k = p + 1; k <= q; k++) { const g = cuerpo[k]!.y - cuerpo[k - 1]!.y; if (g > mayor + 0.5) { mayor = g; corte = k; } }
-    for (let k = p + 1; k < q; k++) dueno[k] = k < corte ? a : a + 1;
-  });
-  anclas.forEach((a, n) => { const suyos = cuerpo.filter((_, k) => dueno[k] === n); for (const k of ['codigo', 'unidad', 'descripcion'] as const) a.v = { ...a.v, [k]: suyos.map((x) => x.v[k]).filter(Boolean).join(' ') }; });
-  return { desde, hasta: j, lineas: anclas.map(({ v }) => ({ codigo: v.codigo, descripcion: v.descripcion.replace(/^[^\p{L}\p{N}("«]+/u, ''), unidad: v.unidad, cantidad: cifra(v.cantidad, decimal), precio: cifra(v.precio, decimal), descuento: cifra(v.descuento, decimal) ?? 0, importe: cifra(v.importe, decimal), clase: /SERVICIO/.test(llano(v.unidad)) || /^(FLETE|TRANSPORTE|SERVICIO)/.test(llano(v.descripcion)) ? 'servicio' : 'producto' })) };
-}
-
 /** Busca el CUF junto a su rótulo. Suele venir partido en varias líneas: se unen hasta que se descifra. */
 function buscarCuf(rs: Renglon[]): string {
   for (let i = 0; i < rs.length; i++) {
@@ -88,49 +32,133 @@ function buscarCuf(rs: Renglon[]): string {
   return '';
 }
 
+const MONEDAS: [string, RegExp][] = [['USD', /\bUSD\b|\bUS ?\$|\$ ?US\b|DOLAR(ES)?\b(?! *(CANAD|AUSTRAL))/], ['BOB', /\bBOB\b|BOLIVIANO|\bBS\b/], ['EUR', /\bEUR(OS?)?\b/], ['PEN', /\bPEN\b|\bSOL(ES)?\b/], ['BRL', /\bBRL\b|\bREAL(ES)?\b/], ['ARS', /\bARS\b|PESOS? ARGENTINO/], ['CLP', /\bCLP\b|PESOS? CHILENO/], ['COP', /\bCOP\b|PESOS? COLOMBIANO/]];
+export const monedaDe = (t: string): string => MONEDAS.find(([, re]) => re.test(llano(t)))?.[0] ?? '';
+
+/** El tipo de cambio impreso puede usar otro separador que el resto. Con tres decimales, «11.674» se puede leer de dos maneras: se devuelven ambas. */
+function tasas(t: string, decimal: ',' | '.'): number[] {
+  const x = t.replace(/[.,]+$/, ''); const m = /^(\d+)([.,])(\d+)$/.exec(x); if (!m) { const n = cifra(x, decimal); return n === null ? [] : [n]; }
+  const conDecimales = Number(`${m[1]}.${m[3]}`); return m[3]!.length !== 3 ? [conDecimales] : m[2] === decimal ? [conDecimales, Number(m[1]! + m[3]!)] : [Number(m[1]! + m[3]!), conDecimales];
+}
+/** El que resulta de dividir los dos totales impresos. Sirve para contrastar el leído; nunca lo reemplaza. */
+export const cambioImplicito = (d: Pick<DatosLeidos, 'total' | 'total_bob'>): number | null => (d.total && d.total_bob ? d.total_bob / d.total : null);
+/** ¿Ese tipo de cambio explica el total en bolivianos, contando que puede estar impreso con pocos decimales? */
+export const cambioCuadra = (tasa: number, total: number, bob: number, decimales: number): boolean => Math.abs(total * tasa - bob) <= 0.0101 + total * 0.5 * 10 ** -Math.max(2, decimales);
+
+/** Busca el valor de un rótulo: a su derecha, en la misma celda o en la siguiente, o apenas arriba o abajo. Nunca salta a otro rótulo del renglón. */
+function valorDe(rs: Renglon[], rotulo: RegExp, sirve: (t: string) => string): string {
+  for (let i = 0; i < rs.length; i++) for (const [k, c] of rs[i]!.celdas.entries()) {
+    const m = rotulo.exec(llano(c.t)); if (!m) continue; const junto = sirve(c.t.slice(m.index + m[0].length)); if (junto) return junto; const al = rs[i]!.celdas[k + 1]; const v = al ? sirve(al.t) : ''; if (v) return v;
+    for (const z of [rs[i + 1], rs[i - 1], rs[i + 2]]) if (z && Math.abs(z.y - rs[i]!.y) < rs[i]!.h * 2.8) for (const w of z.celdas) if (w.x0 >= c.x0 - 4 && w.x0 < (al && al.x0 > c.x1 ? al.x0 : c.x1 + rs[i]!.h * 14)) { const q = sirve(w.t); if (q) return q; }
+  }
+  return '';
+}
+
+const EMPIEZA = /^(SUB ?-?TOTAL|TOTAL|DESCUENTO|MONTO|IMPORTE|FLETE|TRANSPORTE|SEGURO|GASTO|COSTO|OTROS|PRECIO|VALOR)/;
+/** Renglones con su importe a la derecha. Un rótulo largo se parte en dos o tres renglones y la cifra queda en uno solo: aquí se vuelve a juntar. */
+function partidas(rs: Renglon[], decimal: ',' | '.'): { rotulo: string; valor: number | null }[] {
+  const r: { rotulo: string; valor: number | null }[] = []; let previos: Renglon[] = [];
+  const cola = (x: Renglon) => { const u = x.celdas.at(-1)!; const v = cifra(u.t, decimal); if (v !== null) return { v, resto: x.celdas.slice(0, -1) }; const m = /^(.*?[^\d.,])\s*(\d[\d.,]*)$/.exec(u.t); const w = m ? cifra(m[2], decimal) : null; return w === null || /[/-]\s*$/.test(m![1]!) ? null : { v: w, resto: [...x.celdas.slice(0, -1), { ...u, t: m![1]!.trim() }] }; };
+  const suyo = (cs: { t: string }[]) => { const i = cs.findIndex((c) => EMPIEZA.test(llano(c.t))); return (i >= 0 ? cs.slice(i) : cs.filter((c) => !/^SON\b/.test(llano(c.t)))).map((c) => c.t).join(' ').trim(); };
+  const abre = (t: string) => (t.match(/\(/g)?.length ?? 0) - (t.match(/\)/g)?.length ?? 0);
+  rs.forEach((x, i) => {
+    const c = cola(x); if (!c) { r.push({ rotulo: x.t, valor: null }); previos.push(x); return; }
+    let t = suyo(c.resto); const pegado = (a: Renglon | undefined, b: Renglon) => !!a && Math.abs(a.y - b.y) < b.h * 1.75;
+    // Le falta el comienzo: es la continuación del renglón de arriba.
+    for (let k = previos.length - 1; k >= 0 && (!EMPIEZA.test(llano(t)) || abre(t) < 0); k--) { const a = previos[k]!; const b = previos[k + 1] ?? x; const u = suyo(a.celdas); if (!pegado(a, b) || /DESGLOSE|EXPENSES/.test(llano(u)) || (!EMPIEZA.test(llano(u)) && k === 0 && t)) break; t = `${u} ${t}`.trim(); }
+    // Le falta el final: sigue en el de abajo.
+    for (let k = i + 1; k < Math.min(i + 3, rs.length) && abre(t) > 0; k++) { const a = rs[k]!; if (cola(a) || !pegado(a, rs[k - 1]!)) break; t = `${t} ${a.t}`; }
+    r.push({ rotulo: t, valor: c.v }); previos = [];
+  });
+  return r;
+}
+
+const suma = (...xs: (number | null)[]) => Math.round(xs.reduce<number>((s, x) => s + (x ?? 0), 0) * 100) / 100;
+/** En un respaldo de anulación el CUF puede estar en cualquier lugar y sin su rótulo: vale solo si se descifra y está completo. */
+function cufSuelto(rs: Renglon[]): string {
+  const ts = rs.flatMap((r) => r.t.split(/[^0-9A-Fa-f]+/)).filter((x) => x.length >= 8); for (let i = 0; i < ts.length; i++) { let j = ''; for (let k = i; k < Math.min(i + 5, ts.length); k++) { j += ts[k]!; if (leerCuf(j)?.completo) return limpiarCuf(j); } } return '';
+}
+
 export function interpretar(paginas: Pagina[]): DatosLeidos {
-  const d: DatosLeidos = { cuf: '', cufs: [], emisor_nit: '', numero: '', fecha_emision: '', comprador: '', comprador_nit: '', moneda: '', tipo_cambio: null, incoterm: '', mercaderia: null, flete_nacional: null, flete_internacional: null, otros_gastos: null, descuento: null, total: null, total_bob: null, lineas: [] };
-  const todo = paginas.map((p) => ({ n: p.n, rs: renglones(p) })); const decimal = separador(todo.flatMap((p) => p.rs.flatMap((r) => r.celdas.map((c) => c.t.replace(/[^\d.,]/g, '')))));
-  const exporta = todo.some((p) => p.rs.some((r) => /COMERCIAL DE EXPORTACION/.test(llano(r.t))));
-  for (const { n, rs } of todo) {
-    const k = buscarCuf(rs); if (k && !d.cufs.some((x) => x.cuf === k)) d.cufs.push({ n, cuf: k }); // el de cada página: un archivo puede traer más de una factura
-    const t = detalle(rs, decimal); if (t) d.lineas.push(...t.lineas);
-    let zona: 'nacional' | 'internacional' | '' = '';
+  const d: DatosLeidos = {
+    cuf: '', cufs: [], emisor_nit: '', numero: '', fecha_emision: '', comprador: '', comprador_nit: '', moneda: '', tipo_cambio: null, incoterm: '', mercaderia: null, flete_nacional: null, flete_internacional: null, otros_gastos: null, descuento: null, total: null, total_bob: null, lineas: [],
+    documento: 'factura', anulada: false, fecha_anulacion: '', motivo_anulacion: '', exportacion: false, moneda_impresa: '', tipo_cambio_impreso: '', subtotal: null, gastos: [], notas: [],
+  };
+  const todo = paginas.map((p) => ({ n: p.n, rs: renglones(p), palabras: p.palabras })); const decimal = separador(todo.flatMap((p) => p.rs.flatMap((r) => r.celdas.map((c) => c.t.replace(/[^\d.,]/g, '')))));
+  d.exportacion = todo.some((p) => p.rs.some((r) => /COMERCIAL DE EXPORTACION/.test(llano(r.t)))); const monedas = { campo: '', total: '', detalle: '' }; let cols: Columna[] | null = null; let deducido = false; let lecturasCambio: number[] = []; let hojaDeFactura = false; let hojaDeAnulacion = false;
+  for (const { n, rs, palabras } of todo) {
+    const todoTexto = rs.map((r) => llano(r.t)).join('\n'); const dice = /\bANULAD[AO]\b|\bANULACION\b/.test(todoTexto);
+    const k = buscarCuf(rs) || (dice ? cufSuelto(rs) : ''); if (k && !d.cufs.some((x) => x.cuf === k)) d.cufs.push({ n, cuf: k }); // el de cada página: un archivo puede traer más de una factura
+    const t = detalle(rs, decimal, cols); if (t) { d.lineas.push(...t.lineas); cols = t.cols; deducido ||= t.deducido; }
+    // La hoja que habla de una anulación y no es una factura es su respaldo. En la factura misma, «ANULADA» es un sello o su estado, solo en su renglón.
+    const esFactura = /DERECHO A CREDITO FISCAL/.test(todoTexto) || !!t; if (esFactura) hojaDeFactura = true; if (dice && !esFactura) hojaDeAnulacion = true; if (esFactura && [...palabras, ...rs.flatMap((r) => r.celdas)].some((c) => /^(FACTURA |ESTADO ?:? ?)?ANULAD[AO]$/.test(llano(c.t).trim()))) d.anulada = true;
+    d.motivo_anulacion ||= valorDe(rs, /MOTIVO( DE( LA)? ANULACION)?\s*:?/, (x) => x.replace(/^[\s:]+/, '').trim()).slice(0, 200);
+    const cambio = valorDe(rs, /TIPO DE CAMBIO[^\d:=]*:?/, (x) => { const m = /^[^\d]*?(?:1\s*[^\d=]{1,12}=\s*[^\d]{0,6})?(\d[\d.,]*)/.exec(x); return m && !/[A-Z]{3,}[^=]*$/.test(llano(x.slice(0, x.indexOf(m[1]!))).replace(/OFICIAL|USD|BOB|DOLAR|EXCHANGE|RATE/g, '')) ? m[1]! : ''; });
+    if (cambio && !d.tipo_cambio_impreso) { d.tipo_cambio_impreso = cambio; lecturasCambio = tasas(cambio, decimal); }
+    const campo = valorDe(rs, /^(TIPO DE )?MONEDA[^:]*:?/, (x) => (monedaDe(x) ? x.replace(/^[\s:]+/, '').trim() : '')); if (campo && !monedas.campo) { monedas.campo = monedaDe(campo); d.moneda_impresa = campo.slice(0, 60); }
     rs.forEach((r, i) => {
       if (t && i >= t.desde && i < t.hasta) return;
       const l = llano(r.t); const uno = (re: RegExp) => re.exec(l)?.[1]?.trim() ?? '';
       if (!d.emisor_nit) d.emisor_nit = uno(/(?:^|\s)NIT\s*:?\s+(\d{5,13})\b/);
       if (!d.numero) d.numero = uno(/(?:FACTURA|\bNRO|\bNUMERO)[^\d]{0,14}?N?\s*[°º.O]*\s*:?\s+(\d{1,10})\b/);
-      if (!d.fecha_emision) { const m = /FECHA[^\d]{0,25}(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(l); if (m) d.fecha_emision = `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`; }
+      const f = /FECHA[^\d]{0,25}(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(l); if (f) { const v = `${f[3]}-${f[2]!.padStart(2, '0')}-${f[1]!.padStart(2, '0')}`; if (/ANULACION|SOLICITUD/.test(f[0])) d.fecha_anulacion ||= v; else d.fecha_emision ||= v; }
       r.celdas.forEach((c, k) => {
         const u = llano(c.t); const resto = (re: RegExp) => { const m = re.exec(u); if (!m) return null; const x = c.t.slice(m[0].length).trim(); return x || r.celdas[k + 1]?.t || ''; };
         if (!d.comprador) d.comprador = resto(/^(NOMBRE ?\/ ?RAZON SOCIAL|RAZON SOCIAL|SENOR(ES)?|NOMBRE|CLIENTE|COMPRADOR|IMPORTADOR)\s*:?\s*/) ?? '';
         if (!d.comprador_nit) d.comprador_nit = (resto(/^(NIT ?\/ ?CI ?\/ ?CEX|NIT ?\/ ?CI|NRO\.? ?DOCUMENTO|DOCUMENTO)\s*:?\s*/) ?? '').slice(0, 30);
       });
       if (!d.incoterm) d.incoterm = uno(/INCOTERM[^:]*:?\s+([A-Z]{3})\b/);
-      if (/(COSTOS|GASTOS)[^\d]*INTERNACIONALES/.test(l)) zona = 'internacional'; else if (/(COSTOS|GASTOS)[^\d]*NACIONALES/.test(l)) zona = 'nacional';
-      const v = cifra(r.celdas.at(-1)?.t, decimal) ?? cifra(/([\d.,]+)\s*$/.exec(r.t)?.[1], decimal); if (v === null) return;
-      if (/TIPO DE CAMBIO/.test(l)) d.tipo_cambio ??= v;
-      else if (/TOTAL GENERAL|^TOTAL\b|MONTO TOTAL/.test(l) && !/DETALLE|FOB|GASTOS|COSTOS/.test(l)) { if (/USD|DOLAR|\$US/.test(l)) { d.total = v; d.moneda = 'USD'; } else if (/\bBS\b|BOLIVIANO|\bBOB\b/.test(l)) d.total_bob = v; else d.total ??= v; zona = ''; }
-      else if (/TOTAL DETALLE|SUB ?TOTAL DETALLE/.test(l)) d.mercaderia = v;
-      else if (/TOTAL|SUBTOTAL/.test(l)) zona = /FOB|GASTOS|COSTOS/.test(l) ? '' : zona;
-      else if (/^DESCUENTO/.test(l)) d.descuento = v || d.descuento;
-      else if (zona && v) { if (/FLETE|TRANSPORTE/.test(l)) { const k = zona === 'nacional' ? 'flete_nacional' : 'flete_internacional'; d[k] = (d[k] ?? 0) + v; } else d.otros_gastos = (d.otros_gastos ?? 0) + v; }
     });
+    let zona: 'nacional' | 'internacional' | '' = '';
+    for (const { rotulo, valor: v } of partidas(t ? rs.slice(t.hasta) : rs, decimal)) {
+      const l = llano(rotulo); if (/(COSTOS|GASTOS)[^\d]*INTERNACIONALES/.test(l) && !v) zona = 'internacional'; else if (/(COSTOS|GASTOS)[^\d]*NACIONALES/.test(l) && !v) zona = 'nacional'; if (v === null) continue;
+      const pone = (campo: string) => { if (v) d.gastos.push({ rotulo: rotulo.slice(0, 120), valor: v, campo }); }; const m = monedaDe(rotulo);
+      if (/TOTAL DETALLE/.test(l)) { d.mercaderia = v; monedas.detalle ||= m === 'BOB' ? '' : m; }
+      else if (/^SUB ?-?TOTAL/.test(l)) { if (!/FOB|GASTOS|COSTOS/.test(l)) { d.subtotal = v; monedas.detalle ||= m === 'BOB' ? '' : m; } pone('subtotal'); zona = ''; }
+      else if (/TOTAL GENERAL|^TOTAL\b|MONTO TOTAL/.test(l) && !/FOB|GASTOS|COSTOS/.test(l)) { if (m === 'BOB') d.total_bob = v; else { d.total ??= v; monedas.total ||= m; } zona = ''; }
+      else if (/TOTAL/.test(l)) { pone('subtotal'); zona = ''; }
+      else if (/^DESCUENTO/.test(l)) d.descuento = v || d.descuento;
+      else if (zona && v) {
+        // Un acumulado no es un gasto, aunque su rótulo no diga «total»: lo delata que sea exactamente la suma de lo anterior, o que nombre un valor y no un servicio.
+        const gasto = /FLETE|TRANSPORTE|SEGURO|MANIPUL|ADUAN|COMISION|DESPACHO|ALMACEN|INSPEC|CERTIFIC|GASTO|COSTO/.test(l); const previo = suma(d.mercaderia, d.flete_nacional, d.flete_internacional, d.otros_gastos); const acumula = !!previo && centavos(previo, v) === 0;
+        if (!gasto && (acumula || /\b(VALOR|PRECIO|FOB|CIF|CFR|CPT|CIP|FCA|DAP)\b/.test(l))) { pone('subtotal'); d.notas.push(`«${rotulo.slice(0, 60)}» ${acumula ? 'repite la suma de lo anterior' : 'es un valor acumulado'}: no se tomó como gasto.`); }
+        else if (!/\p{L}{3}/u.test(rotulo)) { pone('sin rótulo'); d.notas.push(`Hay un importe sin rótulo entre los gastos: ${v}. No se sumó.`); }
+        else { const c = /FLETE|TRANSPORTE/.test(l) ? (zona === 'nacional' ? 'flete_nacional' : 'flete_internacional') : 'otros_gastos'; d[c] = suma(d[c], v); pone(c); }
+      }
+    }
   }
-  d.cuf = d.cufs[0]?.cuf ?? '';
-  if (!d.moneda && d.total_bob !== null) { d.moneda = 'BOB'; d.total ??= d.total_bob; }
-  if (d.moneda === 'BOB' && exporta) d.moneda = ''; // una exportación sin su total en dólares a la vista: lo dice la persona
-  if (exporta && d.mercaderia === null && d.lineas.length && d.lineas.every((x) => x.importe !== null)) d.mercaderia = Math.round(d.lineas.reduce((s, x) => s + x.importe!, 0) * 100) / 100;
+  d.cuf = d.cufs[0]?.cuf ?? ''; if (deducido) d.notas.push('No se leyeron los títulos de la tabla: los renglones se reconocieron porque cantidad por precio da el importe. Compárelos con el original.');
+  if (hojaDeAnulacion) { if (hojaDeFactura) d.anulada = true; else d.documento = 'anulacion'; }
+  // Moneda de origen: la que dicen los rótulos. Si se contradicen, no se elige.
+  const dichas = [...new Set([monedas.campo, monedas.total, monedas.detalle].filter(Boolean))]; const una = dichas.length === 1 ? dichas[0]! : ''; if (dichas.length > 1) d.notas.push(`La moneda figura de más de una manera: ${dichas.join(' y ')}.`);
+  if (una && !d.moneda_impresa) d.moneda_impresa = una; if (una === 'USD' || una === 'BOB') d.moneda = una; else if (una) d.notas.push(`La factura está en ${d.moneda_impresa}: el sistema solo registra dólares y bolivianos.`);
+  if (!d.exportacion && !una && d.total_bob !== null) d.moneda = 'BOB'; if (d.moneda === 'BOB') { d.total ??= d.total_bob; d.total_bob ??= d.total; } // en una exportación, el total en bolivianos nunca pasa por el total en divisa
+  // Tipo de cambio: lo impreso. Si se puede leer de dos maneras, la que explica los dos totales; si ninguna los explica, la usual del documento.
+  if (lecturasCambio.length) { const bien = d.total && d.total_bob ? lecturasCambio.filter((x) => cambioCuadra(x, d.total!, d.total_bob!, x === Math.trunc(x) ? 0 : 3)) : []; d.tipo_cambio = lecturasCambio.length > 1 && bien.length === 1 ? bien[0]! : lecturasCambio[0]!; if (lecturasCambio.length > 1 && bien.length !== 1) d.notas.push(`El tipo de cambio impreso, ${d.tipo_cambio_impreso}, se puede leer como ${lecturasCambio.map((x) => x.toLocaleString('es-BO', { maximumFractionDigits: 5, useGrouping: false })).join(' o como ')}: compárelo con el original.`); }
+  if (d.exportacion && d.mercaderia === null && d.lineas.length && d.lineas.every((x) => x.importe !== null)) d.mercaderia = suma(...d.lineas.map((x) => x.importe));
   return d;
 }
 
 const centavos = (a: number, b: number) => Math.round(Math.abs(a - b) * 100);
 const quiza = (a: number, b: number) => (centavos(a, b) === 1 ? ' Un centavo puede ser redondeo.' : '');
+const f2 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+type Cuentas = Pick<DatosLeidos, 'total' | 'flete_nacional' | 'flete_internacional' | 'otros_gastos' | 'descuento' | 'lineas'>;
+/** Lo que deberían sumar los renglones, los gastos y el descuento. */
+export const totalEsperado = (d: Cuentas): number => suma(...d.lineas.map((x) => x.importe), d.flete_nacional, d.flete_internacional, d.otros_gastos, -(d.descuento ?? 0));
+export const importeEsperado = (x: LineaLeida): number | null => (x.cantidad === null || x.precio === null ? null : Math.round((x.cantidad * x.precio - x.descuento) * 100) / 100);
 /** Aviso inmediato en pantalla, desde un centavo; la base repite estas cuentas al guardar y es la que cuenta. */
-export function noCuadra(d: Pick<DatosLeidos, 'total' | 'flete_nacional' | 'flete_internacional' | 'otros_gastos' | 'descuento' | 'lineas'>): string[] {
-  const f = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const r: string[] = []; let suma = 0;
-  d.lineas.forEach((x, i) => { suma += x.importe ?? 0; if (x.cantidad === null || x.precio === null || x.importe === null) return; const debe = Math.round((x.cantidad * x.precio - x.descuento) * 100) / 100; if (centavos(debe, x.importe)) r.push(`Renglón ${i + 1}: cantidad por precio da ${f(debe)} y dice ${f(x.importe)}.${quiza(debe, x.importe)}`); });
-  if (d.total !== null && d.lineas.length) { const e = suma + (d.flete_nacional ?? 0) + (d.flete_internacional ?? 0) + (d.otros_gastos ?? 0) - (d.descuento ?? 0); if (centavos(e, d.total)) r.push(`Los renglones, con gastos y descuento, suman ${f(e)} y el total dice ${f(d.total)}.${quiza(e, d.total)}`); }
+export function noCuadra(d: Cuentas): string[] {
+  const r: string[] = [];
+  d.lineas.forEach((x, i) => { const debe = importeEsperado(x); if (debe !== null && x.importe !== null && centavos(debe, x.importe)) r.push(`Renglón ${i + 1}: cantidad por precio da ${f2(debe)} y dice ${f2(x.importe)}.${quiza(debe, x.importe)}`); });
+  if (d.total !== null && d.lineas.length) { const e = totalEsperado(d); if (centavos(e, d.total)) r.push(`Los renglones, con gastos y descuento, suman ${f2(e)} y el total dice ${f2(d.total)}.${quiza(e, d.total)}`); }
+  return r;
+}
+/** Lo que falta o no concuerda en una factura, dicho para la persona. No corrige nada. */
+export function observar(d: DatosLeidos): string[] {
+  if (d.documento === 'anulacion') return []; const r = [...d.notas]; if (d.anulada) r.push('Dice «ANULADA»: no debe contarse como venta.');
+  d.lineas.forEach((l, i) => { const falta = [l.cantidad === null ? 'la cantidad' : '', l.precio === null ? 'el precio' : ''].filter(Boolean); if (falta.length) r.push(`Renglón ${i + 1}: no se leyó ${falta.join(' ni ')}. Complételo con el original.${l.cantidad === null && l.precio && l.importe !== null ? ` El importe entre el precio da ${((l.importe + l.descuento) / l.precio).toLocaleString('es-BO', { maximumFractionDigits: 5 })}.` : ''}`); });
+  if (!d.lineas.length) r.push('No se leyó ningún renglón de productos: compárelo con el original.'); if (d.exportacion && !d.moneda && !d.notas.some((x) => /moneda|está en/.test(x))) r.push('No se identificó la moneda de origen.');
+  if (d.exportacion && d.total === null) r.push(d.total_bob === null ? 'No se identificó el total.' : 'No se identificó el total en la moneda de origen: solo el total en bolivianos.');
+  const i = cambioImplicito(d); if (d.moneda !== 'BOB' && i !== null) { const n = (x: number) => x.toLocaleString('es-BO', { maximumFractionDigits: 5, useGrouping: false }); if (d.tipo_cambio === null) r.push(`No se leyó el tipo de cambio. Los dos totales implican ${n(i)}.`); else if (!cambioCuadra(d.tipo_cambio, d.total!, d.total_bob!, decimalesDe(d.tipo_cambio_impreso))) r.push(`El tipo de cambio leído es ${n(d.tipo_cambio)}, y los dos totales implican ${n(i)}. No se corrigió: compárelo con el original.`); }
   return r;
 }

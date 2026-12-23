@@ -5,7 +5,9 @@
 import jsQR from 'jsqr';
 import { acordar, aumentos, LETRAS_CUF, unirCuf, zonaCuf } from './ampliada';
 import { leerCuf, leerQrSin } from './cuf';
-import { interpretar, type DatosLeidos, type Pagina } from './interpretar';
+import { puntaje, zonaTabla } from './detalle';
+import { interpretar, noCuadra, type DatosLeidos, type Pagina, type Palabra } from './interpretar';
+import { enderezar } from './texto';
 import { clasePagina, cobertura, PAGINAS, type PaginaLeida } from './paginas';
 
 export const QR_AJENO = 'Hay un código QR que no es del SIN: no se usó.';
@@ -41,9 +43,15 @@ function lectorDeImagen(m: Motores) {
   let w: Promise<import('tesseract.js').Worker> | null = null;
   const abrir = async () => { const { createWorker, OEM } = await import('tesseract.js'); return createWorker('spa', OEM.LSTM_ONLY, { ...m.ocr, cacheMethod: 'none' }); };
   return {
-    async leer(n: number, c: HTMLCanvasElement): Promise<Pagina> {
-      const { data } = await (await (w ??= abrir())).recognize(c, {}, { blocks: true, text: false });
-      return { n, ancho: c.width, palabras: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words.filter((z) => z.confidence > 30).map((z) => ({ t: z.text, x: z.bbox.x0, y: l.bbox.y0, w: z.bbox.x1 - z.bbox.x0, h: l.bbox.y1 - l.bbox.y0 }))))) };
+    /** bloque: el recorte de una tabla, que se lee como un solo bloque para que no se salte columnas. */
+    async leer(n: number, c: HTMLCanvasElement, bloque = false): Promise<Pagina> {
+      const k = await (w ??= abrir()); const modo = (m: string) => k.setParameters({ tessedit_pageseg_mode: m as import('tesseract.js').PSM }); if (bloque) await modo('6');
+      const { data } = await k.recognize(c, {}, { blocks: true, text: false }).finally(() => (bloque ? modo('3') : undefined));
+      // La altura y la posición de cada palabra salen de la línea de base: en una hoja apenas torcida, el recuadro de un renglón largo es mucho más alto que sus letras.
+      return { n, ancho: c.width, palabras: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => {
+        const { x0, y0, x1, y1 } = l.baseline; const m = x1 > x0 && Math.abs(y1 - y0) < (x1 - x0) * 0.1 ? (y1 - y0) / (x1 - x0) : 0; const alto = l.bbox.y1 - l.bbox.y0; const h = Math.max(alto * 0.45, alto - Math.abs(m) * (l.bbox.x1 - l.bbox.x0)); const pie = l.bbox.y1 - (m > 0 ? m * (l.bbox.x1 - l.bbox.x0) : 0);
+        return l.words.filter((z) => z.confidence > 30).map((z) => ({ t: z.text, x: z.bbox.x0, y: pie + m * ((z.bbox.x0 + z.bbox.x1) / 2 - l.bbox.x0) - h, w: z.bbox.x1 - z.bbox.x0, h }));
+      }))) };
     },
     /** Los renglones de un recorte, admitiendo solo los caracteres de un CUF. Después vuelve a leer normalmente. */
     async codigo(c: HTMLCanvasElement): Promise<string[]> {
@@ -72,10 +80,21 @@ export async function leerFactura(archivo: File, decir: (t: string) => void, mot
     const t = buscarQr(c); if (!t) return; const q = leerQrSin(t);
     if (q) { if (!lecturas.some((l) => l.cuf === q.cuf)) lecturas.push({ metodo: 'qr', motor: 'jsQR 1.4.0', pagina: n, ...q }); } else if (!avisos.includes(QR_AJENO)) avisos.push(QR_AJENO);
   };
+  /** Si algún renglón de productos no salió entero, lee otra vez solo la tabla, ampliada. Se queda con la lectura más completa; no mezcla números de dos lecturas. */
+  const releerTabla = async (p: Pagina, recorte: Parameters<typeof ampliar>[1]): Promise<Pagina> => {
+    let mejor = enderezar(p); const nota = (x: Pagina) => { const d = interpretar([x]); return { p: puntaje(d.lineas, d.mercaderia ?? d.subtotal), bien: d.lineas.length > 0 && d.lineas.every((l) => l.cantidad !== null && l.precio !== null && l.unidad && l.descripcion) && !noCuadra(d).length, anula: d.documento === 'anulacion' }; };
+    let n = nota(mejor); const z = zonaTabla(mejor); if (n.bien || n.anula || !z) return mejor; const m = p.palabras.length ? (p.palabras[0]!.y - mejor.palabras[0]!.y) / Math.max(1, p.palabras[0]!.x + p.palabras[0]!.w / 2) : 0; const corre = Math.abs(m) * p.ancho;
+    const y = Math.max(0, z.y0 - (m < 0 ? corre : 0)); const alto = z.y1 - z.y0 + corre; const dentro = (x: Palabra) => { const c = x.y + x.h / 2 - m * (x.x + x.w / 2); return c > z.y0 && c < z.y1; };
+    for (const a of [1.6, 1.25, 2.1]) {
+      const c = await recorte({ x: 0, y, w: p.ancho, h: alto }, a); const r = await ocr.leer(p.n, c, true); c.width = 0; const suyas = r.palabras.map((x) => ({ t: x.t, x: x.x / a, y: x.y / a + y, w: x.w / a, h: x.h / a })).filter(dentro);
+      const otra = enderezar({ ...p, palabras: [...p.palabras.filter((x) => !dentro(x)), ...suyas] }); const v = nota(otra); if (v.p > n.p) { mejor = otra; n = v; } if (n.bien) break;
+    }
+    return mejor;
+  };
   // La que no se puede reconocer queda como omitida, con lo poco que traiga: nunca pasa por leída.
   const reconocer = async (n: number, c: HTMLCanvasElement, propio: Pagina | null, recorte: Parameters<typeof ampliar>[1]) => {
     const r = await ocr.leer(n, c).catch(() => null); const letras = r ? letrasDe(r) : 0; const mala = letras < 20;
-    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(usa); if (r && !mala) await ampliar(r, recorte).catch(() => undefined);
+    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(r && !mala ? await releerTabla(usa, recorte).catch(() => enderezar(usa)) : enderezar(usa)); if (r && !mala) await ampliar(r, recorte).catch(() => undefined);
     motor.set(n, 'Tesseract 7.0.0'); leidas.push({ n, clase: mala ? 'omitida' : 'escaneada', como: mala ? 'no se reconoció texto' : 'OCR', letras });
   };
   try {

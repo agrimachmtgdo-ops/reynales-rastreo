@@ -23,7 +23,7 @@ test('segunda lectura: no recibe ni nombra al QR', () => {
 });
 
 let serie = 1000;
-const una = (m: Partial<Probada> = {}, marcas: Record<string, Marca> = {}): Probada => { const n = ++serie; const k = cufFicticio(n); return { formato: 'digital', leida: true, parcial: false, aviso: false, qr_ajeno: false, segundos: 1, qr: k, texto: k, igual: '', resolvio: '', huella: `h${n}`, respaldo: '', ...m, marcas: { cuf: 'bien', total: 'bien', flete: 'no figura', ...marcas } }; };
+const una = (m: Partial<Probada> = {}, marcas: Record<string, Marca> = {}): Probada => { const n = ++serie; const k = cufFicticio(n); return { formato: 'digital', leida: true, parcial: false, aviso: false, qr_ajeno: false, segundos: 1, qr: k, texto: k, igual: '', resolvio: '', huella: `h${n}`, ...m, marcas: { cuf: 'bien', total: 'bien', flete: 'no figura', ...marcas } }; };
 const exporta = (m: Partial<Probada> = {}, x: Record<string, Marca> = {}) => { const k = cufFicticio(++serie, { sector: 3 }); return una({ qr: k, texto: k, ...m }, x); };
 const veces = (n: number, m?: Partial<Probada>, x?: Record<string, Marca>) => Array.from({ length: n }, () => una(m, x)); const muestra = () => [...veces(8), ...Array.from({ length: 5 }, () => exporta({ formato: 'escaneada' })), ...veces(3, { formato: 'escaneada' }), ...veces(4, { formato: 'foto' })];
 const texto = (xs: Probada[]) => resumenEnTexto(resumir(xs)!, { cuf: 'CUF', total: 'Total', flete: 'Flete' }, { Navegador: 'x' });
@@ -47,8 +47,8 @@ test('exactitud por campo y por formato; un grupo de una o dos no se muestra sol
   const t = texto(m) + JSON.stringify(r); for (const x of m) assert.ok(!t.includes(x.qr) && !t.includes(x.qr.slice(-15)) && !t.includes(x.huella)); assert.ok(!t.includes('1000000600'));
 });
 test('repetidas: mismo archivo, o mismo CUF aunque su final se haya leído mal; se cuentan una vez', () => {
-  const a = una(); const b = una({ qr: a.qr, texto: a.texto }); const c = una({ huella: a.huella, qr: '', texto: '' }); const d = una({ qr: '', texto: `${a.qr.slice(0, -1)}${a.qr.endsWith('A') ? 'B' : 'A'}` }); const e = una(); const f = una({ qr: '', texto: '', respaldo: 'n1|2|3' }); const g = una({ qr: '', texto: '', respaldo: 'n1|2|3' }); const h = una({ qr: '', texto: '' });
-  assert.deepEqual(repetidas([a, b, c, d, e, f, g, h]), [-1, 0, 0, 0, -1, -1, 5, -1]); const r = resumir([...muestra(), b, a, b])!; assert.deepEqual([r.muestra, r.repetidas], [21, 2]); const m = muestra(); assert.deepEqual([resumir([...m, m[0]!])!.muestra, resumir([...m, m[0]!])!.definitivo], [20, true]);
+  const a = una(); const b = una({ qr: a.qr, texto: a.texto }); const c = una({ huella: a.huella, qr: '', texto: '' }); const d = una({ qr: '', texto: `${a.qr.slice(0, -1)}${a.qr.endsWith('A') ? 'B' : 'A'}` }); const e = una(); const h = una({ qr: '', texto: '' });
+  assert.deepEqual(repetidas([a, b, c, d, e, h]), [-1, 0, 0, 0, -1, -1]); const r = resumir([...muestra(), b, a, b])!; assert.deepEqual([r.muestra, r.repetidas], [21, 2]); const m = muestra(); assert.deepEqual([resumir([...m, m[0]!])!.muestra, resumir([...m, m[0]!])!.definitivo], [20, true]);
   assert.deepEqual([resumir([...muestra().slice(1), m[1]!, m[1]!])!.muestra, resumir([...muestra().slice(1), m[1]!, m[1]!])!.repetidas], [20, 1]); assert.equal(resumir([...muestra().slice(0, 19)].map((x, i, y) => (i === 18 ? { ...y[0]! } : x)))!.muestra, 18);
 });
 test('una discrepancia bloquea hasta que Contabilidad o Gerencia la resuelva', () => {

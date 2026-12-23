@@ -12,12 +12,12 @@ export type Formato = 'digital' | 'escaneada' | 'foto';
 /** qr y texto: lo que leyó el programa. igual: cuál es idéntico al CUF impreso en el original, según la persona. resolvio: quién cerró la discrepancia. */
 export interface Probada {
   formato: Formato; leida: boolean; parcial: boolean; aviso: boolean; qr_ajeno: boolean; segundos: number; qr: string; texto: string;
-  igual: '' | 'qr' | 'texto' | 'ninguno'; resolvio: '' | 'contabilidad' | 'gerencia'; huella: string; respaldo: string; marcas: Record<string, Marca>;
+  igual: '' | 'qr' | 'texto' | 'ninguno'; resolvio: '' | 'contabilidad' | 'gerencia'; huella: string; marcas: Record<string, Marca>;
 }
 type Cuenta = Record<string, number>;
 export interface Exactitud { bien: number; evaluadas: number }
 export interface Resumen {
-  definitivo: boolean; falta: string[]; muestra: number; revisadas: number; pendientes: number; repetidas: number; no_se_pudieron_leer: number; lecturas_parciales: number; formatos: Cuenta; clases: Cuenta; segundos: { mediana: number; maximo: number };
+  definitivo: boolean; falta: string[]; muestra: number; revisadas: number; pendientes: number; repetidas: number; anulaciones: number; anulaciones_unidas: number; no_se_pudieron_leer: number; lecturas_parciales: number; formatos: Cuenta; clases: Cuenta; segundos: { mediana: number; maximo: number };
   cuf: { iguales: number; de: number; resto: Cuenta; discrepancias: number; sin_resolver: number; qr_de_otra_direccion: number; qr_completos: number; largo_final: Cuenta; confirmadas_a_mano: number; regla_de_15: 'confirmada' | 'no se cumple' | 'faltan facturas' };
   exactitud: Exactitud; por_formato: Record<string, Exactitud & { facturas: number; sin_aviso: number | null }>; campos: Record<string, Record<string, Exactitud & { no_figura: number; sin_revisar: number }>>; errores_sin_aviso: number | null;
 }
@@ -39,10 +39,14 @@ export const faltan = (x: Probada): number => Object.values(x.marcas).filter((m)
 export const revisada = (x: Probada): boolean => x.leida && faltan(x) === 0;
 export const sectorDe = (x: Pick<Probada, 'qr' | 'texto'>): string => { const s = (leerCuf(x.qr) ?? leerCuf(x.texto))?.sector; return s === 1 ? 'nacionales' : s === 3 ? 'de exportación' : 'de otra clase o sin CUF'; };
 
-/** La misma factura dos veces: el mismo archivo, o el mismo CUF en otro archivo (el original y su copia firmada). Devuelve, para cada una, cuál repite, o -1. */
-export function repetidas(xs: Pick<Probada, 'huella' | 'respaldo' | 'qr' | 'texto'>[]): number[] {
-  // El final del CUF no cuenta: la misma factura con el final mal leído sigue siendo la misma.
-  const claves = xs.map((x) => { const v = leerCuf(x.qr) ? x.qr : x.texto; const k = leerCuf(v); return [x.huella, k ? `c${v.slice(0, v.length - k.control.length)}` : x.respaldo].filter(Boolean); });
+/** Lo que identifica a una factura: su CUF sin el final, porque la misma con el final mal leído sigue siendo la misma. Trae el NIT, la sucursal y el número. */
+export const raizCuf = (x: Pick<Probada, 'qr' | 'texto'>): string => { const v = leerCuf(x.qr) ? x.qr : x.texto; const k = leerCuf(v); return k ? v.slice(0, v.length - k.control.length) : ''; };
+/**
+ * La misma factura dos veces: el mismo archivo, o el mismo CUF en otro archivo (el original y su copia firmada). Devuelve, para cada una, cuál repite,
+ * o -1. El número solo no alcanza: se repite entre sucursales con CUF distintos.
+ */
+export function repetidas(xs: Pick<Probada, 'huella' | 'qr' | 'texto'>[]): number[] {
+  const claves = xs.map((x) => { const k = raizCuf(x); return [x.huella, k && `c${k}`].filter(Boolean); });
   return claves.map((c, i) => claves.findIndex((d, j) => j < i && c.some((k) => d.includes(k))));
 }
 /** Las que cuentan: cada factura una sola vez. */
@@ -53,7 +57,8 @@ const COMPOSICION: [string, (x: Probada) => boolean][] = [['digitales', (x) => x
 export const composicion = (xs: Probada[]) => { const u = unicas(xs).filter((x) => x.leida); return COMPOSICION.map(([nombre, es]) => ({ nombre, hay: u.filter(es).length, faltan: Math.max(0, GRUPO - u.filter(es).length) })); };
 
 const exactitud = (ms: Marca[]): Exactitud => ({ bien: ms.filter((m) => m === 'bien').length, evaluadas: ms.filter((m) => m === 'bien' || m === 'mal').length });
-export function resumir(todas: Probada[]): Resumen | null {
+/** anulaciones: los respaldos de anulación que se leyeron. No son facturas: solo se dice cuántos hay y cuántos se unieron a la suya. */
+export function resumir(todas: Probada[], anulaciones = { hay: 0, unidas: 0 }): Resumen | null {
   const xs = unicas(todas); if (xs.length < MINIMO) return null;
   const ok = xs.filter((x) => x.leida); const listas = ok.filter(revisada); const nombre = (f: Formato) => ({ digital: 'digitales', escaneada: 'escaneadas', foto: 'fotografías' })[f]; const g = agrupar(ok.map((x) => nombre(x.formato))); const seg = ok.map((x) => x.segundos).sort((a, b) => a - b);
   const campos: Resumen['campos'] = {}; const grupos = [...new Set(g)]; const de = (k: string) => ok.filter((_, i) => k === 'todas' || g[i] === k);
@@ -68,7 +73,7 @@ export function resumir(todas: Probada[]): Resumen | null {
   const c = composicion(todas).filter((x) => x.faltan); if (c.length) falta.push(`en la muestra: ${c.map((x) => `${x.faltan} ${x.nombre}`).join(', ')}`);
   if (ok.length > listas.length) falta.push(`terminar de revisar ${ok.length - listas.length}`); if (sinResolver) falta.push('resolver discrepancias del CUF');
   return {
-    definitivo: !falta.length, falta, muestra: xs.length, revisadas: listas.length, pendientes: ok.length - listas.length, repetidas: todas.length - xs.length, no_se_pudieron_leer: xs.length - ok.length, lecturas_parciales: ok.filter((x) => x.parcial).length,
+    definitivo: !falta.length, falta, muestra: xs.length, revisadas: listas.length, pendientes: ok.length - listas.length, repetidas: todas.length - xs.length, anulaciones: anulaciones.hay, anulaciones_unidas: anulaciones.unidas, no_se_pudieron_leer: xs.length - ok.length, lecturas_parciales: ok.filter((x) => x.parcial).length,
     formatos: contar(g), clases: contar(agrupar(ok.map(sectorDe))), segundos: { mediana: seg[Math.floor(seg.length / 2)] ?? 0, maximo: seg.at(-1) ?? 0 },
     cuf: { iguales: ok.length - resto.length, de: ok.length, resto: resto.length < GRUPO ? {} : contar(agrupar(resto)), discrepancias: dis.length, sin_resolver: sinResolver, qr_de_otra_direccion: ok.filter((x) => x.qr_ajeno).length, qr_completos: deQr.length, largo_final: contar(deQr.map((y) => y.k!.control.length)), confirmadas_a_mano: firmes.length, regla_de_15: regla },
     exactitud: exactitud(ok.flatMap((x) => Object.values(x.marcas))), por_formato: Object.fromEntries(grupos.map((k) => [k, { facturas: de(k).length, ...exactitud(de(k).flatMap((x) => Object.values(x.marcas))), sin_aviso: sinAviso(de(k)) }])), campos, errores_sin_aviso: sinAviso(ok),
@@ -80,7 +85,7 @@ const pocas = (n: number) => (n === 0 ? 'ninguna' : n < GRUPO ? `menos de ${GRUP
 export function resumenEnTexto(r: Resumen, nombres: Record<string, string>, equipo: Record<string, string>): string {
   const c = (x: Cuenta) => Object.entries(x).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nada'; const varios = Object.keys(r.por_formato).length > 1;
   const s = ['RESUMEN DE LA PRUEBA DE LECTURA DE FACTURAS', r.definitivo ? 'DEFINITIVO: muestra completa y revisada.' : `PARCIAL. NO ES DEFINITIVO. Falta: ${r.falta.join('; ')}.`, 'Solo estadísticas del conjunto. No lleva nombres de archivo, NIT, CUF, clientes, números de factura ni importes.', '', ...Object.entries(equipo).map(([k, v]) => `${k}: ${v}`), '',
-    'AVANCE', `Facturas distintas: ${r.muestra} de ${MUESTRA}. Revisadas: ${r.revisadas}. Pendientes: ${r.pendientes}. No se pudieron leer: ${r.no_se_pudieron_leer}.`, `Repetidas que no se cuentan: ${r.repetidas}. Lecturas parciales: ${r.lecturas_parciales}.`, `Por formato: ${c(r.formatos)}`, `Por clase: ${c(r.clases)}`, `Segundos por factura: ${r.segundos.mediana} la del medio, ${r.segundos.maximo} la más lenta`, '',
+    'AVANCE', `Facturas distintas: ${r.muestra} de ${MUESTRA}. Revisadas: ${r.revisadas}. Pendientes: ${r.pendientes}. No se pudieron leer: ${r.no_se_pudieron_leer}.`, `Repetidas que no se cuentan: ${r.repetidas}. Lecturas parciales: ${r.lecturas_parciales}.`, `Respaldos de anulación, que no se cuentan como ventas: ${pocas(r.anulaciones)}. Unidos a su factura por el CUF: ${r.anulaciones && r.anulaciones_unidas === r.anulaciones ? 'todos' : pocas(r.anulaciones_unidas)}.`, `Por formato: ${c(r.formatos)}`, `Por clase: ${c(r.clases)}`, `Segundos por factura: ${r.segundos.mediana} la del medio, ${r.segundos.maximo} la más lenta`, '',
     'EXACTITUD, DE LO QUE UNA PERSONA COMPARÓ CON EL ORIGINAL', `Todos los datos: ${porcentaje(r.exactitud)}`, ...(varios ? Object.entries(r.por_formato).map(([k, x]) => `   ${k}: ${porcentaje(x)}`) : []), `Datos mal leídos sin que el programa avisara: ${r.errores_sin_aviso ?? 'Sin evaluar'}`, ...(varios ? Object.entries(r.por_formato).map(([k, x]) => `   ${k}: ${x.sin_aviso ?? 'Sin evaluar'}`) : []), '', 'EXACTITUD POR CAMPO'];
   for (const [k, g] of Object.entries(r.campos)) {
     const t = g.todas!; s.push(`${nombres[k] ?? k}: ${!t.evaluadas && t.no_figura && !t.sin_revisar ? 'ninguna factura lo trae' : `${porcentaje(t)}${t.no_figura ? `. No figura en ${pocas(t.no_figura)}` : ''}`}`);
