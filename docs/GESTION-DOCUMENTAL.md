@@ -187,73 +187,71 @@ Migración `20280605000100_gd_expediente.sql` (agrega a GD-01, no la edita) y pa
 | `/expedientes/movimientos` | Almacén, Contabilidad y Gerencia | Carga y salida, sin facturas, clientes ni importes |
 | `/expedientes/panel` | Contabilidad y Gerencia | Qué falta, qué bloquea y a cargo de quién; reglas y asignación, solo Gerencia |
 
-### Documentos que pide cada operación (propuesta inicial, la confirma Gerencia)
+### Documentos que pide cada operación
 
 | Operación | Obligatorios | Si corresponde |
 |---|---|---|
 | Venta nacional | Factura del SIN, comprobación ante el SIN | Orden de compra, guía |
-| Exportación | Factura del SIN, lista de empaque, certificado de origen, DEX, comprobación ante el SIN | Contrato, certificado de análisis, CRT, MIC/DTA |
-| Exportación a Perú | Lo anterior y certificado fitosanitario | Lo anterior |
+| Exportación | Factura del SIN, lista de empaque, certificado de origen, DEX, comprobación ante el SIN | Contrato, certificado de análisis, informe técnico de inspección |
+| Exportación a Perú | Lo anterior, certificado fitosanitario e informe técnico de inspección | Lo anterior |
+| Con misión enlazada (regla del ERP) | Guía firmada en la entrega | |
+| Con transbordo (regla del ERP) | CRT y MIC/DTA | |
 
-- Las reglas se copian al abrir el expediente: cambiarlas no altera los que ya están abiertos.
-- No se da por completo ni se cierra con un obligatorio sin cubrir o una observación que bloquea.
-- Un obligatorio lo exceptúa Contabilidad o Gerencia, con motivo. La factura y su comprobación ante el SIN, solo Gerencia.
-- Un certificado de la empresa queda enlazado con la versión de ese momento: renovarlo no cambia los expedientes anteriores.
+**Condiciones de una regla.** Mercado, país, cliente, producto y modalidad (nacional: retiro, entrega, muestra; exportación: terrestre, marítima, aérea,
+muestra). Lo vacío vale para todos.
 
-### Vigencia: a la fecha de la operación, no a la de hoy
+- **Las reglas se suman.** Un documento es obligatorio si lo pide **cualquiera** de las que le tocan. Una más específica y más floja no quita una general.
+- **Quitar es un acto aparte.** «Eximir» exige motivo y solo la Gerencia lo hace. Levanta únicamente reglas que no nombren nada que la exención no nombre: una
+  exención para un cliente no levanta lo que exige Perú, salvo que también nombre a Perú. La factura y su comprobación ante el SIN no se eximen por regla.
+- **Reglas del ERP.** `requisitos_documentos` se lee y no se copia ni se modifica. Lo que exige se suma; un «no lo requiere» del cliente se muestra y no quita
+  nada. Lo que el ERP pide al embarcar, transbordar o entregar se vuelve obligatorio cuando la misión llega a ese momento.
+- **La pantalla dice por qué se pide** cada documento, y «Revisar una operación» muestra el resultado sin crear nada.
+- Un documento extra para un solo expediente se pide desde el expediente, con motivo.
+- Las reglas propias se copian al abrir el expediente: cambiarlas no altera los abiertos. Si cambia el país, el cliente, el producto o la modalidad de un
+  expediente, se vuelven a calcular y se conserva lo ya asignado.
+- No se da por completo ni se cierra con un obligatorio sin cubrir o una observación que bloquea. Un obligatorio lo exceptúa Contabilidad o Gerencia, con
+  motivo; la factura y su comprobación, solo Gerencia. Si la excepción se dio cuando era opcional y después pasa a obligatorio, deja de valer.
+- Las reglas las leen Gerencia y Contabilidad. Todo cambio queda en la bitácora.
 
-`gd__fecha_operacion` elige la primera que exista: **salida física** (portería o salida de almacén; nunca el GPS), **fecha de la DEX**, **emisión de la
-factura**. Sin ninguna se usa la de hoy; y si el expediente se cerró sin ninguna, la del día en que se dio por completo. Con varias salidas, el certificado
-debe regir en todas. Los días se cuentan en hora de Bolivia y el primero y el último de la vigencia cuentan.
+### Vigencia: tres casos, y a la fecha de cada salida
 
-| Lo que ocurre | `estado` | `alerta` |
+`gd_documentos.vigencia` se dice, no se supone. Llevan vigencia los certificados de origen, fitosanitario y de análisis, el informe de inspección y todo
+certificado de la empresa.
+
+| `vigencia` | Cuándo | ¿Cubre? |
 |---|---|---|
-| Regía el día de la operación y sigue vigente | `cubierto` | |
-| Regía ese día y venció después | `cubierto` | «Venció el … Era válido en la fecha de la operación.» |
-| Venció antes de la operación | `vencido`: no cubre | |
-| Empezó a regir después de la operación | `futuro`: no cubre, aunque hoy esté vigente | |
-| Todavía no hay operación y vence en 30 días o menos | `cubierto` | «Vence el … Si la salida es posterior, no cubrirá.» |
-| Certificado de la empresa anulado después del cierre | `cubierto`: conserva la validez histórica | «El certificado se anuló después de cerrar este expediente.» |
+| `con_vencimiento` | Tiene las **dos** fechas | Si regía en cada salida |
+| `sin_vencimiento` | Contabilidad o Gerencia lo confirmó y escribió en qué se basa | Desde su fecha de inicio |
+| `desconocida` | Falta cualquiera de las dos fechas | **No.** Estado `sin_vigencia` hasta completarla, una sola vez |
 
-`estado` no cambia porque pase el tiempo; `alerta` dice lo que ocurre hoy. Si hay varios certificados, se usa el que regía en la operación, no el más nuevo.
-Las fechas de un documento no se editan: una vigencia nueva es un certificado nuevo, y una versión nueva es otra copia del mismo certificado. La regla
-vale igual para lo cargado en el expediente y para los certificados de la empresa.
+La fecha que cuenta es la **salida física** (portería o salida de almacén; nunca el GPS). Si no hay salida: fecha de la DEX, luego emisión de la factura. Sin
+ninguna se usa la de hoy; si el expediente se cerró sin ninguna, la del día en que se dio por completo. Los días son de Bolivia y ambos extremos cuentan.
 
-### Por qué 16 tablas y no 14
+**Varios camiones.** Cada día de salida exige un certificado que rija ese día; pueden ser distintos. Si se renovó entre dos salidas, el anterior cubre la
+primera y el nuevo la segunda. Los camiones que siguen en planta se juzgan con hoy mientras el expediente esté abierto. Un camión cancelado no cuenta. Uno que
+avanzó sin registro de portería se avisa.
 
-El plan resumido de GD-00 no tenía lugar para dos cosas que GD-02 necesita guardar. Además se agregan las columnas `gd_expedientes.pais` y
-`gd_vinculos.version_id`.
+| Lo que ocurre | `estado` | Lo que se lee |
+|---|---|---|
+| Rigió en todas las salidas y venció después | `cubierto` | «Venció el … Era válido en la fecha de la operación.» |
+| Venció antes de alguna salida | `vencido` | «Cubre 1 de 2 fechas. Venció el …, antes de la salida del …» |
+| Empezó a regir después | `futuro`, aunque hoy esté vigente | |
+| Sin operación todavía y vence en 30 días o menos | `cubierto` | «Vence el … Si la salida es posterior, no cubrirá.» |
+| Certificado de la empresa anulado después del cierre | `cubierto` | «El certificado se anuló después de cerrar este expediente.» |
+
+`estado` no cambia porque pase el tiempo; `alerta` dice lo que ocurre hoy. Las fechas ya puestas no se editan: una vigencia nueva es un certificado nuevo.
+
+### Las 16 tablas
+
+La Gerencia confirmó el 22/12/2026 conservar ambas.
 
 | Tabla | Qué guarda que no está en otra | Alternativas revisadas |
 |---|---|---|
 | `gd_requisitos` | Lo pedido a **cada** expediente: a cargo de quién, para cuándo, y la excepción con su motivo y autor. También las reglas iniciales | `requisitos_documentos` exige una misión, no guarda responsable, plazo ni excepción, y sus archivos los ve el cliente con su PIN. Una lista dentro del expediente perdería la relación con la persona, el historial por documento y los cambios simultáneos. `gd_observaciones` se cierra a mano; un requisito se calcula |
 | `gd_avisos` | Qué aviso vio cada persona | El centro de alarmas avisa por perfil, no por persona, y no lo ve quien solo entra a este módulo. La bitácora no admite marcar «visto» porque solo permite agregar |
 
-- **`gd_requisitos` es indispensable. `gd_avisos` es prescindible:** sin ella se pierden los avisos, pero queda «Mis pendientes», que se calcula.
-- **Se apartó de GD-00 en un punto:** aquel diagnóstico pedía consultar `requisitos_documentos` para país y cliente, y las reglas iniciales de GD-02 no lo
-  hacen. La propuesta siguiente lo corrige.
 - **Puede volver a 15:** la tabla 14 (`caipj_archivos`) quizá no haga falta, porque `gd_documentos` ya admite el tipo «Informe CAIPJ» con versiones. Se
   decide en CA-01.
-
-### Propuesta: requisitos por mercado, país, producto, cliente y operación (sin programar)
-
-| Condición | Hoy | Propuesta |
-|---|---|---|
-| Mercado | Sí | Igual |
-| País | Sí, con reglas propias | Leer también `requisitos_documentos`, que ya se configura en el ERP |
-| Cliente | No | Leer `requisitos_documentos`; lo que esa tabla no conoce, con `gd_requisitos.cliente_id` |
-| Producto | No | `gd_requisitos.producto_id` y `gd_expedientes.producto_id` (el principal) |
-| Tipo de operación | Solo nacional o exportación | `modalidad` en ambas tablas: terrestre, marítima, aérea o muestra |
-
-- **Una regla, varias condiciones.** Lo vacío vale para todos. Para un mismo documento gana la regla más específica: cliente, producto, modalidad, país y,
-  al final, mercado. Cada regla dice obligatorio, si corresponde o no se pide.
-- **La pantalla dirá por qué se pide:** «Lo exige este cliente», «Por el destino Perú».
-- **Un documento extra para un solo expediente**, sin crear una regla.
-- **Informe técnico de inspección.** Tipo nuevo, a cargo de Almacén. Propuesto: obligatorio en exportaciones a Perú, como prevé el Plan Maestro; si
-  corresponde en las demás; y obligatorio para el cliente o producto que lo exija. No es la inspección del camión, que ya existe: esa se mostraría como
-  referencia cuando haya misión.
-- **Tamaño:** ninguna tabla nueva; cinco columnas, un tipo de documento y una función que cambia. Solo lee de los demás módulos. Los expedientes abiertos
-  no cambian.
 
 ### Relación con «Control de exportaciones»
 
@@ -301,7 +299,7 @@ Por confirmar: si ve solo las exportaciones asignadas (hoy) o todas, y si le sir
 
 ### Pruebas
 
-`supabase/tests/602_gd_expediente.sql` recorre ambas operaciones con cada persona; `run-local.sh` la ejecuta, repite la de GD-01 con GD-02 aplicada y comprueba que la
+`supabase/tests/602_gd_expediente.sql` recorre ambas operaciones con cada persona, las reglas y su suma con las del ERP, los tres casos de vigencia y varios camiones con renovación; `run-local.sh` la ejecuta, repite la de GD-01 con GD-02 aplicada y comprueba que la
 reversión deje la base igual. `pruebas/gdTextos.test.ts` cubre textos, importes, menú e historial.
 
 **Sobre Supabase real, aislado.** `supabase/integracion/gd/` levanta en contenedores los servicios oficiales (Postgres 17, Auth, PostgREST y Storage), aplica
@@ -313,5 +311,5 @@ bash supabase/integracion/gd/pruebas-sql.sh       # 600 y 602 en Postgres 17
 . /tmp/gd-integracion/entorno && node supabase/integracion/gd/probar.mjs
 ```
 
-`probar.mjs` entra con usuario y contraseña y comprueba depósito privado, permisos, versiones, descargas, aislamiento entre personas, CUF, copia externa y
-restauración.
+`probar.mjs` entra con usuario y contraseña y comprueba depósito privado, permisos, versiones, descargas, aislamiento entre personas, CUF, requisitos y vigencia por la API,
+copia externa y restauración.
