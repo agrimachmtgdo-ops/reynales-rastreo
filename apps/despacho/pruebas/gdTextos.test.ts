@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cambios, condicionFiscal, estadoRequisito, estadoVinculacion, frase, importe, leerYo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, textoVigencia, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS, TIPOS_REGLA, modalidadesDe, MODALIDAD, porQue, vigenciaDe } from '../src/lib/gd/textos.ts';
+import { cambios, condicionFiscal, estadoRequisito, estadoVinculacion, frase, importe, leerYo, enCampo, numero, operacion, resumir, seccionesDe, SIN_ACCESO, textoVigencia, TIPO_DOCUMENTO, TIPOS_CARGA, TIPOS_CORPORATIVOS, TIPOS_REGLA, modalidadesDe, MODALIDAD, porQue, vigenciaDe } from '../src/lib/gd/textos.ts';
 import { modulosPara, ubicacionDe } from '../src/lib/menu.ts';
 import { permisosDe, modulosApagadosDe } from '../src/lib/perfiles.ts';
 
@@ -17,6 +17,8 @@ test('solo la factura comprobada y con respaldo se muestra en verde', () => {
 test('importes escritos a mano', () => {
   for (const [t, n] of [['12.345,67', 12345.67], ['12,345.67', 12345.67], ['12345.67', 12345.67], ['12345,6', 12345.6], ['12.345', 12345], ['1.234.567', 1234567], ['0,5', 0.5], ['', null], [' 90 ', 90]] as const) assert.equal(numero(t), n, t);
   for (const t of ['Bs 10', '-5', '1e3', '12..5x', 'abc']) assert.ok(Number.isNaN(numero(t)), t);
+  // Tres decimales: ni un tipo de cambio ni un precio menor a uno son miles, y lo guardado vuelve igual al abrirlo para corregir.
+  assert.equal(numero('11.915', true), 11.915); assert.equal(numero('0.385'), 0.385); for (const n of [11.915, 0.385, 1.234, 12345.678, 12000, 40.5]) assert.equal(numero(enCampo(n)), n); assert.equal(enCampo(null), '');
   assert.equal(importe(null, 'BOB'), '—'); assert.match(importe(5000, 'BOB'), /^BOB 5.?000,00$/);
 });
 test('operación con su destino', () => {
