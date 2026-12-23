@@ -33,7 +33,7 @@ async function generar(peticion: Request) {
     formatoHora(m.creado_en),
   ].map(celda).join(';'));
 
-  const fecha = new Date().toISOString().slice(0, 10);
+  const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   return new Response('﻿' + [encabezado.join(';'), ...lineas].join('\r\n'), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',

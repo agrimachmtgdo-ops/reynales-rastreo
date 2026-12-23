@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { cambio, CLASES_FIRMA, avisoCobertura, kilos, leerYo, num, type CuentaPropia, type Moneda } from '@/lib/erp';
+import { resumenRegularizacion, type AnticipoPendiente, type Regularizacion } from '@/lib/controlDocumental';
 import { totalCartera } from '@/lib/carteras';
 import { leerCarteraClientes, leerCarteraProveedores } from '@/lib/carterasServidor';
 import { leerAprobaciones } from '@/lib/aprobacionesServidor';
@@ -36,12 +37,15 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
   if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <><AvisoLectura /><FaltaMigracion error={eP} titulo="Resumen financiero" /></>;
   if (eP || !crudo) return <><AvisoLectura /><Encabezado titulo="Resumen financiero" /><Resultado error={eP ? detalleError(eP) : 'No se pudo leer la posición.'} /></>;
   const p = crudo as Posicion;
-  const [ctas, concil, clientes, prov, firmas, porFacturar] = await Promise.all([
+  const [ctas, concil, clientes, prov, firmas, porFacturar, reg, antic] = await Promise.all([
     supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_conciliaciones_lista'), leerCarteraClientes(supabase, p.hoy), leerCarteraProveedores(supabase, p.hoy),
     leerAprobaciones(supabase), supabase.rpc('erp_camiones_por_facturar'),
+    supabase.rpc('erp_regularizacion_lista'), supabase.rpc('erp_anticipos_pendientes'),
   ]);
   const cobrar = { BOB: totalCartera(clientes, 'BOB'), USD: totalCartera(clientes, 'USD') };
   const pagar = { BOB: totalCartera(prov.filas, 'BOB'), USD: totalCartera(prov.filas, 'USD') };
+  const docs = reg.error || antic.error ? null : resumenRegularizacion((reg.data ?? []) as Regularizacion[], (antic.data ?? []) as AnticipoPendiente[]);
+  const importes = (x: [Moneda, number][]) => x.map(([m, v]) => monto(v, m)).join(' · ') || '—';
   const camiones = ((porFacturar.data ?? []) as unknown[]).length;
   const decidir = firmas.filter((f) => f.puedo_aprobar);
   const otras = firmas.length - decidir.length;
@@ -111,6 +115,19 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
         )}
       </section>
 
+      {docs && docs.abiertas + docs.anticipos > 0 ? (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Documentos de pagos por regularizar</h2><Link href="/erp/compras/regularizacion" className="ayuda">Ver regularización</Link></div>
+          <div className="erp-tabla-envoltura"><table className="erp-tabla">
+            <thead><tr><th>Situación</th><th className="num">Cantidad</th><th className="num">Importe</th></tr></thead>
+            <tbody>
+              <tr><td>Pagos con documentación pendiente</td><td className="num">{docs.abiertas}</td><td className="num">{importes(docs.importe)}</td></tr>
+              <tr><td>Fuera de plazo</td><td className={`num${docs.vencidas ? ' erp-vencido' : ''}`}>{docs.vencidas}</td><td className="num">{importes(docs.importeVencido)}</td></tr>
+              <tr><td>Anticipos por aplicar o rendir</td><td className="num">{docs.anticipos}</td><td className="num">{importes(docs.importeAnticipos)}</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+      ) : null}
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Entran y salen en los próximos {p.dias} días</h2><span className="ayuda">Próximo día de pagos: {fechaCorta(p.proximo_pago)}{p.dia_pagos ? '' : ' (falta fijar el día)'}{p.tc ? ` · TC del día ${cambio(p.tc)}` : ''}</span></div>
