@@ -10,6 +10,8 @@ import ControlesCierre, { type Controles } from '../../ControlesCierre';
 import { SinPendientes } from '../../PendientesTurno';
 import IngredientesCierre from '../../IngredientesCierre';
 import type { LineaTurno } from '@/lib/lineaContinua';
+import HisExtDelTurno from '../../HisExtDelTurno';
+import type { HisExtTurno } from '@/lib/hisExt';
 import SeccionBorrador from '../../SeccionBorrador';
 import type { BorradorTurno } from '@/lib/borradorMermas';
 import type { EnergiaTurno } from '@/lib/estimado';
@@ -53,13 +55,16 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
   // J2b: controles del cierre (equipo, paradas del sensor, tramos de 2 h, cierre tardío) y horas-hombre.
-  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }] = await Promise.all([
+  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }, { data: hx }] = await Promise.all([
     supabase.rpc('controles_cierre_turno', { p_turno: id }),
     supabase.rpc('horas_hombre_turno', { p_turno: id }),
     supabase.rpc('borrador_mermas_turno', { p_turno: id }),
     harina ? supabase.rpc('turno_ingredientes_ver', { p_turno: id }) : Promise.resolve({ data: null }),
+    harina ? supabase.rpc('turno_his_ext_ver', { p_turno: id }) : Promise.resolve({ data: null }),
   ]);
   const linea = (lin as LineaTurno | null)?.activo ? lin as LineaTurno : null;
+  const hisExt = (hx as HisExtTurno | null)?.aplica ? hx as HisExtTurno : null;
+  const porDeclarar = Number(hisExt?.pendiente_kg ?? 0);
   const borrador = bm as BorradorTurno | null;
   const controles = (ctl ?? null) as Controles | null;
   const eventos = ((ev ?? []) as unknown as (EventoTurno & { etapa_id?: string | null })[]);
@@ -122,6 +127,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     else avisos.push({ tono: 'verde', texto: 'Humedad de entrada y de salida medidas.' });
   }
   if (harina && !linea && recetaPct > 0 && aditivos.length === 0 && !faltanAditivos.length) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
+  if (porDeclarar > 0) avisos.push({ tono: 'oro', texto: `HIS-EXT por declarar (hasta ${kgTexto(porDeclarar)}): regístrelo o confirme que no se usó. Puede cerrar, pero el turno no se aprueba hasta resolverlo.` });
   if (linea) for (const a of linea.avisos ?? []) avisos.push({ tono: 'oro', texto: a });
   if (!linea && est?.aditivos_fuera_receta) avisos.push({ tono: 'oro', texto: `Los aditivos se alejan de la receta (${nf(recetaPct, 1)} %): revise el pesaje.` });
   if (energia && energia.equipos_sin_potencia > 0) avisos.push({ tono: 'oro', texto: `${energia.equipos_sin_potencia} equipo${energia.equipos_sin_potencia === 1 ? '' : 's'} sin potencia: su energía no se cuenta.` });
@@ -137,7 +143,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina, extrusoras: manual ? [] : extrusoras, manual, equiposHoras, faltanAditivos, factor: Number(est?.factor ?? 1), factorCarga: Number(energia?.factor_carga ?? 1),
     siloLlenado: est?.silo_llenado?.codigo ?? null, estimadoKg: totalEst,
     materiaPrimaKg: est?.materia_prima_kg != null ? Number(est.materia_prima_kg) : null,
-    materiaPrimaDe: linea ? 'Mezcla total estimada: ingredientes registrados + soya estimada' : [conHis ? `De ${vivo!.siloHis}` : null, conMp ? `${conHis ? 'y' : 'De'} ${vivo!.siloMp}` : null].filter(Boolean).join(' '),
+    materiaPrimaDe: linea ? 'Mezcla total estimada: ingredientes registrados + soya estimada' : [conHis ? `De ${vivo!.siloHis}` : null, conMp ? `${conHis ? 'y' : 'De'} ${vivo!.siloMp}` : null, porDeclarar > 0 ? `· ${kgTexto(porDeclarar)} de HIS-EXT por declarar` : null].filter(Boolean).join(' '),
     pideMarcha: harina, ingredientes: !!linea,
     resumen: harina ? [
       { etiqueta: 'Merma', valor: kgTexto(r.descarteKg), detalle: mermaDetalle || undefined },
@@ -173,6 +179,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
 
       {borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta />}
       {controles && <ControlesCierre turnoId={id} c={controles} envasadoKg={r.envasadoKg} bolsas={r.sacos} hh={Number(hhT ?? 0)} />}
+      {hisExt && <HisExtDelTurno turnoId={id} v={hisExt} />}
       <SinPendientes turnoId={id}>
         <CierreConCola turnoId={id} titulo={tituloTurno(t)} datos={datos}
           aditivos={linea ? <IngredientesCierre turnoId={id} v={linea} faltan={faltanAditivos} /> : harina ? (
