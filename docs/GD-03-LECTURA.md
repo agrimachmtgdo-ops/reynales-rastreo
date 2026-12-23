@@ -78,10 +78,14 @@ está en un expediente que la persona no puede ver, se le dice que existe, sin d
 |---|---|---|
 | Mercado | El CUF dice la clase de factura: sector 1, compra y venta; sector 3, comercial de exportación. Debe coincidir con el expediente | Bloquea |
 | Renglón | cantidad × precio − descuento = importe | Bloquea; si cabe en el redondeo del precio impreso, avisa |
-| Total | suma de renglones + gastos − descuento = total | Bloquea |
-| Moneda | total en dólares × tipo de cambio = total en bolivianos | Bloquea; si falta un dato, avisa |
+| Total | suma de renglones + gastos − descuento = total | Bloquea desde Bs 0,01; si lo explica el redondeo, avisa |
+| Moneda | total en dólares × tipo de cambio = total en bolivianos | Igual que el total; si falta un dato, avisa |
 | Producto | Cada renglón se relaciona con un producto del ERP. Se sugiere el último usado para el mismo código y descripción | Avisa y no se cuenta en ventas |
 | Unidad | Kilogramo y tonelada se convierten. Quintal, bolsa y otras: la persona dice cuántos kilos tienen | Avisa y no se cuenta en ventas |
+
+**Redondeo.** Una diferencia se justifica solo si la misma cuenta de la factura, redondeada de otra manera (renglón por renglón, al final, cortando
+decimales o al convertir), da exactamente el otro importe, y no pasa de un centavo por renglón. Queda como `diferencia_redondeo`, a la vista y sin
+bloquear. No es una tolerancia: un centavo que ninguna cuenta explica bloquea.
 
 Bloquear significa que no se puede validar la factura. Las cuentas se repiten si cambia la factura, su detalle o el mercado del expediente.
 
@@ -150,10 +154,12 @@ Gerencia tendría que autorizarlo.
 - Una foto torcida, oscura o borrosa puede no leerse. El formulario a mano sigue disponible.
 - Leer no confirma la vigencia ante el SIN: eso sigue exigiendo su evidencia.
 - Dos lecturas iguales no prueban que el SIN haya emitido ese código: solo que el archivo dice lo mismo en dos lugares.
+- Los escaneos en fax (CCITT), JBIG2 y JPEG 2000 necesitan los decodificadores de pdf.js, que van en `public/lectura`. Sin ellos la hoja salía blanca
+  y podía pasar por vacía. Ahora una imagen que no se pudo abrir cuenta como página sin leer.
 - Se leen hasta 10 páginas por archivo. Una hoja girada se informa como omitida o sin CUF; no se endereza.
-- El reporte de ventas del SIN no se carga todavía: falta una muestra.
+- El reporte de ventas del SIN se lee y se compara, pero no se guarda ni sirve de evidencia: falta revisar una muestra.
 
 ## Pruebas
 
-`supabase/tests/604_gd_facturas_lineas.sql` y `apps/despacho/pruebas/gdLectura.test.ts`, con las facturas ficticias de
+`supabase/tests/604_gd_facturas_lineas.sql`, `apps/despacho/pruebas/gdLectura.test.ts` y `gdSin.test.ts`, con las facturas ficticias de
 `facturasFicticias.ts`. Las pruebas 600 y 602 parten de un CUF ya contrastado; sin contrastar se prueba en 604.

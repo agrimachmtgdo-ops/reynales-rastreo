@@ -121,7 +121,8 @@ usuario, GD-02 debe agregar el perfil al panel y excluirlo de `es_personal()`; h
 ## Lectura automática del CUF y ventas facturadas (GD-03)
 
 Programada: ver [GD-03-LECTURA.md](GD-03-LECTURA.md), la [conciliación con el reporte del SIN](GD-03-CONCILIACION-SIN.md) y el
-[procedimiento de prueba local](GD-03-PRUEBA-LOCAL.md) con facturas reales, que espera autorización específica.
+[procedimiento de prueba local](GD-03-PRUEBA-LOCAL.md) con facturas reales, autorizado por Gerencia el 23 de diciembre de 2026 para 20 facturas,
+en un equipo de la empresa y sin conexión. Solo salen estadísticas del conjunto.
 
 ## Fechas físicas
 

@@ -71,7 +71,7 @@ $('archivos').onchange = async (e) => {
     try {
       l = await leerFactura(archivo, (x) => { $('estado').textContent = `Factura ${i + 1} de ${lista.length}. ${x}`; }, motores); const de = (m) => l.lecturas.filter((x) => m.includes(x.metodo)).map((x) => x.cuf); f.qr = de(['qr'])[0] ?? ''; const leidos = [...de(['texto']), ...de(['ocr'])]; f.texto = leidos.find((x) => leerCuf(x)) ?? leidos[0] ?? '';
       const k = leerCuf(f.qr) ?? leerCuf(f.texto); const cual = leerCuf(f.qr) ? f.qr : f.texto; const c = l.paginas.filter((p) => p.clase !== 'en_blanco'); const digital = c.filter((p) => p.como === 'texto del PDF').length; const pdf = archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name);
-      Object.assign(f, { leida: true, parcial: resumenPaginas(l.paginas).parcial, aviso: noCuadra(l.datos).length > 0 || l.avisos.length > 0 || compararCuf(f.qr, f.texto) !== 'iguales', formato: !pdf ? 'foto' : digital === c.length ? 'digital' : digital ? 'mixta' : 'escaneada', sector: k?.sector ?? null, final: k ? k.control.length : null, base: k ? cual.length - k.control.length : null });
+      Object.assign(f, { leida: true, parcial: resumenPaginas(l.paginas).parcial, qr_ajeno: l.avisos.length > 0, aviso: noCuadra(l.datos).length > 0 || l.avisos.length > 0 || compararCuf(f.qr, f.texto) !== 'iguales', formato: !pdf ? 'foto' : digital === c.length ? 'digital' : digital ? 'mixta' : 'escaneada', sector: k?.sector ?? null, final: k ? k.control.length : null, base: k ? cual.length - k.control.length : null });
     } catch (x) { console.error(x); }
     f.segundos = Math.round((performance.now() - t0) / 100) / 10; mostrar(f, archivo, l);
   }
