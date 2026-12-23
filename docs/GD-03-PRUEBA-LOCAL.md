@@ -18,7 +18,7 @@
 | Hace la prueba | Contabilidad, con los originales a la vista |
 | Prepara el equipo | Quien administra los sistemas |
 | Equipo | Una computadora de la empresa, con Node 22 o posterior y Chrome o Edge |
-| Muestra sugerida | 20 facturas: 8 nacionales digitales, 6 de exportación, 4 firmadas y escaneadas, 2 fotos. Que incluya varias páginas, ambas plantas y una anulada |
+| Muestra sugerida | 20 facturas: 8 nacionales digitales, 6 de exportación, 4 firmadas y escaneadas, 2 fotos. Que incluya alguna de varias páginas y una anulada. Solo de Yacuiba: Monteagudo sigue en pausa |
 
 ## Pasos
 
