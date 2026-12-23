@@ -58,6 +58,13 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
   [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
+  # Recepción · seis controles: cambia registrar_entrada_recepcion, registrar_salida_recepcion y requisitos_liberar; va al final, con su prueba.
+  [[ "$f" == *20280520000100_recepcion_controles.sql ]] && continue
+  # Turnos históricos, dispositivos en pruebas y extrusión continua: redefinen funciones de turnos; van al final, con su prueba.
+  [[ "$f" == *20280515000100_aprobacion_excepcional_turno.sql ]] && continue
+  [[ "$f" == *20280517000100_dispositivos_en_servicio.sql ]] && continue
+  [[ "$f" == *20280518000100_extrusion_continua.sql ]] && continue
+  [[ "$f" == *20280519000100_soya_leche_balance.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -169,6 +176,24 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
   # Auditoría de turnos · Fase B (renombra abrir_turno y registrar_evento_turno, controles al aprobar): al final.
   [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
+  # Plan Maestro · F0-B (seguimiento de camiones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
+  [[ "$f" == *20280425000100_seguimiento_camiones.sql ]] && continue
+  # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
+  [[ "$f" == *20280426000100_integridad_operaciones.sql ]] && continue
+  [[ "$f" == *20280430000100_f2_apertura_consolidacion.sql ]] && continue
+  [[ "$f" == *20280501000100_f3_ciclo_comercial.sql ]] && continue
+  # Documentos antes de cargar: cambia los requisitos del pedido que revisan pruebas anteriores; va al final, con su prueba.
+  [[ "$f" == *20280503000100_documentos_antes_de_cargar.sql ]] && continue
+  # Plan Maestro · F0-E (accesos): va después de F2, al final, con su prueba.
+  [[ "$f" == *20280502000100_accesos_f0e.sql ]] && continue
+  [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
+  [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
+  [[ "$f" == *20280507000100_control_documental_pagos.sql ]] && continue
+  [[ "$f" == *20280511000100_erp_fecha_la_paz.sql ]] && continue
+  [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
+  [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
+  [[ "$f" == *20280514000100_regularizacion_pedidos.sql ]] && continue
+  [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3156,6 +3181,159 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280423000100_turnos_auditoria_fase_b.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.abrir_turno_base(uuid,uuid,date,uuid,text,jsonb,boolean,text)') is null and to_regprocedure('public.registrar_evento_turno_base(uuid,jsonb)') is null and to_regprocedure('public.controles_pendientes_turno(uuid)') is null and position('exigir_controles_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and position('exigir_controles_turno' in pg_get_functiondef('public.turnos_planta_aprobar_con_datos()'::regprocedure)) = 0 and not exists (select 1 from public.configuracion where clave = 'turnos_fase_b_desde')" | grep -qx t || { echo "FALLÓ: la reversión de la Fase B de turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
+# Plan Maestro · F0-B: camiones sin aplicación o sin primera posición, contacto humano, responsable y escalamiento.
+echo "→ F0-B · seguimiento de camiones"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" > "/tmp/$DB.alarmas_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+echo "→ ida y vuelta de la reversión (seguimiento de camiones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" | cmp -s - "/tmp/$DB.alarmas_antes" || { echo "FALLÓ: la reversión de F0-B no dejó alarmas_fuentes y portería como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.seguimiento_contactos') is null and to_regclass('public.seguimiento_excepciones') is null and to_regprocedure('public.seguimiento_base()') is null and to_regprocedure('public.seguimiento_app_lista(uuid)') is null and not exists (select 1 from public.alarma_tipos where tipo like 'seguimiento%' or tipo in ('camion_sin_app', 'camion_sin_gps', 'camion_por_salir_sin_app', 'excepcion_por_autorizar')) and not exists (select 1 from public.configuracion where clave like 'seguimiento%')" | grep -qx t || { echo "FALLÓ: la reversión de F0-B no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280425000100_seguimiento_camiones.sql
+# Plan Maestro · F0-D: diagnóstico de integridad entre módulos (solo lectura).
+echo "→ F0-D · integridad de operaciones"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" > "/tmp/$DB.integridad_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/566_integridad_operaciones.sql
+echo "→ ida y vuelta de la reversión (integridad de operaciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(replace(pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure), chr(13), ''))" | cmp -s - "/tmp/$DB.integridad_antes" || { echo "FALLÓ: la reversión de F0-D no dejó alarmas_fuentes como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.integridad_base()') is null and not exists (select 1 from public.alarma_tipos where tipo = 'integridad')" | grep -qx t || { echo "FALLÓ: la reversión de F0-D no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280426000100_integridad_operaciones.sql
+# Plan Maestro · F2: apertura financiera, consolidado y ficha de terceros. La reversión debe dejar la base como estaba.
+echo "→ F2 · apertura financiera y consolidado"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f2-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280430000100_f2_apertura_consolidacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/568_f2_apertura_consolidacion.sql
+echo "→ ida y vuelta de la reversión (F2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280430000100_f2_apertura_consolidacion.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f2-antes.sql - || { echo "FALLÓ: la reversión de F2 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280430000100_f2_apertura_consolidacion.sql
+# Plan Maestro · F3: ciclo comercial (pedido, despacho, factura y cobro). La reversión debe dejar la base como estaba.
+echo "→ F3 · ciclo comercial"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f3-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280501000100_f3_ciclo_comercial.sql
+"${PSQL[@]}" -d "$DB" -f tests/569_f3_ciclo_comercial.sql
+echo "→ ida y vuelta de la reversión (F3)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280501000100_f3_ciclo_comercial.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f3-antes.sql - || { echo "FALLÓ: la reversión de F3 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280501000100_f3_ciclo_comercial.sql
+# Pedido al aceptar la proforma: contrato y anticipo se exigen antes de cargar. La reversión debe dejar la base como estaba.
+echo "→ documentos antes de cargar"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/doc-carga-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+"${PSQL[@]}" -d "$DB" -f tests/570_documentos_antes_de_cargar.sql
+echo "→ ida y vuelta de la reversión (documentos antes de cargar)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280503000100_documentos_antes_de_cargar.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/doc-carga-antes.sql - || { echo "FALLÓ: la reversión de documentos antes de cargar no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280503000100_documentos_antes_de_cargar.sql
+# Plan Maestro · F0-E: accesos a facturas, registro de aperturas y funciones auxiliares.
+echo "→ F0-E · accesos"
+HUELLA_F0E="select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '|' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') union all select md5(string_agg(polrelid::regclass::text || polname || coalesce(pg_get_expr(polqual, polrelid), ''), '|' order by polrelid::regclass::text, polname)) from pg_policy"
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" > "/tmp/$DB.accesos_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f tests/567_accesos_f0e.sql
+echo "→ ida y vuelta de la reversión (accesos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -tAc "$HUELLA_F0E" | cmp -s - "/tmp/$DB.accesos_antes" || { echo "FALLÓ: la reversión de F0-E no dejó las reglas y funciones como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280502000100_accesos_f0e.sql
+# Plan Maestro · F4: compras y acopio hasta el pago. La reversión debe dejar la base como estaba.
+echo "→ F4 · compras y acopio"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f4-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
+"${PSQL[@]}" -d "$DB" -f tests/572_f4_compras_acopio.sql
+bash tests/574_pagos_simultaneos.sh "$DB"
+echo "→ ida y vuelta de la reversión (F4)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280505000100_f4_compras_acopio.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f4-antes.sql - || { echo "FALLÓ: la reversión de F4 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280505000100_f4_compras_acopio.sql
+# Control de exportaciones: solo lectura. La reversión debe dejar la base como estaba.
+echo "→ control de exportaciones"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/exp-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280506000100_control_exportaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/573_control_exportaciones.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280506000100_control_exportaciones.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/exp-antes.sql - || { echo "FALLÓ: la reversión del control de exportaciones no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280506000100_control_exportaciones.sql
+# F0-E, F4 y control de exportaciones juntos: con las tres aplicadas siguen pasando accesos, compras, pagos, ciclo comercial y carga.
+echo "→ F0-E + F4 + control de exportaciones"
+for t in 567_accesos_f0e 572_f4_compras_acopio 573_control_exportaciones 568_f2_apertura_consolidacion 569_f3_ciclo_comercial 570_documentos_antes_de_cargar; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/574_pagos_simultaneos.sh "$DB"
+# Control documental de los pagos (extensión de F4): sin vigencia solo advierte. La reversión debe dejar la base como estaba.
+echo "→ control documental de pagos"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/cd-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280507000100_control_documental_pagos.sql
+"${PSQL[@]}" -d "$DB" -f tests/575_control_documental_pagos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280507000100_control_documental_pagos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/cd-antes.sql - || { echo "FALLÓ: la reversión del control documental no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280507000100_control_documental_pagos.sql
+for t in 572_f4_compras_acopio 575_control_documental_pagos 568_f2_apertura_consolidacion 569_f3_ciclo_comercial; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/574_pagos_simultaneos.sh "$DB"
+echo "→ el ERP fecha con el día de La Paz (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/fecha-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280511000100_erp_fecha_la_paz.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280511000100_erp_fecha_la_paz.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/fecha-antes.sql - || { echo "FALLÓ: la reversión de la fecha no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280511000100_erp_fecha_la_paz.sql
+bash tests/580_fecha_la_paz.sh "$DB"
+echo "→ F5: existencias por estado, reservas y vínculos (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f5-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280508000100_f5_existencias_reservas.sql
+"${PSQL[@]}" -d "$DB" -f tests/576_existencias_reservas.sql
+bash tests/577_reservas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280508000100_f5_existencias_reservas.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f5-antes.sql - || { echo "FALLÓ: la reversión de F5 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280508000100_f5_existencias_reservas.sql
+echo "→ F6: liquidación única de fletes y estiba (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
+bash tests/578_liquidacion_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/582_fletes_hasta_tesoreria.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280509000100_f6_liquidacion_unica.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6-antes.sql - || { echo "FALLÓ: la reversión de F6 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
+echo "→ F6: salida por Portería con controles sin resolver (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6b-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/579_salida_con_controles.sql
+# Con F5 aplicada, Portería también mira a Calidad.
+if "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exi__salida_pendientes(uuid)') is not null" | grep -qx t; then "${PSQL[@]}" -d "$DB" -f tests/581_calidad_en_porteria.sql; fi
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+# 530 es anterior a la verificación de la aplicación del chofer (F0-B): se corre con ese aviso apagado, en la misma sesión y sin guardar el cambio.
+{ echo "begin; insert into public.configuracion (clave, valor) values ('seguimiento_app_antes', 'false') on conflict (clave) do update set valor = excluded.valor;"; sed '/^begin;$/d' tests/530_porteria.sql; } | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280510000100_f6_salida_con_controles.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6b-antes.sql - || { echo "FALLÓ: la reversión de Portería (F6) no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
+echo "→ recepción: seis controles (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/590_recepcion_controles.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280520000100_recepcion_controles.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
+# Orden de aplicación: 515, 517, 518 y 519 (cada una redefine funciones de la anterior).
+for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance"; do
+  read -r mig prueba <<< "$par"
+  echo "→ $mig (la reversión deja la estructura igual)"
+  pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/extrusion-antes.sql
+  "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
+  "${PSQL[@]}" -d "$DB" -f "tests/$prueba.sql"
+  "${PSQL[@]}" -d "$DB" -f "revertir/$mig.sql"
+  pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/extrusion-antes.sql - || { echo "FALLÓ: la reversión de $mig no dejó la base como estaba"; exit 1; }
+  "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
+done
+# Regularización histórica de pedidos: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ regularización histórica de pedidos (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/587_regularizacion_pedidos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

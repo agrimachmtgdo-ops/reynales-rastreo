@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
 /** Errores de la base en palabras simples (los mensajes propios ya vienen en español). */
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883') {
-    return 'Falta aplicar en Supabase la migración de la política v2 (20270104000100_politica_v2.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }

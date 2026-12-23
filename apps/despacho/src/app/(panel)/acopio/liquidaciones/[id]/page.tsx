@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { decideAcopio, veLiquidacionAcopio } from '@/lib/perfiles';
@@ -28,13 +29,16 @@ const EVENTOS: Record<string, string> = {
 export default async function PaginaLiquidacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   if (!veLiquidacionAcopio(permisos)) {
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         <CabeceraAcopio titulo="Liquidación" seccion="liquidaciones" permisos={permisos} bajada="" />
         <div className="mensaje-error" role="alert">Las liquidaciones las ven producción, gerencia y el administrador.</div>
       </section>
+      </>
     );
   }
   const [l, { data: usuario }] = await Promise.all([leerLiquidacion(supabase, id), supabase.auth.getUser()]);
@@ -55,6 +59,8 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
   const otra: Moneda = l.moneda === 'USD' ? 'BOB' : 'USD';
   const activas = l.lineas.filter((x) => x.activa);
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Liquidación ${numeroLiquidacion(l.numero)}`} seccion="liquidaciones" permisos={permisos}
         bajada={`${l.productor.nombre} (${l.productor.codigo}) · ${fechaCorta(l.fecha)} · ${textoEstadoLiquidacion(l.estado)}`}
@@ -163,5 +169,6 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
         </div>
       </div>
     </section>
+    </>
   );
 }

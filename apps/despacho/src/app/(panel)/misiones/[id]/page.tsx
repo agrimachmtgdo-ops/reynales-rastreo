@@ -1,3 +1,5 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { textoCausa, textoHoras } from '@/lib/bloqueos';
@@ -37,6 +39,10 @@ import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
+import IrACamion from '@/componentes/IrACamion';
+import ExcepcionesCamion from '@/componentes/ExcepcionesCamion';
+import SeguimientoCamion from '@/componentes/SeguimientoCamion';
+import { aplicacionVerificada, type ContactoCamion, type ExcepcionCamion, type SeguimientoCamion as DatosSeguimiento } from '@/lib/seguimiento';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
@@ -44,6 +50,7 @@ import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/ma
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { empresaPublica } from '@/lib/empresa';
+import { AVISO_SIN_PEDIDO } from '@/lib/exportaciones';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import EnlaceCliente from '@/componentes/EnlaceCliente';
 import SubirDocumento from '@/componentes/SubirDocumento';
@@ -58,6 +65,8 @@ import {
 } from '../acciones';
 import CambiarCamion from '@/componentes/CambiarCamion';
 import FormularioRecepcion from '@/componentes/FormularioRecepcion';
+
+import { EVENTOS_POR_CAMION, paginaEventos, TIPOS_ALERTA } from '@/lib/eventosMision';
 
 const cifraEs = (v: unknown) => Math.round(Number(v)).toLocaleString('es-BO');
 export const dynamic = 'force-dynamic';
@@ -295,10 +304,12 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
 }
 
 export default async function PaginaDetalleMision({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ transbordo?: string; camion?: string; eventos?: string; pag?: string }>;
 }) {
   const { id } = await params;
-  const { transbordo: abrirTransbordo } = await searchParams;
+  const sinAcceso = await avisoSinAcceso(`/misiones/${id}`);
+  if (sinAcceso) return sinAcceso;
+  const { transbordo: abrirTransbordo, camion: camionEnlace, eventos: verEventos, pag } = await searchParams;
   const supabase = await crearClienteServidor();
 
   const consultaMision = await supabase
@@ -353,17 +364,35 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     ((invitacionesData ?? []) as { asignacion_id: string; codigo: string; vence_en: string; usado_en: string | null }[])
       .find((i) => i.asignacion_id === asigId) ?? null;
 
-  const eventosData = ids.length
-    ? datosOError(await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
-        .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50), 'el historial de eventos')
-    : [];
-  const eventos = (eventosData ?? []) as Evento[];
-  // Avisos de despacho a la app del chofer (entrega A4).
-  const { data: avisosData } = ids.length
-    ? await supabase.from('avisos_chofer').select('id, asignacion_id, texto, origen, creado_en, recibido_en, entendido_en')
-        .in('asignacion_id', ids).order('creado_en', { ascending: false }).limit(100)
-    : { data: [] };
-  const avisos = (avisosData ?? []) as AvisoChofer[];
+  // Eventos de cada camión por separado: los últimos, el total, su última alerta y todos sus cambios de etapa (para el PDF).
+  const eventosDe = (asigId: string, conTotal = false) => supabase.from('eventos')
+    .select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta', conTotal ? { count: 'exact' } : undefined)
+    .eq('asignacion_id', asigId).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).order('id');
+  const eventosCamion = await Promise.all(ids.map(async (asigId) => {
+    const [ultimos, alerta, etapas] = await Promise.all([
+      eventosDe(asigId, true).limit(EVENTOS_POR_CAMION),
+      eventosDe(asigId).in('tipo', TIPOS_ALERTA).limit(1),
+      eventosDe(asigId).eq('tipo', 'cambio_etapa').limit(200),
+    ]);
+    const que = 'el historial de eventos';
+    const lista = datosOError(ultimos, que) as Evento[];
+    return {
+      asignacion_id: asigId, ultimos: lista, total: ultimos.count ?? lista.length,
+      alerta: ((datosOError(alerta, que) as Evento[])[0]) ?? null, etapas: datosOError(etapas, que) as Evento[],
+    };
+  }));
+  // Historial completo de un camión, por páginas (enlace «Ver los N eventos»).
+  const delHistorial = eventosCamion.find((x) => x.asignacion_id === verEventos);
+  const pagHistorial = delHistorial ? paginaEventos(pag, delHistorial.total) : null;
+  const historial = delHistorial && pagHistorial ? {
+    asignacion: delHistorial.asignacion_id, ...pagHistorial,
+    eventos: datosOError(await eventosDe(delHistorial.asignacion_id).range(pagHistorial.desde, pagHistorial.hasta), 'el historial de eventos') as Evento[],
+  } : null;
+  const eventos = [...eventosCamion.flatMap((x) => x.ultimos), ...(historial?.eventos ?? [])];
+  // Avisos de despacho a la app del chofer (entrega A4), también camión por camión.
+  const avisos = (await Promise.all(ids.map(async (asigId) => datosOError(
+    await supabase.from('avisos_chofer').select('id, asignacion_id, texto, origen, creado_en, recibido_en, entendido_en')
+      .eq('asignacion_id', asigId).order('creado_en', { ascending: false }).limit(50), 'los avisos al chofer') as AvisoChofer[]))).flat();
   // Fotos de los avisos de demora (solo las que ya llegaron y no vencieron), firmadas por 30 min.
   const rutasDemora = eventos.filter((e) => e.foto_ruta && e.detalle?.foto_subida === true && !e.detalle?.foto_borrada_en).map((e) => e.foto_ruta!);
   const fotoDemora = new Map<string, string>();
@@ -395,9 +424,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const editaCarga = permisos.registraCarga;
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
   // B3: lotes con saldo del producto de la misión, para cargar desde el inventario.
-  const enFabricaAlguno = asignaciones.some((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
-  const inventario = editaCarga && enFabricaAlguno
-    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null)), hoy: hoyBolivia() }
+  const enFabrica = asignaciones.find((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
+  const inventario = editaCarga && enFabrica
+    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null, enFabrica.id)), hoy: hoyBolivia() }
     : undefined;
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
@@ -423,6 +452,24 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     : { data: [] };
   const bloqueoDe = new Map(((bloqData ?? []) as unknown as { id: string; bloqueo: { lugar: string; causa: string; inicio: string } | null }[])
     .filter((x) => x.bloqueo).map((x) => [x.id, x.bloqueo!]));
+  // F0-B: situación, responsable y contactos de los camiones en viaje. Sin la migración, la sección no se muestra.
+  const conSeguimiento = asignaciones.some((a) => EN_VIAJE.includes(a.etapa));
+  const vacio = Promise.resolve({ data: [] as unknown[] });
+  const conExcepciones = conSeguimiento || asignaciones.some((a) => a.etapa === 'programado');
+  const [{ data: segData }, { data: contData }, { data: respData }, { data: ajustesSeg }, { data: excData, error: errorExc }] = await Promise.all([
+    conSeguimiento ? supabase.rpc('seguimiento_camiones', { p_mision: id }) : vacio,
+    conSeguimiento ? supabase.rpc('seguimiento_contactos_mision', { p_mision: id }) : vacio,
+    conSeguimiento && permisos.editaOperacion ? supabase.rpc('seguimiento_responsables') : vacio,
+    supabase.from('configuracion').select('clave, valor').in('clave', ['seguimiento_verificar_h', 'seguimiento_app_antes']),
+    conExcepciones ? supabase.rpc('seguimiento_excepciones_mision', { p_mision: id }) : Promise.resolve({ data: [] as unknown[], error: null }),
+  ]);
+  const seguimientoDe = new Map(((segData ?? []) as DatosSeguimiento[]).map((s) => [s.asignacion_id, s]));
+  const contactosCamion = (contData ?? []) as ContactoCamion[];
+  const responsables = (respData ?? []) as { id: string; nombre: string }[];
+  const ajusteSeg = new Map(((ajustesSeg ?? []) as { clave: string; valor: unknown }[]).map((x) => [x.clave, x.valor]));
+  const horasVerificacion = Number(ajusteSeg.get('seguimiento_verificar_h')) || 2;
+  const excepciones = (excData ?? []) as ExcepcionCamion[];
+  const verificaAppAntes = !errorExc && ajusteSeg.get('seguimiento_app_antes') === true;
   // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
   const { data: llegadasData, error: errorLlegadas } = ids.length
     ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
@@ -559,6 +606,33 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     placa: d.asignacion_id ? placaDe(d.asignacion_id) || null : null, tipo_mime: d.tipo_mime, creado_en: d.creado_en,
     subido_por: d.operador ? `${d.operador.nombre} (transbordo)` : null,
   }));
+  const filaEvento = (e: Evento, soloPdf = false) => (
+    <tr
+      key={e.id}
+      className={[
+        e.tipo === 'emergencia' || e.tipo === 'incidencia' ? 'evento-alerta' : '',
+        // El PDF puede llegar al cliente: no lleva alertas internas, activaciones ni emergencias.
+        e.tipo === 'cambio_etapa' ? '' : 'no-imprimir',
+        soloPdf ? 'solo-pdf' : '',
+      ].filter(Boolean).join(' ') || undefined}
+    >
+      <td style={{ whiteSpace: 'nowrap' }}>{formatoHora(e.ocurrido_en)}</td>
+      <td>
+        {describirEvento(e, choferDe(e.asignacion_id), intermedio(e.asignacion_id))}
+        {e.foto_ruta && fotoDemora.get(e.foto_ruta) && (
+          <> <a href={fotoDemora.get(e.foto_ruta)} target="_blank" rel="noreferrer">Ver foto</a></>
+        )}
+        {e.foto_ruta && e.detalle?.foto_borrada_en != null && (
+          <span className="ayuda" style={{ display: 'block', margin: 0 }}>La foto se borró al cumplir el plazo de conservación.</span>
+        )}
+        {e.detalle?.hora_ajustada === true && e.hora_dispositivo && (
+          <span className="ayuda" style={{ display: 'block', margin: 0 }}>
+            Hora informada por el teléfono: {formatoHora(e.hora_dispositivo)} (anterior al paso previo; se ordenó después de él).
+          </span>
+        )}
+      </td>
+    </tr>
+  );
   // Expediente según los requisitos del destino y del cliente (null si la base aún no lo tiene).
   const { data: expedienteData, error: errorExpediente } = await supabase.rpc('expediente_mision', { p_mision: id });
   const expediente = errorExpediente ? null : ((expedienteData ?? []) as ItemExpediente[]);
@@ -678,6 +752,36 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </ul>
           );
         })()}
+        {seguimientoDe.get(a.id) && (
+          <>
+          {camionEnlace === a.id && <IrACamion id={a.id} />}
+          <SeguimientoCamion
+            datos={seguimientoDe.get(a.id)!}
+            contactos={contactosCamion.filter((c) => c.asignacion_id === a.id)}
+            excepciones={excepciones.filter((e) => e.asignacion_id === a.id)}
+            responsables={responsables}
+            misionId={id}
+            horasVerificacion={horasVerificacion}
+            puedeEditar={permisos.editaOperacion}
+            esAdmin={permisos.esAdmin}
+          />
+          </>
+        )}
+        {verificaAppAntes && a.etapa === 'programado' && (a.tramo ?? 1) === 1 && (
+          <section className={`seguimiento-camion${aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? '' : ' atender'}`} aria-label="Aplicación antes de la salida">
+            {camionEnlace === a.id && <IrACamion id={a.id} />}
+            <div className="seguimiento-cabecera" id={`seguimiento-${a.id}`}>
+              <h4>Aplicación antes de la salida</h4>
+              <span className={`seguimiento-estado ${aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? 'en_linea' : 'sin_app'}`}>
+                {aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) ? 'Verificada' : 'Sin verificar'}
+              </span>
+            </div>
+            {!aplicacionVerificada(a.ultima_senal, a.tel_estado_en ?? null) && (
+              <p className="ayuda">El teléfono no se comunicó en las últimas 24 horas. Pida al chofer que abra la aplicación; si no puede usarla, pida seguimiento manual.</p>
+            )}
+            <ExcepcionesCamion asignacionId={a.id} misionId={id} excepciones={excepciones.filter((e) => e.asignacion_id === a.id)} puedePedir={permisos.editaOperacion} enViaje={false} />
+          </section>
+        )}
         <AvisosChofer
           asignacionId={a.id}
           misionId={id}
@@ -1026,6 +1130,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <p className="migas no-imprimir"><Link href="/misiones">Misiones</Link> › {m.codigo}</p>
       <section className="tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1053,6 +1158,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           {m.tonelaje_objetivo ? `· ${m.tonelaje_objetivo} TN objetivo` : ''}
         </p>
         {pagoPedido?.anticipadoSinPago && m.etapa !== 'entregado' && m.etapa !== 'cancelado' && <p className="aviso-anticipado" role="note">{AVISO_ANTICIPADO}</p>}
+        {(m.cliente?.pais ?? 'BO') !== 'BO' && !m.envio?.pedido_id && !['entregado', 'cancelado'].includes(m.etapa) && (
+          <p className="aviso-anticipado" role="note"><strong>{AVISO_SIN_PEDIDO}</strong> Si corresponde a un pedido, cree la misión desde el Programa de envíos.</p>
+        )}
         {sugerirTransbordo && (
           <div className="aviso-transbordo no-imprimir" role="note">
             <div>
@@ -1307,41 +1415,47 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         )}
       </section>
 
-      <section className="tarjeta">
-        <h2>Eventos</h2>
-        <div className="tabla-desplazable"><table>
-          <thead><tr><th>Hora</th><th>Camión</th><th>Qué pasó</th></tr></thead>
-          <tbody>
-            {eventos.map((e) => (
-              <tr
-                key={e.id}
-                className={[
-                  e.tipo === 'emergencia' || e.tipo === 'incidencia' ? 'evento-alerta' : '',
-                  // El PDF puede llegar al cliente: no lleva alertas internas, activaciones ni emergencias.
-                  e.tipo === 'cambio_etapa' ? '' : 'no-imprimir',
-                ].filter(Boolean).join(' ') || undefined}
-              >
-                <td style={{ whiteSpace: 'nowrap' }}>{formatoHora(e.ocurrido_en)}</td>
-                <td>{placaDe(e.asignacion_id)}</td>
-                <td>
-                  {describirEvento(e, choferDe(e.asignacion_id), intermedio(e.asignacion_id))}
-                  {e.foto_ruta && fotoDemora.get(e.foto_ruta) && (
-                    <> <a href={fotoDemora.get(e.foto_ruta)} target="_blank" rel="noreferrer">Ver foto</a></>
-                  )}
-                  {e.foto_ruta && e.detalle?.foto_borrada_en != null && (
-                    <span className="ayuda" style={{ display: 'block', margin: 0 }}>La foto se borró al cumplir el plazo de conservación.</span>
-                  )}
-                  {e.detalle?.hora_ajustada === true && e.hora_dispositivo && (
-                    <span className="ayuda" style={{ display: 'block', margin: 0 }}>
-                      Hora informada por el teléfono: {formatoHora(e.hora_dispositivo)} (anterior al paso previo; se ordenó después de él).
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-        {eventos.length === 0 && <p>Sin eventos todavía.</p>}
+      <section className="tarjeta" id="eventos">
+        <h2>Eventos por camión</h2>
+        {ids.length > 1 && <p className="ayuda no-imprimir">Cada camión muestra sus últimos {EVENTOS_POR_CAMION} eventos y su última alerta, sin que uno tape a otro.</p>}
+        {eventosCamion.map((x) => {
+          const a = asignaciones.find((y) => y.id === x.asignacion_id)!;
+          const verTodo = historial?.asignacion === x.asignacion_id ? historial : null;
+          const cargadas = new Set(x.ultimos.map((e) => e.id));
+          // En el PDF van todos los cambios de etapa del camión, aunque no estén entre los últimos en pantalla.
+          const soloPdf = verTodo ? [] : x.etapas.filter((e) => !cargadas.has(e.id));
+          return (
+            <div key={x.asignacion_id} id={`eventos-${x.asignacion_id}`} className="eventos-camion">
+              <div className="eventos-camion-cabeza">
+                <h3>{placaDe(x.asignacion_id) || 'Sin placa'}{(a.tramo ?? 1) > 1 ? ` · tramo ${a.tramo}` : ''} <span className="ayuda">· {plural(x.total, 'evento', 'eventos')}</span></h3>
+                {x.total > x.ultimos.length && !verTodo && (
+                  <Link className="no-imprimir" href={`/misiones/${id}?eventos=${x.asignacion_id}#eventos-${x.asignacion_id}`}>Ver los {x.total} eventos</Link>
+                )}
+                {verTodo && <Link className="no-imprimir" href={`/misiones/${id}#eventos-${x.asignacion_id}`}>Ver solo los últimos</Link>}
+              </div>
+              {x.alerta && !cargadas.has(x.alerta.id) && !verTodo && (
+                <p className="aviso-alerta no-imprimir">Última alerta, {formatoHora(x.alerta.ocurrido_en)}: {describirEvento(x.alerta, choferDe(x.asignacion_id), intermedio(x.asignacion_id))}</p>
+              )}
+              {x.total === 0 ? <p>Sin eventos todavía.</p> : (
+                <div className="tabla-desplazable"><table>
+                  <thead><tr><th>Hora</th><th>Qué pasó</th></tr></thead>
+                  <tbody>
+                    {(verTodo ? verTodo.eventos : x.ultimos).map((e) => filaEvento(e))}
+                    {soloPdf.map((e) => filaEvento(e, true))}
+                  </tbody>
+                </table></div>
+              )}
+              {verTodo && verTodo.paginas > 1 && (
+                <nav className="paginas-eventos no-imprimir" aria-label={`Páginas de eventos de ${placaDe(x.asignacion_id)}`}>
+                  {verTodo.pagina > 1 && <Link href={`/misiones/${id}?eventos=${x.asignacion_id}&pag=${verTodo.pagina - 1}#eventos-${x.asignacion_id}`}>Más nuevos</Link>}
+                  <span>Página {verTodo.pagina} de {verTodo.paginas}</span>
+                  {verTodo.pagina < verTodo.paginas && <Link href={`/misiones/${id}?eventos=${x.asignacion_id}&pag=${verTodo.pagina + 1}#eventos-${x.asignacion_id}`}>Más antiguos</Link>}
+                </nav>
+              )}
+            </div>
+          );
+        })}
+        {ids.length === 0 && <p>Sin eventos todavía.</p>}
       </section>
     </>
   );

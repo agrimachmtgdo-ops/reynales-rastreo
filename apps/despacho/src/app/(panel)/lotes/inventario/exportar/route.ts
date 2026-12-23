@@ -1,4 +1,6 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { fechaHoraBo } from '@/lib/fechas';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoFecha } from '@/lib/pedidos';
 import { nombrePresentacion } from '@/lib/lotes';
@@ -9,7 +11,7 @@ import { empresaPublica } from '@/lib/empresa';
 export const dynamic = 'force-dynamic';
 
 /** Inventario de lotes en Excel: hoja de saldos (con saldo, FEFO) y hoja de movimientos. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const producto = new URL(peticion.url).searchParams.get('producto');
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('lotes_producidos')
@@ -17,7 +19,7 @@ export async function GET(peticion: Request) {
     .eq('clase', 'terminado').limit(5000);
   if (producto && /^[0-9a-f-]{36}$/i.test(producto)) consulta = consulta.eq('producto_id', producto);
   const { data, error } = await consulta;
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const lotes = (data ?? []) as unknown as LoteProducido[];
   const ids = lotes.map((l) => l.id);
   const { data: movs } = ids.length
@@ -45,7 +47,7 @@ export async function GET(peticion: Request) {
       anchos: [18, 16, 22, 18, 18, 10, 12, 40],
       filas: (movs ?? []).map((m) => {
         const l = porId.get(m.lote_id);
-        return [new Date(m.creado_en).toLocaleString('es-BO', { timeZone: 'America/La_Paz' }), l?.codigo, l?.producto?.nombre,
+        return [fechaHoraBo(m.creado_en), l?.codigo, l?.producto?.nombre,
           TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo, nombreMotivo(m.motivo_tipo), m.unidades, Number(m.kg), m.motivo];
       }),
     },
@@ -58,3 +60,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

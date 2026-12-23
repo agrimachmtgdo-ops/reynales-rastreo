@@ -1,4 +1,5 @@
 /** Recepción de soya en planta: cálculo del neto físico y del descuento comercial (mismo que en la base). */
+import { placaNormal } from './boletaRecepcion.ts';
 
 export const HUMEDAD_BASE = 13;
 
@@ -42,6 +43,9 @@ export interface Recepcion {
   salida_en?: string | null;
   ticket_entrada?: string | null;
   ticket_salida?: string | null;
+  /** Foto de la boleta («boletas/…») y si se pidió (recepciones con la hora real de la boleta). */
+  foto_boleta?: string | null;
+  pide_boleta?: boolean | null;
   alertas_salida?: AlertaSalida[] | null;
   bruto_kg: number;
   tara_kg: number | null;
@@ -80,8 +84,28 @@ export interface Recepcion {
   proveedor?: { codigo: string; nombre: string; zona: string | null } | null;
   producto?: { nombre: string } | null;
   silo?: { codigo: string; nombre: string | null } | null;
-  lote?: { codigo: string; saldo_kg: number; estado: string } | null;
+  /** analisis: los del lote (un aditivo no se libera sin uno). */
+  lote?: { codigo: string; saldo_kg: number; estado: string; analisis?: { id: string }[] | null } | null;
 }
+
+/**
+ * Grado que se muestra de una recepción: el de su tabla de castigos; «sin_analisis» en un aditivo sin análisis (antes
+ * salía 100) o en una materia prima sin ningún rubro medido; null si no aplica (no entró, o el aditivo no lleva grado).
+ * Las recepciones anteriores a la tabla de castigos usan su descuento.
+ */
+export function gradoDeRecepcion(r: Pick<Recepcion, 'tipo' | 'neto_kg' | 'descuento_kg' | 'grado' | 'anulada_en' | 'estado' | 'lote'>): number | 'sin_analisis' | null {
+  const neto = Number(r.neto_kg ?? 0);
+  if (r.anulada_en || r.estado === 'en_planta' || r.estado === 'rechazada' || !(neto > 0)) return null;
+  if (r.grado != null) return Number(r.grado);
+  const descuento = Number(r.descuento_kg ?? 0);
+  if (!esMateriaPrima(r.tipo) && !(descuento > 0)) return r.lote?.analisis?.length ? null : 'sin_analisis';
+  if (esMateriaPrima(r.tipo) && valoresVacios(r as unknown as Record<string, unknown>)) return 'sin_analisis';
+  return (100 * Math.max(neto - descuento, 0)) / neto;
+}
+const valoresVacios = (r: Record<string, unknown>) => RUBROS.every((x) => r[COLUMNA_RUBRO[x]] == null)
+  && Object.keys((r.calidad as Record<string, unknown> | null | undefined) ?? {}).length === 0;
+export const textoGradoRecepcion = (g: number | 'sin_analisis' | null): string =>
+  (g === 'sin_analisis' ? 'Sin análisis' : g == null ? '—' : textoGrado(Math.round(g * 100) / 100));
 
 /** Estado visible de una recepción: anulada, o el estado del lote (aditivos en cuarentena, liberados o rechazados). */
 export function estadoRecepcion(r: Pick<Recepcion, 'tipo' | 'anulada_en' | 'lote'> & { estado?: Recepcion['estado'] }): { texto: string; clase: 'gris' | 'verde' | 'oro' | 'rojo' } {
@@ -194,7 +218,7 @@ export const pct = (n: number | null | undefined) =>
 
 /** «04/12 08:40» en hora de La Paz. */
 export function fechaHora(iso: string): string {
-  return new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })
+  return new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })
     .format(new Date(iso)).replace(',', '');
 }
 
@@ -207,13 +231,16 @@ export function ahoraLocal(ahora = new Date()): string {
 export const isoDeLocal = (local: string) => `${local}:00-04:00`;
 
 /** Select de la recepción con el proveedor del catálogo. */
-export const SELECT_RECEPCION = '*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre, codigo), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado)';
+export const SELECT_RECEPCION = '*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre, codigo), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado, analisis:analisis_lote(id))';
 
 // ---------------------------------------------------------------------------
 // RC1 · Recepción en dos pesadas: tara habitual de la placa y alertas de la
 // salida (las mismas reglas que tara_habitual_placa y alertas_salida_recepcion).
 // ---------------------------------------------------------------------------
 export const TOLERANCIA_TARA = 10;
+/** Rango normal del neto de un camión de materia prima mientras la base no tenga el suyo en configuracion. */
+export const RANGO_NETO = { min: 5000, max: 45000 };
+const toneladasTexto = (kilos: number) => (kilos / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 });
 export interface AlertaSalida { tipo: 'tara_habitual' | 'tara_baja' | 'neto_fuera' | 'silo_lleno'; texto: string }
 export interface TaraHabitual { mediana: number; viajes: number }
 
@@ -228,13 +255,13 @@ export function mediana(valores: number[]): number | null {
   return Math.round(v * 10) / 10;
 }
 
-/** Tara habitual por placa: mediana de sus últimas 10 taras cerradas (filas de la más nueva a la más vieja). */
+/** Tara habitual por placa (sin guion ni espacios: placaNormal): mediana de sus últimas 10 taras cerradas (de la más nueva a la más vieja). */
 export function tarasHabituales(filas: { placa: string | null; tara_kg: number | null; estado?: string | null; anulada_en?: string | null; pesaje?: string | null }[]): Record<string, TaraHabitual> {
   const por = new Map<string, number[]>();
   for (const f of filas) {
     // Las entregas en báscula de plataforma no tienen tara de camión.
     if (!f.placa || (f.pesaje && f.pesaje !== 'camion') || f.anulada_en || f.tara_kg == null || (f.estado && f.estado !== 'cerrada')) continue;
-    const placa = f.placa.trim().toUpperCase();
+    const placa = placaNormal(f.placa);
     const lista = por.get(placa) ?? [];
     if (lista.length < 10) lista.push(Number(f.tara_kg));
     por.set(placa, lista);
@@ -251,7 +278,10 @@ export function tarasHabituales(filas: { placa: string | null; tara_kg: number |
 export function alertasSalida(d: {
   tipo: TipoRecepcion; placa: string | null; bruto: number; tara: number; habitual: TaraHabitual | null; tolerancia: number;
   silo: { codigo: string; capacidadKg: number | null; saldoKg: number } | null; pesaje?: 'camion' | 'plataforma';
+  /** Rango normal del neto (configuracion.recepcion_neto_min_kg y recepcion_neto_max_kg). */
+  rangoNeto?: { min: number; max: number };
 }): AlertaSalida[] {
+  const rango = d.rangoNeto ?? RANGO_NETO;
   const a: AlertaSalida[] = [];
   const tara = Math.round(d.tara * 10) / 10;
   const neto = d.bruto - tara;
@@ -263,8 +293,8 @@ export function alertasSalida(d: {
   if (camionMp && tara < 3000) {
     a.push({ tipo: 'tara_baja', texto: `Una tara de ${tara.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg es muy baja para un camión. ¿Escribió el punto de miles?` });
   }
-  if (camionMp && (neto < 5000 || neto > 45000)) {
-    a.push({ tipo: 'neto_fuera', texto: `El neto (${miles(neto)} kg) está fuera de lo normal para un camión de materia prima (5 a 45 t).` });
+  if (camionMp && (neto < rango.min || neto > rango.max)) {
+    a.push({ tipo: 'neto_fuera', texto: `El neto (${miles(neto)} kg) está fuera de lo normal para un camión de materia prima (${toneladasTexto(rango.min)} a ${toneladasTexto(rango.max)} t).` });
   }
   if (d.silo?.capacidadKg != null && d.silo.saldoKg + neto > d.silo.capacidadKg) {
     a.push({ tipo: 'silo_lleno', texto: `El neto no cabe en ${d.silo.codigo}: tiene ${miles(d.silo.saldoKg)} de ${miles(d.silo.capacidadKg)} kg y caben ${miles(Math.max(d.silo.capacidadKg - d.silo.saldoKg, 0))} kg.` });

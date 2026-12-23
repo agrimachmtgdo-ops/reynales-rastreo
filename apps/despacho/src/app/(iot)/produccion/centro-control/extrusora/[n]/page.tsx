@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { horas, numero, PLACAS, SIN_SENAL_S, totalesPorTurno, vistaEstado } from '@/lib/centroControl';
@@ -42,6 +43,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
 
   return (
     <>
+      <AvisoLectura />
       <p className="iot-migas"><Link href={BASE}>Planta</Link> › <span>Extrusora {x.n}</span></p>
       <div className="iot-titular">
         <h1>Extrusora {x.n} · soya</h1>
@@ -158,7 +160,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
                         : pronto && <span className="iot-chip iot-chip-media">◆ {estadoTexto(t)}</span>}
                     </div>
                     <div className="iot-s">Lleva <b className="iot-n">{numero(Number(t.horas), 1)} h</b>{faltan != null && faltan > 0 ? <> · faltan <b className="iot-n">{numero(faltan, 1)} h</b></> : null}
-                      {t.ultimo ? ` · último ${new Date(t.ultimo.hecho_en).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'America/La_Paz' })}` : ''}</div>
+                      {t.ultimo ? ` · último ${new Date(t.ultimo.hecho_en).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/La_Paz' })}` : ''}</div>
                     <div className="iot-barra" role="img" aria-label={`${anchoBarra(t.pct)} % del intervalo`}><div style={{ width: `${anchoBarra(t.pct)}%` }} /></div>
                     <Link className="iot-s" href={`/produccion/mantenimiento?tarea=${t.id}`}>Registrar hecho</Link>
                   </div>

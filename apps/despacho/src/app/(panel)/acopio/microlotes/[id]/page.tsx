@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { hoyBolivia } from '@/lib/reportes';
@@ -25,9 +26,9 @@ const limites = (ppb: number | null, b1: number | null) => `${ppbTexto(ppb)}${b1
 export default async function PaginaMicrolote({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ calidad?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { supabase, permisos, activo, ve } = await contextoAcopio();
-  if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
+  if (!activo || !ve) return <><AvisoLectura /><SinAcopio activo={activo} ve={ve} /></>;
   const config = await leerConfiguracionCalidad(supabase);
-  if (!config) return <section className="rp-pagina"><CabeceraAcopio titulo="Microlote" seccion="microlotes" bajada="" /><SinCalidad /></section>;
+  if (!config) return <><AvisoLectura /><section className="rp-pagina"><CabeceraAcopio titulo="Microlote" seccion="microlotes" bajada="" /><SinCalidad /></section></>;
   const [m, destinos] = await Promise.all([leerMicrolote(supabase, id), leerDestinos(supabase)]);
   if (!m) notFound();
   const opciones = destinos.filter((d) => d.activo || d.id === m.destino?.id);
@@ -38,6 +39,8 @@ export default async function PaginaMicrolote({ params, searchParams }: { params
   const resultadosMuestra = m.resultados.filter((r) => r.muestra === m.muestra).length;
   const vivoEstado = m.estado === 'pendiente_laboratorio' || m.estado === 'retenido' || m.estado === 'liberado';
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Microlote ${m.codigo}`} seccion="microlotes" permisos={permisos}
         bajada={`${m.productor.nombre} · boleta ${numeroBoleta(m.boleta.numero)} del ${fechaBoleta(m.boleta.fecha)}`} />
@@ -147,5 +150,6 @@ export default async function PaginaMicrolote({ params, searchParams }: { params
       </div>
       <p><Link href="/acopio/microlotes">← Volver a los microlotes</Link></p>
     </section>
+    </>
   );
 }

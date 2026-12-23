@@ -1,3 +1,6 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { CATEGORIAS, TIPOS_PARADA, type TipoParada } from '@/lib/reportesProduccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -318,19 +321,20 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
 
   // Proveedores trae su propia cabecera (botón «Nuevo proveedor» y vista propia para nuevo/editar).
   if (seccion === 'proveedores' && !sinMigracion && !sinProveedores) {
-    return <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} conMunicipio={conMunicipio} />;
+    return <><AvisoLectura /><SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} conMunicipio={conMunicipio} /></>;
   }
 
   return (
     <>
+      <AvisoLectura />
       <CabeceraCatalogo activa={seccion as PestanaCatalogo} titulo={t.titulo} descripcion={t.descripcion} />
 
       {sinMigracion ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('esta información', lin.error)}</div>
       ) : sinTurnos ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('esta información', jef.error)}</div>
       ) : seccion === 'proveedores' ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).</div>
+        <div className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
       ) : (
         <section className="tarjeta">
           {!edita && <p className="ayuda">Los catálogos de planta los editan administración, gerencia y producción.</p>}
@@ -345,7 +349,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
               {seccion === 'silos' && (
                 <div className="st-tabla-altura">
                   <h3>Tabla de altura → kg</h3>
-                  {errTab ? <p className="mensaje-error">Falta aplicar en Supabase la migración de medida por altura (20271209000100_silos_altura_cierre_lote.sql).</p> : (
+                  {errTab ? <p className="mensaje-error">{mensajeLectura('la tabla de altura', errTab)}</p> : (
                     <FormularioCatalogo key={`tabla-${editando.id}`} accion={guardarTablaAltura.bind(null, editando.id)} boton="Guardar tabla">
                       <label className="campo-ancho">Una fila por línea: altura (m) y kg
                         <textarea name="tabla" rows={8} className="st-textarea" placeholder={'1,00\t40.000\n2,00\t80.000\n4,80\t180.000\n4,90\t184.800'}
@@ -387,7 +391,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                   {l.tolerancia_balance_pct != null && (
                     <p className="ayuda bl-linea-param">
                       Balance: ± {Number(l.tolerancia_turno_pct ?? 2.5).toLocaleString('es-BO')} % turno (informativo) · ± {Number(l.tolerancia_dia_pct ?? 1.5).toLocaleString('es-BO')} % día · ± {Number(l.tolerancia_balance_pct).toLocaleString('es-BO')} % semana, de diferencia no explicada{l.base_seca ? ' en materia seca' : ''}
-                      {' · '}{l.observacion_hasta ? `en observación hasta el ${new Date(`${l.observacion_hasta}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'en observación 4 semanas desde el primer turno'}
+                      {' · '}{l.observacion_hasta ? `en observación hasta el ${fechaBo(l.observacion_hasta)}` : 'en observación 4 semanas desde el primer turno'}
                     </p>
                   )}
                   {l.tolerancia_balance_pct != null && permisos.apruebaTurnos && (

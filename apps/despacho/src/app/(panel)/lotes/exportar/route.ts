@@ -1,3 +1,4 @@
+import { descarga } from '@/lib/supabase/server';
 import { nombrePais } from '@/lib/paises';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
@@ -13,7 +14,7 @@ const celda = (v: unknown) => {
 };
 
 /** CSV de la búsqueda por lote (para un reclamo o una auditoría). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const q = (new URL(peticion.url).searchParams.get('q') ?? '').trim();
   if (q.length < 2) return new Response('Escriba al menos 2 caracteres del lote.', { status: 400 });
   const { filas, error } = await buscarLote(q);
@@ -28,7 +29,7 @@ export async function GET(peticion: Request) {
     ETIQUETA_ETAPA[f.etapa as Etapa] ?? f.etapa,
   ].map(celda).join(';'));
 
-  const fecha = new Date().toISOString().slice(0, 10);
+  const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const nombre = q.toUpperCase().replace(/[^A-Z0-9-]/g, '');
   return new Response('﻿' + [encabezado.join(';'), ...lineas].join('\r\n'), {
     headers: {
@@ -38,3 +39,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

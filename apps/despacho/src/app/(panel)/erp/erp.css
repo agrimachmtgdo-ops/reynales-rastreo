@@ -89,6 +89,10 @@
 .erp .teso-tabla tbody tr:hover, .erp-tabla tbody tr:hover { background: #fafbfa; }
 .erp-tabla tr.seleccionada, .erp-tabla tr:has(input[type="checkbox"]:checked) { background: var(--e-marca-50); }
 .erp .num, .erp td.num, .erp th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Pantallas con mucho detalle: el texto secundario baja de línea y los botones no quedan fuera. */
+.erp-tabla-ajusta .erp-secundario { white-space: normal; }
+.erp tfoot td.num { white-space: pre; }
+.erp-tabla td:first-child > strong { white-space: nowrap; }
 .erp-secundario { display: block; color: var(--e-suave); font-size: 11.5px; margin-top: 0; max-width: 42ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .erp-vacio { padding: 16px 12px; text-align: center; color: var(--e-suave); }
 .erp-acciones-fila { display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
@@ -228,6 +232,7 @@
 .erp-lineas td { padding: 2px 4px; }
 .erp-lineas td:first-child { padding-left: 0; }
 .erp-lineas input { min-height: 30px !important; }
+.erp-linea { display: block; }
 .erp-seccion .erp-tabla-envoltura { max-height: 60vh; }
 
 /* Resumen fijo a la derecha */
@@ -362,3 +367,70 @@
 .erp-aviso { margin: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px; border: 1px solid #ecd690; background: var(--e-ambar-50); color: var(--e-ambar-700); }
 .erp-aviso.error { border-color: #f1c7c1; background: var(--e-rojo-50); color: var(--e-rojo-700); }
 .erp-tabla tr.erp-fila-h8 td { height: 32px; padding-top: 2px; padding-bottom: 2px; }
+
+/* F1: carteras consolidadas, fichas y resumen financiero (diseño Subframe «F1 · 02, 06 a 10»). */
+.erp-filtros-cartera { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.erp-filtros-cartera input[type='search'] { flex: 1 1 260px; max-width: 420px; min-height: 38px; padding: 0 12px; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; }
+.erp-filtros-cartera label { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--gris); }
+.erp-filtros-cartera label.erp-campo { flex-direction: row; }
+.erp-filtros-cartera .erp-campo input { width: 116px; }
+.erp-filtros-cartera select { min-height: 38px; width: auto; border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; padding: 0 8px; }
+.erp-tabla.erp-cartera td, .erp-tabla.erp-tabla-resumen td { padding-top: 9px; padding-bottom: 9px; }
+.erp-tabla.erp-cartera .erp-cartera-moneda th { text-align: left; padding: 8px 16px 6px; color: #00612a; font-size: 13px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--e-borde); }
+.erp-tabla.erp-cartera .erp-cartera-total td { background: #eaf6ef; color: #00612a; font-weight: 600; border-bottom: 0; }
+.erp-tabla .erp-vencido, .erp-vencido { color: #b3261e; }
+.erp-falta { color: #8a5a00; }
+.erp-corte { margin: 0; color: var(--gris); font-size: 13.5px; }
+.erp-cifra.alerta strong { color: #b3261e; }
+.erp-indice { display: flex; flex-wrap: wrap; gap: 4px 18px; border-bottom: 1px solid var(--e-borde); font-size: 14px; }
+.erp-indice a { padding: 8px 0; color: var(--gris); font-weight: 500; text-decoration: none; }
+.erp-indice a:hover { color: #1d2420; text-decoration: underline; }
+.erp-origen-saldo { text-align: left; margin-top: 4px; font-size: 13px; }
+.erp-origen-saldo summary { cursor: pointer; color: #00612a; text-align: right; }
+.erp-origen-saldo dl { margin: 6px 0 0; min-width: 230px; }
+.erp-origen-saldo dl div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.erp-origen-saldo dl div:last-child { border-top: 1px solid var(--e-borde); font-weight: 600; }
+.erp-origen-saldo dt, .erp-origen-saldo dd { margin: 0; }
+@media (max-width: 760px) { .erp-filtros-cartera label { flex: 1 1 100%; justify-content: space-between; } .erp-indice a { min-height: 44px; display: inline-flex; align-items: center; } }
+
+/* F2 · Apertura financiera (22-dic-2026) ------------------------------------------------------------------------- */
+.erp-lista { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.erp-tabla-ajusta .erp-secundario:empty { display: none; }
+.erp-firmas-acta { display: none; }
+.erp-tarjeta > .erp-tabla-envoltura { margin-top: 8px; }
+@media print { .erp-firmas-acta { display: flex; gap: 48px; margin-top: 24px; font-size: 12px; } .erp-tarjeta { break-inside: avoid-page; } }
+.erp-tabla-bloques { table-layout: fixed; }
+.erp-tabla-bloques th:first-child { width: 46%; }
+.erp-tabla-bloques .erp-bloque th { background: #fff; color: var(--e-marca-700); padding-top: 10px; text-align: left; }
+.erp-tabla-bloques .erp-subtotal td { font-weight: 600; border-top: 1px solid var(--e-borde-fuerte); }
+.erp-pie-tabla { padding: 10px 12px; }
+.erp-roles { margin: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+.erp-ficha-pestanas { background: #fff; border: 1px solid var(--e-borde); border-radius: var(--e-radio); padding: 4px 6px; }
+.erp-ficha-pestanas { flex-wrap: wrap; overflow: visible; }
+.erp-ficha-pestanas small { margin-left: 4px; color: var(--e-suave); font-size: 11px; }
+.erp-periodo { text-align: left; padding: 6px 10px; color: var(--e-suave); font-size: 12px; }
+.erp-cifra strong > small.erp-secundario { font-weight: 400; font-family: inherit; }
+.erp-cifra strong > small.erp-secundario:empty { display: none; }
+.erp-tarjeta-cabeza .erp-secundario { max-width: none; white-space: normal; }
+/* F3 · Formulario corto que se abre dentro de una fila o una ficha. */
+.erp-desplegable summary { cursor: pointer; color: var(--e-marca-700); font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.erp-desplegable form { display: grid; gap: 8px; margin-top: 6px; min-width: 220px; white-space: normal; }
+.erp-registro { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+.erp-reportado { padding: 12px 14px; display: grid; gap: 10px; }
+.erp-fila-form { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.erp-fila-form .erp-campo { flex: 1 1 260px; }
+.erp-subtitulo { font-size: 14px; margin: 12px 14px 8px; }
+.erp-reportado .erp-secundario, .erp-secundario.larga, .erp-tabla-comparar .erp-secundario { white-space: normal; max-width: none; }
+.erp-tabla-ciclo .erp-chip { white-space: normal; border-radius: 10px; }
+.erp-tarjeta-texto > p { margin: 0; padding: 8px 12px; }
+.erp-desplegable form.erp-rejilla { grid-template-columns: 1fr; }
+/* El menú de una fila se abre dentro de la tabla: con el formulario abierto, la tabla le hace lugar. */
+.erp-tabla-envoltura:has(.erp-menu[open] .erp-desplegable[open]) { padding-bottom: 210px; }
+
+/* F5 · Existencias por estado */
+.erp-tabla tr.exi-grupo td { background: var(--e-tenue); }
+.erp-tabla td.exi-lote { padding-left: 24px; }
+.exi-proteccion { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); align-items: center; justify-content: space-between; }
+.exi-casos { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); }
+.exi-casos a { padding: 6px 12px; border: 1px solid var(--e-borde, #e2e2e0); border-radius: 999px; font-size: 13px; text-decoration: none; color: inherit; background: #fff; }
+.exi-casos a[aria-current] { border-color: #00963f; background: #e8f5ec; }

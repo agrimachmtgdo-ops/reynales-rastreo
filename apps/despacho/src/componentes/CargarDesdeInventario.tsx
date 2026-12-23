@@ -4,20 +4,31 @@ import Link from 'next/link';
 import FormularioAccion from './FormularioAccion';
 import { Req } from './Obligatorio';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
-import { repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
+import { libreEnUnidad, repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
 import { leerKg } from '@/lib/pesos';
 
 export interface LoteDisponible {
   id: string; producto_id: string; producto_nombre: string; codigo: string; fecha_produccion: string; vence: string | null;
   presentacion: string; estado: string; saldo_unidades: number | null; saldo_kg: number; nave: string | null;
+  libre_kg?: number | null; propio_kg?: number | null;
 }
 
 const ESTADO: Record<string, string> = { liberado: 'Liberado', en_produccion: 'En producción', en_analisis: 'En análisis', retenido: 'Retenido' };
-const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : 'sin venc.');
+const fecha = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : 'sin venc.');
 const unidad = (p: string, n?: number | null) => (p === 'granel' ? 'kg' : p === 'big_bag_1200' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos');
 const saldo = (l: LoteDisponible) => l.presentacion === 'granel'
   ? `${Number(l.saldo_kg).toLocaleString('es-BO')} kg`
   : `${(l.saldo_unidades ?? 0).toLocaleString('es-BO')} ${unidad(l.presentacion, l.saldo_unidades)}`;
+/** Qué parte del lote no es para este camión, o cuánto tiene reservado. Un lote sin liberar ya lleva su etiqueta. */
+const notaLibre = (l: LoteDisponible) => {
+  if (l.libre_kg == null || l.estado !== 'liberado') return null;
+  const ajeno = saldoUnidad(l) - libreEnUnidad(l);
+  const partes = [
+    (l.propio_kg ?? 0) > 0 ? 'Reservado para este pedido' : null,
+    ajeno > 0 ? `${ajeno.toLocaleString('es-BO')} ${unidad(l.presentacion, ajeno)} sin usar: retenidos o de otra venta` : null,
+  ].filter(Boolean);
+  return partes.length ? partes.join(' · ') : null;
+};
 const toneladas = (kg: number) => `${(kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
 /** Cuántos lotes se ven antes de «Ver los restantes». */
 const VISIBLES = 5;
@@ -155,16 +166,16 @@ export default function CargarDesdeInventario({
             <input name="cantidad" inputMode="decimal" required autoComplete="off" value={cantidadTxt}
               onChange={(e) => setCantidadTxt(e.target.value)} placeholder={reparto?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
             <span className="ayuda-campo">
-              Se descuenta solo de los lotes liberados, primero el que vence antes. Disponible: {(reparto?.disponible ?? 0).toLocaleString('es-BO')} {unidadAuto}.
+              Se descuenta solo de los lotes liberados, primero lo reservado para este pedido y luego el que vence antes. Libre para este camión: {(reparto?.disponible ?? 0).toLocaleString('es-BO')} {unidadAuto}.
             </span>
           </label>
           {reparto && reparto.falta > 0 && (
             <p className="aviso-fuera" role="alert">
-              Faltan {reparto.falta.toLocaleString('es-BO')} {unidadAuto}: solo hay {reparto.disponible.toLocaleString('es-BO')} liberados de {grupo.nombre}. Baje la cantidad o elija el lote a mano.
+              Faltan {reparto.falta.toLocaleString('es-BO')} {unidadAuto}: solo hay {reparto.disponible.toLocaleString('es-BO')} libres de {grupo.nombre} para este camión. Baje la cantidad o elija el lote a mano.
             </p>
           )}
           {reparto && reparto.disponible === 0 && (
-            <p className="aviso-fuera" role="alert">No hay lotes liberados y sin vencer de {grupo.nombre}. Elija el lote a mano.</p>
+            <p className="aviso-fuera" role="alert">No queda {grupo.nombre} libre para este camión: lo demás está sin liberar, vencido o reservado para otra venta. Revise Existencias o elija el lote a mano.</p>
           )}
         </>
       )}
@@ -186,6 +197,7 @@ export default function CargarDesdeInventario({
                   <span className="carga-inv-lote-dato">
                     <strong>{x.codigo}{!auto && x.id === sugerido?.id && <span className="etiqueta carga-inv-sugerido">Sugerido</span>}</strong>
                     <small>Producción {fecha(x.fecha_produccion)} · vence {fecha(x.vence)}{x.nave ? ` · ${x.nave}` : ''}</small>
+                    {notaLibre(x) && <small>{notaLibre(x)}</small>}
                   </span>
                   <span className={`etiqueta carga-inv-estado${x.estado === 'liberado' && !venc ? ' ok' : ''}`}>
                     {venc ? 'Vencido' : (ESTADO[x.estado] ?? x.estado)}

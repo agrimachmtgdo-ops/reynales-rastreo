@@ -119,7 +119,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
 
 function mensaje(error: { code?: string; message: string }, seccion?: SeccionPlanta) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   if (error.code === '42501') return 'Solo el administrador, gerencia o producción editan los catálogos de planta.';
   if (error.code === '23505') return seccion === 'turnos' ? 'Esa línea ya tiene un turno con ese nombre.' : 'Ya existe un registro con ese código o nombre.';
@@ -176,7 +176,7 @@ export async function guardarProveedor(id: string | null, _: Resultado | null, f
     p_tipos: tipos,
   });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta');
@@ -194,7 +194,7 @@ export async function guardarJefeTurno(id: string | null, _: Resultado | null, f
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_jefe_turno', { p_id: id, p_nombre: nombre, p_pin: pin, p_activo: id ? casilla(f, 'activo') : true });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     if (error.code === '23505') return { ok: false, mensaje: 'Ya hay un jefe de turno con ese nombre.', campo: 'nombre', errorCampo: 'Nombre repetido.' };
     return { ok: false, mensaje: mensaje(error) };
   }
@@ -272,7 +272,7 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_descuentos_recepcion', { p_producto: productoId, p_datos: datos });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta/materias');
@@ -302,7 +302,7 @@ export async function guardarRubros(productoId: string, _: Resultado | null, f: 
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_rubros_recepcion', { p_producto: productoId, p_datos: datos });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la recepción configurable (20271003000100_recepcion_configurable.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta/materias');
@@ -338,7 +338,7 @@ export async function guardarCapacidadLinea(lineaId: string, _: Resultado | null
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_capacidad_linea', { p_linea: lineaId, p_kg_h: n });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas y OEE (20270429000100_paradas_oee_t2c.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta');
@@ -355,7 +355,7 @@ export async function guardarRendimientoLinea(lineaId: string, _: Resultado | nu
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_rendimiento_linea', { p_linea: lineaId, p_pct: n });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la auditoría de producción, fase 2 (20280330000100_produccion_auditoria_f2.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error), campo: 'rendimiento_pct' };
   }
   revalidatePath('/catalogos/planta');
@@ -373,7 +373,7 @@ export async function guardarTablaAltura(siloId: string, _: Resultado | null, f:
   const { error } = await supabase.rpc('guardar_tabla_altura_silo', { p_silo: siloId, p_filas: leida.filas });
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de medida por altura (20271209000100_silos_altura_cierre_lote.sql).' : mensaje(error), campo: 'tabla' };
+    return { ok: false, mensaje: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensaje(error), campo: 'tabla' };
   }
   revalidatePath('/catalogos/planta');
   revalidatePath('/produccion/silos');
@@ -391,7 +391,7 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_estimado_linea', { p_linea: lineaId, p_registro: registro, p_factor: factor, p_aditivos_pct: aditivos });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la harina estimada (20271211000100_harina_estimado_e3a.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   // E3b: silo de soya de la receta.
@@ -403,7 +403,7 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
   if (f.has('silo_aditivos_id')) {
     const { error: e3 } = await supabase.rpc('guardar_silo_aditivos', { p_linea: lineaId, p_silo: texto(f, 'silo_aditivos_id') });
     if (e3) {
-      if (e3.code === 'PGRST202' || e3.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de Turnos E3 (20271224000100_turnos_e3_entradas.sql).' };
+      if (e3.code === 'PGRST202' || e3.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
       return { ok: false, mensaje: mensaje(e3), campo: 'silo_aditivos_id' };
     }
   }
@@ -423,7 +423,7 @@ export async function calcularFactorCarga(_: Resultado | null, f: FormData): Pro
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('energia_periodo', { p_desde: `${mes}-01`, p_hasta: hasta });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   const r = data as { turnos: number; kwh_placa: number | null; factor_actual: number };
@@ -440,7 +440,7 @@ export async function guardarFactorCarga(_: Resultado | null, f: FormData): Prom
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_factor_carga', { p_factor: factor });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta');

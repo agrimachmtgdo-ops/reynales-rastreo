@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -19,21 +22,21 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: claims }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getClaims()]);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Prospectos</h1><p>Los prospectos solo los ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Prospectos</h1><p>Los prospectos solo los ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const yo = claims?.claims.sub ?? '';
   const [{ data, error }, { data: prods }, { data: equipoData }, { data: contactos }, { data: tareasData }] = await Promise.all([
-    supabase.from('prospectos').select(COLUMNAS_PROSPECTO).order('movimiento_en', { ascending: false }).limit(2000),
+    completas((d, h) => supabase.from('prospectos').select(COLUMNAS_PROSPECTO).order('movimiento_en', { ascending: false }).order('id').range(d, h)),
     supabase.from('productos').select('id, nombre'),
     supabase.rpc('wa_equipo'),
-    supabase.from('prospectos_contactos').select('prospecto_id, telefono, nombre').eq('principal', true),
+    completas((d, h) => supabase.from('prospectos_contactos').select('prospecto_id, telefono, nombre').eq('principal', true).order('prospecto_id').range(d, h)),
     // Próximo paso (W3c): la primera tarea pendiente de cada prospecto. Sin la migración W3c viene vacío.
-    supabase.from('tareas_comerciales').select('prospecto_id, titulo, vence_en').eq('estado', 'pendiente')
-      .not('prospecto_id', 'is', null).order('vence_en').limit(2000),
+    completas((d, h) => supabase.from('tareas_comerciales').select('prospecto_id, titulo, vence_en').eq('estado', 'pendiente')
+      .not('prospecto_id', 'is', null).order('vence_en').order('id').range(d, h)),
   ]);
   if (error) {
     const falta = error.message.includes('does not exist') || error.message.includes('Could not find');
-    return <section className="tarjeta"><h1>Prospectos</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de prospectos (W3a).' : `No se pudo leer: ${error.message}`}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Prospectos</h1><div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div></section></>;
   }
   const todos = (data ?? []) as Prospecto[];
   const producto = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
@@ -84,6 +87,8 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
   const enlace = (f: FiltroProspectos) => `/comercial/prospectos?ver=${f}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pros-pagina">
       <div className="pros-cabecera">
         <div>
@@ -170,5 +175,6 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
       <p className="wa-ayuda">Orden: primero los que llevan {DIAS_AVISO} días o más sin movimiento, después el resto por último movimiento. Perdidos y ganados se ven con «Todos». A los 60 días sin movimiento pasan solos a «Perdido: sin respuesta». «Próximo paso» es la primera tarea pendiente del prospecto (Comercial → Mis tareas).</p>
       <p className="wa-ayuda">Etapas: {ETAPAS.map((e) => e.nombre).join(' → ')}.</p>
     </div>
+    </>
   );
 }

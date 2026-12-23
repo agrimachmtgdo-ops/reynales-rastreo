@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** E4a · Libro de ventas del mes en Excel para el contador: documentos y totales por moneda (montos como números). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const url = new URL(peticion.url);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
@@ -20,7 +21,7 @@ export async function GET(peticion: Request) {
   const mes = rangoMes(pedido) ? pedido : hoyLaPaz().slice(0, 7);
   const { desde, hasta } = rangoMes(mes)!;
   const { data, error } = await supabase.rpc('libro_ventas', { p_desde: desde, p_hasta: hasta });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const filas = leerLibro(data);
   const signo = (t: string) => (t === 'nota_credito' ? -1 : 1);
   const documentos: Hoja = {
@@ -43,3 +44,5 @@ export async function GET(peticion: Request) {
   };
   return respuestaXlsx(libroXlsx([documentos, totales]), `libro-ventas-${mes}.xlsx`);
 }
+
+export const GET = descarga(generar);

@@ -1,6 +1,7 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -32,7 +33,7 @@ export default async function PaginaTercero({ params, searchParams }: {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.gestionaTesoreria) {
-    return <section className="tarjeta"><h1>Tercero</h1><p>Los saldos de terceros los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Tercero</h1><p>Los saldos de terceros los ven administración, gerencia y tesorería.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = hoyLaPaz();
   const hasta = fechaValida(sp.hasta) ?? hoy;
@@ -57,6 +58,8 @@ export default async function PaginaTercero({ params, searchParams }: {
     .reduce((a, p) => a + (p.lado === 'cobrar' ? p.saldo : -p.saldo), 0) * 100) / 100;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-pedidos pagina-tesoreria">
       <div className="cabecera-pagina teso-cabecera">
         <div>
@@ -74,7 +77,7 @@ export default async function PaginaTercero({ params, searchParams }: {
       {sp.error && <div className="mensaje-error" role="alert">{sp.error}</div>}
 
       <section className="cxp-tarjetas" aria-label="Saldo">
-        {monedas.length === 0 && <div className="tarjeta cxp-cifra"><span className="ayuda">Saldo</span><strong>Al día</strong><span className="ayuda">Sin deudas abiertas</span></div>}
+        {monedas.length === 0 && <div className="tarjeta cxp-cifra"><span className="ayuda">Saldo</span><strong>{hayLecturasFallidas() ? 'Sin comprobar' : 'Al día'}</strong><span className="ayuda">Sin deudas abiertas</span></div>}
         {(monedas as Moneda[]).map((m) => {
           const s = saldoMoneda(m);
           return (
@@ -171,5 +174,6 @@ export default async function PaginaTercero({ params, searchParams }: {
         </section>
       )}
     </div>
+    </>
   );
 }

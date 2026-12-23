@@ -1,3 +1,4 @@
+import { detalleError } from './errores.ts';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { filtrarArea, periodoAnterior, type AvisosResumen, type FilaTiempo, type FiltrosTiempos } from './alarmasTiempos';
@@ -5,8 +6,8 @@ import { filtrarArea, periodoAnterior, type AvisosResumen, type FilaTiempo, type
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración del centro de alarmas E3.'
-  : m);
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
+  : detalleError(m));
 
 /** Filas del período (con el filtro de área), las del período anterior y la tarjeta de avisos. */
 export async function cargarTiempos(supabase: Cliente, f: FiltrosTiempos): Promise<{

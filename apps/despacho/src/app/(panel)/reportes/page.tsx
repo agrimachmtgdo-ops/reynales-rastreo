@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -172,6 +173,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta} vePendientes={permisos.vePendientes}
         titulo="Resumen del mes"
         descripcion={<>Indicadores clave de {actual.nombre}{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}

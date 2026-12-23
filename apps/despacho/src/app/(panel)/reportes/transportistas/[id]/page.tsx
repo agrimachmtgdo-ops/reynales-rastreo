@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -93,6 +94,7 @@ export default async function FichaTransportista({ params, searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       {interno && <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />}
       <section className="tarjeta ficha-transportista">
         <div className="titulo-reporte">

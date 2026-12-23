@@ -1,8 +1,10 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { hoyLaPaz, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
-import { bs, leerYoVl, MEDIOS_COBRO, MODALIDADES } from '@/lib/ventaLocal';
+import { bs, leerYoVl, MEDIOS_COBRO, MODALIDADES, sacosNota } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import Confirmar from '../../Confirmar';
@@ -31,14 +33,17 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Caja del día</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve) return <SinAcceso titulo="Caja del día" />;
+  if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Caja de ventas locales" /></>;
   const hoy = hoyLaPaz();
   const fecha = fechaPedida && /^\d{4}-\d{2}-\d{2}$/.test(fechaPedida) && fechaPedida <= hoy ? fechaPedida : hoy;
   const esHoy = fecha === hoy;
@@ -48,7 +53,8 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   if (!planta) {
     return (
       <>
-        <Encabezado titulo="Caja del día" />
+      <AvisoLectura />
+        <Encabezado titulo="Caja de ventas locales" />
         <section className="erp-tarjeta"><p className="erp-vacio">Ninguna planta está habilitada para venta local. Configúrela en <Link href="/erp/ventas-locales/precios">Precios y plantas</Link>.</p></section>
       </>
     );
@@ -75,7 +81,8 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
 
   return (
     <>
-      <Encabezado titulo="Caja del día" ayuda={`${planta.planta} · ${fechaCorta(fecha)}${planta.caja ? ` · caja: ${planta.caja}` : ' · sin caja de ventas'}`}>
+      <AvisoLectura />
+      <Encabezado titulo="Caja de ventas locales" ayuda={`${planta.planta} · ${fechaCorta(fecha)}${planta.caja ? ` · caja: ${planta.caja}` : ' · sin caja de ventas'}`}>
         <Link className="boton secundario" href={`/erp/ventas-locales?planta=${planta.unidad_id}`}>Notas</Link>
         <form method="get" className="vl-fecha">
           <input type="hidden" name="planta" value={planta.unidad_id} />
@@ -121,7 +128,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
                     <td><Link href={`/erp/ventas-locales?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{fechaCorta(n.fecha)}{n.vendedor ? ` · ${n.vendedor}` : ''}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}</span></td>
                     <td>{MODALIDADES[n.modalidad] ?? n.modalidad}</td>
-                    <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
+                    <td className="num">{sacosNota(num(n.sacos))}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong></td>
                     <td>
                       {yo.cobra ? (

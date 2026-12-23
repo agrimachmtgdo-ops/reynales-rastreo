@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { filasMarcas, leerResumenMercado, SEMANAS_GRAFICO, TEXTO_EXCLUSION } from '@/lib/mercado';
@@ -14,14 +15,14 @@ const celda = (v: unknown) => {
 const num = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Exporta el mercado (SUNAT): semanas por subpartida y competencia por marca de la ventana. */
-export async function GET(req: Request) {
+async function generar(req: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven el mercado.', { status: 403 });
   const pedidas = Number(new URL(req.url).searchParams.get('semanas'));
   const semanas = SEMANAS_GRAFICO.includes(pedidas as (typeof SEMANAS_GRAFICO)[number]) ? pedidas : 8;
   const { data, error } = await supabase.rpc('mercado_resumen', { p_semanas: semanas, p_todas: true });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const r = leerResumenMercado(data);
   if (!r) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });
   const nombre = new Map(r.subpartidas.map((s) => [s.subpartida, s.nombre]));
@@ -62,3 +63,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

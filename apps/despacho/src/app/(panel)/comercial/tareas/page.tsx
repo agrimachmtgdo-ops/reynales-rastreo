@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -18,7 +21,7 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: claims }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getClaims()]);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Mis tareas</h1><p>Las tareas comerciales son de administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Mis tareas</h1><p>Las tareas comerciales son de administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const yo = claims?.claims.sub ?? '';
   const asigna = permisos.esAdmin || permisos.perfiles.includes('gerencia');
@@ -31,13 +34,13 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
   const hoy = diaLaPaz(ahora);
   const inicioHoy = `${hoy}T00:00:00${DESFASE_LA_PAZ}`;
   const [{ data, error }, { data: resumenData }] = await Promise.all([
-    supabase.from('tareas_comerciales').select(COLUMNAS_TAREA).eq('responsable_id', de)
-      .or(`estado.eq.pendiente,hecha_en.gte.${inicioHoy}`).order('vence_en').limit(300),
+    completas((d, h) => supabase.from('tareas_comerciales').select(COLUMNAS_TAREA).eq('responsable_id', de)
+      .or(`estado.eq.pendiente,hecha_en.gte.${inicioHoy}`).order('vence_en').order('id').range(d, h)),
     asigna ? supabase.rpc('tareas_equipo_hoy') : Promise.resolve({ data: null }),
   ]);
   if (error) {
     const falta = error.message.includes('does not exist') || error.message.includes('Could not find');
-    return <section className="tarjeta"><h1>Mis tareas</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de tareas (W3c).' : `No se pudo leer: ${error.message}`}</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Mis tareas</h1><div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div></section></>;
   }
   const tareas = (data ?? []) as Tarea[];
   const resumen = ((resumenData ?? []) as Resumen[]).filter((r) => r.hoy_total > 0 || r.vencidas > 0);
@@ -113,6 +116,8 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
   };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pros-pagina tar-pagina">
       <div className="pros-cabecera">
         <div>
@@ -229,5 +234,6 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
         </aside>
       </div>
     </div>
+    </>
   );
 }

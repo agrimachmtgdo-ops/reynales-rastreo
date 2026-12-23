@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo from './FormularioCatalogo';
 import BotonActivo from './BotonActivo';
@@ -27,7 +28,7 @@ export default async function SeccionOperadores({ transportistas }: { transporti
         Personas de la empresa del transbordo (El Alto) que registran sus camiones, confirman que recibieron la carga y suben el CRT y el MIC/DTA
         desde el celular. Solo ven las cargas donde su empresa hace un tramo.
       </p>
-      {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
+      {error && <div className="mensaje-error">No se pudo cargar la lista: {detalleError(error)}</div>}
       {esAdmin ? (
         <details className="agregar">
           <summary>+ Habilitar operador</summary>

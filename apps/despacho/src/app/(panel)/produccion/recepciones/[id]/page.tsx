@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -6,7 +7,9 @@ import { formatoHora } from '@/lib/tipos';
 import { autorizaDecisionRecepcion, COLUMNA_RUBRO, esMateriaPrima, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, placaTexto, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { anularRecepcion, cambiarDecision, rechazarAditivo } from '../acciones';
+import { anularRecepcion, cambiarDecision, guardarFotoBoleta, rechazarAditivo } from '../acciones';
+import FotoBoleta from '@/componentes/FotoBoleta';
+import { faltaFotoBoleta } from '@/lib/boletaRecepcion';
 import CambiarDecisionRecepcion from '@/componentes/CambiarDecisionRecepcion';
 import { normalizarPerfiles } from '@/lib/perfiles';
 
@@ -22,7 +25,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const [{ data: permisos }, { data }, { data: perfiles }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
-      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre), autorizo:usuarios!recepciones_planta_decision_autoriza_fkey(nombre)')
+      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado, analisis:analisis_lote(id)), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre), autorizo:usuarios!recepciones_planta_decision_autoriza_fkey(nombre)')
       .eq('id', id).maybeSingle(),
     supabase.rpc('perfiles_actuales'),
   ]);
@@ -69,6 +72,8 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const rechazado = est.texto === 'Rechazado';
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
@@ -92,6 +97,13 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
       {r.decision === 'condicion' && <div role="status" className="rp-aviso">Aceptado con condición{r.autorizo ? ` (autorizó ${r.autorizo.nombre})` : ''}: {r.decision_motivo}</div>}
       {anulada && <div className="mensaje-error">Anulada el {formatoHora(r.anulada_en)}{r.anulo ? ` por ${r.anulo.nombre}` : ''}: {r.motivo_anulacion}</div>}
 
+      {faltaFotoBoleta(r) && permisos.registraRecepciones && (
+        <div className="rp-aviso no-imprimir">
+          <strong>Falta la foto de la boleta.</strong>
+          <FormularioAccion accion={guardarFotoBoleta.bind(null, r.id)} boton="Guardar la foto" claseBoton="boton secundario boton-chico"><FotoBoleta /></FormularioAccion>
+        </div>
+      )}
+
       <div className="rp-dos">
         <div className="rp-principal">
           <section className="rp-tarjeta">
@@ -105,6 +117,9 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
               <div><dt>Registró</dt><dd>{r.registro?.nombre ?? '—'}</dd></div>
               {r.entrada_en && <div><dt>Entrada</dt><dd>{formatoHora(r.entrada_en)}{r.ticket_entrada ? ` · ticket ${r.ticket_entrada}` : ''}</dd></div>}
               {r.salida_en && <div><dt>Salida</dt><dd>{formatoHora(r.salida_en)}{r.ticket_salida ? ` · ticket ${r.ticket_salida}` : ''}</dd></div>}
+              {r.pide_boleta && <div><dt>Registrada</dt><dd>{formatoHora(r.creado_en)}</dd></div>}
+              {(r.foto_boleta || faltaFotoBoleta(r)) && <div><dt>Boleta</dt><dd>{r.foto_boleta
+                ? <a href={`/produccion/recepciones/${r.id}/boleta`} target="_blank" rel="noreferrer">Ver la foto de la boleta</a> : 'Falta la foto'}</dd></div>}
             </dl>
           </section>
           <section className="rp-tarjeta">
@@ -237,7 +252,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
                   <div><span>{est.texto === 'Cuarentena' ? 'Espera análisis' : est.texto === 'Liberado' ? 'Apto para producir' : 'No apto'}</span></div>
                   <small>{est.texto === 'Cuarentena'
                     ? 'No se puede usar en producción hasta que calidad registre el análisis y lo libere.'
-                    : est.texto === 'Liberado' ? 'Calidad lo liberó: ya se puede usar.' : 'Rechazado: devuélvalo al proveedor.'}</small>
+                    : est.texto === 'Liberado' ? (r.lote?.analisis?.length ? 'Calidad lo liberó: ya se puede usar.' : 'Liberado sin análisis cargado (antes no se pedía).') : 'Rechazado: devuélvalo al proveedor.'}</small>
                   <Link href={`/lotes/${r.lote_id}`} className="rp-resumen-enlace">Análisis y liberación ›</Link>
                 </div>
               )
@@ -290,5 +305,6 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
         </aside>
       </div>
     </section>
+    </>
   );
 }

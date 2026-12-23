@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -78,7 +79,7 @@ export default function ArqueoCaja({ cuentaId, fecha, previo, personas }: {
       setCantidades({}); setMonedas(''); setExplicacion(''); setResponsable(''); setVence(''); setArchivo(null);
       router.refresh();
     } catch (e) {
-      setEstado({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo guardar el arqueo.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(e, 'No se pudo guardar el arqueo.') });
     } finally {
       setEnviando(false);
     }

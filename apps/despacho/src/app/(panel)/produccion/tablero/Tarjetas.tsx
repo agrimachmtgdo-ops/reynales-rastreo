@@ -1,3 +1,4 @@
+import { hayLecturasFallidas } from '@/lib/supabase/server';
 import Link from 'next/link';
 import {
   TONO, avanceCapacidad, dec, desvioFactor, factorVelocidad, horasTexto, kg, minutosTexto,
@@ -9,7 +10,7 @@ import {
 
 /** Piezas del Tablero de producción (sin base de datos, para poder verlas con datos de ejemplo). */
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const diaCorto = (f: string) => `${DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
+const diaCorto = (f: string) => `${DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 
 /** Valor con semáforo: ícono + palabra + valor (el color nunca va solo). */
 function ValorTono({ tono, valor, palabra }: { tono: Tono; valor: string; palabra?: string }) {
@@ -27,6 +28,8 @@ function Apoyo({ titulo, children, nota }: { titulo: string; children: React.Rea
   );
 }
 
+/** Turnos históricos sin horas de máquina: fuera de las horas, la disponibilidad y el OEE. */
+const sinHoras = (r: ResumenLinea) => (r.turnos_sin_horas ? ` · ${r.turnos_sin_horas} turno${r.turnos_sin_horas === 1 ? '' : 's'} sin horas históricas: no entra${r.turnos_sin_horas === 1 ? '' : 'n'} en horas ni eficiencia` : '');
 const turnosTexto = (r: ResumenLinea) => `${r.turnos} ${r.turnos === 1 ? 'turno' : 'turnos'} · ${r.aprobados} ${r.aprobados === 1 ? 'aprobado' : 'aprobados'}`;
 
 function productosTexto(r: ResumenLinea): string {
@@ -59,7 +62,7 @@ export function TarjetaPesada({ r, m = METAS }: { r: ResumenLinea; m?: Metas }) 
           {av.pct !== null && <ValorTono tono={av.tono} palabra={av.revisar ? 'Revisar capacidad' : undefined} valor={pctTexto(av.pct)} />}
         </div>
         {av.pct !== null && <div className="tb-barra"><div className="verde" style={{ width: `${Math.min(100, av.pct)}%` }} /></div>}
-        <span className="tb-nota">{productosTexto(r) || 'Sin envasado en el período'}{r.provisionales > 0 ? ` · ${r.provisionales} turnos provisionales` : ''}</span>
+        <span className="tb-nota">{productosTexto(r) || 'Sin envasado en el período'}{r.provisionales > 0 ? ` · ${r.provisionales} turnos provisionales` : ''}{sinHoras(r)}</span>
       </div>
       <div className="tb-apoyos">
         <Apoyo titulo="Disponibilidad" nota={`${horasTexto(r.horas.marcha_h)} de ${horasTexto(r.horas.horario_h)} · paradas ${minutosTexto(r.horas.parada_min)}`}>
@@ -125,7 +128,7 @@ export function TarjetaHarina({ r, hoy, m = METAS }: { r: ResumenLinea; hoy: boo
         <Apoyo titulo="Disponibilidad" nota={equipos.length ? `${equipos.map((e) => `${e.nombre.replace(/\s*-\s*/, '-')} ${horasTexto(e.marcha_h)}`).join(' · ')}${conHorometro ? '' : ' · por horario del turno'}` : 'Sin equipos cargados'}>
           <ValorTono tono={conHorometro ? tonoDisponibilidad(r.horas.disponibilidad_pct, m) : 'neutro'} valor={conHorometro ? pctTexto(r.horas.disponibilidad_pct) : 'Sin horómetro'} />
         </Apoyo>
-        <Apoyo titulo="Factor en uso" nota={real ? `Último real ≈ ${dec(real.factor)} (corte al ${real.hasta.slice(8, 10)}/${real.hasta.slice(5, 7)}) · desvío ${pctTexto(desvio.pct)}` : 'Sin corte quincenal todavía'}>
+        <Apoyo titulo="Factor en uso" nota={real ? `Último real ≈ ${dec(real.factor)} (corte al ${real.hasta.slice(8, 10)}/${real.hasta.slice(5, 7)}/${real.hasta.slice(0, 4)}) · desvío ${pctTexto(desvio.pct)}` : 'Sin corte quincenal todavía'}>
           <ValorTono tono={desvio.tono === 'bajo' ? 'bajo' : desvio.tono} valor={dec(h.factor_en_uso)} />
         </Apoyo>
         <Apoyo titulo="Envasado real" nota={`${kg(h.envasado_real_kg)}${h.envasado_silo_kg > 0 ? ` · ${kg(h.envasado_silo_kg)} desde silo` : ''}`}>
@@ -147,7 +150,7 @@ export function PorAtender({ avisos }: { avisos: Aviso[] }) {
   return (
     <div className={`tb-atender${avisos.length ? ' hay' : ''}`} role="region" aria-label="Por atender">
       <small>Por atender</small>
-      {avisos.length === 0 ? <span className="tb-chip neutro">Todo al día</span> : avisos.map((a, i) => (
+      {avisos.length === 0 ? <span className="tb-chip neutro">{hayLecturasFallidas() ? 'No se pudo comprobar' : 'Todo al día'}</span> : avisos.map((a, i) => (
         <Link key={i} className={`tb-chip ${a.tono}`} href={a.href}>{TONO[a.tono].icono} {a.texto} ›</Link>
       ))}
     </div>

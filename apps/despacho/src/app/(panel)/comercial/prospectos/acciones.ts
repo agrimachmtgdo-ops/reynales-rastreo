@@ -17,7 +17,7 @@ const numeroDe = (v: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración de prospectos (W3a).'
+  ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
   : mensajeError(m));
 const refrescar = (id?: string | null) => {
   revalidatePath('/comercial/prospectos');

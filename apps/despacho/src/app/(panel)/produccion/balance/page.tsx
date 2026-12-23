@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -24,7 +26,7 @@ const textoSemaforo = (s: Semaforo, d: number | null | undefined) =>
   s === 'sin_datos' ? 'Sin datos' : s === 'incompleto' ? 'Incompleto' : s === 'error_datos' ? 'Error de datos' : s === 'estimado' ? 'Estimado' : pct(d);
 const hora = (h: string) => h.slice(0, 5);
 const diaCorto = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
-const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Producción → Balance oficial (diseño Subframe «Balance T1 - día y semana oficial»): el balance que cuenta es el del día
@@ -87,10 +89,10 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
     </nav>
   );
 
-  if (!linea) return <section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section>;
+  if (!linea) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section></>;
   if (error) {
-    return <section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
-      {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración del balance oficial (20270423000100_balance_t1b.sql).' : error.message}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
+      {error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div></section></>;
   }
 
   const rend = b ? cifrasRendimiento(b) : null;
@@ -115,6 +117,8 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   if (o?.periodo === 'semana') {
     const excl = o.excluidos ?? [];
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         {cabecera}{pestañas}
         {resumen ?? <p className="vacio-catalogo">Ningún día de esta semana se puede calcular todavía.</p>}
@@ -176,6 +180,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         </div>
         <p className="ayuda">La semana va de lunes a domingo, con tolerancia de ± {Number(b?.tolerancias?.semana ?? 1).toLocaleString('es-BO')} %. Comercial y logística no ven esta página.</p>
       </section>
+      </>
     );
   }
 
@@ -185,6 +190,8 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const ini = Number(p?.inicio_kg ?? 0), fin = Number(p?.fin_kg ?? 0);
   const md = b?.merma_destino;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}{pestañas}
       {resumen ?? <p className="vacio-catalogo">No hay turnos de {linea.nombre} este día.</p>}
@@ -193,7 +200,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         <div className="tarjeta bl-tabla-tarjeta">
           <div className="bl-tabla-cabeza"><h2>Turnos del día</h2><small>El balance de cada turno es informativo; el que cuenta es el total del día.</small></div>
           <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas bl-tabla bo-tabla">
-            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Merma (pérdida)</th><th className="num">HIS-EXT</th><th className="num">Envasado</th><th className="num">Diferencia</th><th className="num">OEE</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Descarte</th><th className="num">HIS-EXT</th><th className="num">Envasado</th><th className="num">Diferencia</th><th className="num">OEE</th><th>Estado</th></tr></thead>
             <tbody>
               {ini > 0 && (
                 <tr className="bl-informativa"><td><strong>En proceso al inicio del día</strong><small>{p?.inicio_registrado ? 'Anotado al abrir' : 'Lo que dejó el día anterior'} · estimado</small></td>
@@ -203,7 +210,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
                 <tr key={t.id}>
                   <td><Link href={`/produccion/turnos/${t.id}`}><strong>{t.nombre}</strong></Link><small>{hora(t.hora_inicio)} a {hora(t.hora_fin)}{t.registro ? ` · registró ${t.registro}` : ''}</small></td>
                   <td data-etiqueta="Entradas kg" className="num">{Math.round(Number(t.entradas_kg ?? 0)).toLocaleString('es-BO')}</td>
-                  <td data-etiqueta="Merma (pérdida)" className="num">{Math.round(Number(t.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
+                  <td data-etiqueta="Descarte" className="num">{Math.round(Number(t.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="HIS-EXT" className="num">{Math.round(Number(t.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Envasado" className="num">{Math.round(Number(t.envasado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(t.semaforo)}`}>{textoSemaforo(t.semaforo, t.diferencia_pct)}</span></td>
@@ -218,7 +225,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
               <tr className="bl-total">
                 <td><strong>Total del día</strong>{p?.disponible_kg != null && <small>Disponible {kgTexto(Number(p.disponible_kg))}</small>}</td>
                 <td data-etiqueta="Entradas kg" className="num">{Math.round(Number(b.entradas.total_kg) + ini - fin).toLocaleString('es-BO')}</td>
-                <td data-etiqueta="Merma (pérdida)" className="num">{Math.round(Number(md?.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
+                <td data-etiqueta="Descarte" className="num">{Math.round(Number(md?.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="HIS-EXT" className="num">{Math.round(Number(md?.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Envasado" className="num">{Math.round(Number(b.envasado_kg)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(b.semaforo)}`}>{textoSemaforo(b.semaforo, diferenciaReferencia(b))}</span></td>
@@ -236,5 +243,6 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
       </p>
       <p className="ayuda">Envasado con peso real: big bags con peso de balanza y sacos corregidos con la muestra de 5 sacos del turno. Comercial y logística no ven esta página.</p>
     </section>
+    </>
   );
 }

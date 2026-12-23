@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { kgTexto } from '@/lib/acopio';
@@ -26,7 +27,7 @@ export default async function PaginaReportesAcopio({ searchParams }: { searchPar
   const { supabase, permisos, activo } = await contextoAcopio();
   const pa = permisosAcopio(permisos);
   const permitidos = reportesPermitidos(pa);
-  if (!activo || permitidos.length === 0) return <SinAcopio activo={activo} ve={permitidos.length > 0} />;
+  if (!activo || permitidos.length === 0) return <><AvisoLectura /><SinAcopio activo={activo} ve={permitidos.length > 0} /></>;
   const hoy = hoyBolivia();
   const f = leerFiltrosAcopio(sp, hoy, permitidos);
   const [{ datos, error, sinMigracion }, { opciones }] = await Promise.all([leerResumenReporte(supabase, f), leerOpcionesReportes(supabase)]);
@@ -41,7 +42,7 @@ export default async function PaginaReportesAcopio({ searchParams }: { searchPar
       ) : undefined} />
   );
   if (sinMigracion) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Los reportes del acopio no están disponibles en esta base. Avise al administrador del sistema.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Los reportes del acopio no están disponibles en esta base. Avise al administrador del sistema.</div></section></>;
   }
   const nombres = {
     productor: opciones.productores.find((p) => p.id === f.productor)?.nombre ?? null,
@@ -50,6 +51,8 @@ export default async function PaginaReportesAcopio({ searchParams }: { searchPar
   const { hojas, csv } = datos ? hojasReporte(datos, f, { empresa: '', filtros: '', emitido: '' }) : { hojas: [], csv: null };
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera}
       <nav className="rp-segmentos" aria-label="Reportes">
@@ -67,6 +70,7 @@ export default async function PaginaReportesAcopio({ searchParams }: { searchPar
       ))}
       {csv && datos && <TablaHoja hoja={csv} total={datos.totalFilas} />}
     </section>
+    </>
   );
 }
 

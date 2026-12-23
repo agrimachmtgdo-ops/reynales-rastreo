@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -42,7 +43,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   const paraAbrir = lista.opciones.lineas.filter((l) => !conAbierto.has(l.id));
   const tol = lista.limites.toleranciaPct.toLocaleString('es-BO');
   const excel = urlTurnos(f, { pagina: 1 }, '/produccion/turnos/exportar');
-  const corto = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+  const corto = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   const periodo = f.desde === f.hasta ? fechaLarga(f.desde) : `${corto(f.desde)} al ${corto(f.hasta)}`;
 
   const cabecera = (
@@ -62,6 +63,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           <summary className="boton secundario t4-mas-acciones" aria-label="Más acciones">⋯</summary>
           <div className="t3-menu-caja" role="menu">
             <a role="menuitem" href={excel}>Descargar Excel<small className="t3-menu-ayuda">Con los filtros de la lista</small></a>
+            <Link role="menuitem" href="/produccion/turnos/jornadas">Balance por jornada<small className="t3-menu-ayuda">Soya para leche: producto, subproductos y descartes</small></Link>
+            {(permisos.esAdmin || permisos.perfiles.includes('gerencia')) && <Link role="menuitem" href="/produccion/turnos/excepciones">Aprobación excepcional<small className="t3-menu-ayuda">Turnos históricos sin horas</small></Link>}
             {permisos.operaPlanta && permisos.corrigeTurnosEnPlazo && (<>
               <small className="t3-menu-sep">Registrar turno atrasado (ya terminó)</small>
               {lista.opciones.lineas.map((l) => <Link key={`a${l.id}`} role="menuitem" href={`/produccion/turnos?linea=${l.id}&atrasado=1#abrir`}>{l.nombre}</Link>)}
@@ -91,7 +94,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   ) : null;
 
   if (lista.error) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">No se pudieron cargar los turnos: {lista.error}</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error">No se pudieron cargar los turnos: {lista.error}</div></section></>;
   }
 
   const totalTodos = ESTADOS_LISTA.reduce((s, e) => s + lista.porEstado[e.id], 0);
@@ -139,6 +142,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   const pct1 = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('es-BO')} %`);
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina t4-pagina rv-lista">
       {cabecera}
 
@@ -240,6 +245,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         </div>
       </div>
     </section>
+    </>
   );
 }
 
@@ -250,7 +256,7 @@ type CierreFila = Pick<CierreDia, 'id' | 'linea_id' | 'fecha' | 'estado' | 'enva
 
 /** Barra de filtros (GET), se aplica sola: buscador, rango de fechas, línea y «Más filtros» (producto, turno, jefe, fechas, fuera de tolerancia). */
 function Filtros({ f, opciones, hoy, tol, fueraTotal }: { f: FiltrosTurnos; opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string; linea_id?: string | null }[]; jefes: { id: string; nombre: string }[] }; hoy: string; tol: string; fueraTotal: number }) {
-  const corto = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+  const corto = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   const rangoTexto = f.rango === 'hoy' ? 'Hoy' : f.rango === '30' ? '30 días' : f.rango === 'personalizado' ? 'Fechas' : '7 días';
   const masActivos = [f.producto, f.plantilla, f.jefe, f.fuera].filter(Boolean).length;
   return (

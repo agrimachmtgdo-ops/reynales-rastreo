@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -56,6 +57,8 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
   };
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-plan">
       <div className="cabecera-plan">
         <div className="titulo-plan">
@@ -225,6 +228,7 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
         </p>
       )}
     </section>
+    </>
   );
 }
 

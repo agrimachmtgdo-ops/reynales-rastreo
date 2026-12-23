@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -33,7 +35,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Atención comercial</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Atención comercial</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const hoy = fechaLaPaz(new Date().toISOString());
   const hasta = esFecha(sp.hasta) ? sp.hasta : hoy;
@@ -56,11 +58,14 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
     return (
+      <>
+      <AvisoLectura />
       <div className="ac-pagina">
         <h1>Atención comercial</h1>
         <PestanasAtencion actual="atencion" />
-        <div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración de atención comercial (20271006000100).' : `No se pudo leer el tablero: ${error.message}`}</div>
+        <div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer el tablero: ${detalleError(error)}`}</div>
       </div>
+      </>
     );
   }
   const filas = (tabData ?? []) as FilaTablero[];
@@ -95,6 +100,8 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const cifraNombre = CIFRAS.find((c) => c.id === cifra)?.nombre;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="ac-pagina">
       <p className="wa-migas"><Link href="/comercial/whatsapp">WhatsApp comercial</Link> › Atención</p>
       <h1>Atención comercial</h1>
@@ -206,5 +213,6 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
         </section>
       )}
     </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -18,7 +19,7 @@ interface Envasado {
 
 const NINGUNO = ['00000000-0000-0000-0000-000000000000'];
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
-const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' });
+const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' });
 
 /**
  * Obs. 44 · Pantalla «Envasado» (Producción › Envasado; en la tableta de planta, /planta/envasar-silo).
@@ -85,9 +86,9 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, volver 
         </div>
         {envasados.length > 0 && <a href="#ev-recientes" className="boton secundario ev-boton-chico">Últimos envasados</a>}
       </header>
-      {error ? <div role="alert" className="mensaje-error">{error.message}</div>
-        : errEnv && /nave/.test(errEnv.message) ? <div role="alert" className="mensaje-error">Falta aplicar en Supabase la migración 20280218000100_produccion_envasado_lotes.sql.</div>
-          : errEnv ? <div role="alert" className="mensaje-error">Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.</div>
+      {error ? <div role="alert" className="mensaje-error">{detalleError(error)}</div>
+        : errEnv && /nave/.test(errEnv.message) ? <div role="alert" className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
+          : errEnv ? <div role="alert" className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
             : <FormularioEnvasado silos={silos} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial}
                 naves={navesSugeridas(((recientes ?? []) as { nave: string | null }[]).map((r) => r.nave), 8)}
                 codigoPtActivo={pt === true} codigosPt={((pts ?? []) as { codigo: string }[]).map((x) => x.codigo)} />}

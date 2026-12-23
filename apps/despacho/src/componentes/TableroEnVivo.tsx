@@ -1,14 +1,16 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ETAPAS, ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta, type Llegada } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
-import { conDesvios } from '@/lib/desvios';
+import { conBloqueos, conDesvios } from '@/lib/desvios';
+import { anotarFuentes, textoFallas, type EstadoFuentes } from '@/lib/fuentesTablero';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { aplicarCambio, decidirCambio, filtroEnViaje, FILTRO_CERRADOS, type CambioTablero } from '@/lib/tableroEnVivo';
-import { accionCamion, estadoCorto, franjaTablero, llegadaCorta, requiereAccion, tonoAccion, type AccionCamion, type BloqueoFranja } from '@/lib/franjaTablero';
+import { accionCamion, bloqueosVencidos, estadoCorto, franjaTablero, HORAS_BLOQUEO_GESTION, llegadaCorta, requiereAccion, seccionDe, tonoAccion, type AccionCamion, type BloqueoFranja, type SeccionTablero } from '@/lib/franjaTablero';
 import { textoCausa } from '@/lib/bloqueos';
+import { SITUACION, type SeguimientoCamion } from '@/lib/seguimiento';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import {
@@ -36,6 +38,13 @@ const FILTROS: { id: Filtro; texto: string }[] = [
   { id: 'en_ruta', texto: 'En ruta' },
   { id: 'en_frontera', texto: 'Frontera' },
   { id: 'programado', texto: 'Por iniciar' },
+];
+
+/** Secciones de la lista después de «Requieren acción». */
+const SECCIONES: { id: SeccionTablero; titulo: string; ayuda?: string }[] = [
+  { id: 'bloqueo', titulo: 'Bloqueo informado', ayuda: 'Registrado por despacho: sus alarmas están en pausa hasta cerrarlo.' },
+  { id: 'espera', titulo: 'Sin señal reciente', ayuda: 'Todavía dentro del plazo normal: el teléfono puede estar sin cobertura.' },
+  { id: 'sin_incidencias', titulo: 'Sin incidencias' },
 ];
 
 const CLAVE_AVISOS = 'tablero-avisos-sin-senal';
@@ -95,6 +104,11 @@ function IconoCampana({ activa }: { activa: boolean }) {
   );
 }
 
+/** Constante: un arreglo nuevo por defecto en cada dibujo rompería los useMemo. */
+const SIN_SEGUIMIENTO: SeguimientoCamion[] = [];
+const SIN_BLOQUEOS: BloqueoFranja[] = [];
+const SIN_FUENTES: EstadoFuentes = {};
+
 export default function TableroEnVivo({
   iniciales,
   minDetenido = MINUTOS_DETENIDO,
@@ -102,7 +116,10 @@ export default function TableroEnVivo({
   minSinContacto = MINUTOS_SIN_CONTACTO,
   veAlertaRoja = false,
   llegadaInicial = null,
-  bloqueos = [],
+  bloqueos: bloqueosIniciales = SIN_BLOQUEOS,
+  horasBloqueo = HORAS_BLOQUEO_GESTION,
+  fuentesIniciales = SIN_FUENTES,
+  seguimiento = SIN_SEGUIMIENTO,
   puedeAjustar = false,
 }: {
   iniciales: AsignacionEnVivo[];
@@ -118,6 +135,12 @@ export default function TableroEnVivo({
   llegadaInicial?: DatosLlegadaConsulta | null;
   /** Bloqueos de ruta activos (M3c): van en la franja única, en el último nivel. */
   bloqueos?: BloqueoFranja[];
+  /** F0-B: situación del seguimiento de cada camión en viaje (aplicación sin vincular, sin posición, manual…). */
+  seguimiento?: SeguimientoCamion[];
+  /** Horas tras las que un bloqueo registrado vuelve a pedir gestión. */
+  horasBloqueo?: number;
+  /** Resultado de cada consulta al abrir (F0-A): lo que falló se avisa con la hora de su último dato. */
+  fuentesIniciales?: EstadoFuentes;
   /** Muestra el enlace «Ajustes» (los avisos de «Detenido» y «Sin contacto» están en /ajustes-tablero). */
   puedeAjustar?: boolean;
 }) {
@@ -131,6 +154,10 @@ export default function TableroEnVivo({
   /** Anuncio único (role=alert) de una emergencia nueva. */
   const [anuncioEmergencia, setAnuncioEmergencia] = useState('');
   const [asignaciones, setAsignaciones] = useState(iniciales);
+  const [bloqueos, setBloqueos] = useState(bloqueosIniciales);
+  const [fuentes, setFuentes] = useState(fuentesIniciales);
+  const anotar = useCallback((resultado: Parameters<typeof anotarFuentes>[1]) =>
+    setFuentes((previas) => anotarFuentes(previas, resultado, new Date().toISOString())), []);
   // Lo que el tablero muestra ahora, para decidir en el tiempo real sin leer el estado dentro de setAsignaciones.
   const asignacionesRef = useRef(asignaciones);
   useEffect(() => { asignacionesRef.current = asignaciones; }, [asignaciones]);
@@ -216,18 +243,27 @@ export default function TableroEnVivo({
     if (error) {
       // Se conserva lo que se ve (no se vacía el tablero) y se reintenta.
       console.error('No se pudo recargar el tablero', error);
+      anotar({ camiones: false });
       reintentarLuego();
       return;
     }
-    if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
+    // Desvíos y bloqueos se releen juntos; si alguno falla, el camión conserva su último dato (no pasa a «sin bloqueo»).
+    const desvios = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[], asignacionesRef.current);
+    const [enBloqueo, activos] = await Promise.all([
+      conBloqueos(supabase, desvios.filas, asignacionesRef.current),
+      supabase.from('bloqueos').select('id, lugar, causa, inicio').is('fin', null).order('inicio'),
+    ]);
+    setAsignaciones(enBloqueo.filas);
+    if (!activos.error) setBloqueos((activos.data ?? []) as BloqueoFranja[]);
     // C6: los datos de la llegada estimada se renuevan solo junto con esta recarga (sin otro reloj).
     // Sin mapa de Google no hay rutas_en_curso: los km por la ruta los mide esta misma consulta.
     const { data: llegada, error: errLlegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
     if (errLlegada) console.error('No se pudo leer la llegada estimada', errLlegada);
     if (llegada) setDatosLlegada(llegada as DatosLlegadaConsulta);
+    anotar({ camiones: true, desvios: !desvios.falla, bloqueos: !enBloqueo.falla && !activos.error, llegada: !errLlegada });
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
-  }, [reintentarLuego]);
+  }, [reintentarLuego, anotar]);
   recargarRef.current = recargar;
 
   // Avance por la ruta aprobada y estela de las últimas 2 h (M3): se recalculan cada 5 minutos y al recargar.
@@ -235,6 +271,7 @@ export default function TableroEnVivo({
     const supabase = crearClienteNavegador();
     const [r, e] = await Promise.all([supabase.rpc('rutas_en_curso'), supabase.rpc('estelas_en_vivo')]);
     if (r.error || e.error) console.error('No se pudieron leer rutas o estelas', r.error ?? e.error);
+    anotar({ rutas: !r.error, estelas: !e.error });
     if (r.data) setRutasAprobadas(r.data as RutaMision);
     if (e.data) setEstelas(e.data as EstelaCamion[]);
   }
@@ -244,6 +281,7 @@ export default function TableroEnVivo({
     void crearClienteNavegador().rpc('estelas_en_vivo').then(({ data, error }) => {
       if (error) console.error('No se pudieron leer las estelas', error);
       if (data) setEstelas(data as EstelaCamion[]);
+      anotar({ estelas: !error });
     });
     const t = setInterval(() => { if (document.visibilityState === 'visible') void recargarRutas(); }, 5 * 60_000);
     return () => clearInterval(t);
@@ -401,10 +439,12 @@ export default function TableroEnVivo({
     () => [...asignaciones].sort((a, b) => prioridad(a, ahora, minDetenido) - prioridad(b, ahora, minDetenido)),
     [asignaciones, ahora, minDetenido],
   );
+  const seguimientoDe = useMemo(() => new Map(seguimiento.map((s) => [s.asignacion_id, s])), [seguimiento]);
+  const vencidos = useMemo(() => bloqueosVencidos(bloqueos, horasBloqueo, ahora), [bloqueos, horasBloqueo, ahora]);
   /** Qué necesita cada camión (mismos cálculos de siempre: grupoDe, nivelSinContacto, bloqueo y desvío). */
   const acciones = useMemo(
-    () => new Map<string, AccionCamion>(ordenadas.map((a) => [a.id, accionCamion(a, ahora, minDetenido, minSinContacto)])),
-    [ordenadas, ahora, minDetenido, minSinContacto],
+    () => new Map<string, AccionCamion>(ordenadas.map((a) => [a.id, accionCamion(a, ahora, minDetenido, minSinContacto, vencidos)])),
+    [ordenadas, ahora, minDetenido, minSinContacto, vencidos, seguimientoDe],
   );
   const accionDe = (a: AsignacionEnVivo) => acciones.get(a.id) ?? null;
   const enFiltro = (a: AsignacionEnVivo, f: Filtro) =>
@@ -416,7 +456,7 @@ export default function TableroEnVivo({
     .filter((a) => !texto || [a.vehiculo?.placa, a.conductor?.nombre, a.mision?.cliente?.razon_social, a.mision?.codigo]
       .some((v) => v?.toLowerCase().includes(texto)));
   const conAccion = visibles.filter((a) => requiereAccion(accionDe(a)));
-  const enOrden = visibles.filter((a) => !requiereAccion(accionDe(a)));
+  const enSeccion = (s: SeccionTablero) => visibles.filter((a) => seccionDe(accionDe(a)) === s);
   const idsAlerta = useMemo(() => new Set(ordenadas.filter((a) => requiereAccion(acciones.get(a.id) ?? null)).map((a) => a.id)), [ordenadas, acciones]);
 
   // Una sola franja: el nivel más alto. Su texto no lleva horas que cambian cada minuto (la región en vivo solo
@@ -426,7 +466,7 @@ export default function TableroEnVivo({
     bloqueos,
     { veLlamar: veAlertaRoja, alertaMin: minSinContacto.alerta, camionesEnBloqueo: ordenadas.filter((a) => a.bloqueo_id).length, textoCausa },
   );
-  const umbrales = `Detenido más de ${minDetenido} min, sin contacto más de ${duracion(minSinContacto.aviso)}, fuera de ruta o emergencia.`;
+  const umbrales = `Detenido más de ${minDetenido} min, sin contacto más de ${duracion(minSinContacto.aviso)}, fuera de ruta, bloqueo sin gestionar o emergencia.`;
 
   const verAccion = (ids: string[]) => {
     setFiltro('accion');
@@ -457,7 +497,7 @@ export default function TableroEnVivo({
     const tono = tonoAccion(accion, a.etapa);
     const abierto = seleccion === a.id;
     const llegada = llegadaDelCamion(a);
-    const estado = estadoCorto(a, accion, ahora, minSinContacto)
+    const estado = estadoCorto(a, accion, ahora, minSinContacto, seguimientoDe.get(a.id))
       ?? (llegada?.estado === 'rango' ? llegadaCorta(llegada.desde, llegada.hasta, ahora)
         : a.etapa === 'programado' ? 'Por iniciar' : ETIQUETA_ETAPA[a.etapa]);
     const bateria = nivelBateria(a);
@@ -498,6 +538,7 @@ export default function TableroEnVivo({
     const enViajeSinSenal = a.etapa !== 'programado' && grupoDe(a, ahora, minDetenido) === 'sin_senal';
     const contacto = enViajeSinSenal ? nivelSinContacto(a, ahora, minSinContacto) : null;
     const diagnostico = enViajeSinSenal ? diagnosticoTelefono(a) : null;
+    const seg = seguimientoDe.get(a.id);
     const atraso = atrasoUltimoEnvio(a);
     const bateria = nivelBateria(a);
     const telChofer = normalizarTelefono(a.conductor?.telefono);
@@ -516,6 +557,10 @@ export default function TableroEnVivo({
         {a.emergencia_en && (
           <p className="tv-det-alerta">Emergencia: {textoEmergencia(a.emergencia_motivo)} · avisó {haceCuanto(a.emergencia_en, ahora)} ({formatoHora(a.emergencia_en)}).</p>
         )}
+        {accion === 'bloqueo_pendiente' && (
+          <p><strong>{enBloqueo ? 'El bloqueo pasó el plazo de gestión.' : 'El chofer avisó un bloqueo y todavía no está registrado.'}</strong>{' '}
+            <Link href={`/misiones/bloqueos?camion=${a.id}`} className="tv-enlace">{enBloqueo ? 'Revisarlo en Bloqueos' : 'Registrarlo en Bloqueos'}</Link></p>
+        )}
         {enBloqueo && (
           <p><Link href="/misiones/bloqueos" className="tv-enlace">En bloqueo: sus alarmas están en pausa y la llegada estimada queda en espera. Ver bloqueos</Link></p>
         )}
@@ -529,8 +574,11 @@ export default function TableroEnVivo({
           <p>Última señal: {haceCuanto(a.ultima_senal, ahora)} ({soloHora(a.ultima_senal)})</p>
         )}
         {diagnostico && <p className={diagnostico.grave ? 'tv-det-alerta' : undefined}>{diagnostico.texto}.</p>}
-        {contacto?.nivel === 'sin_senal' && <p className="tv-det-suave">Acción: esperar; la app envía los puntos al recuperar señal.</p>}
-        {contacto?.nivel === 'llamar' && !enBloqueo && <p>Confirme por teléfono dónde está el camión.</p>}
+        {enViajeSinSenal && seg && seg.situacion !== 'en_linea' && seg.situacion !== 'sin_senal' && (
+          <p><Link className="tv-enlace" href={`/misiones/${a.mision_id}?camion=${a.id}`}>{SITUACION[seg.situacion].texto}: {SITUACION[seg.situacion].ayuda}</Link></p>
+        )}
+        {contacto?.nivel === 'sin_senal' && seg?.situacion !== 'manual' && <p className="tv-det-suave">Acción: esperar; la app envía los puntos al recuperar señal.</p>}
+        {contacto?.nivel === 'llamar' && !enBloqueo && seg?.situacion !== 'manual' && <p>Confirme por teléfono dónde está el camión.</p>}
         {a.etapa !== 'programado' && a.tel_estado_en && (bateria === 'baja' || bateria === 'critica' || a.tel_ahorro || a.tel_datos === false) && (
           <p className={bateria === 'critica' || a.tel_ahorro || a.tel_datos === false ? 'tv-det-alerta' : undefined}>
             {[
@@ -597,6 +645,7 @@ export default function TableroEnVivo({
     );
   };
 
+  const sinLeer = textoFallas(fuentes, soloHora);
   const nombreFiltro = (f: (typeof FILTROS)[number]) => `${f.texto}, ${conteo[f.id]} ${conteo[f.id] === 1 ? 'camión' : 'camiones'}`;
 
   return (
@@ -623,6 +672,14 @@ export default function TableroEnVivo({
           </span>
         </div>
       </div>
+
+      {sinLeer && (
+        <div className="aviso-datos" role="alert">
+          <strong>No se pudo leer {sinLeer}.</strong>
+          <span>Esa parte del tablero puede estar atrasada o incompleta; no significa que no haya novedades.</span>
+          <button type="button" className="boton secundario" onClick={() => void recargar()}>Volver a leer</button>
+        </div>
+      )}
 
       {/* Región en vivo única: se anuncia solo cuando cambia el texto de la franja (no con cada minuto del reloj). */}
       <div className="tv-franja-region" aria-live="polite">
@@ -712,12 +769,16 @@ export default function TableroEnVivo({
               <ul className="tv-camiones">{conAccion.map(fila)}</ul>
             </>
           )}
-          {enOrden.length > 0 && (
-            <>
-              <h2 className="tv-seccion">En orden <span className="tv-seccion-n">{enOrden.length}</span></h2>
-              <ul className="tv-camiones">{enOrden.map(fila)}</ul>
-            </>
-          )}
+          {SECCIONES.map(({ id, titulo, ayuda }) => {
+            const suyos = enSeccion(id);
+            return suyos.length > 0 && (
+              <Fragment key={id}>
+                <h2 className="tv-seccion">{titulo} <span className="tv-seccion-n">{suyos.length}</span></h2>
+                {ayuda && <p className="tv-seccion-ayuda">{ayuda}</p>}
+                <ul className="tv-camiones">{suyos.map(fila)}</ul>
+              </Fragment>
+            );
+          })}
         </section>
       </div>
     </div>

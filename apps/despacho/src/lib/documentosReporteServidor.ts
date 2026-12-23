@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { todasLasFilas } from './paginar';
@@ -24,7 +25,7 @@ export async function cargarDocumentosReporte(desde: string, hasta: string, filt
   const misionDe = new Map<string, string>();
   for (let i = 0; i < idsCamion.length; i += BLOQUE) {
     const { data, error } = await supabase.from('asignaciones').select('id, mision_id').in('id', idsCamion.slice(i, i + BLOQUE)).neq('etapa', 'cancelado');
-    if (error) return { misiones: [], error: error.message };
+    if (error) return { misiones: [], error: detalleError(error) };
     for (const a of data ?? []) misionDe.set(a.id, a.mision_id);
   }
   const salidaMision = new Map<string, string>();
@@ -52,7 +53,7 @@ export async function cargarDocumentosReporte(desde: string, hasta: string, filt
       // En páginas: 200 misiones con ~20 documentos pasan el tope de 1.000 filas (R1, QA-R8).
       todasLasFilas((d, h) => supabase.from('documentos').select('id, mision_id, tipo, etiqueta, asignacion_id, creado_en').in('mision_id', ids).order('id').range(d, h)),
     ]);
-    const e = mis.error?.message ?? dcs.error;
+    const e = (mis.error ? detalleError(mis.error) : null) ?? dcs.error;
     if (e) return { misiones: [], error: e };
     filas.push(...((mis.data ?? []) as unknown as FilaMision[]));
     for (const d of dcs.filas as FilaDoc[]) docs.set(d.mision_id, [...(docs.get(d.mision_id) ?? []), d]);
@@ -66,7 +67,7 @@ export async function cargarDocumentosReporte(desde: string, hasta: string, filt
     const res = await Promise.all(tanda.map((m) => supabase.rpc('expediente_mision', { p_mision: m.id })));
     for (let j = 0; j < tanda.length; j++) {
       const r = res[j]!;
-      if (r.error) return { misiones: [], error: r.error.message };
+      if (r.error) return { misiones: [], error: detalleError(r.error) };
       expedientes.set(tanda[j]!.id, (r.data ?? []) as ItemExpediente[]);
     }
   }

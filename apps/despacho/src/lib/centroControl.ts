@@ -3,6 +3,7 @@
  * escribir horas y tiempos. La página la usa con lo que devuelve iot_centro_control (migración 20280312000100).
  * Diseño aprobado el 16-dic-2026 (lienzo «Centro de control», paleta revisada): color fuerte solo para estados.
  */
+import { diaCortoBo } from './fechas.ts';
 import type { TareaMant } from './mantenimiento';
 
 export type EstadoMaquina = 'RUNNING' | 'STOPPED' | 'FAULT' | 'UNKNOWN';
@@ -217,12 +218,10 @@ export function estadoVivo(
   return { vista, conectado, enEstadoS, marchaHoyS, edadS: f.edad_s == null ? null : Math.round(f.edad_s + transcurridoS) };
 }
 
-const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-/** «Mié 16 dic 2026 · 10:04:12» en hora de La Paz (UTC−4). */
+/** «Mié 16/12/2026 · 10:04:12» en hora de La Paz (UTC−4). */
 export function fechaHoraLaPaz(ms: number): string {
   const d = new Date(ms - 4 * 3_600_000);
-  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${d.toISOString().slice(11, 19)}`;
+  return `${diaCortoBo(d.toISOString().slice(0, 10))} · ${d.toISOString().slice(11, 19)}`;
 }
 
 /** Número con coma decimal y punto de miles: 4.782 · 14,9. */
@@ -298,7 +297,7 @@ export interface TurnoIot { id: string; linea_id: string; nombre: string; abiert
 export interface EquipoIot { equipo_id: string; linea_id: string; desde_datos: string | null }
 
 export type EstadoComparacion =
-  | 'comparada' | 'no-reportada' | 'corta' | 'en-curso' | 'no-marcada' | 'sin-datos' | 'sin-hora';
+  | 'comparada' | 'no-reportada' | 'corta' | 'en-curso' | 'no-marcada' | 'sin-datos' | 'sin-hora' | 'prueba';
 
 export interface FilaComparacion {
   clave: string;
@@ -346,6 +345,20 @@ function tramoTurno(p: ParadaTurnoIot, ahoraMs: number): [number, number] | null
 
 const tramoEsp = (p: ParadaIot, ahoraMs: number): [number, number] => [ms(p.inicio), p.fin ? ms(p.fin) : ahoraMs];
 const seCruzan = (x: [number, number], y: [number, number]) => x[0] < y[1] && y[0] < x[1];
+
+/**
+ * Agrega a la comparación las paradas de dispositivos que no están en servicio: se ven como lecturas de prueba, sin
+ * variación ni totales. Lo que anotó el jefe deja de compararse cuando la línea no tiene ningún dispositivo en servicio.
+ */
+export function separarPruebas(oficial: { filas: FilaComparacion[]; totales: TotalTurno[] }, prueba: ParadaIot[], equipos: EquipoIot[], ahoraMs: number):
+  { filas: FilaComparacion[]; totales: TotalTurno[] } {
+  const linea = new Map(equipos.map((e) => [e.equipo_id, e.linea_id]));
+  const filas: FilaComparacion[] = prueba.map((p) => ({
+    clave: `prueba-${p.id}`, equipo_id: p.equipo_id, linea_id: linea.get(p.equipo_id) ?? '', inicio: p.inicio, fin: p.fin, esp32S: duracionParadaS(p, ahoraMs),
+    reportadoS: null, variacionS: null, motivos: [], estado: { clave: 'prueba', texto: 'Lectura de prueba' }, resaltar: false, turno_id: null, con_falla: p.con_falla,
+  }));
+  return { filas: [...oficial.filas, ...filas], totales: oficial.totales };
+}
 
 /**
  * Compara las paradas del ESP32 con las que anotó el jefe en el turno: misma línea y horas que se cruzan; si el jefe

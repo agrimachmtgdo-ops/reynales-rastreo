@@ -2,6 +2,7 @@
  * Balance de planta (Control de producción · Fase 3a). La base calcula con
  * calcular_balance_planta (balance_turno / balance_dia); aquí solo se arma lo que se muestra.
  */
+import { fechaBo } from './fechas.ts';
 
 /**
  * incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga.
@@ -19,13 +20,13 @@ export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto
 export type DestinoMerma = 'descarte' | 'his_ext' | 'partido' | 'harina' | 'reproceso' | 'alimento_animal';
 export type GrupoMerma = 'descarte' | 'aprovechado' | 'reproceso';
 export const GRUPOS_MERMA: { id: GrupoMerma; nombre: string; ayuda: string }[] = [
-  { id: 'descarte', nombre: 'Descarte · pérdida', ayuda: 'Va al silo descarte. Cuenta como merma.' },
+  { id: 'descarte', nombre: 'Descarte', ayuda: 'Va al silo de descarte: se vende.' },
   { id: 'aprovechado', nombre: 'HIS-EXT · aprovechado', ayuda: 'Va al silo HIS. No es pérdida.' },
   { id: 'reproceso', nombre: 'Reproceso', ayuda: 'Vuelve a la línea. No suma.' },
 ];
 /** Destinos que se eligen para un motivo en Catálogos → Planta → Motivos. */
 export const DESTINOS_MERMA: { id: DestinoMerma; nombre: string; grupo: GrupoMerma; ayuda: string }[] = [
-  { id: 'descarte', nombre: 'Descarte', grupo: 'descarte', ayuda: 'Se bota: es pérdida.' },
+  { id: 'descarte', nombre: 'Descarte', grupo: 'descarte', ayuda: 'Va a su silo de descarte. Si se vende o es merma real lo define su clasificación.' },
   { id: 'his_ext', nombre: 'HIS-EXT', grupo: 'aprovechado', ayuda: 'Va al silo HIS: aprovechado, no es pérdida.' },
   { id: 'reproceso', nombre: 'Reproceso', grupo: 'reproceso', ayuda: 'Vuelve a la línea: no cuenta como merma.' },
 ];
@@ -168,7 +169,7 @@ export const diferenciaReferencia = (b: Pick<Balance, 'diferencia_ms_pct' | 'dif
   b.diferencia_ms_pct ?? b.diferencia_pct;
 
 const fechaCorta = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  fechaBo(iso);
 
 /** «En observación hasta el 2 de febrero» o null. */
 export const textoObservacion = (b: Pick<Balance, 'en_observacion' | 'observacion_hasta'>) =>

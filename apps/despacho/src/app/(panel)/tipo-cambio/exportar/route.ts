@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
 import type { DiaTipoCambio } from '@/lib/tipoCambio';
@@ -13,11 +14,11 @@ const celda = (v: unknown) => {
 const num = (n: number | string | null) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Exporta todo el historial del tipo de cambio (un renglón por día). */
-export async function GET() {
+async function generar() {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from('tipos_cambio')
     .select('fecha, bs_por_usd, fuente, fecha_corte, valor_bcb, motivo').order('fecha', { ascending: false });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const encabezado = ['Vigente el día', 'Bs por dólar', 'Origen', 'Fecha de corte BCB', 'Valor publicado por el BCB', 'Motivo'];
   const lineas = ((data ?? []) as DiaTipoCambio[]).map((d) => [
     formatoFecha(d.fecha), num(d.bs_por_usd), d.fuente === 'manual' ? 'Manual' : 'BCB',
@@ -31,3 +32,5 @@ export async function GET() {
     },
   });
 }
+
+export const GET = descarga(generar);

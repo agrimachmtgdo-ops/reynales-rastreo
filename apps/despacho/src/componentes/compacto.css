@@ -1,0 +1,49 @@
+/*
+ * Densidad de escritorio del panel (22-dic-2026, según las maquetas «F1 · 01 a 12» de Subframe).
+ *
+ * Las hojas del panel escriben sus medidas grandes con una variable y su valor original: var(--t28, 28px) para el texto,
+ * var(--e24, 24px) para espacios y var(--a44, 44px) para el alto de los controles. Aquí se define cuánto vale cada una en el
+ * marco .compacto. Fuera de él (portería, tableta de planta, seguimiento del cliente, impresión) rige el valor original.
+ * Para cambiar la densidad de todo el ERP se toca solo esta tabla; quitar la clase «compacto» devuelve las medidas anteriores.
+ */
+@media screen {
+  /* Celular: títulos y márgenes contenidos; los controles conservan 44 px para el dedo. */
+  .compacto {
+    --t18: 16px; --t19: 16px; --t20: 16px; --t21: 16px; --t22: 18px; --t24: 18px; --t26: 20px; --t28: 20px; --t30: 20px; --t32: 20px; --t34: 20px; --t36: 21px; --t40: 22px; --t44: 26px; --t46: 26px;
+    --e16: 12px; --e18: 14px; --e20: 14px; --e22: 14px; --e24: 16px; --e28: 18px; --e32: 20px; --e36: 22px; --e40: 24px; --e48: 28px;
+  }
+}
+@media screen and (min-width: 601px) {
+  .compacto {
+    --t14: 13px; --t14-5: 13px; --t15: 13.5px; --t15-5: 13.5px; --t16: 14px; --t17: 14px; --t18: 15px; --t19: 16px; --t20: 16px; --t21: 17px; --t22: 17px; --t24: 18px; --t26: 19px; --t28: 19px; --t30: 19px; --t32: 20px; --t34: 20px; --t36: 21px; --t40: 22px; --t44: 26px; --t46: 26px;
+    --e10: 8px; --e12: 10px; --e14: 10px; --e16: 12px; --e18: 12px; --e20: 14px; --e22: 14px; --e24: 16px; --e28: 16px; --e30: 18px; --e32: 18px; --e36: 20px; --e40: 20px; --e48: 24px;
+    font-size: 14px;
+  }
+}
+/* Con ratón, controles de 32 px y filas bajas; en pantallas táctiles siguen en 44 px. */
+@media screen and (min-width: 901px) and (pointer: fine) {
+  .compacto {
+    --a34: 30px; --a36: 30px; --a38: 30px; --a40: 32px; --a42: 32px; --a44: 32px; --a46: 34px; --a48: 34px; --a50: 36px; --a52: 36px; --a54: 36px; --a56: 38px; --a58: 38px; --a60: 40px; --a64: 44px; --a72: 52px; --a76: 56px;
+  }
+  .compacto :is(td, th) { padding-top: 6px; padding-bottom: 6px; line-height: 1.35; }
+  .compacto :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select) { padding-top: 4px; padding-bottom: 4px; }
+}
+
+/* Criterio único de color y título en todos los módulos. */
+.compacto { background: #f8f8f6; }
+.compacto .contenido.contenido h1 { color: #1d2420; font-family: var(--fuente-titulo, Montserrat, sans-serif); font-weight: 700; font-size: 19px; line-height: 1.25; letter-spacing: 0; }
+.compacto .contenido h2 { color: #1d2420; }
+.compacto .contenido.contenido .erp h1 { font-size: 18px; }
+.compacto .contenido :is(input, select, textarea) + :is(.ayuda, .ayuda-campo, small) { margin-top: 3px; }
+/* Fila de un formulario: los botones no se estiran a la altura del vecino. */
+.compacto .contenido :is(.rp-acciones, .botones, .acciones-reporte) > .boton { align-self: center; }
+.compacto legend.solo-lector { inset-inline-start: 0; }
+@media screen and (min-width: 901px) {
+  .compacto .contenido { padding: 10px 20px 24px; }
+  .compacto .avisos-cabecera { margin-bottom: 6px; }
+  .compacto .barra-lateral { width: 246px; gap: 8px; padding: 12px 10px 10px; }
+  .compacto .logo-lateral { height: 36px; margin: 0 6px; }
+  .compacto .planta-lateral { margin: -4px 8px 0; font-size: 12px; }
+}
+.compacto .menu-modulos .boton-grupo { padding: 0 6px 0 8px; gap: 8px; }
+.compacto .menu-modulos .boton-grupo > span:first-of-type { white-space: nowrap; }

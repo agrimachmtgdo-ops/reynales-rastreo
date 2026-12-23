@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarMetas } from '@/lib/metasServidor';
 import { INDICADORES } from '@/lib/indicadores';
@@ -20,6 +21,7 @@ export default async function PaginaIndicadores() {
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
         titulo="Indicadores y metas"
         descripcion={<>
@@ -55,7 +57,7 @@ export default async function PaginaIndicadores() {
               <p className="ayuda">Entre 50 y 100 %. El cambio se aplica a todos los reportes, también a los meses pasados.</p>
             </FormularioAccion>
           ) : (
-            <p className="mensaje-error">Falta aplicar la migración de metas en Supabase; mientras tanto se usan las metas de siempre.</p>
+            <p className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</p>
           )}
         </section>
       )}
@@ -75,7 +77,7 @@ export default async function PaginaIndicadores() {
               <p className="ayuda">Entre 50 y 100 %. Un viaje tiene «GPS útil» si alcanza la meta de «Señal GPS por viaje» de arriba ({pct(metas.senal_pct)}).</p>
             </FormularioAccion>
           ) : (
-            <p className="mensaje-error">Falta aplicar la migración del tablero de adopción en Supabase; mientras tanto se usan las metas iniciales.</p>
+            <p className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</p>
           )}
         </section>
       )}
@@ -98,7 +100,7 @@ export default async function PaginaIndicadores() {
               <p className="ayuda">El grado es 100 × peso líquido ÷ neto (ponderado por kg). Los cambios se aplican también a los períodos pasados.</p>
             </FormularioAccion>
           ) : (
-            <p className="mensaje-error">Falta aplicar la migración de metas de recepción en Supabase; mientras tanto se usan las metas aprobadas.</p>
+            <p className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</p>
           ))}
         </section>
       )}

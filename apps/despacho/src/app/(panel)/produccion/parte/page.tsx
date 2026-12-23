@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -55,7 +57,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
     </div>
   );
   if (error) {
-    return <section className="rp-pagina">{cabecera('')}<div className="mensaje-error">Falta aplicar en Supabase la migración del balance (20270326000100_balance_planta.sql).</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera('')}<div className="mensaje-error">{mensajeLectura('esta información', error)}</div></section></>;
   }
 
   const actuales = (bal ?? []) as Balance[];
@@ -90,6 +92,8 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
        obs ? `balance ${obs.charAt(0).toLowerCase()}${obs.slice(1)}` : null].filter(Boolean).join(' · ');
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina pd-pagina">
       {cabecera(estado)}
       <p className="rp-dias no-imprimir">
@@ -149,7 +153,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                       <dd>{e.unidades ? `${Number(e.unidades).toLocaleString('es-BO')} · ` : ''}{kg(e.kg)}</dd></div>
                   ))}
                   {b.transferido_kg > 0 && <div><dt>Subproducto a silo</dt><dd>{kg(b.transferido_kg)}</dd></div>}
-                  <div><dt>Merma (pérdida){b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
+                  <div><dt>Descarte{b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
                     <dd>{kg(mh.perdidaKg)}{mh.perdidaPct != null ? ` · ${pct(mh.perdidaPct, 1)} de lo que entró` : ''}</dd></div>
                   <div><dt>HIS-EXT · aprovechado a silo</dt>
                     <dd>{kg(mh.hisExtKg)}{mh.hisExtPct != null ? ` · ${pct(mh.hisExtPct, 1)} de lo que entró` : ''}</dd></div>
@@ -198,5 +202,6 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
       )}
       <p className="ayuda solo-imprimir">Balance: diferencia no explicada del día por línea{lineas.some((b) => b.base_seca) ? ' (harina en materia seca)' : ''}. Impreso el {fechaLarga(hoy)}.</p>
     </section>
+    </>
   );
 }

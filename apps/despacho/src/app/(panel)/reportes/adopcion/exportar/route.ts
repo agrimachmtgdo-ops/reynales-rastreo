@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarAdopcion, cargarMetasAdopcion } from '@/lib/adopcionServidor';
 import { DEFINICION_ADOPCION, TEXTO_ESTADO_ADOPCION, casos, deLaSemana, domingoDe, gpsUtil, indicadores, lunesDe, porTransportista, senalDe, debePrueba, pruebaCompleta, fechaBolivia } from '@/lib/adopcion';
@@ -13,7 +13,7 @@ const pct = (n: number | null) => (n === null ? null : Math.round(n * 1000) / 10
 const siNo = (b: boolean | null) => (b === null ? null : b ? 'Sí' : 'No');
 
 /** Adopción del piloto de una semana en Excel: indicadores, transportistas, casos a revisar y camiones. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
@@ -56,3 +56,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

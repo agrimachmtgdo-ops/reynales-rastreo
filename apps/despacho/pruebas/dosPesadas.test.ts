@@ -15,8 +15,8 @@ test('tara habitual: últimas 10 cerradas por placa, sin anuladas ni en planta',
     ...Array.from({ length: 12 }, () => ({ placa: 'X-1', tara_kg: 10000 })), { placa: 'X-1', tara_kg: 50000 },
   ];
   const t = tarasHabituales(filas);
-  assert.deepEqual(t['1960-AAA'], { mediana: 15100, viajes: 2 });
-  assert.deepEqual(t['X-1'], { mediana: 10000, viajes: 10 });
+  assert.deepEqual(t['1960AAA'], { mediana: 15100, viajes: 2 });
+  assert.deepEqual(t['X1'], { mediana: 10000, viajes: 10 });
 });
 
 test('alertas de la salida (mismas reglas que la base)', () => {

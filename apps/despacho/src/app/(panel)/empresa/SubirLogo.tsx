@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -24,7 +25,7 @@ export default function SubirLogo({ esLogoDelSitio }: { esLogoDelSitio: boolean 
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) { setArchivo(null); router.refresh(); }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo subir el logo.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo subir el logo.') });
     } finally {
       setOcupado(false);
     }

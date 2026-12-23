@@ -1,12 +1,14 @@
+import { EnlacePantalla } from '@/componentes/AccesoPantalla';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
-import ChipPagoPedido, { AVISO_ANTICIPADO, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
+import ChipPagoPedido, { AVISO_ANTICIPADO, AVISO_SIN_COMPROBAR, leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import { notFound } from 'next/navigation';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
-import { compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
+import { cantidadLote, compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import { avancePasos, pasosFicha, textoDiferencia, type EstadoPaso, type IdPaso, type PasoFicha } from '@/lib/fichaCamion';
 import {
   bs, fechaBolivia, montoCuadrilla, montoTrabajos, textoTrabajos, textoUnidades, unidadesEstiba, type TarifasEn, type TipoCuadrilla,
@@ -17,6 +19,8 @@ import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCami
 import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/componentes/FormularioCierre';
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { documentosCamion, textoFaltaCarga } from '@/lib/documentosCarga';
+import { AVISO_SIN_PEDIDO, sinVinculo, type Alcance } from '@/lib/exportaciones';
 import { Req } from '@/componentes/Obligatorio';
 import { anularPrecinto, cerrarCarga, registrarLlegadaFabrica, regularizarCamion, verificarIdentidad } from '../acciones';
 import BarraEtapasCamion from '@/componentes/BarraEtapasCamion';
@@ -25,6 +29,7 @@ import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/Tarje
 import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA, textoPosicion, type Posicion } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
+import { quitarLote } from '@/app/(panel)/misiones/acciones';
 import { hoyBolivia } from '@/lib/reportes';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -37,11 +42,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, fin_carga, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, inicio_carga, fin_carga, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
-    id: string; mision_id: string; etapa: Etapa; tramo: number | null; fin_carga: string | null; toneladas_cargadas: number | null; kg_lotes: number | null;
+    id: string; mision_id: string; etapa: Etapa; tramo: number | null; inicio_carga: string | null; fin_carga: string | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
     vehiculo_id: string | null; sacos_contados: number | null; sacos_rotos: number | null; lote_repuesto: string | null;
     cuadrilla_id: string | null; cuadrilla: CuadrillaFicha | null;
@@ -86,6 +91,12 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const prioridadPedido = primero(envioPedido?.pedido);
   // Cobro del pedido sin montos (Cobranzas K3): semáforo y aviso de anticipado sin pago; no bloquea la carga.
   const pagoPedido = envioPedido?.pedido_id ? (await leerPagosPedidos(supabase, [envioPedido.pedido_id])).get(envioPedido.pedido_id) : undefined;
+  // Contrato y anticipo antes de cargar: solo mientras no empezó la carga (la base es la que detiene).
+  const sinEmpezar = c.etapa === 'programado' && !c.inicio_carga && !!envioPedido?.pedido_id;
+  const documentos = documentosCamion(sinEmpezar ? (await supabase.rpc('camion_documentos_carga', { p_asignacion: id })).data : null);
+  // Exportación sin pedido: el control anterior no la alcanza; se advierte y no se detiene.
+  const sinPedido = c.etapa === 'programado' && !envioPedido?.pedido_id && (c.tramo ?? 1) === 1
+    && sinVinculo(((await supabase.rpc('camion_exportacion', { p_asignacion: id })).data as { alcance: Alcance } | null)?.alcance ?? 'anterior');
   const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
   const sacos: SacosCamion | null = enSacos.length
     ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
@@ -113,7 +124,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const cierre = carga.cierres[0];
   // B3: lotes con saldo del producto de la misión, primero el que vence antes.
   const inventario = puedeCargar && c.etapa === 'programado'
-    ? { ...(await cargarDisponibles(supabase, c.mision?.producto_id ?? null)), hoy: hoyBolivia() }
+    ? { ...(await cargarDisponibles(supabase, c.mision?.producto_id ?? null, id)), hoy: hoyBolivia() }
     : undefined;
 
   const estado = cierre ? estadoCarga(cierre, carga.inspecciones) : 'sin_inspeccion';
@@ -207,6 +218,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     ...(sacos && c.sacos_contados != null && sacos.esperados !== c.sacos_contados ? [`Se contaron ${c.sacos_contados.toLocaleString('es-BO')} sacos y los lotes suman ${sacos.esperados.toLocaleString('es-BO')}`] : []),
     ...(cerrada && !c.cuadrilla ? ['Carga cerrada sin cuadrilla de estiba'] : []),
     ...(pagoPedido?.anticipadoSinPago ? [AVISO_ANTICIPADO] : []),
+    ...(pagoPedido?.sinComprobar ? [AVISO_SIN_COMPROBAR] : []),
   ];
   const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
   const accionCierre = enFabrica && !cerrada && puedeCerrar;
@@ -215,6 +227,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const editable = enFabrica && puedeCargar;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="pagina-almacen ficha-camion">
       <nav className="migas-ficha no-imprimir" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Camión {c.vehiculo?.placa ?? ''}</span></nav>
 
@@ -228,7 +242,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
           </p>
           <p className="detalle-cabecera-ficha">
-            Misión <Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link>
+            Misión <EnlacePantalla href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</EnlacePantalla>
             {' · '}{mismoNombre(chofer, transportista) ? chofer : <>{chofer ?? 'Sin chofer'} (chofer) · {transportista ?? 'Sin transportista'}</>}
             {c.toneladas_cargadas != null && ` · ${Number(c.toneladas_cargadas).toLocaleString('es-BO')} t ${pesado ? 'en balanza' : 'previstas'}`}
           </p>
@@ -236,6 +250,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
         {telefono && <a className="boton secundario boton-llamar no-imprimir" href={`tel:${telefono}`}><Icono d={ICONO_TELEFONO} />Llamar al chofer</a>}
       </header>
 
+      {documentos.faltan.length > 0 && !documentos.autorizado && (
+        <div className="mensaje-error" role="alert"><strong>No cargue todavía: falta {textoFaltaCarga(documentos.faltan)}.</strong> Avise a Comercial. Solo el Gerente General autoriza este camión sin eso.</div>
+      )}
+      {sinPedido && <div className="aviso-cotizado" role="status"><strong>{AVISO_SIN_PEDIDO}</strong> Avise a Logística antes de cargar.</div>}
       {etapas && !cancelado && (
         <BarraEtapasCamion resumen={etapas} fichaAlmacen=""
           marcarLlegada={permisos.marcaLlegada ? registrarLlegadaFabrica.bind(null, id) : null}
@@ -262,6 +280,26 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       )}
       {!enFabrica && !cancelado && <p className="nota-estimado">Este camión ya salió de fábrica.</p>}
       {cancelado && <p className="nota-estimado">Este viaje está cancelado.</p>}
+      {cancelado && lotes.length > 0 && (
+        <section className="tarjeta" aria-labelledby="por-descargar">
+          <h3 id="por-descargar">Lotes que siguen en el camión</h3>
+          <p>Descargue los sacos y quite cada lote: recién ahí vuelven al saldo y a la reserva de su pedido.</p>
+          <div className="tabla-desplazable"><table className="tabla-lotes">
+            <thead><tr><th>Lote</th><th>Producto</th><th>Cantidad</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
+            <tbody>{lotes.map((l) => (
+              <tr key={l.id}>
+                <td data-etiqueta="Lote"><strong>{l.lote}</strong></td>
+                <td data-etiqueta="Producto">{l.producto?.nombre ?? '—'}</td>
+                <td data-etiqueta="Cantidad">{cantidadLote(l)}</td>
+                <td>{puedeCargar && (
+                  <FormularioAccion accion={quitarLote.bind(null, l.id, c.mision_id)} boton="Descargado: quitar" claseBoton="boton boton-chico secundario"
+                    confirmar={{ titulo: `¿El lote ${l.lote} ya se descargó?`, texto: `Vuelven al saldo ${cantidadLote(l)}. Si el camión ya se fue con la carga, no lo quite.`, accion: 'Sí, quitar' }}><></></FormularioAccion>
+                )}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
 
       <div className="cuerpo-ficha">
         <div className="columna-pasos">
@@ -390,6 +428,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
         </div>
       )}
     </section>
+    </>
   );
 }
 

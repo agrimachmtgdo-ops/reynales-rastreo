@@ -1,10 +1,10 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarDocumentosReporte } from './documentosReporteServidor';
 import { analizarMision, nombreDoc } from './documentosReporte';
 import { leerMetasAdopcion, type CamionAdopcion, type DatosAdopcion, type EnvioAdopcion, type MetasAdopcion } from './adopcion';
 
-const amable = (m: string) => (m.includes('Could not find the function') ? 'falta aplicar la migración del tablero de adopción (20270203000100) en Supabase.' : m);
 
 /** Metas del piloto; sin la migración, las iniciales. */
 export async function cargarMetasAdopcion(): Promise<{ metas: MetasAdopcion; editables: boolean }> {
@@ -21,7 +21,7 @@ export async function cargarAdopcion(desde: string, hasta: string): Promise<{ da
     cargarDocumentosReporte(desde, hasta),
   ]);
   const vacio: DatosAdopcion = { camiones: [], envios: [], misiones: [] };
-  if (rpc.error) return { datos: vacio, error: amable(rpc.error.message) };
+  if (rpc.error) return { datos: vacio, error: detalleError(rpc.error) };
   const d = (rpc.data ?? {}) as { camiones?: CamionAdopcion[]; envios?: EnvioAdopcion[] };
   const camiones = (d.camiones ?? []).map((c) => ({
     ...c, tramo: Number(c.tramo) || 1, ultimo: Number(c.ultimo) || 1,

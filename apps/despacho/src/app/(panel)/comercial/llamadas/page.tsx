@@ -1,3 +1,6 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -18,13 +21,13 @@ export default async function PaginaLlamadas({ searchParams }: { searchParams: P
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) {
-    return <section className="tarjeta"><h1>Llamadas</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Llamadas</h1><p>Solo administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
   }
   const soloSin = sp.ver !== 'todas';
   const [{ data, error }, { data: equipoData }] = await Promise.all([
-    supabase.from('llamadas_comerciales')
+    completas((d, h) => supabase.from('llamadas_comerciales')
       .select('id, momento, tipo, nombre, numero, cliente_id, conversacion_id, producto, nota, pidio_precio, usuario_id, devuelve_a, solicitud_id, clientes(nombre:razon_social)')
-      .gte('momento', new Date(Date.now() - 30 * 86400_000).toISOString()).order('momento', { ascending: false }).limit(500),
+      .gte('momento', new Date(Date.now() - 30 * 86400_000).toISOString()).order('momento', { ascending: false }).order('id').range(d, h)),
     supabase.rpc('wa_equipo'),
   ]);
   const equipo = (equipoData ?? []) as { id: string; nombre: string }[];
@@ -36,13 +39,15 @@ export default async function PaginaLlamadas({ searchParams }: { searchParams: P
   const cuando = (iso: string) => `${fechaLaPaz(iso) === hoy ? 'Hoy' : fechaLaPaz(iso).split('-').reverse().join('/')} ${horaLaPaz(iso)}`;
 
   return (
+    <>
+    <AvisoLectura />
     <div className="ac-pagina">
       <p className="wa-migas"><Link href="/comercial/whatsapp">WhatsApp comercial</Link> › Llamadas</p>
       <h1>Llamadas</h1>
       <PestanasAtencion actual="llamadas" />
       {error ? (
         <div className="mensaje-error">{error.message.includes('does not exist') || error.message.includes('Could not find')
-          ? 'Falta aplicar en Supabase la migración de atención comercial (20271006000100).' : `No se pudo leer: ${error.message}`}</div>
+          ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer: ${detalleError(error)}`}</div>
       ) : (
         <>
           <div className="ac-barra">
@@ -89,5 +94,6 @@ export default async function PaginaLlamadas({ searchParams }: { searchParams: P
         </>
       )}
     </div>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
@@ -33,7 +34,7 @@ export default function SubirComprobanteEstiba({ tipo, id, semana, cuadrilla, gu
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) router.refresh();
     } catch (e) {
-      setEstado({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo subir la foto.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(e, 'No se pudo subir la foto.') });
     } finally {
       setOcupado(false);
     }

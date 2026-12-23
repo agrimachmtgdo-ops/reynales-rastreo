@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -32,10 +34,10 @@ export default async function PaginaConfiguracionComercial() {
   const empresa = await empresaCompleta(supabase);
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.autorizaPrecios) {
-    return <section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section></>;
   }
   const admin = permisos.esAdmin;
-  const [{ data: exigir }, { data: exp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: fichas }] = await Promise.all([
+  const [{ data: exigir }, { data: exp, error: eExp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: fichas }] = await Promise.all([
     supabase.rpc('config_comercial', { p_clave: 'exigir_contrato_anticipo' }),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
     supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),
@@ -48,7 +50,7 @@ export default async function PaginaConfiguracionComercial() {
   ]);
   const exigeRequisitos = exigir === true;
   if (exp == null && validez == null) {
-    return <section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cotizaciones (V1a).</div></section>;
+    return <><AvisoLectura /><section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">{mensajeLectura('la configuración comercial', eExp)}</div></section></>;
   }
   const e = (exp ?? {}) as Record<string, string>;
   // Fase 0 B · los datos que comparte con Configuración → Datos de la empresa (se copian desde allá al guardarla).
@@ -60,6 +62,8 @@ export default async function PaginaConfiguracionComercial() {
   const PRODUCTOS = ((productos ?? []) as { id: string; nombre: string; presentacion: string | null; partida_arancelaria: string | null }[]);
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-config-comercial">
       <div className="cabecera-pagina">
         <div>
@@ -119,17 +123,17 @@ export default async function PaginaConfiguracionComercial() {
           </section>
 
           <section className="tarjeta">
-            <h2>Requisitos para generar el pedido</h2>
+            <h2>Requisitos antes de cargar</h2>
             <FormularioAccion accion={guardarExigirContratoAnticipo} boton="Guardar">
               <fieldset disabled={!admin}>
                 <div className="interruptor-config-cot">
                   <div>
-                    <strong>Exigir contrato y anticipo para generar el pedido</strong>
-                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: un pedido de <strong>exportación</strong> (cliente fuera de Bolivia) no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin el anticipo recibido: los comprobantes con monto y fecha deben sumar el % de anticipo del total (100 % si es «anticipado»). Los pedidos nacionales solo avisan.</p>
+                    <strong>Exigir contrato y anticipo antes de cargar</strong>
+                    <p className="ayuda">El pedido se genera al aprobar la proforma, aunque falten documentos. Encendido: un camión de <strong>exportación</strong> (cliente fuera de Bolivia) no empieza a cargar sin el contrato firmado ni, cuando los términos llevan anticipo, sin el anticipo: los comprobantes con monto y fecha deben sumar el % pactado del total (100 % si es «anticipado»). Solo el Gerente General autoriza un camión sin ellos, en «Autorización de salida». Rige para pedidos creados desde el 22/12/2026; las ventas nacionales no se controlan.</p>
                   </div>
                 </div>
-                <label className="opcion-radio"><input type="radio" name="activo" value="no" defaultChecked={!exigeRequisitos} /> Apagado: solo avisar</label>
-                <label className="opcion-radio"><input type="radio" name="activo" value="si" defaultChecked={exigeRequisitos} /> Encendido: bloquear</label>
+                <label className="opcion-radio"><input type="radio" name="activo" value="no" defaultChecked={!exigeRequisitos} /> Apagado: no revisar</label>
+                <label className="opcion-radio"><input type="radio" name="activo" value="si" defaultChecked={exigeRequisitos} /> Encendido: exigir antes de cargar</label>
                 {!admin && <p className="ayuda">Solo el administrador cambia esta regla.</p>}
               </fieldset>
             </FormularioAccion>
@@ -201,5 +205,6 @@ export default async function PaginaConfiguracionComercial() {
         </div>
       </section>
     </div>
+    </>
   );
 }

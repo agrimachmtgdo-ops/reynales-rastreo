@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { BLOQUE, salidasDeTramo } from './salidasServidor';
@@ -10,7 +11,6 @@ import { periodoMes } from './tendencia';
 
 type Uno<T> = T | T[] | null;
 const uno = <T,>(x: Uno<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
-const amable = (m: string) => (m.includes('Could not find the function') ? 'falta aplicar una migración de reportes en Supabase.' : m);
 /** Tabla o columna que aún no existe (migración sin aplicar): el dato queda sin medir, sin error. */
 const falta = (m: string) => /does not exist|Could not find|schema cache/i.test(m);
 
@@ -18,7 +18,7 @@ const falta = (m: string) => /does not exist|Could not find|schema cache/i.test(
 async function cargarCumplimientoServicio(desde: string, hasta: string): Promise<{ lista: CumplimientoServicio[]; error?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('reporte_transportistas', { p_desde: desde, p_hasta: hasta });
-  if (error) return { lista: [], error: amable(error.message) };
+  if (error) return { lista: [], error: detalleError(error) };
   const d = (data ?? {}) as { transportistas?: CumplimientoServicio[] };
   return {
     lista: (d.transportistas ?? []).map((t) => ({
@@ -43,7 +43,7 @@ async function cargarViajesServicio(desde: string, hasta: string): Promise<{ via
     supabase.rpc('reporte_entregas', { p_desde: desde, p_hasta: hasta, p_cliente: null, p_pais: null, p_transportista: null }),
     supabase.from('configuracion').select('valor').eq('clave', 'entrega_tolerancia_pct').maybeSingle(),
   ]);
-  const error = s1.error ?? s2.error ?? (rep.error ? amable(rep.error.message) : undefined);
+  const error = s1.error ?? s2.error ?? (rep.error ? detalleError(rep.error) : undefined);
   if (error) return { viajes: [], error };
   const tolerancia = Number(conf.data?.valor ?? 0.5);
   // Señal y fin del viaje de cada camión de las misiones entregadas (misma regla que Operación).
@@ -66,7 +66,7 @@ async function cargarViajesServicio(desde: string, hasta: string): Promise<{ via
       supabase.from('bloqueo_camiones').select('asignacion_id, desde, hasta').in('asignacion_id', bloque),
     ]);
     const e = asig.error ?? insp.error ?? pe.error ?? rt.error ?? inc.error;
-    if (e) return { viajes: [], error: e.message };
+    if (e) return { viajes: [], error: detalleError(e) };
     const inspDe = new Map<string, { resultado: string; motivo: string | null }[]>();
     for (const x of (insp.data ?? []) as { asignacion_id: string; resultado: string; motivo: string | null }[]) {
       inspDe.set(x.asignacion_id, [...(inspDe.get(x.asignacion_id) ?? []), x]);
@@ -76,7 +76,7 @@ async function cargarViajesServicio(desde: string, hasta: string): Promise<{ via
     // Responsable confirmado por logística (R3a); sin la migración, cuenta la sugerencia.
     const confirmado = new Map<string, Responsable>();
     if (!resp.error) for (const r of (resp.data ?? []) as { origen: string; asignacion_id: string; responsable: Responsable }[]) confirmado.set(`${r.origen}:${r.asignacion_id}`, r.responsable);
-    else if (!falta(resp.error.message)) return { viajes: [], error: resp.error.message };
+    else if (!falta(resp.error.message)) return { viajes: [], error: detalleError(resp.error) };
     const incDe = new Map<string, string[]>();
     for (const x of (inc.data ?? []) as { asignacion_id: string; detalle: { motivo?: string } | null }[]) {
       const m = x.detalle?.motivo;

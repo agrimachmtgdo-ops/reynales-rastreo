@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { redirect } from 'next/navigation';
 import { cierraPorDia } from '@/lib/cierreDia';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -24,6 +25,9 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   if (!turnoAdmiteEventos(t)) redirect(`/planta/${id}`);
   // Turnos · E1: en una línea con cierre del día, la soya, los aditivos y las mermas van al Cierre del día.
   if ((tipo === 'soya' || tipo === 'aditivo' || tipo === 'merma') && cierraPorDia(t.linea_producto, t.fecha)) redirect(`/planta/${id}`);
+
+  // Extrusión continua: los ingredientes se registran en el tablero de la línea, no aquí.
+  if (datos.linea && (tipo === 'soya' || tipo === 'aditivo')) redirect(`/planta/${id}`);
 
   const consumo = tipo === 'soya' || tipo === 'aditivo';
   let silos: SiloConsumo[] = [];
@@ -83,10 +87,13 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   const harina = t.linea_producto?.registro_produccion === 'estimado';
 
   return (
+    <>
+    <AvisoLectura />
     <MarcoTurno datos={datos} activo={tipo} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       <RegistrarEvento key={tipo} turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
         etapas={etapas as EtapaHumedad[]} equipos={(equipos ?? []) as Opcion[]} paradas={paradas} silosDescarte={silosDescarte}
         usos={usos} desde={desde} harina={harina} etapaObligatoria={etapaObligatoria === true} />
     </MarcoTurno>
+    </>
   );
 }

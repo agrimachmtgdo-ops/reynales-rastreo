@@ -1,3 +1,4 @@
+import { detalleError } from '@/lib/errores';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
@@ -49,7 +50,7 @@ export async function leerCotizado(mesPedido: string | undefined): Promise<Datos
     supabase.from('productos').select('id, nombre'),
     nombresComerciales(),
   ]);
-  if (error) return { error: error.message };
+  if (error) return { error: detalleError(error) };
   type Fila = { id: string; estado: string; incoterm: string; lugar_id: string | null; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
   const filas = (data ?? []) as unknown as Fila[];
   const precios = (prec ?? []) as PrecioRef[];

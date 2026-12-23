@@ -1,4 +1,5 @@
 /** Comercial → Compradores del Perú (F1b): tipos y textos de la lista y la ficha (datos de mercado_compradores y mercado_comprador). */
+import { fechaBo } from './fechas.ts';
 
 export const SUBPARTIDA_HARINA = '1208100000';
 export const SUBPARTIDA_GRANO = '1201900000';
@@ -131,11 +132,10 @@ export const nombreMarca = (m: string) => (esSinMarca(m) ? 'Sin marca' : nombreE
 
 export const toneladas = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x).toLocaleString('es-BO')} t`);
 export const usd = (x: number | null | undefined) => (x == null ? '—' : Math.round(x).toLocaleString('es-BO'));
-/** «2026-12-03» → «03/12». */
-export const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-/** «2026-10-05» → «5 oct». */
-export const diaMes = (f: string | null | undefined) => (f ? `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}` : '—');
+/** «2026-12-03» → «03/12/2026». */
+export const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '—');
+/** «2026-10-05» → «05/10/2026». */
+export const diaMes = (f: string | null | undefined) => fechaBo(f?.slice(0, 10));
 
 /** Tendencia de 30 días frente a los 30 anteriores: texto y sentido. */
 export function tendencia(pct: number | null | undefined, t30?: number, previos?: number): { texto: string; sentido: 'sube' | 'baja' | 'igual' | 'nuevo' } {

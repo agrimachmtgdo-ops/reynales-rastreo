@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -42,7 +44,7 @@ export default async function PaginaBloqueos({ searchParams }: { searchParams: P
     supabase.from('configuracion').select('valor').eq('clave', 'bloqueo_radio_km').maybeSingle(),
   ]);
   if (bloqueosR.error) {
-    return <div className="mensaje-error">No se pudieron cargar los bloqueos: {bloqueosR.error.message}. Si la migración de bloqueos aún no está aplicada, pídasela al administrador.</div>;
+    return <div className="mensaje-error">No se pudieron cargar los bloqueos: {detalleError(bloqueosR.error)}.</div>;
   }
   const bloqueos = (bloqueosR.data ?? []) as Bloqueo[];
   const tramos = (camionesR.data ?? []) as CamionBloqueo[];
@@ -65,6 +67,8 @@ export default async function PaginaBloqueos({ searchParams }: { searchParams: P
   }));
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-bloqueos">
       <div className="cabecera-pagina">
         <div>
@@ -245,5 +249,6 @@ export default async function PaginaBloqueos({ searchParams }: { searchParams: P
         )}
       </section>
     </div>
+    </>
   );
 }

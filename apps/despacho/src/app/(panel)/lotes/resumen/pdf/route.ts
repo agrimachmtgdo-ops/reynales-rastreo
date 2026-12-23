@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import { leerFiltrosResumen, textoFiltrosResumen } from '@/lib/resumenProductoLotes';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /** Resumen por producto en PDF carta apaisado, con el período, la fecha y quién lo generó. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const sp = new URL(peticion.url).searchParams;
   const hoy = hoyBolivia();
   const f = leerFiltrosResumen(Object.fromEntries(sp.entries()), hoy);
@@ -22,3 +22,5 @@ export async function GET(peticion: Request) {
     f.clase === 'terminado' ? 'producto terminado' : 'subproductos y mermas');
   return respuestaPdfKardex(pdf, `resumen-lotes-${f.clase}-${f.desde}-al-${f.hasta}.pdf`, sp.has('descargar'));
 }
+
+export const GET = descarga(generar);

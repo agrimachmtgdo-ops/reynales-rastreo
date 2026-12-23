@@ -1,7 +1,13 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { DIAS_SEMANA, kilos, leerYo, num, type Moneda } from '@/lib/erp';
+import { cambio, CLASES_FIRMA, avisoCobertura, kilos, leerYo, num, type CuentaPropia, type Moneda } from '@/lib/erp';
+import { resumenRegularizacion, type AnticipoPendiente, type Regularizacion } from '@/lib/controlDocumental';
+import { totalCartera } from '@/lib/carteras';
+import { leerCarteraClientes, leerCarteraProveedores } from '@/lib/carterasServidor';
+import { leerAprobaciones } from '@/lib/aprobacionesServidor';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip } from '../Controles';
 
@@ -20,17 +26,31 @@ type Posicion = {
 
 const MONEDAS: Moneda[] = ['BOB', 'USD'];
 
-/** ERP › Posición diaria: cuánto hay, cuánto entra y sale en los próximos 7 o 30 días, y con qué saldo se queda cada día. */
+/** Finanzas › Resumen financiero (posición diaria): cuánto hay, cuánto entra y sale en los próximos 7 o 30 días, y con qué saldo se queda cada día. */
 export default async function PaginaPosicion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; dias?: string }> }) {
   const { ok, error, dias } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: yoBase }, { data: crudo, error: eP }] = await Promise.all([
     supabase.rpc('erp_yo'), supabase.rpc('erp_posicion', { p_dias: dias === '30' ? 30 : 7 }),
   ]);
-  if (!leerYo(yoBase).acceso) return <SinAcceso titulo="Posición diaria" />;
-  if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <FaltaMigracion titulo="Posición diaria" fase={4} />;
-  if (eP || !crudo) return <><Encabezado titulo="Posición diaria" /><Resultado error={eP?.message ?? 'No se pudo leer la posición.'} /></>;
+  if (!leerYo(yoBase).registra) return <><AvisoLectura /><SinAcceso titulo="Resumen financiero" /></>;
+  if (eP && (eP.code === 'PGRST202' || eP.code === '42883')) return <><AvisoLectura /><FaltaMigracion error={eP} titulo="Resumen financiero" /></>;
+  if (eP || !crudo) return <><AvisoLectura /><Encabezado titulo="Resumen financiero" /><Resultado error={eP ? detalleError(eP) : 'No se pudo leer la posición.'} /></>;
   const p = crudo as Posicion;
+  const [ctas, concil, clientes, prov, firmas, porFacturar, reg, antic] = await Promise.all([
+    supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_conciliaciones_lista'), leerCarteraClientes(supabase, p.hoy), leerCarteraProveedores(supabase, p.hoy),
+    leerAprobaciones(supabase), supabase.rpc('erp_camiones_por_facturar'),
+    supabase.rpc('erp_regularizacion_lista'), supabase.rpc('erp_anticipos_pendientes'),
+  ]);
+  const cobrar = { BOB: totalCartera(clientes, 'BOB'), USD: totalCartera(clientes, 'USD') };
+  const pagar = { BOB: totalCartera(prov.filas, 'BOB'), USD: totalCartera(prov.filas, 'USD') };
+  const docs = reg.error || antic.error ? null : resumenRegularizacion((reg.data ?? []) as Regularizacion[], (antic.data ?? []) as AnticipoPendiente[]);
+  const importes = (x: [Moneda, number][]) => x.map(([m, v]) => monto(v, m)).join(' · ') || '—';
+  const camiones = ((porFacturar.data ?? []) as unknown[]).length;
+  const decidir = firmas.filter((f) => f.puedo_aprobar);
+  const otras = firmas.length - decidir.length;
+  const cobertura = ctas.error ? 'No se pudo comprobar si las cuentas tienen su saldo inicial aprobado.'
+    : avisoCobertura((ctas.data ?? []) as CuentaPropia[], concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((x) => x.cerrada_en).map((x) => x.cuenta_id)));
 
   // Saldo que va quedando día por día, por moneda (parte de lo que hay hoy en todas las cuentas).
   const corrido: Record<Moneda, number> = { BOB: num(p.totales.BOB), USD: num(p.totales.USD) };
@@ -45,7 +65,8 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
 
   return (
     <>
-      <Encabezado titulo="Posición diaria" ayuda={`Hoy ${fechaCorta(p.hoy)}, con lo previsto hasta el ${fechaCorta(p.hasta)}.`}>
+      <AvisoLectura />
+      <Encabezado titulo="Resumen financiero" ayuda={`Hoy ${fechaCorta(p.hoy)}, con lo previsto hasta el ${fechaCorta(p.hasta)}.`}>
         <nav className="segmento-estado" aria-label="Período">
           <Link href="/erp/posicion" aria-current={p.dias === 7 ? 'page' : undefined}>7 días</Link>
           <Link href="/erp/posicion?dias=30" aria-current={p.dias === 30 ? 'page' : undefined}>30 días</Link>
@@ -56,17 +77,60 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
         <p>Lo vencido y lo que no tiene fecha se muestra aparte y no se suma al flujo. Los cheques en cartera ya están dentro de lo que nos deben: se listan aparte con su fecha de cobro. Los dólares se pasan a bolivianos al tipo de cambio de hoy, solo para el total.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
-
-      <section className="erp-cifras" aria-label="Resumen">
-        <div className="erp-cifra"><span>Hoy en bolivianos</span><strong>{monto(num(p.totales.BOB), 'BOB')}</strong><small>Bancos y cajas</small></div>
-        <div className="erp-cifra"><span>Hoy en dólares</span><strong>{monto(num(p.totales.USD), 'USD')}</strong><small>{p.tc ? `TC del día ${p.tc}` : 'Sin tipo de cambio de hoy'}</small></div>
-        <div className="erp-cifra"><span>Total en bolivianos</span><strong>{monto(num(p.totales.total_bs), 'BOB')}</strong><small>Dólares al TC del día</small></div>
-        <div className="erp-cifra"><span>Próximo día de pagos</span><strong>{fechaCorta(p.proximo_pago)}</strong>
-          <small>{p.dia_pagos ? `Cada ${(DIAS_SEMANA[String(p.dia_pagos)] ?? '').toLowerCase()}` : 'Falta fijar el día de pagos'}</small></div>
-      </section>
+      {cobertura && <p className="mensaje-aviso" role="status">{cobertura} La previsión parte de ese saldo.</p>}
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
-        <div className="erp-tarjeta-cabeza"><h2>Entradas y salidas previstas</h2></div>
+        <div className="erp-tabla-envoltura">
+          <table className="erp-tabla erp-tabla-resumen">
+            <thead><tr><th>Concepto</th><th className="num">USD</th><th className="num">Bs</th><th className="num">Vencido USD</th><th className="num">Vencido Bs</th><th>Cobertura</th></tr></thead>
+            <tbody>
+              <tr><td><Link href="/erp/cuentas"><strong>Caja y bancos</strong></Link></td><td className="num"><strong>{monto(num(p.totales.USD), 'USD')}</strong></td><td className="num"><strong>{monto(num(p.totales.BOB), 'BOB')}</strong></td>
+                <td className="num ayuda">No aplica</td><td className="num ayuda">No aplica</td><td className={cobertura ? 'erp-falta' : undefined}>{cobertura ? 'Incompleta: saldos sin comprobar' : 'Comprobada'}</td></tr>
+              <tr><td><Link href="/erp/cobros"><strong>Cuentas por cobrar</strong></Link></td><td className="num"><strong>{monto(cobrar.USD.saldo, 'USD')}</strong></td><td className="num"><strong>{monto(cobrar.BOB.saldo, 'BOB')}</strong></td>
+                <td className={`num${cobrar.USD.vencido > 0 ? ' erp-vencido' : ''}`}>{monto(cobrar.USD.vencido, 'USD')}</td><td className={`num${cobrar.BOB.vencido > 0 ? ' erp-vencido' : ''}`}>{monto(cobrar.BOB.vencido, 'BOB')}</td>
+                <td className="erp-falta">Provisional{camiones > 0 ? `: ${camiones} ${camiones === 1 ? 'camión' : 'camiones'} sin factura` : ': regla de deuda por aprobar'}</td></tr>
+              <tr><td><Link href="/erp"><strong>Cuentas por pagar</strong></Link></td><td className="num"><strong>{monto(pagar.USD.saldo, 'USD')}</strong></td><td className="num"><strong>{monto(pagar.BOB.saldo, 'BOB')}</strong></td>
+                <td className={`num${pagar.USD.vencido > 0 ? ' erp-vencido' : ''}`}>{monto(pagar.USD.vencido, 'USD')}</td><td className={`num${pagar.BOB.vencido > 0 ? ' erp-vencido' : ''}`}>{monto(pagar.BOB.vencido, 'BOB')}</td>
+                <td className="erp-falta">Incompleta: servicios sin fuente</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p className="erp-corte">Las monedas no se suman. Los anticipos de clientes sin aplicar ({monto(cobrar.USD.anticipo, 'USD')} y {monto(cobrar.BOB.anticipo, 'BOB')}) no están descontados; los entregados a proveedores ya están en su saldo.</p>
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Requieren una decisión</h2><Link href="/erp/firmas" className="ayuda">Ver aprobaciones</Link></div>
+        {decidir.length === 0 ? <p className="erp-vacio">Nada espera su firma{otras > 0 ? `; ${otras} ${otras === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.</p> : (
+          <div className="erp-tabla-envoltura">
+            <table className="erp-tabla">
+              <thead><tr><th>Asunto</th><th>Tercero</th><th className="num">Importe</th><th>Desde</th></tr></thead>
+              <tbody>
+                {decidir.slice(0, 8).map((f) => (
+                  <tr key={`${f.clase}-${f.id}`}><td><Link href="/erp/firmas"><strong>{CLASES_FIRMA[f.clase] ?? f.clase}{f.numero ? ` ${f.numero}` : ''}</strong></Link></td><td>{f.tercero}</td>
+                    <td className="num">{monto(num(f.monto), f.moneda)}</td><td>{fechaCorta(f.registrado_en)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {docs && docs.abiertas + docs.anticipos > 0 ? (
+        <section className="erp-tarjeta erp-tarjeta-tabla">
+          <div className="erp-tarjeta-cabeza"><h2>Documentos de pagos por regularizar</h2><Link href="/erp/compras/regularizacion" className="ayuda">Ver regularización</Link></div>
+          <div className="erp-tabla-envoltura"><table className="erp-tabla">
+            <thead><tr><th>Situación</th><th className="num">Cantidad</th><th className="num">Importe</th></tr></thead>
+            <tbody>
+              <tr><td>Pagos con documentación pendiente</td><td className="num">{docs.abiertas}</td><td className="num">{importes(docs.importe)}</td></tr>
+              <tr><td>Fuera de plazo</td><td className={`num${docs.vencidas ? ' erp-vencido' : ''}`}>{docs.vencidas}</td><td className="num">{importes(docs.importeVencido)}</td></tr>
+              <tr><td>Anticipos por aplicar o rendir</td><td className="num">{docs.anticipos}</td><td className="num">{importes(docs.importeAnticipos)}</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+      ) : null}
+
+      <section className="erp-tarjeta erp-tarjeta-tabla">
+        <div className="erp-tarjeta-cabeza"><h2>Entran y salen en los próximos {p.dias} días</h2><span className="ayuda">Próximo día de pagos: {fechaCorta(p.proximo_pago)}{p.dia_pagos ? '' : ' (falta fijar el día)'}{p.tc ? ` · TC del día ${cambio(p.tc)}` : ''}</span></div>
         {conMovimiento.length > 0 && (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla">
@@ -110,7 +174,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
       </section>
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
-        <div className="erp-tarjeta-cabeza"><h2>Lo que nos deben y lo que debemos</h2></div>
+        <div className="erp-tarjeta-cabeza"><h2>Por plazo de vencimiento</h2></div>
         <div className="erp-tabla-envoltura">
           <table className="erp-tabla">
             <thead><tr><th></th><th className="num">Vencido</th><th className="num">En {p.dias} días</th><th className="num">Después</th><th className="num">Sin fecha</th><th className="num">A cuenta</th></tr></thead>
@@ -175,7 +239,7 @@ export default async function PaginaPosicion({ searchParams }: { searchParams: P
               <tbody>
                 {p.cheques.map((k) => (
                   <tr key={k.numero}>
-                    <td><Link href="/erp/cobros">Cobro {k.numero}</Link></td>
+                    <td><Link href="/erp/tesoreria/cobros?estado=en_cartera">Cobro {k.numero}</Link></td>
                     <td>{k.cliente}</td>
                     <td>{[k.cheque, k.banco].filter(Boolean).join(' · ') || '—'}</td>
                     <td>{k.fecha && k.fecha < p.hoy ? <Chip tono="espera">{fechaCorta(k.fecha)}</Chip> : fechaCorta(k.fecha)}</td>

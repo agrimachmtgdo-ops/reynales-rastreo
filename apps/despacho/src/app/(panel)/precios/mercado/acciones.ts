@@ -13,7 +13,7 @@ export async function revisarAnalisis(id: string, _: Resultado | null, f: FormDa
   const { error } = await supabase.rpc('mercado_revisar_analisis', { p_id: id, p_comentario: comentario || null });
   if (error) {
     const m = error.message.includes('Could not find') || error.message.includes('does not exist')
-      ? 'Falta aplicar en Supabase la migración del análisis de mercado (M2).'
+      ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
       : mensajeError(error);
     return { ok: false, mensaje: m };
   }

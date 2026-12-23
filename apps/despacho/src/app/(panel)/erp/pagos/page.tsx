@@ -1,13 +1,16 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { volverSeguro } from '@/lib/carteras';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADOS, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
+import { estadoPago, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
 import Confirmar from '../Confirmar';
 import { sumaPorMoneda } from '../totales';
 import FormularioPago, { type DocumentoPago, type PagoEnTramite, type SaldoTercero, type TerceroPago } from './FormularioPago';
-import { anularPago, marcarPagado, marcarUrgente, registrarPago } from '../acciones';
+import { avisosPago, enMinuscula, NIVELES, type AnticipoPendiente, type DocPago, type OpcionesCompra } from '@/lib/controlDocumental';
+import { anularPago, asignarRegularizacion, marcarPagado, marcarUrgente, registrarPago } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,18 +22,18 @@ type Pago = {
 type Fase3 = { id: string; urgente: boolean; urgente_motivo: string | null; propuesta_id: string | null; propuesta_numero: number | null; propuesta_estado: string | null; cuenta_salida: string | null; firmable: boolean };
 
 const FILTROS = [['', 'Todos'], ['registrado', 'Por aprobar'], ['aprobado', 'Por pagar'], ['pagado', 'Pagados']] as const;
-const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba' };
+const ORIGEN: Record<string, string> = { soya: 'Soya', compra: 'Compra', flete: 'Fletes', estiba: 'Estiba', apertura: 'Saldo inicial' };
 
 /** ERP › Anticipos y pagos: se registran, se aprueban en dos niveles y solo al marcarse pagados bajan la deuda. */
-export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string }> }) {
-  const { ok, error, estado, nuevo } = await searchParams;
+export default async function PaginaPagos({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; estado?: string; nuevo?: string; tercero?: string; tipo?: string; moneda?: string; volver?: string }> }) {
+  const { ok, error, estado, nuevo, tercero, tipo, moneda, volver: pedido } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Anticipos y pagos" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Anticipos y pagos" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Anticipos y pagos" />;
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
-  const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas] = await Promise.all([
+  const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas, f2, dc, opc] = await Promise.all([
     supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
     registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('erp_soya_lotes') : Promise.resolve({ data: [] }),
@@ -39,17 +42,23 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     yo.registra ? supabase.rpc('erp_estiba_lista') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_pagos_fase3'),
     yo.paga ? supabase.rpc('erp_cuentas_propias') : Promise.resolve({ data: [] }),
+    registra ? supabase.rpc('fin_apertura_por_pagar') : Promise.resolve({ data: null, error: null }),
+    nuevo === '1' ? Promise.resolve({ data: [] }) : supabase.rpc('erp_pagos_documental'), nuevo === '1' ? Promise.resolve({ data: null }) : supabase.rpc('erp_compra_opciones'),
   ]);
   const pagos = (data ?? []) as Pago[];
   const pagadoDe = (id: string) => pagos.filter((p) => p.origen_id === id && p.estado === 'pagado').reduce((a, p) => a + num(p.monto), 0);
   // Fase 3: urgente, propuesta y cuenta de salida. Sin su migración, la pantalla sigue como en la fase 1.
   const fase3 = !f3.error;
   const extra = new Map(((f3.data ?? []) as Fase3[]).map((x) => [x.id, x]));
+  // Control documental: sin su migración, la pantalla queda como antes.
+  const documental = new Map(((dc.data ?? []) as DocPago[]).map((x) => [x.id, x]));
+  const usuarios = (opc.data as OpcionesCompra | null)?.usuarios ?? [];
   const cuentas = ((ctas.data ?? []) as CuentaPropia[]).filter((c) => c.activa && c.fondo_fijo === null);
   type Doc = { id: string; numero: number; estado: string; tercero_id: string; proveedor?: string; transportista?: string; cuadrilla?: string;
     producto?: string; fecha?: string; camiones?: number; viajes?: number; cargas?: number; moneda?: string; monto?: number; total?: number; pagado?: number };
   const mon = (m?: string): 'BOB' | 'USD' => (m === 'USD' ? 'USD' : 'BOB');
-  const documentos: DocumentoPago[] = [
+  const inicial = (f2.error ? null : f2.data) as { apertura: { id: string; tercero_id: string; documento: string; fecha: string; moneda: string; total: number }[]; aplicados: Record<string, number> } | null;
+  const documentos: DocumentoPago[] = ([
     ...((lotes.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobado').map((d) => ({
       valor: `soya|${d.id}`, origen: 'soya' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Soya L-${d.numero}`,
       detalle: `${d.producto ?? 'Soya'} · ${num(d.camiones)} camiones`, moneda: mon(d.moneda), monto: num(d.monto), pagado: num(d.pagado) })),
@@ -63,14 +72,18 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     ...((estiba.data ?? []) as Doc[]).filter((d) => d.estado === 'aprobada').map((d) => ({
       valor: `estiba|${d.id}`, origen: 'estiba' as const, id: d.id, tercero_id: d.tercero_id, titulo: `Estiba E-${d.numero}`,
       detalle: `${d.cuadrilla ?? 'Cuadrilla'} · ${num(d.cargas)} cargas`, moneda: 'BOB' as const, monto: num(d.total), pagado: pagadoDe(d.id) })),
-  ];
+    ...(inicial?.apertura ?? []).map((d) => ({
+      valor: `apertura|${d.id}`, origen: 'apertura' as const, id: d.id, tercero_id: d.tercero_id, titulo: d.documento,
+      detalle: `Saldo inicial · ${fechaCorta(d.fecha)}`, moneda: mon(d.moneda), monto: num(d.total), pagado: pagadoDe(d.id) })),
+    // Un anticipo aplicado a un documento ya baja lo que falta pagar.
+  ] as DocumentoPago[]).map((d) => ({ ...d, pagado: d.pagado + num(inicial?.aplicados[d.id]) }));
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
   const terceros = (ters.data ?? []) as TerceroPago[];
 
   if (nuevo === '1' && registra) {
     // Datos del formulario v3: saldo de cada tercero, pagos en trámite, documentos con lo pagado y tipo de cambio.
-    const [sal, tcr] = await Promise.all([supabase.rpc('erp_saldos'), supabase.rpc('tipo_cambio_usd')]);
+    const [sal, tcr, ant] = await Promise.all([supabase.rpc('erp_saldos'), supabase.rpc('tipo_cambio_usd'), supabase.rpc('erp_anticipos_pendientes')]);
     const saldos: Record<string, SaldoTercero> = {};
     for (const x of (sal.data ?? []) as { tercero_id: string; saldo_bob: number; saldo_usd: number }[]) {
       saldos[x.tercero_id] = { BOB: num(x.saldo_bob), USD: num(x.saldo_usd) };
@@ -78,15 +91,22 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
     const enTramite: PagoEnTramite[] = pagos.filter((p) => p.tipo === 'pago' && ['registrado', 'aprobado'].includes(p.estado))
       .map((p) => ({ tercero_id: p.tercero_id, moneda: p.moneda, monto: num(p.monto), origen_id: p.origen_id }));
     const tc = num(tcr.data) > 0 ? num(tcr.data) : null;
+    const volver = volverSeguro(pedido, '/erp/pagos');
     return (
+      <>
+      <AvisoLectura />
       <FormularioPago action={registrarPago} terceros={terceros} documentos={documentos} saldos={saldos}
-        enTramite={enTramite} tc={tc} cargo={yo.cargo} hoy={hoy} />
+        enTramite={enTramite} anticipos={(ant.data ?? []) as AnticipoPendiente[]} tc={tc} cargo={yo.cargo} hoy={hoy}
+        inicial={{ tercero, tipo, moneda }} volver={volver} origen={/^\/erp(\?|$|\/proveedores)/.test(volver) ? 'Cuentas por pagar' : 'Pagos y anticipos'} />
+      </>
     );
   }
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Pagos y anticipos" ayuda="Se registran, se aprueban y bajan la deuda solo cuando se marcan como pagados.">
+        {registra && <Link href="/erp/pagos?nuevo=1&tipo=anticipo" className="boton secundario erp-boton-link">Registrar anticipo</Link>}
         {registra && <Link href="/erp/pagos?nuevo=1" className="boton erp-boton-link">Registrar pago</Link>}
       </Encabezado>
       <ComoFunciona>
@@ -114,8 +134,10 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                   const codigo = `${p.tipo === 'anticipo' ? 'A' : 'P'}-${p.numero}`;
                   const puedeAnular = ['registrado', 'aprobado'].includes(p.estado) && (yo.registra || p.puedo_pagar);
                   const x = extra.get(p.id);
+                  const doc = documental.get(p.id);
                   const firmable = !fase3 || !!x?.firmable;
                   const puedeUrgente = fase3 && p.estado === 'registrado' && yo.registra && !x?.urgente && x?.propuesta_estado !== 'presentada';
+                  const puedeExceptuar = yo.cargo === 'gerente_general' && doc?.nivel === 'condicionado' && !doc.autorizada;
                   const salidas = cuentas.filter((c) => c.moneda === p.moneda && (p.medio === 'efectivo' ? c.clase === 'caja' : c.clase === 'banco'));
                   return (
                     <tr key={p.id}>
@@ -128,11 +150,13 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                         {p.referencia ? <span className="erp-secundario">Ref. {p.referencia}</span> : null}
                         {p.nota ? <span className="erp-secundario">{p.nota}</span> : null}</td>
                       <td className="num"><strong>{monto(num(p.monto), p.moneda)}</strong></td>
-                      <td><Chip tono={tonoEstado(p.estado)}>{ESTADOS[p.estado] ?? p.estado}</Chip>
+                      <td><Chip tono={tonoEstado(p.estado)}>{estadoPago(p.estado)}</Chip>
                         <span className="erp-secundario">Registró {p.registrado_por}{p.aprobado_por ? ` · aprobó ${p.aprobado_por}` : ''}</span>
                         {x?.urgente ? <span className="erp-secundario"><Chip tono="error">Urgente</Chip> {x.urgente_motivo}</span> : null}
                         {x?.propuesta_numero ? <span className="erp-secundario"><Link href={`/erp/propuestas?id=${x.propuesta_id}`}>Propuesta {x.propuesta_numero}</Link></span> : null}
-                        {p.motivo ? <span className="erp-secundario">{p.motivo}</span> : null}</td>
+                        {p.motivo ? <span className="erp-secundario">{p.motivo}</span> : null}
+                        {doc && (doc.nivel !== 'normal' || doc.faltan.length > 0) ? <span className="erp-secundario" title={NIVELES[doc.nivel].explica}><Chip tono={doc.autorizada ? 'ok' : NIVELES[doc.nivel].tono}>{doc.autorizada ? 'Excepción autorizada' : doc.nivel === 'normal' ? 'Por completar' : NIVELES[doc.nivel].texto}</Chip> Falta {doc.faltan.map(enMinuscula).join('; ')}</span> : null}
+                        {avisosPago(doc, p.moneda, monto).map((a) => <span key={a} className="erp-secundario"><Chip tono="espera">Revisar</Chip> {a}</span>)}</td>
                       <td>
                         <div className="erp-acciones-fila">
                           {p.estado === 'registrado' && p.puedo_aprobar && firmable && <Decidir clase="pago" id={p.id} volver="/erp/pagos" que={`el pago ${codigo}`} />}
@@ -156,8 +180,18 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                               </Confirmar>
                             </form>
                           )}
-                          {puedeAnular && (
+                          {(puedeAnular || puedeExceptuar) && (
                             <Menu>
+                              {puedeExceptuar && (
+                                <form action={asignarRegularizacion}>
+                                  <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" /><input type="hidden" name="autoriza" value="si" />
+                                  <Confirmar texto="Autorizar la excepción" motivo titulo={`Excepción documental de ${codigo}`} confirmar="Autorizar"
+                                    detalle={`Falta: ${doc.faltan.map(enMinuscula).join('; ')}. El pago sigue sus firmas y queda por regularizar.`}>
+                                    <label className="erp-campo">Quién lo regulariza
+                                      <select name="responsable" required defaultValue=""><option value="" disabled>Elija…</option>{usuarios.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select></label>
+                                  </Confirmar>
+                                </form>
+                              )}
                               {puedeUrgente && (
                                 <form action={marcarUrgente}>
                                   <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
@@ -165,11 +199,11 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
                                     detalle="Sale de la propuesta del día y se firma de inmediato, con las mismas firmas." confirmar="Marcar urgente" />
                                 </form>
                               )}
-                              <form action={anularPago}>
+                              {puedeAnular && <form action={anularPago}>
                                 <input type="hidden" name="id" value={p.id} /><input type="hidden" name="volver" value="/erp/pagos" />
                                 <Confirmar texto={p.tipo === 'anticipo' ? 'Anular anticipo' : 'Anular pago'} peligro motivo titulo={`Anular ${codigo}`}
                                   detalle="Queda anulado y no cambia la deuda. Esto no se puede deshacer." confirmar="Anular" />
-                              </form>
+                              </form>}
                             </Menu>
                           )}
                         </div>

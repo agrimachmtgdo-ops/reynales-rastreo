@@ -18,7 +18,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de cuentas por pagar (20280207000100_erp_e5a_cxp.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }
@@ -140,7 +140,7 @@ export async function pagarCuotasCxp(datos: DatosPagoCxp): Promise<{ ok: true; m
   const { data, error } = await supabase.rpc('pagar_cuotas_cxp', { p_datos: datos });
   if (error) {
     if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-      return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de pagos (20280208000100_erp_e5b_pagos_cxp.sql).' };
+      return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     }
     return { ok: false, mensaje: mensajeError(error) };
   }

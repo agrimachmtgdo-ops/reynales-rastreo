@@ -1,3 +1,4 @@
+import { fechaBo } from '@/lib/fechas';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { TONO } from '@/lib/resumenProduccion';
@@ -14,7 +15,7 @@ const fechaCorta = (f: string) => {
   const d = new Date(`${f}T12:00:00Z`);
   return `${d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${d.getUTCDate()}`;
 };
-const diaMes = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+const diaMes = (f: string) => fechaBo(f);
 const toneladas = (kg: number) => (kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function Valor({ hhT, meta }: { hhT: number | null; meta: number | null }) {

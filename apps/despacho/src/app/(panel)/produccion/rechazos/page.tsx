@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -38,6 +40,8 @@ export default async function PaginaRechazos({ searchParams }: { searchParams: P
     ? await supabase.rpc('harina_medida', { p_linea: linea.id, p_desde: desde, p_hasta: hasta }) : { data: null };
   const hm = hmData as HarinaMedida | null;
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <h1>Rechazos por punto de la línea</h1>
@@ -49,7 +53,7 @@ export default async function PaginaRechazos({ searchParams }: { searchParams: P
         <label>Hasta<input type="date" name="hasta" defaultValue={hasta} max={hoy} /></label>
         <button className="boton secundario" type="submit">Ver</button>
       </form>
-      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de la fase 1 de producción (20280210000100_produccion_f1_medicion.sql).' : error.message}</div> : null}
+      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div> : null}
       {r && (r.puntos.length === 0 ? <p className="vacio-catalogo">Sin mermas en el período.</p> : (
         <table className="tabla">
           <thead><tr><th>Punto</th><th>Kg</th><th>% de la soya</th><th>Motivos</th></tr></thead>
@@ -75,5 +79,6 @@ export default async function PaginaRechazos({ searchParams }: { searchParams: P
         </article>
       )}
     </section>
+    </>
   );
 }

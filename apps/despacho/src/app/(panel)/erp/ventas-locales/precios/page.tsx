@@ -1,3 +1,5 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -22,14 +24,17 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Precios de venta local</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve && !yo.vende) return <SinAcceso titulo="Precios de venta local" />;
+  if (!yo.ve && !yo.vende) return <><AvisoLectura /><SinAcceso titulo="Precios de venta local" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = (pData ?? []) as Planta[];
   const planta = plantas.find((p) => p.unidad_id === elegida) ?? plantas[0];
@@ -47,7 +52,8 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
 
   return (
     <>
-      <Encabezado titulo="Precios y plantas" ayuda="Precio de lista en Bs por saco, sin IVA, de cada planta. El vendedor descuenta hasta el porcentaje permitido; más, lo aprueba gerencia.">
+      <AvisoLectura />
+      <Encabezado titulo="Precios y plantas" ayuda="Precio de lista en Bs por saco (el descarte de soya, por kilo), sin IVA, de cada planta. El vendedor descuenta hasta el porcentaje permitido; más, lo aprueba gerencia.">
         <Link className="boton secundario" href="/erp/ventas-locales">Ventas locales</Link>
       </Encabezado>
       <ComoFunciona>
@@ -74,16 +80,16 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
               <h2>Lista de {planta.planta}</h2>
               <span className="ayuda">{sinPrecio > 0 ? `${sinPrecio} ${sinPrecio === 1 ? 'producto' : 'productos'} sin precio: no se pueden vender` : 'Todos los productos tienen precio'}</span>
             </div>
-            {precios.length === 0 ? <p className="erp-vacio">No hay productos activos que se vendan por saco o big bag.</p> : (
+            {precios.length === 0 ? <p className="erp-vacio">No hay productos activos que se vendan por saco, big bag o a granel.</p> : (
               <div className="erp-tabla-envoltura">
                 <table className="erp-tabla">
-                  <thead><tr><th>Producto</th><th>Presentación</th><th className="num">Precio por saco</th><th>Desde</th><th>Próximo cambio</th></tr></thead>
+                  <thead><tr><th>Producto</th><th>Presentación</th><th className="num">Precio</th><th>Desde</th><th>Próximo cambio</th></tr></thead>
                   <tbody>
                     {precios.map((p) => (
                       <tr key={p.producto_id}>
                         <td><strong>{p.producto}</strong></td>
                         <td>{PRESENTACIONES[p.presentacion] ?? p.presentacion}</td>
-                        <td className="num">{p.precio_saco === null ? <span className="ayuda">Sin precio</span> : <strong>{bs(num(p.precio_saco))}</strong>}</td>
+                        <td className="num">{p.precio_saco === null ? <span className="ayuda">Sin precio</span> : <><strong>{bs(num(p.precio_saco))}</strong>{p.presentacion === 'granel' ? ' por kg' : ' por saco'}</>}</td>
                         <td>{p.vigente_desde ? fechaCorta(p.vigente_desde) : '—'}</td>
                         <td>{p.proximo !== null && p.proximo_desde ? `${bs(num(p.proximo))} desde ${fechaCorta(p.proximo_desde)}` : '—'}</td>
                       </tr>
@@ -106,7 +112,7 @@ export default async function PaginaPreciosVentaLocal({ searchParams }: { search
                     {precios.map((p) => <option key={p.producto_id} value={p.producto_id}>{p.producto} · {PRESENTACIONES[p.presentacion] ?? p.presentacion}</option>)}
                   </select>
                 </label>
-                <label className="erp-campo">Precio por saco, Bs (sin IVA)<input name="precio" required inputMode="decimal" placeholder="210,00" /></label>
+                <label className="erp-campo">Precio por saco (o por kg a granel), Bs sin IVA<input name="precio" required inputMode="decimal" placeholder="210,00" /></label>
                 <label className="erp-campo">Rige desde<input type="date" name="desde" required defaultValue={hoy} min={hoy} /></label>
                 <div className="erp-campo"><span>&nbsp;</span><BotonEnviar texto="Guardar precio" /></div>
               </form>

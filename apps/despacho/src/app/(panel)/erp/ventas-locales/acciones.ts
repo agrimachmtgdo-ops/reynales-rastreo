@@ -38,7 +38,7 @@ function volver(f: FormData, ok: boolean, mensaje: string, ruta?: string): never
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).';
+    return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   }
   return mensajeError(error);
 }
@@ -98,6 +98,12 @@ export async function decidirNota(f: FormData) {
 
 export async function anularNota(f: FormData) {
   await llamar(f, 'vl_nota_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Nota anulada.');
+}
+
+/** F3 · El número de factura llega después del cobro: se anota sin tocar la venta ni el cobro. */
+export async function vincularFactura(f: FormData) {
+  await llamar(f, 'vl_factura_vincular', { p_nota: uuid(texto(f, 'id')), p_numero: texto(f, 'numero'), p_fecha: texto(f, 'fecha'), p_motivo: texto(f, 'motivo'),
+    p_identidad: { sucursal: texto(f, 'sucursal'), punto_venta: texto(f, 'punto_venta'), autorizacion: texto(f, 'autorizacion') } }, 'Factura anotada en la nota.');
 }
 
 export async function fijarPrecio(f: FormData) {

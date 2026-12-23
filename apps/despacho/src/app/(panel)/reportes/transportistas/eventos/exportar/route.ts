@@ -1,4 +1,4 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { detalleEvento, liquidacion, NOMBRE_ESTADO_EVENTO, NOMBRE_EVENTO, NOMBRE_MOTIVO, nombreMes, reglaVigente, textoRegla, textoUmbral, TIPOS_REGLA } from '@/lib/liquidacion';
 import { formatoBs } from '@/lib/costos';
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 const fechaHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null);
 
 /** Reportes R3b: liquidación sugerida, eventos y reglas del mes en Excel (hora de Bolivia, montos en Bs). */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
@@ -53,3 +53,5 @@ export async function GET(peticion: Request) {
     },
   });
 }
+
+export const GET = descarga(generar);

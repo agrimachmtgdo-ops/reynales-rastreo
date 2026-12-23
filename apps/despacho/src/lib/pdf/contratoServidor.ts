@@ -1,3 +1,4 @@
+import { detalleError, mensajeError } from '@/lib/errores';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { headers } from 'next/headers';
@@ -75,7 +76,7 @@ export async function asegurarContrato(cotizacion: string): Promise<ResultadoCon
   const contenido = armarContrato(datos, await plantillaContrato(supabase));
   const { data, error } = await supabase.rpc('emitir_contrato', { p_cotizacion: cotizacion, p_contenido: contenido });
   if (error) {
-    return { ok: false, mensaje: sinMigracion(error.message) ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : error.message };
+    return { ok: false, mensaje: sinMigracion(error.message) ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error) };
   }
   const r = data as { id: string; nuevo: boolean; firma_automatica?: boolean; falta?: string[] };
   const contrato = await contratoVigente(cotizacion);
@@ -153,6 +154,6 @@ export async function guardarPdfContrato(contrato: Contrato): Promise<{ ok: bool
   const { error } = await supabase.rpc('registrar_pdf_contrato', {
     p_contrato: contrato.id, p_ruta: ruta, p_sha256: createHash('sha256').update(pdf).digest('hex'), p_bytes: pdf.length,
   });
-  if (error) return { ok: false, pdf, mensaje: error.message };
+  if (error) return { ok: false, pdf, mensaje: mensajeError(error) };
   return { ok: true, pdf };
 }

@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
@@ -9,6 +10,8 @@ import Condicional from '../Condicional';
 import CifraViva from '../CifraViva';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
+import type { OpcionesCompra } from '@/lib/controlDocumental';
+import CamposClasificacion from './CamposClasificacion';
 import { anularCompra, recibirCompra, registrarCompra } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -27,13 +30,15 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   const { ok, error, estado, nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('erp_yo');
-  if (eYo) return <FaltaMigracion titulo="Compras" />;
+  if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compras" /></>;
   const yo = leerYo(yoCrudo);
-  if (!yo.acceso) return <SinAcceso titulo="Compras" />;
-  const [{ data }, { data: ters }] = await Promise.all([
+  if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
+  const [{ data }, { data: ters }, opc] = await Promise.all([
     supabase.rpc('erp_compras_lista', { p_estado: estado || null }),
     yo.registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
+    nuevo === '1' ? supabase.rpc('erp_compra_opciones') : Promise.resolve({ data: null }),
   ]);
+  const opciones = opc.data as OpcionesCompra | null;
   const compras = (data ?? []) as Compra[];
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
@@ -41,6 +46,8 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
 
   if (nuevo === '1' && yo.registra) {
     return (
+      <>
+      <AvisoLectura />
       <PaginaFormulario volver="/erp/compras" origen="Compras" titulo="Nueva compra" action={registrarCompra}
         ayuda="Insumos o servicios. Un bien lo recibe Producción al llegar a planta (también por partes); la deuda nace por lo que llega."
         resumen={<>
@@ -65,7 +72,8 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
             </Condicional>
           </div>
         </Seccion>
-        <Seccion n={2} titulo="Detalle" nota="Hasta 5 líneas">
+        {opciones ? <Seccion n={2} titulo="Categoría" nota="Define qué documentos se piden para pagar"><CamposClasificacion opciones={opciones} /></Seccion> : null}
+        <Seccion n={opciones ? 3 : 2} titulo="Detalle" nota="Hasta 5 líneas">
           <div className="erp-tabla-envoltura">
             <table className="erp-lineas">
               <thead><tr><th style={{ width: '46%' }}>Descripción</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th></tr></thead>
@@ -82,7 +90,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
             </table>
           </div>
         </Seccion>
-        <Seccion n={3} titulo="Documentos">
+        <Seccion n={opciones ? 4 : 3} titulo="Documentos">
           <div className="erp-rejilla">
             <label className="erp-casilla"><input type="checkbox" name="con_oc" value="si" /> Con orden de compra</label>
             <label className="erp-casilla"><input type="checkbox" name="con_factura" value="si" /> Con factura</label>
@@ -95,12 +103,14 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
           </div>
         </Seccion>
       </PaginaFormulario>
+      </>
     );
   }
 
   return (
     <>
-      <Encabezado titulo="Compras" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
+      <AvisoLectura />
+      <Encabezado titulo="Compras y órdenes" ayuda="Insumos y servicios: orden de compra cuando corresponde, firma en dos niveles y deuda al recibir.">
         {yo.registra && <Link href="/erp/compras?nuevo=1" className="boton erp-boton-link">Nueva compra</Link>}
       </Encabezado>
       <ComoFunciona>

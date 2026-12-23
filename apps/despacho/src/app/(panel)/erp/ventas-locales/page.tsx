@@ -1,11 +1,16 @@
+import { mensajeLectura } from '@/lib/errores';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
-import { num } from '@/lib/erp';
-import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
+import { hoyLaPaz, num } from '@/lib/erp';
+import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, textoPago, tonoNota, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
+import CampoFecha from '../CampoFecha';
+import CamposIdentidad from '../CamposIdentidad';
 import BotonEnviar from '../Envio';
 import Condicional from '../Condicional';
 import { BotonesResumen, PaginaFormulario, Seccion } from '../Formulario';
@@ -13,7 +18,7 @@ import { LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
 import { ClienteNota, Tarjetas, type ClienteVl, type CreditoVl } from './ClienteNota';
 import { ICONOS_VL } from './iconos';
 import IconoTrazo from '@/componentes/IconoTrazo';
-import { anularNota, registrarDevolucion, registrarNota } from './acciones';
+import { anularNota, registrarDevolucion, registrarNota, vincularFactura } from './acciones';
 import './ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +35,7 @@ type Linea = { id: string; producto: string; presentacion: string; sacos: number
 type Detalle = {
   id: string; codigo: string; unidad_id: string; planta: string; fecha: string; cliente: string; documento: string | null; tipo_documento: string | null; telefono: string | null;
   ocasional: boolean; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
-  conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total_lista: number; total: number;
+  conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; factura_fecha?: string | null; nota: string | null; total_lista: number; total: number;
   descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
   registrado_en: string; decidido_en: string | null; cobrado_en: string | null; cargada_en: string | null; salida_en: string | null;
   lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; devuelta: boolean }[];
@@ -51,14 +56,17 @@ export default async function PaginaVentasLocales({ searchParams }: {
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
     return (
+      <>
+      <AvisoLectura />
       <section className="tarjeta">
         <h1>Ventas locales</h1>
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de venta local (20280328000100_venta_local_vl1.sql).</div>
+        <div className="mensaje-error">{mensajeLectura('las ventas locales', eYo)}</div>
       </section>
+      </>
     );
   }
   const yo = leerYoVl(yoCrudo);
-  if (!yo.ve && !yo.vende) return <SinAcceso titulo="Ventas locales" />;
+  if (!yo.ve && !yo.vende) return <><AvisoLectura /><SinAcceso titulo="Ventas locales" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = (pData ?? []) as Planta[];
   const activas = plantas.filter((p) => p.activa);
@@ -81,16 +89,16 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const disponibles: Record<string, number> = {};
     const productos = [...new Set((precios[planta?.unidad_id ?? ''] ?? []).map((x) => x.producto_id))];
     if (productos.length > 0) {
-      const { data: lotes } = await supabase.from('lotes_producidos').select('producto_id, presentacion, saldo_unidades, estado, vence')
-        .in('producto_id', productos).gt('saldo_unidades', 0);
+      const { data: lotes } = await supabase.from('lotes_producidos').select('producto_id, presentacion, saldo_unidades, saldo_kg, estado, vence')
+        .in('producto_id', productos).gt('saldo_kg', 0);
       if (lotes) {
         // Con lotes legibles, todo producto de la lista muestra su disponible (0 si no hay); sin permiso no se muestra.
         for (const x of precios[planta!.unidad_id] ?? []) disponibles[clavePresentacion(x.producto_id, x.presentacion)] = 0;
         const hoyLp = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-        for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number; estado: string; vence: string | null }[]) {
+        for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number | null; saldo_kg: number; estado: string; vence: string | null }[]) {
           if (l.estado !== 'liberado' || (l.vence && l.vence < hoyLp)) continue;
           const k = clavePresentacion(l.producto_id, l.presentacion);
-          if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.saldo_unidades));
+          if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.presentacion === 'granel' ? l.saldo_kg : l.saldo_unidades ?? 0));
         }
       }
     }
@@ -101,6 +109,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota} clase="vl-form"
           ayuda="Planta Yacuiba · precios en Bs por saco, sin IVA."
@@ -121,7 +130,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
             ) : <p className="erp-nota-firma">La planta de Yacuiba no está habilitada para venta local. Configúrela en «Precios y plantas».</p>}
             <ClienteNota clientes={(tercerosR.data ?? []) as ClienteVl[]} creditos={creditos} />
           </Seccion>
-          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco · sin IVA · deje el precio vacío para vender a precio de lista">
+          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco (el descarte de soya, por kg) · sin IVA · deje el precio vacío para vender a precio de lista">
             <LineasNota precios={precios} descuentoMax={yo.descuento_max} disponibles={disponibles} />
           </Seccion>
           <Seccion n={3} titulo="Entrega">
@@ -163,20 +172,25 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const n = dCrudo as Detalle | null;
     if (!n) {
       return (
+        <>
+        <AvisoLectura />
         <section className="tarjeta">
           <h1>Nota de venta</h1>
           <p>La nota no existe o no tiene acceso a ella.</p>
           <Link href={RUTA}>Volver a Ventas locales</Link>
         </section>
+        </>
       );
     }
     const vuelta = `${RUTA}?id=${n.id}`;
-    const { data: { user } } = await supabase.auth.getUser();
+    const [{ data: { user } }, { data: hCrudo }] = await Promise.all([supabase.auth.getUser(), supabase.rpc('vl_factura_historial', { p_nota: n.id })]);
+    const historial = (hCrudo ?? []) as { en: string; antes: string | null; despues: string; motivo: string | null; quien: string | null }[];
     const propia = n.registrado_por === user?.id;
     const puedeAnular = !['salio', 'anulada', 'rechazada'].includes(n.estado) && (yo.aprueba || (propia && ['por_aprobar', 'por_cobrar'].includes(n.estado)));
     const descuento = num(n.total_lista) - num(n.total);
     return (
       <>
+      <AvisoLectura />
         <Resultado ok={ok} error={error} />
         <Encabezado titulo={`Nota ${n.codigo}`} ayuda={`${n.planta} · ${fechaCorta(n.fecha)} · ${n.cliente}`}>
           <Link className="boton secundario" href={RUTA}>Volver</Link>
@@ -202,7 +216,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
               <div><dt>Entrega</dt><dd>{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.fecha_entrega ? ` · ${fechaCorta(n.fecha_entrega)}` : ''}</dd></div>
               <div><dt>Camión</dt><dd>{[n.placa, n.conductor].filter(Boolean).join(' · ') || '—'}</dd></div>
               <div><dt>Pago</dt><dd>{textoPago(n.forma_pago, n.plazo_dias)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
-              <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}</dd></div>
+              <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}{n.factura_fecha ? ` · emitida el ${fechaCorta(n.factura_fecha)}` : ''}</dd></div>
               <div><dt>Vendedor</dt><dd>{n.vendedor ?? '—'}</dd></div>
               {n.cobro && <div><dt>Cobro</dt><dd>{MEDIOS_COBRO[n.cobro.medio] ?? n.cobro.medio}{n.cobro.cuenta ? ` · ${n.cobro.cuenta}` : ''}{n.cobro.referencia ? ` · op. ${n.cobro.referencia}` : ''} · {fechaCorta(n.cobro.fecha)}</dd></div>}
               {n.saldo !== null && n.forma_pago === 'credito' && <div><dt>Saldo por cobrar</dt><dd>{bs(num(n.saldo))}</dd></div>}
@@ -211,6 +225,20 @@ export default async function PaginaVentasLocales({ searchParams }: {
               )}
               {n.nota && <div><dt>Nota</dt><dd>{n.nota}</dd></div>}
             </dl>
+            {yo.cobra && n.factura_fecha !== undefined && !['por_aprobar', 'rechazada', 'anulada'].includes(n.estado) && (
+              <details className="erp-desplegable"><summary>{numeroFactura(n.factura_numero) ? 'Corregir la factura' : 'Anotar la factura'}</summary>
+                <form action={vincularFactura} className="erp-rejilla">
+                  <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
+                  <label className="erp-campo">N° de factura<input name="numero" required maxLength={40} defaultValue={numeroFactura(n.factura_numero) ?? ''} /></label>
+                  <CampoFecha nombre="fecha" etiqueta="Fecha de la factura" valor={n.factura_fecha} max={hoyLaPaz()} />
+                  {n.estado !== 'por_cobrar' && <CamposIdentidad />}
+                  {numeroFactura(n.factura_numero) && <label className="erp-campo ancho">Motivo del cambio<input name="motivo" minLength={5} maxLength={300} /></label>}
+                  <p className="ayuda ancho">La nota sigue siendo la venta: anotar la factura no cambia el importe, el cobro ni el saldo.</p>
+                  <button className="boton boton-chico">Guardar</button>
+                </form>
+              </details>
+            )}
+            {historial.length > 0 && <ul className="erp-lista-simple" aria-label="Historial de la factura">{historial.map((h) => <li key={h.en}><span className="ayuda">{fechaHoraBo(h.en)} · {h.quien ?? 'Usuario'} anotó {h.despues}{h.antes ? ` (antes ${h.antes})` : ''}{h.motivo ? `: ${h.motivo}` : ''}</span></li>)}</ul>}
             {puedeAnular && (
               <form action={anularNota} className="vl-anular">
                 <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
@@ -223,12 +251,12 @@ export default async function PaginaVentasLocales({ searchParams }: {
             <div className="erp-tarjeta-cabeza"><h2>Productos</h2></div>
             <div className="erp-tabla-envoltura">
               <table className="erp-tabla">
-                <thead><tr><th>Producto</th><th className="num">Sacos</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
+                <thead><tr><th>Producto</th><th className="num">Cantidad</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
                 <tbody>
                   {n.lineas.map((l) => (
                     <tr key={l.id}>
                       <td>{l.producto}<span className="erp-secundario">{PRESENTACIONES[l.presentacion] ?? l.presentacion}</span></td>
-                      <td className="num">{num(l.sacos).toLocaleString('es-BO')}</td>
+                      <td className="num">{num(l.sacos).toLocaleString('es-BO')} {unidadVenta(l.presentacion)}</td>
                       <td className="num">{bs(num(l.precio_lista))}</td>
                       <td className="num">{num(l.descuento_pct) > 0 ? `${num(l.descuento_pct).toLocaleString('es-BO')} %` : '—'}</td>
                       <td className="num">{bs(num(l.precio))}</td>
@@ -243,13 +271,13 @@ export default async function PaginaVentasLocales({ searchParams }: {
               </table>
             </div>
             {n.cargas.length > 0 && (
-              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} sacos del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
+              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} ${unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)} del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
             )}
             {n.devoluciones.length > 0 && (
               <ul className="erp-lista-simple">
                 {n.devoluciones.map((d) => (
                   <li key={d.id}>
-                    <span>Devolución de {num(d.sacos).toLocaleString('es-BO')} sacos · {bs(num(d.monto))} · {d.motivo}</span>
+                    <span>Devolución de {num(d.sacos).toLocaleString('es-BO')} {n.lineas.every((l) => l.presentacion === 'granel') ? 'kg' : 'sacos'} · {bs(num(d.monto))} · {d.motivo}</span>
                     <Chip tono={d.estado === 'aprobada' ? 'ok' : d.estado === 'rechazada' ? 'error' : 'espera'}>{d.estado === 'propuesta' ? 'Por aprobar' : d.estado === 'aprobada' ? 'Aprobada' : 'Rechazada'}</Chip>
                   </li>
                 ))}
@@ -262,15 +290,15 @@ export default async function PaginaVentasLocales({ searchParams }: {
                   <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
                   {n.cargas.filter((c) => !c.devuelta).map((c) => (
                     <label key={c.id} className="erp-campo">
-                      Lote {c.lote} · salieron {num(c.sacos).toLocaleString('es-BO')}
+                      Lote {c.lote} · salieron {num(c.sacos).toLocaleString('es-BO')} {unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)}
                       <input type="hidden" name="carga" value={c.id} />
-                      <input name={`dev_${c.id}`} inputMode="numeric" placeholder="Sacos que vuelven" />
+                      <input name={`dev_${c.id}`} inputMode="numeric" placeholder="Cuánto vuelve" />
                     </label>
                   ))}
                   <label className="erp-campo ancho">Motivo<input name="motivo" required minLength={3} maxLength={300} /></label>
                   <div className="erp-campo"><span>&nbsp;</span><BotonEnviar texto="Registrar devolución" /></div>
                 </form>
-                <p className="ayuda">La aprueba gerencia: entonces los sacos vuelven al lote y se emite la nota de crédito por el monto.</p>
+                <p className="ayuda">La aprueba gerencia: entonces la mercadería vuelve al lote y se emite la nota de crédito por el monto.</p>
               </details>
             )}
           </section>
@@ -294,6 +322,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
 
   return (
     <>
+      <AvisoLectura />
       <Encabezado titulo="Ventas locales"
         ayuda="Notas de venta de Yacuiba y Monteagudo en Bs por saco, sin IVA: al contado se cobran antes de cargar; a crédito, dentro del límite.">
         {yo.cobra && <Link className="boton secundario" href={`${RUTA}/caja${unidad ? `?planta=${unidad}` : ''}`}>Caja del día{porCobrar ? ` (${porCobrar})` : ''}</Link>}
@@ -337,7 +366,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
                     <td><Link href={`${RUTA}?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{n.planta} · {fechaCorta(n.fecha)}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}{n.ocasional ? ' · ocasional' : ''}</span></td>
                     <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{numeroFactura(n.factura_numero) ? ` · factura ${numeroFactura(n.factura_numero)}` : ''}</span></td>
-                    <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
+                    <td className="num">{sacosNota(num(n.sacos))}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong>{num(n.descuento_max_pct) > 0 ? <span className="erp-secundario">desc. hasta {num(n.descuento_max_pct).toLocaleString('es-BO')} %</span> : null}</td>
                     <td><Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>{n.vendedor ? <span className="erp-secundario">{n.vendedor}</span> : null}</td>
                     <td>
@@ -367,9 +396,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
   );
 }
 
-const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-BO', {
-  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz',
-}) : null);
+const hora = (iso: string | null) => (iso ? fechaHoraBo(iso) : null);
 
 /** Avance de la nota: los pasos del registro, quién hace cada uno y el botón del paso que sigue (si le toca a usted). */
 function PasosNota({ n, yo }: { n: Detalle; yo: YoVl }) {

@@ -27,7 +27,7 @@ const texto = (f: FormData, k: string) => {
 
 function errorBase(error: { code?: string; message: string }): Resultado {
   if (error.code === 'PGRST202' || error.code === '42883') {
-    return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
   }
   // Turnos · E0: un 42501 con texto propio de la base («Usted registró este turno…», «Solo producción…») es una
   // regla del negocio y se muestra tal cual. Solo el rechazo genérico de Postgres («permission denied…», sesión
@@ -280,6 +280,21 @@ export async function aprobarTurno(turnoId: string, _?: Resultado | null, f?: Fo
   return { ok: true, mensaje: motivo ? 'Turno aprobado con motivo.' : 'Turno aprobado.' };
 }
 
+/** GERENCIA O ADMINISTRADOR: aprueba un turno histórico sin horas. La base limita la lista y exige todos los demás controles. */
+export async function aprobarTurnoExcepcional(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo') ?? '';
+  if (motivo.length < 20) return { ok: false, mensaje: 'Escriba el motivo de la excepción (al menos 20 letras).', campo: 'motivo', errorCampo: 'Al menos 20 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_turno_excepcional', {
+    p_turno: turnoId, p_motivo: motivo, p_respaldo: texto(f, 'respaldo') || null, p_archivo: texto(f, 'archivo') || null,
+  });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/produccion/turnos/excepciones');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  return { ok: true, mensaje: 'Turno aprobado por excepción. Sus horas quedan como «Sin registro histórico».' };
+}
+
 /** Corregir (reabrir con motivo) 2 horas: el ADMINISTRADOR siempre; PRODUCCIÓN un turno sin aprobar dentro del plazo (sigue cerrado; la línea no se bloquea). */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
@@ -378,7 +393,7 @@ export async function terminarParada(turnoId: string, eventoId: string, fin: str
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('terminar_parada', { p_evento: eventoId, p_fin: fin || null });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas (20270429000100_paradas_oee_t2c.sql).' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return errorBase(error);
   }
   revalidatePath(`/planta/${turnoId}`);
@@ -428,7 +443,7 @@ export type ResultadoLote = Resultado & { codigo?: string };
 
 const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883'
-    ? { ok: false as const, mensaje: 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' }
+    ? { ok: false as const, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' }
     : errorBase(error);
 
 /** «Cambiar jefe»: olvida la firma vigente de este navegador. */
@@ -529,7 +544,7 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
   // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
-  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (merma no explicada).` : '';
+  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (diferencia pendiente de investigación).` : '';
   const reparto = r.reparto_por === 'borrador' ? ' Mermas repartidas por el borrador de cada jefe.' : r.reparto_por === 'envasado' ? ' Algún turno no dejó borrador: las mermas se repartieron por lo envasado.' : '';
   const misma = r.misma_persona_pesaje ? ' Pesó y registró la misma persona: lo aprueba gerencia o el administrador.' : '';
   return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${reparto}${misma}${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
@@ -547,6 +562,20 @@ export async function aprobarCierreDia(cierreId: string, lineaId: string, fecha:
   if (error) return errorBase(error);
   rutasCierre(lineaId, fecha);
   return { ok: true, mensaje: 'Día aprobado: sus turnos quedan aprobados.' };
+}
+
+/** GERENCIA O ADMINISTRADOR: si un motivo es descarte que se vende o merma real. Rige desde el siguiente cierre. */
+export async function clasificarMotivo(motivoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const clasificacion = texto(f, 'clasificacion');
+  const nota = texto(f, 'nota');
+  if (!clasificacion) return { ok: false, mensaje: 'Elija la clasificación.', campo: 'clasificacion', errorCampo: 'Dato obligatorio.' };
+  if (!nota || nota.length < 5) return { ok: false, mensaje: 'Escriba por qué.', campo: 'nota', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('motivo_clasificar', { p_motivo: motivoId, p_clasificacion: clasificacion, p_nota: nota.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos/jornadas');
+  revalidatePath('/produccion/turnos/cierre');
+  return { ok: true, mensaje: 'Clasificación guardada. Rige desde el siguiente cierre.' };
 }
 
 /** Anular el cierre para corregirlo: producción antes de aprobar; el administrador siempre. Devuelve la soya y las mermas. */
@@ -577,9 +606,13 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
  * TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora. Con el plan de datos reales no se
  * aceptan vacías, y en un turno cerrado solo se cambian en corrección (queda en el historial).
  */
-/** Campos `horas_<equipo>` del formulario (horas efectivas de cada extrusora, «11,5»). */
-function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[] | Resultado {
-  const horas: { equipo_id: string; horas: string }[] = [];
+/** Registro manual de una máquina: arranque y parada (HH:MM) y horas efectivas. Sin las horas, la base las calcula. */
+type HorasEquipo = { equipo_id: string; horas: string; arranque: string; parada: string };
+const HORA_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Campos `horas_<equipo>`, `arranque_<equipo>` y `parada_<equipo>` del formulario. */
+function leerHorasEfectivas(f: FormData): HorasEquipo[] | Resultado {
+  const horas: HorasEquipo[] = [];
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('horas_') || typeof v !== 'string') continue;
     const id = k.slice('horas_'.length);
@@ -588,7 +621,12 @@ function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[]
     if (t !== '' && !/^\d{1,2}([.,]\d{1,2})?$/.test(t)) {
       return { ok: false, mensaje: 'Escriba las horas con números, por ejemplo 11,5.', campo: k, errorCampo: 'Solo números, con coma decimal.' };
     }
-    horas.push({ equipo_id: id, horas: t });
+    const arranque = texto(f, `arranque_${id}`) ?? '';
+    const parada = texto(f, `parada_${id}`) ?? '';
+    for (const [campo, h] of [[`arranque_${id}`, arranque], [`parada_${id}`, parada]] as const) {
+      if (h && !HORA_HHMM.test(h)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo, errorCampo: 'Hora HH:MM.' };
+    }
+    horas.push({ equipo_id: id, horas: t, arranque, parada });
   }
   return horas;
 }
@@ -654,7 +692,7 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     jefe_id: fir.jefe, pin: fir.pin,
   } });
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
     return errorBase(error);
   }
   const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean };

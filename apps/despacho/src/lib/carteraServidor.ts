@@ -1,9 +1,10 @@
+import { detalleError } from '@/lib/errores';
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { todasLasFilas } from './paginar';
+import { completas, todasLasFilas } from './paginar';
 import { COLUMNAS_DESPACHO, type CamionDespacho } from './pedidos';
 import type { EnvioCartera, PedidoCartera } from './cartera';
-import { tramosPlaneados } from './tramosPlaneados';
+import { tramosPlaneados, ventaLocalReconocida } from './tramosPlaneados';
 
 interface FilaPedido {
   id: string; codigo: string; orden_compra: string | null; estado: string; incoterm: string; toneladas: number; tolerancia_pct?: number | null;
@@ -20,17 +21,20 @@ interface FilaPedido {
  */
 export async function cargarCartera(filtro: { cliente?: string; producto?: string } = {}): Promise<{ pedidos: PedidoCartera[]; borradores: number; error?: string }> {
   const supabase = await crearClienteServidor();
-  let consulta = supabase.from('pedidos')
+  // Todos los abiertos, por páginas: uno antiguo en riesgo no puede quedar fuera del total.
+  const leer = (d: number, h: number) => {
+    let consulta = supabase.from('pedidos')
     .select('id, codigo, orden_compra, estado, incoterm, toneladas, tolerancia_pct, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .in('estado', ['confirmado', 'en_ejecucion'])
-    .order('codigo')
-    .limit(1000);
-  if (filtro.cliente) consulta = consulta.eq('cliente_id', filtro.cliente);
-  if (filtro.producto) consulta = consulta.eq('producto_id', filtro.producto);
+    .order('codigo').order('id');
+    if (filtro.cliente) consulta = consulta.eq('cliente_id', filtro.cliente);
+    if (filtro.producto) consulta = consulta.eq('producto_id', filtro.producto);
+    return consulta.range(d, h);
+  };
   let borradoresQ = supabase.from('pedidos').select('id', { count: 'exact', head: true }).eq('estado', 'borrador');
   if (filtro.cliente) borradoresQ = borradoresQ.eq('cliente_id', filtro.cliente);
-  const [{ data, error }, { count }] = await Promise.all([consulta, borradoresQ]);
-  if (error) return { pedidos: [], borradores: 0, error: error.message };
+  const [{ data, error }, { count }] = await Promise.all([completas(leer), borradoresQ]);
+  if (error) return { pedidos: [], borradores: 0, error: detalleError(error) };
   const filas = (data ?? []) as unknown as FilaPedido[];
 
   // Camiones de todos los tramos de cada envío (el 1 sale de fábrica; el último entrega si hay transbordo).
@@ -50,7 +54,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
     }
   }
 
-  const tramos = await tramosPlaneados(supabase, idsEnvio);
+  const [tramos, locales] = await Promise.all([tramosPlaneados(supabase, idsEnvio), ventaLocalReconocida(supabase, filas.map((p) => p.id))]);
 
   return {
     borradores: count ?? 0,
@@ -60,6 +64,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
       cliente: p.cliente?.razon_social ?? '—',
       producto: p.catalogo?.nombre ?? p.producto ?? 'Sin producto',
       destino: p.destino ? `${p.destino.nombre} (${p.destino.pais})` : '—',
+      venta_local: locales.get(p.id),
       envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camiones.get(e.id) ?? [], tramos: tramos.get(e.id) ?? 1 })),
     })),
   };

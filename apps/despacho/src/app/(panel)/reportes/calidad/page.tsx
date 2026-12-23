@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -103,6 +104,7 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="calidad" esComercial={false} veCostos={permisos.veCostos}
         titulo="Almacén"
         descripcion={<>

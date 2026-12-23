@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -46,6 +47,8 @@ export default async function PaginaMateriaPrima() {
   }
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/recepciones">Recepciones</Link> › <span>Materia prima</span></p>
@@ -104,7 +107,7 @@ export default async function PaginaMateriaPrima() {
           </div>
           <aside className="rp-lateral">
             {permisos.controlaMateriaPrima && (
-              <div className="rp-previas">
+              <div className="rp-previas" id="apertura">
                 <small>Lote de apertura</small>
                 <p className="ayuda">Para el inventario que ya estaba en planta al empezar a usar el sistema. Cuente o pese el silo y anótelo aquí.</p>
                 {productosApertura.length === 0 || silos.length === 0 ? (
@@ -146,5 +149,6 @@ export default async function PaginaMateriaPrima() {
         </div>
       )}
     </section>
+    </>
   );
 }

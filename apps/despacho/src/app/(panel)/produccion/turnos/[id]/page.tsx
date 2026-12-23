@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import { cierraPorDia, type LineaCierre } from '@/lib/cierreDia';
 import { Fragment } from 'react';
 import Link from 'next/link';
@@ -24,6 +25,11 @@ import type { Oee } from '@/lib/oee';
 import type { DatosCosto } from '@/lib/datosCosto';
 import type { EnergiaTurno, EstimadoTurno, SiloProducto } from '@/lib/estimado';
 import TarjetaEstimado from './TarjetaEstimado';
+import TarjetaExcepcion from './TarjetaExcepcion';
+import { TarjetaBalanceLinea, TarjetaPeriodos, TarjetaTrazaMezcla } from './TarjetaLineaContinua';
+import type { BalanceExtrusion, TrazaMezcla } from '@/lib/lineaContinua';
+import type { ExcepcionTurno } from '@/lib/excepcionTurno';
+import { ORIGEN_HORAS } from '@/lib/dispositivos';
 import TarjetaSilosProducto from './TarjetaSilosProducto';
 import RegistrosTurno from './RegistrosTurno';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
@@ -44,6 +50,7 @@ interface AlertasTurno { alertas: AlertaTurno[]; pide_motivo: boolean; texto: st
 interface Historial { id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
 const ACCION_HISTORIAL: Record<string, string> = {
   aprobado: 'Aprobado', aprobado_con_motivo: 'Aprobado con motivo', corregir: 'Corregir (reabierto)', terminar_correccion: 'Corrección terminada',
+  aprobado_excepcional: 'Aprobado por excepción (turno histórico)',
 };
 const SEMAFORO_TEXTO: Record<Semaforo, string> = { verde: 'Cuadra', ambar: 'Revisar', rojo: 'Fuera de tolerancia', gris: 'Sin datos' };
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
@@ -121,6 +128,13 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const [{ data: falt }, { data: sens }] = estimado
     ? await Promise.all([supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }), supabase.rpc('marcha_sensor_turno', { p_turno: t.id })])
     : [{ data: null }, { data: null }];
+  // Extrusión continua: balance y trazabilidad de la línea. Turno histórico sin horas: aprobación excepcional.
+  const [{ data: bl }, { data: exc }] = estimado
+    ? await Promise.all([supabase.rpc('turno_balance_extrusion', { p_turno: t.id }), supabase.rpc('turno_excepcion_ver', { p_turno: t.id })])
+    : [{ data: null }, { data: null }];
+  const linea = (bl as BalanceExtrusion | null)?.activo ? (bl as BalanceExtrusion) : null;
+  const traza = linea ? ((await supabase.rpc('turno_trazabilidad_mezcla', { p_turno: t.id })).data as TrazaMezcla | null) : null;
+  const excepcion = (exc as ExcepcionTurno | null)?.susceptible ? (exc as ExcepcionTurno) : null;
   // Fase B: los controles del cierre (equipo, paradas del sensor, borrador de mermas) también se piden para aprobar.
   const { data: ctrl } = t.estado === 'cerrado' ? await supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : { data: null };
   const faltanDatos = unirFaltantes(textoFaltantes(falt as Faltantes | null), textoControles(ctrl));
@@ -193,7 +207,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   );
   const cifraMp = (
     <div className="rv-cifra"><small>Materia prima</small><strong>{lineaEstimada ? '≈ ' : ''}{kgTexto(entraKg)}</strong>
-      <span>{porDia ? 'Repartida del Cierre del día' : [silosEntrada.length ? `Silo ${silosEntrada.join(', ')}` : null, lineaEstimada ? 'por receta' : null].filter(Boolean).join(' · ') || 'Sin consumos'}</span></div>
+      <span>{porDia ? 'Repartida del Cierre del día' : [silosEntrada.length ? `Silo ${silosEntrada.join(', ')}` : null, lineaEstimada ? (linea ? 'soya estimada, resto registrado' : 'por receta') : null].filter(Boolean).join(' · ') || 'Sin consumos'}</span></div>
   );
   const cifraMerma = (
     <div className="rv-cifra"><small>Merma</small><strong className={mermaAlta ? 'rojo' : undefined}>{kgTexto(r.descarteKg)}</strong>
@@ -252,7 +266,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     <div className="rv-tarjeta">
       <div className="rv-tarjeta-cabeza"><h3>Producción por extrusora</h3><span className="rv-nota">Turno de {duracion}</span></div>
       <div className="rv-tabla-envoltura"><table className="rv-tabla">
-        <thead><tr><th>Extrusora</th><th className="num">Horas anotadas</th><th className="num">Sensor</th><th className="num">Horómetro</th><th className="num">Paradas</th><th className="num">Al silo</th><th className="num">Energía</th></tr></thead>
+        <thead><tr><th>Extrusora</th><th className="num">Horas anotadas</th><th className="num">Sensor</th><th className="num">Horómetro</th><th className="num">Paradas</th><th className="num">Al silo (estimado)</th><th className="num">Energía</th></tr></thead>
         <tbody>{extrusoras.map((x) => {
           const p = paradasDe(x.id);
           const kwh = energiaDe(x.id);
@@ -261,8 +275,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           const comp = compararSensor(x.horas_efectivas ?? null, sen ?? null);
           return (
             <tr key={x.id}>
-              <td><strong>{x.nombre}</strong></td>
-              <td data-etiqueta="Horas anotadas" className={`num${x.horas_efectivas == null ? ' rojo' : ''}`}>{x.horas_efectivas != null ? horasTexto(Number(x.horas_efectivas)) : 'Sin anotar'}</td>
+              <td><strong>{x.nombre}</strong>{x.fuente && <small>{ORIGEN_HORAS[x.fuente]?.texto}</small>}</td>
+              <td data-etiqueta="Horas anotadas" className={`num${x.horas_efectivas == null && x.fuente !== 'desconocido' ? ' rojo' : ''}`}>{x.horas_efectivas != null ? horasTexto(Number(x.horas_efectivas)) : x.fuente === 'desconocido' ? 'Sin registro histórico' : 'Sin anotar'}
+                {x.arranque && x.parada && <small>{horaBolivia(x.arranque)} a {horaBolivia(x.parada)}{x.registrado_por ? ` · ${x.registrado_por}` : ''}</small>}</td>
               <td data-etiqueta="Sensor" className={`num${comp.aviso ? ' oro' : ''}`}>{sen ? horasTexto(sen.marcha_h) : '—'}
                 {comp.texto && <small>{comp.texto}</small>}</td>
               <td data-etiqueta="Horómetro" className={`num${rojo ? ' rojo' : ''}`}>{x.horometro_h != null ? `${Number(x.horometro_h).toLocaleString('es-BO', { maximumFractionDigits: 2 })} h` : x.horometro ? 'Sin lectura' : '—'}
@@ -338,8 +353,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     { etiqueta: 'HIS-EXT', valor: kgN(r.hisExtKg), detalle: 'Aprovechable, no es pérdida' },
     { etiqueta: 'Paradas', valor: `${paradas.minutos} min`, detalle: paradas.cantidad === 0 ? 'Sin paradas' : `${paradas.cantidad} parada${paradas.cantidad === 1 ? '' : 's'}`, clase: paradas.minutos >= limites.paradaAmbarMin ? 'ambar' : undefined },
   ];
-  const seccionesImpresas = seccionesEntroSalio({ eventos, r, abierto: t.estado === 'abierto', porDia, estimado: lineaEstimada });
-  const difImpresa = diferenciaEs(r, lineaEstimada, t.estado === 'abierto', porDia, bal2.diferenciaKg, bal2.diferenciaPct);
+  const seccionesImpresas = seccionesEntroSalio({ eventos, r, abierto: t.estado === 'abierto', porDia, estimado: lineaEstimada, linea: !!linea });
+  const difImpresa = diferenciaEs(r, lineaEstimada, t.estado === 'abierto', porDia, bal2.diferenciaKg, bal2.diferenciaPct, !!linea);
   const observaciones: { etiqueta: string; texto: string; clase?: string }[] = [
     ...rojas.map((a) => ({ etiqueta: 'En rojo', texto: `${a.texto}${a.bloquea ? '' : ' (pide motivo)'}`, clase: 'rojo' })),
     ...avisos.map((a) => ({ etiqueta: 'Aviso', texto: a.texto, clase: 'ambar' })),
@@ -365,7 +380,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     linea: nombreLinea, fechaCorta, fechaLarga: fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase()),
     turno: nombreTurno, horario: `${horario} (${duracion})`, jefe: t.jefe_apertura?.nombre ?? '—',
     cifras: cifrasImpresas,
-    balance: porDia ? null : {
+    balance: porDia || linea ? null : {
       sello: cerrado ? { texto: `${SEMAFORO_TEXTO[bal2.semaforo]}${bal2.diferenciaPct != null ? ` · ${pctSigno(bal2.diferenciaPct)}` : ''}`, clase: bal2.semaforo } : null,
       partes: [
         { etiqueta: 'Entró', valor: n0(entraKg), detalle: 'Materia prima' },
@@ -398,6 +413,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   };
 
   return (
+    <>
+    <AvisoLectura />
     <section className={`rp-pagina rv-pagina${decision.muestra ? ' con-decision' : ''}`}>
       <header className="rv-cabecera">
         <div>
@@ -459,12 +476,12 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
 
         <div className="rv-dos">
           <div className="rv-col">
-            {tarjetaBalance}
-            <EntroSalio eventos={eventos} r={r} abierto={t.estado === 'abierto'} porDia={porDia} estimado={lineaEstimada}
+            {linea ? <><TarjetaBalanceLinea b={linea} /><TarjetaPeriodos b={linea} />{traza && <TarjetaTrazaMezcla z={traza} />}</> : tarjetaBalance}
+            <EntroSalio eventos={eventos} r={r} abierto={t.estado === 'abierto'} porDia={porDia} estimado={lineaEstimada} linea={!!linea}
               diferencia={bal2.diferenciaKg} diferenciaPct={bal2.diferenciaPct} />
             {tablaExtrusoras}
             {oee && <TarjetaOee o={oee} horario={horario} alSilo={lineaEstimada} />}
-            {balance && cerrado && !porDia && (
+            {balance && cerrado && !porDia && !linea && (
               <details className="rv-plegable">
                 <summary>Balance por punto de control</summary>
                 <TarjetaBalance b={balance} referencia="El balance oficial es el del día." eventos={r.eventos} soloTabla
@@ -480,7 +497,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
                     ? [costo.horas_turno != null ? `${Number(costo.horas_turno).toLocaleString('es-BO')} h de turno` : `${Number(costo.horas_programadas).toLocaleString('es-BO')} h programadas`,
                       costo.horas_horometro != null ? `${Number(costo.horas_horometro).toLocaleString('es-BO')} h de horómetro` : null,
                       costo.kg_h_efectivo != null ? `${Number(costo.kg_h_efectivo).toLocaleString('es-BO')} kg por hora efectiva` : null,
-                      costo.kwh != null ? `${Number(costo.kwh).toLocaleString('es-BO')} kWh medidos` : null].filter(Boolean).join(' · ')
+                      costo.kwh != null ? `${Number(costo.kwh).toLocaleString('es-BO')} kWh ${costo.energia.some((e) => e.cierre != null) ? 'medidos' : 'calculados por potencia y horas'}` : null].filter(Boolean).join(' · ')
                     : 'Horas, energía, consumo, mermas y salida del turno.'}</span>
                 </div>
                 <a className="boton secundario boton-chico" href={`/produccion/turnos/${t.id}/costo`}>Descargar CSV</a>
@@ -489,6 +506,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           </div>
           <aside className="rv-lado">
             {pestana === 'resumen' && decisionTarjeta}
+            {pestana === 'resumen' && excepcion && <TarjetaExcepcion turnoId={t.id} e={excepcion} />}
             {firmas}
             <div className="rv-tarjeta"><h3>Novedades</h3><p className="rv-nota">{t.novedades ?? 'Sin novedades.'}</p></div>
             {revision && (revision.nota || revisionFueraMargen.length > 0) && (
@@ -537,6 +555,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
       <ParteImpreso d={datosParte} />
     </section>
+    </>
   );
 }
 
@@ -544,8 +563,8 @@ type FilaEs = { clave: string; titulo: string; detalle: string; kg: number; n: n
 interface SeccionEs { titulo: string; kg: number; clase?: string; filas: FilaEs[]; vacio?: string }
 
 /** Secciones de «Qué entró y qué salió» (sin anulados): las usan la pantalla y el parte impreso. */
-function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado }: {
-  eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean;
+function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea }: {
+  eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean; linea: boolean;
 }): SeccionEs[] {
   const vivos = eventos.filter((e) => !e.anulado_en);
   type Fila = FilaEs;
@@ -562,7 +581,7 @@ function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado }: {
   const consumos = agrupar(vivos.filter((e) => e.tipo === 'consumo'),
     (e) => `${e.clase}|${e.silo?.codigo}|${lotes(e)}`,
     (e) => (e.clase === 'aditivo' ? 'Aditivo' : e.clase === 'subproducto' ? 'Materia prima' : 'Soya'),
-    (e) => [e.silo?.codigo ? `Silo ${e.silo.codigo}` : null, lotes(e) ? `lote ${lotes(e)}` : null, e.asiento_estimado ? 'por receta' : null].filter(Boolean).join(' · '));
+    (e) => [e.silo?.codigo ? `Silo ${e.silo.codigo}` : null, lotes(e) ? `lote ${lotes(e)}` : null, e.asiento_estimado ? (linea ? 'estimada' : 'por receta') : null].filter(Boolean).join(' · '));
   const envasados = agrupar(vivos.filter((e) => e.tipo === 'envasado'),
     (e) => `${e.detalle?.[0]?.producto}|${e.detalle?.[0]?.codigo}|${e.presentacion}`,
     (e) => e.detalle?.[0]?.producto ?? 'Producto',
@@ -577,12 +596,12 @@ function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado }: {
   const descarte = mermas('descarte'), his = mermas('his'), reproceso = mermas('reproceso');
   const entra = r.soyaKg + r.subproductoKg + r.aditivosKg;
   const secciones: (SeccionEs | false)[] = [
-    { titulo: `Entró${estimado ? ' · por receta' : porDia ? ' · repartido del cierre del día' : ''}`, kg: entra, filas: consumos,
+    { titulo: `Entró${linea ? ' · soya estimada, resto registrado' : estimado ? ' · por receta' : porDia ? ' · repartido del cierre del día' : ''}`, kg: entra, filas: consumos,
       vacio: abierto ? 'Se registra durante el turno' : porDia ? 'Llega con el Cierre del día' : estimado ? 'Se calcula al cerrar el turno' : 'Sin consumos registrados' },
     estimado && { titulo: 'Al silo', kg: r.llenadoKg, clase: 'verde', filas: llenados, vacio: abierto ? 'Al cerrar el turno' : 'Sin llenado' },
     (!estimado || r.envasadoKg > 0) && { titulo: `Envasado${unidadesTexto(r) ? ` · ${unidadesTexto(r)}` : ''}`, kg: r.envasadoKg, clase: 'verde', filas: envasados },
     transferidos.length > 0 && { titulo: 'A silo (subproducto)', kg: r.transferidoKg, filas: transferidos },
-    { titulo: 'Merma (pérdida)', kg: r.descarteKg, clase: 'rojo', filas: descarte, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas' },
+    { titulo: 'Descarte', kg: r.descarteKg, clase: 'rojo', filas: descarte, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas' },
     (!estimado || r.hisExtKg > 0) && { titulo: 'HIS-EXT (aprovechable)', kg: r.hisExtKg, filas: his, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin HIS-EXT' },
     reproceso.length > 0 && { titulo: 'Reproceso (vuelve a la línea, no suma)', kg: r.reprocesoKg, filas: reproceso },
   ];
@@ -590,20 +609,21 @@ function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado }: {
 }
 
 /** Texto de la fórmula y valor de la diferencia, igual en pantalla y en el parte impreso. */
-function diferenciaEs(r: ReturnType<typeof resumenEventos>, estimado: boolean, abierto: boolean, porDia: boolean, diferencia: number, diferenciaPct: number | null) {
+function diferenciaEs(r: ReturnType<typeof resumenEventos>, estimado: boolean, abierto: boolean, porDia: boolean, diferencia: number, diferenciaPct: number | null, linea = false) {
+  if (linea) return { formula: 'Humedad y pérdidas previstas por el rendimiento (no es una medición)', valor: abierto ? 'Al cerrar' : `${n0(diferencia)} kg` };
   return {
     formula: `Diferencia = entró − (${estimado ? 'al silo' : 'envasado'} + merma${r.hisExtKg ? ' + HIS-EXT' : ''}${r.transferidoKg ? ' + a silo' : ''})`,
-    valor: abierto ? 'Al cerrar' : porDia ? 'El día siempre cuadra' : `${n0(diferencia)} kg${diferenciaPct != null ? ` · ${pctSigno(diferenciaPct)}` : ''}`,
+    valor: abierto ? 'Al cerrar' : porDia ? 'Ver el cierre del día' : `${n0(diferencia)} kg${diferenciaPct != null ? ` · ${pctSigno(diferenciaPct)}` : ''}`,
   };
 }
 
 /** «Qué entró y qué salió»: una tabla que explica el turno, sin los anulados; en harina, con la salida al silo (obs. 43). */
-function EntroSalio({ eventos, r, abierto, porDia, estimado, diferencia, diferenciaPct }: {
-  eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean;
+function EntroSalio({ eventos, r, abierto, porDia, estimado, linea, diferencia, diferenciaPct }: {
+  eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean; linea: boolean;
   diferencia: number; diferenciaPct: number | null;
 }) {
-  const secciones = seccionesEntroSalio({ eventos, r, abierto, porDia, estimado });
-  const dif = diferenciaEs(r, estimado, abierto, porDia, diferencia, diferenciaPct);
+  const secciones = seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea });
+  const dif = diferenciaEs(r, estimado, abierto, porDia, diferencia, diferenciaPct, linea);
   return (
     <div className="rv-tarjeta rv-entro-salio">
       <div className="rv-tarjeta-cabeza"><h3>Qué entró y qué salió</h3><span className="rv-nota">kg</span></div>

@@ -28,3 +28,19 @@
 .pt-fila-placa { font-size: 18px; letter-spacing: 1px; }
 .pt-fila.rojo .pt-fila-estado, .pt-fila.salio-rojo .pt-fila-estado { color: var(--rojo); font-weight: 600; }
 .pt-fila.verde .pt-fila-estado { color: var(--verde-oscuro); font-weight: 600; }
+/* Estado de cada fuente (F0-A): «no hay cargas» y «no se pudo leer» nunca se confunden. */
+.pt-fuente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 8px; }
+.pt-fuente h2, .pt-fuente h3 { margin: 0; }
+.pt-estado { padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--superficie); border: 1px solid var(--borde); color: var(--cafe); }
+.pt-estado.falla { border-color: var(--rojo); color: var(--rojo); background: var(--blanco); }
+.pt-planta { margin-bottom: 16px; }
+.pt-falla { padding: 12px; border: 2px solid var(--rojo); border-radius: 8px; background: var(--blanco); margin-bottom: 8px; }
+.pt-falla p { margin: 0 0 8px; }
+.pt-ultima { padding: 12px; border: 1px dashed var(--borde); border-radius: 8px; background: var(--blanco); font-size: 14px; }
+.pt-ultima p { margin: 0 0 8px; }
+.pt-ultima ul { margin: 0; padding-left: 18px; }
+.pt-irregular { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.pt-irregular summary { cursor: pointer; min-height: 32px; }
+.pt-irregular dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 14px; }
+.pt-irregular dt { color: var(--gris); }
+.pt-irregular dd { margin: 0; overflow-wrap: anywhere; }

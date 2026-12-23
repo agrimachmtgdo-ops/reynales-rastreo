@@ -1,6 +1,6 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { esMateriaPrima, NOMBRE_RUBRO, placaTexto, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, gradoDeRecepcion, NOMBRE_RUBRO, placaTexto, RUBROS, resumenRubro, textoGradoRecepcion, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
 import {
   NOMBRE_EVENTO, condicionesYRechazos, dec1, dec2, humedadPorTramo, kgEntero, liquidoDe, minutosEnPlanta, pct1, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoMinutos, tiempos, toneladas, totales,
@@ -99,8 +99,8 @@ function Tabla({ cols, filas, pie }: { cols: Col[]; filas: (string | number)[][]
 }
 
 const grado = (g: number | null) => (g == null ? '—' : dec2(g));
-const gradoFila = (r: Recepcion) => (recibida(r) && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null);
-const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
+const gradoFila = (r: Recepcion) => textoGradoRecepcion(gradoDeRecepcion(r));
+const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
 
 function Rubros({ t }: { t: Totales }) {
   const filas = RUBROS.filter((r) => (t.rubros[r] ?? 0) > 0).map((r) => [NOMBRE_RUBRO[r], kgEntero(t.rubros[r]!), t.descuentoKg > 0 ? pct1(t.rubros[r]! / t.descuentoKg) : '—']);
@@ -143,7 +143,7 @@ export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], m
         <Text style={s.h2}>Detalle por camión ({detalle.length})</Text>
         <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Lote', w: 62 }, { t: 'Guía', w: 52 }, { t: 'Proveedor · producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 52, der: true }, { t: 'Decisión', w: 64 }]}
           filas={detalle.map((r) => [fechaCorta(r.fecha), r.lote?.codigo ?? '—', r.guia ?? '—', `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`,
-            recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', grado(gradoFila(r)), recibida(r) ? kgEntero(liquidoDe(r)) : '0', textoDecision(r).texto])}
+            recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', gradoFila(r), recibida(r) ? kgEntero(liquidoDe(r)) : '0', textoDecision(r).texto])}
           pie={['Total', '', '', 'Recibido (sin anuladas ni rechazadas)', kgEntero(todo.netoKg), '', kgEntero(todo.liquidoKg), '']} />
         <Pie e={e} />
       </Page>
@@ -197,7 +197,7 @@ export async function pdfResumenProveedor(e: Encabezado, p: { nombre: string; co
         <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Placa · guía', w: 78 }, { t: 'Producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Hum %', w: 32, der: true }, { t: 'Imp %', w: 32, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 50, der: true }, { t: 'Observación', w: 80 }]}
           filas={filas.map((r) => [fechaCorta(r.fecha), `${placaTexto(r.placa)}${r.guia ? ` · ${r.guia}` : ''}`, r.producto?.nombre ?? '—',
             recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', dec1(Number(r.humedad_pct)), r.impurezas_pct == null ? '—' : dec1(Number(r.impurezas_pct)),
-            grado(gradoFila(r)), recibida(r) ? kgEntero(liquidoDe(r)) : '0',
+            gradoFila(r), recibida(r) ? kgEntero(liquidoDe(r)) : '0',
             r.estado === 'rechazada' ? 'Rechazado' : r.decision === 'condicion' ? `Con condición${r.decision_motivo ? `: ${r.decision_motivo}` : ''}` : ''])}
           pie={['Total', `${filas.length} camiones`, '', kgEntero(t.netoKg), t.humedad == null ? '' : dec1(t.humedad), t.impurezas == null ? '' : dec1(t.impurezas), grado(t.grado), kgEntero(t.liquidoKg), '']} />
         <View style={s.dosCol} wrap={false}>

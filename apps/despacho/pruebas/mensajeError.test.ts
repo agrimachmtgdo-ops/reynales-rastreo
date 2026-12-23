@@ -32,7 +32,7 @@ test('23502, 23503, 22P02 y 22001', () => {
 test('se respeta lo que ya hacía: permisos, duplicados, función faltante, defecto', () => {
   assert.match(mensajeError({ message: 'new row violates row-level security policy for table "erp_pagos"' }), /No tiene permiso/);
   assert.match(mensajeError({ code: '23505', message: 'duplicate key value violates unique constraint "x"' }), /ya está registrado/);
-  assert.match(mensajeError({ code: 'PGRST202', message: 'Could not find the function public.vl_nota_registrar' }), /Falta aplicar una actualización/);
+  assert.match(mensajeError({ code: 'PGRST202', message: 'Could not find the function public.vl_nota_registrar' }), /todavía no está habilitada/);
   assert.equal(mensajeError(undefined, 'No se pudo aprobar.'), 'No se pudo aprobar.');
   assert.equal(mensajeError({ message: '' }, 'No se pudo aprobar.'), 'No se pudo aprobar.');
 });
@@ -48,10 +48,13 @@ test('los mensajes propios en español pasan sin cambios, con cualquier código'
   assert.equal(mensajeError('ERROR:  La nota ya fue anulada.'), 'La nota ya fue anulada.');
 });
 
-test('texto técnico en inglés desconocido: «No se pudo guardar. Detalle: …»', () => {
-  assert.equal(mensajeError({ code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }),
-    'No se pudo guardar. Detalle: JSON object requested, multiple (or no) rows returned');
-  assert.equal(mensajeError({ message: 'fetch failed' }, 'No se pudo registrar la nota'), 'No se pudo registrar la nota. Detalle: fetch failed');
+test('texto técnico en inglés desconocido: no se muestra; queda un código para el administrador', () => {
+  const m = mensajeError({ code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' });
+  assert.match(m, /^No se pudo guardar\. Intente de nuevo; .* código E-\w{5}\.$/);
+  assert.doesNotMatch(m, /JSON|PGRST/);
+  const r = mensajeError({ message: 'fetch failed' }, 'No se pudo registrar la nota');
+  assert.match(r, /^No se pudo registrar la nota\. Intente de nuevo/);
+  assert.doesNotMatch(r, /fetch/);
   assert.equal(esMensajePropio('fetch failed'), false);
   assert.equal(esMensajePropio('La nota ya fue anulada.'), true);
 });

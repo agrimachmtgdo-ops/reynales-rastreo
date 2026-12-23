@@ -1,3 +1,4 @@
+import { esFuncionFaltante, mensajeLectura } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerCuotas } from '@/lib/cobranzasServidor';
@@ -13,10 +14,12 @@ import { generarCuotas, unirSaldoInicial } from '@/app/(panel)/cobranzas/accione
  */
 export default async function PagosPedido({ pedido, cliente }: { pedido: string; cliente: string }) {
   const supabase = await crearClienteServidor();
-  const [{ data: ve, error: eVe }, { data: sem }] = await Promise.all([
+  const [{ data: ve, error: eVe }, { data: sem, error: eSem }] = await Promise.all([
     supabase.rpc('ve_cobranzas', { p_cliente: cliente }),
     supabase.rpc('semaforo_pago_pedido', { p_pedido: pedido }),
   ]);
+  const falla = [eVe, eSem].find((e) => e && !esFuncionFaltante(e) && e.code !== '42501');
+  if (falla) return <section className="tarjeta cob-pagos-pedido"><h2>Pagos</h2><p className="mensaje-error">{mensajeLectura('el estado de los pagos', falla)} No significa que el pedido esté pagado ni que no tenga cuotas.</p></section>;
   if (eVe) return null;
   const semaforo = SEMAFORO[(sem as Semaforo | null) ?? 'sin_cuotas'] ?? SEMAFORO.sin_cuotas;
   if (!ve) {
@@ -27,12 +30,15 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
       </section>
     );
   }
-  const [{ data }, { data: delCliente }, { data: gestiona }, { data: cond }] = await Promise.all([
+  const [{ data, error: eCuotas }, { data: delCliente }, { data: gestiona }, { data: cond }, ciclo] = await Promise.all([
     supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: pedido }),
     supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null }),
     supabase.rpc('gestiona_cobranzas'),
     supabase.from('condiciones_pedido').select('precio_t').eq('pedido_id', pedido).maybeSingle(),
+    // F3: sin su migración o sin acceso a ventas da error y no se ofrece el enlace.
+    supabase.rpc('erp_ciclo_pedido', { p_id: pedido }),
   ]);
+  if (eCuotas) return <section className="tarjeta cob-pagos-pedido"><h2>Pagos</h2><p className="mensaje-error">{mensajeLectura('las cuotas del pedido', eCuotas)} No significa que no tenga cuotas.</p></section>;
   const cuotas = leerCuotas(data);
   // R2 · facturas de antes del sistema de este cliente que aún no están unidas a un pedido.
   const saldosSueltos = gestiona ? leerCuotas(delCliente).filter((q) => q.origen === 'saldo_inicial' && !q.pedido_id) : [];
@@ -64,6 +70,7 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
         <h2 id="titulo-pagos">Pagos</h2>
         <span className={semaforo.clase}>{semaforo.texto}</span>
       </div>
+      {!ciclo.error && ciclo.data && <p className="ayuda"><Link href={`/erp/ventas/ciclo/${pedido}`}>Ver el pedido hasta el cobro</Link>: despachos, facturas y saldo.</p>}
       {!cuotas.length ? (
         <>
           {sinPrecio

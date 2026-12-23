@@ -14,7 +14,8 @@ export const CARGOS: Record<string, string> = {
 };
 
 export const ROLES_TERCERO: Record<string, string> = {
-  cliente: 'Cliente', proveedor: 'Proveedor', transportista: 'Transportista', cuadrilla: 'Cuadrilla', chofer: 'Chofer',
+  cliente: 'Cliente', proveedor: 'Proveedor', transportista: 'Transportista', productor: 'Productor', prestador: 'Prestador de servicios',
+  cuadrilla: 'Cuadrilla', chofer: 'Chofer', otro: 'Otro acreedor o deudor',
 };
 
 export const ESTADOS: Record<string, string> = {
@@ -22,6 +23,9 @@ export const ESTADOS: Record<string, string> = {
   registrada: 'Por aprobar', aprobada: 'Aprobada', parcial: 'Parcial', recibida: 'Recibida', rechazada: 'Rechazada', anulada: 'Anulada',
   registrado: 'Por aprobar', pagado: 'Pagado', rechazado: 'Rechazado', anulado: 'Anulado', propuesto: 'Por aprobar',
 };
+
+/** Un pago aprobado todavía no salió: «Precio aprobado» es solo de los lotes de soya. */
+export const estadoPago = (e: string) => (e === 'aprobado' ? 'Aprobado, por pagar' : ESTADOS[e] ?? e);
 
 export const MEDIOS: Record<string, string> = {
   transferencia: 'Transferencia', cheque: 'Cheque', efectivo: 'Efectivo', qr: 'QR', deposito: 'Depósito',
@@ -50,6 +54,9 @@ export function leerYo(data: unknown): Yo {
 }
 
 export const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v));
+
+/** Tipo de cambio con coma decimal: 6,97. */
+export const cambio = (v: unknown) => num(v).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 export function kilos(n: number): string {
   return `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
@@ -138,3 +145,33 @@ export const nombreCuenta = (c: { nombre: string; ultimos4: string | null }) => 
 
 /** Hoy en La Paz (AAAA-MM-DD). */
 export const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+
+/**
+ * De dónde viene una factura por cobrar, según lo que informa la base (`tipo` de erp_facturas_lista). «Saldo inicial»
+ * solo se escribe cuando la base lo dice: antes, toda factura sin venta del ERP (por ejemplo una nota de venta local)
+ * salía como saldo inicial.
+ */
+export function origenFactura(f: { venta_numero: number | null; tipo?: string | null }): string {
+  if (f.venta_numero) return `V-${f.venta_numero}`;
+  if (f.tipo === 'venta_local') return 'Venta local';
+  if (f.tipo === 'saldo_inicial') return 'Saldo inicial';
+  return 'Origen por verificar';
+}
+
+/**
+ * Cobertura de los saldos de caja y bancos: una cuenta sin saldo inicial aprobado, o un banco sin ninguna conciliación
+ * con su extracto, puede mostrar cero sin que ese sea el dinero que hay. Devuelve el aviso o null si todo está respaldado.
+ * `conBanco` = cuentas con al menos una conciliación (null = no se pudo leer).
+ */
+export function avisoCobertura(cuentas: Pick<CuentaPropia, 'id' | 'clase' | 'activa' | 'saldo_inicial_estado'>[], conBanco: Set<string> | null): string | null {
+  const activas = cuentas.filter((c) => c.activa);
+  if (activas.length === 0) return 'Cobertura incompleta: todavía no hay cuentas registradas, así que un saldo en cero no indica cuánto dinero hay.';
+  const sinInicial = activas.filter((c) => c.saldo_inicial_estado !== 'aprobado').length;
+  const sinExtracto = conBanco ? activas.filter((c) => c.clase === 'banco' && !conBanco.has(c.id)).length : 0;
+  const partes = [
+    sinInicial > 0 && `${sinInicial} de ${activas.length} ${activas.length === 1 ? 'cuenta' : 'cuentas'} sin saldo inicial aprobado`,
+    sinExtracto > 0 && `${sinExtracto} ${sinExtracto === 1 ? 'banco' : 'bancos'} sin conciliar con su extracto`,
+    !conBanco && 'no se pudieron leer las conciliaciones',
+  ].filter(Boolean);
+  return partes.length ? `Cobertura incompleta: ${partes.join('; ')}. Los saldos muestran lo registrado en el sistema, no el dinero comprobado.` : null;
+}

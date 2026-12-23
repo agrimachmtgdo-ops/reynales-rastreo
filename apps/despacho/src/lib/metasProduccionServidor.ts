@@ -19,11 +19,11 @@ export interface LineaMetas {
  * P4 · metas y umbrales por línea (metas_produccion). Si la base aún no tiene la función (migración sin aplicar),
  * todas las líneas usan las metas del plan y nadie las edita.
  */
-export async function cargarMetasProduccion(supabase: Cliente): Promise<{ porLinea: MetasPorLinea; lineas: LineaMetas[]; puedeEditar: boolean; disponible: boolean }> {
+export async function cargarMetasProduccion(supabase: Cliente): Promise<{ porLinea: MetasPorLinea; lineas: LineaMetas[]; puedeEditar: boolean; disponible: boolean; error: { code?: string; message?: string } | null }> {
   const { data, error } = await supabase.rpc('metas_produccion');
-  if (error || !data) return { porLinea: {}, lineas: [], puedeEditar: false, disponible: false };
+  if (error || !data) return { porLinea: {}, lineas: [], puedeEditar: false, disponible: false, error };
   const d = data as { puede_editar: boolean; lineas: LineaMetas[] };
   const porLinea: MetasPorLinea = {};
   for (const l of d.lineas ?? []) porLinea[l.linea_id] = leerMetas(l.valores);
-  return { porLinea, lineas: d.lineas ?? [], puedeEditar: !!d.puede_editar, disponible: true };
+  return { porLinea, lineas: d.lineas ?? [], puedeEditar: !!d.puede_editar, disponible: true, error: null };
 }

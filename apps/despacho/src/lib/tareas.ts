@@ -1,4 +1,5 @@
 /** Tareas de seguimiento comercial (W3c). */
+import { diaCortoBo } from './fechas.ts';
 
 export const ZONA_TAREAS = 'America/La_Paz';
 /** La Paz no cambia de hora en el año: siempre UTC−4. */
@@ -32,10 +33,9 @@ export const COLUMNAS_TAREA =
 export const diaLaPaz = (fecha: Date | string) => new Date(fecha).toLocaleDateString('en-CA', { timeZone: ZONA_TAREAS });
 export const horaLaPaz = (iso: string) =>
   new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_TAREAS }).format(new Date(iso));
-export const fechaCortaTarea = (iso: string) =>
-  new Intl.DateTimeFormat('es-BO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: ZONA_TAREAS }).format(new Date(iso)).replace(/\./g, '');
+export const fechaCortaTarea = (iso: string) => diaCortoBo(iso).toLowerCase();
 
-/** «15:00», «mañana 09:00», «vie 12 dic 10:00» según el día. */
+/** «15:00», «mañana 09:00», «vie 12/12/2026 10:00» según el día. */
 export function cuandoTarea(iso: string, ahora = new Date()): string {
   const d = diaLaPaz(iso);
   const hoy = diaLaPaz(ahora);

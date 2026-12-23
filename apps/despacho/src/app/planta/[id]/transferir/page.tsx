@@ -1,3 +1,5 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { detalleError } from '@/lib/errores';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -19,11 +21,14 @@ export default async function PaginaTransferir({ params }: { params: Promise<{ i
   const o = (op ?? { subproductos: [], silos: [], lotes: [] }) as { subproductos: { id: string; nombre: string }[]; silos: SiloDestino[]; lotes: LoteTurno[] };
 
   return (
+    <>
+    <AvisoLectura />
     <MarcoTurno datos={datos} activo="transferir" soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       {error && <div role="alert" className="mensaje-error">
-        {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' : error.message}
+        {error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}
       </div>}
       <Transferir turnoId={id} linea={t.linea?.nombre ?? ''} subproductos={o.subproductos} silos={o.silos} lotes={o.lotes} />
     </MarcoTurno>
+    </>
   );
 }

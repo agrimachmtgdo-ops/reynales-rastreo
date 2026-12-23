@@ -29,3 +29,14 @@ test('cantidad vacía o cero no reparte', () => {
   assert.equal(repartir([L('a', '2027-06-01', 10)], 0, HOY).lineas.length, 0);
   assert.equal(repartir([L('a', '2027-06-01', 10)], Number.NaN, HOY).lineas.length, 0);
 });
+
+test('toma primero lo reservado para el pedido y respeta lo retenido y lo de otra venta', () => {
+  const r = repartir([
+    { ...L('a', '2027-06-01', 300), libre_kg: 5000, propio_kg: 0 },
+    { ...L('b', '2027-07-01', 500), libre_kg: 20000, propio_kg: 15000 },
+    { ...L('c', '2027-05-01', 90), libre_kg: 0, propio_kg: 0 },
+  ], 450, HOY);
+  assert.deepEqual(r.lineas.map((x) => [x.id, x.cantidad]), [['b', 400], ['a', 50]]);
+  assert.equal(r.disponible, 500);
+  assert.equal(r.falta, 0);
+});

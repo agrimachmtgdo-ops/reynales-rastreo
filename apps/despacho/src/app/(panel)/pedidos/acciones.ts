@@ -71,7 +71,7 @@ export async function cambiarPrioridad(pedido: string, _: Resultado | null, f: F
 
 function mensajePrioridad(m: string): string {
   return m.includes('cambiar_prioridad_pedido') && m.includes('Could not find')
-    ? 'Falta aplicar en Supabase la migración de la prioridad del pedido.'
+    ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
     : mensajeAmable(m);
 }
 
@@ -204,7 +204,7 @@ export async function cambiarFechaCarga(envio: string, pedido: string, _: Result
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
   if (error) {
-    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : mensajeError(error) };
+    return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/programa');
@@ -342,7 +342,7 @@ function mensajeAmable(m: string): string {
   if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
-  if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
+  if (m.includes('Could not find the function')) return 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
   return mensajeError(m);
 }
 
@@ -361,4 +361,42 @@ export async function fijarPuntoMedicion(pedido: string, _: Resultado | null, f:
   revalidatePath('/pedidos/punto-medicion');
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Punto de medición guardado.' };
+}
+
+/** Propone reconocer hechos anteriores al sistema (entrega, venta local, cobro, factura). No cambia nada hasta que Gerencia la aplique. */
+export async function proponerRegularizacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const monto = texto(f, 'cobro_monto');
+  const importe = monto ? leerNumero(monto) : null;
+  if (monto && (importe == null || importe <= 0)) return { ok: false, mensaje: 'Revise el importe cobrado.', campo: 'cobro_monto', errorCampo: 'Número no válido.' };
+  const entrega = f.get('entrega') === 'si';
+  if (entrega && !esFecha(texto(f, 'entrega_fecha'))) return { ok: false, mensaje: 'Escriba la fecha de la última entrega.', campo: 'entrega_fecha', errorCampo: 'Dato obligatorio.' };
+  if (importe != null && !texto(f, 'archivo')) return { ok: false, mensaje: 'Adjunte el comprobante del cobro.' };
+  // Los datos del cobro solo viajan si hay importe: una moneda elegida sin importe no es un cobro.
+  const cobro = importe == null ? {} : Object.fromEntries(['cobro_moneda', 'cobro_fecha', 'cobro_cuenta', 'cobro_operacion'].map((k) => [k, texto(f, k)]));
+  const datos = {
+    entrega, entrega_fecha: texto(f, 'entrega_fecha'), notas: f.getAll('nota').map(String), cobro_monto: importe, ...cobro,
+    ...Object.fromEntries(['factura_numero', 'factura_fecha', 'motivo', 'respaldo', 'diferencia_motivo', 'archivo'].map((k) => [k, texto(f, k)])),
+  };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_proponer', { p_pedido: pedido, p_datos: datos });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Propuesta enviada. Falta que Gerencia General la aplique.' };
+}
+
+/** Gerencia General aplica o rechaza la regularización. */
+export async function decidirRegularizacion(pedido: string, id: string, aplicar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_decidir', { p_id: id, p_aplicar: aplicar, p_nota: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/pedidos', 'layout');
+  return { ok: true, mensaje: aplicar ? 'Regularización aplicada.' : 'Propuesta rechazada.' };
+}
+
+export async function anularRegularizacion(pedido: string, id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_anular', { p_id: id, p_motivo: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/pedidos', 'layout');
+  return { ok: true, mensaje: 'Regularización anulada. El pedido volvió a como estaba.' };
 }

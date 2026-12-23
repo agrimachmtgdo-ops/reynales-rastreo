@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useRef, useState } from 'react';
 import { prepararDocumento } from '@/lib/comprimir';
 import { subirConAvance } from '@/lib/subir';
@@ -10,7 +11,7 @@ import { subirConAvance } from '@/lib/subir';
  * obligatorio, el formulario no se envía.
  */
 export default function ArchivoErp({ carpeta, nombre, etiqueta, obligatorio = false, ayuda }: {
-  carpeta: 'recepciones' | 'extractos'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
+  carpeta: 'recepciones' | 'extractos' | 'turnos-excepcion' | 'regularizaciones'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
 }) {
   const [ruta, setRuta] = useState('');
   const campo = useRef<HTMLInputElement>(null);
@@ -30,7 +31,7 @@ export default function ArchivoErp({ carpeta, nombre, etiqueta, obligatorio = fa
       setRuta(destino);
       setEstado({ fase: 'listo', texto: archivos.length > 1 ? `${archivos.length} hojas en un PDF` : archivos[0]!.name });
     } catch (err) {
-      setEstado({ fase: 'error', texto: err instanceof Error ? err.message : 'No se pudo subir el archivo.' });
+      setEstado({ fase: 'error', texto: mensajeExcepcion(err, 'No se pudo subir el archivo.') });
     }
   };
 

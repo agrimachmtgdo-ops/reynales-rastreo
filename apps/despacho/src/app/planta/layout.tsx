@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import MarcoPanel from '@/componentes/MarcoPanel';
 import ColaPlanta from './ColaPlanta';
 import { empresaPublica } from '@/lib/empresa';
@@ -23,11 +23,11 @@ export default async function LayoutPlanta({ children }: { children: React.React
   if (!data?.claims) redirect('/login');
   const [{ data: perfil }, { data: permisos }] = await Promise.all([
     supabase.from('usuarios').select('nombre, activo').eq('id', data.claims.sub).maybeSingle(),
-    consultarPermisos(supabase),
+    consultarPermisosYModulos(supabase),
   ]);
   if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} arriba={<ColaPlanta />}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} tactil arriba={<ColaPlanta />}>
       <div className="tn-pagina">{children}</div>
     </MarcoPanel>
   );

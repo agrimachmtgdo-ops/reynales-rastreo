@@ -1,3 +1,6 @@
+import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import AvisoLectura from '@/componentes/AvisoLectura';
+import { diaCortoBo } from '@/lib/fechas';
 import { nombrePais } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
@@ -12,6 +15,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
 import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho } from '@/lib/pedidos';
+import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import {
   camionesCubiertos, ESTADO_SOLICITUD, fechaCarga, nombreSemaforoTramo2, semaforoTramo2, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
@@ -41,6 +45,8 @@ const ETAPA_CAMION: Record<string, string> = {
 /** Un envío del programa: requerimiento de camiones, pedidos por transportista, misión y camiones. */
 export default async function PaginaEnvio({ params }: { params: Promise<{ envio: string }> }) {
   const { envio } = await params;
+  const sinAcceso = await avisoSinAcceso(`/programa/${envio}`);
+  if (sinAcceso) return sinAcceso;
   const supabase = await crearClienteServidor();
   const empresa = await empresaPublica();
   const [{ data: filas }, { data: dias }, { data: permisos }] = await Promise.all([
@@ -165,8 +171,9 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const necesarios = Math.max(1, f.camiones_necesarios);
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
+  const tramos = await tramosPlaneados(supabase, [f.envio_id]);
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, f.transbordo ? 2 : 1);
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, tramos.get(f.envio_id) ?? (f.transbordo ? 2 : 1));
   const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${nombrePais(f.destino_pais)})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
@@ -192,6 +199,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     : enEspera > 0 ? { clase: 'chip-dorado', texto: `${enEspera} en espera` } : { clase: 'chip-alerta', texto: `Faltan ${faltan}` };
 
   return (
+    <>
+    <AvisoLectura />
     <div className="pagina-envio">
       <div className="cabecera-pagina">
         <div>
@@ -729,15 +738,13 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         </aside>
       </div>
     </div>
+    </>
   );
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-/** «Lun 30 nov» */
+/** «Lun 30/11/2026» */
 function fechaCorta(f: string) {
-  const d = DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]!;
-  return `${d.charAt(0).toUpperCase()}${d.slice(1)} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+  return diaCortoBo(f.slice(0, 10));
 }
 function iniciales(nombre: string) {
   const p = nombre.trim().split(/\s+/).filter((x) => /^[\p{L}\d]/u.test(x));

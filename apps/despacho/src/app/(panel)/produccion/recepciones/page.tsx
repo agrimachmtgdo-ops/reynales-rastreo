@@ -1,8 +1,10 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { SELECT_RECEPCION, esMateriaPrima, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, placaTexto, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { faltaFotoBoleta } from '@/lib/boletaRecepcion';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 import ComprasErp, { PestanasRecepciones, contarPorLlegar } from './ComprasErp';
 
@@ -23,6 +25,8 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   if (sp.vista === 'compras' || sp.vista === 'recibidas') {
     const supabase = await crearClienteServidor();
     return (
+      <>
+      <AvisoLectura />
       <section className="rp-pagina">
         <div className="rp-cabecera">
           <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Recepciones</span></p>
@@ -31,6 +35,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
         </div>
         <ComprasErp supabase={supabase} vista={sp.vista} compra={sp.compra} ok={sp.ok} error={sp.error} />
       </section>
+      </>
     );
   }
   const ver = FILTROS.some(([c]) => c === sp.ver) ? sp.ver! : 'todas';
@@ -63,7 +68,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
     </div>
   );
   if (error) {
-    return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
+    return <><AvisoLectura /><section className="rp-pagina">{cabecera()}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section></>;
   }
 
   // La lista y las cifras muestran solo recepciones cerradas (con neto y lote); las abiertas van en la cola de arriba.
@@ -102,6 +107,8 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const nombreTipo = new Map((tiposSilo ?? []).map((p) => [p.id as string, p.nombre as string]));
 
   return (
+    <>
+    <AvisoLectura />
     <section className="rp-pagina">
       {cabecera(
         <div className="rp-acciones">
@@ -193,7 +200,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
                     {r.grado != null && !anulada && <small>Grado {textoGrado(Number(r.grado))} · líquido {kg(Number(r.neto_kg) - Number(r.descuento_kg))}</small>}</span>
                   <span role="cell" data-etiqueta="Hum. · Imp." className={sobre && !anulada ? 'oro' : undefined}>{pct(r.humedad_pct)} · {pct(r.impurezas_pct)}</span>
                   <span role="cell" data-etiqueta="Silo">{r.silo?.codigo}</span>
-                  <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}</span></span>
+                  <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}</span>{faltaFotoBoleta(r) && <small>Falta la foto de la boleta</small>}</span>
                 </Link>
               );
             })}
@@ -235,5 +242,6 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
         </aside>
       </div>
     </section>
+    </>
   );
 }

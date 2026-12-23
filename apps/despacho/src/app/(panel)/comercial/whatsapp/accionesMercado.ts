@@ -14,7 +14,7 @@ export async function unirImportador(conversacion: string, ruc: string, _: Resul
   const { error } = await supabase.rpc('mercado_unir_importador', { p_conversacion: conversacion, p_ruc: ruc });
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
-    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración del panel Mercado (20271013000100).' : mensajeError(error) };
+    return { ok: false, mensaje: falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : mensajeError(error) };
   }
   revalidatePath('/comercial/whatsapp');
   return { ok: true, mensaje: `RUC ${ruc} anotado en el prospecto de la conversación.` };

@@ -1,4 +1,5 @@
-import { crearClienteServidor } from '@/lib/supabase/server';
+import { detalleError } from '@/lib/errores';
+import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { empresaPublica } from '@/lib/empresa';
@@ -13,11 +14,11 @@ export const dynamic = 'force-dynamic';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const ESTADO: Record<string, string> = { abierto: 'Abierto', cerrado: 'Por aprobar', aprobado: 'Aprobado' };
-const FUENTE: Record<string, string> = { horometro: 'Horómetro', mixta: 'Horómetro y horario', horario: 'Horario del turno' };
+const FUENTE: Record<string, string> = { horometro: 'Horómetro', mixta: 'Horómetro y horario', horario: 'Horario del turno', manual: 'Anotadas a mano', desconocido: 'Sin registro histórico' };
 const fechaTexto = (f: string) => f.split('-').reverse().join('/');
 
 /** Reportes de producción en Excel: las tres pestañas de P3, una hoja cada una, con el mismo período y línea. */
-export async function GET(peticion: Request) {
+async function generar(peticion: Request) {
   const q = new URL(peticion.url).searchParams;
   const hoy = hoyBolivia();
   const hasta = FECHA.test(q.get('hasta') ?? '') ? q.get('hasta')! : hoy;
@@ -33,7 +34,7 @@ export async function GET(peticion: Request) {
     supabase.rpc('turnos_produccion', args), supabase.rpc('paradas_produccion', args), supabase.rpc('resumen_produccion', args),
   ]);
   const error = t.error ?? p.error ?? r.error;
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: error.code === '42501' ? 403 : 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: error.code === '42501' ? 403 : 500 });
   const turnos = (t.data ?? []) as TurnoProduccion[];
   const paradas = (p.data ?? []) as ParadaProduccion[];
   const resumen = ((r.data ?? []) as ResumenLinea[]).filter((x) => x.turnos > 0);
@@ -52,7 +53,7 @@ export async function GET(peticion: Request) {
       filas: [
         ...turnos.map((x) => [fechaTexto(x.fecha), x.turno ?? '', x.linea,
           x.productos.map((pp) => `${pp.producto} (${presentacionTexto(pp.presentacion)})`).join(' · '),
-          Number(x.envasado_kg), Number(x.envasado_unidades), x.estimado ? Number(x.llenado_kg) : null, Number(x.horario_h), Number(x.marcha_h),
+          Number(x.envasado_kg), Number(x.envasado_unidades), x.estimado ? Number(x.llenado_kg) : null, Number(x.horario_h), x.marcha_h == null ? null : Number(x.marcha_h),
           FUENTE[x.fuente] ?? x.fuente, Number(x.marcha_h) > 0 && !kgHoraDudoso(x) ? Math.round(Number(x.envasado_kg) / Number(x.marcha_h)) : null,
           x.disponibilidad_pct === null ? null : Number(x.disponibilidad_pct), Number(x.parada_min), ESTADO[x.estado] ?? x.estado]),
         ['Total', `${tot.turnos} turnos`, '', '', tot.envasadoKg, tot.unidades, tot.llenadoKg || null, tot.horarioH, tot.marchaH, '', tot.kgPorHora, tot.disponibilidadPct, tot.paradaMin, ''],
@@ -119,7 +120,7 @@ async function manoObraXlsx(supabase: Awaited<ReturnType<typeof crearClienteServ
   }
   if (!linea) return new Response('No hay líneas de planta activas.', { status: 404 });
   const { data, error } = await supabase.rpc('mano_obra_turnos', { p_desde: desde, p_hasta: hasta, p_linea: linea });
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: error.code === '42501' ? 403 : 500 });
+  if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: error.code === '42501' ? 403 : 500 });
   const d = (data ?? { ve_costo: false, turnos: [] }) as ManoObra;
   const ve = d.ve_costo;
   const nombre = d.turnos[0]?.linea ?? 'Línea';
@@ -179,3 +180,5 @@ async function manoObraXlsx(supabase: Awaited<ReturnType<typeof crearClienteServ
     headers: { 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="mano-de-obra-${desde}-al-${hasta}.xlsx"`, 'Cache-Control': 'no-store' },
   });
 }
+
+export const GET = descarga(generar);

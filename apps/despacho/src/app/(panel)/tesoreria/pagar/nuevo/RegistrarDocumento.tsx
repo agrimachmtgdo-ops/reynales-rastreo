@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -115,7 +116,7 @@ export default function RegistrarDocumento({ terceros, conceptos, centros, hoy, 
       setCuotas([{ montoTxt: '', vence: hoy, prioridad: 'normal' }]);
       router.refresh();
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar.') });
     } finally {
       setOcupado(false);
     }

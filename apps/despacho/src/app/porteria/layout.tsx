@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import MarcoPanel from '@/componentes/MarcoPanel';
 import { empresaPublica } from '@/lib/empresa';
 import { tituloPagina } from '@/lib/empresaDatos';
@@ -21,11 +21,11 @@ export default async function LayoutPorteria({ children }: { children: React.Rea
   if (!data?.claims) redirect('/login');
   const [{ data: perfil }, { data: permisos }] = await Promise.all([
     supabase.from('usuarios').select('nombre, activo').eq('id', data.claims.sub).maybeSingle(),
-    consultarPermisos(supabase),
+    consultarPermisosYModulos(supabase),
   ]);
   if (!perfil?.activo || !permisos.usaPorteria) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} tactil>
       <div className="pt-pagina">{children}</div>
     </MarcoPanel>
   );

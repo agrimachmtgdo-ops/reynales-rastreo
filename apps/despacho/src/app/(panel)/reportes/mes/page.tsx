@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { cargarDatosMes, indicadoresDelMes, leerMes, notasDelMes } from '@/lib/reporteMesServidor';
 import { fichasTransportistas, formatoHoras, formatoPct, formatoTn, hoyBolivia, servicioPor } from '@/lib/reportes';
@@ -63,6 +64,7 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
 
   return (
     <>
+      <AvisoLectura />
       <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} vePlanta={permisos.veReportesPlanta} logo
         titulo={`Reporte de ${d.actual.nombre}`}
         descripcion={<>

@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
 
-const MIGRACION = 'Falta aplicar en Supabase la migración de personal (20280324000100_personal_equipos_turno.sql).';
+const MIGRACION = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);

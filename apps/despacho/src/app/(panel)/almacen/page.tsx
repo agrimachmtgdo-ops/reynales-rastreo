@@ -1,3 +1,4 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import ChipPagoPedido, { leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -163,6 +164,8 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   const puedeVer = permisos.registraCarga;
 
   return (
+    <>
+    <AvisoLectura />
     <section className="tarjeta pagina-almacen">
       <div className="almacen-cabecera">
         <div>
@@ -228,7 +231,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                   <span className="por-llegar-datos">
                     <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> <ChipPrioridad prioridad={prioridadDe(c)?.prioridad} titulo={prioridadDe(c)?.motivo} /> <ChipPagoPedido pago={pagoDe(c)} /> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
                     <span className="por-llegar-hora">
-                      {p ? <>Presentación {diaBo(p) === hoy ? horaBo(p) : `${diaBo(p).slice(8)}/${diaBo(p).slice(5, 7)} ${horaBo(p)}`}</> : 'Sin hora de presentación'}
+                      {p ? <>Presentación {diaBo(p) === hoy ? horaBo(p) : `${diaBo(p).slice(8, 10)}/${diaBo(p).slice(5, 7)}/${diaBo(p).slice(0, 4)} ${horaBo(p)}`}</> : 'Sin hora de presentación'}
                       {retraso > 0 && <strong className="retraso"> · {formatoEspera(retraso)} de retraso</strong>}
                     </span>
                   </span>
@@ -314,5 +317,6 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
         </details>
       )}
     </section>
+    </>
   );
 }

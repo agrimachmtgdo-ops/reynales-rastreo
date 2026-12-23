@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
 
-const FALTA = 'Falta aplicar en Supabase la migración de la fase 1 de producción (20280210000100_produccion_f1_medicion.sql).';
+const FALTA = 'Esta función todavía no está habilitada. Avise al administrador del sistema.';
 const limpio = (m: string) => mensajeError(m);
 
 /** ADMINISTRADOR: enciende o apaga un control de la revisión de producción, con motivo (queda en el historial). */
@@ -27,7 +27,7 @@ export async function fijarValorControl(clave: string, _: Resultado | null, f: F
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_valor_control_produccion', { p_clave: clave, p_valor: valor, p_motivo: motivo.slice(0, 300) });
   if (error) {
-    return { ok: false, mensaje: error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de la fase 2 de producción (20280211000100_produccion_f2_controles.sql).' : limpio(error.message) };
+    return { ok: false, mensaje: error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : limpio(error.message) };
   }
   revalidatePath('/produccion/controles');
   return { ok: true, mensaje: 'Umbral cambiado.' };

@@ -1,4 +1,5 @@
 'use client';
+import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fueraDeLimite, leerValor, textoLimite, type Momento, type Parametro } from '@/lib/calidad';
@@ -112,7 +113,7 @@ export default function FormularioAnalisis({
         router.refresh();
       }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar.' });
+      setEstado({ tipo: 'error', texto: mensajeExcepcion(err, 'No se pudo guardar.') });
     } finally {
       setOcupado(false);
     }

@@ -1,9 +1,10 @@
+import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import { NOMBRE_RUBRO, RUBROS, fechaHora, placaTexto, textoGrado } from '@/lib/recepciones';
+import { NOMBRE_RUBRO, RUBROS, fechaHora, gradoDeRecepcion, placaTexto, textoGrado, textoGradoRecepcion } from '@/lib/recepciones';
 import {
   baseProveedores, consultaFiltros, dec1, kgEntero, leerFiltros, liquidoDe, pct1, porGrupo, recibida, rubroPrincipal, textoDecision, textoPeriodo,
   toneladas, totales,
@@ -29,7 +30,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
     <NavReportes activa="proveedores-planta" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
       titulo={titulo} descripcion={descripcion} acciones={acciones} />
   );
-  if (!permisos.veReportesPlanta) return <>{nav('Proveedores')}<SinAccesoPlanta /></>;
+  if (!permisos.veReportesPlanta) return <><AvisoLectura />{nav('Proveedores')}<SinAccesoPlanta /></>;
 
   const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase)]);
   const base = baseProveedores(filas, f, opciones.productos);
@@ -43,6 +44,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
 
   return (
     <>
+      <AvisoLectura />
       {nav(titulo, <AccionesRecepcionesReporte base={RUTA} f={f} pdfTexto={uno ? 'PDF del proveedor' : 'PDF'} />,
         uno ? 'Camiones, calidad y descuentos del proveedor en el período, con su resumen imprimible para entregarle.' : undefined)}
       <BarraRecepcionesReporte ruta={RUTA} f={f} opciones={opciones} hoy={hoy} />
@@ -128,7 +130,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
                     {camiones.map((r) => {
                       const ok = recibida(r);
                       const d = textoDecision(r);
-                      const gr = ok && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null;
+                      const gr = gradoDeRecepcion(r);
                       return (
                         <tr key={r.id} className={r.anulada_en ? 'rr-anulada' : undefined}>
                           <td><Link href={`/produccion/recepciones/${r.id}`}>{fechaHora(r.fecha)}</Link></td>
@@ -136,7 +138,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
                           <td className="numero">{ok ? kgEntero(Number(r.neto_kg)) : '0'}</td>
                           <td className="numero">{dec1(Number(r.humedad_pct))}</td>
                           <td className="numero">{r.impurezas_pct == null ? '—' : dec1(Number(r.impurezas_pct))}</td>
-                          <td className={`numero${gr != null && gr < metas.grado ? ' rr-oro' : ''}`}>{g2(gr)}</td>
+                          <td className={`numero${gr === 'sin_analisis' || (gr != null && gr < metas.grado) ? ' rr-oro' : ''}`}>{textoGradoRecepcion(gr)}</td>
                           <td className="numero"><strong>{ok ? kgEntero(liquidoDe(r)) : '0'}</strong></td>
                           <td><span className={`rp-pildora ${d.clase === 'verde' ? '' : d.clase}`}>{d.texto}</span></td>
                         </tr>
