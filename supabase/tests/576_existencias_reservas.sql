@@ -241,6 +241,44 @@ select id as lw from public.vl_lineas where nota_id = :'nw' \gset
 select pg_temp.como(:'con'); select public.vl_cobrar(:'nw', '{"medio":"efectivo"}'); select pg_temp.como(:'alm');
 select pg_temp.verificar(pg_temp.error_de(format('select public.vl_cargar(%L, %L)', :'nw', jsonb_build_array(jsonb_build_object('linea_id', :'lw', 'lote_id', :'m3', 'sacos', 10)))) like '%en análisis» y Calidad no lo liberó%', 'una venta cobrada no libera el producto en análisis');
 select public.cargar_lote_producido(:'aq', :'m5', 10) as cm5 \gset
+-- La salida mira el producto en ese momento, no el día de la carga.
+savepoint salida_calidad;
+savepoint conforme;
+update public.asignaciones set salida_porteria = now(), salida_porteria_por = :'alm', salida_porteria_autorizada = true where id = :'aq';
+select pg_temp.verificar(not exists (select 1 from public.exi_eventos where lote_id = :'m5' and accion = 'salida_retenida'), 'liberado y vigente, sale sin aviso');
+rollback to conforme;
+reset role; update public.lotes_producidos set vence = (now() at time zone 'America/La_Paz')::date where id = :'m5'; select pg_temp.como(:'alm');
+select pg_temp.verificar(public.exi__salida_pendientes(:'aq') = '{}', 'el día de su vencimiento todavía puede salir');
+update public.lotes_producidos set vence = (now() at time zone 'America/La_Paz')::date - 1 where id = :'m5';
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%HI-576-13 está vencido%', 'cargado vigente y estacionado hasta después de vencer: no sale');
+select pg_temp.verificar(public.exi__salida_pendientes(:'aq') = array['Calidad: lote HI-576-13 vencido'], 'Portería recibe el lote y la causa');
+insert into public.erp_despacho_autorizaciones (asignacion_id, tipo, accion, motivo, autorizado_por) values (:'aq', 'credito', null, 'Gerencia autoriza el crédito', :'ger'), (:'aq', 'peso', 'repesado', 'Gerencia acepta la diferencia', :'ger');
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%está vencido%', 'una autorización comercial o de peso no reemplaza a Calidad');
+savepoint irregular;
+update public.asignaciones set salida_porteria = now(), salida_porteria_por = :'alm', salida_porteria_autorizada = false, salida_porteria_motivo = 'Salió sin avisar a nadie' where id = :'aq';
+select pg_temp.verificar((select motivo = 'Salió vencido' and kg = 500 from public.exi_eventos where lote_id = :'m5' and accion = 'salida_retenida'), 'si ya se fue, la salida irregular se registra y queda señalada con su causa');
+rollback to conforme;
+select public.decidir_lote(:'m5', 'retener', 'Se revoca la liberación');
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%está retenido%', 'liberación revocada después de cargar: no sale');
+rollback to conforme;
+select public.exi_retener(:'m5', 30, 'Muestra dudosa en el piso') as rp1 \gset
+select pg_temp.verificar(public.exi__salida_pendientes(:'aq') = '{}', 'si la parte retenida está en el piso, el camión sale con lo liberado');
+select public.exi_retener(:'m5', 4, 'Cuatro sacos del camión en duda') as rp2 \gset
+select pg_temp.verificar((select kg = 200 and causa = 'retenido en parte' from public.exi__salida_observada(:'aq', null)), 'la parte retenida que está arriba del camión: 4 sacos');
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%retenido en parte%', 'con sacos retenidos arriba, no sale');
+select pg_temp.verificar((select fisico_kg = 2000 and fisico_kg = retenido_kg + reservado_kg + disponible_kg + en_carga_kg from public.exi_existencias() where lote_id = :'m5'), 'retener lo cargado no rompe el cuadre de existencias');
+select pg_temp.verificar(pg_temp.error_de(format('select public.exi_retener(%L, 7, ''Más de lo que hay'')', :'m5')) like '%Solo se pueden retener 6 sacos%', 'no se retiene más de lo que existe');
+select public.exi_retencion_decidir(:'rp2', 'liberar', null, 'Laboratorio conforme con la muestra');
+select pg_temp.verificar(public.exi__salida_pendientes(:'aq') = '{}', 'al liberar esa parte, el camión puede salir');
+rollback to conforme;
+insert into public.cargas_lote (asignacion_id, producto_id, lote, presentacion, unidades, kg) values (:'aq', :'hi', 'SIN-REGISTRO', 'saco_50', 2, 100);
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%SIN-REGISTRO no está en inventario%', 'un lote que no existe en inventario no se da por bueno');
+rollback to conforme;
+select public.quitar_lote(:'cm5');
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%no tiene lotes registrados%', 'un camión sin lotes registrados tampoco');
+rollback to conforme;
+select pg_temp.verificar(pg_temp.error_de(format('update public.lotes_producidos set estado = ''rechazado'' where id = %L', :'m5')) is not null, 'el producto terminado no se rechaza: se retiene y se da de baja, y retenido no sale');
+rollback to salida_calidad;
 select public.decidir_lote(:'m5', 'retener', 'Reclamo del laboratorio');
 select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_por = %L, salida_porteria_autorizada = true where id = %L', :'alm', :'aq')) like '%No puede salir: el lote HI-576-13%', 'retenido con el camión cargado: Portería no lo deja salir');
 select pg_temp.como(:'ger'); select public.exi_politica_guardar(null, false); select pg_temp.como(:'alm');

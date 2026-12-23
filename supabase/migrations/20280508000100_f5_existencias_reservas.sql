@@ -372,20 +372,55 @@ begin
 end $$;
 create trigger cargas_lote_exi_a_mano before insert on public.cargas_lote for each row when (new.lote_producido_id is null) execute function public.exi__trg_lote_a_mano();
 
--- Si Calidad retiene el lote con el camión ya cargado, Portería tampoco lo deja salir. La salida que informa el teléfono del chofer no se traba (el camión ya se fue): queda el aviso.
+-- Lo que Calidad objeta de un camión o de una venta local YA cargados. Se mira el producto en el momento de salir, no el día de la carga:
+-- retenido, en análisis, rechazado, liberación revocada o vencido mientras esperaba, y la parte retenida que ya está arriba del camión.
+-- Una carga sin lote de inventario no se puede verificar: tampoco se da por buena.
+create function public.exi__salida_observada(p_asignacion uuid, p_nota uuid)
+returns table (lote_id uuid, codigo text, causa text, kg numeric)
+language sql stable security definer set search_path = public as $$
+  with c as (
+    select coalesce(x.lote_producido_id, (select l.id from public.lotes_producidos l where l.clase = 'terminado' and l.codigo = upper(btrim(x.lote)) limit 1)) as lote, btrim(x.lote) as escrito, x.kg
+      from public.cargas_lote x where x.asignacion_id = p_asignacion
+    union all
+    select v.lote_id, null, v.kg from public.vl_cargas v where v.nota_id = p_nota and not v.devuelta
+  ), g as (select c.lote, case when c.lote is null then c.escrito end as escrito, sum(c.kg) as kg from c group by 1, 2)
+  select g.lote, coalesce(l.codigo, g.escrito),
+         case when g.lote is null then 'sin lote de inventario'
+              when coalesce(e.impedimento, case when l.estado <> 'liberado' then l.estado end) is not null then lower(coalesce(e.impedimento, l.estado))
+              else 'retenido en parte' end,
+         case when g.lote is null or e.impedimento is not null or l.estado <> 'liberado' then g.kg else least(g.kg, r.kg - e.saldo_kg) end
+    from g left join public.lotes_producidos l on l.id = g.lote
+    left join lateral public.exi__lotes(array[g.lote]) e on g.lote is not null
+    -- Lo retenido que no está en el piso está cargado: mientras no se resuelva, cualquier camión con ese lote puede llevarlo.
+    left join lateral (select coalesce(sum(t.kg - t.resuelto_kg), 0) as kg from public.exi_retenciones t where t.lote_id = g.lote and t.resuelto_kg < t.kg) r on true
+   where g.lote is null or e.impedimento is not null or l.estado <> 'liberado' or r.kg > e.saldo_kg
+  union all
+  select null, null, 'sin lotes registrados', null
+    from public.asignaciones a where a.id = p_asignacion and coalesce(a.tramo, 1) = 1 and not exists (select 1 from public.cargas_lote x where x.asignacion_id = a.id)
+$$;
+
+-- Lo mismo en palabras para Portería. Vacío si Calidad no es obligatoria: entonces solo queda el aviso.
+create function public.exi__salida_pendientes(p_asignacion uuid) returns text[]
+language sql stable security definer set search_path = public as $$
+  select case when public.exi_calidad_obligatoria() then coalesce((select array_agg('Calidad: ' || coalesce('lote ' || o.codigo || ' ', '') || o.causa order by o.codigo) from public.exi__salida_observada(p_asignacion, null) o), '{}') else '{}' end
+$$;
+
+-- Portería no autoriza la salida de un producto que Calidad objeta, aunque Comercial o Finanzas la hayan autorizado.
+-- Si el camión ya se fue igual, la salida se registra como irregular (con motivo, desde Portería) o por el teléfono del chofer: queda el aviso.
 create function public.exi__trg_salida() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare r record; v_local boolean := tg_table_name = 'vl_notas';
+declare r record; v_local boolean := tg_table_name = 'vl_notas'; j jsonb := to_jsonb(new);
 begin
-  for r in select l.id, l.codigo, l.estado, sum(c.kg) as kg
-             from (select lote_producido_id as lote, kg from public.cargas_lote where not v_local and asignacion_id = new.id
-                   union all select lote_id, kg from public.vl_cargas where v_local and nota_id = new.id and not devuelta) c
-             join public.lotes_producidos l on l.id = c.lote where l.estado <> 'liberado' group by 1, 2, 3 loop
-    if public.exi_calidad_obligatoria() and (v_local or to_jsonb(new) ->> 'salida_porteria' is not null) then
-      raise exception 'No puede salir: el lote % está retenido y Calidad no lo liberó. Quítelo de la carga o pida su liberación.', r.codigo;
+  for r in select * from public.exi__salida_observada(case when not v_local then new.id end, case when v_local then new.id end) loop
+    if public.exi_calidad_obligatoria() and (v_local or (j ->> 'salida_porteria' is not null and coalesce((j ->> 'salida_porteria_autorizada')::boolean, true))) then
+      if r.lote_id is null then raise exception 'No puede salir: %. Almacén debe registrar el lote de inventario para que Calidad lo verifique.',
+        case when r.codigo is null then 'el camión no tiene lotes registrados' else 'el lote ' || r.codigo || ' no está en inventario' end; end if;
+      raise exception 'No puede salir: el lote % está % y Calidad no lo liberó. Quítelo de la carga o pida su liberación.', r.codigo, r.causa;
     end if;
-    insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg)
-    values (r.id, case when not v_local then public.exi__pedido_de_asignacion(new.id) end, case when v_local then new.id end, 'salida_retenida', r.kg);
+    if r.lote_id is not null then
+      insert into public.exi_eventos (lote_id, pedido_id, nota_id, accion, kg, motivo)
+      values (r.lote_id, case when not v_local then public.exi__pedido_de_asignacion(new.id) end, case when v_local then new.id end, 'salida_retenida', r.kg, 'Salió ' || r.causa);
+    end if;
   end loop;
   return new;
 end $$;
@@ -447,7 +482,7 @@ create trigger movimientos_lote_exi_despues after insert on public.movimientos_l
 
 create function public.exi_retener(p_lote uuid, p_cantidad numeric, p_motivo text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare e record; v_kg numeric; v_id uuid;
+declare e record; v_kg numeric; v_libre numeric; v_id uuid;
 begin
   if not public.puede_registrar_lotes() then raise exception 'No puede retener lotes.' using errcode = '42501'; end if;
   perform 1 from public.lotes_producidos where id = p_lote for update;
@@ -456,7 +491,9 @@ begin
   if not e.apto then raise exception 'El lote completo ya está sin liberar.'; end if;
   if length(btrim(coalesce(p_motivo, ''))) < 5 then raise exception 'Escriba por qué se retiene.'; end if;
   v_kg := public.exi__a_kg(e.presentacion, p_cantidad);
-  if v_kg > e.saldo_kg - e.retenido_kg then raise exception 'Solo se pueden retener %.', public.exi__cantidad(e.presentacion, e.saldo_kg - e.retenido_kg); end if;
+  -- Alcanza también lo cargado que todavía no salió: esa parte frena al camión.
+  v_libre := e.saldo_kg + e.en_carga_kg - (select coalesce(sum(kg - resuelto_kg), 0) from public.exi_retenciones where lote_id = p_lote and resuelto_kg < kg);
+  if v_kg > v_libre then raise exception 'Solo se pueden retener %.', public.exi__cantidad(e.presentacion, greatest(v_libre, 0)); end if;
   insert into public.exi_retenciones (lote_id, origen, kg, motivo) values (p_lote, 'calidad', v_kg, btrim(p_motivo)) returning id into v_id;
   insert into public.exi_eventos (lote_id, retencion_id, accion, kg, motivo) values (p_lote, v_id, 'retenida', v_kg, btrim(p_motivo));
   return v_id;
