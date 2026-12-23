@@ -42,13 +42,13 @@ create function pg_temp.lote(p_cod text, p_prod uuid, p_sacos int, p_vence date,
 declare v uuid;
 begin
   insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave)
-  values (p_prod, p_cod, current_date, p_vence, p_pres, p_estado, 'inventario_inicial', p_sacos, p_sacos * public.kg_por_unidad(p_pres), 'Nave 1') returning id into v;
+  values (p_prod, p_cod, (now() at time zone 'America/La_Paz')::date, p_vence, p_pres, p_estado, 'inventario_inicial', p_sacos, p_sacos * public.kg_por_unidad(p_pres), 'Nave 1') returning id into v;
   insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (v, 'inventario_inicial', p_sacos, p_sacos * public.kg_por_unidad(p_pres));
   return v;
 end $$;
 create function pg_temp.pedido(p_cli uuid, p_prod uuid, p_dst uuid, p_sacos numeric, p_dias int) returns uuid language sql as $$
   insert into public.pedidos (cliente_id, producto, producto_id, destino_id, incoterm, estado, toneladas, entrega_hasta, confirmado_en, presentacion)
-  values (p_cli, 'x', p_prod, p_dst, 'DAP', 'confirmado', p_sacos * 0.05, current_date + p_dias, now(), 'saco_50') returning id
+  values (p_cli, 'x', p_prod, p_dst, 'DAP', 'confirmado', p_sacos * 0.05, (now() at time zone 'America/La_Paz')::date + p_dias, now(), 'saco_50') returning id
 $$;
 -- Estado de un lote en sacos de 50 kg: físico/retenido/reservado/disponible/en carga.
 create function pg_temp.est(p uuid) returns text language sql as $$
@@ -63,7 +63,7 @@ select pg_temp.verificar(not has_table_privilege('authenticated', 'public.exi_re
   and not has_function_privilege('anon', 'public.exi_existencias()', 'execute') and has_function_privilege('authenticated', 'public.exi_reservar(jsonb)', 'execute'), 'tablas cerradas, funciones internas cerradas y sin acceso anónimo');
 
 -- T07 · Dos pedidos de 70 sacos sobre 100 disponibles.
-select pg_temp.lote('HI-576-01', :'hi', 100, current_date + 90) as l1 \gset
+select pg_temp.lote('HI-576-01', :'hi', 100, (now() at time zone 'America/La_Paz')::date + 90) as l1 \gset
 select pg_temp.pedido(:'ca', :'hi', :'dst', 70, 5) as pa \gset
 select pg_temp.pedido(:'cb', :'hi', :'dst', 70, 9) as pb \gset
 select pg_temp.como(:'alm');
@@ -89,7 +89,7 @@ select pg_temp.verificar((select count(*) filter (where venta = 'Otra venta' and
 
 -- Cargar convierte la reserva en salida, con el mismo movimiento.
 select pg_temp.como(:'alm');
-insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios) values (:'pa', 1, 3.5, current_date, current_date + 3, 'pendiente', 1) returning id as ea \gset
+insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios) values (:'pa', 1, 3.5, (now() at time zone 'America/La_Paz')::date, (now() at time zone 'America/La_Paz')::date + 3, 'pendiente', 1) returning id as ea \gset
 insert into public.misiones (cliente_id, origen_id, destino_id, envio_id) values (:'ca', :'org', :'dst', :'ea') returning id as ma \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, tramo) values (:'ma', :'tr', :'ch', :'ve', 1) returning id as aa \gset
 select public.cargar_lote_producido(:'aa', :'l1', 40) as carga \gset
@@ -127,7 +127,7 @@ select pg_temp.verificar(pg_temp.e(:'l1') = '60/0/0/60/0', 'cancelar el pedido l
 
 -- T08 · Lote retenido, liberación parcial y devolución.
 select pg_temp.como(:'alm');
-select pg_temp.lote('HI-576-02', :'hi', 100, current_date + 30, 'retenido') as l2 \gset
+select pg_temp.lote('HI-576-02', :'hi', 100, (now() at time zone 'America/La_Paz')::date + 30, 'retenido') as l2 \gset
 select pg_temp.pedido(:'cb', :'hi', :'dst', 200, 9) as pc \gset
 select pg_temp.verificar(pg_temp.e(:'l2') = '100/100/0/0/0', 'T08: el lote retenido no ofrece nada');
 select pg_temp.verificar((pg_temp.reservar(:'pc', 10, :'l2') ->> 'reservado_kg')::numeric = 0, 'T08: no se reserva de un lote retenido');
@@ -144,7 +144,7 @@ select public.exi_retener(:'l2', 10, 'Humedad visible en la estiba') as ret2 \gs
 select pg_temp.verificar(pg_temp.e(:'l2') = '98/33/60/5/0', 'retener una parte de un lote liberado');
 select pg_temp.verificar(pg_temp.error_de(format('select public.exi_retener(%L, 100, %L)', :'l2', 'Demasiado')) like '%Solo se pueden retener 65 sacos%', 'no se retiene más de lo que hay');
 -- Una baja sobre el límite espera aprobación y mientras tanto sigue retenida.
-select pg_temp.lote('HI-576-03', :'hi', 1000, current_date + 200) as l3 \gset
+select pg_temp.lote('HI-576-03', :'hi', 1000, (now() at time zone 'America/La_Paz')::date + 200) as l3 \gset
 select public.exi_retener(:'l3', 100, 'Lote mojado en la nave') as ret3 \gset
 select pg_temp.verificar(public.exi_retencion_decidir(:'ret3', 'baja', null, 'Producto perdido por agua') = 'por_aprobar' and pg_temp.e(:'l3') = '1000/100/0/900/0', 'la baja grande espera aprobación');
 select pg_temp.verificar(pg_temp.error_de(format('select public.exi_retencion_decidir(%L, %L, null, %L)', :'ret3', 'liberar', 'Cambio de opinión')) like '%espera aprobación%', 'no se decide dos veces');
@@ -153,7 +153,7 @@ select public.aprobar_ajuste_lote((select solicitud_id from public.exi_retencion
 select pg_temp.verificar(pg_temp.e(:'l3') = '900/0/0/900/0', 'aprobada la baja, sale del lote y de lo retenido');
 
 -- Venta local: reserva por producto de la nota, carga, salida y devolución.
-select pg_temp.lote('EX-576-01', :'ex', 50, current_date + 100, 'liberado', 'saco_40') as l4 \gset
+select pg_temp.lote('EX-576-01', :'ex', 50, (now() at time zone 'America/La_Paz')::date + 100, 'liberado', 'saco_40') as l4 \gset
 select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
 insert into public.cuentas_bancarias (banco, moneda, tipo, clase, uso) values ('Caja 576', 'BOB', 'efectivo', 'caja', 'cobros') returning id as caja \gset
 select public.vl_planta_guardar(:'yac', jsonb_build_object('caja_id', :'caja'));
@@ -183,13 +183,13 @@ select pg_temp.verificar((select retenido_kg = 240 and disponible_kg = 1200 from
 
 -- Calidad y reservas son independientes. 1.000 físicos: 200 retenidos, 500 reservados para A y 300 disponibles para B.
 select pg_temp.como(:'alm');
-select pg_temp.lote('HI-576-10', :'hi', 1000, current_date + 90) as m1 \gset
+select pg_temp.lote('HI-576-10', :'hi', 1000, (now() at time zone 'America/La_Paz')::date + 90) as m1 \gset
 select pg_temp.pedido(:'ca', :'hi', :'dst', 500, 3) as qa \gset
 select pg_temp.pedido(:'cb', :'hi', :'dst', 1000, 4) as qb \gset
 select pg_temp.reservar(:'qa', 500, :'m1');
 select public.exi_retener(:'m1', 200, 'Humedad por confirmar') as mret \gset
 select pg_temp.verificar(pg_temp.e(:'m1') = '1000/200/500/300/0', 'caso de Gerencia: 1.000 = 200 retenidos + 500 reservados + 300 disponibles');
-insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios) values (:'qb', 1, 50, current_date, current_date + 3, 'pendiente', 1) returning id as eb \gset
+insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios) values (:'qb', 1, 50, (now() at time zone 'America/La_Paz')::date, (now() at time zone 'America/La_Paz')::date + 3, 'pendiente', 1) returning id as eb \gset
 insert into public.vehiculos (transportista_id, placa) values (:'tr', '576CCC') returning id as ve3 \gset
 insert into public.misiones (cliente_id, origen_id, destino_id, envio_id) values (:'cb', :'org', :'dst', :'eb') returning id as mq \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, tramo) values (:'mq', :'tr', :'ch', :'ve3', 1) returning id as aq \gset
@@ -229,10 +229,10 @@ select pg_temp.verificar((select libre_kg = 15000 and propio_kg = 0 from public.
 
 -- Con Calidad obligatoria nada comercial, financiero ni documental la salta, ni a mano, ni en venta local, ni en Portería.
 select pg_temp.como(:'ger'); select public.exi_politica_guardar(false, true); select pg_temp.como(:'alm');
-select pg_temp.lote('HI-576-11', :'hi', 40, current_date + 90, 'retenido') as m2 \gset
-select pg_temp.lote('EX-576-02', :'ex', 40, current_date + 90, 'en_analisis', 'saco_40') as m3 \gset
-select pg_temp.lote('HI-576-12', :'hi', 40, current_date - 1) as m4 \gset
-select pg_temp.lote('HI-576-13', :'hi', 40, current_date + 90) as m5 \gset
+select pg_temp.lote('HI-576-11', :'hi', 40, (now() at time zone 'America/La_Paz')::date + 90, 'retenido') as m2 \gset
+select pg_temp.lote('EX-576-02', :'ex', 40, (now() at time zone 'America/La_Paz')::date + 90, 'en_analisis', 'saco_40') as m3 \gset
+select pg_temp.lote('HI-576-12', :'hi', 40, (now() at time zone 'America/La_Paz')::date - 1) as m4 \gset
+select pg_temp.lote('HI-576-13', :'hi', 40, (now() at time zone 'America/La_Paz')::date + 90) as m5 \gset
 select pg_temp.verificar(pg_temp.intento(:'aq', :'m2', 5) like 'no: %retenido» y Calidad no lo liberó%' and pg_temp.intento(:'aq', :'m4', 5) like 'no: %vencido%', 'ni el lote retenido ni el vencido se cargan');
 select pg_temp.verificar(pg_temp.error_de(format('insert into public.cargas_lote (asignacion_id, producto_id, lote, presentacion, unidades, kg) values (%L, %L, ''hi-576-11'', ''saco_50'', 5, 250)', :'aq', :'hi')) like '%Calidad no lo liberó%', 'escribir a mano el código de un lote retenido tampoco');
 select pg_temp.como(:'com');
