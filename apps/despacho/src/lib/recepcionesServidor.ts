@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { HUMEDAD_BASE, IMPUREZAS_BASE, TOLERANCIA_TARA, tarasHabituales, type TaraHabitual } from '@/lib/recepciones';
+import { HUMEDAD_BASE, IMPUREZAS_BASE, RANGO_NETO, TOLERANCIA_TARA, tarasHabituales, type TaraHabitual } from '@/lib/recepciones';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -11,13 +11,14 @@ export interface SiloSaldo { id: string; codigo: string; nombre: string | null; 
 /** Bases del descuento comercial y tolerancia de la tara guardadas en Configuración. */
 export async function basesDescuento(supabase: Cliente) {
   const { data } = await supabase.from('configuracion').select('clave, valor')
-    .in('clave', ['recepcion_humedad_base', 'recepcion_impurezas_base', 'recepcion_tara_tolerancia_pct']);
+    .in('clave', ['recepcion_humedad_base', 'recepcion_impurezas_base', 'recepcion_tara_tolerancia_pct', 'recepcion_neto_min_kg', 'recepcion_neto_max_kg']);
   const v = (k: string, d: number) => {
     const n = Number((data ?? []).find((x) => x.clave === k)?.valor);
     return Number.isFinite(n) && n >= 0 ? n : d;
   };
   return { humedad: v('recepcion_humedad_base', HUMEDAD_BASE), impurezas: v('recepcion_impurezas_base', IMPUREZAS_BASE),
-    toleranciaTara: v('recepcion_tara_tolerancia_pct', TOLERANCIA_TARA) };
+    toleranciaTara: v('recepcion_tara_tolerancia_pct', TOLERANCIA_TARA),
+    rangoNeto: { min: v('recepcion_neto_min_kg', RANGO_NETO.min), max: v('recepcion_neto_max_kg', RANGO_NETO.max) } };
 }
 
 /** Tara habitual de cada placa (mediana de sus últimas 10 taras cerradas en el último año). */

@@ -8,6 +8,7 @@ import {
   castigoRubro, leerSacos, pesoLiquido, problemasMuestra, problemasRubros, RUBROS, rubrosPorOmision, sobreMaximoAceptar, sobreTope, textoGrado, textoRango, totalPesadas,
   type CastigoPropio, type CastigoRubro, type ClaseProducto, type DecisionCamion as Decision, type RubroRecepcion, type TablaDescuento, type TaraHabitual, type TipoRecepcion, type Valores,
 } from '@/lib/recepciones';
+import { errorHoraBoleta, errorPlaca, guiaUsada, horaBoleta, placaNormal, ticketUsado, type NumerosUsados } from '@/lib/boletaRecepcion';
 import DecisionCamion from './DecisionCamion';
 import type { Autoriza } from './FormularioSalidaRecepcion';
 
@@ -39,14 +40,16 @@ const PESADA_VACIA: FilaPesada = { bruto: '', tara: '', sacos: '' };
  * rechazar) se toma aquí, después de la muestra y antes de elegir el silo. Rechazado: no se pide silo ni se descarga.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, materia = 'soya', productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, placasEnPlanta, taras, humedadBase, impurezasBase, autorizan = [],
+  accion, tipo, materia = 'soya', productos, proveedores, silos, entregas, codigos, uid, hoy, placasHoy, usados, placasEnPlanta, taras, humedadBase, impurezasBase, autorizan = [],
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: TipoRecepcion;
   /** Cómo se llama la materia prima en los textos («soya» en Yacuiba; «materia prima» si hay de varias clases). */
   materia?: string;
   productos: ProductoOpcion[]; proveedores: ProveedorOpcion[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
-  codigos: Record<string, string>; uid: string; placasHoy: string[]; guiasHoy: string[];
+  codigos: Record<string, string>; uid: string; hoy: string; placasHoy: string[];
+  /** Tickets y guías de los últimos seis meses: no se pueden repetir. */
+  usados: NumerosUsados;
   /** Placas que ya están en planta esperando la tara (no pueden entrar otra vez). */
   placasEnPlanta: string[];
   /** Tara habitual por placa (mediana de sus últimas 10 taras). */
@@ -79,9 +82,13 @@ export default function FormularioRecepcionPlanta({
   const [autoriza, setAutoriza] = useState('');
   const [motivo, setMotivo] = useState('');
   const [placa, setPlaca] = useState('');
+  const [placaEscrita, setPlacaEscrita] = useState(false);
   const [guia, setGuia] = useState('');
   const [ticket, setTicket] = useState('');
-  // Hora de entrada que se guardará (La Paz): se muestra en vivo; la real la pone la base al registrar.
+  // Hora real de entrada: la que imprime la boleta (el registro puede hacerse después).
+  const [fechaEntrada, setFechaEntrada] = useState(hoy);
+  const [horaEntrada, setHoraEntrada] = useState('');
+  // Báscula de plataforma: hora de La Paz, en vivo; la pone la base al registrar.
   const [hora, setHora] = useState('');
   useEffect(() => {
     const poner = () => setHora(new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }));
@@ -97,8 +104,12 @@ export default function FormularioRecepcionPlanta({
   const totPesadas = totalPesadas(pesadas);
   const b = plat ? totPesadas.bruto : leerKg(bruto);
   const placaMay = placa.trim().toUpperCase();
-  const habitual = placaMay && !plat ? taras[placaMay] : undefined;
-  const enPlanta = placaMay !== '' && placasEnPlanta.includes(placaMay);
+  const placaN = placaNormal(placa);
+  const habitual = placaN && !plat ? taras[placaN] : undefined;
+  const enPlanta = placaN !== '' && placasEnPlanta.includes(placaN);
+  const malaPlaca = errorPlaca(placa, guia, ticket);
+  // El aviso sale al dejar el campo, no mientras se escribe.
+  const avisoPlaca = placaEscrita ? malaPlaca : null;
   // Neto y descuento estimados con la tara habitual de la placa (el real sale al pesar la tara). En plataforma, el neto es exacto.
   const t = habitual?.mediana ?? null;
   const neto = plat ? (totPesadas.error ? null : totPesadas.neto)
@@ -107,8 +118,10 @@ export default function FormularioRecepcionPlanta({
   // Error al momento (antes de enviar): bruto fuera de rango.
   const errorBruto = !plat && b != null && Number.isFinite(b) && bruto.trim() !== '' && (b < lim.brutoMin || b > lim.brutoMax)
     ? `El bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg. ¿Escribió el punto de miles? (ej. 38.420)` : null;
-  const placaRepetida = !enPlanta && placaMay !== '' && placasHoy.includes(placaMay);
-  const guiaRepetida = guia.trim() !== '' && guiasHoy.includes(guia.trim().toUpperCase());
+  const placaRepetida = !enPlanta && placaN !== '' && placasHoy.includes(placaN);
+  const guiaEn = guiaUsada(usados, guia, proveedor);
+  const ticketEn = ticketUsado(usados, ticket, plat ? 'plataforma' : 'camion');
+  const errorHora = plat || !horaEntrada ? null : errorHoraBoleta(horaBoleta(fechaEntrada, horaEntrada), 'entrada');
   const h = num(humedad);
   const i = num(impurezas);
   // Rubros de la muestra del producto elegido (los de siempre del tipo mientras no se elige).
@@ -174,11 +187,15 @@ export default function FormularioRecepcionPlanta({
   const faltan = [
     !pr && (soya ? `tipo de ${materia}` : 'tipo de aditivo'),
     !plat && !placaMay && 'placa',
+    malaPlaca && 'corregir la placa',
     !proveedor && 'proveedor',
     !plat && !guia.trim() && 'guía',
+    guiaEn && 'corregir la guía',
     !plat && (b == null || !Number.isFinite(b)) && 'peso bruto',
     plat && totPesadas.error && 'pesadas',
     !plat && !ticket.trim() && 'ticket',
+    ticketEn && 'corregir el ticket',
+    !plat && (!horaEntrada || errorHora) && 'hora de entrada',
     ...rubrosVista.filter((r) => r.obligatorio && num(med[r.rubro] ?? '') == null).map((r) => r.nombre.toLowerCase()),
     !soya && pr && !siloElegido && 'almacén o silo',
     plat && !rechaza && siloElegido && noEntra(siloElegido) && !confirmaSilo && 'confirmar el silo',
@@ -254,6 +271,7 @@ export default function FormularioRecepcionPlanta({
               {clases.find((c) => c.id === clase)?.regla && <small className="rp-ayuda">{clases.find((c) => c.id === clase)!.regla}</small>}
             </label>
           )}
+          <small className="rp-ayuda">¿Ya estaba en planta? No es un camión: <Link href="/produccion/materia-prima#apertura">cárguelo como lote de apertura</Link>.</small>
           <small className="rp-ayuda">{soya ? `Tipos de ${materia}` : 'Tipos de aditivo'} en <Link href="/catalogos/planta/materias">Catálogos → Planta → Materias primas</Link></small>
         </fieldset>
 
@@ -262,9 +280,10 @@ export default function FormularioRecepcionPlanta({
           <div className="rp-fila rp-fila-camion">
             <label className="rp-campo rp-placa"><span>Placa {!plat && <Req />}</span>
               <input name="placa" required={!plat} maxLength={15} autoComplete="off" placeholder={plat ? 'Opcional' : 'Ej. 2847-KTR'} className="rp-mayusculas"
-                value={placa} onChange={(e) => setPlaca(e.target.value)} aria-invalid={enPlanta ? true : undefined} aria-describedby="rp-placa-aviso" />
-              <small id="rp-placa-aviso" className={`rp-ayuda ${enPlanta ? 'rojo' : placaRepetida ? 'oro' : habitual ? 'verde' : ''}`} role={enPlanta ? 'alert' : undefined}>
+                value={placa} onChange={(e) => setPlaca(e.target.value)} onBlur={() => setPlacaEscrita(true)} aria-invalid={enPlanta || avisoPlaca ? true : undefined} aria-describedby="rp-placa-aviso" />
+              <small id="rp-placa-aviso" className={`rp-ayuda ${enPlanta || avisoPlaca ? 'rojo' : placaRepetida ? 'oro' : habitual ? 'verde' : ''}`} role={enPlanta || avisoPlaca ? 'alert' : undefined}>
                 {enPlanta ? 'Ya está en planta esperando la tara. Registre su salida antes de otra entrada.'
+                  : avisoPlaca ? avisoPlaca
                   : placaRepetida ? 'Ya entregó hoy. Si es otro viaje, continúe.'
                   : habitual ? `Tara habitual ${kg(habitual.mediana)}`
                   : plat ? 'Si llegó en vehículo' : placaMay ? 'Primera vez: sin tara habitual' : 'La tara se pesa a la salida'}</small></label>
@@ -277,8 +296,8 @@ export default function FormularioRecepcionPlanta({
                 : <small className="rp-ayuda">¿No está? Agréguelo en <Link href="/catalogos/planta?seccion=proveedores">Catálogos → Planta → Proveedores</Link></small>}
             </label>
             <label className="rp-campo rp-corto"><span>N.º de guía {!plat && <Req />}</span>
-              <input name="guia" required={!plat} maxLength={30} autoComplete="off" placeholder="Ej. 1001553" value={guia} onChange={(e) => setGuia(e.target.value)} aria-describedby={guiaRepetida ? 'rp-guia-aviso' : undefined} />
-              {guiaRepetida && <small id="rp-guia-aviso" className="rp-ayuda oro" role="status">Esta guía ya se registró hoy.</small>}</label>
+              <input name="guia" required={!plat} maxLength={30} autoComplete="off" placeholder="Ej. 1001553" value={guia} onChange={(e) => setGuia(e.target.value)} aria-invalid={guiaEn ? true : undefined} aria-describedby={guiaEn ? 'rp-guia-aviso' : undefined} />
+              {guiaEn && <small id="rp-guia-aviso" className="rp-ayuda rojo" role="alert">Ya está en {guiaEn}. Revise el número.</small>}</label>
             <label className="rp-campo rp-corto"><span>Chofer</span><input name="chofer" maxLength={80} placeholder="Opcional" /></label>
           </div>
         </fieldset>
@@ -311,7 +330,8 @@ export default function FormularioRecepcionPlanta({
                 <input name="sacos" inputMode="numeric" maxLength={7} placeholder={totPesadas.sacos != null ? String(totPesadas.sacos) : 'Opcional'} value={sacosTxt} onChange={(e) => setSacosTxt(e.target.value)} />
                 <small className="rp-ayuda">Vacío: la suma de las pesadas</small></label>
               <label className="rp-campo rp-corto"><span>Ticket de balanza</span>
-                <input name="ticket" maxLength={30} autoComplete="off" placeholder="Opcional" value={ticket} onChange={(e) => setTicket(e.target.value)} /></label>
+                <input name="ticket" maxLength={30} autoComplete="off" placeholder="Opcional" value={ticket} onChange={(e) => setTicket(e.target.value)} />
+                {ticketEn && <small className="rp-ayuda rojo" role="alert">Ya está en {ticketEn}. Revise el número.</small>}</label>
               <div className="rp-campo rp-crece">
                 <span>Hora</span>
                 <span className="rp-hora"><strong>{hora ? `Hoy ${hora}` : 'Hoy'}</strong><small>automática</small></span>
@@ -330,25 +350,28 @@ export default function FormularioRecepcionPlanta({
                   {errorBruto ?? `Entre ${lim.brutoMin.toLocaleString('es-BO')} y ${lim.brutoMax.toLocaleString('es-BO')} kg · use punto para los miles`}</small>
               </label>
               <label className="rp-campo rp-corto"><span>Ticket de balanza <Req /></span>
-                <input name="ticket" required maxLength={30} autoComplete="off" placeholder="Ej. 004512" value={ticket} onChange={(e) => setTicket(e.target.value)} className="rp-alto" />
-                <small className="rp-ayuda">N.º impreso en el ticket de la 1ª pesada</small>
+                <input name="ticket" required maxLength={30} autoComplete="off" placeholder="Ej. 004512" value={ticket} onChange={(e) => setTicket(e.target.value)} className="rp-alto"
+                  aria-invalid={ticketEn ? true : undefined} aria-describedby="rp-ticket-aviso" />
+                <small id="rp-ticket-aviso" className={`rp-ayuda ${ticketEn ? 'rojo' : ''}`} role={ticketEn ? 'alert' : undefined}>
+                  {ticketEn ? `Ya está en ${ticketEn}. Revise el número.` : 'N.º impreso en el ticket de la 1ª pesada'}</small>
               </label>
               {pr?.plataforma && (
                 <label className="rp-campo rp-corto"><span>Sacos</span>
                   <input name="sacos" inputMode="numeric" maxLength={7} placeholder="Opcional" value={sacosTxt} onChange={(e) => setSacosTxt(e.target.value)} /></label>
               )}
-              <div className="rp-campo rp-crece">
-                <span>Hora de entrada</span>
-                <span className="rp-hora"><strong>{hora ? `Hoy ${hora}` : 'Hoy'}</strong><small>automática</small></span>
-                <small className="rp-ayuda">Se guarda la hora de La Paz al registrar</small>
-              </div>
+              <label className="rp-campo rp-corto"><span>Fecha de entrada <Req /></span>
+                <input type="date" name="fecha_entrada" required max={hoy} value={fechaEntrada} onChange={(e) => setFechaEntrada(e.target.value)} /></label>
+              <label className="rp-campo rp-corto"><span>Hora de entrada <Req /></span>
+                <input type="time" name="hora_entrada" required value={horaEntrada} onChange={(e) => setHoraEntrada(e.target.value)}
+                  aria-invalid={errorHora ? true : undefined} aria-describedby="rp-hora-aviso" />
+                <small id="rp-hora-aviso" className={`rp-ayuda ${errorHora ? 'rojo' : ''}`} role={errorHora ? 'alert' : undefined}>{errorHora ?? 'La que imprime la boleta'}</small></label>
             </div>
           </fieldset>
         )}
 
         <fieldset className="rp-tarjeta rp-seccion">
           <legend className="rp-seccion-titulo"><strong>4 · {soya ? 'Análisis de la muestra' : 'Humedad al recibir'}</strong>
-            {soya && <small>{pr ? `Tabla de castigos de ${pr.nombre} · vacío = 0` : `Elija el tipo de ${materia} para ver su tabla de castigos`}</small>}</legend>
+            {soya && <small>{pr ? `Tabla de castigos de ${pr.nombre} · vacío = sin medir` : `Elija el tipo de ${materia} para ver su tabla de castigos`}</small>}</legend>
           <input type="hidden" name="rubros" value={JSON.stringify(rubrosVista)} />
           {soya ? (
             <div className="rp-muestra">
@@ -373,7 +396,7 @@ export default function FormularioRecepcionPlanta({
                   return (
                     <label key={r} className="rp-campo"><span>{rb.nombre} {rb.unidad} {obligatorio && <Req />}</span>
                       <span className="rp-unidad"><input name={fijo ? `${r}_pct` : `calidad_${r}`} required={obligatorio} inputMode="decimal"
-                        placeholder={r === 'humedad' ? 'Ej. 13,0' : r === 'impurezas' ? 'Ej. 1,0' : fijo ? '0' : obligatorio ? '' : 'Opcional'} value={med[r] ?? ''}
+                        placeholder={obligatorio ? 'Medido' : fijo ? 'Sin medir' : 'Opcional'} value={med[r] ?? ''}
                         onChange={(e) => setMed((m) => ({ ...m, [r]: e.target.value }))} /><b>{rb.unidad}</b></span>
                       {ay && <small className={`rp-ayuda ${ay.clase}`}>{ay.texto}</small>}
                     </label>
@@ -425,7 +448,7 @@ export default function FormularioRecepcionPlanta({
                 return (
                   <label key={r} className="rp-campo rp-crece"><span>{rb.nombre} {rb.unidad} {rb.obligatorio && <Req />}</span>
                     <span className="rp-unidad"><input name={fijo ? `${r}_pct` : `calidad_${r}`} required={rb.obligatorio} inputMode="decimal"
-                      placeholder={r === 'humedad' ? 'Ej. 9,5' : rb.obligatorio ? '' : 'Opcional'} value={med[r] ?? ''}
+                      placeholder={rb.obligatorio ? 'Medido' : 'Opcional'} value={med[r] ?? ''}
                       onChange={(e) => setMed((m) => ({ ...m, [r]: e.target.value }))} /><b>{rb.unidad}</b></span>
                     {ay && <small className={`rp-ayuda ${ay.clase}`}>{ay.texto}</small>}
                   </label>
@@ -533,7 +556,7 @@ export default function FormularioRecepcionPlanta({
           {!soya && (
             <div className="rp-resumen-descuento">
               <div><span>Antes de usarlo</span></div>
-              <small>Cargue su análisis y libérelo, o recházelo con motivo.</small>
+              <small>Cargue su análisis: sin él no se puede liberar. Si no sirve, recházelo con motivo.</small>
             </div>
           )}
           {faltanTodo.length > 0 && (
@@ -544,7 +567,7 @@ export default function FormularioRecepcionPlanta({
           )}
           <div className="rp-resumen-botones">
             <button className={`boton ${rechaza ? 'peligro' : ''}`}
-              disabled={pendiente || vacioProductos || (!rechaza && !!pr && silosValidos.length === 0) || enPlanta || ((soya || plat) && faltanTodo.length > 0)}>
+              disabled={pendiente || vacioProductos || (!rechaza && !!pr && silosValidos.length === 0) || enPlanta || !!malaPlaca || !!guiaEn || !!ticketEn || !!errorHora || ((soya || plat) && faltanTodo.length > 0)}>
               {pendiente ? 'Guardando…' : plat && !rechaza ? 'Registrar y cerrar' : !soya ? 'Guardar entrada' : rechaza ? 'Registrar rechazo' : 'Autorizar descarga'}</button>
             <Link href="/produccion/recepciones" className="boton-cancelar">Cancelar</Link>
             <small className="rp-ayuda rp-centro">{rechaza ? (plat ? 'La entrega no se descarga. No crea lote ni inventario.' : 'El camión sale sin descargar. No crea lote ni inventario.')
