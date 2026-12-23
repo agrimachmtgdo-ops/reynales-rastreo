@@ -33,7 +33,7 @@ function destinoError(f: FormData) {
 function volver(f: FormData, ok: boolean, mensaje: string, ruta?: string): never {
   const d = (!ok && destinoError(f)) || ruta || destino(f);
   revalidatePath('/erp', 'layout');
-  redirect(`${d}${d.includes('?') ? '&' : '?'}${ok ? 'ok' : 'error'}=${encodeURIComponent(mensaje)}`);
+  redirect(`${d}${d.includes('?') ? '&' : '?'}${ok ? 'ok' : 'error'}=${encodeURIComponent(mensaje)}${ok ? '' : `&intento=${Date.now().toString(36)}`}`);
 }
 
 function mensaje(error: { code?: string; message: string }) {
@@ -58,6 +58,7 @@ export async function registrarNota(f: FormData) {
   const entrega = texto(f, 'modalidad') === 'entrega';
   const p: Record<string, unknown> = {
     unidad_id: uuid(texto(f, 'unidad')),
+    clave: uuid(texto(f, 'clave')), // un reintento del mismo formulario no crea otra nota
     modalidad: entrega ? 'entrega' : 'retiro',
     destino: entrega ? texto(f, 'destino') : null,
     fecha_entrega: texto(f, 'fecha_entrega'),
@@ -84,8 +85,8 @@ export async function registrarNota(f: FormData) {
   const id = String(data);
   const { data: n } = await supabase.from('vl_notas').select('codigo, estado').eq('id', id).maybeSingle();
   const codigo = n?.codigo ?? 'La nota';
-  const siguiente = n?.estado === 'por_aprobar' ? 'espera la aprobación de gerencia.'
-    : n?.estado === 'por_cobrar' ? 'pasa a la contadora para el cobro.' : 'queda lista para cargar.';
+  const siguiente = n?.estado === 'por_aprobar' ? `${credito ? 'crédito pendiente de autorización de gerencia' : 'espera la aprobación de gerencia'}. No se carga hasta entonces.`
+    : n?.estado === 'por_cobrar' ? 'al contado, pasa a la contadora para el cobro.' : `${credito ? 'crédito autorizado, ' : ''}lista para cargar.`;
   volver(f, true, `${codigo} registrada: ${siguiente}`, `${RUTA}?id=${id}`);
 }
 

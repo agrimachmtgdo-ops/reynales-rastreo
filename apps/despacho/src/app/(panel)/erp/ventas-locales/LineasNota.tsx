@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { leerMonto } from '@/lib/erp';
-import { bs, calcularLinea, clavePresentacion, MAX_LINEAS, PRESENTACIONES, resumenNota, unidadVenta, type LineaEscrita } from '@/lib/ventaLocal';
+import { bs, calcularLinea, RAZONES, razonesCredito, SIN_CREDITO, type CreditoCliente, clavePresentacion, MAX_LINEAS, PRESENTACIONES, resumenNota, unidadVenta, type LineaEscrita } from '@/lib/ventaLocal';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { ICONOS_VL } from './iconos';
+import BotonEnviar from '../Envio';
 
 export type PrecioPlanta = { producto_id: string; producto: string; presentacion: string; precio_saco: number | null };
 
@@ -32,7 +33,8 @@ export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
   disponibles?: Record<string, number>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [unidad, setUnidad] = useState('');
+  // Con una sola planta, sus productos están desde el primer momento: el borrador los necesita para recuperar los elegidos tras un error.
+  const [unidad, setUnidad] = useState(() => (Object.keys(precios).length === 1 ? Object.keys(precios)[0]! : ''));
   const [visibles, setVisibles] = useState(1);
   const [filas, setFilas] = useState<{ producto: string; sacos: string; precio: string }[]>([]);
 
@@ -142,15 +144,12 @@ export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
   );
 }
 
-/** Resumen de la nota en el panel derecho (diseño v2): total grande, desglose, si va directo a caja o espera a gerencia, y los pasos. */
-export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
-  precios: Record<string, PrecioPlanta[]>; descuentoMax: number; numero: string; fecha: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [r, setR] = useState(resumenNota([], descuentoMax));
-  const [credito, setCredito] = useState(false);
-  const [toneladasTotal, setToneladas] = useState(0);
-  const [kgGranel, setGranel] = useState(0);
+/** Lo que decide el camino de la nota, leído del formulario mientras se escribe. */
+type Situacion = { r: ReturnType<typeof resumenNota>; credito: boolean; razones: string[]; kg: number; granel: number };
+type DatosNota = { precios: Record<string, PrecioPlanta[]>; descuentoMax: number; /** Nulo: no se pudo leer el crédito. */ creditos: Record<string, CreditoCliente> | null };
+
+function useNota(ref: React.RefObject<HTMLElement | null>, { precios, descuentoMax, creditos }: DatosNota): Situacion {
+  const [s, setS] = useState<Situacion>({ r: resumenNota([], descuentoMax), credito: false, razones: [], kg: 0, granel: 0 });
   useEffect(() => {
     const form = ref.current?.closest('form');
     if (!form) return;
@@ -168,17 +167,48 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
         if (p && sacos && sacos > 0) kg += Math.floor(sacos) * (KG[p.presentacion] ?? 0);
         if (p?.presentacion === 'granel' && sacos && sacos > 0) granel += Math.floor(sacos);
       }
-      setR(resumenNota(lineas, descuentoMax));
-      setGranel(granel);
-      setToneladas(kg / 1000);
-      setCredito(valorDe(form, 'forma_pago') === 'credito');
+      const r = resumenNota(lineas, descuentoMax);
+      const credito = valorDe(form, 'forma_pago') === 'credito';
+      const cliente = valorDe(form, 'cliente_tipo') === 'ocasional' ? '' : valorDe(form, 'tercero');
+      setS({ r, credito, kg, granel, razones: credito && cliente && creditos ? razonesCredito(creditos[cliente] ?? SIN_CREDITO, r.total) : [] });
     };
     calcular();
     form.addEventListener('input', calcular);
     form.addEventListener('change', calcular);
     return () => { form.removeEventListener('input', calcular); form.removeEventListener('change', calcular); };
-  }, [precios, descuentoMax]);
-  const max = descuentoMax.toLocaleString('es-BO');
+  }, [ref, precios, descuentoMax, creditos]);
+  return s;
+}
+
+/** Aviso junto a la forma de pago: dice antes de guardar si el crédito sigue directo o lo autoriza gerencia, y por qué. */
+export function AvisoCredito(datos: DatosNota) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { credito, razones } = useNota(ref, datos);
+  return (
+    <div ref={ref} role="status" className="vl-aviso-credito">
+      {!credito ? null : !datos.creditos ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.espera} tamano={16} /><span><b>No se pudo leer el crédito del cliente</b>Se revisa al guardar: si hace falta, la nota espera la autorización de gerencia.</span></div>
+        : razones.length > 0 ? (
+          <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.espera} tamano={16} />
+            <span><b>Crédito pendiente de autorización</b>{razones.map((x) => RAZONES[x]).join(' · ')}. Puede registrar la solicitud: gerencia la autoriza o la rechaza, y hasta entonces no se carga ni genera deuda.</span></div>
+        ) : null}
+    </div>
+  );
+}
+
+/** Botón de registro: dice lo que va a pasar, no lo mismo para una venta que para una solicitud de crédito. */
+export function BotonNota(datos: DatosNota) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const { credito, razones } = useNota(ref, datos);
+  return <><span ref={ref} hidden /><BotonEnviar texto={credito && razones.length > 0 ? 'Solicitar autorización de crédito' : credito ? 'Registrar venta a crédito' : 'Registrar venta al contado'} /></>;
+}
+
+/** Resumen de la nota en el panel derecho (diseño v2): total grande, desglose, si va directo a caja o espera a gerencia, y los pasos. */
+export function ResumenNota({ numero, fecha, ...datos }: DatosNota & { numero: string; fecha: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { r, credito, razones, kg, granel: kgGranel } = useNota(ref, datos);
+  const toneladasTotal = kg / 1000;
+  const max = datos.descuentoMax.toLocaleString('es-BO');
+  const espera = r.aprobacion || razones.length > 0;
   return (
     <div ref={ref} className="vl-resumen">
       <div className="vl-resumen-cabeza"><span>Total de la nota</span><span>{numero}</span></div>
@@ -191,14 +221,15 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
       <div className="erp-resumen-fila"><span>Descuento{r.descuento > 0 ? ` (máx. ${r.mayorDescuento.toLocaleString('es-BO')} %)` : ''}</span>
         <span className={r.descuento > 0 ? 'vl-menos' : undefined}>{r.descuento > 0 ? `− ${bs(r.descuento)}` : '—'}</span></div>
       <div className="erp-resumen-fila"><span>Fecha</span><span>{fecha}</span></div>
-      {r.aprobacion
-        ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.espera} tamano={16} /><span><b>Espera aprobación de gerencia</b>El descuento pasa del {max} %. No va a caja ni a carga hasta que gerencia apruebe.</span></div>
+      {espera
+        ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.espera} tamano={16} /><span><b>Espera aprobación de gerencia</b>{[r.aprobacion ? `El descuento pasa del ${max} %` : '', ...razones.map((x) => RAZONES[x])].filter(Boolean).join(' · ')}. No va a caja ni a carga hasta que gerencia apruebe.</span></div>
         : credito
-          ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.reloj} tamano={16} /><span><b>A crédito</b>Si el cliente no tiene límite libre o tiene deuda vencida, espera la aprobación de gerencia.</span></div>
+          ? <div className="vl-estado espera"><IconoTrazo d={ICONOS_VL.reloj} tamano={16} /><span><b>Venta a crédito</b>{datos.creditos ? 'Dentro del crédito disponible del cliente: pasa directo a almacén.' : 'Si el cliente no tiene crédito disponible, espera la autorización de gerencia.'}</span></div>
           : <div className="vl-estado ok"><IconoTrazo d={ICONOS_VL.listo} tamano={16} /><span><b>Pasa directo a Caja del día</b>{r.descuento > 0 ? `Descuento dentro del ${max} %. ` : ''}No necesita aprobación.</span></div>}
       <div className="vl-pasos">
         <b>Qué pasa al registrar</b>
         <ol>
+          {espera ? <li>Gerencia la aprueba o la rechaza en Aprobaciones.</li> : null}
           <li>{credito ? 'Queda la cuenta por cobrar del cliente.' : 'La contadora cobra en Caja del día.'}</li>
           <li>Almacén carga los sacos.</li>
           <li>Portería revisa la nota y deja salir.</li>

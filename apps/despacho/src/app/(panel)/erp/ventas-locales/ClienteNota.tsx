@@ -2,12 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Condicional from '../Condicional';
 import { Segmentado } from '../Formulario';
-import { bs } from '@/lib/ventaLocal';
+import { bs, SIN_CREDITO, type CreditoCliente } from '@/lib/ventaLocal';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { ICONOS_VL } from './iconos';
 
 export type ClienteVl = { id: string; nombre: string; documento: string | null; ciudad: string | null; telefono: string | null; roles: string[] };
-export type CreditoVl = { limite: number; plazo_dias: number; moneda: string };
 
 const normal = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const iniciales = (n: string) => n.split(/\s+/).filter((p) => /^[\p{L}\d]/u.test(p)).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '·';
@@ -17,7 +16,7 @@ const iniciales = (n: string) => n.split(/\s+/).filter((p) => /^[\p{L}\d]/u.test
  * (nombre y NIT o CI). La lista sigue siendo un <select name="tercero"> para que el borrador la recupere tras un error;
  * el buscador solo filtra sus opciones.
  */
-export function ClienteNota({ clientes, creditos }: { clientes: ClienteVl[]; creditos: Record<string, CreditoVl> }) {
+export function ClienteNota({ clientes, creditos }: { clientes: ClienteVl[]; /** Nulo: no se pudo leer el crédito. */ creditos: Record<string, CreditoCliente> | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [buscar, setBuscar] = useState('');
   const [elegido, setElegido] = useState('');
@@ -44,7 +43,7 @@ export function ClienteNota({ clientes, creditos }: { clientes: ClienteVl[]; cre
   const coincide = (c: ClienteVl) => !q || normal(c.nombre).includes(q) || (c.documento ?? '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§');
   const visibles = ordenados.filter((c) => coincide(c) || c.id === elegido);
   const c = clientes.find((x) => x.id === elegido);
-  const cr = c ? creditos[c.id] : undefined;
+  const cr = c && creditos ? creditos[c.id] ?? SIN_CREDITO : null;
 
   return (
     <div ref={ref} className="vl-cliente">
@@ -74,11 +73,15 @@ export function ClienteNota({ clientes, creditos }: { clientes: ClienteVl[]; cre
               <strong>{c.nombre}</strong>
               <small>{[c.documento ? `NIT/CI ${c.documento}` : 'Falta NIT o CI', c.ciudad, c.telefono].filter(Boolean).join(' · ')}</small>
             </div>
-            <div className="vl-etiquetas">
-              {cr
-                ? <><span className="vl-etiqueta">Crédito {cr.plazo_dias} días</span><span className="vl-etiqueta ok">Límite {cr.moneda === 'BOB' ? bs(cr.limite) : `${cr.moneda} ${cr.limite.toLocaleString('es-BO')}`}</span></>
-                : <span className="vl-etiqueta">Solo contado (sin límite de crédito)</span>}
-            </div>
+            {cr ? (
+              <dl className="vl-credito" aria-label="Crédito del cliente">
+                <div><dt>Límite de crédito</dt><dd>{cr.limite === null ? 'Sin fijar' : bs(cr.limite)}</dd></div>
+                <div><dt>Deuda vigente</dt><dd>{bs(cr.deuda)}</dd></div>
+                <div className={cr.vencido > 0 || cr.vencido_usd > 0 ? 'vl-falta' : undefined}><dt>Deuda vencida</dt><dd>{bs(cr.vencido)}{cr.vencido_usd > 0 ? ` y USD ${cr.vencido_usd.toLocaleString('es-BO', { minimumFractionDigits: 2 })}` : ''}</dd></div>
+                <div><dt>Crédito disponible</dt><dd>{cr.libre === null ? 'Lo autoriza gerencia' : bs(Math.max(cr.libre, 0))}</dd></div>
+                {cr.en_espera > 0 ? <div><dt>Esperando autorización</dt><dd>{bs(cr.en_espera)}</dd></div> : null}
+              </dl>
+            ) : <span className="vl-etiqueta espera">No se pudo leer su crédito: se revisa al guardar</span>}
           </div>
         ) : <p className="ayuda vl-sin-cliente">Busque y elija el cliente. ¿No está en la lista? Regístrelo en Terceros o véndale como cliente ocasional.</p>}
       </Condicional>

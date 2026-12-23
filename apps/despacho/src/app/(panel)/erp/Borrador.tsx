@@ -13,7 +13,7 @@ type Valores = Record<string, string[]>;
 
 function rutaSinAviso(pathname: string, params: URLSearchParams) {
   const q = new URLSearchParams(params);
-  q.delete('ok'); q.delete('error');
+  q.delete('ok'); q.delete('error'); q.delete('intento');
   const s = q.toString();
   return s ? `${pathname}?${s}` : pathname;
 }
@@ -54,6 +54,8 @@ export default function Borrador() {
   const pathname = usePathname();
   const params = useSearchParams();
   const error = params.get('error');
+  // Cambia en cada rechazo: si se repite el mismo mensaje, igual se recupera lo escrito.
+  const intento = params.get('intento');
   const [verError, setVerError] = useState(false);
   const ruta = rutaSinAviso(pathname, new URLSearchParams(params.toString()));
 
@@ -70,7 +72,7 @@ export default function Borrador() {
     const guardar = () => { try { sessionStorage.setItem(clave, JSON.stringify(leerCampos(form))); } catch { /* lleno o bloqueado */ } };
     form.addEventListener('submit', guardar);
     return () => form.removeEventListener('submit', guardar);
-  }, [ruta, error]);
+  }, [ruta, error, intento]);
 
   return (
     <>

@@ -40,7 +40,30 @@ export function clavePresentacion(productoId: string, presentacion: string | nul
 }
 export const MODALIDADES: Record<string, string> = { retiro: 'Retiro en planta', entrega: 'Entrega en destino' };
 export const MEDIOS_COBRO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia' };
-export const RAZONES: Record<string, string> = { descuento: 'Descuento mayor al permitido', credito: 'Crédito fuera del límite' };
+export const RAZONES: Record<string, string> = {
+  descuento: 'Descuento mayor al permitido', credito: 'Crédito mayor a lo disponible', credito_sin_limite: 'Cliente sin límite de crédito', credito_vencido: 'Cliente con deuda vencida',
+};
+
+/** Situación de crédito del cliente (vl_credito_clientes). limite y libre en nulo: gerencia no le fijó límite. */
+export type CreditoCliente = { limite: number | null; deuda: number; vencido: number; vencido_usd: number; libre: number | null; en_espera: number };
+export const SIN_CREDITO: CreditoCliente = { limite: null, deuda: 0, vencido: 0, vencido_usd: 0, libre: null, en_espera: 0 };
+export function leerCreditos(filas: unknown): Record<string, CreditoCliente> {
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return Object.fromEntries(((filas ?? []) as Record<string, unknown>[]).map((f) => [String(f.tercero_id), {
+    limite: n(f.limite), deuda: n(f.deuda) ?? 0, vencido: n(f.vencido) ?? 0, vencido_usd: n(f.vencido_usd) ?? 0, libre: n(f.libre), en_espera: n(f.en_espera) ?? 0,
+  }]));
+}
+/** Por qué una venta a crédito tendría que autorizarla gerencia (mismas reglas que vl_nota_registrar, que decide al guardar). Vacío: sigue directo. */
+export function razonesCredito(c: CreditoCliente, total: number): string[] {
+  const r: string[] = [];
+  if (c.limite === null) r.push('credito_sin_limite');
+  else if (c.deuda + total > c.limite + 0.009) r.push('credito');
+  if (c.vencido > 0.009 || c.vencido_usd > 0.009) r.push('credito_vencido');
+  return r;
+}
+/** Condición de pago de una nota, con el crédito que todavía espera autorización bien distinto del autorizado. */
+export const condicionPago = (n: { forma_pago: string; plazo_dias: number; estado: string }) =>
+  `${textoPago(n.forma_pago, n.plazo_dias)}${n.forma_pago === 'credito' && n.estado === 'por_aprobar' ? ' · por autorizar' : ''}`;
 
 /** Hasta cuántos productos lleva una nota (igual que la base). */
 export const MAX_LINEAS = 10;
