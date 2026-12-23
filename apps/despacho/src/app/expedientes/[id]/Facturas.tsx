@@ -1,7 +1,7 @@
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { condicionFiscal, estadoVinculacion, importe } from '@/lib/gd/textos';
+import { condicionFiscal, enCampo, estadoVinculacion, importe } from '@/lib/gd/textos';
 import { Chip } from '../../(panel)/erp/Controles';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { confirmarVinculo, desvincular, enlazar, estadoSin, rechazarVinculo, rectificarFactura, registrarFactura, validarFactura } from '../acciones';
@@ -38,10 +38,10 @@ function Campos({ f, exportacion }: { f?: Factura; exportacion: boolean }) {
       <label className="erp-campo">Número de factura<input name="numero" maxLength={30} defaultValue={f?.numero ?? ''} /></label>{antes('numero', f?.numero)}
       <CampoFecha nombre="fecha_emision" etiqueta="Fecha de emisión" valor={f?.fecha_emision ?? null} obligatorio={false} />{antes('fecha_emision', f?.fecha_emision)}
       <label className="erp-campo">Moneda<select name="moneda" defaultValue={f?.moneda ?? (exportacion ? 'USD' : 'BOB')}><option value="BOB">Bolivianos (BOB)</option><option value="USD">Dólares (USD)</option></select></label>{antes('moneda', f?.moneda)}
-      <label className="erp-campo">Total<input name="total" inputMode="decimal" maxLength={20} defaultValue={f?.total ?? ''} /></label>{antes('total', f?.total)}
+      <label className="erp-campo">Total<input name="total" inputMode="decimal" maxLength={20} defaultValue={enCampo(f?.total)} /></label>{antes('total', f?.total)}
       <label className="erp-campo doble">Comprador<input name="comprador" maxLength={200} defaultValue={f?.comprador ?? ''} /></label>{antes('comprador', f?.comprador)}
       <label className="erp-campo">NIT o documento del comprador<input name="comprador_nit" maxLength={30} defaultValue={f?.comprador_nit ?? ''} /></label>{antes('comprador_nit', f?.comprador_nit)}
-      {desglose ? IMPORTES.map(([k, x]) => <span key={k} style={{ display: 'contents' }}><label className="erp-campo">{x}<input name={k} inputMode="decimal" maxLength={20} defaultValue={f?.[k] ?? ''} /></label>{antes(k, f?.[k])}</span>) : null}
+      {desglose ? IMPORTES.map(([k, x]) => <span key={k} style={{ display: 'contents' }}><label className="erp-campo">{x}<input name={k} inputMode="decimal" maxLength={20} defaultValue={enCampo(f?.[k])} /></label>{antes(k, f?.[k])}</span>) : null}
     </div>
   );
 }

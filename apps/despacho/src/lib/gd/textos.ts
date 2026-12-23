@@ -142,16 +142,18 @@ export function cambios(e: Pick<Evento, 'antes' | 'despues'>): { campo: string; 
 export const importe = (n: number | string | null | undefined, moneda?: string | null) => (n === null || n === undefined || n === '' ? '—'
   : `${moneda ? `${moneda} ` : ''}${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const kilos = (n: number | string | null | undefined) => (n === null || n === undefined ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`);
-/** «12.345,67», «12345.67» o «1,234.56» → 12345.67. null si está vacío; NaN si no es un número. */
-export function numero(t: string | null | undefined): number | null {
+/** «12.345,67», «12345.67» o «1,234.56» → 12345.67. null si está vacío; NaN si no es un número. `chico`: nunca llega a mil (tipo de cambio). */
+export function numero(t: string | null | undefined, chico = false): number | null {
   const s = (t ?? '').trim().replace(/\s/g, '');
   if (!s) return null;
   const coma = s.lastIndexOf(','); const punto = s.lastIndexOf('.');
   // Un solo separador seguido de tres cifras es de miles («12.345»); si aparecen los dos, el último es el decimal.
   const solo = coma < 0 || punto < 0; const ultimo = Math.max(coma, punto);
-  const miles = solo && ultimo >= 0 && (/^\d{1,3}([.,]\d{3})+$/.test(s));
+  const miles = !chico && solo && ultimo >= 0 && /^[1-9]\d{0,2}([.,]\d{3})+$/.test(s);
   const limpio = ultimo < 0 || miles ? s.replace(/[.,]/g, '') : `${s.slice(0, ultimo).replace(/[.,]/g, '')}.${s.slice(ultimo + 1)}`;
   return /^\d+(\.\d+)?$/.test(limpio) ? Number(limpio) : NaN;
 }
+/** Un número para ponerlo en un campo: «11.915» se leería como once mil, así que lleva un cero más. */
+export const enCampo = (n: number | string | null | undefined) => { const x = n === null || n === undefined ? '' : String(n); return /^[1-9]\d{0,2}\.\d{3}$/.test(x) ? `${x}0` : x; };
 /** Se muestra dentro de la página; el resto se descarga. */
 export const seVe = (mime: string) => mime === 'application/pdf' || mime.startsWith('image/');
