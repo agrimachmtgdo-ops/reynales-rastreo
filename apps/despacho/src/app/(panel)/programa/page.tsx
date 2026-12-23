@@ -266,11 +266,11 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                 {grupos14.map((g) => (
                   <tr key={g.clave}>
                     <td data-etiqueta="Carga">{fechaCorta(g.fecha)}</td>
-                    <td data-etiqueta="Destino">{g.destino}<span className="sub-celda">{g.cliente}{g.envios > 1 ? ` · ${g.envios} envíos juntos` : ''}</span></td>
+                    <td data-etiqueta="Destino"><div>{g.destino}<span className="sub-celda">{g.cliente}{g.envios > 1 ? ` · ${g.envios} envíos juntos` : ''}</span></div></td>
                     <td data-etiqueta="Producto">{g.producto}</td>
                     <td data-etiqueta="Pendiente" className="cifra-tabla">{formatoToneladas(g.pendiente)}</td>
-                    <td data-etiqueta="Viajes" className="cifra-tabla">{g.viajes}{g.transbordo && <span className="sub-celda">2.º tramo: {g.viajesTramo2}</span>}</td>
-                    <td data-etiqueta="Faltan" className="cifra-tabla">{errCam14 ? '—' : <strong>{g.faltan}</strong>}{g.transbordo && !errCam14 && <span className="sub-celda">2.º tramo: {g.faltanTramo2}</span>}</td>
+                    <td data-etiqueta="Viajes" className="cifra-tabla"><div>{g.viajes}{g.transbordo && <span className="sub-celda">2.º tramo: {g.viajesTramo2}</span>}</div></td>
+                    <td data-etiqueta="Faltan" className="cifra-tabla"><div>{errCam14 ? '—' : <strong>{g.faltan}</strong>}{g.transbordo && !errCam14 && <span className="sub-celda">2.º tramo: {g.faltanTramo2}</span>}</div></td>
                   </tr>
                 ))}
               </tbody>
