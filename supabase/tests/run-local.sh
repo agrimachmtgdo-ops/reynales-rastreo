@@ -186,6 +186,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
   [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
+  [[ "$f" == *20280512000100_f7_prevision_prestamos.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
