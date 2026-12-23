@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { mensajeLectura } from '@/lib/errores';
 import { horaLaPaz } from '@/lib/alarmas';
-import { estadoFuente, seLeyo, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
+import { aQuienLlamar, estadoFuente, seLeyo, situacionSalida, textoExcepcion, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
 
@@ -12,6 +12,14 @@ type CamionPorteria = {
   asignacion_id: string; placa: string; chofer: string | null; transportista: string | null; destino: string | null; mision: string | null;
   presentacion: string | null; llegada: string | null; salida: string | null; salida_autorizada: boolean | null;
   puede_salir: boolean; faltantes: string[];
+  /** Lo que Gerencia autorizó por excepción para este camión. */
+  excepciones?: string[];
+};
+
+/** Expediente de una salida que ocurrió sin autorización. */
+type Irregular = {
+  asignacion_id: string; salida: string; registro: string | null; placa: string | null; conductor: string | null; pedido: string | null; mision: string | null;
+  motivo: string | null; faltaron: string[]; alarma_id: string | null; responsable: string | null; tomada_en: string | null; cerrada_en: string | null; cerrada_por: string | null; cierre: string | null;
 };
 
 /** Venta local (VL4): notas del día de cada planta, sin montos. */
@@ -43,6 +51,14 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   ]);
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
+  const ids = [...new Set([...camiones, ...encontrados].map((c) => c.asignacion_id))];
+  const [exc, irr] = await Promise.all([
+    ids.length ? supabase.rpc('porteria_excepciones', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
+    supabase.rpc('porteria_irregulares', { p_dias: 30 }),
+  ]);
+  const excepcionesDe = new Map(((exc.data ?? []) as { asignacion_id: string; excepciones: string[] }[]).map((e) => [e.asignacion_id, e.excepciones]));
+  for (const c of [...camiones, ...encontrados]) c.excepciones = excepcionesDe.get(c.asignacion_id) ?? [];
+  const irregulares = (irr.data ?? []) as Irregular[];
   // Venta local: cada planta se lee aparte; si una falla, las demás se siguen viendo.
   const lecturaPlantas = await supabase.rpc('vl_plantas_lista');
   const plantas = ((lecturaPlantas.data ?? []) as { unidad_id: string; planta: string; activa: boolean }[]).filter((p) => p.activa);
@@ -64,7 +80,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
     <section className="pt-porteria">
       <header className="pt-cabecera">
         <h1>Portería</h1>
-        <p>Busque la placa. En verde el camión puede salir; en rojo falta algo y hay que llamar a almacén.</p>
+        <p>Busque la placa. En verde el camión puede salir; en rojo falta algo: no lo deje salir y llame a quien se indica.</p>
       </header>
 
       <form className="pt-buscar" action="/porteria" method="get" role="search">
@@ -116,6 +132,27 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
         {salieron.length > 0 && <h3>Salieron hoy ({salieron.length})</h3>}
         {salieron.map((c) => <Fila key={c.asignacion_id} c={c} />)}
       </section>
+
+      {(irr.error || irregulares.length > 0) && (
+        <section aria-labelledby="pt-irregulares" className="pt-hoy">
+          <h2 id="pt-irregulares">Salidas sin autorización, últimos 30 días</h2>
+          {irr.error && <Falla texto={mensajeLectura('las salidas sin autorización', irr.error)} reintentar={reintentar} />}
+          {irregulares.map((i) => (
+            <details key={i.asignacion_id} className="pt-irregular">
+              <summary><strong>{i.placa ?? 'Sin placa'}</strong> · {cuando(i.salida)} · {i.cerrada_en ? 'Cerrada' : i.responsable ? `En revisión: ${i.responsable}` : 'Sin responsable'}</summary>
+              <dl>
+                <dt>Faltaba</dt><dd>{i.faltaron.join(', ')}</dd>
+                <dt>Qué pasó</dt><dd>{i.motivo ?? '—'}</dd>
+                <dt>Conductor</dt><dd>{i.conductor ?? 'Sin chofer'}</dd>
+                <dt>Pedido</dt><dd>{i.pedido ?? 'Sin pedido'} · {i.mision}</dd>
+                <dt>Registró</dt><dd>{i.registro ?? '—'}</dd>
+                <dt>Alarma</dt><dd>{!i.alarma_id ? 'Se genera en unos minutos' : i.tomada_en ? `La tomó ${i.responsable ?? '—'} · ${cuando(i.tomada_en)}` : 'Abierta, nadie la tomó'}</dd>
+                {i.cerrada_en && <><dt>Cierre</dt><dd>{i.cerrada_por ?? 'Automático'} · {cuando(i.cerrada_en)}{i.cierre ? ` · ${i.cierre}` : ''}</dd></>}
+              </dl>
+            </details>
+          ))}
+        </section>
+      )}
     </section>
   );
 }
@@ -180,8 +217,8 @@ function Tarjeta({ c }: { c: CamionPorteria }) {
         {c.salida
           ? <strong>{c.salida_autorizada ? 'YA SALIÓ' : 'SALIÓ SIN AUTORIZACIÓN'} · {cuando(c.salida)}</strong>
           : c.puede_salir
-            ? <strong>PUEDE SALIR</strong>
-            : <><strong>NO PUEDE SALIR</strong><span>Falta: {c.faltantes.join(', ')}. Llame a almacén.</span></>}
+            ? <><strong>PUEDE SALIR</strong>{situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}</>
+            : <><strong>NO PUEDE SALIR</strong><span>Falta: {c.faltantes.join(', ')}. Llame a {aQuienLlamar(c.faltantes)}.</span></>}
       </div>
       <p className="pt-horas">Presentación {cuando(c.presentacion)} · Entrada {cuando(c.llegada)}</p>
       <Acciones c={c} />
@@ -202,6 +239,7 @@ function Fila({ c }: { c: CamionPorteria }) {
         <strong className="pt-fila-placa">{c.placa}</strong>
         <span>{c.chofer ?? 'Sin chofer'} · {c.transportista ?? '—'}</span>
         <span className="pt-fila-estado">{texto}</span>
+        {situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}
       </div>
       <Acciones c={c} />
     </div>

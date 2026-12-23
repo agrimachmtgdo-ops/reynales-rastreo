@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import BotonEnviar from '../Envio';
 import { MEDIOS } from '@/lib/erp';
+import type { AnticipoPendiente } from '@/lib/controlDocumental';
 import { avisos, cifraCampo, disponible, enBs, leerCifra, quienAprueba, r2, type Moneda } from '@/lib/erpPagos';
 
 export type TerceroPago = { id: string; nombre: string; documento: string | null; roles: string[]; cuenta: string | null };
@@ -24,9 +25,9 @@ const dinero = (n: number, m: Moneda) => `${m === 'USD' ? '$us' : 'Bs'} ${cifraC
  * lo que ya está en trámite y hasta cuánto se puede pagar; lista solo sus documentos; dice quién aprueba según el monto
  * y avisa del límite de efectivo antes de registrar. Guarda con la misma acción de siempre (erp_pago_registrar).
  */
-export default function FormularioPago({ action, terceros, documentos, saldos, enTramite, tc, cargo, hoy, inicial, volver = '/erp/pagos', origen: desde = 'Pagos y anticipos' }: {
+export default function FormularioPago({ action, terceros, documentos, saldos, enTramite, anticipos = [], tc, cargo, hoy, inicial, volver = '/erp/pagos', origen: desde = 'Pagos y anticipos' }: {
   action: (f: FormData) => Promise<void>; terceros: TerceroPago[]; documentos: DocumentoPago[];
-  saldos: Record<string, SaldoTercero>; enTramite: PagoEnTramite[]; tc: number | null; cargo: string | null; hoy: string;
+  saldos: Record<string, SaldoTercero>; enTramite: PagoEnTramite[]; anticipos?: AnticipoPendiente[]; tc: number | null; cargo: string | null; hoy: string;
   /** Lo que trae el enlace: a quién se le paga y si es un anticipo. */
   inicial?: { tercero?: string; tipo?: string; moneda?: string };
   /** Pantalla desde la que se abrió el formulario (la cartera, la ficha del proveedor…): se vuelve a ella. */
@@ -82,6 +83,7 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
   }, [buscar, terceros, tercero]);
   const choferes = useMemo(() => [...terceros].sort((x, y) => Number(y.roles.includes('chofer')) - Number(x.roles.includes('chofer'))), [terceros]);
 
+  const porAplicar = anticipos.filter((a) => a.tercero_id === tercero).map((a) => ({ ...a, saldo: Number(a.saldo) }));
   const docs = documentos.filter((d) => d.tercero_id === tercero);
   const doc = docs.find((d) => d.valor === origen) ?? null;
   const saldo = t ? saldos[t.id]?.[moneda] ?? 0 : 0;
@@ -170,6 +172,12 @@ export default function FormularioPago({ action, terceros, documentos, saldos, e
                 <span>Se paga antes de la deuda y queda como saldo a favor nuestro.</span>
               </label>
             </div>
+            {tipo === 'anticipo' && porAplicar.length > 0 ? (
+              <div className="erp-aviso" role="status">
+                <strong>{t?.nombre} ya tiene anticipos sin aplicar.</strong> Un anticipo nuevo necesita que Gerencia vea el motivo.
+                {porAplicar.map((a) => <div key={`${a.documento}-${a.fecha}`}>{a.documento} del {a.fecha.split('-').reverse().join('/')}: {dinero(a.saldo, a.moneda)} por aplicar</div>)}
+              </div>
+            ) : null}
             <fieldset className="pago-documentos">
               <legend>Aplicar a <span className="erp-obligatorio">opcional</span>{t ? `: documentos aprobados de ${t.nombre}` : ''}</legend>
               {!t ? <p className="erp-vacio">Elija primero a quién se le paga.</p> : (
