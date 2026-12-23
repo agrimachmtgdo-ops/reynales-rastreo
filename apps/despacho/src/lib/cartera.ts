@@ -3,7 +3,7 @@
  * entregó, el saldo y lo atrasado. Se calcula con los mismos datos y reglas que la página del pedido
  * (resumenDespacho): un camión sin peso de balanza se estima con las toneladas del envío.
  */
-import { formatoFecha, resumenDespacho, sumarDias, TOLERANCIA, type CamionDespacho } from './pedidos';
+import { formatoFecha, resumenDespacho, sumarDias, TOLERANCIA, type CamionDespacho } from './pedidos.ts';
 
 export interface EnvioCartera {
   id: string;
@@ -32,6 +32,8 @@ export interface PedidoCartera {
   destino: string;
   /** Tolerancia ± % del pedido (contrato o cotización); sin dato, la general de 3 %. */
   tolerancia_pct?: number | null;
+  /** Toneladas vendidas por notas de venta local y reconocidas para este pedido. */
+  venta_local?: number;
   envios: EnvioCartera[];
 }
 
@@ -135,9 +137,10 @@ export function calcularEnvio(e: EnvioCartera, pedido: PedidoCartera, hoy: strin
 export function calcularPedido(p: PedidoCartera, hoy: string): CalculoPedido {
   const envios = p.envios.map((e) => calcularEnvio(e, p, hoy)).sort((a, b) => a.envio.numero - b.envio.numero);
   const pedidas = Number(p.toneladas) || 0;
-  const programadas = envios.reduce((t, e) => t + e.programadas, 0);
-  const enviadas = envios.reduce((t, e) => t + e.enviadas, 0);
-  const entregadas = envios.reduce((t, e) => t + e.entregadas, 0);
+  const local = Number(p.venta_local) || 0;
+  const programadas = envios.reduce((t, e) => t + e.programadas, local);
+  const enviadas = envios.reduce((t, e) => t + e.enviadas, local);
+  const entregadas = envios.reduce((t, e) => t + e.entregadas, local);
   const saldo = Math.max(0, pedidas - enviadas);
   const enviosAtrasados = envios.filter((e) => e.atrasado).length;
   const tol = toleranciaDe(p);

@@ -11128,3 +11128,24 @@ tr.solo-pdf { display: none; }
 .hx-total input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; }
 .hx-corregir { margin-top: var(--e10, 10px); }
 @media (max-width: 800px) { .hx-opciones, .hx-campos { grid-template-columns: 1fr; } }
+/* Regularización histórica y situación del pedido (pedido, entrega, facturación y cobro por separado). */
+.reg-situacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; }
+.reg-situacion > div { border: 1px solid var(--borde); border-left: 4px solid var(--borde-control); border-radius: 8px; padding: 8px 12px; }
+.reg-situacion > .ok { border-left-color: var(--verde); }
+.reg-situacion > .pendiente { border-left-color: #e2a900; }
+.reg-situacion > .alerta { border-left-color: var(--rojo); }
+.reg-situacion dt { font-size: 0.8rem; color: var(--aviso-texto); }
+.reg-situacion dd { margin: 2px 0 0; font-weight: 600; }
+.reg-ficha { border: 1px solid var(--borde); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.reg-ficha p, .reg-ficha ul { margin: 6px 0; }
+.reg-ficha ul { padding-left: 20px; }
+.reg-cabeza { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.reg-estado { font-size: 0.82rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: #ece7de; }
+.reg-estado.propuesta { background: #fbecc0; color: var(--aviso-texto); }
+.reg-estado.aplicada { background: var(--verde-suave); color: #006b2d; }
+.reg-nueva > summary, .reg-anular > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.reg-formulario fieldset { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 14px 14px; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.reg-formulario legend { font-weight: 600; padding: 0 6px; }
+.reg-formulario fieldset > .casilla, .reg-formulario fieldset > .ayuda { grid-column: 1 / -1; }
+.reg-formulario .casilla { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.reg-formulario .casilla input { width: 20px; height: 20px; flex: none; }
