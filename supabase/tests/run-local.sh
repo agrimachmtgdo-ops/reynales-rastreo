@@ -183,6 +183,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
   [[ "$f" == *20280507000100_control_documental_pagos.sql ]] && continue
   [[ "$f" == *20280511000100_erp_fecha_la_paz.sql ]] && continue
+  [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3269,6 +3270,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/fecha-antes.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/fecha-antes.sql - || { echo "FALLÓ: la reversión de la fecha no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280511000100_erp_fecha_la_paz.sql
 bash tests/580_fecha_la_paz.sh "$DB"
+echo "→ F5: existencias por estado, reservas y vínculos (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f5-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280508000100_f5_existencias_reservas.sql
+"${PSQL[@]}" -d "$DB" -f tests/576_existencias_reservas.sql
+bash tests/577_reservas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280508000100_f5_existencias_reservas.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f5-antes.sql - || { echo "FALLÓ: la reversión de F5 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280508000100_f5_existencias_reservas.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
