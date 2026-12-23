@@ -6,6 +6,8 @@
 \pset tuples_only on
 \pset format unaligned
 begin;
+-- Estas facturas se registran como si el QR y el texto ya hubieran coincidido (GD-03). El CUF sin contrastar se prueba en 604.
+set local gd.cuf_lectura = 'coinciden';
 create function pg_temp.verificar(cond boolean, msg text) returns void language plpgsql as $$
 begin
   if cond is not true then raise exception 'FALLÓ: %', msg; end if;

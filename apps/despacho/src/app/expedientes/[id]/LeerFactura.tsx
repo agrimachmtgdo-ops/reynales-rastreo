@@ -4,19 +4,23 @@ import { useRouter } from 'next/navigation';
 import { mensajeExcepcion } from '@/lib/errores';
 import { leerFactura, type Leida } from '@/lib/gd/lectura/leer';
 import { noCuadra, type LineaLeida } from '@/lib/gd/lectura/interpretar';
+import { resumenPaginas } from '@/lib/gd/lectura/paginas';
 import { enCampo } from '@/lib/gd/textos';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { comprobarLectura, registrarLeida, type Comparacion, type LineaTexto, type Sugerencia } from '../acciones';
 import { subirVersion } from '../subir';
 import Renglones, { kilosDe } from './Renglones';
 
+const CONTRASTAR = 'Falta una segunda lectura que diga lo mismo: Contabilidad deberá compararlo con el original antes de validarla.';
 const RESULTADO: Record<string, { texto: string; clase: string }> = {
   coinciden: { texto: 'El QR y el texto dicen el mismo CUF.', clase: 'ok' },
-  solo_qr: { texto: 'El CUF salió solo del QR. Compárelo con el que está debajo del número de factura.', clase: 'espera' },
-  solo_texto: { texto: 'El CUF salió solo del texto: no se encontró el código QR.', clase: 'espera' },
-  solo_ocr: { texto: 'El CUF salió de reconocer las letras de la imagen: no se encontró el código QR.', clase: 'espera' },
-  distintas: { texto: 'El QR y el texto dicen CUF distintos. Puede registrarla, pero quedará provisional hasta que se compruebe con el original.', clase: 'error' },
-  varias: { texto: 'El archivo trae códigos QR de más de una factura. Cargue cada factura por separado.', clase: 'error' },
+  incompleto: { texto: 'El CUF parece incompleto: su final no tiene los 15 caracteres habituales. Compárelo con el que está debajo del número de factura y corríjalo. Así como está, no se podrá validar.', clase: 'error' },
+  solo_qr: { texto: `El CUF salió solo del QR. ${CONTRASTAR}`, clase: 'espera' },
+  solo_texto: { texto: `El CUF salió solo del texto: no se encontró el código QR. ${CONTRASTAR}`, clase: 'espera' },
+  solo_ocr: { texto: `El CUF salió de reconocer las letras de la imagen: no se encontró el código QR. ${CONTRASTAR}`, clase: 'espera' },
+  distintas: { texto: 'Las lecturas del CUF no coinciden. Puede registrarla, pero quedará provisional hasta que se compruebe con el original.', clase: 'error' },
+  qr_contradice: { texto: 'El QR se contradice: su NIT o su número no son los de su propio CUF. Puede registrarla, pero quedará provisional hasta que se compruebe con el original.', clase: 'error' },
+  varias: { texto: 'El archivo trae más de una factura. Cargue cada factura por separado.', clase: 'error' },
   ninguna: { texto: 'No se pudo leer el CUF. Escríbalo como aparece en la factura; quedará provisional si no se comprueba.', clase: 'error' },
 };
 const MERCADO: Record<string, string> = { nacional: 'venta nacional', exportacion: 'exportación' };
@@ -49,15 +53,15 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
     const d = new FormData(e.currentTarget); setAviso(null);
     try {
       setFase('Registrando…');
-      const campos = Object.fromEntries(Object.entries(l.r.datos).filter(([k, v]) => k !== 'paginaCuf' && v !== '' && v !== null));
-      d.set('lecturas', JSON.stringify(l.r.lecturas.map((x) => (x.metodo === 'qr' ? x : { ...x, campos })))); d.set('archivo_leido', JSON.stringify({ sha256: l.r.sha256, paginas: l.r.paginas }));
+      const campos = Object.fromEntries(Object.entries(l.r.datos).filter(([k, v]) => k !== 'cufs' && v !== '' && v !== null));
+      d.set('lecturas', JSON.stringify(l.r.lecturas.map((x) => (x.metodo === 'qr' ? x : { ...x, campos })))); d.set('archivo_leido', JSON.stringify({ sha256: l.r.sha256, paginas: l.r.paginas.length, detalle: l.r.paginas }));
       const r = await registrarLeida(d); let texto = r.mensaje;
       if (r.ok && r.documento && recibe) { const s = await subirVersion({ archivo: l.archivo, documento: r.documento, expediente, variante: 'original_digital', motivo: '' }, setFase); texto += ` ${s.mensaje}`; }
       setAviso({ ok: r.ok, texto }); if (r.ok) { setL(null); router.refresh(); }
     } catch (x) { setAviso({ ok: false, texto: mensajeExcepcion(x, 'No se pudo registrar la factura.') }); } finally { setFase(null); }
   }
   const d = l?.r.datos; const res = l ? RESULTADO[l.c.estado] : null; const rep = l?.c.repetida; const otra = l?.c.mercado && l.c.mercado_expediente !== 'pendiente' && l.c.mercado !== l.c.mercado_expediente;
-  const cuentas = d ? noCuadra(d) : [];
+  const cuentas = d ? noCuadra(d) : []; const hojas = l ? resumenPaginas(l.r.paginas) : null;
   const texto = (k: string, etiqueta: string, v: string, max: number, clase = '') => <label className={`erp-campo ${clase}`}>{etiqueta}<input name={k} maxLength={max} defaultValue={v} autoComplete="off" className={k === 'cuf' ? 'gd-cuf' : undefined} /></label>;
   const monto = (k: string, etiqueta: string, v: number | null) => <label className="erp-campo">{etiqueta}<input name={k} inputMode="decimal" maxLength={20} defaultValue={enCampo(v)} autoComplete="off" /></label>;
   return (
@@ -72,9 +76,10 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
           <p><strong>{l.archivo.name}</strong></p>
           {rep ? <p className="erp-aviso error" role="alert">Esa factura ya está registrada{rep.visible ? <> en <a href={`/expedientes/${rep.expediente_id}?ver=facturas`}>{rep.codigo}</a></> : ' en otro expediente'} (mismo NIT y CUF). No se registra otra vez.</p>
             : <p className={`erp-aviso ${res.clase}`}>{res.texto}{l.c.mercado ? ` Es una factura de ${MERCADO[l.c.mercado]}.` : ''}</p>}
-          {l.c.estado === 'distintas' ? <dl className="gd-datos"><div><dt>CUF del QR</dt><dd className="gd-cuf">{l.c.qr}</dd></div><div><dt>CUF del texto</dt><dd className="gd-cuf">{l.c.texto}</dd></div></dl> : null}
+          {l.c.estado === 'distintas' ? <dl className="gd-datos">{([['CUF del QR', l.c.qr], ['CUF del texto', l.c.texto], ['Otra lectura', l.c.otro]] as const).map(([k, v]) => (v ? <div key={k}><dt>{k}</dt><dd className="gd-cuf">{v}</dd></div> : null))}</dl> : null}
+          {hojas ? <p className={hojas.parcial ? 'erp-aviso error' : 'ayuda'} role={hojas.parcial ? 'alert' : undefined}>{hojas.texto}{hojas.parcial ? ' No se podrá validar hasta que Contabilidad compare lo que falta.' : ''}</p> : null}
           {otra ? <p className="erp-aviso error" role="alert">Es una factura de {MERCADO[l.c.mercado!]} y este expediente es {l.c.mercado_expediente === 'nacional' ? 'una venta nacional' : 'una exportación'}. Revise si corresponde aquí.</p> : null}
-          {[...l.r.avisos, l.r.conOcr ? 'La factura no tiene texto: se reconocieron las letras de la imagen. Revise cada dato.' : '', ...cuentas].filter(Boolean).map((x) => <p key={x} className="erp-aviso espera">{x}</p>)}
+          {[...l.r.avisos, l.r.paginas.some((p) => p.clase === 'escaneada') ? 'Hay datos que se reconocieron de una imagen. Revise cada uno.' : '', ...cuentas].filter(Boolean).map((x) => <p key={x} className="erp-aviso espera">{x}</p>)}
           {rep ? null : <>
             <div className="erp-rejilla tres">
               {texto('cuf', 'Código de autorización (CUF)', l.c.cuf ?? '', 200, 'ancho')}

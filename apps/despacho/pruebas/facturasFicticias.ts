@@ -48,3 +48,11 @@ export async function facturaPdf(f: Ficticia): Promise<Uint8Array> {
   if (f.cufQr !== null) doc.image(await QRCode.toBuffer(urlQr(f.cufQr ?? cuf, f.numero), { margin: 2, scale: 6 }), 470, y, { width: 95 });
   doc.end(); return fin;
 }
+
+/** Hojas sueltas para probar archivos mixtos: con texto, tapadas por una imagen, con un logotipo o en blanco. */
+export async function hojaPdf(hojas: ('texto' | 'imagen' | 'logo' | 'blanco')[]): Promise<Uint8Array> {
+  const doc = new PDFDocument({ size: 'LETTER', margin: 40, autoFirstPage: false }); const trozos: Buffer[] = []; doc.on('data', (b: Buffer) => trozos.push(b)); const fin = new Promise<Uint8Array>((ok) => doc.on('end', () => ok(new Uint8Array(Buffer.concat(trozos)))));
+  const dibujo = await QRCode.toBuffer('IMAGEN FICTICIA', { scale: 4 });
+  for (const h of hojas) { doc.addPage(); if (h === 'texto') doc.fontSize(10).text('Lista de empaque ficticia. '.repeat(30)); if (h === 'imagen') doc.image(dibujo, 0, 0, { width: 612, height: 792 }); if (h === 'logo') doc.image(dibujo, 40, 40, { width: 70 }); }
+  doc.end(); return fin;
+}

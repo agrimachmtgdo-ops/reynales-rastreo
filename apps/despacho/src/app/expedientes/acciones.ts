@@ -136,7 +136,7 @@ export async function registrarFactura(_: R | null, d: FormData): Promise<R> {
   revalidatePath(`/expedientes/${expediente}`);
   const r = data as { repetida: boolean; visible: boolean; provisional?: boolean; mensaje?: string; expediente_id?: string };
   if (r.repetida) return { ok: false, mensaje: r.mensaje ?? (r.expediente_id === expediente ? 'Esa factura ya está en este expediente (mismo NIT y CUF).' : 'Esa factura ya está registrada en otro expediente (mismo NIT y CUF).') };
-  return { ok: true, mensaje: r.provisional ? 'Quedó como provisional: el CUF no se pudo comprobar. Revise las observaciones.' : 'Factura registrada con su CUF comprobado. Cargue el archivo y valídela.' };
+  return { ok: true, mensaje: r.provisional ? 'Quedó como provisional: el CUF no se pudo comprobar. Revise las observaciones.' : 'Factura registrada. Cargue el archivo. Antes de validarla, Contabilidad debe comparar el CUF con el original, porque se escribió a mano.' };
 }
 /** Un renglón como lo escribe la persona: todo texto. Aquí se vuelve número; la base repite las cuentas. */
 export interface LineaTexto { clase: string; codigo: string; descripcion: string; producto_id: string; unidad: string; cantidad: string; kg_unidad: string; precio: string; descuento: string; importe: string }
@@ -161,7 +161,7 @@ export async function guardarDetalle(_: R | null, d: FormData): Promise<R> {
   return { ok: true, mensaje: n ? 'Detalle guardado. Revise lo que falta, en la misma factura.' : 'Detalle guardado: cantidades, precios y totales cuadran.' };
 }
 
-export interface Comparacion { estado: string; cuf: string | null; qr?: string; texto?: string; lectura?: { nit: string; numero: string; fecha: string; sector: number }; mercado?: string; mercado_expediente: string; repetida?: { visible: boolean; id?: string; numero?: string; expediente_id?: string; codigo?: string } }
+export interface Comparacion { estado: string; cuf: string | null; qr?: string; texto?: string; otro?: string; lectura?: { nit: string; numero: string; fecha: string; sector: number }; mercado?: string; mercado_expediente: string; repetida?: { visible: boolean; id?: string; numero?: string; expediente_id?: string; codigo?: string } }
 export type Sugerencia = { producto_id: string | null; clase: string; kg_unidad: number | null } | null;
 /** Lo leído en el equipo de la persona, comparado por la base. No guarda nada. */
 export async function comprobarLectura(expediente: string, lecturas: unknown[], lineas: { codigo: string; descripcion: string; unidad: string }[]): Promise<{ comparacion?: Comparacion; sugerencias?: Sugerencia[]; error?: string }> {
@@ -178,12 +178,12 @@ export async function registrarLeida(d: FormData): Promise<R & { documento?: str
   const supabase = await crearClienteServidor();
   const { data, error: e } = await supabase.rpc('gd_factura_registrar_leida', { p: { ...p, expediente_id: expediente }, p_lecturas: lecturas, p_archivo: archivo });
   if (e) return mal(mensajeError(e));
-  const r = data as { id: string | null; documento_id?: string; repetida: boolean; provisional?: boolean; mensaje?: string; expediente_id?: string; revision?: number };
+  const r = data as { id: string | null; documento_id?: string; repetida: boolean; provisional?: boolean; mensaje?: string; expediente_id?: string; revision?: number; parcial?: boolean; por_contrastar?: boolean };
   if (r.repetida) return mal(r.mensaje ?? (r.expediente_id === expediente ? 'Esa factura ya está en este expediente (mismo NIT y CUF). No se registró otra vez.' : 'Esa factura ya está registrada en otro expediente (mismo NIT y CUF). No se registró otra vez.'));
   let falta = '';
   if (lineas!.length) { const x = await supabase.rpc('gd_factura_detalle', { p_id: r.id, p_revision: r.revision, p: { ...extra, lineas } }); if (x.error) falta = ` El detalle de productos no se guardó: ${mensajeError(x.error)}`; }
   revalidatePath(`/expedientes/${expediente}`);
-  return { ok: true, documento: r.documento_id, mensaje: (r.provisional ? 'Quedó como provisional: su identidad no está comprobada. Revise las observaciones.' : 'Factura registrada con su CUF comprobado.') + falta };
+  return { ok: true, documento: r.documento_id, mensaje: (r.provisional ? 'Quedó como provisional: su identidad no está comprobada. Revise las observaciones.' : r.por_contrastar ? 'Factura registrada. Antes de validarla, Contabilidad debe comparar el CUF con el original.' : 'Factura registrada: el QR y el texto dicen el mismo CUF.') + (r.parcial ? ' La lectura fue parcial: faltan páginas por comparar.' : '') + falta };
 }
 export async function rectificarFactura(_: R | null, d: FormData): Promise<R> {
   const { p, error } = leerFactura(d);

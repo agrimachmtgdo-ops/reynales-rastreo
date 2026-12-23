@@ -42,6 +42,10 @@
 .gd-mas-producto { align-self: end; justify-self: start; padding: 8px 0; }
 .gd-plegable h3 { margin: 14px 0 4px; font-size: 14px; }
 .gd-pie { margin: 0; padding: 8px 12px; color: var(--e-suave); font-size: 12px; }
+.gd-subtitulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; padding: 10px 12px 4px; font-size: 13px; }
+.gd-subtitulo span { font-weight: 400; color: var(--e-suave); }
+.gd-provisional { border-top: 1px dashed #c9a24a; background: #fff9ec; }
+.gd-provisional .gd-subtitulo { color: #8a5a00; }
 @media (max-width: 760px) {
   .gd-solo-pc { display: none !important; }
   .erp-tabla-envoltura:has(.gd-tabla) { max-height: none; }

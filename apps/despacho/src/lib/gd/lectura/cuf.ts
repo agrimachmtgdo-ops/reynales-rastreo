@@ -1,8 +1,13 @@
 /**
- * CUF en el navegador, con el algoritmo público del SIN. Sirve para saber si lo leído está completo y para mostrarlo al momento; la que
- * decide es la base (gd__cuf_leer), que lo vuelve a comprobar.
+ * CUF en el navegador, con el algoritmo público del SIN; la que decide es la base (gd__cuf_leer), que lo vuelve a comprobar.
+ *
+ * El dígito verificador solo cubre la primera parte. El final es el código de control del SIN: si se pierde o cambia un carácter ahí, el CUF se
+ * descifra igual. Por eso «descifrado» no es «íntegro»: `completo` dice si el final tiene los 15 caracteres de los que publica el SIN, y que sean
+ * los correctos solo lo prueba otra lectura independiente que diga lo mismo.
  */
-export interface Cuf { nit: string; fecha: string; sucursal: number; puntoVenta: number; numero: string; tipoFactura: number; sector: number; control: string }
+export interface Cuf { nit: string; fecha: string; sucursal: number; puntoVenta: number; numero: string; tipoFactura: number; sector: number; control: string; completo: boolean }
+
+const CONTROL = 15;
 
 export const limpiarCuf = (t: string | null | undefined): string => (t ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 
@@ -24,7 +29,7 @@ export function leerCuf(texto: string | null | undefined): Cuf | null {
     const nit = d.slice(0, 13).replace(/^0+/, '');
     if (nit.length < 5 || [34, 35, 36].some((k) => d[k] === '0') || !Number(d.slice(39, 49))) continue;
     if (hallado) return null; // dos lecturas posibles: no se elige
-    hallado = { nit, fecha, sucursal: Number(d.slice(30, 34)), tipoFactura: Number(d[36]), sector: Number(d.slice(37, 39)), numero: String(Number(d.slice(39, 49))), puntoVenta: Number(d.slice(49, 53)), control: v.slice(l) };
+    hallado = { nit, fecha, sucursal: Number(d.slice(30, 34)), tipoFactura: Number(d[36]), sector: Number(d.slice(37, 39)), numero: String(Number(d.slice(39, 49))), puntoVenta: Number(d.slice(49, 53)), control: v.slice(l), completo: v.length - l === CONTROL };
   }
   return hallado;
 }

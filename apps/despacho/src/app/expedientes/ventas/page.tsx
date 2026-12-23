@@ -12,15 +12,19 @@ import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { quienSoy } from '../datos';
 
 export const dynamic = 'force-dynamic';
-type Producto = { producto_id: string; producto: string; kg: number; kg_sin_comprobar: number; facturas: number; importes: Record<string, number> };
-type Bloque = { facturas: number; sin_comprobar: number; productos: Producto[]; gastos: Record<string, number>; paises: { pais: string | null; kg: number }[] | null };
+type Montos = Record<string, number>;
+type Lado = { kg: number; importes: Montos; facturas: number };
+type Bloque = { confirmadas: number; pendientes_sin: number; productos: { producto_id: string; producto: string; confirmado: Lado; pendiente: Lado }[]; gastos: { confirmado: Montos; pendiente: Montos }; paises: { pais: string | null; confirmado_kg: number; pendiente_kg: number }[] | null };
+type Kilos = { confirmado_kg: number; pendiente_kg: number };
 type Ventas = {
-  nacional: Bloque; exportacion: Bloque; utilizacion: { producto_id: string; producto: string; nacional_kg: number; exportacion_kg: number; total_kg: number }[];
+  nacional: Bloque; exportacion: Bloque; provisional: boolean; utilizacion: { producto_id: string; producto: string; nacional: Kilos; exportacion: Kilos }[];
   pendientes: { factura_id: string; numero: string | null; fecha: string | null; expediente_id: string; codigo: string; moneda: string | null; total: number | null; motivos: string[] }[];
 };
-const montos = (x: Record<string, number>) => Object.entries(x).filter(([, v]) => Number(v)).map(([m, v]) => importe(v, m)).join(' + ') || '—';
+const montos = (x: Montos) => Object.entries(x).filter(([, v]) => Number(v)).map(([m, v]) => importe(v, m)).join(' + ') || '—';
+const kg = (n: number) => (Number(n) ? kilos(n) : '—');
+const facturas = (n: number) => (n === 1 ? '1 factura' : `${n} facturas`);
 
-/** Lo facturado según las facturas del SIN: ventas nacionales por un lado y exportaciones por otro. Nunca se suman en una sola venta. */
+/** Lo facturado según las facturas del SIN. Lo nacional y lo exportado nunca se suman, y lo confirmado ante el SIN va aparte de lo pendiente. */
 export default async function PaginaVentas({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; planta?: string }> }) {
   const [q, yo] = await Promise.all([searchParams, quienSoy()]);
   if (!yo.ve_todo) redirect('/expedientes');
@@ -28,16 +32,24 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const desde = fecha(q.desde) ?? `${hoy.slice(0, 4)}-01-01`; const hasta = fecha(q.hasta) ?? hoy; const planta = yo.plantas.some((p) => p.id === q.planta) ? q.planta! : '';
   const { data, error } = await (await crearClienteServidor()).rpc('gd_ventas_facturadas', { p_desde: desde, p_hasta: hasta, p_unidad: planta || null });
   const v = data as Ventas | null;
-  const bloque = (titulo: string, b: Bloque, vacio: string) => (
+  const tabla = (b: Bloque, k: 'confirmado' | 'pendiente') => {
+    const filas = b.productos.filter((p) => p[k].facturas);
+    return filas.length === 0 ? null : (
+      <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
+        <thead><tr><th>Producto</th><th className="num">Kilos</th><th className="num">Importe de la mercadería</th></tr></thead>
+        <tbody>{filas.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Kilos">{kg(p[k].kg)}</td><td className="num" data-t="Importe">{montos(p[k].importes)}</td></tr>)}</tbody></table></div>);
+  };
+  const pie = (b: Bloque, k: 'confirmado' | 'pendiente') => {
+    const paises = (b.paises ?? []).filter((p) => Number(p[`${k}_kg`]));
+    return <>{paises.length ? <p className="gd-pie">Por destino: {paises.map((p) => `${p.pais ? nombrePais(p.pais) : 'sin destino'} ${kilos(p[`${k}_kg`])}`).join(' · ')}</p> : null}
+      {Object.values(b.gastos[k]).some(Number) ? <p className="gd-pie">Fletes y gastos aparte: {montos(b.gastos[k])}</p> : null}</>;
+  };
+  const bloque = (titulo: string, b: Bloque) => (
     <section className="erp-tarjeta erp-tarjeta-tabla">
-      <div className="erp-tarjeta-cabeza"><h2>{titulo}</h2><span>{b.facturas === 1 ? '1 factura' : `${b.facturas} facturas`}</span></div>
-      {b.productos.length === 0 ? <p className="erp-vacio">{vacio}</p> : (
-        <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
-          <thead><tr><th>Producto</th><th className="num">Kilos</th><th className="num">Importe de la mercadería</th></tr></thead>
-          <tbody>{b.productos.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Kilos">{kilos(p.kg)}</td><td className="num" data-t="Importe">{montos(p.importes)}</td></tr>)}</tbody></table></div>)}
-      {b.paises?.length ? <p className="gd-pie">Por destino: {b.paises.map((p) => `${p.pais ? nombrePais(p.pais) : 'sin destino'} ${kilos(p.kg)}`).join(' · ')}</p> : null}
-      {Object.values(b.gastos).some(Number) ? <p className="gd-pie">Fletes y gastos aparte: {montos(b.gastos)}</p> : null}
-      {b.sin_comprobar ? <p className="gd-pie gd-alerta">{b.sin_comprobar === 1 ? '1 factura todavía no está comprobada' : `${b.sin_comprobar} facturas todavía no están comprobadas`} ante el SIN.</p> : null}
+      <div className="erp-tarjeta-cabeza"><h2>{titulo}</h2></div>
+      <h3 className="gd-subtitulo">Confirmadas ante el SIN <span>{facturas(b.confirmadas)}</span></h3>
+      {tabla(b, 'confirmado') ?? <p className="erp-vacio">Ninguna en este período.</p>}{pie(b, 'confirmado')}
+      {b.pendientes_sin ? <div className="gd-provisional"><h3 className="gd-subtitulo">Pendientes de comprobar ante el SIN: cifras provisionales <span>{facturas(b.pendientes_sin)}</span></h3>{tabla(b, 'pendiente')}{pie(b, 'pendiente')}</div> : null}
     </section>);
   return (
     <>
@@ -49,17 +61,15 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         <button className="boton">Ver</button>
       </form>
       {error || !v ? <p className="erp-aviso error" role="alert">{mensajeError(error, 'No se pudieron leer las ventas.')}</p> : <>
-        <div className="gd-dos">
-          {bloque('Ventas nacionales', v.nacional, 'Sin ventas nacionales que contar en este período.')}
-          {bloque('Exportaciones', v.exportacion, 'Sin exportaciones que contar en este período.')}
-        </div>
+        {v.provisional ? <p className="erp-aviso espera">Período provisional: hay facturas sin comprobar ante el SIN o que todavía no se cuentan. Solo las cifras confirmadas sirven para el informe CAIPJ.</p> : null}
+        <div className="gd-dos">{bloque('Ventas nacionales', v.nacional)}{bloque('Exportaciones', v.exportacion)}</div>
         <section className="erp-tarjeta erp-tarjeta-tabla">
-          <div className="erp-tarjeta-cabeza"><h2>Kilos para la utilización</h2></div>
+          <div className="erp-tarjeta-cabeza"><h2>Kilos por producto y mercado</h2></div>
           {v.utilizacion.length === 0 ? <p className="erp-vacio">Todavía no hay kilos que mostrar.</p> : (
             <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
-              <thead><tr><th>Producto</th><th className="num">Mercado nacional</th><th className="num">Exportación</th><th className="num">Total</th></tr></thead>
-              <tbody>{v.utilizacion.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Mercado nacional">{kilos(p.nacional_kg)}</td><td className="num" data-t="Exportación">{kilos(p.exportacion_kg)}</td><td className="num" data-t="Total"><strong>{kilos(p.total_kg)}</strong></td></tr>)}</tbody></table></div>)}
-          <p className="gd-pie">Las exportaciones cuentan aquí, no como venta nacional. Es la base para el informe CAIPJ; el porcentaje de utilización se calculará cuando se confirme su fórmula.</p>
+              <thead><tr><th>Producto</th><th className="num">Nacional, confirmados</th><th className="num">Nacional, pendientes</th><th className="num">Exportación, confirmados</th><th className="num">Exportación, pendientes</th></tr></thead>
+              <tbody>{v.utilizacion.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Nacional, confirmados"><strong>{kg(p.nacional.confirmado_kg)}</strong></td><td className="num gd-alerta" data-t="Nacional, pendientes">{kg(p.nacional.pendiente_kg)}</td><td className="num" data-t="Exportación, confirmados"><strong>{kg(p.exportacion.confirmado_kg)}</strong></td><td className="num gd-alerta" data-t="Exportación, pendientes">{kg(p.exportacion.pendiente_kg)}</td></tr>)}</tbody></table></div>)}
+          <p className="gd-pie">Es la base para la utilización del informe CAIPJ. No se calcula ningún porcentaje: su fórmula se definirá con los formularios oficiales y los informes históricos.</p>
         </section>
         <section className="erp-tarjeta erp-tarjeta-tabla">
           <div className="erp-tarjeta-cabeza"><h2>Facturas que todavía no se cuentan</h2><span>{v.pendientes.length || ''}</span></div>

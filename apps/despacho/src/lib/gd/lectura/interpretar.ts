@@ -8,7 +8,7 @@ export interface Palabra { t: string; x: number; y: number; w: number; h: number
 export interface Pagina { n: number; ancho: number; palabras: Palabra[] }
 export interface LineaLeida { codigo: string; descripcion: string; unidad: string; cantidad: number | null; precio: number | null; descuento: number; importe: number | null; clase: 'producto' | 'servicio' }
 export interface DatosLeidos {
-  cuf: string; paginaCuf: number | null; emisor_nit: string; numero: string; fecha_emision: string; comprador: string; comprador_nit: string; moneda: 'BOB' | 'USD' | ''; tipo_cambio: number | null; incoterm: string;
+  cuf: string; cufs: { n: number; cuf: string }[]; emisor_nit: string; numero: string; fecha_emision: string; comprador: string; comprador_nit: string; moneda: 'BOB' | 'USD' | ''; tipo_cambio: number | null; incoterm: string;
   mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null; total_bob: number | null; lineas: LineaLeida[];
 }
 interface Celda { t: string; x0: number; x1: number }
@@ -81,7 +81,7 @@ function buscarCuf(rs: Renglon[]): string {
     for (const x of rs[i]!.celdas) if (x.x0 > c.x0 && x !== c && /^[0-9A-F ]{4,}$/.test(llano(x.t))) trozos.push(limpiarCuf(x.t));
     for (let k = i; k <= Math.min(i + 6, rs.length - 1); k++) {
       if (k > i) { const x = rs[k]!.celdas.filter((z) => /^[0-9A-F ]{3,}$/.test(llano(z.t)) && z.x1 > c.x0 - 20).map((z) => limpiarCuf(z.t)); if (x.length) trozos.push(...x); else if (trozos.length) break; }
-      const junto = trozos.join(''); if (junto.length >= 50 && leerCuf(junto)?.control.length === 15) return junto;
+      const junto = trozos.join(''); if (junto.length >= 50 && leerCuf(junto)?.completo) return junto;
     }
     const junto = trozos.join(''); if (junto.length >= 30) return junto.slice(0, 80);
   }
@@ -89,11 +89,11 @@ function buscarCuf(rs: Renglon[]): string {
 }
 
 export function interpretar(paginas: Pagina[]): DatosLeidos {
-  const d: DatosLeidos = { cuf: '', paginaCuf: null, emisor_nit: '', numero: '', fecha_emision: '', comprador: '', comprador_nit: '', moneda: '', tipo_cambio: null, incoterm: '', mercaderia: null, flete_nacional: null, flete_internacional: null, otros_gastos: null, descuento: null, total: null, total_bob: null, lineas: [] };
+  const d: DatosLeidos = { cuf: '', cufs: [], emisor_nit: '', numero: '', fecha_emision: '', comprador: '', comprador_nit: '', moneda: '', tipo_cambio: null, incoterm: '', mercaderia: null, flete_nacional: null, flete_internacional: null, otros_gastos: null, descuento: null, total: null, total_bob: null, lineas: [] };
   const todo = paginas.map((p) => ({ n: p.n, rs: renglones(p) })); const decimal = separador(todo.flatMap((p) => p.rs.flatMap((r) => r.celdas.map((c) => c.t.replace(/[^\d.,]/g, '')))));
   const exporta = todo.some((p) => p.rs.some((r) => /COMERCIAL DE EXPORTACION/.test(llano(r.t))));
   for (const { n, rs } of todo) {
-    if (!d.cuf) { d.cuf = buscarCuf(rs); if (d.cuf) d.paginaCuf = n; }
+    const k = buscarCuf(rs); if (k && !d.cufs.some((x) => x.cuf === k)) d.cufs.push({ n, cuf: k }); // el de cada página: un archivo puede traer más de una factura
     const t = detalle(rs, decimal); if (t) d.lineas.push(...t.lineas);
     let zona: 'nacional' | 'internacional' | '' = '';
     rs.forEach((r, i) => {
@@ -118,6 +118,7 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
       else if (zona && v) { if (/FLETE|TRANSPORTE/.test(l)) { const k = zona === 'nacional' ? 'flete_nacional' : 'flete_internacional'; d[k] = (d[k] ?? 0) + v; } else d.otros_gastos = (d.otros_gastos ?? 0) + v; }
     });
   }
+  d.cuf = d.cufs[0]?.cuf ?? '';
   if (!d.moneda && d.total_bob !== null) { d.moneda = 'BOB'; d.total ??= d.total_bob; }
   if (d.moneda === 'BOB' && exporta) d.moneda = ''; // una exportación sin su total en dólares a la vista: lo dice la persona
   if (exporta && d.mercaderia === null && d.lineas.length && d.lineas.every((x) => x.importe !== null)) d.mercaderia = Math.round(d.lineas.reduce((s, x) => s + x.importe!, 0) * 100) / 100;
