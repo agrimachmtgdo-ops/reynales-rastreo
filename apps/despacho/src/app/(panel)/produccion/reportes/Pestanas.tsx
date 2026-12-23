@@ -6,7 +6,7 @@ import {
 } from '@/lib/reportesProduccion';
 
 const ESTADO: Record<string, string> = { abierto: 'Abierto', cerrado: 'Por aprobar', aprobado: 'Aprobado' };
-const FUENTE: Record<string, string> = { horometro: 'H', mixta: 'H+T', horario: 'T' };
+const FUENTE: Record<string, string> = { horometro: 'H', manual: 'M', mixta: 'H+T', horario: 'T', desconocido: 'Sin registro histórico' };
 const VERDES = ['#00963f', '#3fb36f', '#86d1a3', '#0b6b35', '#b5e3c6'];
 
 function Disp({ pct, provisional }: { pct: number | null; provisional?: boolean }) {
@@ -67,7 +67,7 @@ export function PestanaProduccion({ turnos }: { turnos: TurnoProduccion[] }) {
                     <td className="rpp-productos">{x.productos.length ? x.productos.map((p) => p.producto).join(' · ') : '—'}</td>
                     <td className="num fuerte">{kg(x.envasado_kg)}</td>
                     {hayHarina && <td className="num">{x.estimado && Number(x.llenado_kg) > 0 ? kg(x.llenado_kg) : '—'}</td>}
-                    <td className="num">{horasTexto(x.marcha_h)} <small>{FUENTE[x.fuente] ?? ''}</small></td>
+                    <td className="num">{x.marcha_h == null ? null : `${horasTexto(x.marcha_h)} `}<small>{FUENTE[x.fuente] ?? ''}</small></td>
                     <td className="num">{kgHoraDudoso(x)
                       ? <span className="tb-tono-atencion" title="Menos de 1 h de marcha: revise la hora de apertura del turno">● revisar</span>
                       : k === null ? '—' : k.toLocaleString('es-BO')}</td>

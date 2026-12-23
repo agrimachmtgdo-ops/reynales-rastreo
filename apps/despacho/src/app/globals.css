@@ -9808,6 +9808,27 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .cd-control strong { color: #8a5a00; }
 .cd-control p { margin: 4px 0 0; }
 .cd-anulados ul { margin: 0; padding-left: var(--e18, 18px); font-size: 13px; color: var(--gris); }
+.cd-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cd-tabla th { padding: 6px 8px; text-align: left; font-size: 12px; font-weight: 600; color: var(--gris); border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.cd-tabla td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.cd-tabla td a { white-space: nowrap; }
+@media (max-width: 700px) { .cd-tabla { min-width: 520px; } }
+.cd-tabla tr:last-child td { border-bottom: 0; }
+.cd-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cd-tabla td small, .cd-salida { display: block; font-size: 12.5px; color: var(--gris); }
+.cd-tabla .cd-salida { color: inherit; font-size: inherit; }
+.cd-tabla tfoot td { font-weight: 700; border-top: 2px solid var(--borde); }
+.cd-balance { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.cd-balance > div { display: flex; justify-content: space-between; gap: var(--e12, 12px); }
+.cd-balance dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.cd-balance .rojo { color: #b42318; }
+.cd-balance .cd-total { padding-top: 8px; border-top: 1px solid var(--borde); }
+.cd-clasificar { padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; }
+.cd-clasificar summary { cursor: pointer; font-weight: 600; }
+.cd-clasificar summary small { font-weight: 400; color: var(--gris); }
+.cd-clasificar form { margin-top: 12px; }
+.cd-traza, .cd-lista { margin: 0; font-size: 13.5px; }
+.cd-lista { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .cd-fila-dia { background: #f7fbf8; }
 .cd-fila-dia.por-aprobar { background: #fff8e6; }
 .tn-cierre-dia { margin-top: 8px; }
@@ -11095,3 +11116,25 @@ a.tb-dia:hover { background: #f8faf8; }
 .paginas-eventos a { display: inline-flex; align-items: center; min-height: var(--a44, 44px); }
 tr.solo-pdf { display: none; }
 @media print { tr.solo-pdf { display: table-row; } }
+
+/* Regularización histórica y situación del pedido (pedido, entrega, facturación y cobro por separado). */
+.reg-situacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; }
+.reg-situacion > div { border: 1px solid var(--borde); border-left: 4px solid var(--borde-control); border-radius: 8px; padding: 8px 12px; }
+.reg-situacion > .ok { border-left-color: var(--verde); }
+.reg-situacion > .pendiente { border-left-color: #e2a900; }
+.reg-situacion > .alerta { border-left-color: var(--rojo); }
+.reg-situacion dt { font-size: 0.8rem; color: var(--aviso-texto); }
+.reg-situacion dd { margin: 2px 0 0; font-weight: 600; }
+.reg-ficha { border: 1px solid var(--borde); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.reg-ficha p, .reg-ficha ul { margin: 6px 0; }
+.reg-ficha ul { padding-left: 20px; }
+.reg-cabeza { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.reg-estado { font-size: 0.82rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: #ece7de; }
+.reg-estado.propuesta { background: #fbecc0; color: var(--aviso-texto); }
+.reg-estado.aplicada { background: var(--verde-suave); color: #006b2d; }
+.reg-nueva > summary, .reg-anular > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.reg-formulario fieldset { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 14px 14px; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.reg-formulario legend { font-weight: 600; padding: 0 6px; }
+.reg-formulario fieldset > .casilla, .reg-formulario fieldset > .ayuda { grid-column: 1 / -1; }
+.reg-formulario .casilla { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.reg-formulario .casilla input { width: 20px; height: 20px; flex: none; }

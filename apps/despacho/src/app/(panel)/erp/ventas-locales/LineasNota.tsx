@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { leerMonto } from '@/lib/erp';
-import { bs, calcularLinea, clavePresentacion, MAX_LINEAS, PRESENTACIONES, resumenNota, type LineaEscrita } from '@/lib/ventaLocal';
+import { bs, calcularLinea, clavePresentacion, MAX_LINEAS, PRESENTACIONES, resumenNota, unidadVenta, type LineaEscrita } from '@/lib/ventaLocal';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { ICONOS_VL } from './iconos';
 
@@ -14,7 +14,7 @@ const valorDe = (form: HTMLFormElement, n: string) => {
 };
 
 /** Kilos por saco de cada presentación (para mostrar las toneladas de la línea). */
-const KG: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200 };
+const KG: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200, granel: 1 };
 const toneladas = (sacos: number, presentacion: string) => {
   const kg = KG[presentacion];
   return kg && sacos > 0 ? `= ${((sacos * kg) / 1000).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : '';
@@ -80,7 +80,7 @@ export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
         : conPrecio.length === 0 ? <p className="erp-nota-firma">La planta todavía no tiene precios de lista. Gerencia los carga en «Precios y plantas».</p> : null}
       <div className="vl-grilla" role="table" aria-label="Productos de la nota">
         <div className="vl-fila vl-fila-cabeza" role="row">
-          <span role="columnheader">Producto</span><span role="columnheader" className="num">Sacos</span>
+          <span role="columnheader">Producto</span><span role="columnheader" className="num">Cantidad</span>
           <span role="columnheader" className="num">Lista</span><span role="columnheader" className="num">Precio</span>
           <span role="columnheader" className="num">Desc.</span><span role="columnheader" className="num">Importe</span><span aria-hidden="true" />
         </div>
@@ -104,15 +104,15 @@ export function LineasNota({ precios, descuentoMax, disponibles = {} }: {
                     </option>
                   ))}
                 </select>
-                {p && disp !== undefined ? <small className={falta ? 'vl-falta' : undefined}>Disponible: {disp.toLocaleString('es-BO')} sacos{falta ? ' · no alcanza' : ''}</small> : null}
+                {p && disp !== undefined ? <small className={falta ? 'vl-falta' : undefined}>Disponible: {disp.toLocaleString('es-BO')} {unidadVenta(p.presentacion)}{falta ? ' · no alcanza' : ''}</small> : null}
               </div>
               <div role="cell" className="num vl-celda-input">
-                <input name={`sacos_${i}`} inputMode="numeric" aria-label={`Sacos ${i + 1}`} className="vl-num" required={i === 0} />
-                {p && sacos ? <small>{toneladas(sacos, p.presentacion)}</small> : null}
+                <input name={`sacos_${i}`} inputMode="numeric" aria-label={`Cantidad ${i + 1}, en ${unidadVenta(p?.presentacion)}`} className="vl-num" required={i === 0} />
+                {p && sacos ? <small>{unidadVenta(p.presentacion)} {toneladas(sacos, p.presentacion)}</small> : p?.presentacion === 'granel' ? <small>kilos</small> : null}
               </div>
               <div role="cell" className="num vl-lista">{l !== null ? cifra(l) : '—'}</div>
               <div role="cell" className="num vl-celda-input">
-                <input name={`precio_${i}`} inputMode="decimal" aria-label={`Precio por saco ${i + 1}`} className="vl-num"
+                <input name={`precio_${i}`} inputMode="decimal" aria-label={`Precio por ${p?.presentacion === 'granel' ? 'kilo' : 'saco'} ${i + 1}`} className="vl-num"
                   placeholder={l !== null ? cifra(l) : ''} data-lista={l ?? ''} />
                 {p && l !== null && !f.precio ? <small>A precio de lista</small> : null}
               </div>
@@ -150,6 +150,7 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
   const [r, setR] = useState(resumenNota([], descuentoMax));
   const [credito, setCredito] = useState(false);
   const [toneladasTotal, setToneladas] = useState(0);
+  const [kgGranel, setGranel] = useState(0);
   useEffect(() => {
     const form = ref.current?.closest('form');
     if (!form) return;
@@ -157,6 +158,7 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
       const lista = precios[valorDe(form, 'unidad')] ?? [];
       const lineas: LineaEscrita[] = [];
       let kg = 0;
+      let granel = 0;
       for (let i = 0; i < MAX_LINEAS; i++) {
         const prod = valorDe(form, `producto_${i}`);
         if (!prod) continue;
@@ -164,8 +166,10 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
         const sacos = leerMonto(valorDe(form, `sacos_${i}`));
         lineas.push({ lista: p?.precio_saco ?? null, precio: leerMonto(valorDe(form, `precio_${i}`)), sacos });
         if (p && sacos && sacos > 0) kg += Math.floor(sacos) * (KG[p.presentacion] ?? 0);
+        if (p?.presentacion === 'granel' && sacos && sacos > 0) granel += Math.floor(sacos);
       }
       setR(resumenNota(lineas, descuentoMax));
+      setGranel(granel);
       setToneladas(kg / 1000);
       setCredito(valorDe(form, 'forma_pago') === 'credito');
     };
@@ -180,7 +184,7 @@ export function ResumenNota({ precios, descuentoMax, numero, fecha }: {
       <div className="vl-resumen-cabeza"><span>Total de la nota</span><span>{numero}</span></div>
       <div className="vl-resumen-total">
         <span className="erp-total">{bs(r.total)}</span>
-        <small>Sin IVA · {r.sacos.toLocaleString('es-BO')} sacos{toneladasTotal > 0 ? ` · ${toneladasTotal.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : ''}</small>
+        <small>Sin IVA{r.sacos > kgGranel || kgGranel === 0 ? ` · ${(r.sacos - kgGranel).toLocaleString('es-BO')} sacos` : ''}{kgGranel > 0 ? ` · ${kgGranel.toLocaleString('es-BO')} kg a granel` : ''}{toneladasTotal > 0 ? ` · ${toneladasTotal.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : ''}</small>
       </div>
       <hr />
       <div className="erp-resumen-fila"><span>A precio de lista</span><span>{bs(r.totalLista)}</span></div>

@@ -12,7 +12,7 @@ import {
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
 import { nombreUbicacion, nombresComerciales } from '@/lib/pedidosServidor';
-import { tramosPlaneados } from '@/lib/tramosPlaneados';
+import { tramosPlaneados, ventaLocalReconocida } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
 import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, fijarPuntoMedicion, reprogramarEnvio, vincularCotizacion } from '../acciones';
 import { esPunto, nombrePunto, PUNTOS, puntoSugerido } from '@/lib/causasFalla';
@@ -25,6 +25,8 @@ import { leerFaltaCarga, textoFaltaCarga } from '@/lib/documentosCarga';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
 import PagosPedido from '@/componentes/PagosPedido';
 import CreditoPedido from '@/componentes/CreditoPedido';
+import RegularizacionPedido from './RegularizacionPedido';
+import SituacionPedido from './SituacionPedido';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,15 +126,16 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     const k = c.mision?.envio_id;
     if (k) camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), c]);
   }
-  const tramos = await tramosPlaneados(supabase, idsEnvio);
+  const [tramos, locales] = await Promise.all([tramosPlaneados(supabase, idsEnvio), ventaLocalReconocida(supabase, [id])]);
+  const ventaLocal = locales.get(id) ?? 0;
   const despacho = new Map(todos.map((e) => [e.id, resumenDespacho(Number(e.toneladas), e.camiones_necesarios, camionesPorEnvio.get(e.id) ?? [], tramos.get(e.id) ?? 1)]));
   const vivos = todos.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado');
   const pedidas = Number(p.toneladas);
-  const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), 0);
-  const entregadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.entregadas ?? 0), 0);
+  const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), ventaLocal);
+  const entregadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.entregadas ?? 0), ventaLocal);
   const estimados = vivos.reduce((t, e) => t + (despacho.get(e.id)?.estimados ?? 0), 0);
   const saldoPedido = Math.max(0, pedidas - enviadas);
-  const sinProgramar = Math.max(0, pedidas - confirmadas);
+  const sinProgramar = Math.max(0, pedidas - confirmadas - ventaLocal);
   const pctDe = (t: number) => (pedidas > 0 ? Math.min(100, (t / pedidas) * 100) : 0);
   // Riesgo del pedido con las mismas reglas que la lista de Pedidos y Reportes → Cartera.
   const { riesgos } = calcularPedido({
@@ -142,8 +145,9 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     envios: todos.map((e) => ({
       id: e.id, numero: e.numero, toneladas: Number(e.toneladas), fecha_carga_planificada: e.fecha_carga_planificada,
       entrega_vigente: e.entrega_vigente, estado: e.estado, camiones_necesarios: e.camiones_necesarios ?? null,
-      camiones: camionesPorEnvio.get(e.id) ?? [],
+      camiones: camionesPorEnvio.get(e.id) ?? [], tramos: tramos.get(e.id) ?? 1,
     })),
+    venta_local: ventaLocal,
   }, hoy);
   const sugerir = [hoy, p.entrega_desde, ultima && sumarDias(ultima, 1)].filter(Boolean).sort().at(-1) as string;
   const plazoVencido = abierto && p.entrega_hasta < hoy && saldoPedido > 0;
@@ -165,7 +169,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         <div className="cifras-toneladas cifras-pedido">
           <div><span>Pedidas</span><strong>{formatoToneladas(pedidas)}</strong><small>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</small></div>
           <div><span>Programadas</span><strong>{formatoToneladas(confirmadas)}</strong><small>{sinProgramar > 0 ? `Falta programar ${formatoToneladas(sinProgramar)}` : (vivos.length === 1 ? '1 envío confirmado' : `${plural(vivos.length, 'envío', 'envíos')} confirmados`)}</small></div>
-          <div><span>Enviadas</span><strong>{formatoToneladas(enviadas)}</strong><small>{formatoToneladas(entregadas)} entregadas</small></div>
+          <div><span>Enviadas</span><strong>{formatoToneladas(enviadas)}</strong><small>{formatoToneladas(entregadas)} entregadas{ventaLocal > 0 ? ` (${formatoToneladas(ventaLocal)} por venta local)` : ''}</small></div>
           <div className={saldoPedido > 0 ? 'cifra-saldo' : 'cifra-saldo completo'}><span>Saldo por despachar</span><strong>{formatoToneladas(saldoPedido)}</strong><small>{saldoPedido > 0 ? 'Falta salir de fábrica' : 'Todo despachado'}</small></div>
         </div>
         <div className="barra-avance barra-toneladas" role="img"
@@ -173,6 +177,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           <span className="barra-entregadas" style={{ width: `${pctDe(entregadas)}%` }} />
           <span className="barra-en-camino" style={{ left: `${pctDe(entregadas)}%`, width: `${Math.min(100 - pctDe(entregadas), pctDe(Math.max(0, enviadas - entregadas)))}%` }} />
         </div>
+        <SituacionPedido pedido={id} />
         {faltaCarga.length > 0 && (
           <div className="aviso-cotizado" role="status">
             Antes de cargar falta {textoFaltaCarga(faltaCarga)}. Puede producir y programar camiones.{' '}
@@ -342,6 +347,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       <SeccionComercialPedido pedido={id} cliente={p.cliente_id} toneladas={pedidas} editable={editable} cancelado={p.estado === 'cancelado'} />
       {p.estado === 'borrador' && <CreditoPedido pedido={id} cliente={p.cliente_id} />}
       <PagosPedido pedido={id} cliente={p.cliente_id} />
+      <RegularizacionPedido pedido={id} codigo={p.codigo} vigente={!p.cerrado_en && ['confirmado', 'en_ejecucion', 'cumplido'].includes(p.estado)} />
 
       {conPrioridad && (
         <section className="tarjeta tarjeta-prioridad" id="prioridad" aria-labelledby="titulo-prioridad">

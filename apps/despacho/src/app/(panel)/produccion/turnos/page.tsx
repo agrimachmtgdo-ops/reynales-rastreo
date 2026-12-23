@@ -63,6 +63,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           <summary className="boton secundario t4-mas-acciones" aria-label="Más acciones">⋯</summary>
           <div className="t3-menu-caja" role="menu">
             <a role="menuitem" href={excel}>Descargar Excel<small className="t3-menu-ayuda">Con los filtros de la lista</small></a>
+            <Link role="menuitem" href="/produccion/turnos/jornadas">Balance por jornada<small className="t3-menu-ayuda">Soya para leche: producto, subproductos y descartes</small></Link>
+            {(permisos.esAdmin || permisos.perfiles.includes('gerencia')) && <Link role="menuitem" href="/produccion/turnos/excepciones">Aprobación excepcional<small className="t3-menu-ayuda">Turnos históricos sin horas</small></Link>}
             {permisos.operaPlanta && permisos.corrigeTurnosEnPlazo && (<>
               <small className="t3-menu-sep">Registrar turno atrasado (ya terminó)</small>
               {lista.opciones.lineas.map((l) => <Link key={`a${l.id}`} role="menuitem" href={`/produccion/turnos?linea=${l.id}&atrasado=1#abrir`}>{l.nombre}</Link>)}
