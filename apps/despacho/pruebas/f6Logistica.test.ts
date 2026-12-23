@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, type CamionTransporte, type EnvioTransporte } from '../src/lib/necesidadTransporte.ts';
+import { resumenDespacho } from '../src/lib/pedidos.ts';
 import { aQuienLlamar } from '../src/lib/porteria.ts';
 import type { FilaPrograma } from '../src/lib/programa.ts';
 
@@ -64,4 +65,17 @@ test('T09: Portería dice a quién llamar según lo que falta', () => {
   assert.equal(aQuienLlamar(['Autorización de crédito', 'Diferencia de peso sin resolver']), 'gerencia');
   assert.equal(aQuienLlamar(['Cierre de carga', 'Autorización de crédito']), 'almacén');
   assert.equal(aQuienLlamar([]), 'almacén');
+});
+
+test('T14: con un camión cambiado en el primer tramo y transbordo, lo comercial sigue siendo 60 t', () => {
+  const t1 = (etapa: string, tn: number) => ({ etapa, tramo: 1, toneladas_cargadas: tn, toneladas_declaradas: null });
+  const t2 = (etapa: string, tn: number) => ({ etapa, tramo: 2, toneladas_cargadas: null, toneladas_declaradas: tn });
+  // El primer camión se cambió antes de salir: queda cancelado y su carga pasó al reemplazo.
+  const fabrica = [t1('cancelado', 20), t1('entregado', 20), t1('entregado', 20), t1('entregado', 20)];
+  const enElAlto = resumenDespacho(60, 3, fabrica, 2);
+  assert.deepEqual([enElAlto.enviadas, enElAlto.entregadas, enElAlto.enCamino, enElAlto.saldo], [60, 0, 60, 0]);
+  const parcial = resumenDespacho(60, 3, [...fabrica, t2('entregado', 28), t2('en_ruta', 32)], 2);
+  assert.deepEqual([parcial.enviadas, parcial.entregadas, parcial.enCamino, parcial.saldo], [60, 28, 32, 0]);
+  const fin = resumenDespacho(60, 3, [...fabrica, t2('entregado', 28), t2('entregado', 32)], 2);
+  assert.deepEqual([fin.enviadas, fin.entregadas, fin.enCamino], [60, 60, 0]);
 });

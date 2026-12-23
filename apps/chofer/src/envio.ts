@@ -6,6 +6,7 @@ import type { Etapa } from '@reynales/shared';
 import { estadoTelefono, hayInternet } from './telefono';
 import { enviarDemorasPendientes } from './demora';
 import { confirmarAvisos, recibirAvisos, type AvisoServidor } from './avisos';
+import { entregaSeReintenta, esperaAlChofer } from './reintento';
 import { borrarFotoLocal, encolarFotos, subirFotosPendientes } from './fotosEntrega';
 
 // Bytes aproximados de cabeceras HTTP + sesión + respuesta por cada envío.
@@ -87,7 +88,7 @@ export async function enviarEntregaPendiente(): Promise<boolean> {
     p_hora_dispositivo: new Date(p.t).toISOString(),
   });
   if (error) {
-    if (esErrorDeRed(error)) return false;
+    if (entregaSeReintenta(error) || esperaAlChofer(error)) return false;
     // El servidor la rechazó (por ejemplo, despacho ya cerró el viaje): no se reintenta.
     p.fotos.forEach((f) => borrarFotoLocal(f.archivo));
     await guardarEstado({
