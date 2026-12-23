@@ -41,6 +41,7 @@
 .gd-tabla .gd-alerta { color: #8a5a00; }
 .gd-mas-producto { align-self: end; justify-self: start; padding: 8px 0; }
 .gd-plegable h3 { margin: 14px 0 4px; font-size: 14px; }
+.gd-largo { overflow-wrap: anywhere; }
 .gd-pie { margin: 0; padding: 8px 12px; color: var(--e-suave); font-size: 12px; }
 .gd-subtitulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; padding: 10px 12px 4px; font-size: 13px; }
 .gd-subtitulo span { font-weight: 400; color: var(--e-suave); }

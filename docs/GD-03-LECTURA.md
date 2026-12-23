@@ -2,13 +2,17 @@
 
 Programado en rama, sin publicar ni aplicar en producción. La lectura no usa inteligencia artificial ni servicios externos y no tiene costo.
 
+Decisiones de Gerencia del 23 de diciembre de 2026: se conserva la tabla número 17, la lectura es local con PDF.js, jsQR y Tesseract, y no se
+contrata inteligencia artificial.
+
 ## Cómo se lee una factura
 
 ```
-PDF o foto ──► equipo de la persona ─┬─ código QR       (jsQR)
-                                     ├─ texto del PDF   (pdf.js)
-                                     └─ OCR, solo si no hay texto (Tesseract, español)
-                                              │ lo leído, sin el archivo
+PDF o foto ──► equipo de la persona, página por página
+                 ├─ código QR                         (jsQR)
+                 ├─ texto del PDF, si la página lo trae (pdf.js)
+                 └─ OCR, si la página es una imagen     (Tesseract, español)
+                                              │ lo leído y qué páginas se leyeron, sin el archivo
                                               ▼
                        base: compara los CUF, busca duplicados, repite las cuentas
                                               ▼
@@ -16,27 +20,57 @@ PDF o foto ──► equipo de la persona ─┬─ código QR       (jsQR)
 ```
 
 1. La lectura ocurre en el navegador. El archivo no sale del equipo para leerse; se guarda solo si el depósito ya recibe originales.
-2. Los motores se sirven desde el propio panel (`public/lectura`, se copian al compilar). Se descargan solo al leer una factura; el OCR,
-   solo si hace falta.
+2. Los motores se sirven desde el propio panel (`public/lectura`, se copian al compilar). El OCR se descarga solo si alguna página lo necesita.
 3. Lo que muestra la pantalla es una propuesta. La base (`gd_factura_registrar_leida`) vuelve a comparar y decide.
-4. Cada lectura queda en la bitácora: método, motor, página, lo leído y la huella del archivo.
+4. Cada lectura queda en la bitácora: método, motor, página, lo leído, la huella del archivo y qué páginas no se leyeron.
 
 La dirección del QR nunca se abre. Solo se aceptan direcciones de `impuestos.gob.bo` y se leen sus parámetros.
 
-## El CUF decide
+## Archivos de varias páginas
 
-| QR | Texto u OCR | Resultado |
-|---|---|---|
-| Se descifra | Igual | Registrada |
-| Se descifra | No se lee | Registrada, con aviso: falta la segunda lectura |
-| No se lee | Se descifra | Registrada, con aviso |
-| Se lee | Texto distinto | Provisional, con los dos valores a la vista. Bloquea |
-| Se descifra | OCR que no se descifra | Vale el QR: el OCR confunde letras |
-| No se lee | No se lee | Provisional: el CUF se escribe y se comprueba a mano |
-| QR de varias facturas | | La pantalla no la registra: una factura por archivo |
+Cada página se decide por separado, porque un archivo puede mezclar hojas digitales y escaneadas:
 
-**Duplicados.** Se busca por NIT del emisor y CUF antes de mostrar el formulario y otra vez al registrar. Si está en un expediente que la
-persona no puede ver, se le dice que existe, sin decir cuál.
+| La página | Qué se hace |
+|---|---|
+| Trae su texto | Se usa ese texto |
+| Es una imagen, o texto convertido en dibujo | OCR |
+| Es una hoja escaneada con un sello o encabezado digital encima | OCR: el sello no es el texto de la hoja |
+| Trae el texto que ya reconoció el escáner | Se usa, pero vale como OCR |
+| Está en blanco | Se anota; no cuenta como omitida |
+| No se pudo abrir o no se reconoció texto | **Omitida** |
+| Pasa de la número 10 | **Omitida** |
+
+Con una sola página omitida la lectura es **parcial**: la pantalla dice cuáles faltan, queda una observación que bloquea la validación y la
+factura no se cuenta en ventas hasta que Contabilidad compare lo que falta. La base también da por omitida la página que la pantalla no
+mencione.
+
+## Integridad del CUF
+
+El CUF tiene dos partes. La primera (41 caracteres en el ejemplo del SIN) lleva NIT, fecha, sucursal, número y un dígito verificador. La
+segunda es el código de control que entrega el SIN, y **ninguna cuenta la comprueba**: si se pierde o se cambia un carácter ahí, el CUF se
+descifra igual. Por eso un CUF sin su último carácter todavía se interpretaba.
+
+Ahora se distingue descifrar de comprobar. Un CUF queda contrastado solo si tiene los 15 caracteres finales y **dos lecturas independientes
+dan exactamente lo mismo**. Si no, bloquea la validación hasta que Contabilidad o Gerencia lo compare con el original.
+
+| Qué se leyó | Resultado |
+|---|---|
+| QR y texto (u OCR) idénticos y completos | Contrastado |
+| El final no tiene 15 caracteres, aunque ambas lecturas coincidan | Incompleto. Bloquea |
+| Solo el QR, solo el texto, solo el OCR, o escrito a mano | Sin contrastar. Bloquea |
+| QR y texto distintos, aunque sea en un carácter | Provisional, con los valores a la vista |
+| El NIT o el número del QR no son los de su propio CUF | Provisional |
+| El OCR difiere en una letra de un QR completo | Vale el QR, sin contrastar: el OCR confunde letras |
+| Más de una factura en el archivo | No se registra: una factura por archivo |
+| No se descifra | Provisional |
+
+**Duplicados.** El mismo emisor, sucursal, número, fecha y hora es la misma factura aunque el CUF termine distinto. Si ya está registrada no se
+crea otra: se avisa en la que está. Vale también para una provisional y para el mismo archivo cargado dos veces, aunque su CUF no se lea. Si
+está en un expediente que la persona no puede ver, se le dice que existe, sin decir cuál.
+
+**Supuesto por confirmar.** El SIN no publica el largo del código de control; su ejemplo tiene 15. La prueba local con facturas reales
+(`GD-03-PRUEBA-LOCAL.md`) lo dirá. Si hubiera otro largo, esas facturas quedan bloqueadas, no perdidas, y se ajusta en un solo lugar:
+`gd__cuf_integro`.
 
 ## Qué se valida
 
@@ -51,14 +85,34 @@ persona no puede ver, se le dice que existe, sin decir cuál.
 
 Bloquear significa que no se puede validar la factura. Las cuentas se repiten si cambia la factura, su detalle o el mercado del expediente.
 
-## Ventas nacionales y exportaciones
+## Ventas facturadas
 
-`/expedientes/ventas`, para Gerencia y Contabilidad. Son dos bloques que nunca se suman como venta. Los **kilos para la utilización**
-muestran, por producto, el mercado nacional, la exportación y el total: las exportaciones entran ahí y solo ahí.
+`/expedientes/ventas`, para Gerencia y Contabilidad. Lo nacional y lo exportado nunca se suman como venta. Dentro de cada uno, los kilos y los
+importes van en dos grupos:
 
-Una factura se cuenta si está validada, no está anulada, tiene fecha, y sus renglones tienen producto y kilos. Las demás aparecen aparte,
-con el motivo. Los fletes no suman kilos ni se mezclan con la mercadería. Los importes son los fiscales, en su moneda; el precio
-ministerial del CAIPJ no se guarda aquí. Las que faltan comprobar ante el SIN se cuentan y se avisa cuántas son.
+- **Confirmadas ante el SIN:** validadas, vigentes y con su evidencia.
+- **Pendientes de comprobar ante el SIN:** validadas, sin esa evidencia. Se rotulan como cifras provisionales.
+
+Una factura se cuenta si está validada, no está anulada, tiene fecha, no tiene observaciones que bloqueen, y sus renglones tienen producto y
+kilos. Las demás aparecen aparte, con el motivo. Los fletes no suman kilos ni se mezclan con la mercadería. Los importes son los fiscales, en
+su moneda.
+
+## Lo que leerá el agente CAIPJ
+
+`gd_ventas_confirmadas(desde, hasta, planta)` entrega solo facturas confirmadas, en cinco partes separadas:
+
+| Parte | Contenido |
+|---|---|
+| `mercado_nacional` | Kilos e importe fiscal por producto y moneda |
+| `exportaciones` | Lo mismo, por país |
+| `utilizacion` | Kilos nacionales y exportados por producto, sin sumarlos. Estado: `formula_por_definir` |
+| `precio_fiscal` | Importe entre kilos, por mercado, producto y moneda |
+| `precio_ministerial` | Vacío. Estado: `por_definir` |
+
+`completo` es falso mientras quede una factura del período sin confirmar o sin contar, y `no_incluidas` dice cuántas. No hay ningún porcentaje de
+utilización: la fórmula saldrá de los formularios oficiales y los informes históricos.
+
+La conciliación con el reporte del SIN está en `GD-03-CONCILIACION-SIN.md`.
 
 ## Lo que agrega a la base
 
@@ -81,7 +135,7 @@ Los tres últimos son una estimación con 7.000 unidades de texto de entrada y 1
 [Google](https://cloud.google.com/document-ai/pricing), [Amazon](https://aws.amazon.com/textract/pricing/),
 [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
 
-**Propuesta: no contratar nada ahora.** Medir primero con facturas reales cuántas quedan sin leer. Si son pocas, se completan a mano. Si se
+**Decidido: no se contrata nada.** La tabla queda como referencia. Medir primero con facturas reales cuántas quedan sin leer. Si son pocas, se completan a mano. Si se
 contratara, la inteligencia artificial solo propondría campos difíciles; nunca decidiría el CUF, la factura saldría hacia un tercero y
 Gerencia tendría que autorizarlo.
 
@@ -95,10 +149,11 @@ Gerencia tendría que autorizarlo.
   cualquiera bajo `impuestos.gob.bo`.
 - Una foto torcida, oscura o borrosa puede no leerse. El formulario a mano sigue disponible.
 - Leer no confirma la vigencia ante el SIN: eso sigue exigiendo su evidencia.
+- Dos lecturas iguales no prueban que el SIN haya emitido ese código: solo que el archivo dice lo mismo en dos lugares.
+- Se leen hasta 10 páginas por archivo. Una hoja girada se informa como omitida o sin CUF; no se endereza.
 - El reporte de ventas del SIN no se carga todavía: falta una muestra.
-- La fórmula de utilización no está calculada: falta confirmarla.
 
 ## Pruebas
 
 `supabase/tests/604_gd_facturas_lineas.sql` y `apps/despacho/pruebas/gdLectura.test.ts`, con las facturas ficticias de
-`facturasFicticias.ts`.
+`facturasFicticias.ts`. Las pruebas 600 y 602 parten de un CUF ya contrastado; sin contrastar se prueba en 604.

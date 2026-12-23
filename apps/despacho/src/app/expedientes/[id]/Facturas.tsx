@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -88,6 +89,8 @@ function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Co
   const evidencias = c.documentos.filter((d) => d.tipo === 'reporte_sin' && d.estado === 'activo' && d.gd_versiones.length);
   const enFinanzas = c.enlaces.find((x) => x.id === v?.vinculo_id);
   const reemplazo = c.facturas.find((x) => x.id === f.sustituida_por);
+  // Lo que impide validarla se dice en la propia factura, no solo en Observaciones. Lo de Finanzas se resuelve al enlazar.
+  const trabas = f.etapa === 'descartada' ? [] : c.observaciones.filter((o) => o.factura_id === f.id && o.estado === 'abierta' && ['critica', 'bloquea'].includes(o.gravedad) && !['importe_distinto_finanzas', 'identidad_distinta_finanzas'].includes(o.regla));
   const partes = IMPORTES.filter(([k]) => k !== 'tipo_cambio' && f[k] !== null);
   return (
     <section className="erp-tarjeta erp-tarjeta-tabla">
@@ -98,7 +101,7 @@ function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Co
           {vs[0] ? <VerArchivo version={vs[0].id} mime={vs[0].mime} titulo={titulo} /> : null}
           {editable ? <Dialogo boton={vs.length ? 'Versión nueva' : 'Cargar archivo'} titulo={titulo} clase={vs.length ? undefined : 'boton boton-chico'}><CargarArchivo expediente={e.id} documento={f.documento_id} hayVersion={vs.length > 0} recibe={yo.recibe_archivos} /></Dialogo> : null}
           {editable && f.etapa !== 'validada' ? <Dialogo boton="Corregir datos" titulo={`Corregir ${titulo.toLowerCase()}`}><FormularioAccion accion={rectificarFactura} boton="Guardar corrección">{ocultos}<Campos f={f} exportacion={e.mercado === 'exportacion'} /><label className="erp-campo">Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion></Dialogo> : null}
-          {editable && f.etapa === 'registrada' && (yo.valida || yo.comercial) ? <FormularioAccion accion={validarFactura} boton="Validar" claseBoton="boton boton-chico" confirmar={{ titulo: `¿Validar la ${titulo.toLowerCase()}?`, texto: 'Confirma que los datos coinciden con el archivo.', accion: 'Sí, validar' }}>{ocultos}</FormularioAccion> : null}
+          {editable && f.etapa === 'registrada' && !trabas.length && (yo.valida || yo.comercial) ? <FormularioAccion accion={validarFactura} boton="Validar" claseBoton="boton boton-chico" confirmar={{ titulo: `¿Validar la ${titulo.toLowerCase()}?`, texto: 'Confirma que los datos coinciden con el archivo.', accion: 'Sí, validar' }}>{ocultos}</FormularioAccion> : null}
         </span>
       </div>
       <div style={{ padding: '10px 14px', display: 'grid', gap: 10 }}>
@@ -111,6 +114,7 @@ function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Co
           {partes.length ? <div style={{ gridColumn: '1 / -1' }}><dt>Desglose</dt><dd>{partes.map(([k, x]) => `${x} ${importe(f[k])}`).join(' · ')}</dd></div> : null}
           {reemplazo || f.sustituida_por ? <div><dt>La reemplaza</dt><dd>{reemplazo?.numero ? `Factura ${reemplazo.numero}` : 'Otra factura'}</dd></div> : null}
         </dl>
+        {trabas.length ? <div className="erp-aviso error"><strong>No se puede validar todavía</strong><ul className="erp-lista">{trabas.map((o) => <li key={o.id} className="gd-largo">{o.detalle}</li>)}</ul><Link href={`/expedientes/${e.id}?ver=observaciones`}>Ver en Observaciones</Link></div> : null}
         <Detalle f={f} lineas={lineas} productos={productos} editable={editable} contable={yo.valida} ocultos={ocultos} exportacion={e.mercado === 'exportacion'} />
         {v?.condicion_fiscal === 'pendiente_de_comprobacion' ? <p className="erp-aviso espera">Se puede trabajar con ella, pero no cuenta como fiscalmente confirmada hasta que Contabilidad cargue la consulta del SIN.</p> : null}
         {editable && yo.valida && f.cuf ? (
