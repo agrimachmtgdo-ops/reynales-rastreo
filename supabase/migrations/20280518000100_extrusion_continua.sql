@@ -121,6 +121,17 @@ create table public.turno_silos_soya (
   registrado_en timestamptz not null default now()
 );
 create unique index turno_silos_soya_vigente on public.turno_silos_soya (turno_id) where hasta is null;
+-- Silo donde entra la harina, por tramo del turno: lo producido antes del cambio queda en el silo anterior.
+create table public.turno_silos_destino (
+  id uuid primary key default gen_random_uuid(),
+  turno_id uuid not null references public.turnos_planta(id),
+  silo_id uuid not null references public.silos(id),
+  desde timestamptz not null,
+  hasta timestamptz check (hasta > desde),
+  registrado_por uuid default auth.uid() references public.usuarios(id),
+  registrado_en timestamptz not null default now()
+);
+create unique index turno_silos_destino_vigente on public.turno_silos_destino (turno_id) where hasta is null;
 create table public.turno_ingrediente_sin_uso (
   turno_id uuid not null references public.turnos_planta(id),
   producto_id uuid not null references public.productos(id),
@@ -214,7 +225,7 @@ do $$
 declare x text;
 begin
   foreach x in array array['linea_ingredientes_historial','rendimientos_mezcla','presentaciones_ingrediente','formulaciones',
-    'formulacion_versiones','formulacion_ingredientes','turno_formulas','turno_silos_soya','turno_ingrediente_sin_uso',
+    'formulacion_versiones','formulacion_ingredientes','turno_formulas','turno_silos_soya','turno_silos_destino','turno_ingrediente_sin_uso',
     'big_bags_subproducto','incorporaciones_ingrediente','composicion_ingrediente','alergenos_ingrediente','valoraciones_ingrediente'] loop
     execute format('alter table public.%I enable row level security', x);
     execute format('revoke all on public.%I from anon, authenticated', x);
@@ -290,6 +301,15 @@ language sql stable security definer set search_path to 'public' as $$
   select l.silo_materia_prima_id, 1, t.abierto_en
     from public.turnos_planta t join public.lineas_planta l on l.id = t.linea_id
    where t.id = p_turno and l.silo_materia_prima_id is not null and not exists (select 1 from p where p.seg > 0)
+$$;
+
+-- Tramos del turno por silo de destino, en orden (solo si se cambió con el turno en marcha).
+create function public.turno_destinos(p_turno uuid) returns table (orden integer, silo_id uuid, parte numeric)
+language sql stable security definer set search_path to 'public' as $$
+  with d as (select (x ->> 'desde')::timestamptz as ini, (x ->> 'hasta')::timestamptz as fin from public.duracion_turno_interna(p_turno) x),
+  p as (select s.silo_id, s.desde, greatest(extract(epoch from least(coalesce(s.hasta, d.fin), d.fin) - greatest(s.desde, d.ini)), 0) as seg
+          from public.turno_silos_destino s, d where s.turno_id = p_turno)
+  select row_number() over (order by p.desde)::integer, p.silo_id, p.seg::numeric / sum(p.seg) over () from p where p.seg > 0
 $$;
 
 -- Estimado del turno: con la línea activada, soya = mezcla (producción ÷ rendimiento + variación en proceso) − ingredientes registrados.
@@ -458,6 +478,10 @@ declare
   v_ing boolean;
   v_pedir numeric;
   v_queda numeric;
+  v_dest int[];
+  v_dkg numeric[];
+  v_k int := 0;
+  v_ultimo int;
 begin
   select * into t from public.turnos_planta where id = p_turno for update;
   if t.id is null then return jsonb_build_object('aplica', false); end if;
@@ -508,6 +532,8 @@ begin
   if (v_hay and v_old_llen = v_total and abs(v_old_mp + v_old_falta - v_mp - v_adit) < 0.05
       -- Si cambió el silo de soya después del asiento, se vuelve a repartir.
       and not (coalesce(v_ing, false) and exists (select 1 from public.turno_silos_soya o where o.turno_id = t.id and o.registrado_en >
+                (select min(registrado_en) from public.eventos_turno where turno_id = t.id and asiento_estimado and anulado_en is null)))
+      and not (coalesce(v_ing, false) and exists (select 1 from public.turno_silos_destino o where o.turno_id = t.id and o.registrado_en >
                 (select min(registrado_en) from public.eventos_turno where turno_id = t.id and asiento_estimado and anulado_en is null)))
       and not exists (select 1 from unnest(v_orden) o(i)
                        where v_cap[o.i] is not null and public.saldo_silo(v_ids[o.i]) > v_cap[o.i] + 0.5
@@ -573,6 +599,21 @@ begin
   end if;
   -- Cascada: llena el silo actual hasta su capacidad y pasa al siguiente (el primero vacío en orden; si no hay vacío,
   -- el primero con lugar). El operador no elige. Si los silos están llenos, lo que sobra queda en el último y se avisa.
+  -- Silo de destino cambiado con el turno en marcha: cada tramo entra a su silo, por el tiempo (estimado).
+  if coalesce(v_ing, false) and v_total > 0 then
+    select array_agg(array_position(v_ids, o.silo_id) order by o.orden), array_agg(round(v_total * o.parte, 1) order by o.orden) into v_dest, v_dkg from public.turno_destinos(t.id) o;
+    if v_dest is not null then
+      v_dkg[cardinality(v_dkg)] := v_total - coalesce((select sum(x) from unnest(v_dkg[1:cardinality(v_dkg) - 1]) x), 0);
+      v_orden := '{}';
+      for v_i in 1 .. v_n loop v_nuevo[v_i] := 0; v_sal[v_i] := public.saldo_silo(v_ids[v_i]) - v_viejo_kg[v_i]; end loop;
+    end if;
+  end if;
+  loop
+  if v_dest is not null then
+    v_k := v_k + 1; exit when v_k > cardinality(v_dest);
+    v_act := v_dest[v_k]; v_falta := v_dkg[v_k];
+    if not v_act = any (v_orden) then v_orden := v_orden || v_act; end if;
+  end if;
   while v_falta > 0 and v_act is not null loop
     v_lugar := case when v_cap[v_act] is null then v_falta else greatest(v_cap[v_act] - v_sal[v_act], 0) end;
     v_toma := least(v_lugar, v_falta);
@@ -594,6 +635,9 @@ begin
     end if;
     v_orden := v_orden || v_sig;
     v_act := v_sig;
+  end loop;
+  v_ultimo := v_act;
+  exit when v_dest is null;
   end loop;
 
   -- Lo del asiento anterior se guarda para sacarlo DESPUÉS de que entre el nuevo (E1: lo ya envasado no frena).
@@ -716,6 +760,7 @@ begin
   foreach v_i in array v_orden loop
     if v_nuevo[v_i] > 0 then v_act := v_i; end if;
   end loop;
+  if v_dest is not null then v_act := v_ultimo; end if;
   v_llenando := v_act;
   if v_cap[v_act] is not null and public.saldo_silo(v_ids[v_act]) >= v_cap[v_act] then
     v_llenando := coalesce(array_position(v_ids, public.silo_siguiente_llenado(li.id, v_ids[v_act])), v_act);
@@ -1100,6 +1145,37 @@ begin
   return jsonb_build_object('estado', 'ok', 'cambio', true);
 end $$;
 
+-- Cambio del silo donde entra la harina con el turno en marcha.
+create function public.turno_fijar_silo_destino(p_turno uuid, p_silo uuid, p_hora text) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare t public.turnos_planta; li public.lineas_planta; a public.turno_silos_destino; v_hora timestamptz; v_ini timestamptz;
+begin
+  t := public.turno_ingredientes_abierto(p_turno);
+  select * into li from public.lineas_planta where id = t.linea_id for update;
+  if not exists (select 1 from public.silos where id = p_silo and linea_id = li.id and activo) then raise exception 'Elija un silo de producto activo de esta línea.'; end if;
+  v_ini := (public.duracion_turno_interna(t.id) ->> 'desde')::timestamptz;
+  select * into a from public.turno_silos_destino where turno_id = t.id and hasta is null for update;
+  if a.id is null and li.silo_llenado_id is not null then
+    insert into public.turno_silos_destino (turno_id, silo_id, desde) values (t.id, li.silo_llenado_id, v_ini) returning * into a;
+  end if;
+  v_hora := public.hora_en_turno(t, p_hora);
+  if v_hora < v_ini then raise exception 'La hora es anterior al inicio del turno.'; end if;
+  if a.id is null then
+    insert into public.turno_silos_destino (turno_id, silo_id, desde) values (t.id, p_silo, v_ini);
+  elsif a.silo_id = p_silo then
+    return jsonb_build_object('estado', 'ok', 'cambio', false);
+  elsif v_hora <= a.desde then
+    if a.desde > v_ini then raise exception 'El cambio debe ser posterior a las %.', to_char(a.desde at time zone 'America/La_Paz', 'HH24:MI'); end if;
+    update public.turno_silos_destino set silo_id = p_silo, registrado_por = auth.uid(), registrado_en = now() where id = a.id;
+  else
+    update public.turno_silos_destino set hasta = v_hora where id = a.id;
+    insert into public.turno_silos_destino (turno_id, silo_id, desde) values (t.id, p_silo, v_hora);
+  end if;
+  if t.estado = 'abierto' then update public.lineas_planta set silo_llenado_id = p_silo where id = li.id;
+  else perform public.asentar_estimado_turno(t.id); end if;
+  return jsonb_build_object('estado', 'ok', 'cambio', true);
+end $$;
+
 -- Lo que incorporó el turno, por período de fórmula. La producción de cada período es ESTIMADA por el tiempo.
 create function public.turno_periodos_formula(p_turno uuid) returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
@@ -1180,6 +1256,7 @@ begin
                              'actual', s.id = coalesce((select a.silo_id from public.turno_silos_soya a where a.turno_id = t.id and a.hasta is null), li.silo_materia_prima_id)) order by s.codigo), '[]')
                      from public.silos s where s.id = any (li.silos_materia_prima) and s.activo)),
     'destino', jsonb_build_object('actual', (select codigo from public.silos where id = li.silo_llenado_id),
+      'tramos', (select coalesce(jsonb_agg(jsonb_build_object('silo', s.codigo, 'desde', o.desde, 'hasta', o.hasta) order by o.desde), '[]') from public.turno_silos_destino o join public.silos s on s.id = o.silo_id where o.turno_id = t.id),
       'opciones', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'codigo', s.codigo, 'saldo_kg', public.saldo_silo(s.id), 'capacidad_kg', s.capacidad_kg, 'actual', s.id = li.silo_llenado_id) order by s.codigo), '[]')
                      from public.silos s where s.linea_id = li.id and s.activo),
       -- Lo que ya había en el silo se mezcla con lo nuevo: queda dicho al trazar.
@@ -1667,8 +1744,8 @@ do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure as firma, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-             and p.proname in ('linea_usa_ingredientes','formula_autoriza','formula_edita','rendimiento_mezcla_en','big_bag_saldo','turno_origenes_soya','turno_ingredientes_abierto',
-               'incorporar_ingrediente','corregir_incorporacion','ingrediente_sin_uso','turno_fijar_formula','turno_fijar_silo_soya','turno_periodos_formula','turno_ingredientes_ver',
+             and p.proname in ('linea_usa_ingredientes','formula_autoriza','formula_edita','rendimiento_mezcla_en','big_bag_saldo','turno_origenes_soya','turno_destinos','turno_ingredientes_abierto',
+               'incorporar_ingrediente','corregir_incorporacion','ingrediente_sin_uso','turno_fijar_formula','turno_fijar_silo_soya','turno_fijar_silo_destino','turno_destinos','turno_periodos_formula','turno_ingredientes_ver',
                'turno_balance_extrusion','turno_trazabilidad_mezcla','formulacion_guardar','formulacion_composicion','formulacion_revision','formulacion_decidir','rendimiento_mezcla_proponer',
                'rendimiento_mezcla_decidir','presentacion_guardar','big_bag_registrar','big_bag_evaluar','big_bag_anular','big_bags_ver','composicion_registrar','alergenos_guardar',
                'valoracion_guardar','valoracion_decidir','formulacion_costo','silos_conciliacion','turnos_consumo_historico','linea_ingredientes_activar','trg_formulacion_inmutable') loop

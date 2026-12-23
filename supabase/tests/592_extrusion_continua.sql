@@ -41,6 +41,7 @@ select id as h1 from public.silos where codigo = 'Z-H1' \gset
 insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id, capacidad_kg_h, registro_produccion, factor_capacidad, materia_prima_id, silo_materia_prima_id, silos_aditivos)
 values ('harina_continua', 'Harina 592', 592, true, :'prod', 2000, 'estimado', 1.00, :'soya', :'s1', array[:'g1', :'g3']::uuid[]) returning id as lin \gset
 insert into public.silos (codigo, tipo, linea_id, producto_id, capacidad_kg) select 'Z-E1', (select tipo from public.silos limit 1), :'lin', :'prod', 50000 returning id as e1 \gset
+insert into public.silos (codigo, tipo, linea_id, producto_id, capacidad_kg) select 'Z-E2', (select tipo from public.silos limit 1), :'lin', :'prod', 50000 returning id as e2 \gset
 update public.lineas_planta set silo_llenado_id = :'e1' where id = :'lin';
 update public.motivos_planta set activo = false where destino = 'his_ext';
 insert into public.motivos_planta (tipo, nombre, destino, orden, silo_id, producto_id) values ('merma', 'Partido 592', 'his_ext', 992, :'h1', :'his');
@@ -149,6 +150,8 @@ select public.turno_fijar_formula(:'t', :'vb', pg_temp.hace(1), 'Cambio de clien
 select pg_temp.verificar((select count(*) = 2 and count(*) filter (where hasta is null) = 1 from public.turno_formulas where turno_id = :'t'), 'dos fórmulas en el mismo turno, cada una con su período');
 select public.incorporar_ingrediente(:'t', jsonb_build_object('uid', gen_random_uuid(), 'producto_id', :'expe', 'kg', '100', 'hora', pg_temp.hace(0.5), 'responsable', 'Operador dos')) \gset
 select public.turno_fijar_silo_soya(:'t', :'s2', pg_temp.hace(4)) \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.turno_fijar_silo_destino(%L, %L, %L)', :'t', :'s1', pg_temp.hace(2))) like 'Elija un silo de producto%', 'el destino solo puede ser un silo de producto de la línea');
+select public.turno_fijar_silo_destino(:'t', :'e2', pg_temp.hace(2)) \gset
 select public.turno_ingredientes_ver(:'t') as ver \gset
 select pg_temp.verificar((:'ver'::jsonb -> 'soya' ->> 'kg')::numeric = 7900, 'soya estimada = 8.000 ÷ 80 % − 400 sésamo − 1.100 expeller − 600 HIS-EXT = 7.900 kg');
 select pg_temp.verificar(abs((select sum((x ->> 'soya_estimada_kg')::numeric) from jsonb_array_elements(:'ver'::jsonb -> 'periodos') x) - 7900) <= 0.2
@@ -168,7 +171,7 @@ update public.turnos_planta set estado = 'cerrado', cerrado_en = now(), jefe_cie
 select public.asentar_estimado_turno(:'t') as a1 \gset
 select pg_temp.verificar(pg_temp.saldo('Z-H1') = 8400, 'HIS-EXT: al cerrar no se descuenta nada más que lo registrado (8.400 kg siguen en existencias)');
 select pg_temp.verificar(pg_temp.saldo('Z-S1') + pg_temp.saldo('Z-S2') = 92000 and pg_temp.saldo('Z-S1') between 45900 and 46100, 'la soya estimada (8.000 kg) sale de los dos silos por el tiempo de cada uno');
-select pg_temp.verificar(pg_temp.saldo('Z-E1') = 8000 and (select count(*) = 2 and bool_and(asiento_estimado and clase = 'materia_prima') from public.eventos_turno where turno_id = :'t' and tipo = 'consumo' and asiento_estimado and anulado_en is null), 'entran 8.000 kg al silo; lo asentado por el sistema es solo soya y queda marcado como estimado');
+select pg_temp.verificar(pg_temp.saldo('Z-E1') + pg_temp.saldo('Z-E2') = 8000 and pg_temp.saldo('Z-E2') between 1950 and 2050 and (select count(*) = 2 and bool_and(asiento_estimado and clase = 'materia_prima') from public.eventos_turno where turno_id = :'t' and tipo = 'consumo' and asiento_estimado and anulado_en is null), 'entran 8.000 kg: 6.000 al silo anterior y 2.000 al nuevo, por el tiempo de cada uno; lo asentado por el sistema es solo soya y queda marcado como estimado');
 create temp table antes as select l.id, l.saldo_kg, l.estado from public.lotes_producidos l;
 select count(*) as nmov from public.movimientos_lote \gset
 select public.asentar_estimado_turno(:'t') \gset
