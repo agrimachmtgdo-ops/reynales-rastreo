@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
+import { libresParaCargar } from '@/lib/inventarioServidor';
 import { repartir, type LoteReparto } from '@/lib/repartoLotes';
 import { hoyBolivia } from '@/lib/reportes';
 import { revisarNumeros } from '@/lib/numeros';
@@ -543,12 +544,13 @@ export async function cargarInventario(asignacionId: string, misionId: string, p
     .select('id, codigo, vence, fecha_produccion, presentacion, estado, saldo_unidades, saldo_kg')
     .eq('producto_id', producto).eq('clase', 'terminado').gt('saldo_kg', 0).limit(500);
   if (errLotes) return { ok: false, mensaje: mensajeError(errLotes) };
-  const reparto = repartir((data ?? []) as LoteReparto[], cantidad, hoyBolivia());
+  const libres = await libresParaCargar(supabase, asignacionId);
+  const reparto = repartir(((data ?? []) as LoteReparto[]).map((l) => ({ ...l, ...libres(l.id) })), cantidad, hoyBolivia());
   if (reparto.lineas.length === 0) {
-    return { ok: false, mensaje: 'No hay lotes liberados y sin vencer de este producto. Elija el lote a mano.' };
+    return { ok: false, mensaje: 'No queda nada libre de este producto para este camión: lo demás está sin liberar, vencido o reservado para otra venta. Revise Existencias o elija el lote a mano.' };
   }
   if (reparto.falta > 0) {
-    const msg = `Solo hay ${reparto.disponible.toLocaleString('es-BO')} ${reparto.presentacion === 'granel' ? 'kg' : 'sacos'} liberados de este producto. Baje la cantidad o elija el lote a mano.`;
+    const msg = `Solo hay ${reparto.disponible.toLocaleString('es-BO')} ${reparto.presentacion === 'granel' ? 'kg' : 'sacos'} libres de este producto para este camión. Baje la cantidad o elija el lote a mano.`;
     return { ok: false, mensaje: msg, campo: 'cantidad', errorCampo: msg };
   }
   const hechos: string[] = [];

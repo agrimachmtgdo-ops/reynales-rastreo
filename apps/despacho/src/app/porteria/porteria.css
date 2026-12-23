@@ -39,3 +39,8 @@
 .pt-ultima { padding: 12px; border: 1px dashed var(--borde); border-radius: 8px; background: var(--blanco); font-size: 14px; }
 .pt-ultima p { margin: 0 0 8px; }
 .pt-ultima ul { margin: 0; padding-left: 18px; }
+.pt-irregular { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.pt-irregular summary { cursor: pointer; min-height: 32px; }
+.pt-irregular dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 14px; }
+.pt-irregular dt { color: var(--gris); }
+.pt-irregular dd { margin: 0; overflow-wrap: anywhere; }

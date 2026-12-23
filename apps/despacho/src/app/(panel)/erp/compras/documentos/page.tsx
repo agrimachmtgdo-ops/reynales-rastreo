@@ -5,7 +5,7 @@ import { mensajeError } from '@/lib/errores';
 import { fechaHoraBo } from '@/lib/fechas';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { num } from '@/lib/erp';
-import { identificacion, MATRIZ_DOCUMENTOS, TIPOS_DOC, type DocLista, type FichaDoc } from '@/lib/recorridoCompras';
+import { identificacion, TIPOS_DOC, type DocLista, type FichaDoc } from '@/lib/recorridoCompras';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import CifraViva from '../../CifraViva';
@@ -64,13 +64,7 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
           </table></div>
         )}
       </section>
-      <details className="erp-tarjeta erp-detalle"><summary>Documentos por tipo de operación <Chip tono="espera">Propuesta sin validar</Chip></summary>
-        <p className="ayuda">Mientras Gerencia no la valide, solo produce avisos: no impide registrar, aprobar ni pagar.</p>
-        <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta">
-          <thead><tr><th>Operación</th><th>Obligatorio</th><th>Alternativa</th><th>Excepción que autoriza Gerencia</th></tr></thead>
-          <tbody>{MATRIZ_DOCUMENTOS.map((r) => <tr key={r.operacion}><td><strong>{r.operacion}</strong></td><td>{r.obligatorio}</td><td>{r.alternativo}</td><td>{r.excepcion}</td></tr>)}</tbody>
-        </table></div>
-      </details>
+      <p className="ayuda">Qué documento se pide en cada caso: <Link href="/erp/compras/politica">Política documental</Link>.</p>
     </>
   );
 }
