@@ -63,11 +63,12 @@ revoke execute on function public.porteria__excepciones(uuid) from public, anon,
 revoke execute on function public.porteria_excepciones(uuid[]), public.porteria_irregulares(integer) from public, anon;
 grant execute on function public.porteria_excepciones(uuid[]), public.porteria_irregulares(integer) to authenticated;
 
+-- Las funciones publicadas desde el editor pueden tener saltos de línea de Windows: se quitan antes de buscar el texto.
 do $do$
 declare
-  v_lista text := pg_get_functiondef('public.porteria_camiones(text)'::regprocedure);
-  v_salida text := pg_get_functiondef('public.porteria_marcar_salida(uuid, text)'::regprocedure);
-  v_alarma text := pg_get_functiondef('public.despacho_alarmas_fuentes'::regproc);
+  v_lista text := replace(pg_get_functiondef('public.porteria_camiones(text)'::regprocedure), chr(13), '');
+  v_salida text := replace(pg_get_functiondef('public.porteria_marcar_salida(uuid, text)'::regprocedure), chr(13), '');
+  v_alarma text := replace(pg_get_functiondef('public.despacho_alarmas_fuentes'::regproc), chr(13), '');
   v_cambio text[];
 begin
   foreach v_cambio slice 1 in array array[
