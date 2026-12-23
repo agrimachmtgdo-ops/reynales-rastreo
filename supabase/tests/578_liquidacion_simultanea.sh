@@ -10,7 +10,8 @@ set client_min_messages = warning;
 create table public.prueba_578 (asignacion_id uuid, tercero_id uuid, monto_bs numeric);
 insert into public.terceros (nombre, documento) values ('Transporte 578', '5780001'), ('Cuadrilla 578', '5780002');
 -- Dos viajes de Bs 406 y dos cargas de estiba, con las consultas de pendientes reducidas a esos datos: aquí se prueba la espera, no el costo.
-insert into public.prueba_578 select a.id, (select id from public.terceros where documento = '5780001'), 406 from public.asignaciones a order by a.id limit 2;
+insert into public.prueba_578 select a.id, (select id from public.terceros where documento = '5780001'), 406 from public.asignaciones a
+ where not exists (select 1 from public.erp_flete_viajes v where v.asignacion_id = a.id) and not exists (select 1 from public.erp_estiba_cargas x where x.asignacion_id = a.id) order by a.id limit 2;
 create or replace function public.erp_liquida_fletes() returns boolean language sql stable security definer set search_path = public as 'select true';
 create or replace function public.erp_fletes_pendientes() returns table (asignacion_id uuid, tercero_id uuid, transportista text, mision text, placa text, conductor text, fecha date, toneladas numeric, monto_bs numeric)
 language sql stable security definer set search_path = public as $$

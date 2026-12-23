@@ -2986,7 +2986,7 @@ echo "→ ida y vuelta de la reversión (barra de etapas)"
 # Camión sin registro en planta · E2: Portería (perfil del guardia, semáforo, salida sin autorización con alarma).
 echo "→ Camión sin registro en planta · Portería"
 "${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
-"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
 "${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
 echo "→ ida y vuelta de la reversión (Portería)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280323000100_porteria.sql
@@ -3004,7 +3004,7 @@ echo "→ ida y vuelta de la reversión (personal y equipos de turno)"
 echo "→ Camión sin registro en planta · registro tardío"
 "${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
 "${PSQL[@]}" -d "$DB" -f tests/532_registro_tardio.sql
-"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+"${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
 "${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
 echo "→ ida y vuelta de la reversión (registro tardío)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280325000100_registro_tardio.sql
