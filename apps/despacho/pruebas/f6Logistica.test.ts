@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, type CamionTransporte, type EnvioTransporte } from '../src/lib/necesidadTransporte.ts';
+import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, textoReferencia, type CamionTransporte, type EnvioTransporte } from '../src/lib/necesidadTransporte.ts';
 import { resumenDespacho } from '../src/lib/pedidos.ts';
-import { aQuienLlamar } from '../src/lib/porteria.ts';
+import { aQuienLlamar, situacionSalida } from '../src/lib/porteria.ts';
 import type { FilaPrograma } from '../src/lib/programa.ts';
 
 const envio = (o: Partial<EnvioTransporte>): EnvioTransporte => ({
@@ -78,4 +78,23 @@ test('T14: con un camión cambiado en el primer tramo y transbordo, lo comercial
   assert.deepEqual([parcial.enviadas, parcial.entregadas, parcial.enCamino, parcial.saldo], [60, 28, 32, 0]);
   const fin = resumenDespacho(60, 3, [...fabrica, t2('entregado', 28), t2('entregado', 32)], 2);
   assert.deepEqual([fin.enviadas, fin.entregadas, fin.enCamino], [60, 60, 0]);
+});
+
+test('una capacidad que no consta se cuenta con la referencia, pero se dice', () => {
+  const e = envioTransporte(fila({ camiones_confirmados: 3 }), [camion({ vehiculo: { capacidad_tn: 25 } }), camion({ vehiculo: { capacidad_tn: null } })]);
+  assert.deepEqual([e.confirmados, e.sinPlaca, e.estimados, e.capacidad], [3, 1, 1, 83]);
+  const g = necesidadTransporte([e])[0]!;
+  assert.deepEqual([g.confirmados, g.capacidadFaltante, textoReferencia(g)], [3, 0, '1 sin placa · 1 con capacidad estimada']);
+  assert.equal(resumenTransporte([g]).referencia, 2);
+  const falta = necesidadTransporte([envioTransporte(fila({ camiones_confirmados: 1 }), [camion({ vehiculo: { capacidad_tn: 25 } })])])[0]!;
+  assert.deepEqual([falta.capacidadFaltante, falta.faltan, textoReferencia(falta)], [35, 2, '']);
+});
+
+test('Portería distingue salida autorizada, con excepción, pendiente e irregular', () => {
+  const c = { salida: null, salida_autorizada: null, puede_salir: true };
+  assert.equal(situacionSalida(c, []), 'autorizada');
+  assert.equal(situacionSalida(c, ['Crédito']), 'con_excepcion');
+  assert.equal(situacionSalida({ ...c, puede_salir: false }, ['Crédito']), 'pendiente');
+  assert.equal(situacionSalida({ salida: 'x', salida_autorizada: false, puede_salir: false }, ['Crédito']), 'irregular');
+  assert.equal(aQuienLlamar(['Calidad: lote X vencido']), 'Calidad');
 });

@@ -3263,6 +3263,8 @@ echo "→ F6: salida por Portería con controles sin resolver (la reversión dej
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6b-antes.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
 "${PSQL[@]}" -d "$DB" -f tests/579_salida_con_controles.sql
+# Con F5 aplicada, Portería también mira a Calidad.
+if "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exi__salida_pendientes(uuid)') is not null" | grep -qx t; then "${PSQL[@]}" -d "$DB" -f tests/581_calidad_en_porteria.sql; fi
 "${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
 # 530 es anterior a la verificación de la aplicación del chofer (F0-B): se corre con ese aviso apagado, en la misma sesión y sin guardar el cambio.
 { echo "begin; insert into public.configuracion (clave, valor) values ('seguimiento_app_antes', 'false') on conflict (clave) do update set valor = excluded.valor;"; sed '/^begin;$/d' tests/530_porteria.sql; } | "${PSQL[@]}" -d "$DB"

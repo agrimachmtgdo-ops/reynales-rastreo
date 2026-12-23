@@ -98,6 +98,13 @@ select pg_temp.como(:'log');
 set role authenticated;
 select public.alarma_tomar(:'al') \g /dev/null
 select pg_temp.verificar((select tomada_por = :'log'::uuid and tomada_en is not null and resuelta_en is null from public.alarmas where id = :'al'), 'Logística la toma: responsable y hora, todavía abierta');
+select public.alarma_resolver(:'al', 'Se repesó en destino y se aceptó') \g /dev/null
+select pg_temp.como(:'gua');
+select pg_temp.verificar((select salida is not null and registro = 'Guardia 579' and placa = '579PFK' and conductor = 'Chofer 579' and pedido is not null and motivo = 'El chofer salió durante el relevo'
+    and faltaron = array['Diferencia de peso sin resolver'] and alarma_id = :'al'::uuid and responsable = 'Lucía Log' and cerrada_en is not null and cerrada_por = 'Lucía Log' and cierre = 'Se repesó en destino y se aceptó'
+    from public.porteria_irregulares(30) where asignacion_id = :'a1'), 'la salida irregular conserva hora, guardia, placa, conductor, pedido, motivo, controles, alarma, responsable y cierre');
+reset role;
+select pg_temp.verificar((select salida_porteria_autorizada = false from public.asignaciones where id = :'a1'), 'cerrar la alarma no convierte la salida en autorizada');
 reset role;
 
 -- Al revés: con el peso autorizado, el crédito sigue abierto. Con los dos, sale en verde.
@@ -110,9 +117,11 @@ insert into public.erp_despacho_autorizaciones (asignacion_id, tipo, motivo) val
 select pg_temp.como(:'gua');
 set role authenticated;
 select pg_temp.verificar((select puede_salir and faltantes = '{}' from public.porteria_camiones(null) where asignacion_id = :'a2'), 'con los dos resueltos, en verde');
+select pg_temp.verificar((select excepciones = array['Contrato o anticipo', 'Crédito', 'Diferencia de peso'] from public.porteria_excepciones(array[:'a2'::uuid])), 'dice qué excepciones autorizó Gerencia, sin importes');
 select pg_temp.verificar(public.porteria_marcar_salida(:'a2'), 'salida autorizada, sin motivo');
 reset role;
 select pg_temp.verificar((select salida_porteria_faltaron is null from public.asignaciones where id = :'a2'), 'la autorizada no anota faltantes');
+select pg_temp.verificar((select salida_porteria_excepciones @> array['Crédito'] and salida_porteria_datos is null from public.asignaciones where id = :'a2'), 'salió con excepción de Gerencia: queda anotado y no es irregular');
 
 -- Sin cierre de carga y con un control pendiente: se anotan los dos.
 update public.asignaciones set salida_porteria = null, salida_porteria_por = null, salida_porteria_autorizada = null, liberado_en = null, liberado_motivo = null where id = :'a2';
@@ -126,7 +135,7 @@ select pg_temp.verificar((select salida_porteria_faltaron = array['Cierre de car
 update public.asignaciones set liberado_en = now(), liberado_motivo = 'Prueba 579' where id = :'a2';
 
 -- Con el control apagado, Portería funciona como antes.
-update public.asignaciones set salida_porteria = null, salida_porteria_por = null, salida_porteria_autorizada = null, salida_porteria_motivo = null, salida_porteria_faltaron = null where id = :'a2';
+update public.asignaciones set salida_porteria = null, salida_porteria_por = null, salida_porteria_autorizada = null, salida_porteria_motivo = null, salida_porteria_faltaron = null, salida_porteria_excepciones = null, salida_porteria_datos = null where id = :'a2';
 delete from public.erp_despacho_autorizaciones where asignacion_id = :'a2' and tipo <> 'documentos';
 update public.configuracion set valor = 'false' where clave = 'erp_control_despacho';
 select pg_temp.como(:'gua');

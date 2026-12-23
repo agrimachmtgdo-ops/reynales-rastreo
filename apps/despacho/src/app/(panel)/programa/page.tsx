@@ -6,7 +6,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import { COLUMNAS_DESPACHO, ESTADO_ENVIO, TONELADAS_POR_CAMION, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
 import { camionesCubiertos, etapaEnvio, fechaCarga, formatoCosto, horaBolivia, nombreEtapa, nombreSemaforoTramo2, NOMBRE_RIESGO, RANGO_MAXIMO_DIAS, riesgoDe, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
-import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, type CamionTransporte, type EnvioTransporte } from '@/lib/necesidadTransporte';
+import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, textoReferencia, type CamionTransporte, type EnvioTransporte } from '@/lib/necesidadTransporte';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { mensajeLectura } from '@/lib/errores';
@@ -124,6 +124,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     }));
   const grupos14 = necesidadTransporte([...vivos14.map((f) => envioTransporte(f, camionesDe14.filter((c) => c.mision_id === f.mision_id))), ...planificados14]);
   const transporte14 = resumenTransporte(grupos14);
+  // Lo comprometido es del pedido completo, aunque parte de él todavía no esté en el programa.
+  const pedidos14 = [...new Set(vivos14.map((f) => f.pedido_id))];
+  const { data: comprometidos, error: errComp } = pedidos14.length ? await supabase.from('pedidos').select('toneladas').in('id', pedidos14) : { data: [], error: null };
+  const comprometidas14 = (comprometidos ?? []).reduce((t, p) => t + Number(p.toneladas), 0);
   const cobertura48 = cobertura(grupos14, sumarDias(hoy, 2));
   const maxBarra = Math.max(1, ...barras.map((b) => b.confirmadas + b.planificadas));
   const tn14 = barras.reduce((t, b) => t + b.confirmadas + b.planificadas, 0);
@@ -255,13 +259,18 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
         <section className="tarjeta" aria-labelledby="titulo-viajes14">
           <h2 id="titulo-viajes14">Camiones por contratar en 14 días</h2>
           <p className="ayuda">
-            Pendiente de cargar: <strong>{formatoToneladas(transporte14.pendiente)} · {plural(transporte14.viajes, 'viaje', 'viajes')}</strong> de hasta {TONELADAS_POR_CAMION} t.
-            {errCam14 ? ' No se pudo leer qué camiones ya están confirmados.' : <> Faltan contratar <strong>{transporte14.faltan}</strong>{transporte14.faltanTramo2 > 0 && <> y <strong>{transporte14.faltanTramo2}</strong> del segundo tramo</>}.
+            Pendiente de cargar: <strong>{formatoToneladas(transporte14.pendiente)} · {plural(transporte14.viajes, 'viaje', 'viajes')}</strong>
+            {transporte14.equivalentes < transporte14.viajes && ` (equivalen a ${plural(transporte14.equivalentes, 'camión lleno', 'camiones llenos')}, pero no todos comparten carga)`}.
+            {' '}Programado: {formatoToneladas(tn14)}. {!errComp && comprometidas14 > 0 && `Comprometido en esos pedidos: ${formatoToneladas(comprometidas14)}.`}
+            {errCam14 ? ' No se pudo leer qué camiones ya están confirmados.' : <> {plural(transporte14.confirmados, 'camión confirmado', 'camiones confirmados')}. Faltan contratar <strong>{transporte14.faltan}</strong>{transporte14.capacidadFaltante > 0 && ` para ${formatoToneladas(transporte14.capacidadFaltante)}`}{transporte14.faltanTramo2 > 0 && <> y <strong>{transporte14.faltanTramo2}</strong> del segundo tramo</>}.
               {cobertura48 && <> Cargas de hoy a 2 días con camión: <strong>{cobertura48.pct} %</strong> ({formatoToneladas(cobertura48.cubierto)} de {formatoToneladas(cobertura48.pendiente)}).</>}</>}
           </p>
+          {!errCam14 && transporte14.referencia > 0 && (
+            <p className="aviso">{transporte14.referencia === 1 ? 'Un camión confirmado no tiene' : `${transporte14.referencia} camiones confirmados no tienen`} placa o capacidad registrada: se cuenta{transporte14.referencia === 1 ? '' : 'n'} con {TONELADAS_POR_CAMION} t de referencia, sin confirmar.</p>
+          )}
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas">
-              <thead><tr><th>Carga</th><th>Destino y cliente</th><th>Producto</th><th className="cifra-tabla">Pendiente</th><th className="cifra-tabla">Viajes</th><th className="cifra-tabla">Faltan</th></tr></thead>
+              <thead><tr><th>Carga</th><th>Destino y cliente</th><th>Producto</th><th className="cifra-tabla">Pendiente</th><th className="cifra-tabla">Viajes</th><th className="cifra-tabla">Confirmados</th><th className="cifra-tabla">Por contratar</th></tr></thead>
               <tbody>
                 {grupos14.map((g) => (
                   <tr key={g.clave}>
@@ -270,13 +279,14 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                     <td data-etiqueta="Producto">{g.producto}</td>
                     <td data-etiqueta="Pendiente" className="cifra-tabla">{formatoToneladas(g.pendiente)}</td>
                     <td data-etiqueta="Viajes" className="cifra-tabla"><div>{g.viajes}{g.transbordo && <span className="sub-celda">2.º tramo: {g.viajesTramo2}</span>}</div></td>
-                    <td data-etiqueta="Faltan" className="cifra-tabla"><div>{errCam14 ? '—' : <strong>{g.faltan}</strong>}{g.transbordo && !errCam14 && <span className="sub-celda">2.º tramo: {g.faltanTramo2}</span>}</div></td>
+                    <td data-etiqueta="Confirmados" className="cifra-tabla"><div>{errCam14 ? '—' : g.confirmados}{!errCam14 && textoReferencia(g) && <span className="sub-celda plazo-cerca">{textoReferencia(g)}</span>}</div></td>
+                    <td data-etiqueta="Por contratar" className="cifra-tabla"><div>{errCam14 ? '—' : <strong>{g.faltan}</strong>}{!errCam14 && g.capacidadFaltante > 0 && <span className="sub-celda">{formatoToneladas(g.capacidadFaltante)}</span>}{g.transbordo && !errCam14 && <span className="sub-celda">2.º tramo: {g.faltanTramo2}</span>}</div></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="ayuda">Comparten camión los envíos de la misma fecha, cliente, destino y producto. Es una guía: la contratación la decide Logística.</p>
+          <p className="ayuda">Un viaje se calcula con {TONELADAS_POR_CAMION} t de referencia. Comparten camión los envíos de la misma fecha, cliente, destino y producto. Es una guía: la contratación la decide Logística.</p>
         </section>
       )}
 

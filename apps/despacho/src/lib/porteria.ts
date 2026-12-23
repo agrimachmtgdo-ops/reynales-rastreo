@@ -23,9 +23,19 @@ export function textoFuente(e: EstadoFuente, hora: string): string {
 
 /** F6: controles que decide gerencia; el resto de lo que falta lo completa almacén. */
 const DE_GERENCIA = ['Autorización de crédito', 'Diferencia de peso sin resolver'];
-export function aQuienLlamar(faltantes: string[]): 'almacén' | 'gerencia' {
+export function aQuienLlamar(faltantes: string[]): 'almacén' | 'gerencia' | 'Calidad' {
+  // El producto lo libera Calidad; ninguna otra autorización lo reemplaza.
+  if (faltantes.length > 0 && faltantes.every((f) => f.startsWith('Calidad:'))) return 'Calidad';
   return faltantes.length > 0 && faltantes.every((f) => DE_GERENCIA.includes(f)) ? 'gerencia' : 'almacén';
 }
+
+/** Los cuatro casos de una salida. Una irregular ya ocurrió: registrarla no la autoriza. */
+export type SituacionSalida = 'autorizada' | 'con_excepcion' | 'pendiente' | 'irregular';
+export function situacionSalida(c: { salida: string | null; salida_autorizada: boolean | null; puede_salir: boolean }, excepciones: string[]): SituacionSalida {
+  if (c.salida ? !c.salida_autorizada : !c.puede_salir) return c.salida ? 'irregular' : 'pendiente';
+  return excepciones.length > 0 ? 'con_excepcion' : 'autorizada';
+}
+export const textoExcepcion = (excepciones: string[]) => `Autorización excepcional de Gerencia: ${excepciones.join(', ').toLowerCase()}`;
 
 /** Fila mínima que se recuerda para consultar durante un corte (sin botones: no autoriza ninguna salida). */
 export interface FilaRecordada { titulo: string; texto: string }

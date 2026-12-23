@@ -1,6 +1,6 @@
 -- Vuelve a la versión anterior de Portería y de su alarma. Se niega si ya hay salidas con controles sin resolver anotados.
 do $$ begin
-  if exists (select 1 from public.asignaciones where salida_porteria_faltaron is not null) then
+  if exists (select 1 from public.asignaciones where salida_porteria_faltaron is not null or salida_porteria_excepciones is not null) then
     raise exception 'Ya hay salidas con lo que faltó anotado: conserve la migración y corrija hacia adelante.';
   end if;
 end $$;
@@ -164,5 +164,5 @@ AS $function$
    where a.salida_porteria_autorizada = false and a.salida_porteria > now() - interval '7 days'
 $function$;
 
-drop function public.porteria__pendientes(uuid);
-alter table public.asignaciones drop column salida_porteria_faltaron;
+drop function public.porteria__pendientes(uuid), public.porteria__excepciones(uuid), public.porteria_excepciones(uuid[]), public.porteria_irregulares(integer);
+alter table public.asignaciones drop column salida_porteria_faltaron, drop column salida_porteria_excepciones, drop column salida_porteria_datos;

@@ -22,6 +22,10 @@ export interface EnvioTransporte {
   /** Capacidad ya confirmada y sin salir, en toneladas. */
   capacidad: number;
   capacidadTramo2: number;
+  /** Camiones confirmados y sin salir de fábrica. De ellos, los que cuentan con la capacidad de referencia porque la suya no consta. */
+  confirmados?: number;
+  sinPlaca?: number;
+  estimados?: number;
 }
 
 export interface GrupoTransporte {
@@ -39,6 +43,13 @@ export interface GrupoTransporte {
   cubierto: number;
   /** Viajes que falta contratar. */
   faltan: number;
+  /** Toneladas pendientes sin camión confirmado. */
+  capacidadFaltante: number;
+  confirmados: number;
+  /** Confirmados por el transportista que todavía no dieron placa. */
+  sinPlaca: number;
+  /** Con placa, pero sin capacidad registrada. */
+  estimados: number;
   /** Segundo tramo: recursos aparte, sobre las mismas toneladas comerciales. */
   viajesTramo2: number;
   faltanTramo2: number;
@@ -71,17 +82,19 @@ export function necesidadTransporte(envios: EnvioTransporte[], capacidad = TONEL
       viajes: viajesPara(pendiente, capacidad),
       cubierto: Math.min(pendiente, confirmada),
       faltan: viajesPara(redondo(pendiente - confirmada), capacidad),
+      capacidadFaltante: redondo(Math.max(0, pendiente - confirmada)),
+      confirmados: suma(l, (e) => e.confirmados ?? 0), sinPlaca: suma(l, (e) => e.sinPlaca ?? 0), estimados: suma(l, (e) => e.estimados ?? 0),
       viajesTramo2: viajesPara(pendiente2, capacidad),
       faltanTramo2: viajesPara(redondo(pendiente2 - confirmada2), capacidad),
     };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.destino.localeCompare(b.destino, 'es') || a.cliente.localeCompare(b.cliente, 'es') || a.producto.localeCompare(b.producto, 'es'));
 }
 
-export interface ResumenTransporte { pendiente: number; viajes: number; faltan: number; faltanTramo2: number; equivalentes: number }
+export interface ResumenTransporte { confirmados: number; referencia: number; capacidadFaltante: number; pendiente: number; viajes: number; faltan: number; faltanTramo2: number; equivalentes: number }
 export function resumenTransporte(grupos: GrupoTransporte[], capacidad = TONELADAS_POR_CAMION): ResumenTransporte {
   const s = (f: (g: GrupoTransporte) => number) => grupos.reduce((t, g) => t + f(g), 0);
   const pendiente = redondo(s((g) => g.pendiente));
-  return { pendiente, viajes: s((g) => g.viajes), faltan: s((g) => g.faltan), faltanTramo2: s((g) => g.faltanTramo2), equivalentes: viajesPara(pendiente, capacidad) };
+  return { confirmados: s((g) => g.confirmados), referencia: s((g) => g.sinPlaca + g.estimados), capacidadFaltante: redondo(s((g) => g.capacidadFaltante)), pendiente, viajes: s((g) => g.viajes), faltan: s((g) => g.faltan), faltanTramo2: s((g) => g.faltanTramo2), equivalentes: viajesPara(pendiente, capacidad) };
 }
 
 /** Cobertura: toneladas pendientes con transporte confirmado de su grupo sobre las pendientes del horizonte. Null si no hay nada pendiente. */
@@ -91,6 +104,11 @@ export function cobertura(grupos: GrupoTransporte[], hastaFecha: string): { cubi
   if (pendiente <= 0) return null;
   const cubierto = redondo(l.reduce((t, g) => t + g.cubierto, 0));
   return { cubierto, pendiente, pct: Math.floor((cubierto / pendiente) * 100) };
+}
+
+/** Cómo se dice que un camión confirmado cuenta con una capacidad que no consta. Vacío si todas constan. */
+export function textoReferencia(g: Pick<GrupoTransporte, 'sinPlaca' | 'estimados'>): string {
+  return [g.sinPlaca > 0 && `${g.sinPlaca} sin placa`, g.estimados > 0 && `${g.estimados} con capacidad estimada`].filter(Boolean).join(' · ');
 }
 
 /** Camión asignado a la misión de un envío. */
@@ -115,14 +133,17 @@ export function envioTransporte(f: FilaPrograma, camiones: CamionTransporte[], c
     const llevo = (c: CamionTransporte) => Number(n === 1 ? c.toneladas_cargadas : c.toneladas_declaradas) || Number(f.toneladas) / Math.max(1, f.camiones_necesarios);
     // Confirmados por el transportista que todavía no tienen placa.
     const sinPlaca = Math.max(0, confirmados - vivos.length - ausentes);
+    const porSalir = vivos.filter((c) => SIN_SALIR.includes(c.etapa));
     return {
+      confirmados: porSalir.length + sinPlaca, sinPlaca, estimados: porSalir.filter((c) => !Number(c.vehiculo?.capacidad_tn)).length,
       pendiente: redondo(Math.max(0, Number(f.toneladas) - salieron.reduce((t, c) => t + llevo(c), 0))),
-      capacidad: vivos.filter((c) => SIN_SALIR.includes(c.etapa)).reduce((t, c) => t + cap(c), 0) + sinPlaca * capacidad,
+      capacidad: porSalir.reduce((t, c) => t + cap(c), 0) + sinPlaca * capacidad,
     };
   };
   const t1 = tramo(1, f.camiones_confirmados), t2 = tramo(2, f.t2_confirmados ?? 0);
   return {
     id: f.envio_id, fecha: f.fecha_carga ?? f.entrega_vigente, destino: f.destino, cliente: f.cliente, producto: f.producto, transbordo: !!f.transbordo,
     pendiente: t1.pendiente, capacidad: t1.capacidad, pendienteTramo2: f.transbordo ? t2.pendiente : 0, capacidadTramo2: t2.capacidad,
+    confirmados: t1.confirmados, sinPlaca: t1.sinPlaca, estimados: t1.estimados,
   };
 }
