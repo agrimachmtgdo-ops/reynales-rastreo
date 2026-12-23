@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { hoyLaPaz, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
-import { bs, leerYoVl, MEDIOS_COBRO, MODALIDADES } from '@/lib/ventaLocal';
+import { bs, leerYoVl, MEDIOS_COBRO, MODALIDADES, sacosNota } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import Confirmar from '../../Confirmar';
@@ -128,7 +128,7 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
                     <td><Link href={`/erp/ventas-locales?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{fechaCorta(n.fecha)}{n.vendedor ? ` · ${n.vendedor}` : ''}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}</span></td>
                     <td>{MODALIDADES[n.modalidad] ?? n.modalidad}</td>
-                    <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
+                    <td className="num">{sacosNota(num(n.sacos))}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong></td>
                     <td>
                       {yo.cobra ? (
