@@ -3300,6 +3300,14 @@ if "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exi__salida_pendie
 "${PSQL[@]}" -d "$DB" -f revertir/20280510000100_f6_salida_con_controles.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6b-antes.sql - || { echo "FALLÓ: la reversión de Portería (F6) no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
+echo "→ F7: previsión, préstamos y cuadre (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f7-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280512000100_f7_prevision_prestamos.sql
+"${PSQL[@]}" -d "$DB" -f tests/583_f7_prevision_prestamos.sql
+bash tests/584_cuota_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280512000100_f7_prevision_prestamos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f7-antes.sql - || { echo "FALLÓ: la reversión de F7 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280512000100_f7_prevision_prestamos.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

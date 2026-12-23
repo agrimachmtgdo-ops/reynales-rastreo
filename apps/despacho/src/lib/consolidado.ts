@@ -13,6 +13,7 @@ export type EstadoPlanta = { unidad_id: string; unidad: string; apertura_id: str
 export const RUBROS: Record<string, string> = {
   caja: 'Cajas', bancos: 'Bancos', cheques: 'Cheques por acreditar', por_cobrar: 'Cuentas por cobrar', anticipos_proveedores: 'Anticipos a proveedores',
   anticipos_productores: 'Anticipos a productores', por_pagar: 'Cuentas por pagar', productores: 'Productores de acopio', anticipos_clientes: 'Anticipos de clientes',
+  prestamos: 'Préstamos recibidos (capital)',
 };
 
 /** Bloques de la pantalla. Cada uno se suma solo: no se restan anticipos, cheques ni lo que se debe. */
@@ -21,6 +22,7 @@ export const BLOQUES: { clave: string; titulo: string; rubros: string[]; subtota
   { clave: 'cheques', titulo: 'Pendiente de acreditar', rubros: ['cheques'] },
   { clave: 'cobrar', titulo: 'Por cobrar', rubros: ['por_cobrar'] },
   { clave: 'pagar', titulo: 'Por pagar', rubros: ['por_pagar', 'productores'], subtotal: 'Total por pagar' },
+  { clave: 'prestamos', titulo: 'Préstamos', rubros: ['prestamos'] },
   { clave: 'anticipos', titulo: 'Anticipos sin aplicar', rubros: ['anticipos_clientes', 'anticipos_proveedores', 'anticipos_productores'] },
 ];
 

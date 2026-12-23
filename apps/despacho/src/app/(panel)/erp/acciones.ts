@@ -8,6 +8,7 @@ import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 import { esFuncionFaltante, mensajeError } from '@/lib/errores';
 import type { FilaLeida, ResultadoCarga } from '@/lib/apertura';
 import { partesReparto } from '@/lib/recorridoCompras';
+import { leerCuotas } from '@/lib/prevision';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -45,6 +46,8 @@ function destino(f: FormData) {
   if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=|compras\/documentos\?doc=)[0-9a-f-]{36}$/i.test(v)) return v;
   // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
   if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
+  // F7: la previsión, el préstamo y el cuadre conservan lo que se estaba viendo.
+  if (/^\/erp\/(prevision|prestamos|cuadre)\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
   // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
   return volverSeguro(v, v.split('?')[0] ?? '/erp');
 }
@@ -497,7 +500,7 @@ export async function registrarSaldoInicial(f: FormData) {
 export async function registrarTraspaso(f: FormData) {
   const datos = {
     origen_id: uuid(texto(f, 'origen')), destino_id: uuid(texto(f, 'destino')), fecha: fechaO(f, 'fecha'), monto: leerMonto(texto(f, 'monto')),
-    lugar: texto(f, 'lugar'), referencia: texto(f, 'referencia'), nota: texto(f, 'nota'),
+    lugar: texto(f, 'lugar'), referencia: texto(f, 'referencia'), nota: texto(f, 'nota'), comision: leerMonto(texto(f, 'comision')),
   };
   await llamar(f, 'erp_traspaso_registrar', { p: datos }, 'Registrado. Si es un cambio de dólares, espera la decisión del Gerente General.');
 }
@@ -699,4 +702,67 @@ export async function aplicarAnticipo(f: FormData) {
 
 export async function quitarAnticipo(f: FormData) {
   await llamar(f, 'fin_anticipo_quitar', { p_id: uuid(texto(f, 'aplicacion')), p_motivo: texto(f, 'motivo') }, 'Aplicación quitada.');
+}
+
+// ===== F7 · Previsión de efectivo, préstamos y compromisos (20280512000100_f7_prevision_prestamos.sql) =====
+export async function registrarPrestamo(f: FormData) {
+  const plan = leerCuotas(texto(f, 'cuotas') ?? '');
+  if (plan.error) volver(f, { ok: false, texto: plan.error });
+  const datos = {
+    tercero_id: uuid(texto(f, 'tercero')), unidad_id: uuid(texto(f, 'unidad')), moneda: texto(f, 'moneda'), capital: leerMonto(texto(f, 'capital')), tasa_anual: leerMonto(texto(f, 'tasa')),
+    fecha: fechaO(f, 'fecha'), contrato: texto(f, 'contrato'), inicial: texto(f, 'inicial') === 'si', nota: texto(f, 'nota'), cuotas: plan.cuotas,
+  };
+  await llamar(f, 'tes_prestamo_registrar', { p: datos }, 'Préstamo registrado. Espera la decisión del Gerente General.', (id) => `/erp/prestamos?id=${id}`);
+}
+
+export async function decidirPrestamo(f: FormData) {
+  const si = texto(f, 'decision') === 'aprobar';
+  await llamar(f, 'tes_prestamo_decidir', { p_id: uuid(texto(f, 'id')), p_aprobar: si, p_motivo: texto(f, 'motivo') }, si ? 'Préstamo aprobado.' : 'Préstamo rechazado.');
+}
+
+export async function anularPrestamo(f: FormData) {
+  await llamar(f, 'tes_prestamo_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Préstamo anulado.');
+}
+
+export async function desembolsarPrestamo(f: FormData) {
+  await llamar(f, 'tes_prestamo_desembolsar', {
+    p_id: uuid(texto(f, 'id')), p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_monto: leerMonto(texto(f, 'monto')), p_referencia: texto(f, 'referencia'),
+  }, 'Ingreso del préstamo registrado.');
+}
+
+export async function pagarCuota(f: FormData) {
+  await llamar(f, 'tes_prestamo_pagar', {
+    p_cuota: uuid(texto(f, 'cuota')), p_cuenta: uuid(texto(f, 'cuenta')), p_fecha: fechaO(f, 'fecha'), p_capital: leerMonto(texto(f, 'capital')) ?? 0,
+    p_interes: leerMonto(texto(f, 'interes')) ?? 0, p_cargos: leerMonto(texto(f, 'cargos')) ?? 0, p_referencia: texto(f, 'referencia'),
+  }, 'Pago de la cuota registrado.');
+}
+
+export async function anularMovPrestamo(f: FormData) {
+  await llamar(f, 'tes_prestamo_mov_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Movimiento anulado.');
+}
+
+export async function fijarFechaProbable(f: FormData) {
+  const fecha = texto(f, 'quitar') === 'si' ? null : fechaO(f, 'fecha');
+  await llamar(f, 'tes_fecha_fijar', { p_tipo: texto(f, 'tipo'), p_id: uuid(texto(f, 'id')), p_fecha: fecha, p_motivo: texto(f, 'motivo') }, fecha ? 'Fecha probable anotada.' : 'Fecha probable quitada.');
+}
+
+export async function fijarMinimo(f: FormData) {
+  await llamar(f, 'tes_minimo_fijar', { p_moneda: texto(f, 'moneda'), p_monto: leerMonto(texto(f, 'monto')) }, 'Saldo mínimo guardado.');
+}
+
+export async function registrarCompromiso(f: FormData) {
+  const datos = {
+    sentido: texto(f, 'sentido'), clase: texto(f, 'clase'), concepto: texto(f, 'concepto'), unidad_id: uuid(texto(f, 'unidad')), moneda: texto(f, 'moneda'),
+    monto: leerMonto(texto(f, 'monto')), fecha: fechaO(f, 'fecha'), veces: texto(f, 'veces'), cada: texto(f, 'cada'),
+  };
+  await llamar(f, 'tes_compromiso_registrar', { p: datos }, 'Anotado en la previsión.');
+}
+
+export async function cerrarCompromiso(f: FormData) {
+  const cumplido = texto(f, 'como') === 'cumplido';
+  await llamar(f, 'tes_compromiso_cerrar', { p_id: uuid(texto(f, 'id')), p_cumplido: cumplido, p_serie: texto(f, 'serie') === 'si', p_motivo: texto(f, 'motivo') }, cumplido ? 'Marcado como cumplido.' : 'Anulado.');
+}
+
+export async function guardarVersion(f: FormData) {
+  await llamar(f, 'tes_version_guardar', { p_unidad: uuid(texto(f, 'unidad')), p_nota: texto(f, 'nota') }, 'Versión guardada.');
 }
