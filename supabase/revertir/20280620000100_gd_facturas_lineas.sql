@@ -1,0 +1,12 @@
+-- Revierte GD-03. Se detiene si hay detalle o lecturas guardadas.
+begin;
+do $$ begin
+  if exists (select 1 from public.gd_factura_lineas) or exists (select 1 from public.gd_eventos where tipo = 'extraccion') then raise exception 'Hay facturas leídas o con detalle: la reversión los perdería.'; end if;
+end $$;
+drop function public.gd_ventas_facturadas(date, date, uuid), public.gd_factura_registrar_leida(jsonb, jsonb, jsonb), public.gd_factura_comprobar(uuid, jsonb), public.gd__lecturas_comparar(jsonb), public.gd_factura_sugerir(jsonb), public.gd_factura_detalle(uuid, integer, jsonb, text), public.gd__detalle_observar(uuid), public.gd__detalle_faltas(uuid), public.gd__cifra(numeric);
+drop table public.gd_factura_lineas;
+drop function public.gd__linea_fija(), public.gd__kg_unidad(text), public.gd__factura_mercado(integer, text);
+drop trigger gd_facturas_clase on public.gd_facturas;
+drop function public.gd__factura_clase(), public.gd__cuf_clase(text);
+alter table public.gd_facturas drop column sector, drop column tipo_factura, drop column total_bob, drop column incoterm;
+commit;

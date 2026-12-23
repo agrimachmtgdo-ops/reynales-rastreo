@@ -138,6 +138,53 @@ export async function registrarFactura(_: R | null, d: FormData): Promise<R> {
   if (r.repetida) return { ok: false, mensaje: r.mensaje ?? (r.expediente_id === expediente ? 'Esa factura ya está en este expediente (mismo NIT y CUF).' : 'Esa factura ya está registrada en otro expediente (mismo NIT y CUF).') };
   return { ok: true, mensaje: r.provisional ? 'Quedó como provisional: el CUF no se pudo comprobar. Revise las observaciones.' : 'Factura registrada con su CUF comprobado. Cargue el archivo y valídela.' };
 }
+/** Un renglón como lo escribe la persona: todo texto. Aquí se vuelve número; la base repite las cuentas. */
+export interface LineaTexto { clase: string; codigo: string; descripcion: string; producto_id: string; unidad: string; cantidad: string; kg_unidad: string; precio: string; descuento: string; importe: string }
+function leerLineas(d: FormData): { lineas?: Record<string, unknown>[]; error?: R } {
+  let xs: LineaTexto[]; try { xs = JSON.parse(t(d, 'lineas') || '[]'); } catch { return { error: mal('No se pudo leer el detalle.') }; }
+  const lineas: Record<string, unknown>[] = [];
+  for (const [i, x] of xs.entries()) {
+    const n = Object.fromEntries((['cantidad', 'kg_unidad', 'precio', 'descuento', 'importe'] as const).map((k) => [k, numero(x[k])]));
+    if (!x.descripcion?.trim() || Object.values(n).some((v) => Number.isNaN(v)) || n.cantidad === null || n.precio === null || n.importe === null) return { error: mal(`Renglón ${i + 1}: complete la descripción, la cantidad, el precio y el importe.`) };
+    lineas.push({ clase: x.clase, codigo: x.codigo, descripcion: x.descripcion, producto_id: x.producto_id || null, unidad: x.unidad, ...n });
+  }
+  return { lineas };
+}
+const extrasDetalle = (d: FormData) => { const n = numero(t(d, 'total_bob')); return Number.isNaN(n) ? null : { total_bob: n, incoterm: nulo(d, 'incoterm') }; };
+export async function guardarDetalle(_: R | null, d: FormData): Promise<R> {
+  const { lineas, error } = leerLineas(d); if (error) return error;
+  const extra = extrasDetalle(d); if (!extra) return mal('Escriba el importe solo con números.', 'total_bob');
+  const { data, error: e } = await (await crearClienteServidor()).rpc('gd_factura_detalle', { p_id: t(d, 'id'), p_revision: Number(t(d, 'revision')), p: { ...extra, lineas }, p_motivo: nulo(d, 'motivo') });
+  if (e) return mal(mensajeError(e));
+  revalidatePath(`/expedientes/${t(d, 'expediente')}`);
+  const n = (data as { faltas: unknown[] }).faltas.length;
+  return { ok: true, mensaje: n ? 'Detalle guardado. Revise lo que falta, en la misma factura.' : 'Detalle guardado: cantidades, precios y totales cuadran.' };
+}
+
+export interface Comparacion { estado: string; cuf: string | null; qr?: string; texto?: string; lectura?: { nit: string; numero: string; fecha: string; sector: number }; mercado?: string; mercado_expediente: string; repetida?: { visible: boolean; id?: string; numero?: string; expediente_id?: string; codigo?: string } }
+export type Sugerencia = { producto_id: string | null; clase: string; kg_unidad: number | null } | null;
+/** Lo leído en el equipo de la persona, comparado por la base. No guarda nada. */
+export async function comprobarLectura(expediente: string, lecturas: unknown[], lineas: { codigo: string; descripcion: string; unidad: string }[]): Promise<{ comparacion?: Comparacion; sugerencias?: Sugerencia[]; error?: string }> {
+  const s = await crearClienteServidor();
+  const [c, g] = await Promise.all([s.rpc('gd_factura_comprobar', { p_expediente: expediente, p_lecturas: lecturas }), s.rpc('gd_factura_sugerir', { p_lineas: lineas })]);
+  return c.error ? { error: mensajeError(c.error) } : { comparacion: c.data as Comparacion, sugerencias: (g.data ?? []) as Sugerencia[] };
+}
+export async function registrarLeida(d: FormData): Promise<R & { documento?: string }> {
+  const { p, error } = leerFactura(d); if (error) return error;
+  const { lineas, error: malas } = leerLineas(d); if (malas) return malas;
+  const extra = extrasDetalle(d); if (!extra) return mal('Escriba el importe solo con números.', 'total_bob');
+  const expediente = t(d, 'expediente'); let lecturas: unknown; let archivo: unknown;
+  try { lecturas = JSON.parse(t(d, 'lecturas')); archivo = JSON.parse(t(d, 'archivo_leido')); } catch { return mal('Vuelva a leer el archivo.'); }
+  const supabase = await crearClienteServidor();
+  const { data, error: e } = await supabase.rpc('gd_factura_registrar_leida', { p: { ...p, expediente_id: expediente }, p_lecturas: lecturas, p_archivo: archivo });
+  if (e) return mal(mensajeError(e));
+  const r = data as { id: string | null; documento_id?: string; repetida: boolean; provisional?: boolean; mensaje?: string; expediente_id?: string; revision?: number };
+  if (r.repetida) return mal(r.mensaje ?? (r.expediente_id === expediente ? 'Esa factura ya está en este expediente (mismo NIT y CUF). No se registró otra vez.' : 'Esa factura ya está registrada en otro expediente (mismo NIT y CUF). No se registró otra vez.'));
+  let falta = '';
+  if (lineas!.length) { const x = await supabase.rpc('gd_factura_detalle', { p_id: r.id, p_revision: r.revision, p: { ...extra, lineas } }); if (x.error) falta = ` El detalle de productos no se guardó: ${mensajeError(x.error)}`; }
+  revalidatePath(`/expedientes/${expediente}`);
+  return { ok: true, documento: r.documento_id, mensaje: (r.provisional ? 'Quedó como provisional: su identidad no está comprobada. Revise las observaciones.' : 'Factura registrada con su CUF comprobado.') + falta };
+}
 export async function rectificarFactura(_: R | null, d: FormData): Promise<R> {
   const { p, error } = leerFactura(d);
   if (error) return error;

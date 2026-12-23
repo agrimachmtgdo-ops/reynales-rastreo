@@ -17,3 +17,6 @@ supabase/.temp/
 .DS_Store
 npm-debug.log*
 next-env.d.ts
+
+# Motores de lectura de facturas: se copian al compilar (apps/despacho/scripts/copiar-lectura.mjs)
+apps/despacho/public/lectura/

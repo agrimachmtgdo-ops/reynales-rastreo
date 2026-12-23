@@ -1,16 +1,14 @@
 'use client';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { crearClienteNavegador } from '@/lib/supabase/client';
 import { mensajeExcepcion } from '@/lib/errores';
 import { TIPO_DOCUMENTO, TIPOS_CON_VIGENCIA, VARIANTE } from '@/lib/gd/textos';
 import CamposVigencia from './CamposVigencia';
 import CampoFecha from '../(panel)/erp/CampoFecha';
-import { crearDocumento, pedirRuta, registrarVersion } from './acciones';
+import { crearDocumento } from './acciones';
+import { subirVersion } from './subir';
 
 const MAXIMO = 20 * 1024 * 1024;
-/** Un XML o un Excel puede llegar sin tipo desde el equipo: se deduce por la extensión; el servidor lo comprueba después. */
-const tipoDe = (a: File) => a.type || ({ xml: 'application/xml', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' } as Record<string, string>)[a.name.split('.').pop()?.toLowerCase() ?? ''] || '';
 
 /**
  * Carga un archivo: crea el documento si hace falta, lo sube al depósito privado y lo registra como versión. Una versión nueva no borra
@@ -34,7 +32,6 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
     setAviso(null);
     if (!archivo?.size) return setAviso({ ok: false, texto: 'Elija el archivo.' });
     if (archivo.size > MAXIMO) return setAviso({ ok: false, texto: 'El archivo pesa más de 20 MB.' });
-    const mime = tipoDe(archivo);
     try {
       let id = documento ?? creado.current;
       if (!id) {
@@ -43,13 +40,7 @@ export default function CargarArchivo({ expediente, documento, tipos, conVigenci
         if (!r.id) return setAviso({ ok: false, texto: r.error ?? 'No se pudo registrar.' });
         id = creado.current = r.id; quedo.current = r.aviso ?? '';
       }
-      const { ruta, error } = await pedirRuta(id, mime);
-      if (!ruta) return setAviso({ ok: false, texto: error ?? 'No se admite ese archivo.' });
-      setFase('Subiendo…');
-      const s = await crearClienteNavegador().storage.from('gd').upload(ruta, archivo, { contentType: mime, upsert: false });
-      if (s.error) return setAviso({ ok: false, texto: 'No se pudo subir el archivo. Revise la señal e intente de nuevo.' });
-      setFase('Comprobando…');
-      const r = await registrarVersion({ documento: id, ruta, mime, nombre: archivo.name, variante: v('variante'), motivo: v('motivo'), expediente });
+      const r = await subirVersion({ archivo, documento: id, expediente, variante: v('variante'), motivo: v('motivo') }, setFase);
       setAviso({ ok: r.ok && !quedo.current, texto: [r.mensaje, r.ok ? quedo.current : ''].filter(Boolean).join(' ') });
       if (r.ok) { creado.current = null; quedo.current = ''; form.reset(); router.refresh(); }
     } catch (err) {
