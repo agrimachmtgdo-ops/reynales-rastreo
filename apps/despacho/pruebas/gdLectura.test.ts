@@ -67,7 +67,7 @@ test('página por página: digital, escaneada, con sello encima, en blanco', () 
   const c = (letras: number, cob: number, tinta: number) => clasePagina({ letras, cobertura: cob, tinta });
   assert.equal(c(900, 0, 0.04), 'texto'); assert.equal(c(0, 1, 0.05), 'escaneada'); assert.equal(c(0, 0, 0), 'en_blanco'); assert.equal(c(9, 0, 0.001), 'texto');
   assert.equal(c(120, 0.98, 0.05), 'escaneada', 'un sello digital sobre una hoja escaneada no es su texto'); assert.equal(c(900, 0.98, 0.05), 'texto', 'texto que ya puso el escáner'); assert.equal(c(900, 0.1, 0.05), 'texto', 'un logotipo no cambia nada'); assert.equal(c(0, 0, 0.04), 'escaneada', 'letras convertidas en dibujo');
-  assert.equal(c(12, 0.4, 0.05), 'escaneada'); assert.equal(c(0, 1, 0.0001), 'en_blanco', 'hoja en blanco escaneada');
+  assert.equal(c(12, 0.4, 0.05), 'escaneada'); assert.equal(c(0, 1, 0.0001), 'en_blanco', 'hoja en blanco escaneada'); assert.equal(clasePagina({ letras: 0, cobertura: 1, tinta: 0, pura: true }), 'omitida', 'una imagen que no se pudo abrir no es una hoja en blanco'); assert.equal(clasePagina({ letras: 0, cobertura: 0, tinta: 0, pura: true }), 'en_blanco');
 });
 test('cuánto tapa una imagen se mide en el propio PDF', async () => {
   const { getDocument, OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs'); const d = await getDocument({ data: await hojaPdf(['texto', 'imagen', 'logo', 'blanco']), verbosity: 0 }).promise; const r: number[] = [];

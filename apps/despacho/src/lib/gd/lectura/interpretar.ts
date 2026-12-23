@@ -125,10 +125,12 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
   return d;
 }
 
-/** Aviso inmediato en pantalla; la base repite estas cuentas al guardar y es la que cuenta. */
+const centavos = (a: number, b: number) => Math.round(Math.abs(a - b) * 100);
+const quiza = (a: number, b: number) => (centavos(a, b) === 1 ? ' Un centavo puede ser redondeo.' : '');
+/** Aviso inmediato en pantalla, desde un centavo; la base repite estas cuentas al guardar y es la que cuenta. */
 export function noCuadra(d: Pick<DatosLeidos, 'total' | 'flete_nacional' | 'flete_internacional' | 'otros_gastos' | 'descuento' | 'lineas'>): string[] {
   const f = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const r: string[] = []; let suma = 0;
-  d.lineas.forEach((x, i) => { suma += x.importe ?? 0; if (x.cantidad === null || x.precio === null || x.importe === null) return; const debe = Math.round((x.cantidad * x.precio - x.descuento) * 100) / 100; if (Math.abs(debe - x.importe) > 0.01) r.push(`Renglón ${i + 1}: cantidad por precio da ${f(debe)} y dice ${f(x.importe)}.`); });
-  if (d.total !== null && d.lineas.length) { const e = suma + (d.flete_nacional ?? 0) + (d.flete_internacional ?? 0) + (d.otros_gastos ?? 0) - (d.descuento ?? 0); if (Math.abs(e - d.total) > 0.01) r.push(`Los renglones, con gastos y descuento, suman ${f(e)} y el total dice ${f(d.total)}.`); }
+  d.lineas.forEach((x, i) => { suma += x.importe ?? 0; if (x.cantidad === null || x.precio === null || x.importe === null) return; const debe = Math.round((x.cantidad * x.precio - x.descuento) * 100) / 100; if (centavos(debe, x.importe)) r.push(`Renglón ${i + 1}: cantidad por precio da ${f(debe)} y dice ${f(x.importe)}.${quiza(debe, x.importe)}`); });
+  if (d.total !== null && d.lineas.length) { const e = suma + (d.flete_nacional ?? 0) + (d.flete_internacional ?? 0) + (d.otros_gastos ?? 0) - (d.descuento ?? 0); if (centavos(e, d.total)) r.push(`Los renglones, con gastos y descuento, suman ${f(e)} y el total dice ${f(d.total)}.${quiza(e, d.total)}`); }
   return r;
 }

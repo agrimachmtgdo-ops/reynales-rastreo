@@ -8,6 +8,10 @@ import { interpretar, type DatosLeidos, type Pagina } from './interpretar';
 import { clasePagina, cobertura, PAGINAS, type PaginaLeida } from './paginas';
 
 const BASE = '/lectura'; // copiados por scripts/copiar-lectura.mjs al compilar
+/** De dónde salen los motores. El panel los sirve él mismo; la prueba local los lleva dentro de su propio archivo. */
+export interface Motores { pdfTrabajador: string; pdf: Record<string, unknown>; ocr: Partial<import('tesseract.js').WorkerOptions> }
+// wasmUrl: sin él, pdf.js no abre las imágenes de fax, JBIG2 y JPEG 2000 que usan muchos escáneres, y la hoja se vería en blanco.
+const DEL_PANEL: Motores = { pdfTrabajador: `${BASE}/pdf.worker.min.mjs`, pdf: { wasmUrl: `${BASE}/` }, ocr: { workerPath: `${BASE}/worker.min.js`, corePath: BASE, langPath: BASE, workerBlobURL: false } };
 export interface UnaLectura { metodo: 'qr' | 'texto' | 'ocr'; motor: string; pagina: number; cuf: string; nit?: string; numero?: string }
 export interface Leida { sha256: string; paginas: PaginaLeida[]; lecturas: UnaLectura[]; datos: DatosLeidos; avisos: string[] }
 
@@ -25,15 +29,15 @@ function buscarQr(origen: HTMLCanvasElement): string | null {
 
 const letrasDe = (p: Pagina) => p.palabras.reduce((s, x) => s + x.t.trim().length, 0);
 /** Parte de los puntos que no son casi blancos. Alcanza con mirar uno de cada siete. */
-function tintaDe(c: HTMLCanvasElement): number {
-  const d = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data; let n = 0; let t = 0;
-  for (let i = 0; i < d.length; i += 28) { t++; if (d[i]! + d[i + 1]! + d[i + 2]! < 600) n++; }
-  return t ? n / t : 0;
+function tintaDe(c: HTMLCanvasElement): { tinta: number; pura: boolean } {
+  const d = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data; let n = 0; let t = 0; let pura = true;
+  for (let i = 0; i < d.length; i += 28) { t++; const s = d[i]! + d[i + 1]! + d[i + 2]!; if (s < 600) n++; if (s < 765) pura = false; }
+  return { tinta: t ? n / t : 0, pura };
 }
 /** El OCR se enciende solo si alguna página lo necesita y se usa el mismo para todas. */
-function lectorDeImagen() {
+function lectorDeImagen(m: Motores) {
   let w: Promise<import('tesseract.js').Worker> | null = null;
-  const abrir = async () => { const { createWorker, OEM } = await import('tesseract.js'); return createWorker('spa', OEM.LSTM_ONLY, { workerPath: `${BASE}/worker.min.js`, corePath: BASE, langPath: BASE, workerBlobURL: false, cacheMethod: 'none' }); };
+  const abrir = async () => { const { createWorker, OEM } = await import('tesseract.js'); return createWorker('spa', OEM.LSTM_ONLY, { ...m.ocr, cacheMethod: 'none' }); };
   return {
     async leer(n: number, c: HTMLCanvasElement): Promise<Pagina> {
       const { data } = await (await (w ??= abrir())).recognize(c, {}, { blocks: true, text: false });
@@ -43,9 +47,9 @@ function lectorDeImagen() {
   };
 }
 
-export async function leerFactura(archivo: File, decir: (t: string) => void): Promise<Leida> {
+export async function leerFactura(archivo: File, decir: (t: string) => void, motores: Motores = DEL_PANEL): Promise<Leida> {
   const bytes = new Uint8Array(await archivo.arrayBuffer()); const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const leidas: PaginaLeida[] = []; const textos: Pagina[] = []; const lecturas: UnaLectura[] = []; const avisos: string[] = []; const motor = new Map<number, string>(); const ocr = lectorDeImagen();
+  const leidas: PaginaLeida[] = []; const textos: Pagina[] = []; const lecturas: UnaLectura[] = []; const avisos: string[] = []; const motor = new Map<number, string>(); const ocr = lectorDeImagen(motores);
   const qrDe = (n: number, c: HTMLCanvasElement) => {
     const t = buscarQr(c); if (!t) return; const q = leerQrSin(t);
     if (q) { if (!lecturas.some((l) => l.cuf === q.cuf)) lecturas.push({ metodo: 'qr', motor: 'jsQR 1.4.0', pagina: n, ...q }); } else if (!avisos.length) avisos.push('Hay un código QR que no es del SIN: no se usó.');
@@ -58,8 +62,8 @@ export async function leerFactura(archivo: File, decir: (t: string) => void): Pr
   };
   try {
     if (bytes[0] === 0x25 && bytes[1] === 0x50) {
-      const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}/pdf.worker.min.mjs`;
-      const tarea = pdfjs.getDocument({ data: bytes }); const doc = await tarea.promise;
+      const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = motores.pdfTrabajador;
+      const tarea = pdfjs.getDocument({ ...motores.pdf, data: bytes }); const doc = await tarea.promise;
       // Una página a la vez: se dibuja, se busca el QR, se lee su texto o su imagen, y se suelta.
       for (let n = 1; n <= doc.numPages; n++) {
         if (n > PAGINAS) { leidas.push({ n, clase: 'omitida', como: `pasa de las ${PAGINAS} páginas que se leen`, letras: 0 }); continue; }
@@ -68,8 +72,9 @@ export async function leerFactura(archivo: File, decir: (t: string) => void): Pr
           const p = await doc.getPage(n); const v = p.getViewport({ scale: 1 }); const t = await p.getTextContent();
           const texto: Pagina = { n, ancho: v.width, palabras: t.items.flatMap((i) => ('str' in i && i.str.trim() ? [{ t: i.str, x: i.transform[4], y: v.height - i.transform[5] - i.height, w: i.width, h: i.height || 8 }] : [])) };
           const g = p.getViewport({ scale: Math.min(3, 2600 / Math.max(v.width, v.height)) }); const { c } = lienzo(Math.ceil(g.width), Math.ceil(g.height)); await p.render({ canvas: c, viewport: g }).promise; qrDe(n, c);
-          const tapa = cobertura(await p.getOperatorList(), pdfjs.OPS, v.width * v.height); const letras = letrasDe(texto); const clase = clasePagina({ letras, cobertura: tapa, tinta: tintaDe(c) });
-          if (clase === 'escaneada') { decir(`Reconociendo las letras de la página ${n} de ${doc.numPages}…`); await reconocer(n, c, texto); }
+          const tapa = cobertura(await p.getOperatorList(), pdfjs.OPS, v.width * v.height); const letras = letrasDe(texto); const clase = clasePagina({ letras, cobertura: tapa, ...tintaDe(c) });
+          if (clase === 'omitida') leidas.push({ n, clase, como: 'no se pudo ver su imagen', letras: 0 });
+          else if (clase === 'escaneada') { decir(`Reconociendo las letras de la página ${n} de ${doc.numPages}…`); await reconocer(n, c, texto); }
           // Texto sobre una imagen de toda la hoja: es lo que reconoció el escáner, con sus errores. Vale como OCR.
           else { if (clase === 'texto') textos.push(texto); motor.set(n, tapa >= 0.5 ? 'texto del escáner' : `pdf.js ${pdfjs.version}`); leidas.push({ n, clase, como: clase === 'en_blanco' ? '' : tapa >= 0.5 ? 'texto del escáner' : 'texto del PDF', letras }); }
           c.width = 0; p.cleanup();

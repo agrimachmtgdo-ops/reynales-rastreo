@@ -7,7 +7,9 @@ export interface PaginaLeida { n: number; clase: ClasePagina; como: string; letr
 export const PAGINAS = 10; // se leen hasta diez por archivo; las demás se informan como omitidas
 
 /** letras: las que trae el PDF; cobertura: parte de la página tapada por imágenes; tinta: parte de los puntos que no son blancos. */
-export function clasePagina({ letras, cobertura, tinta }: { letras: number; cobertura: number; tinta: number }): Exclude<ClasePagina, 'omitida'> {
+export function clasePagina({ letras, cobertura, tinta, pura = false }: { letras: number; cobertura: number; tinta: number; pura?: boolean }): ClasePagina {
+  // Una imagen grande que deja la página blanca pura, sin la mínima mancha del papel, es una imagen que no se pudo abrir: no se supone que está vacía.
+  if (letras === 0 && pura && cobertura >= 0.3) return 'omitida';
   if (letras === 0 && tinta < 0.0005) return 'en_blanco';
   // Un sello o un encabezado digital sobre una hoja escaneada no es el texto de la hoja: con una imagen grande debajo se exige una página llena.
   if (letras >= (cobertura >= 0.5 ? 400 : 80)) return 'texto';

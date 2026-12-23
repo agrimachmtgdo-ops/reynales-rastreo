@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { mensajeError } from '@/lib/errores';
 import { DEPOSITO_GD, revisarArchivo, rutaNueva } from '@/lib/gd/archivo';
-import { numero, type Requisito } from '@/lib/gd/textos';
+import { numero, tramoDe, type Requisito } from '@/lib/gd/textos';
 import type { ResultadoFormulario as R } from '@/componentes/errorCampo';
 
 /** Acciones de los expedientes. Cada una llama a una función de la base, que vuelve a comprobar el permiso. */
@@ -168,6 +168,14 @@ export async function comprobarLectura(expediente: string, lecturas: unknown[], 
   const s = await crearClienteServidor();
   const [c, g] = await Promise.all([s.rpc('gd_factura_comprobar', { p_expediente: expediente, p_lecturas: lecturas }), s.rpc('gd_factura_sugerir', { p_lineas: lineas })]);
   return c.error ? { error: mensajeError(c.error) } : { comparacion: c.data as Comparacion, sugerencias: (g.data ?? []) as Sugerencia[] };
+}
+export interface FilaComparada { fila?: number; factura_id?: string; numero?: string; situacion: 'conciliada' | 'redondeo' | 'por_revisar'; hallazgos: string[]; estado?: string; importe_sin?: number; importe_aqui?: number; diferencia?: number; fecha_sin?: string; fecha_cuf?: string; fecha_aqui?: string; numero_sin?: string; numero_cuf?: string; numero_aqui?: string }
+export interface HojaSin { desde: string | null; hasta: string | null; cuentas: { conciliadas: number; redondeo: number; por_revisar: number; del_reporte: number }; filas: FilaComparada[] }
+/** Compara el reporte de ventas del SIN con las facturas registradas. La base no guarda nada ni lo toma como evidencia. */
+export async function compararSin(emisor: string, mes: string, parte: string, filas: unknown[]): Promise<{ hojas?: HojaSin[]; error?: string }> {
+  const tramo = tramoDe(mes, parte); if (!tramo) return { error: 'Elija el mes.' };
+  const { data, error } = await (await crearClienteServidor()).rpc('gd_sin_comparar', { p_emisor: emisor, p_desde: tramo.desde, p_hasta: tramo.hasta, p_filas: filas });
+  return error ? { error: mensajeError(error) } : { hojas: (data as { hojas: HojaSin[] }).hojas };
 }
 export async function registrarLeida(d: FormData): Promise<R & { documento?: string }> {
   const { p, error } = leerFactura(d); if (error) return error;

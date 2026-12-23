@@ -158,3 +158,18 @@ export function numero(t: string | null | undefined, chico = false): number | nu
 export const enCampo = (n: number | string | null | undefined) => { const x = n === null || n === undefined ? '' : String(n); return /^[1-9]\d{0,2}\.\d{3}$/.test(x) ? `${x}0` : x; };
 /** Se muestra dentro de la página; el resto se descarga. */
 export const seVe = (mime: string) => mime === 'application/pdf' || mime.startsWith('image/');
+
+/** Lo que halla la comparación con el reporte de ventas del SIN (gd_sin_comparar). */
+export const HALLAZGO_SIN: Record<string, string> = {
+  fuera_de_periodo: 'Es de otro período', fecha_ilegible: 'La fecha no se entiende', quincena_dudosa: 'El reporte y el CUF la ponen en quincenas distintas', cuf_ilegible: 'El CUF no se descifra', otro_emisor: 'El CUF es de otro emisor',
+  falta_en_sistema: 'Está en el SIN y no aquí', falta_en_sin: 'Está aquí y no en el reporte', sin_cuf_en_sistema: 'Aquí no tiene CUF: no se puede buscar', duplicada_en_reporte: 'Repetida en el reporte', duplicada_en_sistema: 'Repetida aquí',
+  provisional_en_sistema: 'Aquí sigue provisional', cuf_final_distinto: 'El final del CUF es distinto', cuf_incompleto: 'El CUF del reporte parece incompleto', fecha_distinta: 'Las fechas no coinciden', fecha_sin_comparar: 'Aquí falta la fecha', numero_distinto: 'Los números no coinciden', numero_sin_comparar: 'Falta el número',
+  estado_por_revisar: 'Estado vacío o desconocido', estado_por_decidir: 'Contabilidad debe decidir por su estado', anulada_en_sin: 'Anulada en el SIN y no aquí', anulada_solo_en_sistema: 'Anulada aquí y no en el SIN',
+  importe_distinto: 'El importe es distinto', importe_redondeo: 'Diferencia por redondeo', importe_sin_comparar: 'Falta el importe en bolivianos', cantidad_distinta: 'La cantidad es distinta', cantidad_sin_comparar: 'Faltan los kilos',
+};
+export const ESTADO_FISCAL: Record<string, string> = { V: 'Válida', A: 'Anulada', C: 'En contingencia', L: 'Libre consignación' };
+/** Un mes («2026-08») y qué parte: el mes completo o una de sus quincenas. */
+export function tramoDe(mes: string, parte: string): { desde: string; hasta: string } | null {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes)) return null; const fin = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10);
+  return parte === '1' ? { desde: `${mes}-01`, hasta: `${mes}-15` } : parte === '2' ? { desde: `${mes}-16`, hasta: fin } : { desde: `${mes}-01`, hasta: fin };
+}

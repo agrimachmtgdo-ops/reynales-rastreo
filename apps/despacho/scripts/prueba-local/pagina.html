@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<title>Prueba local de facturas</title>
+<style>
+:root{color-scheme:light;--tinta:#1d2a24;--suave:#5b6a62;--linea:#d5ddd8;--fondo:#f5f7f5;--verde:#1f6b45;--rojo:#a3281d;--ambar:#fff1cf}
+*{box-sizing:border-box}body{font:17px/1.5 "Segoe UI",system-ui,sans-serif;margin:0;color:var(--tinta);background:var(--fondo)}main{max-width:1240px;margin:0 auto;padding:20px}
+h1{font-size:26px;margin:4px 0 12px}h2{font-size:20px;margin:0 0 8px}p{margin:6px 0}section,details{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:16px;margin:14px 0}
+button,input,summary{font:inherit}button{background:#fff;border:1px solid var(--verde);color:var(--verde);border-radius:8px;padding:9px 16px;cursor:pointer}button.fuerte{background:var(--verde);color:#fff}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:3px solid #7ab79a;outline-offset:2px}
+.red{position:sticky;top:0;z-index:2;padding:10px 20px;font-weight:600;background:#dcefe4;border-bottom:1px solid var(--linea)}.red.mal{background:#f8d9d5;color:var(--rojo)}.aviso{background:var(--ambar);padding:10px 12px;border-radius:8px}.error{color:var(--rojo)}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}nav button[aria-pressed=true]{background:var(--verde);color:#fff}summary{cursor:pointer;font-weight:600}summary small{font-weight:400;color:var(--suave)}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:12px}.original{position:sticky;top:56px;align-self:start;max-height:calc(100vh - 80px);overflow:auto;border:1px solid var(--linea);background:#eee}.original canvas,.original img{display:block;width:100%;height:auto;margin-bottom:8px;background:#fff}
+.dato{border-top:1px solid var(--linea);padding:8px 0}.dato b{display:block;font-size:14px;color:var(--suave);font-weight:600}.dato .valor{white-space:pre-wrap;overflow-wrap:anywhere}.marcas{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.marcas label{border:1px solid var(--linea);border-radius:7px;padding:3px 10px;cursor:pointer}.marcas input{margin:0 5px 0 0}.marcas label:has(:checked){background:#dcefe4;border-color:var(--verde)}.marcas label.no:has(:checked){background:#f8d9d5;border-color:var(--rojo)}
+pre{background:var(--fondo);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 Consolas,monospace;border-radius:8px}[hidden]{display:none!important}@media(max-width:800px){.dos{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="red" id="red" role="status">Preparando…</div>
+<main>
+<h1>Prueba local de facturas</h1>
+<p>Todo se lee en este equipo. Este archivo no puede conectarse a internet, no guarda las facturas y las olvida al cerrarlo.</p>
+<section><h2>Paso 1. Comprobar el equipo</h2><p>Lee una factura ficticia que viene incluida. Tarda menos de un minuto.</p><button id="comprobar" class="fuerte" disabled>Comprobar este equipo</button><p id="equipo" role="status"></p></section>
+<section id="desconectar" hidden><h2>Paso 2. Desconectar internet</h2><p>Apague el wifi y quite el cable de red. La franja de arriba debe decir «Sin conexión».</p><label id="forzar" hidden><input type="checkbox" id="confirmo"> Ya apagué el wifi y quité el cable, pero la franja sigue diciendo que hay conexión.</label></section>
+<nav aria-label="Qué va a hacer"><button id="ver-facturas" aria-pressed="true">Leer facturas</button><button id="ver-sin" aria-pressed="false">Archivo de ventas del SIN</button></nav>
+<div id="parte-facturas">
+<section><h2>Paso 3. Elegir las facturas</h2><p>PDF, JPG o PNG. Puede elegirlas todas juntas.</p><input type="file" id="archivos" disabled multiple accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Elegir facturas"><p id="estado" role="status">Primero compruebe el equipo y desconecte internet.</p></section>
+<div id="paso4" hidden><h2>Paso 4. Comparar cada dato con el original</h2><p>Abra una factura, mire el original a la derecha y marque cada dato.</p></div>
+<div id="facturas"></div>
+<section><h2>Paso 5. Guardar el resumen</h2><p>Solo lleva estadísticas del conjunto: ningún nombre, NIT, CUF, número de factura ni importe. Léalo antes de entregarlo.</p><button id="resumen">Preparar el resumen</button> <button id="bajar" class="fuerte" hidden>Guardar el resumen</button><p id="falta" role="status"></p><pre id="texto" hidden></pre></section>
+</div>
+<div id="parte-sin" hidden>
+<p class="aviso">Use esta parte solo cuando Gerencia lo autorice.</p>
+<section><h2>Paso 3. Elegir el archivo de ventas del SIN</h2><p>Excel (.xlsx) o texto (.csv, .txt). Se analiza cómo está hecho, no lo que contiene.</p><input type="file" id="reporte" disabled accept=".xlsx,.csv,.txt" aria-label="Elegir archivo de ventas del SIN"><p id="estado-sin" role="status">Primero compruebe el equipo y desconecte internet.</p></section>
+<section id="caja-sin" hidden><h2>Paso 4. Guardar la estructura</h2><p>Lleva títulos de columnas, tipos, formatos y conteos. Léalo antes de entregarlo: no debe verse ningún dato de una factura.</p><button id="bajar-sin" class="fuerte">Guardar la estructura</button><pre id="texto-sin"></pre></section>
+</div>
+</main>
+__DATOS__
+<script type="module">__PAGINA__</script>
+</body>
+</html>
