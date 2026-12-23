@@ -75,3 +75,14 @@ export async function activarDispositivo(_: ResultadoActivar, f: FormData): Prom
   revalidatePath('/produccion/centro-control');
   return { ok: true, mensaje: '' };
 }
+
+/** ADMINISTRADOR (F8): indica si el dispositivo mide la extrusora productiva o un motor de prueba. */
+export async function cambiarAmbiente(_: ResultadoActivar, f: FormData): Promise<ResultadoActivar> {
+  const id = String(f.get('id') ?? '');
+  if (!UUID.test(id)) return { ok: false, mensaje: 'Dispositivo no válido: actualice la pantalla.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('iot_dispositivo_ambiente', { p_id: id, p_ambiente: String(f.get('ambiente') ?? '') });
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo cambiar. Intente de nuevo.') };
+  revalidatePath('/produccion/centro-control', 'layout');
+  return { ok: true, mensaje: '' };
+}

@@ -8,6 +8,7 @@ import { leerMonto as leerMontoBolivia } from '@/lib/tesoreria';
 import { esFuncionFaltante, mensajeError } from '@/lib/errores';
 import type { FilaLeida, ResultadoCarga } from '@/lib/apertura';
 import { partesReparto } from '@/lib/recorridoCompras';
+import { leerPartes } from '@/lib/costoLote';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -45,6 +46,8 @@ function destino(f: FormData) {
   if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=|compras\/documentos\?doc=)[0-9a-f-]{36}$/i.test(v)) return v;
   // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
   if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
+  // F8: costos y presupuesto conservan el mes.
+  if (/^\/erp\/(costos|presupuesto)\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   // F1: las carteras y Tesorería conservan el cliente y los filtros que se estaban viendo.
   return volverSeguro(v, v.split('?')[0] ?? '/erp');
 }
@@ -699,4 +702,30 @@ export async function aplicarAnticipo(f: FormData) {
 
 export async function quitarAnticipo(f: FormData) {
   await llamar(f, 'fin_anticipo_quitar', { p_id: uuid(texto(f, 'aplicacion')), p_motivo: texto(f, 'motivo') }, 'Aplicación quitada.');
+}
+
+// ===== F8 · Costos y presupuesto (20280513000100_f8_costos_presupuesto.sql) =====
+export async function registrarCargo(f: FormData) {
+  const datos = {
+    mes: texto(f, 'mes'), centro_id: uuid(texto(f, 'centro')), lote_id: uuid(texto(f, 'lote')), componente: texto(f, 'componente'), origen: texto(f, 'origen'), detalle: texto(f, 'detalle'), compra_id: uuid(texto(f, 'compra')), orden: texto(f, 'orden'),
+    moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), cantidad: leerMonto(texto(f, 'cantidad')), unidad: texto(f, 'unidad'),
+  };
+  await llamar(f, 'cos_cargo_registrar', { p: datos }, 'Gasto cargado.');
+}
+
+export async function anularCargo(f: FormData) {
+  await llamar(f, 'cos_cargo_anular', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo') }, 'Gasto anulado.');
+}
+
+export async function repartirCargo(f: FormData) {
+  await llamar(f, 'cos_cargo_repartir', { p_id: uuid(texto(f, 'id')), p_partes: leerPartes(f.entries()), p_base: texto(f, 'base') }, 'Gasto distribuido entre las líneas.');
+}
+
+export async function proponerPresupuesto(f: FormData) {
+  await llamar(f, 'cos_presupuesto_proponer', { p: { mes: texto(f, 'mes'), centro_id: uuid(texto(f, 'centro')), moneda: texto(f, 'moneda'), monto: leerMonto(texto(f, 'monto')), nota: texto(f, 'nota') } }, 'Presupuesto propuesto. Espera al Gerente General.');
+}
+
+export async function decidirPresupuesto(f: FormData) {
+  const si = texto(f, 'decision') === 'aprobar';
+  await llamar(f, 'cos_presupuesto_decidir', { p_id: uuid(texto(f, 'id')), p_aprobar: si, p_motivo: texto(f, 'motivo') }, si ? 'Presupuesto aprobado.' : 'Presupuesto rechazado.');
 }
