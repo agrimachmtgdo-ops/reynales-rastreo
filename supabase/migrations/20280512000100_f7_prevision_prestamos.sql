@@ -551,7 +551,7 @@ begin
     end if;
     -- Vuelve el plan anterior; el nuevo queda aprobado, a la espera de su pago.
     update public.tes_prestamo_planes set estado = 'aprobado', vigente_desde = null where id = m.plan_id;
-    update public.tes_prestamo_planes set estado = 'vigente' where id = (select id from public.tes_prestamo_planes where prestamo_id = v.id and estado = 'reemplazado' order by vigente_desde desc limit 1);
+    update public.tes_prestamo_planes set estado = 'vigente' where id = (select id from public.tes_prestamo_planes where prestamo_id = v.id and estado = 'reemplazado' order by vigente_desde desc, numero desc limit 1);
   end if;
   update public.tes_prestamo_movs set estado = 'anulado', motivo = btrim(p_motivo), anulado_por = auth.uid(), anulado_en = now() where id = p_id;
 end $$;
