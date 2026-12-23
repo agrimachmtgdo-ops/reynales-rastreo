@@ -13,8 +13,10 @@ test('solo la planta de Yacuiba usa el menú verde', () => {
   for (const c of ['Yacuiba', 'Yacuiba, Tarija', ' yacuiba ']) assert.equal(conLateralVerde(c), true, c);
   for (const c of ['Monteagudo', 'Monteagudo, Chuquisaca', 'Santa Cruz', '', null, undefined]) assert.equal(conLateralVerde(c), false, String(c));
 });
-test('las pantallas táctiles y el menú anterior no cambian', () => {
-  assert.match(marco, /verde = !tactil && !MENU_ANTERIOR && conLateralVerde\(planta\)/);
+test('paleta común de Yacuiba con densidad táctil independiente', () => {
+  assert.match(marco, /verde = !MENU_ANTERIOR && conLateralVerde\(planta\)/);
+  assert.ok(marco.includes("tactil ? '' : ' compacto'"));
+  assert.ok(marco.includes("verde ? ' ry-tema' : ''"));
   assert.match(css, /@media screen and \(min-width: 901px\)/);
   // Toda regla del menú verde lleva .ry-nav: no alcanza a la barra inferior ni a la hoja «Más».
   for (const linea of css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => /^\s*\.[\w-]/.test(l))) assert.match(linea, /\.ry-nav/, linea);

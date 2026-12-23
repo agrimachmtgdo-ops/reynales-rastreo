@@ -33,11 +33,11 @@ export default function GraficoTipoCambio({ dias }: { dias: { fecha: string; bs_
           <text x={izq - 6} y={y(g) + 4} textAnchor="end" className="eje">{g.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</text>
         </g>
       ))}
-      <path d={linea} fill="none" stroke="#00963F" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      <path d={linea} fill="none" style={{ stroke: 'var(--c-dato, #00963F)' }} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       {dias.map((d, i) => (
         <g key={d.fecha} className="marca">
           <rect x={x(i) - (ancho - izq - der) / dias.length / 2} y={arriba} width={(ancho - izq - der) / dias.length} height={alto - arriba - abajo} fill="transparent" />
-          {d.fuente === 'manual' && <circle cx={x(i)} cy={y(d.bs_por_usd)} r={4} fill="#5A371B" />}
+          {d.fuente === 'manual' && <circle cx={x(i)} cy={y(d.bs_por_usd)} r={4} style={{ fill: 'var(--c-titulo, #5A371B)' }} />}
           {(i % cada === 0 && i < dias.length - cada / 2) && <text x={x(i)} y={alto - 8} textAnchor="middle" className="eje">{corta(d.fecha)}</text>}
           <title>{`${corta(d.fecha)}: Bs ${formatoTc(d.bs_por_usd)}${d.fuente === 'manual' ? ' (manual)' : ''}`}</title>
         </g>

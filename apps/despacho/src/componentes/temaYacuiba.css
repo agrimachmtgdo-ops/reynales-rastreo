@@ -1,0 +1,184 @@
+/* Paleta de Ventas locales. Heredada por las pantallas internas de Yacuiba.
+   En piezas nuevas usar --ry-* y los colores de estado existentes.
+   No alterar dimensiones táctiles, estados, documentos impresos ni mapas. */
+@media screen {
+  .ry-tema:is(.panel-con-menu,.iot) {
+    --ry-linea-1: #086648;
+    --ry-linea-2: #b28215;
+    --ry-linea-3: #345c54;
+    --ry-marca: #086648;
+    --ry-oscuro: #075640;
+    --ry-texto: #1e3532;
+    --ry-secundario: #526b65;
+    --ry-fondo: #f5f8f7;
+    --ry-papel: #fff;
+    --ry-cabecera: #f2f6f5;
+    --ry-activo: #eaf4ef;
+    --ry-linea: #dde6e3;
+    --ry-control: #738b82;
+    --ry-oro: #f1cf76;
+    --ry-foco: #966200;
+    --ry-radio: 8px;
+    --ry-radio-tarjeta: 10px;
+    --ry-titulo: 22px;
+    --radio: var(--ry-radio-tarjeta);
+    --verde: var(--ry-marca);
+    --verde-oscuro: var(--ry-oscuro);
+    --verde-suave: var(--ry-activo);
+    --verde-borde: #acd4c2;
+    --cafe: var(--ry-oscuro);
+    --crema: var(--ry-cabecera);
+    --tinta: var(--ry-texto);
+    --gris: var(--ry-secundario);
+    --borde: var(--ry-linea);
+    --borde-fuerte: #b6c9c1;
+    --borde-control: var(--ry-control);
+    --placeholder: var(--ry-secundario);
+    --foco: var(--ry-foco);
+    --fondo: var(--ry-fondo);
+    --superficie: var(--ry-papel);
+    --superficie-suave: var(--ry-cabecera);
+    /* Roles comunes. Cada hoja escribe var(--c-rol, color original): aquí vale el rol; fuera de Yacuiba y en papel, el original. */
+    --c-texto: var(--ry-texto);
+    --c-titulo: var(--ry-oscuro);
+    --c-suave: var(--ry-secundario);
+    --c-apagado: #577069;
+    --c-marca: var(--ry-marca);
+    --c-oscuro: var(--ry-oscuro);
+    --c-palido: var(--ry-activo);
+    --c-relleno: #edf2f0;
+    --c-cabecera: var(--ry-cabecera);
+    --c-linea: var(--ry-linea);
+    --c-linea-fuerte: #b6c9c1;
+    --c-linea-marca: #acd4c2;
+    --c-dato: var(--ry-marca);
+    --c-dato-2: #cf9a1f;
+    --c-pista: #e3ebe8;
+    --c-eje: var(--ry-texto);
+    color: var(--ry-texto);
+    background-color: var(--ry-fondo);
+  }
+  .iot.ry-tema {
+    --iot-azul: #083a32;
+    --iot-azul-2: #10493e;
+    --iot-acento: var(--ry-marca);
+    --iot-fondo: var(--ry-fondo);
+    --iot-borde: var(--ry-linea);
+    --iot-texto: var(--ry-texto);
+    --iot-sec: var(--ry-secundario);
+    --iot-lb: #344d46;
+  }
+  .ry-tema .erp {
+    --e-radio: var(--ry-radio-tarjeta);
+    --e-fondo: var(--ry-fondo);
+    --e-borde: var(--ry-linea);
+    --e-borde-fuerte: var(--borde-fuerte);
+    --e-texto: var(--ry-texto);
+    --e-suave: var(--ry-secundario);
+    --e-tenue: var(--ry-cabecera);
+    --e-marca-50: var(--ry-activo);
+    --e-marca-700: var(--ry-oscuro);
+  }
+  .ry-tema .ls {
+    --ls-verde: var(--ry-marca);
+    --ls-verde-o: var(--ry-oscuro);
+    --ls-tinta: var(--ry-texto);
+    --ls-suave: var(--ry-secundario);
+    --ls-linea: var(--ry-linea);
+    --ls-control: var(--ry-control);
+    --ls-palido: var(--ry-activo);
+    --ls-cabeza: var(--ry-cabecera);
+    --ls-oro: var(--ry-oro);
+    --ls-foco: var(--ry-foco);
+  }
+  .ry-tema .contenido :is(.erp-tabla,.teso-tabla) thead th:not([class]) {
+    background-color: var(--ry-cabecera);
+    color: var(--ry-secundario);
+  }
+  .ry-tema .contenido :is(.erp-tabla,.teso-tabla) tfoot td:not([class]) {
+    background-color: var(--ry-activo);
+  }
+  .ry-tema .contenido :where(input:not([type]),input[type="text"],input[type="number"],input[type="date"],input[type="search"],input[type="email"],input[type="tel"],input[type="password"],select,textarea):enabled:not([aria-invalid="true"],:user-invalid,[readonly],.error) {
+    border-color: var(--ry-control);
+    caret-color: var(--ry-oscuro);
+  }
+  .ry-tema .contenido :is(input[type="radio"],input[type="checkbox"]) { accent-color: var(--ry-marca); }
+  .ry-tema .contenido :is(input,textarea,select,button,a,summary,[tabindex]):focus-visible {
+    outline: 2px solid var(--ry-foco);
+    outline-offset: 2px;
+  }
+  .ry-tema .contenido [class="boton"]:enabled:hover { background-color: var(--ry-marca); }
+  .ry-tema .contenido .boton.dorado { background-color: var(--ry-oro); color: var(--ry-texto); }
+  .ry-tema .contenido.contenido h1:not([class]) { color: var(--ry-texto); }
+  .ry-tema .contenido .erp-campo { color: var(--ry-secundario); }
+  .ry-tema .contenido .erp-campo:focus-within { color: var(--ry-oscuro); }
+}
+
+@media screen {
+  .ry-tema .contenido .erp-encabezado :is(h1,p) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ry-tema .erp-encabezado-titulo { flex-wrap: wrap; }
+  .ry-tema .contenido .erp-seccion-cabeza h2 {
+    color: var(--ry-oscuro);
+    border-inline-start: 3px solid var(--ry-oro);
+    padding-inline-start: 9px;
+    line-height: 1.4;
+  }
+  .ry-tema .contenido .erp-seccion:not([class*=" "]) {
+    box-shadow: 0 2px 5px #083a3208;
+    border-radius: 10px;
+  }
+  .ry-tema .contenido .erp-formulario .erp-campo :is(input,select,textarea):enabled:focus-visible:not([aria-invalid="true"],:user-invalid) {
+    border-color: var(--ry-oscuro);
+  }
+  .ry-tema .contenido .erp-formulario .erp-campo :is(input,select,textarea)[aria-invalid="true"] {
+    border-color: var(--rojo);
+  }
+  .ry-tema .contenido :is(.erp-tabla,.teso-tabla) { font-variant-numeric: tabular-nums; }
+  .ry-tema:not(.compacto) .ry-nav .menu-lateral :is(.boton-grupo,a) { min-height: 44px; }
+}
+
+/* Piezas comunes: títulos, botones, tablas, avisos, vacíos, carga y ventanas emergentes. */
+@media screen {
+  .ry-tema .contenido.contenido :is(h1,.erp h1,.erp-form-h1,.vl-form .erp-form-h1,.ls-titulo h1) { font-size: var(--ry-titulo); line-height: 1.25; color: var(--ry-texto); }
+  .ry-tema .contenido :is(.boton,.boton-cancelar,.boton-agregar-linea,.ver-todos-mapa,.erp-boton) { border-radius: var(--ry-radio); }
+  .ry-tema .contenido .boton.secundario:not(:disabled,.peligro,.erp-texto-peligro,.t3-apagado) { border-color: var(--borde-fuerte); color: var(--ry-oscuro); }
+  .ry-tema .contenido .boton.secundario:not(:disabled,.peligro,.t3-apagado):hover { background-color: var(--ry-activo); }
+  .ry-tema .contenido :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),select,textarea) { border-radius: var(--ry-radio); }
+  .ry-tema .contenido :is(.tarjeta,.erp-seccion,.tarjeta-estiba,.vl-tarjeta) { border-radius: var(--ry-radio-tarjeta); }
+  .ry-tema .contenido :is(.boton,.boton-cancelar):disabled { opacity: 1; background: #e3ebe8; color: #55706a; border-color: #d3dfdb; box-shadow: none; }
+  .ry-tema .contenido table:not(.t4-mapa) > thead > tr > th:not([class*="hoy"],[class*="activ"],[class*="actual"]) {
+    color: var(--ry-secundario); font-weight: 600; text-transform: none; letter-spacing: normal; font-size: 12.5px; background-color: var(--ry-cabecera);
+  }
+  .ry-tema .contenido :is(table) > tbody > tr > th { text-transform: none; letter-spacing: normal; color: var(--ry-texto); }
+  .ry-tema .contenido :is(.mensaje-error,.etiqueta.sin-peso,.etiqueta.cancelado) { color: #a3261b; }
+  .ry-tema .contenido .cc-motor > summary { color: var(--ry-oscuro); font-weight: 600; cursor: pointer; }
+  .ry-tema .contenido :is(.t4-nada,.t4-ir,.selector-semana > span.inactivo) { color: var(--c-apagado); }
+  .ry-tema .contenido .wa-rm-push span { color: var(--ry-oro); }
+  .ry-tema .contenido .pasos-estiba li:not(.hecho,.actual) .numero-paso { color: var(--ry-secundario); }
+  .ry-tema .contenido .iot-grafico-vacio, .iot.ry-tema .iot-grafico-vacio { color: var(--ry-secundario); border-color: var(--borde-fuerte); }
+  .ry-tema dialog { color: var(--ry-texto); }
+  .ry-tema dialog:not(.visor,.visor-cliente) { border: 1px solid var(--ry-linea); border-radius: 12px; box-shadow: 0 18px 48px #083a3240; }
+  .ry-tema dialog::backdrop { background: #06241f8c; }
+  .ry-tema dialog.visor-cliente::backdrop { background: #06241fcc; }
+}
+
+/* La hoja que se imprime se ve en pantalla con los colores del documento, no con los del panel. */
+@media screen {
+  .ry-tema :is(.hoja-documento,.cob-hoja,.hoja-empaque,.hoja-recibo-estiba,.pti-hoja,.vl-hoja,.hoja-coa,.hoja-politica) {
+    --verde: #00963f; --verde-oscuro: #007a33; --verde-suave: #e6f4ea; --verde-borde: #b7dfc4;
+    --cafe: #5a371b; --crema: #fbf6ec; --tinta: #2b1d10; --gris: #6b6b6b; --borde: #e6dccb;
+    --c-texto: initial; --c-titulo: initial; --c-suave: initial; --c-apagado: initial; --c-marca: initial; --c-oscuro: initial;
+    --c-palido: initial; --c-relleno: initial; --c-cabecera: initial; --c-linea: initial; --c-linea-fuerte: initial; --c-linea-marca: initial;
+    --c-dato: initial; --c-dato-2: initial; --c-pista: initial; --c-eje: initial;
+    color: #2b1d10;
+  }
+}
+
+/* Bloques de fondo oscuro: sus títulos y notas van en claro. */
+@media screen {
+  .ry-tema .contenido.contenido :is(.bloque-oscuro,.cob-resumen-verde) :is(h2,h3) { color: var(--ry-oro); }
+  .ry-tema input[type="range"] { accent-color: var(--ry-marca); }
+}

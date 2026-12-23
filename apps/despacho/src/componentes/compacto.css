@@ -31,8 +31,8 @@
 
 /* Criterio único de color y título en todos los módulos. */
 .compacto { background: #f8f8f6; }
-.compacto .contenido.contenido h1 { color: #1d2420; font-family: var(--fuente-titulo, Montserrat, sans-serif); font-weight: 700; font-size: 19px; line-height: 1.25; letter-spacing: 0; }
-.compacto .contenido h2 { color: #1d2420; }
+.compacto .contenido.contenido h1 { color: var(--c-texto, #1d2420); font-family: var(--fuente-titulo, Montserrat, sans-serif); font-weight: 700; font-size: 19px; line-height: 1.25; letter-spacing: 0; }
+.compacto .contenido h2 { color: var(--c-texto, #1d2420); }
 .compacto .contenido.contenido .erp h1 { font-size: 18px; }
 .compacto .contenido :is(input, select, textarea) + :is(.ayuda, .ayuda-campo, small) { margin-top: 3px; }
 /* Fila de un formulario: los botones no se estiran a la altura del vecino. */

@@ -60,7 +60,7 @@
 .pt-otro-motivo { display: flex; flex-direction: column; gap: 4px; font-weight: 600; max-width: 360px; }
 .pt-otro-motivo select { min-height: 32px; font-size: 13px; }
 .pt-aviso-oro { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--ambar-suave); border: 1px solid var(--ambar-borde); color: var(--aviso-texto); font-size: 12px; }
-.pt-minutos { display: inline-flex; align-self: center; padding: 2px 8px; border-radius: 99px; background: var(--verde-suave); color: #00632a; font-weight: 700; font-size: 12px; }
+.pt-minutos { display: inline-flex; align-self: center; padding: 2px 8px; border-radius: 99px; background: var(--verde-suave); color: var(--c-oscuro, #00632a); font-weight: 700; font-size: 12px; }
 
 /* Cerrar el turno: dos columnas (datos a la izquierda, resumen en vivo a la derecha). */
 .pt-cierre-form { display: flex; flex-direction: column; gap: 12px; }
@@ -69,17 +69,17 @@
 .pt-cierre-der { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
 .pt-seccion { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .pt-seccion h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; color: var(--tinta); }
-.pt-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--verde-suave); color: #00632a; font-size: 12px; font-weight: 700; }
+.pt-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--verde-suave); color: var(--c-oscuro, #00632a); font-size: 12px; font-weight: 700; }
 .pt-sub { margin: 0; color: var(--gris); font-size: 12px; }
 .pt-tabla-horometro { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
 .pt-fila { display: grid; grid-template-columns: minmax(110px, 1.3fr) 1fr 1fr 1fr 0.9fr; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--borde); }
 .pt-fila:first-child { border-top: 0; }
-.pt-fila-cabeza { background: #faf8f4; font-size: 12px; font-weight: 700; color: var(--gris); }
+.pt-fila-cabeza { background: var(--c-cabecera, #faf8f4); font-size: 12px; font-weight: 700; color: var(--gris); }
 .pt-fila input { min-height: 32px; width: 100%; font-size: 13px; padding: 0 8px; }
-.pt-fila input.pt-previo { color: var(--gris); background: #faf8f4; }
+.pt-fila input.pt-previo { color: var(--gris); background: var(--c-cabecera, #faf8f4); }
 .pt-fila.mal { background: var(--rojo-suave); }
 .pt-fila .rojo { color: var(--rojo); font-weight: 700; }
-.pt-fila .verde { color: #00632a; font-weight: 700; }
+.pt-fila .verde { color: var(--c-oscuro, #00632a); font-weight: 700; }
 .pt-fila small { display: block; font-weight: 500; color: var(--gris); font-size: 11px; }
 .pt-alerta { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
 .pt-alerta.rojo { background: var(--rojo-suave); border: 1px solid var(--rojo-borde); color: #8a1f14; }
@@ -89,7 +89,7 @@
 .pt-marcha input { min-height: 32px; }
 .pt-marcha small { color: var(--gris); font-size: 12px; }
 .pt-resumen-marca { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px; background: var(--verde-suave); border: 1px solid var(--verde-borde); }
-.pt-resumen-marca strong { font-size: 22px; line-height: 28px; color: #00632a; font-variant-numeric: tabular-nums; }
+.pt-resumen-marca strong { font-size: 22px; line-height: 28px; color: var(--c-oscuro, #00632a); font-variant-numeric: tabular-nums; }
 .pt-resumen-marca small, .pt-resumen-marca span { font-size: 12px; color: var(--gris); }
 .pt-resumen-lista { margin: 0; display: flex; flex-direction: column; }
 .pt-resumen-lista > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--borde); }
@@ -144,3 +144,10 @@
 }
 .pt-arranque { display: flex; gap: 6px; }
 .pt-arranque input { min-width: 0; }
+
+/* Tableta y teléfono (dedo): ningún control de planta baja de 44 px, aunque la pantalla sea ancha. */
+@media (pointer: coarse) {
+  .tn-pagina :is(.boton, .boton-chico, .tn-tipo, .tn-cerrar-movil, .pl-boton-grande, .pt-boton-cerrar, .ev-boton, .ev-boton-chico, .pl-pin) { min-height: 44px; }
+  .tn-pagina :is(button, select, input:not([type="checkbox"], [type="radio"], [type="hidden"], .sr-only)):not(.solo-lector) { min-height: 44px; }
+  .tn-pagina.tn-pagina :is(.pt, .ev) :is(.boton, .tn-tipo, button, select) { min-height: 44px; }
+}

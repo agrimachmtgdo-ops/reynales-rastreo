@@ -1,7 +1,6 @@
 /**
  * Presentación del menú lateral de escritorio de la planta de Yacuiba (fondo verde, 23-dic-2026).
- * Solo apariencia: las entradas, las rutas y los permisos siguen saliendo de lib/menu.ts. Las demás plantas, el celular y las
- * pantallas táctiles (portería y tableta de planta) conservan sus íconos y colores.
+ * Solo apariencia: las entradas, las rutas y los permisos siguen saliendo de lib/menu.ts. La paleta también se comparte con los puestos táctiles de Yacuiba.
  */
 
 /** ¿Esta planta usa el menú verde? Se decide por la ciudad registrada en Datos de la empresa. */
