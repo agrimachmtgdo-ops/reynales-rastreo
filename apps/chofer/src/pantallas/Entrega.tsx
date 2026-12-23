@@ -5,7 +5,8 @@ import { MARCA } from '@reynales/shared';
 import { supabase } from '../supabase';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
-import { enviarTodo, esErrorDeRed } from '../envio';
+import { enviarTodo } from '../envio';
+import { entregaSeReintenta } from '../reintento';
 import { guardarEstado } from '../estado';
 import { mensajeSimple } from '../mensajes';
 import { borrarFotoLocal, encolarFotos, guardarFotoLocal, rutaFoto, subirFotosPendientes } from '../fotosEntrega';
@@ -233,8 +234,8 @@ export default function Entrega({
       });
       const todas = [...(guia ? [guia] : []), ...novedades, ...(fotoP ? [fotoP] : [])];
       if (err) {
-        if (!esErrorDeRed(err)) throw err;
-        // Sin señal: la entrega queda guardada en el teléfono y se envía sola al recuperar la señal.
+        if (!entregaSeReintenta(err)) throw err;
+        // Sin señal o servidor ocupado: la entrega queda guardada en el teléfono y se envía sola al recuperar la señal.
         await guardarEstado({ entregaPendiente: { a: viaje.asignacion_id, datos, fotos: todas, soloWifi, t: momento } });
         fotosNovedad.filter((f) => !novedades.some((n) => n.archivo === f)).forEach(borrarFotoLocal);
         alRegistrada({ quedan, fotos: todas.length, guardada: true, esperaWifi: soloWifi && todas.length > 0 });
