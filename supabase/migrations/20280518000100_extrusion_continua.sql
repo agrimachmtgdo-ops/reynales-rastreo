@@ -1321,9 +1321,12 @@ begin
     v_avisos := v_avisos || to_jsonb(format('Los ingredientes registrados pasan la mezcla estimada en %s kg: revise las cantidades o las horas de las extrusoras.', replace(e -> 'ingredientes' ->> 'exceso_kg', '.', ',')));
   end if;
   if t.estado = 'abierto' then
-    for r in select x ->> 'nombre' as n, (x ->> 'pct_ejecutado')::numeric as ej, (x ->> 'pct')::numeric as ob from jsonb_array_elements(coalesce(v_act -> 'ingredientes', '[]')) x where (x ->> 'fuera')::boolean loop
-      v_avisos := v_avisos || to_jsonb(format('%s va en %s %% de la mezcla; la fórmula pide %s %%.', r.n, replace(r.ej::text, '.', ','), replace(trim_scale(r.ob)::text, '.', ',')));
-    end loop;
+    -- Una sola línea, con la hora: lo incorporado antes de cambiar de fórmula cuenta en la anterior. La soya no se nombra: es lo que resta.
+    select string_agg(format('%s va en %s %% y pide %s %%', x ->> 'nombre', replace(x ->> 'pct_ejecutado', '.', ','), replace(trim_scale((x ->> 'pct')::numeric)::text, '.', ',')), '; ') as txt into r
+      from jsonb_array_elements(coalesce(v_act -> 'ingredientes', '[]')) x where (x ->> 'fuera')::boolean and not (x ->> 'estimado')::boolean;
+    if r.txt is not null then
+      v_avisos := v_avisos || to_jsonb(format('Con la fórmula %s, desde las %s: %s.', v_act ->> 'codigo', to_char((v_act ->> 'desde')::timestamptz at time zone 'America/La_Paz', 'HH24:MI'), r.txt));
+    end if;
   end if;
   return jsonb_build_object(
     'activo', true, 'estado', t.estado, 'admite', public.opera_planta() and public.turno_rechaza_eventos(t) is null,
