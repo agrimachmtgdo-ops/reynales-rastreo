@@ -291,19 +291,24 @@ begin
 end $$;
 create trigger gd_expedientes_operacion before update of mercado on public.gd_expedientes for each row execute function public.gd__operacion_coherente();
 create function public.gd__momento_llega(p_expediente uuid, p_momento text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select p_momento is null or exists (
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return p_momento is null or exists (
     select 1 from public.gd_vinculos v join public.asignaciones a on (v.destino_tipo = 'camion' and a.id = v.destino_id) or (v.destino_tipo = 'mision' and a.mision_id = v.destino_id)
      where v.expediente_id = p_expediente and v.activo and v.destino_tipo in ('camion', 'mision') and a.etapa <> 'cancelado' and (p_momento <> 'salida_transbordo' or coalesce(a.tramo, 1) > 1))
-    or (p_momento = 'embarque' and exists (select 1 from public.gd_expedientes e where e.id = p_expediente and e.modalidad = 'maritima'))
-$$;
+    or (p_momento = 'embarque' and exists (select 1 from public.gd_expedientes e where e.id = p_expediente and e.modalidad = 'maritima'));
+end $$;
 
+-- (En plpgsql para que la base conserve el plan entre expedientes: la bandeja la llama una vez por fila.)
 -- Fechas en las que hay que juzgar la vigencia: una por cada día de salida, con sus camiones. No es la fecha de hoy. En orden: salidas
 -- físicas comprobadas (portería o salida de almacén, nunca el GPS), fecha de la DEX, emisión de la factura. Si todavía no hay ninguna, hoy;
 -- y si el expediente ya se cerró sin ninguna, el día en que se dio por completo. Si unos camiones salieron y otros siguen en planta, los que
 -- faltan salir se juzgan con hoy mientras el expediente esté abierto.
 create function public.gd__salidas(p_expediente uuid) returns table (fecha date, base text, placas text)
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  return query
   with destinos as (select destino_tipo as tipo, destino_id as id from public.gd_vinculos where expediente_id = p_expediente and activo),
   h as (select (now() at time zone 'America/La_Paz')::date as hoy, estado from public.gd_expedientes where id = p_expediente),
   camiones as (select a.salida_porteria as en, a.etapa, coalesce(a.tramo, 1) as tramo, (select v.placa from public.vehiculos v where v.id = a.vehiculo_id) as placa from public.asignaciones a
@@ -318,8 +323,8 @@ language sql stable security definer set search_path = public as $$
     union select 5, 'hoy', hoy from h)
   select s.dia, 'salida', string_agg(distinct s.placa, ', ' order by s.placa) from salidos s group by s.dia
   union all select h.hoy, 'hoy', string_agg(distinct c.placa, ', ' order by c.placa) from camiones c, h where h.estado = 'abierto' and c.en is null and c.tramo = 1 and c.etapa in ('programado', 'cargado') and exists (select 1 from salidos) group by h.hoy
-  union all select u.dia, u.base, null from una u where u.dia is not null and not exists (select 1 from salidos) and u.orden = (select min(x.orden) from una x where x.dia is not null)
-$$;
+  union all select u.dia, u.base, null from una u where u.dia is not null and not exists (select 1 from salidos) and u.orden = (select min(x.orden) from una x where x.dia is not null);
+end $$;
 -- Camiones que el recorrido da por salidos y Portería no registró: su fecha no se puede comprobar. Se avisa; no se inventa la fecha.
 create function public.gd__sin_porteria(p_expediente uuid) returns text
 language sql stable security definer set search_path = public as $$
@@ -332,7 +337,10 @@ $$;
 -- tiempo; «alerta» avisa lo que ocurre hoy con ese mismo documento (venció, está por vencer o se anuló) sin quitarle validez histórica.
 -- Con varias fechas de salida, cada una necesita un certificado que rija ese día: puede ser el mismo o uno renovado entre salidas.
 create function public.gd__requisitos(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado_desde date, evaluado date, evaluado_por text, fechas integer, documentos uuid[], momento text, origen text[], exento text, motivo text)
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  return query
   with s as materialized (select * from public.gd__salidas(p_expediente)),
   o as materialized (select min(s.fecha) as desde, max(s.fecha) as hasta, count(distinct s.fecha)::integer as n, (array_agg(s.base order by s.base = 'hoy'))[1] as base, (now() at time zone 'America/La_Paz')::date as hoy,
                             (select estado in ('completo', 'cerrado') from public.gd_expedientes where id = p_expediente) as concluido from s),
@@ -379,15 +387,15 @@ language sql stable security definer set search_path = public as $$
          when c.base = 'hoy' and c.vigente_hasta <= o.hoy + 30 then 'Vence el ' || to_char(c.vigente_hasta, 'DD/MM/YYYY') || '. Si la salida es posterior, no cubrirá.' end,
     o.desde, o.hasta, o.base, o.n, coalesce(c.docs, '{}'), case when not m.llega then r.momento end, r.origen, r.exento, r.motivo
     from public.gd_requisitos r cross join o cross join f
-    cross join lateral (select public.gd__momento_llega(p_expediente, r.momento) as llega) m
+    cross join lateral (select r.momento is null or public.gd__momento_llega(p_expediente, r.momento) as llega) m
     left join c on c.tipo = r.tipo and r.tipo not in ('factura_sin', 'reporte_sin')
     left join lateral (select x.id from public.gd_documentos x where x.expediente_id = p_expediente and x.tipo = r.tipo and x.estado = 'activo' order by x.creado_en desc limit 1) p on true
     -- Contra qué fecha se compara: hoy, la operación, o una salida entre varias con sus camiones.
     left join lateral (select case when c.base = 'hoy' and o.n = 1 then '.' when o.n > 1 then ', antes de la salida ' || y.cual || '.' else ', antes de la operación (' || to_char(c.fecha, 'DD/MM/YYYY') || ').' end as antes,
                               case when c.base = 'hoy' and o.n = 1 then ': todavía no cubre.' when o.n > 1 then ', después de la salida ' || y.cual || '.' else ', después de la operación (' || to_char(c.fecha, 'DD/MM/YYYY') || ').' end as despues
                          from (select case c.base when 'hoy' then 'pendiente' else 'del ' || to_char(c.fecha, 'DD/MM/YYYY') end || coalesce(' (' || c.placas || ')', '') as cual) y) q on true
-   where r.expediente_id = p_expediente and r.activo
-$$;
+   where r.expediente_id = p_expediente and r.activo;
+end $$;
 create function public.gd_requisitos_estado(p_expediente uuid) returns table (id uuid, tipo text, area text, obligatorio boolean, orden smallint, responsable_id uuid, vence date, no_aplica text, estado text, documento_id uuid, detalle text, alerta text, evaluado_desde date, evaluado date, evaluado_por text, fechas integer, documentos uuid[], momento text, origen text[], exento text, motivo text)
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -663,9 +671,10 @@ language sql immutable set search_path = public as $$ select translate(lower(coa
 -- p: q, mercado, estado, unidad_id, responsable_id, pais, vista ('mias' | 'todas'), alerta ('faltan' | 'observados' | 'sin_comprobar' | 'por_vincular'), pagina.
 create function public.gd_bandeja(p jsonb default '{}'::jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare v_q text := public.gd__buscable(btrim(p ->> 'q')); v_cuf text := public.gd__cuf(p ->> 'q'); v_pag integer := greatest(coalesce((p ->> 'pagina')::integer, 1), 1); r jsonb;
+declare v_q text := public.gd__buscable(btrim(p ->> 'q')); v_cuf text := public.gd__cuf(p ->> 'q'); v_pag integer := greatest(coalesce((p ->> 'pagina')::integer, 1), 1); v_areas text[]; r jsonb;
 begin
   if not public.gd_participa() then raise exception 'No tiene permiso para ver los expedientes.' using errcode = '42501'; end if;
+  v_areas := array(select a.area from (select distinct area from public.gd_requisitos) a where public.gd__area_mia(a.area));
   with visibles as materialized (
     select e.*, c.razon_social as cliente from public.gd_expedientes e left join public.clientes c on c.id = e.cliente_id where public.gd_ve_expediente(e.id)
   ), hallados as (
@@ -686,7 +695,7 @@ begin
       from hallados h
       cross join lateral (select count(*) filter (where x.obligatorio) as pedidos, count(*) filter (where x.obligatorio and x.estado in ('cubierto', 'no_aplica')) as cubiertos,
                                  count(*) filter (where x.obligatorio and x.estado not in ('cubierto', 'no_aplica')) as faltan, count(*) filter (where x.vence < (now() at time zone 'America/La_Paz')::date and x.estado not in ('cubierto', 'no_aplica')) as atrasados,
-                                 count(*) filter (where x.estado not in ('cubierto', 'no_aplica') and (x.responsable_id = auth.uid() or (x.responsable_id is null and x.obligatorio and public.gd__area_mia(x.area)))) as mios from public.gd__requisitos(h.id) x) q
+                                 count(*) filter (where x.estado not in ('cubierto', 'no_aplica') and (x.responsable_id = auth.uid() or (x.responsable_id is null and x.obligatorio and x.area = any(v_areas)))) as mios from public.gd__requisitos(h.id) x) q
       cross join lateral (select count(*) as abiertas, count(*) filter (where x.gravedad in ('bloquea', 'critica')) as graves, count(*) filter (where x.responsable_id = auth.uid()) as mias from public.gd_observaciones x where x.expediente_id = h.id and x.estado = 'abierta') o
       cross join lateral (select jsonb_agg(jsonb_build_object('numero', x.numero, 'etapa', x.etapa, 'estado_sin', x.estado_sin) order by x.creado_en) as facturas,
                                  count(*) filter (where x.estado_sin = 'por_confirmar') as sin_comprobar,
