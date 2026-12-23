@@ -3,7 +3,7 @@ import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
-import { SELECT_RECEPCION, estadoRecepcion, placaTexto, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, estadoRecepcion, gradoDeRecepcion, placaTexto, type Recepcion } from '@/lib/recepciones';
 import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,7 @@ async function generar(peticion: Request) {
       r.olor === 'moho' ? 'Moho' : r.olor === 'otro' ? 'Otro' : r.olor === 'normal' ? 'Normal' : null,
       r.insectos_vivos == null ? null : r.insectos_vivos ? 'Sí' : 'No',
       r.descuento_humedad_pct == null ? null : Number(r.descuento_humedad_pct), r.descuento_impurezas_pct == null ? null : Number(r.descuento_impurezas_pct),
-      r.grado == null ? null : Number(r.grado),
+      gradoDeRecepcion(r) === 'sin_analisis' ? 'Sin análisis' : r.grado == null ? null : Number(r.grado),
       r.anulada_en ? 0 : Number(r.descuento_kg),
       r.anulada_en || r.neto_kg == null ? null : Number(r.neto_kg) - Number(r.descuento_kg),
       r.decision === 'condicion' ? 'Aceptado con condición' : r.decision === 'rechazada' ? 'Rechazado' : r.decision === 'aceptada' ? 'Aceptado' : null,

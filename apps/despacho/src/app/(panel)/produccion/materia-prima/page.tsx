@@ -107,7 +107,7 @@ export default async function PaginaMateriaPrima() {
           </div>
           <aside className="rp-lateral">
             {permisos.controlaMateriaPrima && (
-              <div className="rp-previas">
+              <div className="rp-previas" id="apertura">
                 <small>Lote de apertura</small>
                 <p className="ayuda">Para el inventario que ya estaba en planta al empezar a usar el sistema. Cuente o pese el silo y anótelo aquí.</p>
                 {productosApertura.length === 0 || silos.length === 0 ? (
