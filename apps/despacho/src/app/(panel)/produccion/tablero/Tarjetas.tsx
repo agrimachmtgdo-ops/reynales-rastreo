@@ -28,6 +28,8 @@ function Apoyo({ titulo, children, nota }: { titulo: string; children: React.Rea
   );
 }
 
+/** Turnos históricos sin horas de máquina: fuera de las horas, la disponibilidad y el OEE. */
+const sinHoras = (r: ResumenLinea) => (r.turnos_sin_horas ? ` · ${r.turnos_sin_horas} turno${r.turnos_sin_horas === 1 ? '' : 's'} sin horas históricas: no entra${r.turnos_sin_horas === 1 ? '' : 'n'} en horas ni eficiencia` : '');
 const turnosTexto = (r: ResumenLinea) => `${r.turnos} ${r.turnos === 1 ? 'turno' : 'turnos'} · ${r.aprobados} ${r.aprobados === 1 ? 'aprobado' : 'aprobados'}`;
 
 function productosTexto(r: ResumenLinea): string {
@@ -60,7 +62,7 @@ export function TarjetaPesada({ r, m = METAS }: { r: ResumenLinea; m?: Metas }) 
           {av.pct !== null && <ValorTono tono={av.tono} palabra={av.revisar ? 'Revisar capacidad' : undefined} valor={pctTexto(av.pct)} />}
         </div>
         {av.pct !== null && <div className="tb-barra"><div className="verde" style={{ width: `${Math.min(100, av.pct)}%` }} /></div>}
-        <span className="tb-nota">{productosTexto(r) || 'Sin envasado en el período'}{r.provisionales > 0 ? ` · ${r.provisionales} turnos provisionales` : ''}</span>
+        <span className="tb-nota">{productosTexto(r) || 'Sin envasado en el período'}{r.provisionales > 0 ? ` · ${r.provisionales} turnos provisionales` : ''}{sinHoras(r)}</span>
       </div>
       <div className="tb-apoyos">
         <Apoyo titulo="Disponibilidad" nota={`${horasTexto(r.horas.marcha_h)} de ${horasTexto(r.horas.horario_h)} · paradas ${minutosTexto(r.horas.parada_min)}`}>

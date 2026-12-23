@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const ESTADO: Record<string, string> = { abierto: 'Abierto', cerrado: 'Por aprobar', aprobado: 'Aprobado' };
-const FUENTE: Record<string, string> = { horometro: 'Horómetro', mixta: 'Horómetro y horario', horario: 'Horario del turno' };
+const FUENTE: Record<string, string> = { horometro: 'Horómetro', mixta: 'Horómetro y horario', horario: 'Horario del turno', manual: 'Anotadas a mano', desconocido: 'Sin registro histórico' };
 const fechaTexto = (f: string) => f.split('-').reverse().join('/');
 
 /** Reportes de producción en Excel: las tres pestañas de P3, una hoja cada una, con el mismo período y línea. */
@@ -53,7 +53,7 @@ async function generar(peticion: Request) {
       filas: [
         ...turnos.map((x) => [fechaTexto(x.fecha), x.turno ?? '', x.linea,
           x.productos.map((pp) => `${pp.producto} (${presentacionTexto(pp.presentacion)})`).join(' · '),
-          Number(x.envasado_kg), Number(x.envasado_unidades), x.estimado ? Number(x.llenado_kg) : null, Number(x.horario_h), Number(x.marcha_h),
+          Number(x.envasado_kg), Number(x.envasado_unidades), x.estimado ? Number(x.llenado_kg) : null, Number(x.horario_h), x.marcha_h == null ? null : Number(x.marcha_h),
           FUENTE[x.fuente] ?? x.fuente, Number(x.marcha_h) > 0 && !kgHoraDudoso(x) ? Math.round(Number(x.envasado_kg) / Number(x.marcha_h)) : null,
           x.disponibilidad_pct === null ? null : Number(x.disponibilidad_pct), Number(x.parada_min), ESTADO[x.estado] ?? x.estado]),
         ['Total', `${tot.turnos} turnos`, '', '', tot.envasadoKg, tot.unidades, tot.llenadoKg || null, tot.horarioH, tot.marchaH, '', tot.kgPorHora, tot.disponibilidadPct, tot.paradaMin, ''],

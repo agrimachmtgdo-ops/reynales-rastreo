@@ -36,8 +36,8 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
                 <td><strong>{x.nombre}</strong>{ext.some((y) => Number(y.capacidad_kg_h) !== Number(ext[0]!.capacidad_kg_h)) ? <small>{kgTexto(Number(x.capacidad_kg_h))}/h</small> : null}</td>
                 <td data-etiqueta="Turno" className="num">{horasCortas(x.turno_h)}</td>
                 <td data-etiqueta="Paradas" className={`num ${Number(x.paradas_min) >= 60 ? 'rojo' : ''}`}>{Number(x.paradas_min) ? minutosTexto(x.paradas_min) : '—'}</td>
-                <td data-etiqueta="En marcha" className="num"><strong>{horasCortas(x.marcha_h)}</strong>
-                  {x.fuente === 'manual'
+                <td data-etiqueta="En marcha" className="num"><strong>{x.fuente === 'desconocido' ? 'Sin registro histórico' : horasCortas(x.marcha_h)}</strong>
+                  {x.fuente === 'desconocido' ? null : x.fuente === 'manual'
                     ? <small>anotadas · horario {horasCortas(Number(x.horario_h))}</small>
                     : x.fuente === 'horometro'
                     ? <small className={avisoHorometro(x.diferencia_min) ? 'oro' : undefined}>horómetro{avisoHorometro(x.diferencia_min) ? ` · horario ${horasCortas(Number(x.horario_h))}` : ''}</small>

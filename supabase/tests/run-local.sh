@@ -60,9 +60,11 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Recepción · seis controles: cambia registrar_entrada_recepcion, registrar_salida_recepcion y requisitos_liberar; va al final, con su prueba.
   [[ "$f" == *20280520000100_recepcion_controles.sql ]] && continue
-  # Turnos históricos y dispositivos en pruebas: redefinen funciones de turnos; van al final, con su prueba.
+  # Turnos históricos, dispositivos en pruebas y extrusión continua: redefinen funciones de turnos; van al final, con su prueba.
   [[ "$f" == *20280515000100_aprobacion_excepcional_turno.sql ]] && continue
   [[ "$f" == *20280517000100_dispositivos_en_servicio.sql ]] && continue
+  [[ "$f" == *20280518000100_extrusion_continua.sql ]] && continue
+  [[ "$f" == *20280519000100_soya_leche_balance.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3313,8 +3315,8 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes
 "${PSQL[@]}" -d "$DB" -f revertir/20280520000100_recepcion_controles.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
-# Orden de aplicación: 515 y 517 (cada una redefine funciones de la anterior).
-for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio"; do
+# Orden de aplicación: 515, 517, 518 y 519 (cada una redefine funciones de la anterior).
+for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance"; do
   read -r mig prueba <<< "$par"
   echo "→ $mig (la reversión deja la estructura igual)"
   pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/extrusion-antes.sql
