@@ -12,7 +12,7 @@ export interface ProductoTurno { producto: string; presentacion: string | null; 
 export interface TurnoProduccion {
   id: string; fecha: string; estado: string; linea_id: string; linea: string; codigo: string | null; estimado: boolean;
   turno: string | null; envasado_kg: number; envasado_unidades: number; llenado_kg: number; aditivos_kg: number;
-  productos: ProductoTurno[]; horario_h: number; marcha_h: number; fuente: 'horometro' | 'mixta' | 'horario';
+  productos: ProductoTurno[]; horario_h: number; marcha_h: number | null; fuente: 'horometro' | 'manual' | 'mixta' | 'horario' | 'desconocido';
   disponibilidad_pct: number | null; parada_min: number;
 }
 
@@ -230,7 +230,7 @@ export const presentacionTexto = (p: string | null | undefined) => (p ? PRESENTA
 export const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-BO')} ${n === 1 ? uno : varios}`;
 
 /** Un turno de menos de 1 h de marcha con envasado da un kg/h que no sirve: suele ser un turno abierto tarde para registrar envasado atrasado. */
-export const kgHoraDudoso = (t: Pick<TurnoProduccion, 'marcha_h' | 'envasado_kg'>) => n(t.marcha_h) < 1 && n(t.envasado_kg) > 0;
+export const kgHoraDudoso = (t: Pick<TurnoProduccion, 'marcha_h' | 'envasado_kg'>) => t.marcha_h != null && n(t.marcha_h) < 1 && n(t.envasado_kg) > 0;
 
 export const fechaCorta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];

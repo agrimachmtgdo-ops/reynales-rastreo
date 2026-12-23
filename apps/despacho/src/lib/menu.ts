@@ -108,7 +108,12 @@ const DEFINICION: DefGrupo[] = [
       ] },
     { href: '/produccion/por-aprobar', modulo: 'planta', texto: 'Por aprobar', corto: 'Aprobar', icono: 'firmas', claves: 'bandeja aprobacion cierres lotes en analisis atrasados', ver: (p) => p.veBalance || p.apruebaTurnos },
     { href: '/produccion/centro-control', modulo: 'sensores', texto: 'Monitoreo', corto: 'En vivo', icono: 'graficaProduccion', claves: 'centro de control extrusoras iot en vivo motores', ver: (p) => p.veBalance || p.operaPlanta },
-    { href: '/produccion/silos', modulo: 'planta', texto: 'Silos', icono: 'silos', claves: 'conteo existencias stock', ver: (p) => p.veBalance },
+    { href: '/produccion/mezcla', modulo: 'planta', texto: 'Fórmulas e ingredientes', corto: 'Fórmulas', icono: 'balance', claves: 'receta mezcla extrusora aditivos his-ext big bag rendimiento soya', ver: (p) => p.veBalance || p.operaPlanta },
+    { href: '/produccion/silos', modulo: 'planta', texto: 'Silos', icono: 'silos', claves: 'conteo existencias stock', ver: (p) => p.veBalance,
+      sub: [
+        { href: '/produccion/silos', texto: 'Conteo', ver: (p) => p.veBalance },
+        { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
+      ] },
     { href: '/produccion/envasado', modulo: 'planta', texto: 'Envasado', icono: 'envasado', claves: 'embolsado silo sacos', ver: (p) => p.operaPlanta },
     { href: '/produccion/balance', modulo: 'planta', texto: 'Balance', icono: 'balance', claves: 'balance oficial merma rendimiento', ver: todo },
     { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', claves: 'maquinas equipos', ver: (p) => p.veBalance },

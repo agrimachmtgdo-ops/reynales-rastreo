@@ -11,6 +11,7 @@ import ChipFaltaCarga from '@/componentes/ChipFaltaCarga';
 import { leerFaltaCarga } from '@/lib/documentosCarga';
 import PestanasPedidos from '@/componentes/PestanasPedidos';
 import { COLUMNAS_DESPACHO, formatoFecha, nombreEstadoPedido, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
+import { tramosPlaneados, ventaLocalReconocida } from '@/lib/tramosPlaneados';
 import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
@@ -96,11 +97,14 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
       camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), camion]);
     }
   }
+  // El mismo criterio que la ficha, la cartera y el programa: con transbordo, el tramo 1 no es entrega.
+  const [tramos, locales] = await Promise.all([tramosPlaneados(supabase, idsEnvio), ventaLocalReconocida(supabase, filas.map((p) => p.id))]);
   const calculos = new Map<string, CalculoPedido>(filas.map((p) => [p.id, calcularPedido({
     id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
     toneladas: Number(p.toneladas), tolerancia_pct: p.tolerancia_pct ?? null, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id,
     cliente: p.cliente?.razon_social ?? '', producto: p.producto, destino: p.destino?.nombre ?? '',
-    envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camionesPorEnvio.get(e.id) ?? [] })),
+    envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camionesPorEnvio.get(e.id) ?? [], tramos: tramos.get(e.id) ?? 1 })),
+    venta_local: locales.get(p.id),
   }, fechaHoy)]));
   const calc = (p: FilaPedido) => calculos.get(p.id)!;
   const faltaCarga = await leerFaltaCarga(supabase, filas.filter((p) => ABIERTOS.includes(p.estado) || p.estado === 'borrador').map((p) => p.id));
