@@ -65,6 +65,7 @@ update public.usuarios set activo = true, nombre = 'Otro comercial', perfiles = 
 update public.usuarios set activo = true, nombre = 'Almacén', perfiles = '{almacen}' where id = :'alm';
 insert into public.erp_cargos (usuario_id, cargo) values (:'gg', 'gerente_general'), (:'con', 'contadora') on conflict (usuario_id) do update set cargo = excluded.cargo;
 insert into public.unidades_negocio (nombre, orden) values ('Planta 604', 904) returning id as pa \gset
+insert into public.unidades_negocio (nombre, orden) values ('Otra planta 604', 905) returning id as pb \gset
 insert into public.clientes (razon_social, pais, comercial_id) values ('Molinos Ficticios 604', 'PE', :'ven') returning id as c1 \gset
 insert into public.clientes (razon_social, pais, comercial_id) values ('Balanceados Inventados 604', 'BO', :'ven') returning id as c2 \gset
 insert into public.clientes (razon_social, pais, comercial_id) values ('Ajeno 604', 'BO', :'otro') returning id as c3 \gset
@@ -196,7 +197,7 @@ select public.gd_factura_estado_sin(:'f1', pg_temp.rev(:'f1'), 'anulada', 'Anula
 select pg_temp.verificar((select v #>> '{nacional,facturas}' = '0' and v #> '{nacional,productos}' = '[]' and v::text not like '%' || :'f1' || '%' from public.gd_ventas_facturadas('2026-06-01', '2026-06-30', :'pa') v), 'una anulada deja de contar en todos lados');
 select pg_temp.verificar((select v #>> '{exportacion,facturas}' = '0' and jsonb_array_length(v -> 'pendientes') = 3 from public.gd_ventas_facturadas('2026-07-01', '2026-07-31', :'pa') v) and pg_temp.error_de('select public.gd_ventas_facturadas(''2026-01-01'', ''2028-01-01'')') like '%400 días%', 'fuera del período no aparece; la que no tiene fecha se sigue avisando');
 -- El mismo producto vendido aquí y afuera, con flete como renglón, en otra planta y con lo que todavía no se puede contar (agosto).
-reset role; insert into public.unidades_negocio (nombre, orden) values ('Otra planta 604', 905) returning id as pb \gset
+reset role;
 select pg_temp.como(:'ven'); set local role authenticated;
 select public.gd_expediente_abrir(jsonb_build_object('titulo', 'Nacional en otra planta 604', 'unidad_id', :'pb', 'mercado', 'nacional', 'cliente_id', :'c2')) as n2 \gset
 create function pg_temp.agosto(p_exp uuid, p_num int, p_tipo text, p jsonb, p_lin jsonb) returns uuid language plpgsql as $$
