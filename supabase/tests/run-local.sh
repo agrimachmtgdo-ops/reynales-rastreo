@@ -60,6 +60,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Recepción · seis controles: cambia registrar_entrada_recepcion, registrar_salida_recepcion y requisitos_liberar; va al final, con su prueba.
   [[ "$f" == *20280520000100_recepcion_controles.sql ]] && continue
+  # F8 · Costos y presupuesto: usa compras, lotes y meses del ERP; va al final, con su prueba.
+  [[ "$f" == *20280513000100_f8_costos_presupuesto.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3309,6 +3311,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes
 "${PSQL[@]}" -d "$DB" -f revertir/20280520000100_recepcion_controles.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
+echo "→ F8 · Costos y presupuesto (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f8-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280513000100_f8_costos_presupuesto.sql
+"${PSQL[@]}" -d "$DB" -f tests/585_f8_costos_presupuesto.sql
+bash tests/586_compra_al_costo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280513000100_f8_costos_presupuesto.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f8-antes.sql - || { echo "FALLÓ: la reversión de F8 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280513000100_f8_costos_presupuesto.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cambio, hoyLaPaz, num } from '@/lib/erp';
 import { nombreMes } from '@/lib/erpCierre';
 import { fechaCorta, monto } from '@/lib/tesoreria';
-import { ESTADO_LOTE } from '@/lib/lotes';
+import { nombreEstadoLote } from '@/lib/lotesProducidos';
 import { BASES, CARGABLES, COMPONENTES, mesValido, nombreComponente, ORIGENES, porAsignar, situacion, sumarMeses, toneladas, type Cargo, type Componentes, type CostoLote, type LineaMes, type Mes, type Opciones } from '@/lib/costoLote';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Menu } from '../Controles';
@@ -214,7 +214,7 @@ function DetalleLote({ l, volver }: { l: CostoLote; volver: string }) {
         <div className="erp-tabla-envoltura"><table className="erp-tabla"><thead><tr><th>Turno</th><th className="num">De este lote</th><th className="num">Terminado del turno</th><th className="num">Materia prima</th><th className="num">Descarte</th><th>Estado</th></tr></thead>
           <tbody>{l.turnos.map((t) => <tr key={t.id}><td><Link href={`/produccion/turnos/${t.id}`}>{fechaCorta(t.fecha)}</Link></td><td className="num">{toneladas(t.kg)}</td><td className="num">{toneladas(t.terminado)}</td><td className="num">{toneladas(t.materia)}</td><td className="num">{toneladas(t.descarte)}</td><td><Chip tono={t.estado === 'aprobado' ? 'ok' : 'espera'}>{t.estado === 'aprobado' ? 'Aprobado' : 'Por aprobar'}</Chip></td></tr>)}</tbody></table></div></section> : null}
       {l.envasados.length > 0 ? <section className="erp-tarjeta erp-tarjeta-tabla"><div className="erp-tarjeta-cabeza"><h2>Lotes envasados</h2></div>
-        <div className="erp-tabla-envoltura"><table className="erp-tabla"><thead><tr><th>Lote</th><th className="num">Kilos</th><th>Calidad</th></tr></thead><tbody>{l.envasados.map((x) => <tr key={x.id}><td><Link href={`/lotes/${x.id}`}>{x.codigo}</Link></td><td className="num">{num(x.kg).toLocaleString('es-BO')}</td><td>{ESTADO_LOTE[x.estado as keyof typeof ESTADO_LOTE] ?? x.estado}</td></tr>)}</tbody></table></div></section> : null}
+        <div className="erp-tabla-envoltura"><table className="erp-tabla"><thead><tr><th>Lote</th><th className="num">Kilos</th><th>Calidad</th></tr></thead><tbody>{l.envasados.map((x) => <tr key={x.id}><td><Link href={`/lotes/${x.id}`}>{x.codigo}</Link></td><td className="num">{num(x.kg).toLocaleString('es-BO')}</td><td>{nombreEstadoLote(x.estado)}</td></tr>)}</tbody></table></div></section> : null}
     </>
   );
 }

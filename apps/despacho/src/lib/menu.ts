@@ -164,7 +164,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/erp/conciliacion', modulo: 'erp', texto: 'Conciliación bancaria', claves: 'extracto', ver: veFinanzasErp },
       ] },
     { href: '/erp/cierre', modulo: 'erp', texto: 'Contabilidad', icono: 'parte', claves: 'cierre mensual mes paquete firmas', ver: veFinanzasErp },
-    { href: '/erp/costos', modulo: 'erp', texto: 'Costos y presupuestos', corto: 'Costos', icono: 'balance', claves: 'costo por tonelada lote linea gastos', ver: veFinanzasPlanta, textoSi: { '/precios/costo-cierre': 'Costo de cierre' },
+    { href: '/erp/costos', modulo: 'erp', texto: 'Costos y presupuestos', corto: 'Costos', icono: 'balance', claves: 'costo por tonelada lote linea gastos', ver: veFinanzasPlanta,
       sub: [
         { href: '/erp/costos', modulo: 'erp', texto: 'Costo por línea y lote', claves: 'costo tonelada energia mano de obra indirectos merma', ver: veFinanzasPlanta },
         { href: '/erp/presupuesto', modulo: 'erp', texto: 'Presupuesto por centro', claves: 'comprometido ejecutado disponible desviacion', ver: veFinanzasPlanta },

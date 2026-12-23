@@ -1,6 +1,6 @@
 /** F8 · Costo por lote y línea, y presupuesto por centro: tipos, textos y lecturas. Los cálculos viven en la base (20280513000100). */
-import type { Moneda } from './erp';
-import { leerMonto } from './tesoreria';
+import type { Moneda } from './erp.ts';
+import { leerMonto } from './tesoreria.ts';
 
 export const COMPONENTES = [
   ['materia_prima', 'Materia prima'], ['aditivos', 'Aditivos'], ['energia', 'Energía'], ['mano_obra', 'Mano de obra'], ['envases', 'Envases'], ['mantenimiento', 'Mantenimiento'], ['indirectos', 'Gastos indirectos'],
@@ -10,7 +10,6 @@ export const CARGABLES = COMPONENTES.filter(([k]) => k !== 'materia_prima');
 export const nombreComponente = (k: string) => COMPONENTES.find(([c]) => c === k)?.[1] ?? k;
 export const ORIGENES: Record<string, string> = { documento: 'Con documento', medido: 'Medido', estimado: 'Estimado' };
 export const BASES: Record<string, string> = { aprobado: 'Precio aprobado', parcial: 'Falta el precio de una parte', referencia: 'Precio de referencia' };
-export const AMBIENTES: Record<string, string> = { productivo: 'Productivo', piloto: 'De prueba', por_verificar: 'Por verificar' };
 
 export type Componentes = Record<string, number>;
 export type LoteMes = { id: string; codigo: string; producto: string | null; estado: string; kg: number; liberado: number; total: number; unitario: number | null; motivos: string[] };

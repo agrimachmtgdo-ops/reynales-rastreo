@@ -1,4 +1,4 @@
--- F8 · Costos y presupuesto. Casos del plan: A22 (95 t y Bs 380.000 → Bs 4.000/t), A23 (orden de 10.000, ejecutado 6.000) y T16 (sensor de prueba desconectado con el turno abierto).
+-- F8 · Costos y presupuesto. Casos del plan: A22 (95 t y Bs 380.000 → Bs 4.000/t) y A23 (orden de 10.000, ejecutado 6.000).
 -- Además reparto de gastos comunes, materia prima sin precio, división por cero, doble cargo de una compra, permisos y conciliación. Todo se deshace.
 \set QUIET on
 \pset tuples_only on
@@ -148,30 +148,4 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.cos_cargo_anular
 select pg_temp.verificar(public.cos_lote(:'pt') -> 'motivos' = '[]', 'con el mes cerrado y todo cargado, el costo es definitivo');
 reset role;
 
--- ===== T16 · Sensor de prueba desconectado con el turno abierto =====
-select pg_temp.como(null);
-set local session_replication_role = replica;
-insert into public.equipos_planta (linea_id, nombre) values (:'li', 'Extrusora 585') returning id as eq \gset
-insert into public.iot_devices (codigo, equipo_id, clave_hash) values ('EXT-585', :'eq', repeat('a', 64)) returning id as di \gset
-insert into public.turnos_planta (linea_id, fecha, turno_id, estado, jefe_apertura_id, abierto_en, hora_inicio, hora_fin)
-select :'li', x::date, :'tp', 'abierto', :'je', now() - interval '4 hours', x::time, (x + interval '12 hours')::time from (select date_trunc('minute', now() - interval '4 hours') at time zone 'America/La_Paz' x) y returning id as ta \gset
-insert into public.iot_telemetry_minute (equipo_id, minuto, muestras, muestras_marcha, muestras_falla, cobertura, marcha_s)
-select :'eq', date_trunc('minute', now()) - interval '4 hours' + n * interval '1 minute', 12, case when n < 40 then 12 else 0 end, 0, 1, case when n < 40 then 60 else 0 end from generate_series(0, 59) n;
-insert into public.iot_paradas (device_id, equipo_id, inicio) values (:'di', :'eq', date_trunc('minute', now()) - interval '200 minutes');
-set local session_replication_role = origin;
-select pg_temp.como(:'adm'); set local role authenticated;
-create function pg_temp.motor(t uuid) returns jsonb language sql as $$ select public.turno_cobertura(t) -> 'motores' -> 0 $$;
-select pg_temp.verificar(pg_temp.motor(:'ta') ->> 'ambiente' = 'por_verificar' and pg_temp.motor(:'ta') -> 'horas_paradas' = 'null', 'T16: sin verificar qué mide, no se adjudica ninguna parada a la extrusora');
-select public.iot_dispositivo_ambiente(:'di', 'piloto');
-select pg_temp.verificar((pg_temp.motor(:'ta') ->> 'sin_senal')::boolean and pg_temp.motor(:'ta') -> 'horas_paradas' = 'null' and (pg_temp.motor(:'ta') ->> 'horas_medidas')::numeric = 1 and (pg_temp.motor(:'ta') ->> 'cobertura')::numeric between 24.5 and 25, 'T16: sensor de prueba desconectado: sin señal, cobertura 25 % y ninguna parada');
-select pg_temp.verificar(public.marcha_sensor_turno(:'ta') = '[]', 'T16: ni propone horas de marcha al cerrar');
-reset role;
-insert into public.iot_paradas (device_id, equipo_id, inicio) values (:'di', :'eq', now() - interval '10 minutes');
-select pg_temp.verificar((select count(*) from public.iot_paradas where device_id = :'di') = 1, 'T16: la parada de un sensor de prueba no llega al turno');
-set local role authenticated;
-select public.iot_dispositivo_ambiente(:'di', 'productivo');
-select pg_temp.verificar((pg_temp.motor(:'ta') ->> 'horas_paradas')::numeric = 0.33 and (pg_temp.motor(:'ta') ->> 'horas_marcha')::numeric = 0.67, 'en uno productivo la parada dura lo que se midió, 20 minutos, no las 3 horas sin señal');
-select pg_temp.como(:'con');
-select pg_temp.verificar(pg_temp.error_de(format('select public.iot_dispositivo_ambiente(%L, %L)', :'di', 'piloto')) like '42501%', 'solo el administrador indica qué mide un dispositivo');
-reset role;
 rollback;

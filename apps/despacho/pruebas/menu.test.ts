@@ -10,7 +10,7 @@ const CARGOS = [null, 'gerente_general', 'jefe_adm_financiero', 'auxiliar_adm', 
 const casos = PERFILES.flatMap((p) => CARGOS.map((c) => ({ nombre: `${p} · ${c ?? 'sin cargo'}`, permisos: permisosDe([p], [], c) })));
 const rutas = (g: { enlaces: { href: string }[] }[]) => [...new Set(g.flatMap((x) => x.enlaces.map((e) => e.href)))].sort();
 /** Pantallas nuevas de F1 (el resto de las rutas ya existía). */
-const NUEVAS = ['/erp/cobros/por-facturar', '/erp/cobros/anticipos', '/erp/cobros/credito', '/erp/tesoreria/cobros', '/erp/informes', '/erp/cargos', '/erp/consolidado', '/erp/apertura', '/erp/documento'];
+const NUEVAS = ['/erp/cobros/por-facturar', '/erp/cobros/anticipos', '/erp/cobros/credito', '/erp/tesoreria/cobros', '/erp/informes', '/erp/cargos', '/erp/consolidado', '/erp/apertura', '/erp/documento', '/erp/costos', '/erp/presupuesto'];
 
 test('nueve módulos, en el orden aprobado', () => {
   assert.deepEqual(modulosPara(permisosDe(['administrador'], [], 'gerente_general')).map((g) => g.titulo), ['Inicio', 'Comercial y Ventas', 'Planificación', 'Compras y Acopio',
@@ -24,20 +24,20 @@ test('Finanzas: nueve entradas, en el orden aprobado', () => {
 const NUEVE = ['Resumen financiero', 'Cuentas por cobrar', 'Cuentas por pagar', 'Tesorería', 'Contabilidad', 'Costos y presupuestos', 'Informes financieros', 'Aprobaciones', 'Configuración financiera'];
 const finanzasDe = (p: ReturnType<typeof permisosDe>) => modulosPara(p).find((g) => g.titulo === 'Finanzas')?.enlaces ?? [];
 test('Finanzas por perfil: cada entrada que falta responde a un permiso', () => {
-  // Las pantallas del ERP piden un cargo asignado. Costos y presupuestos: solo Administrador y Gerencia. Aprobaciones: quien firma (Gerente General y Jefatura administrativa financiera).
+  // Las pantallas del ERP piden un cargo asignado. Costos y presupuestos (F8): los cargos financieros; Gerencia sin cargo conserva el costo de cierre. Aprobaciones: quien firma (Gerente General y Jefatura administrativa financiera).
   for (const [perfil, cargo, faltan] of [
     ['administrador', 'gerente_general', []], ['gerencia', 'gerente_general', []], ['gerencia', null, NUEVE.filter((e) => e !== 'Costos y presupuestos' && e !== 'Informes financieros')],
-    ['tesoreria', 'jefe_adm_financiero', ['Costos y presupuestos']], ['tesoreria', 'contadora', ['Costos y presupuestos', 'Aprobaciones']], ['tesoreria', 'auxiliar_adm', ['Costos y presupuestos', 'Aprobaciones']],
+    ['tesoreria', 'jefe_adm_financiero', []], ['tesoreria', 'contadora', ['Aprobaciones']], ['tesoreria', 'auxiliar_adm', ['Aprobaciones']],
     ['comercial', 'comercial', NUEVE], ['logistica', null, NUEVE], ['produccion', null, NUEVE], ['almacen', null, NUEVE],
   ] as const) {
     const tiene = finanzasDe(permisosDe([perfil], [], cargo)).map((e) => e.texto);
     assert.deepEqual(NUEVE.filter((e) => !tiene.includes(e)), [...faltan], `${perfil} · ${cargo}`);
   }
 });
-test('F2: con plantas asignadas quedan solo el consolidado, los terceros y la apertura', () => {
+test('F2: con plantas asignadas quedan el consolidado, los terceros, la apertura y los costos de sus plantas', () => {
   const p = permisosDe(['tesoreria'], [], null, true);
   const erp = pantallasPara(p).flatMap((g) => g.enlaces.map((e) => e.href)).filter((h) => /^\/(erp|cobranzas|tesoreria|acopio\/cuentas|precios|catalogos\/cuentas)/.test(h));
-  assert.deepEqual([...new Set(erp)].sort(), ['/erp/apertura', '/erp/consolidado', '/erp/terceros']);
+  assert.deepEqual([...new Set(erp)].sort(), ['/erp/apertura', '/erp/consolidado', '/erp/costos', '/erp/presupuesto', '/erp/terceros']);
   const g = modulosPara(permisosDe(['administrador'], [], 'gerente_general'));
   for (const [r, e] of [['/erp/apertura', 'Configuración financiera'], ['/erp/documento', 'Configuración financiera'], ['/erp/consolidado', 'Resumen financiero']] as const) assert.equal(ubicacionDe(r, g)?.entrada.texto, e, r);
 });

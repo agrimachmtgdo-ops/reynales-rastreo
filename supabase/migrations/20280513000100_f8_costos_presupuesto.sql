@@ -415,66 +415,10 @@ begin
       from public.cos_presupuestos b join public.centros_costo c on c.id = b.centro_id left join public.usuarios u on u.id = b.registrado_por left join public.usuarios w on w.id = b.decidido_por where b.mes = d and b.estado <> 'propuesto' and public.fin__ve_unidad(c.unidad_id)), '[]'));
 end $$;
 
--- ===== Sensores del turno =====
--- Un dispositivo de prueba no describe a la extrusora productiva. Mientras nadie lo confirme, queda «por verificar».
-alter table public.iot_devices add column ambiente text not null default 'por_verificar' check (ambiente in ('productivo', 'piloto', 'por_verificar'));
-comment on column public.iot_devices.ambiente is 'productivo: mide el motor de la extrusora. piloto: motor de prueba. por_verificar: nadie lo confirmó en planta.';
-
-create function public.iot_dispositivo_ambiente(p_id uuid, p_ambiente text) returns void language plpgsql security definer set search_path = public as $$
-begin
-  if not public.es_administrador() then raise exception 'Solo el administrador indica qué mide cada dispositivo.' using errcode = '42501'; end if;
-  if coalesce(p_ambiente, '') not in ('productivo', 'piloto', 'por_verificar') then raise exception 'Elija productivo, piloto o por verificar.'; end if;
-  update public.iot_devices set ambiente = p_ambiente where id = p_id;
-  if not found then raise exception 'Ese dispositivo no existe.'; end if;
-end $$;
-
--- Las paradas de un dispositivo de prueba no llegan al turno ni a sus controles.
-create function public.iot__parada_de_prueba() returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if exists (select 1 from public.iot_devices where id = new.device_id and ambiente = 'piloto') then return null; end if;
-  return new;
-end $$;
-create trigger iot_parada_de_prueba before insert on public.iot_paradas for each row execute function public.iot__parada_de_prueba();
-
--- Tampoco proponen horas de marcha al cerrar el turno.
-do $$
-declare v text := pg_get_functiondef('public.marcha_sensor_turno(uuid)'::regprocedure);
-begin
-  if position('d.equipo_id = q.id and d.activo' in v) = 0 then raise exception 'marcha_sensor_turno cambió: revise F8.'; end if;
-  execute replace(v, 'd.equipo_id = q.id and d.activo', 'd.equipo_id = q.id and d.activo and d.ambiente <> ''piloto''');
-end $$;
-
--- Qué se sabe de cada motor durante el turno. Sin señal no es parada: es tiempo que nadie midió.
-create function public.turno_cobertura(p_turno uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare t public.turnos_planta; v_ini timestamptz; v_fin timestamptz; v_kg numeric;
-begin
-  perform public.exigir_permiso(public.lee_planta(), 'Los turnos los ve el personal de planta.');
-  select * into t from public.turnos_planta where id = p_turno;
-  if t.id is null then return null; end if;
-  select v.inicio, least(v.fin, now()) into v_ini, v_fin from public.ventana_turno(t.id) v;
-  select coalesce(sum(m.kg), 0) into v_kg from public.eventos_turno e join public.movimientos_lote m on m.evento_turno_id = e.id join public.lotes_producidos l on l.id = m.lote_id and l.clase = 'terminado' where e.turno_id = t.id;
-  return jsonb_build_object('abierto', t.cerrado_en is null, 'horas_turno', round(extract(epoch from v_fin - v_ini) / 3600, 2), 'kg', v_kg,
-    't_h_linea', case when v_fin > v_ini then round(v_kg / 1000 / (extract(epoch from v_fin - v_ini) / 3600)::numeric, 2) end,
-    'motores', coalesce((
-      select jsonb_agg(jsonb_build_object('equipo', q.nombre, 'dispositivo', d.codigo, 'ambiente', d.ambiente, 'ultimo_dato', x.ultimo, 'sin_senal', t.cerrado_en is null and (x.ultimo is null or x.ultimo < now() - interval '5 minutes'),
-               'horas_medidas', round(x.minutos / 60.0, 2), 'cobertura', case when v_fin > v_ini then least(round(100 * x.minutos * 60 / extract(epoch from v_fin - v_ini)::numeric, 1), 100) end,
-               'horas_marcha', round(x.marcha / 3600.0, 2),
-               -- Solo cuenta como parada el tiempo con lecturas de un motor productivo.
-               'horas_paradas', case when d.ambiente = 'productivo' then round(coalesce(p.minutos, 0) / 60.0, 2) end,
-               'horas_declaradas', c.horas, 'origen_declaradas', c.origen, 'correccion', coalesce(t.motivo_reapertura, t.motivo_aprobacion)) order by q.nombre)
-        from public.iot_devices d join public.equipos_planta q on q.id = d.equipo_id and q.linea_id = t.linea_id
-        cross join lateral (select count(*) filter (where i.muestras > 0) minutos, max(i.minuto) filter (where i.muestras > 0) ultimo, coalesce(sum(coalesce(i.marcha_s, i.muestras_marcha * 5)), 0) marcha
-                              from public.iot_telemetry_minute i where i.equipo_id = q.id and i.minuto >= date_trunc('minute', v_ini) and i.minuto < v_fin) x
-        cross join lateral (select count(distinct i.minuto) minutos from public.iot_paradas z join public.iot_telemetry_minute i on i.equipo_id = z.equipo_id and i.muestras > 0 and i.minuto >= date_trunc('minute', z.inicio) and i.minuto < coalesce(z.fin, v_fin)
-                             where z.device_id = d.id and i.minuto >= date_trunc('minute', v_ini) and i.minuto < v_fin) p
-        left join public.horas_efectivas_turno c on c.turno_id = t.id and c.equipo_id = q.id
-       where d.activo), '[]'));
-end $$;
-
 do $$
 declare f record;
 begin
-  for f in select p.oid::regprocedure as firma, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'cos\_%' or p.proname in ('iot_dispositivo_ambiente', 'iot__parada_de_prueba', 'turno_cobertura')) loop
+  for f in select p.oid::regprocedure as firma, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'cos\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.firma);
     if f.proname not like '%\_\_%' then execute format('grant execute on function %s to authenticated', f.firma); end if;
   end loop;

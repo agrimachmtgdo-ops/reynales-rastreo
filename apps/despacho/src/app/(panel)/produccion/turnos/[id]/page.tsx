@@ -78,8 +78,6 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('energia_turno', { p_turno: id }),
     // La duración que calcula la base (turnos anteriores a la duración única conservan su plantilla).
     supabase.rpc('duracion_turno', { p_turno: id }),
-    // F8: qué midieron los sensores. Sin la migración no se muestra.
-    supabase.rpc('turno_cobertura', { p_turno: id }),
   ]);
   if (!data) notFound();
   const rendimiento = rend as Rendimiento | null;
