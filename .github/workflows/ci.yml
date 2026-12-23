@@ -66,6 +66,8 @@ jobs:
         run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
       - name: Dirección de la base en la app del chofer (Fase 0 · C)
         run: node --test apps/chofer/scripts/verificar-entorno.test.mjs
+      - name: Entrega guardada sin señal en la app del chofer (F6)
+        run: node --experimental-strip-types --test apps/chofer/scripts/reintento.test.mjs
       - name: Lector de la SUNAT (Mercado M1)
         run: node --experimental-strip-types supabase/functions/mercado-sunat/lector.test.ts
       - name: Crudos de la SUNAT (C0)
