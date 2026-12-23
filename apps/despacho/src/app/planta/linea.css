@@ -18,7 +18,7 @@ button.ln-caja[aria-expanded='true'] { border-color: var(--verde-oscuro); box-sh
 .ln-form input, .ln-form select, .ln-responsable input { min-height: 44px; font-size: 16px; width: 100%; margin: 0; }
 .ln .ln-form .boton, .ln-confirma .boton { min-height: 44px; font-size: 14px; padding: 0 18px; }
 .ln-form > p { flex-basis: 100%; }
-.ln-responsable { max-width: 360px; }
+.ln .ln-responsable { max-width: 360px; flex: none; }
 .ln-confirma { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ln-ingredientes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; }
 .ln-ingrediente { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); min-width: 0; }

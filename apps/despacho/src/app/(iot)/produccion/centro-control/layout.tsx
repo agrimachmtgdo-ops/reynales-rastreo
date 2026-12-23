@@ -8,6 +8,7 @@ import EnVivoExtrusoras from './EnVivoExtrusoras';
 import MenuMas from './MenuMas';
 import { leerCentro } from './leer';
 import { ConexionCabecera, CuentaAlarmas, EnlaceIot, FechaHora, FranjaAlarmas, RelojIot } from './Vivo';
+import { ESTADO_DISPOSITIVO, type EstadoDispositivo } from '@/lib/dispositivos';
 import './iot.css';
 
 const plex = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--fuente-iot' });
@@ -46,12 +47,15 @@ export default async function LayoutCentroControl({ children }: { children: Reac
   const { data: sesion } = await supabase.auth.getClaims();
   const user = sesion?.claims;
   if (!user) redirect('/login');
-  const [{ data: permisos }, { data: perfil }, centro, empresa] = await Promise.all([
+  const [{ data: permisos }, { data: perfil }, centro, empresa, { data: servicio }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
     leerCentro(),
     empresaPublica(),
+    supabase.from('iot_devices').select('codigo, estado').eq('activo', true).order('codigo'),
   ]);
+  const sinServicio = ((servicio ?? []) as { codigo: string; estado: EstadoDispositivo }[]).filter((d) => d.estado !== 'operativo_validado');
+  const veDispositivos = permisos.esAdmin || permisos.perfiles.includes('gerencia');
   if (!perfil?.activo || !(permisos.veBalance || permisos.operaPlanta)) redirect('/produccion/turnos');
 
   const filas = centro.extrusoras.flatMap((e) => (e.fila ? [e.fila] : []));
@@ -89,7 +93,7 @@ export default async function LayoutCentroControl({ children }: { children: Reac
               <EnlaceIot href={`${BASE}/alarmas`}><Icono d={IC.alarmas} />Alarmas y paradas<CuentaAlarmas filas={avisos} leidoMs={centro.leidoMs} /></EnlaceIot>
               <EnlaceIot href={`${BASE}/turno`}><Icono d={IC.turno} />Turno e indicadores<span className="iot-tag">E4</span></EnlaceIot>
               <EnlaceIot href={`${BASE}/datos`}><Icono d={IC.datos} />Datos y entregas</EnlaceIot>
-              {permisos.esAdmin && <Link href={`${BASE}/dispositivos`}><Icono d={IC.dispositivos} />Dispositivos</Link>}
+              {veDispositivos && <Link href={`${BASE}/dispositivos`}><Icono d={IC.dispositivos} />Dispositivos</Link>}
             </nav>
             <div className="iot-lateral-pie">
               <FechaHora /><br />Solo lectura: no controla los motores
@@ -97,6 +101,9 @@ export default async function LayoutCentroControl({ children }: { children: Reac
           </aside>
           <div className="iot-contenido">
             <FranjaAlarmas filas={avisos} leidoMs={centro.leidoMs} />
+            {sinServicio.length > 0 && (
+              <div className="iot-pruebas" role="status"><strong>Lecturas de prueba.</strong> {sinServicio.map((d) => `${d.codigo}: ${ESTADO_DISPOSITIVO[d.estado].texto.toLowerCase()}`).join(' · ')}. No son horas, paradas ni producción de las extrusoras.</div>
+            )}
             {centro.error && <div className="iot-error">No se pudo leer el estado de las extrusoras: {centro.error}</div>}
             <main className="iot-main">{children}</main>
           </div>
@@ -111,7 +118,7 @@ export default async function LayoutCentroControl({ children }: { children: Reac
             <EnlaceIot href={`${BASE}/tendencias`}><Icono d={IC.tendencias} />Tendencias</EnlaceIot>
             <EnlaceIot href={`${BASE}/turno`}><Icono d={IC.turno} />Turno e indicadores</EnlaceIot>
             <EnlaceIot href={`${BASE}/datos`}><Icono d={IC.datos} />Datos y entregas</EnlaceIot>
-            {permisos.esAdmin && <Link href={`${BASE}/dispositivos`}><Icono d={IC.dispositivos} />Dispositivos</Link>}
+            {veDispositivos && <Link href={`${BASE}/dispositivos`}><Icono d={IC.dispositivos} />Dispositivos</Link>}
             <Link href="/produccion/turnos"><Icono d={IC.volver} />Volver al ERP</Link>
           </MenuMas>
         </nav>

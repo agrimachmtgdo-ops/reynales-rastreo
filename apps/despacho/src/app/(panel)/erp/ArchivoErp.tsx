@@ -11,7 +11,7 @@ import { subirConAvance } from '@/lib/subir';
  * obligatorio, el formulario no se envía.
  */
 export default function ArchivoErp({ carpeta, nombre, etiqueta, obligatorio = false, ayuda }: {
-  carpeta: 'recepciones' | 'extractos'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
+  carpeta: 'recepciones' | 'extractos' | 'turnos-excepcion'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
 }) {
   const [ruta, setRuta] = useState('');
   const campo = useRef<HTMLInputElement>(null);

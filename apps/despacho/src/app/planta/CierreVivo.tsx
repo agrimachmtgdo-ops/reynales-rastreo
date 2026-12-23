@@ -77,6 +77,8 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
   const excedidas = filas.filter((f) => horometroImposible(f.marchaH, maxH));
 
   // Horas efectivas anotadas a mano (plan de datos reales): tope = tiempo del turno + 30 min, como en la base.
+  const [arranque, setArranque] = useState<Record<string, string>>({});
+  const [parada, setParada] = useState<Record<string, string>>({});
   const [horas, setHoras] = useState<Record<string, string>>(() =>
     Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.horas != null ? horasT(e.horas) : ''])));
   const maxManual = Math.min(24, maxHorasHorometro(desdeIso, ahora, 30));
@@ -182,12 +184,16 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
             <p className="pt-sub">Anote las horas que trabajó cada extrusora en el turno (lleva {duracionTexto(minutosTurno)} desde las {horaLaPaz(desdeIso)}). La producción se calcula con estas horas.</p>
             <div className="pt-tabla-horometro" role="table" aria-label="Horas efectivas de cada extrusora">
               <div role="row" className="pt-fila pt-fila-cabeza">
-                <span role="columnheader">Extrusora</span><span role="columnheader">Horas efectivas</span>
+                <span role="columnheader">Extrusora</span><span role="columnheader">Arranque y parada</span><span role="columnheader">Horas efectivas</span>
                 <span role="columnheader">Producción</span><span role="columnheader">Energía</span>
               </div>
               {filasH.map(({ e, horasH, mal }) => (
                 <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
                   <strong role="cell">{e.nombre}</strong>
+                  <span role="cell" data-etiqueta="Arranque y parada" className="pt-arranque">
+                    <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} />
+                    <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} />
+                  </span>
                   <span role="cell" data-etiqueta="Horas efectivas">
                     <input name={`horas_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Ej. 11,5" aria-label={`${e.nombre}: horas efectivas`}
                       aria-invalid={mal || undefined} value={horas[e.id] ?? ''} onChange={(ev) => setHoras({ ...horas, [e.id]: ev.target.value })} />
@@ -197,7 +203,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 </div>
               ))}
             </div>
-            <p className="ayuda">Horas con coma decimal: 11,5. Si una extrusora no trabajó, anote 0.</p>
+            <p className="ayuda">Horas con coma decimal: 11,5. Si una extrusora no trabajó, anote 0. El arranque y la parada son opcionales: escríbalos solo si los conoce.</p>
             {datos.pideMarcha && (
               <details className="pt-marcha" open={marcha !== horaLaPaz(datos.desde) || undefined}>
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>

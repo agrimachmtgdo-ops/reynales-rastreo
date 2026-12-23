@@ -280,6 +280,21 @@ export async function aprobarTurno(turnoId: string, _?: Resultado | null, f?: Fo
   return { ok: true, mensaje: motivo ? 'Turno aprobado con motivo.' : 'Turno aprobado.' };
 }
 
+/** GERENCIA O ADMINISTRADOR: aprueba un turno histórico sin horas. La base limita la lista y exige todos los demás controles. */
+export async function aprobarTurnoExcepcional(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo') ?? '';
+  if (motivo.length < 20) return { ok: false, mensaje: 'Escriba el motivo de la excepción (al menos 20 letras).', campo: 'motivo', errorCampo: 'Al menos 20 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_turno_excepcional', {
+    p_turno: turnoId, p_motivo: motivo, p_respaldo: texto(f, 'respaldo') || null, p_archivo: texto(f, 'archivo') || null,
+  });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/produccion/turnos/excepciones');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  return { ok: true, mensaje: 'Turno aprobado por excepción. Sus horas quedan como «Sin registro histórico».' };
+}
+
 /** Corregir (reabrir con motivo) 2 horas: el ADMINISTRADOR siempre; PRODUCCIÓN un turno sin aprobar dentro del plazo (sigue cerrado; la línea no se bloquea). */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
@@ -577,9 +592,13 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
  * TABLETA, PRODUCCIÓN O ADMINISTRADOR: anota las horas efectivas de cada extrusora. Con el plan de datos reales no se
  * aceptan vacías, y en un turno cerrado solo se cambian en corrección (queda en el historial).
  */
-/** Campos `horas_<equipo>` del formulario (horas efectivas de cada extrusora, «11,5»). */
-function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[] | Resultado {
-  const horas: { equipo_id: string; horas: string }[] = [];
+/** Registro manual de una máquina: arranque y parada (HH:MM) y horas efectivas. Sin las horas, la base las calcula. */
+type HorasEquipo = { equipo_id: string; horas: string; arranque: string; parada: string };
+const HORA_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Campos `horas_<equipo>`, `arranque_<equipo>` y `parada_<equipo>` del formulario. */
+function leerHorasEfectivas(f: FormData): HorasEquipo[] | Resultado {
+  const horas: HorasEquipo[] = [];
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('horas_') || typeof v !== 'string') continue;
     const id = k.slice('horas_'.length);
@@ -588,7 +607,12 @@ function leerHorasEfectivas(f: FormData): { equipo_id: string; horas: string }[]
     if (t !== '' && !/^\d{1,2}([.,]\d{1,2})?$/.test(t)) {
       return { ok: false, mensaje: 'Escriba las horas con números, por ejemplo 11,5.', campo: k, errorCampo: 'Solo números, con coma decimal.' };
     }
-    horas.push({ equipo_id: id, horas: t });
+    const arranque = texto(f, `arranque_${id}`) ?? '';
+    const parada = texto(f, `parada_${id}`) ?? '';
+    for (const [campo, h] of [[`arranque_${id}`, arranque], [`parada_${id}`, parada]] as const) {
+      if (h && !HORA_HHMM.test(h)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo, errorCampo: 'Hora HH:MM.' };
+    }
+    horas.push({ equipo_id: id, horas: t, arranque, parada });
   }
   return horas;
 }
