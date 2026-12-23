@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -44,7 +45,7 @@ export default async function PaginaConteoSilos() {
   };
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return <><AvisoLectura /><section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section></>;
+    return <><AvisoLectura /><AvisoSaldoProvisional /><section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section></>;
   }
   const c = data as ConteoSemana;
   // Obs. 46 · silos de producto (harina integral): estimado al llenar y envasado real, en su propia fila.
@@ -62,7 +63,7 @@ export default async function PaginaConteoSilos() {
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="cn-pagina">
       {cabecera(c)}
       {porAprobar.length > 0 && (

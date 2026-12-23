@@ -1,5 +1,6 @@
 import { EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -210,7 +211,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="li-pagina">
       <header className="li-cabecera">
         <div>

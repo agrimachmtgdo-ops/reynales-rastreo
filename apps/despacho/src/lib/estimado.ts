@@ -2,9 +2,11 @@
 export interface ExtrusoraEstimada {
   id: string; nombre: string; capacidad_kg_h: number; turno_h: number; paradas_min: number; marcha_h: number; kg: number;
   /** Plan harina: horas por horómetro (si se leyó al cerrar) frente al horario − paradas. */
-  horometro?: boolean; fuente?: 'horometro' | 'manual' | 'horario'; horario_h?: number; horometro_h?: number | null;
+  horometro?: boolean; fuente?: 'horometro' | 'manual' | 'horario' | 'desconocido'; horario_h?: number; horometro_h?: number | null;
   /** Horas efectivas anotadas en el turno (a mano, o más adelante por el horómetro automático): mandan sobre el horario. */
   horas_efectivas?: number | null;
+  /** Registro manual por máquina: hora de arranque y de parada, y quién las anotó. */
+  arranque?: string | null; parada?: string | null; registrado_por?: string | null;
   horometro_apertura?: number | null; horometro_cierre?: number | null; diferencia_min?: number | null; potencia_kw?: number | null;
 }
 
@@ -23,6 +25,8 @@ export interface EstimadoTurno {
   aplica: boolean; desde?: string; hasta?: string; turno_h?: number; factor?: number; capacidad_linea_kg_h?: number | null;
   extrusoras?: ExtrusoraEstimada[]; total_kg?: number; aditivos_kg?: number; aditivos_pct?: number | null; aditivos_receta_pct?: number | null;
   rendimiento_teorico_kg_t?: number | null; materia_prima_kg?: number | null; his_ext_kg?: number | null; his_ext_saldo_kg?: number | null;
+  /** HIS-EXT solo por registro: lo declarado y lo que falta declarar (null = cálculo anterior). */
+  his_ext_registro?: { registrado_kg: number; pendiente_kg: number } | null;
   soya_kg?: number | null; consumo_registrado_kg?: number; envasado_kg?: number;
   /** E3b: estado del turno, silo que se está llenando y lo asentado al cerrar (null = todavía nada). */
   base_kg?: number; estado_turno?: string;

@@ -3,7 +3,7 @@ import type { Empresa } from '@/lib/empresaDatos';
 import { montoEnLetras } from '@/lib/estiba';
 import { num } from '@/lib/erp';
 import { fechaCorta } from '@/lib/tesoreria';
-import { bs, facturaDeNota, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, textoPago } from '@/lib/ventaLocal';
+import { bs, facturaDeNota, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, textoPago, unidadVenta } from '@/lib/ventaLocal';
 
 export type LineaImpresa = { id: string; producto: string; presentacion: string; sacos: number; precio_lista: number; precio: number; descuento_pct: number; importe: number };
 export type NotaParaImprimir = {
@@ -16,7 +16,7 @@ export type NotaParaImprimir = {
 
 const COPIAS = ['Original · cliente', 'Copia · contabilidad'] as const;
 /** Kilos por unidad de cada presentación, para el peso total. */
-const KG: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200 };
+const KG: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200, granel: 1 };
 const LP = { timeZone: 'America/La_Paz' } as const;
 
 /**
@@ -27,7 +27,7 @@ export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empr
   const hora = new Date(n.registrado_en).toLocaleTimeString('es-BO', { ...LP, hour: '2-digit', minute: '2-digit' });
   const anulada = ['anulada', 'rechazada'].includes(n.estado);
   const lotes = [...new Set(n.cargas.filter((c) => !c.devuelta).map((c) => c.lote))];
-  const sacos = n.lineas.reduce((s, l) => s + num(l.sacos), 0);
+  const sacos = n.lineas.filter((l) => l.presentacion !== 'granel').reduce((s, l) => s + num(l.sacos), 0);
   const kg = n.lineas.reduce((s, l) => s + num(l.sacos) * (KG[l.presentacion] ?? 0), 0);
   const factura = facturaDeNota(n.factura_numero);
   const pagado = n.forma_pago !== 'credito' && n.cobro;
@@ -69,13 +69,13 @@ export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empr
           </div>
 
           <table className="vl-tabla">
-            <thead><tr><th>Producto</th><th>Presentación</th><th className="num">Sacos</th><th className="num">Precio por saco</th><th className="num">Importe</th></tr></thead>
+            <thead><tr><th>Producto</th><th>Presentación</th><th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
             <tbody>
               {n.lineas.map((l) => (
                 <tr key={l.id}>
                   <td><strong>{l.producto}</strong></td>
                   <td>{PRESENTACIONES[l.presentacion] ?? l.presentacion}</td>
-                  <td className="num">{num(l.sacos).toLocaleString('es-BO')}</td>
+                  <td className="num">{num(l.sacos).toLocaleString('es-BO')} {unidadVenta(l.presentacion)}</td>
                   <td className="num">{bs(num(l.precio))}</td>
                   <td className="num"><strong>{bs(num(l.importe))}</strong></td>
                 </tr>
@@ -84,7 +84,7 @@ export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empr
             <tfoot>
               <tr>
                 <td colSpan={2}>Total{kg > 0 ? ` · ${(kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t` : ''}</td>
-                <td className="num">{sacos.toLocaleString('es-BO')}</td>
+                <td className="num">{sacos > 0 ? `${sacos.toLocaleString('es-BO')} sacos` : ''}</td>
                 <td />
                 <td className="num">{bs(num(n.total))}</td>
               </tr>

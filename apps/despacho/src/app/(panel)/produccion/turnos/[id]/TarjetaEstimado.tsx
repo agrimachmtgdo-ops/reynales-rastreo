@@ -36,8 +36,8 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
                 <td><strong>{x.nombre}</strong>{ext.some((y) => Number(y.capacidad_kg_h) !== Number(ext[0]!.capacidad_kg_h)) ? <small>{kgTexto(Number(x.capacidad_kg_h))}/h</small> : null}</td>
                 <td data-etiqueta="Turno" className="num">{horasCortas(x.turno_h)}</td>
                 <td data-etiqueta="Paradas" className={`num ${Number(x.paradas_min) >= 60 ? 'rojo' : ''}`}>{Number(x.paradas_min) ? minutosTexto(x.paradas_min) : '—'}</td>
-                <td data-etiqueta="En marcha" className="num"><strong>{horasCortas(x.marcha_h)}</strong>
-                  {x.fuente === 'manual'
+                <td data-etiqueta="En marcha" className="num"><strong>{x.fuente === 'desconocido' ? 'Sin registro histórico' : horasCortas(x.marcha_h)}</strong>
+                  {x.fuente === 'desconocido' ? null : x.fuente === 'manual'
                     ? <small>anotadas · horario {horasCortas(Number(x.horario_h))}</small>
                     : x.fuente === 'horometro'
                     ? <small className={avisoHorometro(x.diferencia_min) ? 'oro' : undefined}>horómetro{avisoHorometro(x.diferencia_min) ? ` · horario ${horasCortas(Number(x.horario_h))}` : ''}</small>
@@ -78,8 +78,11 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
             <small className="he-estimada">Bajan del {e.silo_aditivos ? `silo ${e.silo_aditivos}` : 'almacén de aditivos (elíjalo en Catálogos → Planta → Líneas)'}</small></div>
         )}
         {e.materia_prima_kg != null ? (<>
-          <div><span>HIS-EXT (primero)</span><strong>{kgTexto(Number(e.his_ext_kg ?? 0))}</strong>
-            <small className="he-estimada">Estimada{Number(e.his_ext_kg) >= Number(e.his_ext_saldo_kg) && Number(e.materia_prima_kg) > 0 ? ' · agota el saldo de HIS-EXT' : ''}</small></div>
+          {e.his_ext_registro ? (<>
+            <div><span>HIS-EXT registrado</span><strong>{kgTexto(Number(e.his_ext_registro.registrado_kg))}</strong><small>Solo lo declarado en el turno</small></div>
+            {Number(e.his_ext_registro.pendiente_kg) > 0 && <div><span>HIS-EXT por declarar</span><strong className="oro">hasta {kgTexto(Number(e.his_ext_registro.pendiente_kg))}</strong><small className="oro">No se descontó de ningún silo</small></div>}
+          </>) : <div><span>HIS-EXT (primero)</span><strong>{kgTexto(Number(e.his_ext_kg ?? 0))}</strong>
+            <small className="he-estimada">Estimada{Number(e.his_ext_kg) >= Number(e.his_ext_saldo_kg) && Number(e.materia_prima_kg) > 0 ? ' · agota el saldo de HIS-EXT' : ''}</small></div>}
           <div><span>Soya (el resto)</span><strong>{kgTexto(Number(e.soya_kg ?? 0))}</strong><small className="he-estimada">Estimada</small></div>
         </>) : <p className="ayuda oro">Falta el rendimiento teórico del producto de la línea (Catálogos → Planta → Líneas): sin él no se calcula la materia prima.</p>}
       </div>

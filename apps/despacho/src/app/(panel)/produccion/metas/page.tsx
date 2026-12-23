@@ -1,5 +1,6 @@
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -29,7 +30,7 @@ export default async function PaginaMetas() {
   if (!metas.disponible) {
     return (
       <>
-      <AvisoLectura />
+      <AvisoLectura /><AvisoSaldoProvisional />
       <section className="rp-pagina tb-pagina">
         <div className="rp-cabecera"><h1>Metas y umbrales por línea</h1></div>
         <div className="mensaje-error">{mensajeLectura('las metas por línea', metas.error)}</div>
@@ -46,5 +47,5 @@ export default async function PaginaMetas() {
       return d === null || d === undefined ? null : Math.round(Number(d)) / 100;
     });
   }
-  return <><AvisoLectura /><VistaMetas lineas={lineas} todas={metas.lineas} velocidades={velocidades} editable={metas.puedeEditar} /></>;
+  return <><AvisoLectura /><AvisoSaldoProvisional /><VistaMetas lineas={lineas} todas={metas.lineas} velocidades={velocidades} editable={metas.puedeEditar} /></>;
 }
