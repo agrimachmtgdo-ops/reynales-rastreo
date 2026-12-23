@@ -3284,6 +3284,7 @@ echo "→ F6: liquidación única de fletes y estiba (la reversión deja la estr
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6-antes.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
 bash tests/578_liquidacion_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/582_fletes_hasta_tesoreria.sql
 "${PSQL[@]}" -d "$DB" -f revertir/20280509000100_f6_liquidacion_unica.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6-antes.sql - || { echo "FALLÓ: la reversión de F6 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
