@@ -7,7 +7,10 @@ import { ESTADOS, FORMAS_PAGO, leerYo, num } from '@/lib/erp';
 import { FaltaMigracion, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip, tonoEstado } from '../../Controles';
 import Confirmar from '../../Confirmar';
-import { cerrarSaldoCompra } from '../../acciones';
+import { cerrarSaldoCompra, clasificarCompra } from '../../acciones';
+import type { OpcionesCompra } from '@/lib/controlDocumental';
+import CamposClasificacion from '../CamposClasificacion';
+import BotonEnviar from '../../Envio';
 import Imprimir from '../../Imprimir';
 import { empresaPublica } from '@/lib/empresa';
 
@@ -32,7 +35,8 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compra" /></>;
   const yo = leerYo(yoCrudo);
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Compra" /></>;
-  const [{ data }, empresa] = await Promise.all([supabase.rpc('erp_compra_detalle', { p_id: id }), empresaPublica()]);
+  const [{ data }, empresa, opc] = await Promise.all([supabase.rpc('erp_compra_detalle', { p_id: id }), empresaPublica(), supabase.rpc('erp_compra_opciones')]);
+  const opciones = opc.data as OpcionesCompra | null;
   if (!data) notFound();
   const { compra: c, lineas, recepciones = [] } = data as {
     compra: Record<string, string | number | boolean | null>; lineas: Linea[]; recepciones?: Recepcion[];
@@ -40,6 +44,8 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
   const codigo = `${c.con_oc ? 'OC' : 'C'}-${String(c.numero)}`;
   const conRecepcion = ['parcial', 'recibida'].includes(String(c.estado)) || recepciones.length > 0;
   const moneda = c.moneda as 'BOB' | 'USD';
+  const categoria = opciones?.categorias.find((x) => x.codigo === c.categoria)?.nombre;
+  const equipo = opciones?.equipos.find((x) => x.id === c.equipo_id)?.nombre;
 
   return (
     <>
@@ -65,6 +71,16 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
           )}
         </section>
       ) : null}
+      {opciones && !['rechazada', 'anulada'].includes(String(c.estado)) ? (
+        <details className="erp-tarjeta erp-detalle erp-no-imprimir"><summary>{categoria ? `Categoría: ${categoria}` : 'Clasificar la compra'}</summary>
+          <form action={clasificarCompra} className="erp-formulario" style={{ marginTop: 12 }}>
+            <input type="hidden" name="id" value={id} /><input type="hidden" name="volver" value={`/erp/compras/${id}`} />
+            <CamposClasificacion opciones={opciones} valor={c} />
+            <p className="ayuda">No cambia el proveedor, la moneda ni el importe.</p>
+            <div><BotonEnviar texto="Guardar clasificación" className="boton" /></div>
+          </form>
+        </details>
+      ) : null}
       <section className="tarjeta erp-tarjeta">
         <p className="teso-antetitulo">{empresa.razon_social || empresa.nombre_corto}</p>
         <h1>{c.con_oc ? 'Orden de compra' : 'Compra'} N° {String(c.numero)}</h1>
@@ -76,6 +92,7 @@ export default async function PaginaCompra({ params, searchParams }: { params: P
             {c.telefono ? <><br />{String(c.telefono)}</> : null}{c.direccion ? <><br />{String(c.direccion)}{c.ciudad ? `, ${String(c.ciudad)}` : ''}</> : null}</p>
           <p><strong>Condiciones</strong><br />{FORMAS_PAGO[String(c.forma_pago)] ?? String(c.forma_pago)}{c.plazo_dias ? ` a ${String(c.plazo_dias)} días` : ''}
             <br />{c.con_factura ? `Con factura${c.factura_numero ? ` N° ${String(c.factura_numero)}` : ''}` : 'Sin factura'}
+            {categoria ? <><br />Categoría: {categoria}</> : null}{equipo ? <><br />Equipo: {equipo}</> : null}{c.urgente ? <><br />Urgente: {String(c.urgente_motivo)}</> : null}
             {c.area ? <><br />Área: {String(c.area)}</> : null}{c.solicitante ? <><br />Solicitante: {String(c.solicitante)}</> : null}</p>
         </div>
         <table className="erp-tabla">

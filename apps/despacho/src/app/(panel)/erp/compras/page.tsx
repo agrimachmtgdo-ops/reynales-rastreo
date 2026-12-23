@@ -10,6 +10,8 @@ import Condicional from '../Condicional';
 import CifraViva from '../CifraViva';
 import { BotonesResumen, Fila, NotaFirma, PaginaFormulario, Seccion, Segmentado } from '../Formulario';
 import SelectTercero from '../SelectTercero';
+import type { OpcionesCompra } from '@/lib/controlDocumental';
+import CamposClasificacion from './CamposClasificacion';
 import { anularCompra, recibirCompra, registrarCompra } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -31,10 +33,12 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Compras" /></>;
   const yo = leerYo(yoCrudo);
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
-  const [{ data }, { data: ters }] = await Promise.all([
+  const [{ data }, { data: ters }, opc] = await Promise.all([
     supabase.rpc('erp_compras_lista', { p_estado: estado || null }),
     yo.registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
+    nuevo === '1' ? supabase.rpc('erp_compra_opciones') : Promise.resolve({ data: null }),
   ]);
+  const opciones = opc.data as OpcionesCompra | null;
   const compras = (data ?? []) as Compra[];
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 
@@ -68,7 +72,8 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
             </Condicional>
           </div>
         </Seccion>
-        <Seccion n={2} titulo="Detalle" nota="Hasta 5 líneas">
+        {opciones ? <Seccion n={2} titulo="Categoría" nota="Define qué documentos se piden para pagar"><CamposClasificacion opciones={opciones} /></Seccion> : null}
+        <Seccion n={opciones ? 3 : 2} titulo="Detalle" nota="Hasta 5 líneas">
           <div className="erp-tabla-envoltura">
             <table className="erp-lineas">
               <thead><tr><th style={{ width: '46%' }}>Descripción</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th></tr></thead>
@@ -85,7 +90,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
             </table>
           </div>
         </Seccion>
-        <Seccion n={3} titulo="Documentos">
+        <Seccion n={opciones ? 4 : 3} titulo="Documentos">
           <div className="erp-rejilla">
             <label className="erp-casilla"><input type="checkbox" name="con_oc" value="si" /> Con orden de compra</label>
             <label className="erp-casilla"><input type="checkbox" name="con_factura" value="si" /> Con factura</label>
