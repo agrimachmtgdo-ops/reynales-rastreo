@@ -21,6 +21,12 @@ export function textoFuente(e: EstadoFuente, hora: string): string {
   }
 }
 
+/** F6: controles que decide gerencia; el resto de lo que falta lo completa almacén. */
+const DE_GERENCIA = ['Autorización de crédito', 'Diferencia de peso sin resolver'];
+export function aQuienLlamar(faltantes: string[]): 'almacén' | 'gerencia' {
+  return faltantes.length > 0 && faltantes.every((f) => DE_GERENCIA.includes(f)) ? 'gerencia' : 'almacén';
+}
+
 /** Fila mínima que se recuerda para consultar durante un corte (sin botones: no autoriza ninguna salida). */
 export interface FilaRecordada { titulo: string; texto: string }
 

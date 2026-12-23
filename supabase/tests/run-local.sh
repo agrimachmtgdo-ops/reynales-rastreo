@@ -182,6 +182,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
   [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
+  [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2985,7 +2986,7 @@ echo "→ ida y vuelta de la reversión (barra de etapas)"
 # Camión sin registro en planta · E2: Portería (perfil del guardia, semáforo, salida sin autorización con alarma).
 echo "→ Camión sin registro en planta · Portería"
 "${PSQL[@]}" -d "$DB" -f migrations/20280323000100_porteria.sql
-"${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
 "${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
 echo "→ ida y vuelta de la reversión (Portería)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280323000100_porteria.sql
@@ -3003,7 +3004,7 @@ echo "→ ida y vuelta de la reversión (personal y equipos de turno)"
 echo "→ Camión sin registro en planta · registro tardío"
 "${PSQL[@]}" -d "$DB" -f migrations/20280325000100_registro_tardio.sql
 "${PSQL[@]}" -d "$DB" -f tests/532_registro_tardio.sql
-"${PSQL[@]}" -d "$DB" -f tests/530_porteria.sql
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
 "${PSQL[@]}" -d "$DB" -f tests/529_etapas_camion.sql
 echo "→ ida y vuelta de la reversión (registro tardío)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280325000100_registro_tardio.sql
@@ -3258,6 +3259,16 @@ bash tests/578_liquidacion_simultanea.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f revertir/20280509000100_f6_liquidacion_unica.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6-antes.sql - || { echo "FALLÓ: la reversión de F6 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
+echo "→ F6: salida por Portería con controles sin resolver (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6b-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/579_salida_con_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/565_seguimiento_camiones.sql
+# 530 es anterior a la verificación de la aplicación del chofer (F0-B): se corre con ese aviso apagado, en la misma sesión y sin guardar el cambio.
+{ echo "begin; insert into public.configuracion (clave, valor) values ('seguimiento_app_antes', 'false') on conflict (clave) do update set valor = excluded.valor;"; sed '/^begin;$/d' tests/530_porteria.sql; } | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280510000100_f6_salida_con_controles.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6b-antes.sql - || { echo "FALLÓ: la reversión de Portería (F6) no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { mensajeLectura } from '@/lib/errores';
 import { horaLaPaz } from '@/lib/alarmas';
-import { estadoFuente, seLeyo, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
+import { aQuienLlamar, estadoFuente, seLeyo, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
 
@@ -181,7 +181,7 @@ function Tarjeta({ c }: { c: CamionPorteria }) {
           ? <strong>{c.salida_autorizada ? 'YA SALIÓ' : 'SALIÓ SIN AUTORIZACIÓN'} · {cuando(c.salida)}</strong>
           : c.puede_salir
             ? <strong>PUEDE SALIR</strong>
-            : <><strong>NO PUEDE SALIR</strong><span>Falta: {c.faltantes.join(', ')}. Llame a almacén.</span></>}
+            : <><strong>NO PUEDE SALIR</strong><span>Falta: {c.faltantes.join(', ')}. Llame a {aQuienLlamar(c.faltantes)}.</span></>}
       </div>
       <p className="pt-horas">Presentación {cuando(c.presentacion)} · Entrada {cuando(c.llegada)}</p>
       <Acciones c={c} />

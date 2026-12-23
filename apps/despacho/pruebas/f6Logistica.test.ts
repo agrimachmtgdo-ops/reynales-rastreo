@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, type CamionTransporte, type EnvioTransporte } from '../src/lib/necesidadTransporte.ts';
+import { aQuienLlamar } from '../src/lib/porteria.ts';
 import type { FilaPrograma } from '../src/lib/programa.ts';
 
 const envio = (o: Partial<EnvioTransporte>): EnvioTransporte => ({
@@ -57,4 +58,10 @@ test('T14: con transbordo se piden camiones en los dos tramos y las toneladas co
   const enTransbordo = [20, 20, 20].map((t) => camion({ etapa: 'entregado', toneladas_cargadas: t }));
   const f = necesidadTransporte([envioTransporte(fila({ transbordo: true, t2_confirmados: 0 }), enTransbordo)])[0]!;
   assert.deepEqual([f.pendiente, f.viajes, f.viajesTramo2], [0, 0, 3]);
+});
+
+test('T09: Portería dice a quién llamar según lo que falta', () => {
+  assert.equal(aQuienLlamar(['Autorización de crédito', 'Diferencia de peso sin resolver']), 'gerencia');
+  assert.equal(aQuienLlamar(['Cierre de carga', 'Autorización de crédito']), 'almacén');
+  assert.equal(aQuienLlamar([]), 'almacén');
 });
