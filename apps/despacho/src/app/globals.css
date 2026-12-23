@@ -11116,3 +11116,15 @@ a.tb-dia:hover { background: #f8faf8; }
 .paginas-eventos a { display: inline-flex; align-items: center; min-height: var(--a44, 44px); }
 tr.solo-pdf { display: none; }
 @media print { tr.solo-pdf { display: table-row; } }
+
+/* HIS-EXT del turno: registro de lo usado o constancia de que no se usó. */
+.hx { margin: var(--e12, 12px) 0; }
+.hx-opciones { display: grid; grid-template-columns: 1.7fr 1fr; gap: var(--e16, 16px); align-items: start; margin-top: var(--e12, 12px); }
+.hx-form { display: flex; flex-direction: column; gap: var(--e10, 10px); align-items: stretch; margin: 0; }
+.hx-form > .boton { align-self: flex-start; }
+.hx-campos { display: grid; grid-template-columns: 1fr 1.2fr 1.5fr; gap: var(--e10, 10px); align-items: end; }
+.hx-form label { margin: 0; }
+.hx-total { display: flex; align-items: center; gap: 8px; min-height: var(--a44, 44px); }
+.hx-total input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; }
+.hx-corregir { margin-top: var(--e10, 10px); }
+@media (max-width: 800px) { .hx-opciones, .hx-campos { grid-template-columns: 1fr; } }
