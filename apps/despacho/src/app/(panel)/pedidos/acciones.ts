@@ -362,3 +362,41 @@ export async function fijarPuntoMedicion(pedido: string, _: Resultado | null, f:
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Punto de medición guardado.' };
 }
+
+/** Propone reconocer hechos anteriores al sistema (entrega, venta local, cobro, factura). No cambia nada hasta que Gerencia la aplique. */
+export async function proponerRegularizacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const monto = texto(f, 'cobro_monto');
+  const importe = monto ? leerNumero(monto) : null;
+  if (monto && (importe == null || importe <= 0)) return { ok: false, mensaje: 'Revise el importe cobrado.', campo: 'cobro_monto', errorCampo: 'Número no válido.' };
+  const entrega = f.get('entrega') === 'si';
+  if (entrega && !esFecha(texto(f, 'entrega_fecha'))) return { ok: false, mensaje: 'Escriba la fecha de la última entrega.', campo: 'entrega_fecha', errorCampo: 'Dato obligatorio.' };
+  if (importe != null && !texto(f, 'archivo')) return { ok: false, mensaje: 'Adjunte el comprobante del cobro.' };
+  // Los datos del cobro solo viajan si hay importe: una moneda elegida sin importe no es un cobro.
+  const cobro = importe == null ? {} : Object.fromEntries(['cobro_moneda', 'cobro_fecha', 'cobro_cuenta', 'cobro_operacion'].map((k) => [k, texto(f, k)]));
+  const datos = {
+    entrega, entrega_fecha: texto(f, 'entrega_fecha'), notas: f.getAll('nota').map(String), cobro_monto: importe, ...cobro,
+    ...Object.fromEntries(['factura_numero', 'factura_fecha', 'motivo', 'respaldo', 'diferencia_motivo', 'archivo'].map((k) => [k, texto(f, k)])),
+  };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_proponer', { p_pedido: pedido, p_datos: datos });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Propuesta enviada. Falta que Gerencia General la aplique.' };
+}
+
+/** Gerencia General aplica o rechaza la regularización. */
+export async function decidirRegularizacion(pedido: string, id: string, aplicar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_decidir', { p_id: id, p_aplicar: aplicar, p_nota: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/pedidos', 'layout');
+  return { ok: true, mensaje: aplicar ? 'Regularización aplicada.' : 'Propuesta rechazada.' };
+}
+
+export async function anularRegularizacion(pedido: string, id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reg_pedido_anular', { p_id: id, p_motivo: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/pedidos', 'layout');
+  return { ok: true, mensaje: 'Regularización anulada. El pedido volvió a como estaba.' };
+}
