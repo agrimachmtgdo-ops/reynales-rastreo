@@ -37,8 +37,8 @@ end $$;
 create function pg_temp.sha(t text) returns text language sql as $$ select encode(sha256(convert_to(t, 'UTF8')), 'hex') $$;
 
 -- CUF ficticio, armado con el algoritmo que publica el SIN (emisor inventado). Es una implementación aparte de la que se prueba.
-create function pg_temp.cuf(p_numero bigint, p_sucursal int default 0, p_cuando text default '20260614101500123', p_control text default 'A19E23EF34124CD', p_nit bigint default 1000000600, p_punto int default 0) returns text language plpgsql as $$
-declare b text := lpad(p_nit::text, 13, '0') || p_cuando || lpad(p_sucursal::text, 4, '0') || '11101' || lpad(p_numero::text, 10, '0') || lpad(p_punto::text, 4, '0'); m int; n numeric; r text := '';
+create function pg_temp.cuf(p_numero bigint, p_sucursal int default 0, p_cuando text default '20260614101500123', p_control text default 'A19E23EF34124CD', p_nit bigint default 1000000600, p_punto int default 0, p_clase text default '11101') returns text language plpgsql as $$
+declare b text := lpad(p_nit::text, 13, '0') || p_cuando || lpad(p_sucursal::text, 4, '0') || p_clase || lpad(p_numero::text, 10, '0') || lpad(p_punto::text, 4, '0'); m int; n numeric; r text := '';
 begin
   select sum(substr(b, 54 - k, 1)::int * (array[2,3,4,5,6,7,8,9])[(k - 1) % 8 + 1]) % 11 into m from generate_series(1, 53) k;
   n := (b || case when m = 10 then 1 else m end)::numeric;
@@ -152,7 +152,7 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.gd_expediente_ca
 select public.gd_expediente_cambiar(:'x1', 2, jsonb_build_object('responsable_id', :'cex'), 'Pasa a Comercio Exterior');
 select pg_temp.verificar((select count(*) = 1 and bool_and(id = :'m1') from public.gd_enlazables(:'x1', 'mision')) and not exists (select 1 from public.gd_enlazables(:'x1', 'factura_erp')) and not exists (select 1 from public.gd_enlazables(:'n1', 'mision')), 'solo se ofrece enlazar lo del cliente del expediente; las facturas de Finanzas, no a comercial');
 select public.gd_vincular(:'x1', 'mision', :'m1');
-select pg_temp.registrar(:'x1', jsonb_build_object('cuf', pg_temp.cuf(102), 'numero', '102', 'moneda', 'USD', 'total', 9000)) as rx \gset
+select pg_temp.registrar(:'x1', jsonb_build_object('cuf', pg_temp.cuf(102, p_clase => '11203'), 'numero', '102', 'moneda', 'USD', 'total', 9000)) as rx \gset
 select :'rx'::jsonb ->> 'id' as f2, :'rx'::jsonb ->> 'documento_id' as df2 \gset
 select pg_temp.carga(:'df2', 'f102'); select public.gd_factura_validar(:'f2', 1);
 select pg_temp.docu(:'x1', 'lista_empaque', 'LE-1');
@@ -386,7 +386,7 @@ reset role; set local session_replication_role = replica; update public.asignaci
 insert into public.eventos (asignacion_id, tipo, etapa_nueva, ocurrido_en, origen) values (:'a1', 'cambio_etapa', 'en_ruta', '2026-06-18 09:00-04', 'geocerca');
 set local session_replication_role = origin; select pg_temp.como(:'gg'); set local role authenticated;
 select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | hoy ' || pg_temp.dmy(pg_temp.hoy()), 'el GPS «en ruta» no fija la fecha de la operación');
-select pg_temp.registrar(:'h1', jsonb_build_object('cuf', pg_temp.cuf(301), 'numero', '301', 'moneda', 'USD', 'total', 900));
+select pg_temp.registrar(:'h1', jsonb_build_object('cuf', pg_temp.cuf(301, p_clase => '11203'), 'numero', '301', 'moneda', 'USD', 'total', 900));
 select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | factura 14/06/2026', 'sin salida ni DEX vale la emisión de la factura');
 select public.gd_documento_crear(jsonb_build_object('expediente_id', :'h1', 'tipo', 'dex', 'numero', 'DEX-F-2', 'fecha', '2026-06-16'));
 select pg_temp.verificar(pg_temp.est(:'h1') = 'falta | dex 16/06/2026', 'y la fecha de la DEX gana a la de la factura');
@@ -429,7 +429,7 @@ rollback to savepoint vigencia;
 -- 5 · Buscador ---------------------------------------------------------------------------------------------------------------------------
 create function pg_temp.busca(p jsonb) returns text language sql as $$ select coalesce(string_agg(x ->> 'titulo', ', ' order by x ->> 'titulo'), '') from jsonb_array_elements(public.gd_bandeja('{"estado":"todos"}'::jsonb || p) -> 'filas') x $$;
 select pg_temp.verificar(pg_temp.busca('{"q":"0101"}') = 'Harina para Balanceados' and pg_temp.busca('{"q":"dex-ficticia"}') = 'Harina a Perú' and pg_temp.busca('{"q":"ficti602"}') = 'Harina a Perú' and pg_temp.busca('{"q":"PERÚ"}') = 'Harina a Perú' and pg_temp.busca('{"q":"peru"}') = 'Harina a Perú'
-  and pg_temp.busca('{"q":"inventados"}') = 'Harina para Balanceados' and pg_temp.busca(jsonb_build_object('q', lower(pg_temp.cuf(102)))) = 'Harina a Perú', 'busca por factura, documento, misión, título, cliente y CUF, con o sin tildes');
+  and pg_temp.busca('{"q":"inventados"}') = 'Harina para Balanceados' and pg_temp.busca(jsonb_build_object('q', lower(pg_temp.cuf(102, p_clase => '11203')))) = 'Harina a Perú', 'busca por factura, documento, misión, título, cliente y CUF, con o sin tildes');
 select pg_temp.verificar(pg_temp.busca('{"q":"%"}') = '' and pg_temp.busca('{"q":"har_na"}') = '', 'un comodín se busca como texto');
 select pg_temp.verificar(pg_temp.busca('{"mercado":"exportacion"}') = 'Harina a Chile, Harina a Perú' and pg_temp.busca('{"pais":"CL"}') = 'Harina a Chile' and pg_temp.busca('{"alerta":"faltan"}') = 'Harina a Chile, Por clasificar' and pg_temp.busca('{"estado":"cerrado"}') = 'Harina a Perú, Harina para Balanceados', 'filtra por mercado, destino, faltantes y estado');
 

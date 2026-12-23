@@ -45,7 +45,7 @@ create table public.gd_factura_lineas (
   clase       text not null check (clase in ('producto', 'servicio')),
   codigo      text check (length(codigo) <= 60),
   descripcion text not null check (length(btrim(descripcion)) between 1 and 500),
-  producto_id uuid references public.productos (id) on delete restrict,
+  producto_id uuid,                                          -- del catálogo del ERP; sin clave foránea, para no condicionar ese módulo
   unidad      text check (length(unidad) <= 60),             -- como la dice la factura
   cantidad    numeric(20, 6) not null check (cantidad > 0),
   kg_unidad   numeric(20, 6) check (kg_unidad > 0),
@@ -131,6 +131,18 @@ begin
   return r;
 end $$;
 
+-- Las cuentas se repiten cada vez que cambia un dato del que dependen, venga de donde venga: registro a mano, lectura, rectificación o un
+-- expediente que pasa de nacional a exportación.
+create function public.gd__factura_revisar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin perform public.gd__detalle_observar(new.id); return null; end $$;
+create trigger gd_facturas_revisar after insert or update of cuf_base, moneda, total, mercaderia, flete_nacional, flete_internacional, otros_gastos, descuento, tipo_cambio, total_bob on public.gd_facturas
+  for each row execute function public.gd__factura_revisar();
+create function public.gd__mercado_revisar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin perform public.gd__detalle_observar(f.id) from public.gd_facturas f where f.expediente_id = new.id and f.etapa <> 'descartada'; return null; end $$;
+create trigger gd_expedientes_mercado after update of mercado on public.gd_expedientes for each row when (new.mercado is distinct from old.mercado) execute function public.gd__mercado_revisar();
+
 -- 4 · Guardar el detalle ------------------------------------------------------------------------------------------------------------------
 -- p: total_bob, incoterm y lineas [{clase, codigo, descripcion, producto_id, unidad, cantidad, kg_unidad, precio, descuento, importe}].
 -- Cambiarlo exige motivo y deshace la validación. La identidad de la factura no se toca aquí.
@@ -151,6 +163,7 @@ begin
   update public.gd_factura_lineas set activo = false where factura_id = f.id and activo;
   for x in select * from jsonb_array_elements(p -> 'lineas') loop
     v_n := v_n + 1; v_propio := public.gd__kg_unidad(x ->> 'unidad'); v_kg := coalesce((x ->> 'kg_unidad')::numeric, v_propio);
+    if nullif(x ->> 'producto_id', '') is not null and not exists (select 1 from public.productos where id = (x ->> 'producto_id')::uuid) then raise exception 'Renglón %: ese producto no está en el catálogo.', v_n; end if;
     if x ->> 'clase' = 'servicio' then v_kg := null;
     elsif v_propio is not null and v_kg <> v_propio then raise exception 'Renglón %: una unidad en % tiene % kg.', v_n, lower(x ->> 'unidad'), v_propio; end if;
     insert into public.gd_factura_lineas (factura_id, juego, renglon, clase, codigo, descripcion, producto_id, unidad, cantidad, kg_unidad, precio, descuento, importe)
@@ -239,7 +252,6 @@ begin
   elsif v_mano and c ->> 'cuf' is not null then perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'lecturas_distintas', 'critica', 'Se escribió un CUF distinto del que se lee en el archivo (' || left(c ->> 'cuf', 80) || ').');
   elsif v_mano then perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'cuf_a_mano', 'importante', 'El CUF se escribió a mano: no se pudo leer del archivo.');
   elsif c ->> 'estado' like 'solo%' then perform public.gd__observar(f.expediente_id, f.documento_id, f.id, 'una_sola_lectura', 'importante', case c ->> 'estado' when 'solo_qr' then 'El CUF se leyó solo del QR: falta la segunda lectura en el texto.' when 'solo_texto' then 'El CUF se leyó solo del texto: no se encontró el QR.' else 'El CUF se leyó solo por OCR: no se encontró el QR.' end); end if;
-  perform public.gd__detalle_observar(f.id);
   return r || jsonb_build_object('comparacion', c, 'revision', f.revision);
 end $$;
 
@@ -269,15 +281,15 @@ begin
   bloque as (
     select m.mercado, jsonb_build_object('facturas', (select count(*) from juicio j where j.mercado = m.mercado and cardinality(j.motivos) = 0), 'sin_comprobar', (select count(*) from juicio j where j.mercado = m.mercado and cardinality(j.motivos) = 0 and j.estado_sin <> 'vigente'),
         'productos', coalesce((select jsonb_agg(jsonb_build_object('producto_id', y.producto_id, 'producto', y.nombre, 'kg', y.kg, 'kg_sin_comprobar', y.kg_sin, 'facturas', y.n, 'importes', y.importes) order by y.nombre) from (
-            select c.producto_id, p.nombre, sum(c.kg) as kg, coalesce(sum(c.kg) filter (where c.estado_sin <> 'vigente'), 0) as kg_sin, count(distinct c.factura_id) as n,
+            select c.producto_id, coalesce(p.nombre, 'Producto retirado del catálogo') as nombre, sum(c.kg) as kg, coalesce(sum(c.kg) filter (where c.estado_sin <> 'vigente'), 0) as kg_sin, count(distinct c.factura_id) as n,
                    (select jsonb_object_agg(z.moneda, z.v) from (select d.moneda, sum(d.importe) as v from c d where d.mercado = m.mercado and d.producto_id = c.producto_id group by d.moneda) z) as importes
-              from c join public.productos p on p.id = c.producto_id where c.mercado = m.mercado group by c.producto_id, p.nombre) y), '[]'),
+              from c left join public.productos p on p.id = c.producto_id where c.mercado = m.mercado group by c.producto_id, p.nombre) y), '[]'),
         'gastos', coalesce((select jsonb_object_agg(z.moneda, z.v) from (select j.moneda, sum(coalesce(j.flete_nacional, 0) + coalesce(j.flete_internacional, 0) + coalesce(j.otros_gastos, 0)) as v from juicio j where j.mercado = m.mercado and cardinality(j.motivos) = 0 group by j.moneda) z), '{}'),
         'paises', case when m.mercado = 'exportacion' then coalesce((select jsonb_agg(jsonb_build_object('pais', z.pais, 'kg', z.kg) order by z.kg desc) from (select c.pais, sum(c.kg) as kg from c where c.mercado = 'exportacion' group by c.pais) z), '[]') end) as b
       from (values ('nacional'), ('exportacion')) m(mercado))
   select jsonb_build_object('desde', p_desde, 'hasta', p_hasta, 'nacional', (select b from bloque where mercado = 'nacional'), 'exportacion', (select b from bloque where mercado = 'exportacion'),
     'utilizacion', coalesce((select jsonb_agg(jsonb_build_object('producto_id', y.producto_id, 'producto', y.nombre, 'nacional_kg', y.n, 'exportacion_kg', y.x, 'total_kg', y.n + y.x) order by y.nombre)
-       from (select c.producto_id, p.nombre, coalesce(sum(c.kg) filter (where c.mercado = 'nacional'), 0) as n, coalesce(sum(c.kg) filter (where c.mercado = 'exportacion'), 0) as x from c join public.productos p on p.id = c.producto_id group by c.producto_id, p.nombre) y), '[]'),
+       from (select c.producto_id, coalesce(p.nombre, 'Producto retirado del catálogo') as nombre, coalesce(sum(c.kg) filter (where c.mercado = 'nacional'), 0) as n, coalesce(sum(c.kg) filter (where c.mercado = 'exportacion'), 0) as x from c left join public.productos p on p.id = c.producto_id group by c.producto_id, p.nombre) y), '[]'),
     'pendientes', coalesce((select jsonb_agg(jsonb_build_object('factura_id', j.id, 'numero', j.numero, 'fecha', j.fecha_emision, 'expediente_id', j.expediente_id, 'codigo', j.codigo, 'moneda', j.moneda, 'total', j.total, 'motivos', j.motivos) order by j.fecha_emision, j.numero) from juicio j where cardinality(j.motivos) > 0), '[]')) into r;
   return r;
 end $$;
@@ -287,7 +299,7 @@ do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('gd__cuf_clase', 'gd__factura_clase', 'gd__factura_mercado', 'gd__kg_unidad', 'gd__linea_fija', 'gd__detalle_faltas', 'gd__cifra', 'gd__detalle_observar', 'gd_factura_detalle', 'gd_factura_sugerir', 'gd__lecturas_comparar', 'gd_factura_comprobar', 'gd_factura_registrar_leida', 'gd_ventas_facturadas') loop
+     and p.proname in ('gd__cuf_clase', 'gd__factura_clase', 'gd__factura_mercado', 'gd__kg_unidad', 'gd__linea_fija', 'gd__detalle_faltas', 'gd__cifra', 'gd__detalle_observar', 'gd__factura_revisar', 'gd__mercado_revisar', 'gd_factura_detalle', 'gd_factura_sugerir', 'gd__lecturas_comparar', 'gd_factura_comprobar', 'gd_factura_registrar_leida', 'gd_ventas_facturadas') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text not like 'gd\_\_%' then execute format('grant execute on function %s to authenticated', f); end if;
   end loop;

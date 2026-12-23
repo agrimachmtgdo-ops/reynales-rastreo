@@ -3,6 +3,9 @@ begin;
 do $$ begin
   if exists (select 1 from public.gd_factura_lineas) or exists (select 1 from public.gd_eventos where tipo = 'extraccion') then raise exception 'Hay facturas leídas o con detalle: la reversión los perdería.'; end if;
 end $$;
+drop trigger gd_facturas_revisar on public.gd_facturas;
+drop trigger gd_expedientes_mercado on public.gd_expedientes;
+drop function public.gd__factura_revisar(), public.gd__mercado_revisar();
 drop function public.gd_ventas_facturadas(date, date, uuid), public.gd_factura_registrar_leida(jsonb, jsonb, jsonb), public.gd_factura_comprobar(uuid, jsonb), public.gd__lecturas_comparar(jsonb), public.gd_factura_sugerir(jsonb), public.gd_factura_detalle(uuid, integer, jsonb, text), public.gd__detalle_observar(uuid), public.gd__detalle_faltas(uuid), public.gd__cifra(numeric);
 drop table public.gd_factura_lineas;
 drop function public.gd__linea_fija(), public.gd__kg_unidad(text), public.gd__factura_mercado(integer, text);

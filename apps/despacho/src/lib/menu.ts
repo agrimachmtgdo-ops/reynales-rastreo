@@ -69,6 +69,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/expedientes', modulo: 'gestion_documental', texto: 'Bandeja', ver: expedientes },
         { href: '/expedientes/corporativos', modulo: 'gestion_documental', texto: 'Certificados de la empresa', claves: 'vigencia vencimiento origen fitosanitario', ver: expedientes },
         { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos físicos', claves: 'carga salida camion', ver: todosLosExpedientes },
+        { href: '/expedientes/ventas', modulo: 'gestion_documental', texto: 'Ventas facturadas', claves: 'nacional exportacion utilizacion caipj facturado kilos', ver: todosLosExpedientes },
         { href: '/expedientes/panel', modulo: 'gestion_documental', texto: 'Panel de control', claves: 'gerencia faltantes responsables requisitos', ver: todosLosExpedientes },
       ] },
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', claves: 'lista de precios', ver: comercial,

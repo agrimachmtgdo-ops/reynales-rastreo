@@ -29,7 +29,7 @@ test('secciones según la persona; sin respuesta de la base, ninguna', () => {
   const s = (x: object) => seccionesDe({ ...SIN_ACCESO, ...x }).map((y) => y.href);
   assert.deepEqual(s({}), []); assert.deepEqual(seccionesDe(leerYo(null)), []);
   assert.deepEqual(s({ almacen: true }), ['/expedientes/movimientos']); assert.deepEqual(s({ ve: true, comex: true }), ['/expedientes', '/expedientes/corporativos']);
-  assert.equal(s({ ve: true, ve_todo: true }).length, 4);
+  assert.deepEqual(s({ ve: true, ve_todo: true }), ['/expedientes', '/expedientes/corporativos', '/expedientes/movimientos', '/expedientes/ventas', '/expedientes/panel']);
 });
 test('menú: cada área ve lo suyo y, apagado el módulo, nadie', () => {
   assert.deepEqual(rutas(permisosDe(['comercial'], [], 'comercial')), ['/expedientes', '/expedientes', '/expedientes/corporativos']);

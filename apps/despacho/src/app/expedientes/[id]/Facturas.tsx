@@ -1,27 +1,33 @@
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { condicionFiscal, enCampo, estadoVinculacion, importe } from '@/lib/gd/textos';
+import { condicionFiscal, enCampo, estadoVinculacion, importe, kilos } from '@/lib/gd/textos';
 import { Chip } from '../../(panel)/erp/Controles';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
-import { confirmarVinculo, desvincular, enlazar, estadoSin, rechazarVinculo, rectificarFactura, registrarFactura, validarFactura } from '../acciones';
+import { confirmarVinculo, desvincular, enlazar, estadoSin, guardarDetalle, rechazarVinculo, rectificarFactura, registrarFactura, validarFactura } from '../acciones';
 import CargarArchivo from '../CargarArchivo';
 import Dialogo from '../Dialogo';
 import VerArchivo from '../VerArchivo';
-import { versiones, type Contexto, type Factura, type Vinculacion } from './tipos';
+import LeerFactura from './LeerFactura';
+import Renglones from './Renglones';
+import { versiones, type Contexto, type Factura, type Linea, type Vinculacion } from './tipos';
 
 /** Facturas del SIN de este expediente: identidad (NIT y CUF), validación, vigencia ante el SIN y vinculación con Finanzas. */
-export default async function Facturas({ c }: { c: Contexto }) {
-  const { data } = c.yo.valida && c.editable && c.facturas.length ? await (await crearClienteServidor()).rpc('gd_enlazables', { p_expediente: c.expediente.id, p_tipo: 'factura_erp' }) : { data: [] };
+export default async function Facturas({ c, productos }: { c: Contexto; productos: { id: string; nombre: string }[] }) {
+  const supabase = await crearClienteServidor();
+  const [{ data }, detalle] = await Promise.all([c.yo.valida && c.editable && c.facturas.length ? supabase.rpc('gd_enlazables', { p_expediente: c.expediente.id, p_tipo: 'factura_erp' }) : Promise.resolve({ data: [] }),
+    c.facturas.length ? supabase.from('gd_factura_lineas').select('factura_id, renglon, clase, codigo, descripcion, producto_id, unidad, cantidad, kg_unidad, kg, precio, descuento, importe').in('factura_id', c.facturas.map((f) => f.id)).eq('activo', true).order('renglon') : Promise.resolve({ data: [] })]);
+  const lineas = (detalle.data ?? []) as Linea[]; const exportacion = c.expediente.mercado === 'exportacion';
   const deFinanzas = (data ?? []) as { id: string; texto: string; detalle: string }[];
   const vivas = c.facturas.filter((f) => f.etapa !== 'descartada');
   return (
     <>
       {vivas.length === 0 ? <section className="erp-tarjeta"><p className="erp-vacio">Todavía no hay facturas. Se puede trabajar el expediente sin ella y registrarla cuando se emita.</p></section> : null}
-      {vivas.map((f) => <Tarjeta key={f.id} f={f} c={c} v={c.vinculacion.find((x) => x.factura_id === f.id)} deFinanzas={deFinanzas} />)}
+      {vivas.map((f) => <Tarjeta key={f.id} f={f} c={c} v={c.vinculacion.find((x) => x.factura_id === f.id)} deFinanzas={deFinanzas} lineas={lineas.filter((x) => x.factura_id === f.id)} productos={productos} />)}
+      {c.editable ? <LeerFactura expediente={c.expediente.id} exportacion={exportacion} productos={productos} recibe={c.yo.recibe_archivos} /> : null}
       {c.editable ? (
-        <details className="gd-plegable"><summary>Registrar una factura del SIN</summary>
-          <FormularioAccion accion={registrarFactura} boton="Registrar factura"><input type="hidden" name="expediente" value={c.expediente.id} /><Campos exportacion={c.expediente.mercado === 'exportacion'} /></FormularioAccion>
+        <details className="gd-plegable"><summary>Registrar una factura a mano</summary>
+          <FormularioAccion accion={registrarFactura} boton="Registrar factura"><input type="hidden" name="expediente" value={c.expediente.id} /><Campos exportacion={exportacion} /></FormularioAccion>
         </details>) : null}
     </>
   );
@@ -46,7 +52,33 @@ function Campos({ f, exportacion }: { f?: Factura; exportacion: boolean }) {
   );
 }
 
-function Tarjeta({ f, c, v, deFinanzas }: { f: Factura; c: Contexto; v?: Vinculacion; deFinanzas: { id: string; texto: string; detalle: string }[] }) {
+const CLASE: Record<number, string> = { 1: 'Venta nacional', 3: 'Comercial de exportación' };
+/** Productos de la factura con sus kilos, y el formulario para completarlos. */
+function Detalle({ f, lineas, productos, editable, contable, ocultos, exportacion }: { f: Factura; lineas: Linea[]; productos: { id: string; nombre: string }[]; editable: boolean; contable: boolean; ocultos: React.ReactNode; exportacion: boolean }) {
+  const nombre = (id: string | null) => productos.find((p) => p.id === id)?.nombre;
+  const puede = editable && (f.etapa !== 'validada' || contable);
+  return (
+    <>
+      {lineas.length ? (
+        <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
+          <thead><tr><th>Producto</th><th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Importe</th><th className="num">Kilos</th></tr></thead>
+          <tbody>{lineas.map((x) => (
+            <tr key={x.renglon}><td>{x.descripcion}<br /><small className={x.clase === 'producto' && !x.producto_id ? 'gd-alerta' : undefined}>{x.clase === 'servicio' ? 'Flete o servicio: no suma kilos' : nombre(x.producto_id) ?? 'Falta relacionarlo con un producto del ERP'}</small></td>
+              <td className="num">{Number(x.cantidad).toLocaleString('es-BO', { maximumFractionDigits: 5 })} {x.unidad?.toLowerCase()}</td><td className="num">{importe(x.precio)}</td><td className="num">{importe(x.importe)}</td><td className="num">{x.clase === 'servicio' ? '—' : x.kg === null ? 'Faltan' : kilos(x.kg)}</td></tr>))}</tbody></table></div>)
+        : <p className="ayuda">Falta el detalle de productos: sin él la factura no se cuenta en las ventas facturadas.</p>}
+      {puede ? (
+        <details className="gd-plegable"><summary>{lineas.length ? 'Corregir el detalle de productos' : 'Escribir el detalle de productos'}</summary>
+          <FormularioAccion accion={guardarDetalle} boton="Guardar detalle">{ocultos}
+            <Renglones key={f.revision} productos={productos} iniciales={lineas.map((x) => ({ clase: x.clase, codigo: x.codigo ?? '', descripcion: x.descripcion, producto_id: x.producto_id ?? '', unidad: x.unidad ?? '', cantidad: enCampo(x.cantidad), kg_unidad: enCampo(x.kg_unidad), precio: enCampo(x.precio), descuento: Number(x.descuento) ? enCampo(x.descuento) : '', importe: enCampo(x.importe) }))} />
+            <div className="erp-rejilla tres">
+              {exportacion ? <><label className="erp-campo">Total en bolivianos<input name="total_bob" inputMode="decimal" maxLength={20} defaultValue={enCampo(f.total_bob)} /></label><label className="erp-campo">Incoterm<input name="incoterm" maxLength={20} defaultValue={f.incoterm ?? ''} /></label></> : null}
+              {lineas.length || f.etapa === 'validada' ? <label className="erp-campo ancho">Motivo<input name="motivo" required minLength={5} maxLength={300} /></label> : null}
+            </div></FormularioAccion></details>) : null}
+    </>
+  );
+}
+
+function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Contexto; v?: Vinculacion; deFinanzas: { id: string; texto: string; detalle: string }[]; lineas: Linea[]; productos: { id: string; nombre: string }[] }) {
   const { yo, editable, expediente: e } = c;
   const doc = c.documentos.find((d) => d.id === f.documento_id); const vs = versiones(doc); const titulo = `Factura ${f.numero ?? 'sin número'}`;
   const fiscal = condicionFiscal(v?.condicion_fiscal); const enlace = estadoVinculacion(v?.estado);
@@ -74,9 +106,12 @@ function Tarjeta({ f, c, v, deFinanzas }: { f: Factura; c: Contexto; v?: Vincula
           <div style={{ gridColumn: '1 / -1' }}><dt>CUF</dt><dd className="gd-cuf">{f.cuf ?? f.cuf_leido ?? 'Sin CUF'}</dd></div>
           <div><dt>NIT del emisor</dt><dd>{f.emisor_nit ?? '—'}</dd></div><div><dt>Fecha</dt><dd>{fechaBo(f.fecha_emision)}</dd></div>
           <div><dt>Comprador</dt><dd>{f.comprador ?? '—'}</dd></div><div><dt>Total</dt><dd><strong>{importe(f.total, f.moneda)}</strong></dd></div>
+          {f.sector ? <div><dt>Clase según el CUF</dt><dd>{CLASE[f.sector] ?? `Otra (sector ${f.sector} del SIN)`}</dd></div> : null}
+          {f.moneda === 'USD' && f.total_bob !== null ? <div><dt>En bolivianos</dt><dd>{importe(f.total_bob, 'BOB')}{f.tipo_cambio ? ` · cambio ${f.tipo_cambio}` : ''}</dd></div> : null}
           {partes.length ? <div style={{ gridColumn: '1 / -1' }}><dt>Desglose</dt><dd>{partes.map(([k, x]) => `${x} ${importe(f[k])}`).join(' · ')}</dd></div> : null}
           {reemplazo || f.sustituida_por ? <div><dt>La reemplaza</dt><dd>{reemplazo?.numero ? `Factura ${reemplazo.numero}` : 'Otra factura'}</dd></div> : null}
         </dl>
+        <Detalle f={f} lineas={lineas} productos={productos} editable={editable} contable={yo.valida} ocultos={ocultos} exportacion={e.mercado === 'exportacion'} />
         {v?.condicion_fiscal === 'pendiente_de_comprobacion' ? <p className="erp-aviso espera">Se puede trabajar con ella, pero no cuenta como fiscalmente confirmada hasta que Contabilidad cargue la consulta del SIN.</p> : null}
         {editable && yo.valida && f.cuf ? (
           <details className="gd-plegable"><summary>Estado ante el SIN</summary><div>

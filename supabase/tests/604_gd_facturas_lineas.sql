@@ -140,6 +140,17 @@ select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.prueba(%L, %L)'
 select pg_temp.verificar(pg_temp.prueba(:'f1', jsonb_build_array(pg_temp.linea('H', 40, 300, 11990, jsonb_build_object('producto_id', :'pr1', 'descuento', 10)), pg_temp.linea('Flete a planta', 1, 10, 10, '{"clase":"servicio","unidad":"UNIDAD (SERVICIOS)"}'))) = '', 'descuento por renglón y flete como servicio: suma');
 select pg_temp.verificar((select kg is null and producto_id is null from public.gd_factura_lineas where factura_id = :'f1' and activo and clase = 'servicio'), 'el flete no pesa ni es producto');
 select pg_temp.verificar(pg_temp.prueba(:'f1', jsonb_build_array(pg_temp.linea('H', 40, 300, 12000, jsonb_build_object('producto_id', :'pr1'))), '{"total_bob":13000}') = 'cambio_no_cuadra/bloquea' and pg_temp.prueba(:'f1', jsonb_build_array(pg_temp.linea('H', 40, 300, 12000, jsonb_build_object('producto_id', :'pr1'))), '{"total_bob":12000}') = '', 'en bolivianos los dos totales deben ser el mismo');
+-- Las cuentas se repiten aunque el cambio venga de otro lado: una rectificación, o el expediente que cambia de mercado.
+select pg_temp.prueba(:'f1', jsonb_build_array(pg_temp.linea('H', 40, 300, 12000, jsonb_build_object('producto_id', :'pr1'))), '{"total_bob":12000}');
+select public.gd_factura_rectificar(:'f1', pg_temp.rev(:'f1'), '{"total":12500}', 'Total mal escrito');
+select pg_temp.verificar(pg_temp.abiertas(:'f1') like '%detalle_no_suma/bloquea%', 'rectificar el total repite las cuentas y bloquea');
+select public.gd_factura_rectificar(:'f1', pg_temp.rev(:'f1'), '{"total":12000}', 'Total corregido');
+select pg_temp.verificar(pg_temp.abiertas(:'f1') = '', 'al corregirlo, la observación se cierra sola');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_detalle(%L, %s, %L, ''Producto inventado'')', :'f1', pg_temp.rev(:'f1'), jsonb_build_object('lineas', jsonb_build_array(pg_temp.linea('H', 40, 300, 12000, '{"producto_id":"00000000-0000-4000-8000-0000000000ff"}'))))) like '%no está en el catálogo%', 'un producto que no existe no se acepta');
+select public.gd_expediente_cambiar(:'n1', (select revision from public.gd_expedientes where id = :'n1'), '{"mercado":"exportacion"}', 'Cambio de prueba');
+select pg_temp.verificar(pg_temp.abiertas(:'f1') like '%mercado_distinto/bloquea%', 'si el expediente pasa a exportación, su factura de venta nacional bloquea');
+select public.gd_expediente_cambiar(:'n1', (select revision from public.gd_expedientes where id = :'n1'), '{"mercado":"nacional"}', 'Vuelve a nacional');
+select pg_temp.verificar(pg_temp.abiertas(:'f1') = '', 'y al volver a nacional se cierra sola');
 reset role;
 select pg_temp.verificar(public.gd__kg_unidad('QUINTAL') is null and public.gd__kg_unidad('Tonelada métrica') = 1000 and public.gd__kg_unidad('Kgs.') = 1, 'kilogramo y tonelada se reconocen; el quintal se pregunta');
 select pg_temp.verificar(pg_temp.error_de(format('update public.gd_factura_lineas set importe = 1 where factura_id = %L', :'f1')) like '%no se cambia ni se borra%' and pg_temp.error_de('delete from public.gd_factura_lineas') like '%no se cambia ni se borra%' and pg_temp.error_de(format('update public.gd_factura_lineas set activo = true where factura_id = %L', :'f1')) like '%no se cambia ni se borra%' and pg_temp.error_de('truncate public.gd_factura_lineas') is not null, 'ni siquiera desde el servidor se cambia, borra o revive un detalle guardado');
@@ -184,6 +195,30 @@ select pg_temp.verificar((select v #>> '{nacional,facturas}' = '1' and v #>> '{e
 select public.gd_factura_estado_sin(:'f1', pg_temp.rev(:'f1'), 'anulada', 'Anulada según la consulta');
 select pg_temp.verificar((select v #>> '{nacional,facturas}' = '0' and v #> '{nacional,productos}' = '[]' and v::text not like '%' || :'f1' || '%' from public.gd_ventas_facturadas('2026-06-01', '2026-06-30', :'pa') v), 'una anulada deja de contar en todos lados');
 select pg_temp.verificar((select v #>> '{exportacion,facturas}' = '0' and jsonb_array_length(v -> 'pendientes') = 3 from public.gd_ventas_facturadas('2026-07-01', '2026-07-31', :'pa') v) and pg_temp.error_de('select public.gd_ventas_facturadas(''2026-01-01'', ''2028-01-01'')') like '%400 días%', 'fuera del período no aparece; la que no tiene fecha se sigue avisando');
+-- El mismo producto vendido aquí y afuera, con flete como renglón, en otra planta y con lo que todavía no se puede contar (agosto).
+reset role; insert into public.unidades_negocio (nombre, orden) values ('Otra planta 604', 905) returning id as pb \gset
+select pg_temp.como(:'ven'); set local role authenticated;
+select public.gd_expediente_abrir(jsonb_build_object('titulo', 'Nacional en otra planta 604', 'unidad_id', :'pb', 'mercado', 'nacional', 'cliente_id', :'c2')) as n2 \gset
+create function pg_temp.agosto(p_exp uuid, p_num int, p_tipo text, p jsonb, p_lin jsonb) returns uuid language plpgsql as $$
+declare k text := pg_temp.cuf(p_num, p_cuando => '20260814101500123', p_tipo => p_tipo); f uuid;
+begin f := (pg_temp.leida(p_exp, jsonb_build_object('cuf', k, 'numero', p_num::text, 'fecha_emision', '2026-08-14') || (p - 'total_bob'), pg_temp.lee(k, k)) ->> 'id')::uuid;
+  perform public.gd_factura_detalle(f, 1, jsonb_build_object('lineas', p_lin, 'total_bob', p -> 'total_bob')); return f; end $$;
+select pg_temp.agosto(:'n1', 201, '11101', '{"moneda":"BOB","total":12500}', jsonb_build_array(pg_temp.linea('HARINA', 40, 300, 12000, jsonb_build_object('producto_id', :'pr1')), pg_temp.linea('Flete a planta', 1, 500, 500, '{"clase":"servicio"}'))) as a1 \gset
+select pg_temp.agosto(:'x1', 202, '11203', '{"moneda":"USD","tipo_cambio":10,"total":2000,"total_bob":20000}', jsonb_build_array(pg_temp.linea('HARINA', 10, 200, 2000, jsonb_build_object('producto_id', :'pr1')))) as a2 \gset
+select pg_temp.agosto(:'n2', 203, '11101', '{"moneda":"BOB","total":300}', jsonb_build_array(pg_temp.linea('HARINA', 1, 300, 300, jsonb_build_object('producto_id', :'pr1')))) as a3 \gset
+select pg_temp.agosto(:'n1', 204, '11101', '{"moneda":"BOB","total":700}', jsonb_build_array(pg_temp.linea('HARINA', 7, 100, 700, jsonb_build_object('producto_id', :'pr1', 'unidad', 'BOLSA')))) as a4 \gset
+select pg_temp.agosto(:'n1', 205, '11101', '{"moneda":"BOB","total":900}', jsonb_build_array(pg_temp.linea('HARINA', 3, 300, 900, jsonb_build_object('producto_id', :'pr1')))) as a5 \gset
+select pg_temp.agosto(:'x1', 206, '11203', '{"moneda":"USD","mercaderia":2000,"flete_internacional":100,"total":2050}', jsonb_build_array(pg_temp.linea('HARINA', 10, 195, 1950, jsonb_build_object('producto_id', :'pr1')))) as a6 \gset
+select pg_temp.verificar(pg_temp.abiertas(:'a6') = 'cambio_sin_comprobar/importante detalle_no_suma/bloquea', 'la mercadería mal sumada bloquea aunque el total cuadre, y sin tipo de cambio se avisa');
+select pg_temp.verificar(pg_temp.valida(:'a1') is null and pg_temp.valida(:'a2') is null and pg_temp.valida(:'a3') is null and pg_temp.valida(:'a4') is null, 'se validan cuatro; la quinta queda sin validar');
+select pg_temp.verificar(pg_temp.error_de(format('select public.gd_factura_registrar_leida(%L, ''[]'', ''{}'')', jsonb_build_object('expediente_id', :'n1', 'numero', '9'))) like '%huella%', 'sin la huella del archivo no se registra como leída');
+reset role; select pg_temp.como(:'con'); set local role authenticated;
+select public.gd_ventas_facturadas('2026-08-01', '2026-08-31', :'pa') as v \gset
+select pg_temp.verificar((select (v #>> '{nacional,productos,0,kg}')::numeric = 40000 and v #> '{nacional,productos,0,importes}' = '{"BOB":12000}' and jsonb_array_length(v #> '{nacional,productos}') = 1 and (v #>> '{exportacion,productos,0,kg}')::numeric = 10000 and v #> '{exportacion,productos,0,importes}' = '{"USD":2000}'
+  and (v #>> '{utilizacion,0,total_kg}')::numeric = 50000 from (select :'v'::jsonb as v) x), 'el mismo producto en ambos mercados: cada importe y cada kilo en su lado, sin el flete ni la otra planta; la utilización suma los dos');
+select pg_temp.verificar((select string_agg(p ->> 'numero' || ' ' || (p ->> 'motivos'), ' ' order by p ->> 'numero') = '204 ["Hay renglones sin kilos"] 205 ["Falta validarla"] 206 ["Falta validarla"]' from jsonb_array_elements(:'v'::jsonb -> 'pendientes') p where p ->> 'numero' like '20_'), 'sin kilos o sin validar no se cuenta, y dice por qué');
+select pg_temp.prueba(:'a1', jsonb_build_array(pg_temp.linea('HARINA', 40, 300, 12000, jsonb_build_object('producto_id', :'pr1')), pg_temp.linea('Flete', 1, 500, 500, '{"clase":"servicio"}')));
+select pg_temp.verificar((select etapa = 'registrada' from public.gd_facturas where id = :'a1'), 'si Contabilidad cambia el detalle de una validada, hay que validarla otra vez');
 reset role; select pg_temp.como(:'alm'); set local role authenticated;
 select pg_temp.verificar(pg_temp.error_de('select public.gd_ventas_facturadas(''2026-06-01'', ''2026-06-30'')') like '42501%' and pg_temp.error_de('select public.gd_factura_sugerir(''[]'')') like '42501%' and not exists (select 1 from public.gd_factura_lineas), 'Almacén no ve detalle, sugerencias ni ventas');
 reset role;

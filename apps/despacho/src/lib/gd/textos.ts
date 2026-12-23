@@ -17,6 +17,7 @@ export function seccionesDe(yo: Yo): { href: string; texto: string }[] {
     yo.ve && { href: '/expedientes', texto: 'Expedientes' },
     yo.ve && { href: '/expedientes/corporativos', texto: 'Certificados de la empresa' },
     (yo.almacen || yo.ve_todo) && { href: '/expedientes/movimientos', texto: 'Movimientos físicos' },
+    yo.ve_todo && { href: '/expedientes/ventas', texto: 'Ventas facturadas' },
     yo.ve_todo && { href: '/expedientes/panel', texto: 'Panel de control' },
   ].filter((x): x is { href: string; texto: string } => !!x);
 }
@@ -113,8 +114,8 @@ export const ENLACE: Record<string, string> = {
 };
 
 export interface Evento { id: number; en: string; actor: string; tipo: string; tabla: string; que: string | null; campos: string[] | null; motivo: string | null; antes: Record<string, unknown> | null; despues: Record<string, unknown> | null }
-const COSA: Record<string, string> = { gd_expedientes: 'el expediente', gd_documentos: 'un documento', gd_versiones: 'un archivo', gd_facturas: 'una factura', gd_vinculos: 'un enlace', gd_observaciones: 'una observación', gd_requisitos: 'un documento pedido' };
-const VERBO: Record<string, string> = { alta: 'Registró', cambio: 'Cambió', rectificacion: 'Rectificó', validacion: 'Validó', apertura: 'Abrió', repetido: 'Volvió a cargar', inconsistencia: 'Intentó enlazar', acceso_denegado: 'Intentó abrir' };
+const COSA: Record<string, string> = { gd_expedientes: 'el expediente', gd_documentos: 'un documento', gd_versiones: 'un archivo', gd_facturas: 'una factura', gd_factura_lineas: 'el detalle de una factura', gd_vinculos: 'un enlace', gd_observaciones: 'una observación', gd_requisitos: 'un documento pedido' };
+const VERBO: Record<string, string> = { alta: 'Registró', cambio: 'Cambió', rectificacion: 'Rectificó', validacion: 'Validó', apertura: 'Abrió', repetido: 'Volvió a cargar', inconsistencia: 'Intentó enlazar', acceso_denegado: 'Intentó abrir', extraccion: 'Leyó' };
 const CAMPO: Record<string, string> = {
   estado: 'estado', responsable_id: 'responsable', cliente_id: 'cliente', mercado: 'operación', pais: 'destino', titulo: 'nombre', vence: 'vencimiento', no_aplica: 'excepción', etapa: 'validación', estado_sin: 'estado ante el SIN',
   total: 'total', moneda: 'moneda', cuf: 'CUF', cuf_leido: 'CUF', numero: 'número', fecha_emision: 'fecha', respaldo_id: 'respaldo', sustituida_por: 'reemplazo', resolucion: 'resolución', activo: 'situación', vigencia: 'vigencia', vigente_desde: 'vigente desde', vigente_hasta: 'vigente hasta', productos: 'productos', modalidad: 'modalidad', comprador: 'comprador', mercaderia: 'mercadería',

@@ -7,7 +7,10 @@ export interface Factura {
   id: string; documento_id: string; emisor_nit: string | null; cuf: string | null; cuf_leido: string | null; numero: string | null; fecha_emision: string | null; comprador: string | null; comprador_nit: string | null; sucursal: number | null; punto_venta: number | null;
   moneda: string | null; tipo_cambio: number | null; mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null;
   estado_sin: string; etapa: string; respaldo_id: string | null; sustituida_por: string | null; revision: number;
+  /** De GD-03: clase de factura según su CUF (1 compra y venta, 3 comercial de exportación), total en bolivianos e Incoterm. */
+  sector: number | null; total_bob: number | null; incoterm: string | null;
 }
+export interface Linea { factura_id: string; renglon: number; clase: string; codigo: string | null; descripcion: string; producto_id: string | null; unidad: string | null; cantidad: number; kg_unidad: number | null; kg: number | null; precio: number; descuento: number; importe: number }
 export interface Vinculacion { factura_id: string; estado: string; vinculo_id: string | null; destino_tipo: string | null; destino_id: string | null; cambio_en_finanzas: boolean; dudas: string[]; pendientes: string[]; condicion_fiscal: string; fiscalmente_confirmada: boolean }
 export interface Enlace { id: string; tipo: string; destino_id: string; texto: string | null; detalle: string | null; factura_id: string | null; version_id: string | null; activo: boolean }
 export interface Observacion { id: string; documento_id: string | null; factura_id: string | null; regla: string; gravedad: string; detalle: string; responsable_id: string | null; vence: string | null; estado: string; resolucion: string | null; creado_en: string; resuelta_en: string | null }

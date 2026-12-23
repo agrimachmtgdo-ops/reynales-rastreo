@@ -182,7 +182,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
   # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
-  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql ]] && continue
+  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3281,6 +3281,18 @@ echo "→ ida y vuelta de la reversión (GD-02)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280605000100_gd_expediente.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd2_antes" - || { echo "FALLÓ: la reversión de GD-02 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280605000100_gd_expediente.sql
+# Gestión documental · GD-03: lectura de facturas, detalle y ventas facturadas. GD-01 y GD-02 deben seguir pasando igual.
+echo "→ GD-03 · facturas del SIN"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd3_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280620000100_gd_facturas_lineas.sql
+"${PSQL[@]}" -d "$DB" -f tests/604_gd_facturas_lineas.sql
+for t in 600_gd_base 602_gd_expediente; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (GD-03)"
+SALIDA=$({ echo "begin;"; echo "alter table public.gd_factura_lineas disable trigger all; alter table public.gd_factura_lineas drop constraint if exists gd_factura_lineas_factura_id_fkey; insert into public.gd_factura_lineas (factura_id, juego, renglon, clase, descripcion, cantidad, precio, descuento, importe) values (gen_random_uuid(), 1, 1, 'servicio', 'Con datos', 1, 1, 0, 1);"; cat revertir/20280620000100_gd_facturas_lineas.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"Hay facturas leídas"* ]] || { echo "FALLÓ: la reversión de GD-03 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280620000100_gd_facturas_lineas.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd3_antes" - || { echo "FALLÓ: la reversión de GD-03 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280620000100_gd_facturas_lineas.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

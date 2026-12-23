@@ -104,7 +104,7 @@ export default async function PaginaExpediente({ params, searchParams }: { param
       <nav className="segmento-estado gd-tabs" aria-label="Partes del expediente">
         {SECCIONES.map(([k, texto, n]) => <Link key={k} href={`/expedientes/${id}?ver=${k}`} aria-current={k === ver ? 'page' : undefined} scroll={false}>{texto}{n ? ` (${n})` : ''}</Link>)}
       </nav>
-      {ver === 'documentos' ? <Documentos c={c} nombre={nombre} /> : ver === 'facturas' ? <Facturas c={c} /> : ver === 'operacion' ? <Operacion c={c} />
+      {ver === 'documentos' ? <Documentos c={c} nombre={nombre} /> : ver === 'facturas' ? <Facturas c={c} productos={productos} /> : ver === 'operacion' ? <Operacion c={c} />
         : ver === 'observaciones' ? <Observaciones c={c} nombre={nombre} /> : <Historial expediente={id} antes={Number(q.antes) || null} audita={yo.audita} />}
     </>
   );
