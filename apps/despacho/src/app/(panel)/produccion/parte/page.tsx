@@ -153,7 +153,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                       <dd>{e.unidades ? `${Number(e.unidades).toLocaleString('es-BO')} · ` : ''}{kg(e.kg)}</dd></div>
                   ))}
                   {b.transferido_kg > 0 && <div><dt>Subproducto a silo</dt><dd>{kg(b.transferido_kg)}</dd></div>}
-                  <div><dt>Merma (pérdida){b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
+                  <div><dt>Descarte{b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
                     <dd>{kg(mh.perdidaKg)}{mh.perdidaPct != null ? ` · ${pct(mh.perdidaPct, 1)} de lo que entró` : ''}</dd></div>
                   <div><dt>HIS-EXT · aprovechado a silo</dt>
                     <dd>{kg(mh.hisExtKg)}{mh.hisExtPct != null ? ` · ${pct(mh.hisExtPct, 1)} de lo que entró` : ''}</dd></div>

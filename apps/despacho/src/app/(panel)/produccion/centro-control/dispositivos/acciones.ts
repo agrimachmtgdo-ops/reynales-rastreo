@@ -75,3 +75,19 @@ export async function activarDispositivo(_: ResultadoActivar, f: FormData): Prom
   revalidatePath('/produccion/centro-control');
   return { ok: true, mensaje: '' };
 }
+
+export type ResultadoEstado = { ok: boolean; mensaje: string } | null;
+
+/** GERENCIA O ADMINISTRADOR: estado de servicio. La base decide quién puede y exige la validación para operar. */
+export async function cambiarEstadoDispositivo(_: ResultadoEstado, f: FormData): Promise<ResultadoEstado> {
+  const id = String(f.get('id') ?? '');
+  const estado = String(f.get('estado') ?? '');
+  if (!UUID.test(id)) return { ok: false, mensaje: 'Dispositivo no válido: actualice la pantalla.' };
+  if (!estado) return { ok: false, mensaje: 'Elija el estado nuevo.' };
+  const datos = Object.fromEntries(['motivo', 'instalado_en', 'activado_en', 'lectura_inicial', 'validado_por'].map((k) => [k, String(f.get(k) ?? '').trim()]));
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('iot_cambiar_estado', { p_device: id, p_estado: estado, p_datos: datos });
+  if (error) return { ok: false, mensaje: mensajeError(error, 'No se pudo cambiar el estado. Intente de nuevo.') };
+  revalidatePath('/produccion/centro-control', 'layout');
+  return { ok: true, mensaje: 'Estado guardado.' };
+}

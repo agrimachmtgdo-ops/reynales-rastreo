@@ -30,13 +30,15 @@ export interface ResumenLinea {
   linea_id: string; linea: string; codigo: string | null; estimado: boolean; registro_consumo: string | null;
   capacidad_kg_h: number | null; desde: string; hasta: string;
   turnos: number; aprobados: number; provisionales: number;
+  /** Turnos históricos sin horas de máquina: no entran en horas, disponibilidad, OEE ni kg por hora. */
+  turnos_sin_horas?: number;
   envasado_kg: number; envasado_unidades: number; envasado_oficial_kg: number;
   llenado_kg: number; llenado_oficial_kg: number; produccion_kg: number;
   materia_prima_kg: number; soya_kg: number; aditivos_kg: number;
   his_ext_kg: number; descarte_kg: number; reproceso_kg: number; merma_kg: number;
   rendimiento_pct: number | null; dias_con_rendimiento: number; dias_sin_cierre: number;
   horas: {
-    horario_h: number; marcha_h: number; planificada_h: number; parada_min: number; fuente: 'horometro' | 'mixta' | 'horario';
+    horario_h: number; marcha_h: number; planificada_h: number; parada_min: number; fuente: 'horometro' | 'manual' | 'mixta' | 'horario' | 'desconocido';
     disponibilidad_pct: number | null;
     equipos: { id: string; nombre: string; marcha_h: number; turno_h: number; horometro_turnos: number; horario_turnos: number }[];
   };

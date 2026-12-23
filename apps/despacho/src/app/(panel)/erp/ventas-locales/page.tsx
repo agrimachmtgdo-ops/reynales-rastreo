@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { hoyLaPaz, num } from '@/lib/erp';
-import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, textoPago, tonoNota } from '@/lib/ventaLocal';
+import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, textoPago, tonoNota, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -89,16 +89,16 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const disponibles: Record<string, number> = {};
     const productos = [...new Set((precios[planta?.unidad_id ?? ''] ?? []).map((x) => x.producto_id))];
     if (productos.length > 0) {
-      const { data: lotes } = await supabase.from('lotes_producidos').select('producto_id, presentacion, saldo_unidades, estado, vence')
-        .in('producto_id', productos).gt('saldo_unidades', 0);
+      const { data: lotes } = await supabase.from('lotes_producidos').select('producto_id, presentacion, saldo_unidades, saldo_kg, estado, vence')
+        .in('producto_id', productos).gt('saldo_kg', 0);
       if (lotes) {
         // Con lotes legibles, todo producto de la lista muestra su disponible (0 si no hay); sin permiso no se muestra.
         for (const x of precios[planta!.unidad_id] ?? []) disponibles[clavePresentacion(x.producto_id, x.presentacion)] = 0;
         const hoyLp = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-        for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number; estado: string; vence: string | null }[]) {
+        for (const l of lotes as { producto_id: string; presentacion: string | null; saldo_unidades: number | null; saldo_kg: number; estado: string; vence: string | null }[]) {
           if (l.estado !== 'liberado' || (l.vence && l.vence < hoyLp)) continue;
           const k = clavePresentacion(l.producto_id, l.presentacion);
-          if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.saldo_unidades));
+          if (k in disponibles) disponibles[k] = (disponibles[k] ?? 0) + Math.floor(num(l.presentacion === 'granel' ? l.saldo_kg : l.saldo_unidades ?? 0));
         }
       }
     }
@@ -130,7 +130,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
             ) : <p className="erp-nota-firma">La planta de Yacuiba no está habilitada para venta local. Configúrela en «Precios y plantas».</p>}
             <ClienteNota clientes={(tercerosR.data ?? []) as ClienteVl[]} creditos={creditos} />
           </Seccion>
-          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco · sin IVA · deje el precio vacío para vender a precio de lista">
+          <Seccion n={2} titulo="Productos y precio" nota="Bs por saco (el descarte de soya, por kg) · sin IVA · deje el precio vacío para vender a precio de lista">
             <LineasNota precios={precios} descuentoMax={yo.descuento_max} disponibles={disponibles} />
           </Seccion>
           <Seccion n={3} titulo="Entrega">
@@ -251,12 +251,12 @@ export default async function PaginaVentasLocales({ searchParams }: {
             <div className="erp-tarjeta-cabeza"><h2>Productos</h2></div>
             <div className="erp-tabla-envoltura">
               <table className="erp-tabla">
-                <thead><tr><th>Producto</th><th className="num">Sacos</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
+                <thead><tr><th>Producto</th><th className="num">Cantidad</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio</th><th className="num">Importe</th></tr></thead>
                 <tbody>
                   {n.lineas.map((l) => (
                     <tr key={l.id}>
                       <td>{l.producto}<span className="erp-secundario">{PRESENTACIONES[l.presentacion] ?? l.presentacion}</span></td>
-                      <td className="num">{num(l.sacos).toLocaleString('es-BO')}</td>
+                      <td className="num">{num(l.sacos).toLocaleString('es-BO')} {unidadVenta(l.presentacion)}</td>
                       <td className="num">{bs(num(l.precio_lista))}</td>
                       <td className="num">{num(l.descuento_pct) > 0 ? `${num(l.descuento_pct).toLocaleString('es-BO')} %` : '—'}</td>
                       <td className="num">{bs(num(l.precio))}</td>
@@ -271,13 +271,13 @@ export default async function PaginaVentasLocales({ searchParams }: {
               </table>
             </div>
             {n.cargas.length > 0 && (
-              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} sacos del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
+              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} ${unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)} del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
             )}
             {n.devoluciones.length > 0 && (
               <ul className="erp-lista-simple">
                 {n.devoluciones.map((d) => (
                   <li key={d.id}>
-                    <span>Devolución de {num(d.sacos).toLocaleString('es-BO')} sacos · {bs(num(d.monto))} · {d.motivo}</span>
+                    <span>Devolución de {num(d.sacos).toLocaleString('es-BO')} {n.lineas.every((l) => l.presentacion === 'granel') ? 'kg' : 'sacos'} · {bs(num(d.monto))} · {d.motivo}</span>
                     <Chip tono={d.estado === 'aprobada' ? 'ok' : d.estado === 'rechazada' ? 'error' : 'espera'}>{d.estado === 'propuesta' ? 'Por aprobar' : d.estado === 'aprobada' ? 'Aprobada' : 'Rechazada'}</Chip>
                   </li>
                 ))}
@@ -290,15 +290,15 @@ export default async function PaginaVentasLocales({ searchParams }: {
                   <input type="hidden" name="id" value={n.id} /><input type="hidden" name="volver" value={vuelta} />
                   {n.cargas.filter((c) => !c.devuelta).map((c) => (
                     <label key={c.id} className="erp-campo">
-                      Lote {c.lote} · salieron {num(c.sacos).toLocaleString('es-BO')}
+                      Lote {c.lote} · salieron {num(c.sacos).toLocaleString('es-BO')} {unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)}
                       <input type="hidden" name="carga" value={c.id} />
-                      <input name={`dev_${c.id}`} inputMode="numeric" placeholder="Sacos que vuelven" />
+                      <input name={`dev_${c.id}`} inputMode="numeric" placeholder="Cuánto vuelve" />
                     </label>
                   ))}
                   <label className="erp-campo ancho">Motivo<input name="motivo" required minLength={3} maxLength={300} /></label>
                   <div className="erp-campo"><span>&nbsp;</span><BotonEnviar texto="Registrar devolución" /></div>
                 </form>
-                <p className="ayuda">La aprueba gerencia: entonces los sacos vuelven al lote y se emite la nota de crédito por el monto.</p>
+                <p className="ayuda">La aprueba gerencia: entonces la mercadería vuelve al lote y se emite la nota de crédito por el monto.</p>
               </details>
             )}
           </section>
@@ -366,7 +366,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
                     <td><Link href={`${RUTA}?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{n.planta} · {fechaCorta(n.fecha)}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}{n.ocasional ? ' · ocasional' : ''}</span></td>
                     <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{numeroFactura(n.factura_numero) ? ` · factura ${numeroFactura(n.factura_numero)}` : ''}</span></td>
-                    <td className="num">{num(n.sacos).toLocaleString('es-BO')}</td>
+                    <td className="num">{sacosNota(num(n.sacos))}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong>{num(n.descuento_max_pct) > 0 ? <span className="erp-secundario">desc. hasta {num(n.descuento_max_pct).toLocaleString('es-BO')} %</span> : null}</td>
                     <td><Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>{n.vendedor ? <span className="erp-secundario">{n.vendedor}</span> : null}</td>
                     <td>

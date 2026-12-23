@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { num } from '@/lib/erp';
-import { leerYoVl, MODALIDADES, PRESENTACIONES } from '@/lib/ventaLocal';
+import { leerYoVl, MODALIDADES, PRESENTACIONES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import BotonEnviar from '../../Envio';
@@ -21,7 +21,7 @@ type NotaCarga = {
   id: string; codigo: string; cliente: string; modalidad: string; destino: string | null; forma_pago: string; pagada: boolean; estado: string;
   placa: string | null; conductor: string | null; lineas: LineaCarga[] | null; cargas: { linea_id: string; lote: string; sacos: number }[]; salida_en: string | null;
 };
-type Lote = { id: string; codigo: string; producto_id: string; presentacion: string; saldo_unidades: number; estado: string; vence: string | null; fecha_produccion: string | null };
+type Lote = { id: string; codigo: string; producto_id: string; presentacion: string; saldo_unidades: number | null; saldo_kg: number; estado: string; vence: string | null; fecha_produccion: string | null };
 
 const ESTADO_CARGA: Record<string, { texto: string; tono: 'ok' | 'espera' | 'error' | 'neutral' }> = {
   lista: { texto: 'Lista para cargar', tono: 'ok' },
@@ -64,8 +64,8 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   const notas = (nData ?? []) as NotaCarga[];
   const productos = [...new Set(notas.filter((n) => n.estado === 'lista').flatMap((n) => (n.lineas ?? []).map((l) => l.producto_id)))];
   const { data: lData } = productos.length && yo.carga
-    ? await supabase.from('lotes_producidos').select('id, codigo, producto_id, presentacion, saldo_unidades, estado, vence, fecha_produccion')
-      .in('producto_id', productos).gt('saldo_unidades', 0).order('fecha_produccion', { ascending: true })
+    ? await supabase.from('lotes_producidos').select('id, codigo, producto_id, presentacion, saldo_unidades, saldo_kg, estado, vence, fecha_produccion')
+      .in('producto_id', productos).gt('saldo_kg', 0).order('fecha_produccion', { ascending: true })
     : { data: [] };
   const lotes = (lData ?? []) as Lote[];
   const volver = `${RUTA}?planta=${planta.unidad_id}`;
@@ -78,7 +78,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
         <Link className="boton secundario" href="/porteria">Portería</Link>
       </Encabezado>
       <ComoFunciona>
-        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige el lote de cada producto y escribe los sacos contados: deben ser exactamente los de la nota. Si un producto sale de dos lotes, use la segunda fila.</p>
+        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige el lote de cada producto y escribe los sacos contados: deben ser exactamente los de la nota. Si un producto sale de dos lotes, use la segunda fila. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
         <p>Los sacos se descuentan del lote al registrar la carga. Con el bloqueo de lotes encendido, un lote no liberado o vencido no se carga.</p>
         <p>Después, portería registra la salida con la placa y el conductor. Esta pantalla no muestra montos.</p>
       </ComoFunciona>
@@ -113,25 +113,25 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
                 <input type="hidden" name="volver" value={volver} />
                 <div className="erp-tabla-envoltura">
                   <table className="erp-tabla">
-                    <thead><tr><th>Producto</th><th className="num">Sacos de la nota</th><th>Lote</th><th className="num">Sacos contados</th></tr></thead>
+                    <thead><tr><th>Producto</th><th className="num">Cantidad de la nota</th><th>Lote</th><th className="num">Contado o pesado</th></tr></thead>
                     <tbody>
                       {(n.lineas ?? []).map((l) => {
                         const opciones = lotes.filter((x) => x.producto_id === l.producto_id && x.presentacion === l.presentacion);
                         return [0, 1].map((k) => (
                           <tr key={`${l.linea_id}-${k}`} className={k === 1 ? 'vl-fila-extra' : undefined}>
                             <td>{k === 0 ? <>{l.producto}<span className="erp-secundario">{PRESENTACIONES[l.presentacion] ?? l.presentacion}</span><input type="hidden" name="linea" value={l.linea_id} /></> : <span className="ayuda">Segundo lote (si hace falta)</span>}</td>
-                            <td className="num">{k === 0 ? num(l.sacos).toLocaleString('es-BO') : ''}</td>
+                            <td className="num">{k === 0 ? `${num(l.sacos).toLocaleString('es-BO')} ${unidadVenta(l.presentacion)}` : ''}</td>
                             <td>
                               <select name={`lote_${l.linea_id}_${k}`} defaultValue={k === 0 && opciones[0] ? opciones[0].id : ''} required={k === 0} aria-label={`Lote de ${l.producto}`}>
                                 <option value="">{opciones.length ? (k === 0 ? 'Elija…' : '—') : 'No hay lotes con saldo'}</option>
                                 {opciones.map((x) => (
                                   <option key={x.id} value={x.id}>
-                                    {x.codigo} · quedan {num(x.saldo_unidades).toLocaleString('es-BO')}{x.estado !== 'liberado' ? ` · ${x.estado.replace('_', ' ')}` : ''}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ''}
+                                    {x.codigo} · quedan {num(x.presentacion === 'granel' ? x.saldo_kg : x.saldo_unidades ?? 0).toLocaleString('es-BO')} {unidadVenta(x.presentacion)}{x.estado !== 'liberado' ? ` · ${x.estado.replace('_', ' ')}` : ''}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ''}
                                   </option>
                                 ))}
                               </select>
                             </td>
-                            <td className="num"><input name={`sacos_${l.linea_id}_${k}`} inputMode="numeric" className="vl-num" placeholder={k === 0 ? `de ${l.sacos}` : ''} required={k === 0} aria-label={`Sacos contados de ${l.producto}`} /></td>
+                            <td className="num"><input name={`sacos_${l.linea_id}_${k}`} inputMode="numeric" className="vl-num" placeholder={k === 0 ? `de ${l.sacos}` : ''} required={k === 0} aria-label={`${l.presentacion === 'granel' ? 'Kilos pesados' : 'Sacos contados'} de ${l.producto}`} /></td>
                           </tr>
                         ));
                       })}
@@ -146,7 +146,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
                   const cargado = n.cargas.filter((c) => c.linea_id === l.linea_id);
                   return (
                     <li key={l.linea_id}>
-                      <span>{l.producto} · {num(l.sacos).toLocaleString('es-BO')} sacos</span>
+                      <span>{l.producto} · {num(l.sacos).toLocaleString('es-BO')} {unidadVenta(l.presentacion)}</span>
                       <span className="ayuda">{cargado.length ? cargado.map((c) => `lote ${c.lote}: ${num(c.sacos).toLocaleString('es-BO')}`).join(' · ') : n.estado === 'por_cobrar' ? 'No cargar hasta que la contadora cobre' : '—'}</span>
                     </li>
                   );

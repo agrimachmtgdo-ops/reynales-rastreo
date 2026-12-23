@@ -30,7 +30,7 @@ export interface DatosCosto {
 }
 
 export const GRUPO_MERMA: Record<string, string> = {
-  descarte: 'Pérdida', his_ext: 'HIS-EXT', partido: 'Partido', reproceso: 'Reproceso (vuelve a la línea)', harina: 'Harina',
+  descarte: 'Descarte (valoración por validar)', his_ext: 'HIS-EXT', partido: 'Partido', reproceso: 'Reproceso (vuelve a la línea)', harina: 'Harina',
 };
 
 /** Número para Excel en español: coma decimal, sin separador de miles. */

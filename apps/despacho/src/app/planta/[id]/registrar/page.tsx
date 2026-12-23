@@ -26,6 +26,9 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   // Turnos · E1: en una línea con cierre del día, la soya, los aditivos y las mermas van al Cierre del día.
   if ((tipo === 'soya' || tipo === 'aditivo' || tipo === 'merma') && cierraPorDia(t.linea_producto, t.fecha)) redirect(`/planta/${id}`);
 
+  // Extrusión continua: los ingredientes se registran en el tablero de la línea, no aquí.
+  if (datos.linea && (tipo === 'soya' || tipo === 'aditivo')) redirect(`/planta/${id}`);
+
   const consumo = tipo === 'soya' || tipo === 'aditivo';
   let silos: SiloConsumo[] = [];
   let motivos: Opcion[] = [];

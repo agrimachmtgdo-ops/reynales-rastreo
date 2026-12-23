@@ -10,6 +10,8 @@ import {
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { horasCortas, type EstimadoTurno } from '@/lib/estimado';
 import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
+import TableroLinea from './TableroLinea';
+import type { LineaTurno } from '@/lib/lineaContinua';
 import { fijarHorasEfectivas, terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
@@ -35,6 +37,8 @@ export interface DatosTurno {
   faltantes?: FaltantesTurno | null;
   /** Auditoría de turnos · Fase B: controles del cierre que faltan en un turno cerrado (equipo, paradas, borrador). */
   controles?: string[];
+  /** Extrusión continua: fórmula, ingredientes y soya estimada (null si la línea no lo tiene activado). */
+  linea?: LineaTurno | null;
 }
 export interface FaltantesTurno {
   horas: { equipo_id: string; nombre: string }[];
@@ -95,7 +99,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   // T3b: sin la migración de mantenimiento, no hay aviso.
   const estimada = t.linea_producto?.registro_produccion === 'estimado';
   const pideDatos = estimada && t.estado !== 'abierto' && t.estado !== 'aprobado';
-  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo, { data: fal }, { data: ctl }] = await Promise.all([
+  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo, { data: fal }, { data: ctl }, { data: lin }] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
@@ -104,6 +108,8 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     estimada ? cargarVivoHarina(supabase, t) : Promise.resolve(null),
     pideDatos ? supabase.rpc('faltantes_cierre_turno', { p_turno: t.id }) : Promise.resolve({ data: null }),
     t.estado === 'cerrado' ? supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : Promise.resolve({ data: null }),
+    // Sin la migración o sin activar, la línea sigue como antes.
+    estimada ? supabase.rpc('turno_ingredientes_ver', { p_turno: t.id }) : Promise.resolve({ data: null }),
   ]);
   const controles = Array.isArray(ctl) ? (ctl as unknown[]).filter((x): x is string => typeof x === 'string') : [];
   const f = fal as ({ aplica?: boolean } & Partial<FaltantesTurno>) | null;
@@ -134,7 +140,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
     pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula,
-    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo, faltantes, controles };
+    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo, faltantes, controles, linea: (lin as LineaTurno | null)?.activo ? lin as LineaTurno : null };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -168,7 +174,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null, controles = [] } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null, controles = [], linea = null } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -190,7 +196,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     // Harina (obs. 5 y 17): no se envasa en el turno; se envasa del silo después de cerrar (enlace aparte, abajo).
     ...(estimada ? [] : [{ id: 'envasado', href: `${base}/envasar` }]),
     ...BOTONES_EVENTO.map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}` })),
-  ].filter((x) => !(porDia && delDia.has(x.id)));
+  ].filter((x) => !(porDia && delDia.has(x.id)) && !(linea && (x.id === 'soya' || x.id === 'aditivo')));
   // Botones grandes solo para lo que la línea registra por turno; lo demás, en «Más».
   // Harina: humedad (entrada y salida de extrusora), parada, merma, aditivos pesados y nota a la vista.
   const visibles = new Set(estimada ? ['humedad', 'parada', 'merma', 'aditivo', 'nota']
@@ -265,7 +271,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
       )}
       {faltantes.aditivos.length > 0 && (
         <p>Peso real de {faltantes.aditivos.map((a) => `${a.producto} (${a.codigo})`).join(', ')}.{' '}
-          {admite ? <Link href={`${base}/registrar?tipo=aditivo`}>+ Agregar aditivo</Link> : 'Pida a producción que reabra el turno para registrarlo.'}</p>
+          {linea ? 'Regístrelo o márquelo «No se usó» en el tablero de la línea.' : admite ? <Link href={`${base}/registrar?tipo=aditivo`}>+ Agregar aditivo</Link> : 'Pida a producción que reabra el turno para registrarlo.'}</p>
       )}
     </div>);
   // Auditoría de turnos · Fase B: lo que pide el cierre (equipo, paradas del sensor, borrador de mermas) también se pide
@@ -346,9 +352,9 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
           <div className="pt-cifra-marca"><small>Producción estimada a silo{vivo?.est?.silo_llenado ? ` · ${vivo.est.silo_llenado.codigo}` : ''}</small>
             <strong>{kgTexto(Number(vivo?.est?.total_kg ?? 0))}</strong>
             <span>{duracion ? `Supuesta con ${horasCortas(Number(vivo?.est?.turno_h ?? duracion.horas))} de turno desde las ${horaLaPaz(duracion.desde)}` : 'Por horas de extrusora'} · entra al stock al cerrar, con las horas anotadas</span></div>
-          <div><small>Materia prima usada</small>
-            <strong>{vivo?.est?.materia_prima_kg != null ? kgTexto(Number(vivo.est.materia_prima_kg)) : '—'}</strong>
-            <span>{materiaPrimaDe || 'Por receta, al cerrar'}</span></div>
+          <div><small>{linea ? 'Mezcla total estimada' : 'Materia prima usada'}</small>
+            <strong>{linea ? kgTexto(Number(linea.mezcla_kg ?? 0)) : vivo?.est?.materia_prima_kg != null ? kgTexto(Number(vivo.est.materia_prima_kg)) : '—'}</strong>
+            <span>{linea ? `${kgTexto(Number(linea.incorporado_kg ?? 0))} registrados · soya ${kgTexto(Number(linea.soya?.kg ?? 0))} estimada` : materiaPrimaDe || 'Por receta, al cerrar'}</span></div>
           <div><small>Extrusoras · horómetro al abrir</small>
             {(vivo?.extrusoras ?? []).length ? (vivo!.extrusoras.map((x) => (
               <span key={x.id} className="pt-extrusora"><b>{x.nombre}</b> {x.apertura != null ? `${x.apertura.toLocaleString('es-BO', { maximumFractionDigits: 1 })} h` : 'sin lectura'}</span>
@@ -374,6 +380,8 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
             <span>{r.paradas ? `${r.paradas} parada${r.paradas === 1 ? '' : 's'}${ultimaParada?.motivo?.nombre ? ` · ${ultimaParada.motivo.nombre.toLowerCase()}` : ''}` : 'Sin paradas'}</span></div>
         </div>
       )}
+
+      {linea && activo === 'inicio' && <TableroLinea turnoId={t.id} v={linea} abierto={abierto} jefes={jefesAnula} />}
 
       {extra}
 
