@@ -29,7 +29,7 @@ async function generar(peticion: Request) {
     ETIQUETA_ETAPA[f.etapa as Etapa] ?? f.etapa,
   ].map(celda).join(';'));
 
-  const fecha = new Date().toISOString().slice(0, 10);
+  const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const nombre = q.toUpperCase().replace(/[^A-Z0-9-]/g, '');
   return new Response('﻿' + [encabezado.join(';'), ...lineas].join('\r\n'), {
     headers: {
