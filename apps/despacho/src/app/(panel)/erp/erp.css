@@ -232,6 +232,7 @@
 .erp-lineas td { padding: 2px 4px; }
 .erp-lineas td:first-child { padding-left: 0; }
 .erp-lineas input { min-height: 30px !important; }
+.erp-linea { display: block; }
 .erp-seccion .erp-tabla-envoltura { max-height: 60vh; }
 
 /* Resumen fijo a la derecha */
