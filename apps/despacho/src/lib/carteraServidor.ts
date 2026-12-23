@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { completas, todasLasFilas } from './paginar';
 import { COLUMNAS_DESPACHO, type CamionDespacho } from './pedidos';
 import type { EnvioCartera, PedidoCartera } from './cartera';
-import { tramosPlaneados } from './tramosPlaneados';
+import { tramosPlaneados, ventaLocalReconocida } from './tramosPlaneados';
 
 interface FilaPedido {
   id: string; codigo: string; orden_compra: string | null; estado: string; incoterm: string; toneladas: number; tolerancia_pct?: number | null;
@@ -54,7 +54,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
     }
   }
 
-  const tramos = await tramosPlaneados(supabase, idsEnvio);
+  const [tramos, locales] = await Promise.all([tramosPlaneados(supabase, idsEnvio), ventaLocalReconocida(supabase, filas.map((p) => p.id))]);
 
   return {
     borradores: count ?? 0,
@@ -64,6 +64,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
       cliente: p.cliente?.razon_social ?? '—',
       producto: p.catalogo?.nombre ?? p.producto ?? 'Sin producto',
       destino: p.destino ? `${p.destino.nombre} (${p.destino.pais})` : '—',
+      venta_local: locales.get(p.id),
       envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camiones.get(e.id) ?? [], tramos: tramos.get(e.id) ?? 1 })),
     })),
   };
