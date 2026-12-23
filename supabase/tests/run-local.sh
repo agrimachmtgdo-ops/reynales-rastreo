@@ -190,6 +190,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280511000100_erp_fecha_la_paz.sql ]] && continue
   [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
   [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
+  [[ "$f" == *20280514000100_regularizacion_pedidos.sql ]] && continue
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
@@ -3323,6 +3324,14 @@ for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcion
   pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/extrusion-antes.sql - || { echo "FALLÓ: la reversión de $mig no dejó la base como estaba"; exit 1; }
   "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
 done
+# Regularización histórica de pedidos: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ regularización histórica de pedidos (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/587_regularizacion_pedidos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

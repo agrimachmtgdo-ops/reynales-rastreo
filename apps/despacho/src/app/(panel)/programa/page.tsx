@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import { COLUMNAS_DESPACHO, ESTADO_ENVIO, TONELADAS_POR_CAMION, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
+import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { camionesCubiertos, etapaEnvio, fechaCarga, formatoCosto, horaBolivia, nombreEtapa, nombreSemaforoTramo2, NOMBRE_RIESGO, RANGO_MAXIMO_DIAS, riesgoDe, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, textoReferencia, type CamionTransporte, type EnvioTransporte } from '@/lib/necesidadTransporte';
 import { fijarDiasAnticipacion } from './acciones';
@@ -82,8 +83,9 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   for (const c of camData as unknown as (CamionDespacho & { mision_id: string })[]) {
     camionesPorMision.set(c.mision_id, [...(camionesPorMision.get(c.mision_id) ?? []), c]);
   }
+  const tramos = await tramosPlaneados(supabase, filas.map((f) => f.envio_id));
   const despachoDe = (f: FilaPrograma) =>
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : [], f.transbordo ? 2 : 1);
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : [], tramos.get(f.envio_id) ?? (f.transbordo ? 2 : 1));
   // Prioridad de despacho de cada pedido (urgente y alta van primero dentro de cada día de carga).
   const idsPedido = [...new Set(filas.map((f) => f.pedido_id))];
   const { data: prioData, error: errPrio } = idsPedido.length
