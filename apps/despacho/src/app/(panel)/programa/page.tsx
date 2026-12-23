@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
-import { COLUMNAS_DESPACHO, ESTADO_ENVIO, TONELADAS_POR_CAMION, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, viajesPorDia, type CamionDespacho } from '@/lib/pedidos';
+import { COLUMNAS_DESPACHO, ESTADO_ENVIO, TONELADAS_POR_CAMION, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
 import { camionesCubiertos, etapaEnvio, fechaCarga, formatoCosto, horaBolivia, nombreEtapa, nombreSemaforoTramo2, NOMBRE_RIESGO, RANGO_MAXIMO_DIAS, riesgoDe, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
+import { cobertura, envioTransporte, necesidadTransporte, resumenTransporte, type CamionTransporte, type EnvioTransporte } from '@/lib/necesidadTransporte';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { mensajeLectura } from '@/lib/errores';
@@ -47,7 +48,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     // Vista de 14 días (M8): confirmados de hoy a 13 días y, si se pide, los planificados.
     supabase.rpc('resumen_programa', { p_desde: hoy, p_hasta: fin14 }),
     conPlanificados
-      ? supabase.from('programa_envios').select('toneladas, fecha_carga_planificada, entrega_vigente, pedido:pedidos(cliente:clientes(razon_social))')
+      ? supabase.from('programa_envios').select('id, toneladas, fecha_carga_planificada, entrega_vigente, pedido:pedidos(producto, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre))')
         .eq('estado', 'planificado').or(`and(fecha_carga_planificada.gte.${hoy},fecha_carga_planificada.lte.${fin14}),and(fecha_carga_planificada.is.null,entrega_vigente.gte.${hoy},entrega_vigente.lte.${fin14})`)
       : Promise.resolve({ data: [], error: null }),
   ]);
@@ -90,6 +91,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     : { data: [] };
   const prioridadDe = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[]).map((x) => [x.id, x]));
   // Vista de 14 días: toneladas por día de carga, confirmadas y planificadas aparte.
+  type EnvioPlanificado = {
+    id: string; toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string;
+    pedido: { producto: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
+  };
   type DiaBarra = { fecha: string; confirmadas: number; planificadas: number; envios: number };
   let camionesPedidos14 = 0;
   const barras: DiaBarra[] = Array.from({ length: 14 }, (_, i) => ({ fecha: sumarDias(hoy, i), confirmadas: 0, planificadas: 0, envios: 0 }));
@@ -99,11 +104,27 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     const b = barraDe.get(fechaCarga(f));
     if (b) { b.confirmadas += Number(f.toneladas); b.envios += 1; camionesPedidos14 += f.camiones_necesarios; }
   }
-  for (const e of (planData ?? []) as unknown as { toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string; pedido: { cliente: { razon_social: string } | null } | null }[]) {
+  for (const e of (planData ?? []) as unknown as EnvioPlanificado[]) {
     if (cliente && e.pedido?.cliente?.razon_social !== cliente) continue;
     const b = barraDe.get(e.fecha_carga_planificada ?? e.entrega_vigente);
     if (b) { b.planificadas += Number(e.toneladas); b.envios += 1; }
   }
+  // F6: viajes que hacen falta por fecha y por grupo que puede compartir camión, descontando la capacidad confirmada.
+  const vivos14 = ((catorce ?? []) as FilaPrograma[]).filter((f) => ['pendiente', 'en_curso'].includes(f.estado) && (!cliente || f.cliente === cliente));
+  const misiones14 = vivos14.map((f) => f.mision_id).filter((m): m is string => !!m);
+  const { filas: cam14, error: errCam14 } = misiones14.length
+    ? await todasLasFilas((d, h) => supabase.from('asignaciones').select('mision_id, etapa, tramo, ausencia_causa, toneladas_cargadas, toneladas_declaradas, vehiculo:vehiculos(capacidad_tn)').in('mision_id', misiones14).order('id').range(d, h))
+    : { filas: [], error: undefined };
+  const camionesDe14 = cam14 as unknown as (CamionTransporte & { mision_id: string })[];
+  const planificados14: EnvioTransporte[] = ((planData ?? []) as unknown as EnvioPlanificado[])
+    .filter((e) => !cliente || e.pedido?.cliente?.razon_social === cliente)
+    .map((e) => ({
+      id: e.id, fecha: e.fecha_carga_planificada ?? e.entrega_vigente, destino: e.pedido?.destino?.nombre ?? '—', cliente: e.pedido?.cliente?.razon_social ?? '—',
+      producto: e.pedido?.producto ?? '—', transbordo: false, pendiente: Number(e.toneladas), pendienteTramo2: 0, capacidad: 0, capacidadTramo2: 0,
+    }));
+  const grupos14 = necesidadTransporte([...vivos14.map((f) => envioTransporte(f, camionesDe14.filter((c) => c.mision_id === f.mision_id))), ...planificados14]);
+  const transporte14 = resumenTransporte(grupos14);
+  const cobertura48 = cobertura(grupos14, sumarDias(hoy, 2));
   const maxBarra = Math.max(1, ...barras.map((b) => b.confirmadas + b.planificadas));
   const tn14 = barras.reduce((t, b) => t + b.confirmadas + b.planificadas, 0);
   // Avisos cuando falla una consulta secundaria (M11): las cifras de esa parte pueden estar incompletas.
@@ -112,6 +133,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     errPrio && 'la prioridad de los pedidos',
     errPasados && 'los envíos atrasados',
     (err14 || errPlan) && 'la vista de 14 días',
+    errCam14 && 'los camiones de los próximos 14 días (viajes por contratar)',
   ].filter(Boolean) as string[];
   const cuenta = (s: Semaforo) => filas.filter((f) => f.luz === s).length;
   const porFecha = new Map<string, typeof filas>();
@@ -129,7 +151,6 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   // Programado = toneladas originales del envío; por cargar = lo que todavía no salió de fábrica (mismo cálculo que el saldo de cada fila).
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
   const tnPorCargar = activos.reduce((t, f) => t + despachoDe(f).saldo, 0);
-  const viajes14 = viajesPorDia(barras.map((b) => b.confirmadas + b.planificadas));
   const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - camionesCubiertos(f)), 0);
 
   // Los atajos de período conservan la empresa elegida.
@@ -226,9 +247,38 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
             );
           })}
         </ol>
-        <p className="ayuda">Toque un día para ver sus envíos. Total programado de los 14 días: <strong>{formatoToneladas(tn14)} · {plural(viajes14, 'viaje', 'viajes')}</strong> de {TONELADAS_POR_CAMION} t, sumando los camiones de cada día.
+        <p className="ayuda">Toque un día para ver sus envíos. Total programado de los 14 días: <strong>{formatoToneladas(tn14)}</strong>.
           {' '}Los envíos confirmados piden {plural(camionesPedidos14, 'camión', 'camiones')}.{conPlanificados ? '' : ' Encienda «Incluir planificados» para ver también lo que aún no se confirmó.'}</p>
       </section>
+
+      {grupos14.length > 0 && (
+        <section className="tarjeta" aria-labelledby="titulo-viajes14">
+          <h2 id="titulo-viajes14">Camiones por contratar en 14 días</h2>
+          <p className="ayuda">
+            Pendiente de cargar: <strong>{formatoToneladas(transporte14.pendiente)} · {plural(transporte14.viajes, 'viaje', 'viajes')}</strong> de hasta {TONELADAS_POR_CAMION} t.
+            {errCam14 ? ' No se pudo leer qué camiones ya están confirmados.' : <> Faltan contratar <strong>{transporte14.faltan}</strong>{transporte14.faltanTramo2 > 0 && <> y <strong>{transporte14.faltanTramo2}</strong> del segundo tramo</>}.
+              {cobertura48 && <> Cargas de hoy a 2 días con camión: <strong>{cobertura48.pct} %</strong> ({formatoToneladas(cobertura48.cubierto)} de {formatoToneladas(cobertura48.pendiente)}).</>}</>}
+          </p>
+          <div className="tabla-desplazable">
+            <table className="tabla-tarjetas">
+              <thead><tr><th>Carga</th><th>Destino y cliente</th><th>Producto</th><th className="cifra-tabla">Pendiente</th><th className="cifra-tabla">Viajes</th><th className="cifra-tabla">Faltan</th></tr></thead>
+              <tbody>
+                {grupos14.map((g) => (
+                  <tr key={g.clave}>
+                    <td data-etiqueta="Carga">{fechaCorta(g.fecha)}</td>
+                    <td data-etiqueta="Destino">{g.destino}<span className="sub-celda">{g.cliente}{g.envios > 1 ? ` · ${g.envios} envíos juntos` : ''}</span></td>
+                    <td data-etiqueta="Producto">{g.producto}</td>
+                    <td data-etiqueta="Pendiente" className="cifra-tabla">{formatoToneladas(g.pendiente)}</td>
+                    <td data-etiqueta="Viajes" className="cifra-tabla">{g.viajes}{g.transbordo && <span className="sub-celda">2.º tramo: {g.viajesTramo2}</span>}</td>
+                    <td data-etiqueta="Faltan" className="cifra-tabla">{errCam14 ? '—' : <strong>{g.faltan}</strong>}{g.transbordo && !errCam14 && <span className="sub-celda">2.º tramo: {g.faltanTramo2}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="ayuda">Comparten camión los envíos de la misma fecha, cliente, destino y producto. Es una guía: la contratación la decide Logística.</p>
+        </section>
+      )}
 
       <div className="cifras-programa">
         <div className="cifra-pedido">

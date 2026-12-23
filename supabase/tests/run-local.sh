@@ -181,6 +181,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280502000100_accesos_f0e.sql ]] && continue
   [[ "$f" == *20280505000100_f4_compras_acopio.sql ]] && continue
   [[ "$f" == *20280506000100_control_exportaciones.sql ]] && continue
+  [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3250,6 +3251,13 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/exp-antes.
 echo "→ F0-E + F4 + control de exportaciones"
 for t in 567_accesos_f0e 572_f4_compras_acopio 573_control_exportaciones 568_f2_apertura_consolidacion 569_f3_ciclo_comercial 570_documentos_antes_de_cargar; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
 bash tests/574_pagos_simultaneos.sh "$DB"
+echo "→ F6: liquidación única de fletes y estiba (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f6-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
+bash tests/578_liquidacion_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280509000100_f6_liquidacion_unica.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6-antes.sql - || { echo "FALLÓ: la reversión de F6 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280509000100_f6_liquidacion_unica.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
