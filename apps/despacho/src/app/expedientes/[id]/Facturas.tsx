@@ -64,7 +64,7 @@ function Detalle({ f, lineas, productos, editable, contable, ocultos, exportacio
           <thead><tr><th>Producto</th><th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Importe</th><th className="num">Kilos</th></tr></thead>
           <tbody>{lineas.map((x) => (
             <tr key={x.renglon}><td>{x.descripcion}<br /><small className={x.clase === 'producto' && !x.producto_id ? 'gd-alerta' : undefined}>{x.clase === 'servicio' ? 'Flete o servicio: no suma kilos' : nombre(x.producto_id) ?? 'Falta relacionarlo con un producto del ERP'}</small></td>
-              <td className="num">{Number(x.cantidad).toLocaleString('es-BO', { maximumFractionDigits: 5 })} {x.unidad?.toLowerCase()}</td><td className="num">{importe(x.precio)}</td><td className="num">{importe(x.importe)}</td><td className="num">{x.clase === 'servicio' ? '—' : x.kg === null ? 'Faltan' : kilos(x.kg)}</td></tr>))}</tbody></table></div>)
+              <td className="num" data-t="Cantidad">{Number(x.cantidad).toLocaleString('es-BO', { maximumFractionDigits: 5 })} {x.unidad?.toLowerCase()}</td><td className="num" data-t="Precio">{importe(x.precio)}</td><td className="num" data-t="Importe">{importe(x.importe)}</td><td className="num" data-t="Kilos">{x.clase === 'servicio' ? '—' : x.kg === null ? 'Faltan' : kilos(x.kg)}</td></tr>))}</tbody></table></div>)
         : <p className="ayuda">Falta el detalle de productos: sin él la factura no se cuenta en las ventas facturadas.</p>}
       {puede ? (
         <details className="gd-plegable"><summary>{lineas.length ? 'Corregir el detalle de productos' : 'Escribir el detalle de productos'}</summary>

@@ -34,7 +34,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
       {b.productos.length === 0 ? <p className="erp-vacio">{vacio}</p> : (
         <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
           <thead><tr><th>Producto</th><th className="num">Kilos</th><th className="num">Importe de la mercadería</th></tr></thead>
-          <tbody>{b.productos.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num">{kilos(p.kg)}</td><td className="num">{montos(p.importes)}</td></tr>)}</tbody></table></div>)}
+          <tbody>{b.productos.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Kilos">{kilos(p.kg)}</td><td className="num" data-t="Importe">{montos(p.importes)}</td></tr>)}</tbody></table></div>)}
       {b.paises?.length ? <p className="gd-pie">Por destino: {b.paises.map((p) => `${p.pais ? nombrePais(p.pais) : 'sin destino'} ${kilos(p.kg)}`).join(' · ')}</p> : null}
       {Object.values(b.gastos).some(Number) ? <p className="gd-pie">Fletes y gastos aparte: {montos(b.gastos)}</p> : null}
       {b.sin_comprobar ? <p className="gd-pie gd-alerta">{b.sin_comprobar === 1 ? '1 factura todavía no está comprobada' : `${b.sin_comprobar} facturas todavía no están comprobadas`} ante el SIN.</p> : null}
@@ -58,7 +58,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
           {v.utilizacion.length === 0 ? <p className="erp-vacio">Todavía no hay kilos que mostrar.</p> : (
             <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
               <thead><tr><th>Producto</th><th className="num">Mercado nacional</th><th className="num">Exportación</th><th className="num">Total</th></tr></thead>
-              <tbody>{v.utilizacion.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num">{kilos(p.nacional_kg)}</td><td className="num">{kilos(p.exportacion_kg)}</td><td className="num"><strong>{kilos(p.total_kg)}</strong></td></tr>)}</tbody></table></div>)}
+              <tbody>{v.utilizacion.map((p) => <tr key={p.producto_id}><td><strong>{p.producto}</strong></td><td className="num" data-t="Mercado nacional">{kilos(p.nacional_kg)}</td><td className="num" data-t="Exportación">{kilos(p.exportacion_kg)}</td><td className="num" data-t="Total"><strong>{kilos(p.total_kg)}</strong></td></tr>)}</tbody></table></div>)}
           <p className="gd-pie">Las exportaciones cuentan aquí, no como venta nacional. Es la base para el informe CAIPJ; el porcentaje de utilización se calculará cuando se confirme su fórmula.</p>
         </section>
         <section className="erp-tarjeta erp-tarjeta-tabla">

@@ -97,7 +97,7 @@ pendiente de comprobación se trabaja con normalidad (expediente, archivos, obse
 |---|---|---|
 | Historial de versiones | `gd_versiones`, inmutable | GD-01 |
 | Rectificaciones | Evento `rectificacion`: antes, después, motivo y persona | GD-01 |
-| Extracciones | Evento `extraccion` por cada lectura: versión del archivo, motor, campo, valor, página | Lugar listo en GD-01; se llena en GD-03 |
+| Extracciones | Evento `extraccion` por cada lectura: versión del archivo, motor, campo, valor, página | Se llena al leer una factura (GD-03) |
 | Ejecuciones del agente | Evento `ejecucion` por cada corrida, con su clave y resultado | Lugar listo en GD-01; se llena en CA-01 |
 | Remisiones | Evento `remision` por cada envío, con canal, paquete y acuse; el corte muestra la última | Lugar listo en GD-01; se llena en CA-03 |
 | Inconsistencias de identidad | Observación con su texto original, abierta o cerrada; y evento `inconsistencia` cuando se rechaza un enlace con Finanzas | GD-01 |
@@ -118,32 +118,9 @@ pendiente de comprobación se trabaja con normalidad (expediente, archivos, obse
 abre Finanzas, ni un perfil general, porque un perfil de personal abre misiones y documentos de Logística. Antes de crear el
 usuario, GD-02 debe agregar el perfil al panel y excluirlo de `es_personal()`; hasta entonces no conviene darlo de alta.
 
-## Especificación para GD-03: leer el CUF de la factura
+## Lectura automática del CUF y ventas facturadas (GD-03)
 
-Nada de esto está programado: es el encargo aprobado por Gerencia para GD-03.
-
-1. **Código QR.** Leerlo de forma automática de cada página, con una biblioteca local. Se espera la dirección de consulta del SIN con
-   el NIT del emisor, el CUF y el número. No se abre esa dirección: solo se leen sus parámetros.
-2. **Texto del PDF.** Extraer el CUF del texto: el bloque «CÓD. AUTORIZACIÓN», que suele venir partido en varias líneas, debajo del
-   número de factura.
-3. **Comparar** ambos resultados, carácter por carácter.
-4. **Validar la consistencia** de lo leído con `gd__cuf_leer`: NIT, número, fecha, sucursal y punto de venta.
-5. **Revisión manual** si difieren, si falta uno o si no se descifra. La persona ve los dos resultados junto al original.
-6. **Trazabilidad.** Conservar los dos resultados en eventos `extraccion`, uno por método, con la versión del archivo, el motor, el
-   valor y la página, también cuando coinciden y también después de la revisión manual.
-7. **Sin depender de IA.** QR y texto se leen sin servicios externos. La IA puede ayudar con otros campos; nunca decide el CUF.
-8. **El QR no es vigencia.** Que coincida no confirma que la factura esté vigente ante el SIN: ese estado exige su evidencia.
-
-| QR | Texto | Resultado |
-|---|---|---|
-| Se lee y se descifra | Igual | Se registra; quedan las dos lecturas |
-| Se lee y se descifra | No se lee (foto o firmada escaneada) | Se registra con el QR y se observa que falta la segunda lectura |
-| Se lee | Distinto | Provisional, revisión manual con los dos valores |
-| No se lee | Se lee y se descifra | Se registra con el texto y se observa que falta la segunda lectura |
-| No se lee | No se lee | Provisional: validación manual |
-
-La estructura del QR viene de una prueba de la revisión externa con una sola factura nacional. Antes de programar hay que
-repetirla con una muestra de facturas nacionales y de exportación, originales y firmadas, fuera de este repositorio.
+Programada: ver [GD-03-LECTURA.md](GD-03-LECTURA.md).
 
 ## Fechas físicas
 

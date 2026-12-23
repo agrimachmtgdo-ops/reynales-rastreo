@@ -69,7 +69,7 @@ function detalle(rs: Renglon[], decimal: ',' | '.'): { lineas: LineaLeida[]; des
     for (let k = p + 1; k < q; k++) dueno[k] = k < corte ? a : a + 1;
   });
   anclas.forEach((a, n) => { const suyos = cuerpo.filter((_, k) => dueno[k] === n); for (const k of ['codigo', 'unidad', 'descripcion'] as const) a.v = { ...a.v, [k]: suyos.map((x) => x.v[k]).filter(Boolean).join(' ') }; });
-  return { desde, hasta: j, lineas: anclas.map(({ v }) => ({ codigo: v.codigo, descripcion: v.descripcion, unidad: v.unidad, cantidad: cifra(v.cantidad, decimal), precio: cifra(v.precio, decimal), descuento: cifra(v.descuento, decimal) ?? 0, importe: cifra(v.importe, decimal), clase: /SERVICIO/.test(llano(v.unidad)) || /^(FLETE|TRANSPORTE|SERVICIO)/.test(llano(v.descripcion)) ? 'servicio' : 'producto' })) };
+  return { desde, hasta: j, lineas: anclas.map(({ v }) => ({ codigo: v.codigo, descripcion: v.descripcion.replace(/^[^\p{L}\p{N}("«]+/u, ''), unidad: v.unidad, cantidad: cifra(v.cantidad, decimal), precio: cifra(v.precio, decimal), descuento: cifra(v.descuento, decimal) ?? 0, importe: cifra(v.importe, decimal), clase: /SERVICIO/.test(llano(v.unidad)) || /^(FLETE|TRANSPORTE|SERVICIO)/.test(llano(v.descripcion)) ? 'servicio' : 'producto' })) };
 }
 
 /** Busca el CUF junto a su rótulo. Suele venir partido en varias líneas: se unen hasta que se descifra. */

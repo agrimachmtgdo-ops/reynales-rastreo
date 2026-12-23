@@ -19,7 +19,7 @@ const RESULTADO: Record<string, { texto: string; clase: string }> = {
   varias: { texto: 'El archivo trae códigos QR de más de una factura. Cargue cada factura por separado.', clase: 'error' },
   ninguna: { texto: 'No se pudo leer el CUF. Escríbalo como aparece en la factura; quedará provisional si no se comprueba.', clase: 'error' },
 };
-const MERCADO: Record<string, string> = { nacional: 'venta nacional', exportacion: 'comercial de exportación' };
+const MERCADO: Record<string, string> = { nacional: 'venta nacional', exportacion: 'exportación' };
 const aTexto = (x: LineaLeida, s: Sugerencia): LineaTexto => ({ clase: s?.clase ?? x.clase, codigo: x.codigo, descripcion: x.descripcion, producto_id: s?.producto_id ?? '', unidad: x.unidad, cantidad: enCampo(x.cantidad), kg_unidad: kilosDe(x.unidad) || enCampo(s?.kg_unidad), precio: enCampo(x.precio), descuento: x.descuento ? enCampo(x.descuento) : '', importe: enCampo(x.importe) });
 
 /**

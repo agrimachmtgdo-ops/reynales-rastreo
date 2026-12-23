@@ -53,7 +53,8 @@ export async function leerFactura(archivo: File, decir: (t: string) => void): Pr
     await tarea.destroy();
   } else {
     const b = await createImageBitmap(archivo).catch(() => null); if (!b) throw new Error('Ese archivo no es un PDF ni una imagen que se pueda leer.');
-    const e = Math.min(1, 2600 / Math.max(b.width, b.height)); const { c, x } = lienzo(Math.round(b.width * e), Math.round(b.height * e)); x.drawImage(b, 0, 0, c.width, c.height); b.close(); imagenes.push({ n: 1, c });
+    // El OCR acierta más con letras grandes: una imagen chica se amplía hasta el doble.
+    const e = Math.min(2, 2600 / Math.max(b.width, b.height)); const { c, x } = lienzo(Math.round(b.width * e), Math.round(b.height * e)); x.drawImage(b, 0, 0, c.width, c.height); b.close(); imagenes.push({ n: 1, c });
   }
   decir('Buscando el código QR…');
   for (const { n, c } of imagenes) { const t = buscarQr(c); if (!t) continue; const q = leerQrSin(t); if (q) { if (!lecturas.some((l) => l.metodo === 'qr' && l.cuf === q.cuf)) lecturas.push({ metodo: 'qr', motor: 'jsQR 1.4.0', pagina: n, ...q }); } else if (!avisos.some((a) => a.includes('QR'))) avisos.push('Hay un código QR que no es del SIN: no se usó.'); }
