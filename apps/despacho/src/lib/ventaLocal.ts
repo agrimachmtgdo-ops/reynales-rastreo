@@ -18,7 +18,11 @@ export function tonoNota(estado: string): 'neutral' | 'espera' | 'error' | 'ok' 
   return 'neutral';
 }
 
-export const PRESENTACIONES: Record<string, string> = { saco_50: 'Saco 50 kg', saco_40: 'Saco 40 kg', big_bag_1200: 'Big bag 1.200 kg' };
+export const PRESENTACIONES: Record<string, string> = { saco_50: 'Saco 50 kg', saco_40: 'Saco 40 kg', big_bag_1200: 'Big bag 1.200 kg', granel: 'A granel, por kg' };
+/** En qué se cuenta la línea: sacos (o big bags), o kilos si se vende a granel (descarte de soya). */
+export const unidadVenta = (presentacion: string | null | undefined) => (presentacion === 'granel' ? 'kg' : 'sacos');
+/** Sacos de una nota en la lista; una nota solo a granel no tiene sacos. */
+export const sacosNota = (sacos: number) => (sacos > 0 ? sacos.toLocaleString('es-BO') : 'a granel');
 
 /**
  * Clave para cruzar el disponible de almacén con la lista de precios: el catálogo trae la presentación en texto

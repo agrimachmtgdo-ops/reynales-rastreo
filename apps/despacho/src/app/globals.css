@@ -9808,6 +9808,27 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .cd-control strong { color: #8a5a00; }
 .cd-control p { margin: 4px 0 0; }
 .cd-anulados ul { margin: 0; padding-left: var(--e18, 18px); font-size: 13px; color: var(--gris); }
+.cd-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cd-tabla th { padding: 6px 8px; text-align: left; font-size: 12px; font-weight: 600; color: var(--gris); border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.cd-tabla td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.cd-tabla td a { white-space: nowrap; }
+@media (max-width: 700px) { .cd-tabla { min-width: 520px; } }
+.cd-tabla tr:last-child td { border-bottom: 0; }
+.cd-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cd-tabla td small, .cd-salida { display: block; font-size: 12.5px; color: var(--gris); }
+.cd-tabla .cd-salida { color: inherit; font-size: inherit; }
+.cd-tabla tfoot td { font-weight: 700; border-top: 2px solid var(--borde); }
+.cd-balance { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.cd-balance > div { display: flex; justify-content: space-between; gap: var(--e12, 12px); }
+.cd-balance dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.cd-balance .rojo { color: #b42318; }
+.cd-balance .cd-total { padding-top: 8px; border-top: 1px solid var(--borde); }
+.cd-clasificar { padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; }
+.cd-clasificar summary { cursor: pointer; font-weight: 600; }
+.cd-clasificar summary small { font-weight: 400; color: var(--gris); }
+.cd-clasificar form { margin-top: 12px; }
+.cd-traza, .cd-lista { margin: 0; font-size: 13.5px; }
+.cd-lista { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .cd-fila-dia { background: #f7fbf8; }
 .cd-fila-dia.por-aprobar { background: #fff8e6; }
 .tn-cierre-dia { margin-top: 8px; }

@@ -68,17 +68,22 @@ export default async function PaginaMezcla({ searchParams }: { searchParams: Pro
     </>);
   } else if (v === 'ingredientes') {
     const finanzas = permisos.esAdmin || permisos.cargoErp != null;
-    const [{ data: pre }, { data: comp }, { data: ale }, { data: val }] = await Promise.all([
+    const [{ data: pre }, { data: comp }, { data: ale }, { data: val }, { data: enSilo }, { data: deHis }, { data: enFormula }] = await Promise.all([
+      // (los tres últimos: qué productos usa de verdad la línea; el resto se muestra plegado)
       supabase.from('presentaciones_ingrediente').select('id, producto_id, tipo, nombre, kg_unidad, rapidas, verificado_en').eq('activo', true).order('kg_unidad'),
       supabase.from('composicion_ingrediente').select('id, producto_id, parametro, valor, unidad, base, fuente, documento, fecha').is('anulado_en', null).order('fecha', { ascending: false }),
       supabase.from('alergenos_ingrediente').select('producto_id, alergeno'),
       finanzas ? supabase.rpc('valoraciones_ver') : Promise.resolve({ data: null }),
+      supabase.from('silos').select('producto_id').in('id', linea?.silos_aditivos ?? []),
+      supabase.from('motivos_planta').select('producto_id').eq('destino', 'his_ext').eq('activo', true),
+      supabase.from('formulacion_ingredientes').select('producto_id'),
     ]);
+    const enUso = new Set([linea?.materia_prima_id, ...[enSilo, deHis, enFormula].flatMap((l) => ((l ?? []) as { producto_id: string | null }[]).map((x) => x.producto_id))]);
     const P = (pre ?? []) as { id: string; producto_id: string; tipo: TipoPresentacion; nombre: string; kg_unidad: number; rapidas: number[]; verificado_en: string | null }[];
     const C = (comp ?? []) as { id: string; producto_id: string; parametro: string; valor: number; unidad: string; base: string; fuente: string; documento: string; fecha: string }[];
     const A = (ale ?? []) as { producto_id: string; alergeno: string }[];
     const V = (val ?? []) as { id: string; producto_id: string; bs_kg: number; metodo: string; vigente_desde: string; estado: string }[];
-    cuerpo = productos.map((p) => {
+    const tarjeta = (p: Prod) => {
       const mis = P.filter((x) => x.producto_id === p.id), an = C.filter((x) => x.producto_id === p.id), al = A.filter((x) => x.producto_id === p.id).map((x) => x.alergeno), vs = V.filter((x) => x.producto_id === p.id);
       return (
         <section key={p.id} className="mz-tarjeta"><div className="mz-cabeza"><h2>{p.nombre}</h2><span className="mz-gris">{p.tipo_material === 'materia_prima' ? 'Se alimenta sin pesar: su consumo se estima' : al.length ? `Alérgenos: ${al.join(', ')}` : 'Alérgenos sin declarar'}</span></div>
@@ -103,7 +108,9 @@ export default async function PaginaMezcla({ searchParams }: { searchParams: Pro
           {finanzas && <details><summary>Proponer valor para costos</summary><FormularioAccion accion={guardarValoracion.bind(null, p.id)} boton="Proponer" clase="mz-form">
             <label>Bs por kg<input name="bs_kg" inputMode="decimal" required /></label><label className="ancho">Método<input name="metodo" required minLength={5} maxLength={300} placeholder="Ej. Precio promedio de compra del mes" /></label><label>Desde<input type="date" name="vigente" required /></label></FormularioAccion></details>}
         </section>);
-    });
+    };
+    const otros = productos.filter((p) => !enUso.has(p.id));
+    cuerpo = <>{productos.filter((p) => enUso.has(p.id)).map(tarjeta)}{otros.length > 0 && <details className="mz-otros"><summary>Otros productos que la línea no usa ({otros.length})</summary>{otros.map(tarjeta)}</details>}</>;
   } else if (v === 'bolsas') {
     const { data } = await supabase.rpc('big_bags_ver');
     const b = (data ?? { bolsas: [], lotes: [] }) as Bolsas;

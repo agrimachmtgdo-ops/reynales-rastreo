@@ -59,7 +59,7 @@ export default function TableroLinea({ turnoId, v, abierto, jefes }: { turnoId: 
 
   return (
     <section className="ln" aria-label="Línea de extrusión">
-      {(v.avisos ?? []).map((a) => <p key={a} className="ln-aviso" role="status">{a}</p>)}
+      {(v.avisos ?? []).length > 0 && <div className="ln-aviso" role="status">{v.avisos!.map((a) => <p key={a}>{a}</p>)}</div>}
 
       <div className="ln-estado">
         <button type="button" className="ln-caja" onClick={() => alternar('formula')} disabled={!admite} aria-expanded={panel?.tipo === 'formula'}>

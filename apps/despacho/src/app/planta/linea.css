@@ -4,6 +4,8 @@
 .ln-nota { margin: 0; color: var(--gris); font-size: 13px; line-height: 18px; }
 .ln-nota.oro { color: var(--aviso-texto); font-weight: 600; }
 .ln-aviso { margin: 0; padding: 10px 14px; border: 1px solid var(--ambar-borde); border-radius: 10px; background: var(--ambar-suave); color: var(--aviso-texto); font-weight: 600; }
+.ln-aviso p { margin: 0; }
+.ln-aviso p + p { margin-top: 4px; }
 .ln-estado { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .ln-caja { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-height: 84px; text-align: left; font: inherit; color: var(--tinta); background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; }
 button.ln-caja:not(:disabled) { cursor: pointer; border-color: var(--borde-control); }

@@ -146,7 +146,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     ] : [
       { etiqueta: 'Entró', valor: kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg), detalle: r.aditivosKg ? `aditivos ${kgTexto(r.aditivosKg)}` : undefined },
       { etiqueta: 'Envasado', valor: kgTexto(r.envasadoKg), detalle: [unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || undefined },
-      { etiqueta: 'Merma (pérdida)', valor: kgTexto(r.descarteKg), detalle: `HIS-EXT ${kgTexto(r.hisExtKg)}${r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)}` : ''}` },
+      { etiqueta: 'Descarte', valor: kgTexto(r.descarteKg), detalle: `HIS-EXT ${kgTexto(r.hisExtKg)}${r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)}` : ''}` },
       { etiqueta: 'Paradas', valor: `${r.paradaMin} min`, detalle: `${r.paradas} parada${r.paradas === 1 ? '' : 's'}`, tono: r.paradaMin ? 'oro' : undefined },
     ],
     avisos,

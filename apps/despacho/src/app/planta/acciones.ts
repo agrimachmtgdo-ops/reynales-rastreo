@@ -544,7 +544,7 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
   // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
-  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (merma no explicada).` : '';
+  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (diferencia pendiente de investigación).` : '';
   const reparto = r.reparto_por === 'borrador' ? ' Mermas repartidas por el borrador de cada jefe.' : r.reparto_por === 'envasado' ? ' Algún turno no dejó borrador: las mermas se repartieron por lo envasado.' : '';
   const misma = r.misma_persona_pesaje ? ' Pesó y registró la misma persona: lo aprueba gerencia o el administrador.' : '';
   return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${reparto}${misma}${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
@@ -562,6 +562,20 @@ export async function aprobarCierreDia(cierreId: string, lineaId: string, fecha:
   if (error) return errorBase(error);
   rutasCierre(lineaId, fecha);
   return { ok: true, mensaje: 'Día aprobado: sus turnos quedan aprobados.' };
+}
+
+/** GERENCIA O ADMINISTRADOR: si un motivo es descarte que se vende o merma real. Rige desde el siguiente cierre. */
+export async function clasificarMotivo(motivoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const clasificacion = texto(f, 'clasificacion');
+  const nota = texto(f, 'nota');
+  if (!clasificacion) return { ok: false, mensaje: 'Elija la clasificación.', campo: 'clasificacion', errorCampo: 'Dato obligatorio.' };
+  if (!nota || nota.length < 5) return { ok: false, mensaje: 'Escriba por qué.', campo: 'nota', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('motivo_clasificar', { p_motivo: motivoId, p_clasificacion: clasificacion, p_nota: nota.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos/jornadas');
+  revalidatePath('/produccion/turnos/cierre');
+  return { ok: true, mensaje: 'Clasificación guardada. Rige desde el siguiente cierre.' };
 }
 
 /** Anular el cierre para corregirlo: producción antes de aprobar; el administrador siempre. Devuelve la soya y las mermas. */

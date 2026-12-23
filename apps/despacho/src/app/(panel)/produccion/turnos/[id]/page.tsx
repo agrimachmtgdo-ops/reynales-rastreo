@@ -601,7 +601,7 @@ function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea }: {
     estimado && { titulo: 'Al silo', kg: r.llenadoKg, clase: 'verde', filas: llenados, vacio: abierto ? 'Al cerrar el turno' : 'Sin llenado' },
     (!estimado || r.envasadoKg > 0) && { titulo: `Envasado${unidadesTexto(r) ? ` · ${unidadesTexto(r)}` : ''}`, kg: r.envasadoKg, clase: 'verde', filas: envasados },
     transferidos.length > 0 && { titulo: 'A silo (subproducto)', kg: r.transferidoKg, filas: transferidos },
-    { titulo: 'Merma (pérdida)', kg: r.descarteKg, clase: 'rojo', filas: descarte, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas' },
+    { titulo: 'Descarte', kg: r.descarteKg, clase: 'rojo', filas: descarte, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin mermas' },
     (!estimado || r.hisExtKg > 0) && { titulo: 'HIS-EXT (aprovechable)', kg: r.hisExtKg, filas: his, vacio: porDia && !abierto ? 'Llega con el Cierre del día' : 'Sin HIS-EXT' },
     reproceso.length > 0 && { titulo: 'Reproceso (vuelve a la línea, no suma)', kg: r.reprocesoKg, filas: reproceso },
   ];
