@@ -6,7 +6,7 @@ DB="$1"; Q=(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$DB"); D=$(mktemp -d)
 insert into auth.users (email) values ('ven598@reynales.test');
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = (select id from auth.users where email = 'ven598@reynales.test');
 insert into public.clientes (razon_social, pais, nit_ruc) values ('Simultáneo 598', 'BO', '5980001');
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 598', 'terminado', 'HI', 'saco_50', 180);
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 598', 'terminado', 'HI', 'Sacos de 50 kg', 180);
 insert into public.vl_precios (unidad_id, producto_id, precio_saco, vigente_desde) select u.id, p.id, 230, public.erp__hoy() from public.unidades_negocio u, public.productos p where u.nombre = 'Yacuiba' and p.nombre = 'Harina 598';
 SQL
 U=$("${Q[@]}" -c "select id from auth.users where email = 'ven598@reynales.test'"); P=$("${Q[@]}" -c "select id from public.productos where nombre = 'Harina 598'")

@@ -35,7 +35,7 @@ delete from public.erp_cargos;
 insert into public.erp_cargos (usuario_id, cargo) values (:'ger', 'gerente_general'), (:'con', 'contadora'), (:'adm', 'jefe_adm_financiero');
 select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
 select public.erp__hoy() as hoy \gset
-insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 597', 'terminado', 'HI', 'saco_50', 180) returning id as hi \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, presentacion, vida_util_dias) values ('Harina 597', 'terminado', 'HI', 'Sacos de 50 kg', 180) returning id as hi \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos)
 values (:'hi', 'HI-597-01', current_date, current_date + 180, 'saco_50', 'liberado', 'inventario_inicial', 500, 25000) returning id as lote \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'lote', 'inventario_inicial', 500, 25000);
