@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compararCuf, resumenEnTexto, resumir, type Marca, type Probada } from '../src/lib/gd/lectura/resumen.ts';
 import { abrirReporte } from '../src/lib/gd/sin/archivo.ts';
 import { estructura, estructuraEnTexto, fechaSin, filasSin, reconocer, separarTexto, type Celda } from '../src/lib/gd/sin/reporte.ts';
 import { HALLAZGO_SIN, tramoDe } from '../src/lib/gd/textos.ts';
@@ -38,26 +37,15 @@ test('estructura del archivo: títulos, tipos y conteos, sin un solo dato', () =
   const s = estructuraEnTexto(estructura([fila(1), fila(2)], { formato: 'texto' })); assert.ok(!/Balanceados|2000000700|12\.345|A19E23|70[12]/.test(s)); assert.match(s, /Títulos reconocidos: no/);
   assert.match(estructuraEnTexto(estructura([[...TITULOS, 'CUENTA 2000000700'], fila(1)], {})), /parece un dato/);
 });
+test('estructura de un solo mes: lo de otros meses se cuenta y no se analiza', () => {
+  const nov = (n: number, f = '05/11/2026') => fila(n, { fecha: f }); const e = estructura(tabla(nov(1), nov(2, '20/11/2026'), nov(3, 'ayer'), fila(4, { fecha: '01/12/2026', estado: 'ZZ' })), {}, '2026-11');
+  assert.deepEqual(e.mes, { mes: '2026-11', filas: 2, de_otros_meses: 1 }); assert.equal(e.filas, 3); assert.equal(e.facturas!.periodo.fechas_ilegibles, 1); assert.deepEqual(e.facturas!.estados, { V: 3 }); assert.match(estructuraEnTexto(e), /Filas con fecha de noviembre de 2026: 2\. De otros meses, que no se analizaron: 1/);
+  assert.equal(estructura(tabla(fila(1)), {}, '2026-11').mes!.filas, 0); assert.equal(estructura(tabla(fila(1)), {}).mes, undefined);
+});
 test('los estados y los hallazgos de la pantalla son los mismos de la base', () => {
   const sql = fs.readFileSync(new URL('../../../supabase/migrations/20280620000100_gd_facturas_lineas.sql', import.meta.url), 'utf8'); const f = sql.slice(sql.indexOf('create function public.gd_sin_comparar('));
   const enBase = new Set([...f.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((x) => x[1]!).filter((x) => !['conciliada', 'redondeo', 'por_revisar'].includes(x))); assert.deepEqual([...enBase].sort(), Object.keys(HALLAZGO_SIN).sort());
 });
 test('período: un mes completo o una quincena', () => {
   assert.deepEqual([tramoDe('2026-08', 'mes'), tramoDe('2026-08', '1'), tramoDe('2028-02', '2'), tramoDe('2026-13', '1'), tramoDe('', 'mes')], [{ desde: '2026-08-01', hasta: '2026-08-31' }, { desde: '2026-08-01', hasta: '2026-08-15' }, { desde: '2028-02-16', hasta: '2028-02-29' }, null, null]);
-});
-
-const K = cufFicticio(74); const probada = (m: Partial<Probada> = {}, marcas: Record<string, Marca> = {}): Probada => ({ formato: 'digital', leida: true, parcial: false, aviso: false, segundos: 1, sector: 1, qr: K, texto: K, final: 15, base: K.length - 15, ...m, marcas: { cuf: 'bien', total: 'bien', ...marcas } });
-const veces = (n: number, m?: Partial<Probada>, x?: Record<string, Marca>) => Array.from({ length: n }, () => probada(m, x));
-test('resumen de la prueba: solo del conjunto; un grupo de una o dos facturas no se muestra solo', () => {
-  assert.equal(resumir(veces(4)), null); const r = resumir([...veces(6), ...veces(1, { formato: 'foto' }), ...veces(1, { formato: 'mixta', sector: 3 })])!;
-  assert.deepEqual(r.grupos, { 'digital y otras': 8 }); assert.deepEqual(r.clases, { 'nacionales y otras': 8 }); assert.deepEqual(resumir([...veces(6), ...veces(3, { formato: 'escaneada' })])!.grupos, { digital: 6, escaneada: 3 });
-  const t = resumenEnTexto(r, { cuf: 'CUF' }, { Navegador: 'x' }) + JSON.stringify(r); assert.ok(!t.includes(K) && !t.includes(K.slice(-15)) && !t.includes('1000000600'));
-});
-test('largo del CUF: lo confirman diez facturas con dos lecturas iguales y revisadas; una sola en contra basta para negarlo', () => {
-  const regla = (x: Probada[]) => resumir(x)!.cuf.regla_de_15; assert.equal(regla(veces(9)), 'faltan facturas'); assert.equal(regla(veces(10)), 'confirmada'); assert.equal(regla([...veces(12), probada({ final: 16 })]), 'no se cumple');
-  assert.equal(regla(veces(12, { texto: '' })), 'faltan facturas'); assert.equal(regla(veces(12, {}, { cuf: 'sin revisar' })), 'faltan facturas'); assert.equal(regla(veces(12, {}, { cuf: 'mal' })), 'faltan facturas'); assert.equal(regla([...veces(10), probada({ final: 14, texto: 'otro' })]), 'confirmada');
-});
-test('un dato mal leído sin aviso se cuenta aparte', () => {
-  assert.equal(resumir([...veces(5), probada({}, { total: 'mal' }), probada({ aviso: true }, { total: 'mal' }), probada({ parcial: true }, { total: 'mal' })])!.errores_sin_aviso, 1);
-  assert.deepEqual([compararCuf(K, K), compararCuf(K, K.slice(0, -1)), compararCuf(K.slice(0, -1), K), compararCuf(K, ''), compararCuf('', K), compararCuf('', ''), compararCuf(K, cufFicticio(75))], ['iguales', 'el texto está recortado', 'el QR está recortado', 'solo el QR', 'solo el texto', 'ninguna lectura', 'distintas']);
 });

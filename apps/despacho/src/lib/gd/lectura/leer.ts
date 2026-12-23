@@ -3,10 +3,12 @@
  * navegador para leerse y no interviene ningún servicio externo: los motores (pdf.js, jsQR y Tesseract) se sirven desde el propio panel.
  */
 import jsQR from 'jsqr';
+import { acordar, aumentos, LETRAS_CUF, unirCuf, zonaCuf } from './ampliada';
 import { leerCuf, leerQrSin } from './cuf';
 import { interpretar, type DatosLeidos, type Pagina } from './interpretar';
 import { clasePagina, cobertura, PAGINAS, type PaginaLeida } from './paginas';
 
+export const QR_AJENO = 'Hay un código QR que no es del SIN: no se usó.';
 const BASE = '/lectura'; // copiados por scripts/copiar-lectura.mjs al compilar
 /** De dónde salen los motores. El panel los sirve él mismo; la prueba local los lleva dentro de su propio archivo. */
 export interface Motores { pdfTrabajador: string; pdf: Record<string, unknown>; ocr: Partial<import('tesseract.js').WorkerOptions> }
@@ -43,6 +45,12 @@ function lectorDeImagen(m: Motores) {
       const { data } = await (await (w ??= abrir())).recognize(c, {}, { blocks: true, text: false });
       return { n, ancho: c.width, palabras: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words.filter((z) => z.confidence > 30).map((z) => ({ t: z.text, x: z.bbox.x0, y: l.bbox.y0, w: z.bbox.x1 - z.bbox.x0, h: l.bbox.y1 - l.bbox.y0 }))))) };
     },
+    /** Los renglones de un recorte, admitiendo solo los caracteres de un CUF. Después vuelve a leer normalmente. */
+    async codigo(c: HTMLCanvasElement): Promise<string[]> {
+      const k = await (w ??= abrir()); const modo = (m: string, letras: string) => k.setParameters({ tessedit_pageseg_mode: m as import('tesseract.js').PSM, tessedit_char_whitelist: letras });
+      await modo('6', LETRAS_CUF);
+      try { const { data } = await k.recognize(c, {}, { blocks: true, text: false }); return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => l.words.map((z) => z.text).join('')))); } finally { await modo('3', ''); }
+    },
     async cerrar() { await (await w?.catch(() => null))?.terminate(); },
   };
 }
@@ -50,14 +58,24 @@ function lectorDeImagen(m: Motores) {
 export async function leerFactura(archivo: File, decir: (t: string) => void, motores: Motores = DEL_PANEL): Promise<Leida> {
   const bytes = new Uint8Array(await archivo.arrayBuffer()); const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const leidas: PaginaLeida[] = []; const textos: Pagina[] = []; const lecturas: UnaLectura[] = []; const avisos: string[] = []; const motor = new Map<number, string>(); const ocr = lectorDeImagen(motores);
+  const ampliadas = new Map<number, string[]>();
+  /** Mira otra vez, ampliado, el lugar del CUF. No recibe el QR. Si falla, queda lo que ya se había leído. */
+  const ampliar = async (p: Pagina, recorte: (z: { x: number; y: number; w: number; h: number }, aumento: number) => Promise<HTMLCanvasElement>) => {
+    const z = zonaCuf(p); if (!z) return; const r: string[] = []; ampliadas.set(p.n, r);
+    // Cada tamaño se lee tal cual y apenas suavizado, que junta las letras cortadas de una fotocopia.
+    for (const a of aumentos(z.letra)) {
+      const c = await recorte(z, a); const s = lienzo(c.width, c.height); s.x.filter = `blur(${(z.letra * a * 0.035).toFixed(2)}px)`; s.x.drawImage(c, 0, 0);
+      for (const k of [c, s.c]) { r.push(unirCuf(await ocr.codigo(k))); k.width = 0; }
+    }
+  };
   const qrDe = (n: number, c: HTMLCanvasElement) => {
     const t = buscarQr(c); if (!t) return; const q = leerQrSin(t);
-    if (q) { if (!lecturas.some((l) => l.cuf === q.cuf)) lecturas.push({ metodo: 'qr', motor: 'jsQR 1.4.0', pagina: n, ...q }); } else if (!avisos.length) avisos.push('Hay un código QR que no es del SIN: no se usó.');
+    if (q) { if (!lecturas.some((l) => l.cuf === q.cuf)) lecturas.push({ metodo: 'qr', motor: 'jsQR 1.4.0', pagina: n, ...q }); } else if (!avisos.includes(QR_AJENO)) avisos.push(QR_AJENO);
   };
   // La que no se puede reconocer queda como omitida, con lo poco que traiga: nunca pasa por leída.
-  const reconocer = async (n: number, c: HTMLCanvasElement, propio: Pagina | null) => {
+  const reconocer = async (n: number, c: HTMLCanvasElement, propio: Pagina | null, recorte: Parameters<typeof ampliar>[1]) => {
     const r = await ocr.leer(n, c).catch(() => null); const letras = r ? letrasDe(r) : 0; const mala = letras < 20;
-    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(usa);
+    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(usa); if (r && !mala) await ampliar(r, recorte).catch(() => undefined);
     motor.set(n, 'Tesseract 7.0.0'); leidas.push({ n, clase: mala ? 'omitida' : 'escaneada', como: mala ? 'no se reconoció texto' : 'OCR', letras });
   };
   try {
@@ -73,10 +91,12 @@ export async function leerFactura(archivo: File, decir: (t: string) => void, mot
           const texto: Pagina = { n, ancho: v.width, palabras: t.items.flatMap((i) => ('str' in i && i.str.trim() ? [{ t: i.str, x: i.transform[4], y: v.height - i.transform[5] - i.height, w: i.width, h: i.height || 8 }] : [])) };
           const g = p.getViewport({ scale: Math.min(3, 2600 / Math.max(v.width, v.height)) }); const { c } = lienzo(Math.ceil(g.width), Math.ceil(g.height)); await p.render({ canvas: c, viewport: g }).promise; qrDe(n, c);
           const tapa = cobertura(await p.getOperatorList(), pdfjs.OPS, v.width * v.height); const letras = letrasDe(texto); const clase = clasePagina({ letras, cobertura: tapa, ...tintaDe(c) });
+          const recorte: Parameters<typeof ampliar>[1] = async (z, a) => { const q = lienzo(Math.ceil(z.w * a), Math.ceil(z.h * a)); await p.render({ canvas: q.c, viewport: p.getViewport({ scale: g.scale * a, offsetX: -z.x * a, offsetY: -z.y * a }) }).promise; return q.c; };
           if (clase === 'omitida') leidas.push({ n, clase, como: 'no se pudo ver su imagen', letras: 0 });
-          else if (clase === 'escaneada') { decir(`Reconociendo las letras de la página ${n} de ${doc.numPages}…`); await reconocer(n, c, texto); }
+          else if (clase === 'escaneada') { decir(`Reconociendo las letras de la página ${n} de ${doc.numPages}…`); await reconocer(n, c, texto, recorte); }
           // Texto sobre una imagen de toda la hoja: es lo que reconoció el escáner, con sus errores. Vale como OCR.
-          else { if (clase === 'texto') textos.push(texto); motor.set(n, tapa >= 0.5 ? 'texto del escáner' : `pdf.js ${pdfjs.version}`); leidas.push({ n, clase, como: clase === 'en_blanco' ? '' : tapa >= 0.5 ? 'texto del escáner' : 'texto del PDF', letras }); }
+          else { if (clase === 'texto') textos.push(texto); motor.set(n, tapa >= 0.5 ? 'texto del escáner' : `pdf.js ${pdfjs.version}`); leidas.push({ n, clase, como: clase === 'en_blanco' ? '' : tapa >= 0.5 ? 'texto del escáner' : 'texto del PDF', letras });
+            if (clase === 'texto' && tapa >= 0.5) await ampliar({ n, ancho: c.width, palabras: texto.palabras.map((x) => ({ t: x.t, x: x.x * g.scale, y: x.y * g.scale, w: x.w * g.scale, h: x.h * g.scale })) }, recorte).catch(() => undefined); }
           c.width = 0; p.cleanup();
         } catch { leidas.push({ n, clase: 'omitida', como: 'no se pudo abrir', letras: 0 }); }
       }
@@ -85,10 +105,17 @@ export async function leerFactura(archivo: File, decir: (t: string) => void, mot
       const b = await createImageBitmap(archivo).catch(() => null); if (!b) throw new Error('Ese archivo no es un PDF ni una imagen que se pueda leer.');
       // El OCR acierta más con letras grandes: una imagen chica se amplía hasta el doble.
       const e = Math.min(2, 2600 / Math.max(b.width, b.height)); const { c, x } = lienzo(Math.round(b.width * e), Math.round(b.height * e)); x.drawImage(b, 0, 0, c.width, c.height); b.close();
-      decir('Buscando el código QR…'); qrDe(1, c); decir('Reconociendo las letras de la imagen…'); await reconocer(1, c, null);
+      decir('Buscando el código QR…'); qrDe(1, c); decir('Reconociendo las letras de la imagen…'); await reconocer(1, c, null, async (z, a) => { const q = lienzo(Math.ceil(z.w * a), Math.ceil(z.h * a)); q.x.imageSmoothingQuality = 'high'; q.x.drawImage(c, z.x, z.y, z.w, z.h, 0, 0, q.c.width, q.c.height); return q.c; });
     }
   } finally { await ocr.cerrar(); }
   const datos = interpretar(textos);
+  // La lectura de la hoja entera cuenta como una más: si dos completas se contradicen, no se elige y lo compara una persona.
+  for (const [n, otras] of ampliadas) {
+    const suyos = datos.cufs.filter((x) => x.n === n); if (suyos.length > 1) continue; const { cuf, contradice } = acordar([...suyos.map((x) => x.cuf), ...otras]);
+    if (contradice) avisos.push(`El CUF impreso en la página ${n} se leyó de más de una manera: compárelo letra por letra.`);
+    if (cuf || contradice) { datos.cufs = datos.cufs.filter((x) => x.n !== n); if (cuf && !datos.cufs.some((x) => x.cuf === cuf)) datos.cufs.push({ n, cuf }); motor.set(n, `${motor.get(n) ?? ''}, CUF ampliado`); }
+  }
+  datos.cuf = datos.cufs[0]?.cuf ?? '';
   for (const { n, cuf } of datos.cufs) { const m = motor.get(n) ?? ''; lecturas.push({ metodo: m.startsWith('pdf.js') ? 'texto' : 'ocr', motor: m, pagina: n, cuf, nit: datos.emisor_nit, numero: datos.numero }); }
   // Lo que el CUF descifrado dice de sí mismo es más seguro que la letra leída, pero no la tapa: si difieren, la base lo observa.
   const i = leerCuf(lecturas.find((l) => leerCuf(l.cuf))?.cuf); if (i) { datos.emisor_nit ||= i.nit; datos.numero ||= i.numero; datos.fecha_emision ||= i.fecha; }

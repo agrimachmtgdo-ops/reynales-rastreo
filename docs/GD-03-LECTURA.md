@@ -44,6 +44,19 @@ Con una sola página omitida la lectura es **parcial**: la pantalla dice cuáles
 factura no se cuenta en ventas hasta que Contabilidad compare lo que falta. La base también da por omitida la página que la pantalla no
 mencione.
 
+## Segunda lectura del CUF impreso
+
+En una hoja escaneada o fotografiada, el OCR de la página entera confunde letras del CUF (S por 5, B por 8) y casi nunca lo daba completo. Ahora se
+mira otra vez **solo el lugar donde está impreso**, ampliado y admitiendo únicamente sus 16 caracteres posibles (`ampliada.ts`).
+
+- **Es independiente del QR.** No lo recibe ni lo consulta: una prueba automática lo comprueba. El lugar se encuentra por el rótulo o por la forma.
+- Se lee en tres tamaños, tal cual y apenas suavizado. Vale solo un CUF completo que se descifra.
+- Si dos lecturas completas se contradicen, no se elige ninguna: se avisa y lo compara una persona.
+- En un PDF digital no hace falta: su texto no confunde letras.
+
+En 36 escaneos ficticios (150, 200 y 300 puntos, torcidos, con ruido y fotocopiados) el QR y lo impreso coincidieron en 28; antes, en 9. Ninguna falsa
+discrepancia. **La validación fiscal no cambió**: sin dos lecturas completas e iguales, bloquea.
+
 ## Integridad del CUF
 
 El CUF tiene dos partes. La primera (41 caracteres en el ejemplo del SIN) lleva NIT, fecha, sucursal, número y un dígito verificador. La

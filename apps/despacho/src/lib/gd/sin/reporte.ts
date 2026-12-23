@@ -78,20 +78,27 @@ function forma(c: Celda): string | null {
   if (/^-?\d+$/.test(t)) return 'solo dígitos'; const m = /^-?\d[\d.,\s]*([.,])(\d+)$/.exec(t); if (m) return `${m[2]!.length} dígitos después de ${m[1] === ',' ? 'la última coma' : 'el último punto'}`; if (/^[0-9A-F]+$/i.test(t) && t.length > 12) return 'código de letras y dígitos'; return 'texto libre';
 }
 export interface Estructura {
-  archivo: Record<string, string | number>; reconocido: boolean; renglones_antes_de_los_titulos: number; filas: number; filas_sin_datos: number; faltan: string[]; repetidas: string[];
+  archivo: Record<string, string | number>; reconocido: boolean; mes?: { mes: string; filas: number; de_otros_meses: number }; renglones_antes_de_los_titulos: number; filas: number; filas_sin_datos: number; faltan: string[]; repetidas: string[];
   columnas: { n: number; titulo: string; en_la_guia: boolean; tipos: Cuenta; formatos: Cuenta }[];
   facturas?: { periodo: Cuenta; estados: Cuenta; cuf: { se_descifran: number; no_se_descifran: number; largo_del_final: Cuenta; numero_igual: number; fecha_igual: number; emisores_distintos: number; repetidos: number }; importes: Cuenta };
 }
-/** Todo lo que sale de aquí son títulos, tipos, formas y conteos. Lo comprueba una prueba con datos ficticios. */
-export function estructura(filas: Celda[][], archivo: Estructura['archivo']): Estructura {
-  const t = reconocer(filas); const cuerpo = t?.cuerpo ?? filas.map((c, i) => ({ n: i + 1, c })).filter((x) => x.c.some((y) => !vacia(y))); const ancho = Math.max(0, ...cuerpo.map((x) => x.c.length), t ? filas[t.titulos]!.length : 0);
+/**
+ * Todo lo que sale de aquí son títulos, tipos, formas y conteos. Lo comprueba una prueba con datos ficticios. Con `mes` («2026-11», el que autorizó
+ * Gerencia), lo que tiene fecha de otro mes no se analiza: solo se cuenta. Una fecha que no se entiende sí se analiza, porque interesa saberlo.
+ */
+export function estructura(filas: Celda[][], archivo: Estructura['archivo'], mes?: string): Estructura {
+  const t = reconocer(filas); let delMes: Estructura['mes'];
+  if (t && mes && t.columnas.fecha !== undefined) {
+    const k = t.columnas.fecha; const fecha = (c: Celda[]) => { const x = fechaSin(c[k]); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x.slice(0, 7) : null; }; const antes = t.cuerpo.length;
+    delMes = { mes, filas: t.cuerpo.filter((x) => fecha(x.c) === mes).length, de_otros_meses: 0 }; t.cuerpo = t.cuerpo.filter((x) => (fecha(x.c) ?? mes) === mes); delMes.de_otros_meses = antes - t.cuerpo.length;
+  } const cuerpo = t?.cuerpo ?? filas.map((c, i) => ({ n: i + 1, c })).filter((x) => x.c.some((y) => !vacia(y))); const ancho = Math.max(0, ...cuerpo.map((x) => x.c.length), t ? filas[t.titulos]!.length : 0);
   const columnas = Array.from({ length: ancho }, (_, i) => {
     const titulo = t ? texto(filas[t.titulos]![i]) : ''; const l = llano(titulo); const guia = TITULOS.includes(l) || Object.values(CLAVES).some((k) => k.es.test(l)); const v = cuerpo.map((x) => x.c[i]);
     // Sin renglón de títulos, lo que hay arriba pueden ser datos: no se copia. Un título con muchos dígitos o muy largo, tampoco.
     return { n: i + 1, titulo: !titulo ? '(sin título)' : guia || (!/\d{3}/.test(titulo) && titulo.length <= 60) ? titulo : '(título no copiado: parece un dato)', en_la_guia: guia, tipos: contar(v.map(tipo)), formatos: contar(v.map(forma).filter((x): x is string => x !== null)) };
   });
   const r: Estructura = { archivo, reconocido: !!t, renglones_antes_de_los_titulos: t?.titulos ?? 0, filas: cuerpo.length, filas_sin_datos: 0, faltan: t?.faltan ?? Object.values(CLAVES).map((k) => k.nombre), repetidas: t?.repetidas ?? [], columnas };
-  if (!t || t.faltan.length || t.repetidas.length) return r;
+  if (delMes) r.mes = delMes; if (!t || t.faltan.length || t.repetidas.length) return r;
   const { filas: f, sin_datos } = filasSin(t); const c = f.map((x) => ({ x, k: leerCuf(x.autorizacion) })); const bien = c.filter((y) => y.k); r.filas_sin_datos = sin_datos;
   const dia = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Number(s.slice(8)) : null); const meses = new Set(f.filter((x) => dia(x.fecha)).map((x) => x.fecha.slice(0, 7)));
   r.facturas = {
@@ -102,10 +109,11 @@ export function estructura(filas: Celda[][], archivo: Estructura['archivo']): Es
   };
   return r;
 }
+export const nombreMes = (m: string) => new Date(`${m}-15T00:00:00Z`).toLocaleDateString('es', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** El mismo contenido, para leerlo antes de entregarlo. */
 export function estructuraEnTexto(e: Estructura): string {
   const c = (x: Cuenta) => Object.entries(x).map(([k, n]) => `${k.replaceAll('_', ' ')}: ${n}`).join(', ') || 'nada'; const s = ['ESTRUCTURA DEL ARCHIVO DE VENTAS DEL SIN', 'Solo títulos, tipos, formatos y conteos. No lleva NIT, CUF, nombres, números de factura ni importes.', ''];
-  s.push(`Archivo: ${Object.entries(e.archivo).map(([k, v]) => `${k} ${v}`).join(', ')}`, `Renglones antes de los títulos: ${e.renglones_antes_de_los_titulos}`, `Filas: ${e.filas}, de las cuales ${e.filas_sin_datos} son totales o pies`, `Títulos reconocidos: ${e.reconocido ? 'sí' : 'no'}`);
+  s.push(`Archivo: ${Object.entries(e.archivo).map(([k, v]) => `${k} ${v}`).join(', ')}`, `Renglones antes de los títulos: ${e.renglones_antes_de_los_titulos}`, `Filas: ${e.filas}, de las cuales ${e.filas_sin_datos} son totales o pies`, `Títulos reconocidos: ${e.reconocido ? 'sí' : 'no'}`); if (e.mes) s.push(`Filas con fecha de ${nombreMes(e.mes.mes)}: ${e.mes.filas}. De otros meses, que no se analizaron: ${e.mes.de_otros_meses}`);
   if (e.faltan.length) s.push(`Columnas que faltan: ${e.faltan.join(', ')}`); if (e.repetidas.length) s.push(`Columnas repetidas: ${e.repetidas.join(', ')}`);
   s.push('', 'COLUMNAS'); for (const x of e.columnas) s.push(`${x.n}. ${x.titulo}${x.en_la_guia ? '' : ' [no está en la guía del SIN]'}`, `   Tipos: ${c(x.tipos)}`, `   Formatos: ${c(x.formatos)}`);
   const f = e.facturas; if (f) s.push('', 'FACTURAS', `Período: ${c(f.periodo)}`, `Estados: ${c(f.estados)}`, `Importes: ${c(f.importes)}`, `CUF que se descifran: ${f.cuf.se_descifran}; que no: ${f.cuf.no_se_descifran}`, `Largo del final del CUF (largo: facturas): ${c(f.cuf.largo_del_final)}`, `Número igual al de su CUF: ${f.cuf.numero_igual}; fecha igual: ${f.cuf.fecha_igual}`, `Emisores distintos: ${f.cuf.emisores_distintos}; CUF repetidos: ${f.cuf.repetidos}`);
