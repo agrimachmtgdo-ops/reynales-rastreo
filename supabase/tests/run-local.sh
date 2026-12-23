@@ -58,6 +58,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
   [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
+  # Recepción · seis controles: cambia registrar_entrada_recepcion, registrar_salida_recepcion y requisitos_liberar; va al final, con su prueba.
+  [[ "$f" == *20280520000100_recepcion_controles.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3302,6 +3304,13 @@ if "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exi__salida_pendie
 "${PSQL[@]}" -d "$DB" -f revertir/20280510000100_f6_salida_con_controles.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f6b-antes.sql - || { echo "FALLÓ: la reversión de Portería (F6) no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280510000100_f6_salida_con_controles.sql
+echo "→ recepción: seis controles (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/590_recepcion_controles.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280520000100_recepcion_controles.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
 # Gestión documental · GD-01: base privada y depósito. La reversión debe dejar la base como estaba.
 echo "→ GD-01 · gestión documental"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd_antes"

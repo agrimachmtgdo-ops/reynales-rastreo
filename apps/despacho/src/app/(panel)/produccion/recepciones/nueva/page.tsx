@@ -6,6 +6,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { armarCastigos, armarCastigosPropios, armarRubros, armarTabla, type ClaseProducto, type RubroRecepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo, tarasPorPlaca } from '@/lib/recepcionesServidor';
+import { numerosUsados, placaNormal, type FilaBoleta } from '@/lib/boletaRecepcion';
 import FormularioRecepcionPlanta from '@/componentes/FormularioRecepcionPlanta';
 import { registrarEntrada } from '../acciones';
 
@@ -22,6 +23,8 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   const supabase = await crearClienteServidor();
   const hoy = hoyBolivia();
   const haceUnAno = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}T00:00:00-04:00`;
+  const haceSeisMeses = new Date(`${hoy}T00:00:00-04:00`);
+  haceSeisMeses.setMonth(haceSeisMeses.getMonth() - 6);
   // Publicación: este panel funciona con la base antes y después de la migración 20271003000100 (recepción
   // configurable). Antes, la materia prima se llamaba «soya» en recepciones_planta.tipo y tipos_proveedor.recepcion,
   // y no existían recepcion_plataforma, rubros_de_recepcion ni clases_producto: se leen los dos nombres y, si falta
@@ -33,7 +36,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     const r = await consulta(true);
     return r.error && (r.error.code === '42703' || r.error.code === 'PGRST204') ? consulta(false) : r;
   };
-  const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos, taras, { data: enPlanta }, { data: autorizan }] = await Promise.all([
+  const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos, taras, { data: enPlanta }, { data: autorizan }, { data: boletas }] = await Promise.all([
     consultarPermisos(supabase),
     leerProductos(),
     supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
@@ -47,6 +50,9 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     supabase.from('recepciones_planta').select('placa').eq('estado', 'en_planta').is('anulada_en', null).limit(500),
     // C2 · Quién puede autorizar «Aceptar con condición» o «Rechazar» (la decisión se toma antes de descargar).
     soya ? supabase.rpc('autorizan_recepcion') : Promise.resolve({ data: [] }),
+    // Tickets y guías de los últimos seis meses (soya y aditivos comparten la báscula): no se repiten.
+    supabase.from('recepciones_planta').select('proveedor_id, guia, ticket_entrada, ticket_salida, pesaje, estado, placa, lote:lotes_producidos(codigo)')
+      .is('anulada_en', null).gte('fecha', haceSeisMeses.toISOString()).order('fecha', { ascending: false }).limit(5000),
   ]);
 
   const cabecera = (
@@ -113,10 +119,9 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     const { data: codigo } = await supabase.rpc('sugerir_codigo_recepcion', { p_producto: x.id, p_fecha: hoy });
     codigos[x.id] = typeof codigo === 'string' ? codigo : '…';
   }));
-  // Placas y guías ya registradas hoy: aviso de camión repetido.
+  // Placas ya registradas hoy: aviso de otro viaje.
   const deHoy = validas.filter((r) => new Date(r.fecha as string).toLocaleDateString('sv-SE', { timeZone: 'America/La_Paz' }) === hoy);
-  const placasHoy = [...new Set(deHoy.map((r) => String(r.placa ?? '').toUpperCase()).filter(Boolean))];
-  const guiasHoy = [...new Set(deHoy.map((r) => String(r.guia ?? '').toUpperCase()).filter(Boolean))];
+  const placasHoy = [...new Set(deHoy.map((r) => placaNormal(r.placa as string | null)).filter(Boolean))];
   const entregasMes = new Map<string, number>();
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   for (const r of validas) {
@@ -143,8 +148,9 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
         codigos={codigos}
         uid={randomUUID()}
         placasHoy={placasHoy}
-        guiasHoy={guiasHoy}
-        placasEnPlanta={(enPlanta ?? []).map((r) => String(r.placa ?? '').toUpperCase()).filter(Boolean)}
+        hoy={hoy}
+        usados={numerosUsados((boletas ?? []) as unknown as FilaBoleta[])}
+        placasEnPlanta={(enPlanta ?? []).map((r) => placaNormal(r.placa as string | null)).filter(Boolean)}
         taras={taras}
         humedadBase={bases.humedad}
         impurezasBase={bases.impurezas}

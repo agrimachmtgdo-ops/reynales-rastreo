@@ -9,6 +9,7 @@ import {
 } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
+import { errorHoraBoleta, errorPlaca, horaBoleta } from '@/lib/boletaRecepcion';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -42,6 +43,8 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
   if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el tipo de producto.');
   if (!texto(f, 'proveedor_id')) return falta('proveedor_id', 'Elija el proveedor.');
+  const ep = errorPlaca(texto(f, 'placa') ?? '', texto(f, 'guia') ?? '', texto(f, 'ticket') ?? '');
+  if (ep) return falta('placa', ep);
   let pesadas: Pesada[] = [];
   if (!plataforma) {
     if (!texto(f, 'guia')) return falta('guia', 'Escriba el número de guía.');
@@ -49,6 +52,8 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
     const lim = limitesRecepcion(tipo);
     if (malo(bruto) || bruto! < lim.brutoMin || bruto! > lim.brutoMax) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg.`);
     if (!texto(f, 'ticket')) return falta('ticket', 'Escriba el número de ticket de la balanza.');
+    const eh = errorHoraBoleta(horaBoleta(texto(f, 'fecha_entrada'), texto(f, 'hora_entrada')), 'entrada');
+    if (eh) return falta('hora_entrada', eh);
   } else {
     try {
       const crudo = JSON.parse(texto(f, 'pesadas') ?? '[]') as { bruto?: string; tara?: string; sacos?: string }[];
@@ -104,7 +109,7 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
       ...(plataforma
         ? { pesaje: 'plataforma', pesadas: pesadas.map((p) => ({ bruto_kg: p.bruto, tara_kg: p.tara, sacos: p.sacos })),
             confirmar_alertas: f.get('confirmar_alertas') === 'on' }
-        : { bruto_kg: bruto }),
+        : { bruto_kg: bruto, controles: true, entrada_en: horaBoleta(texto(f, 'fecha_entrada'), texto(f, 'hora_entrada')) }),
       ...(sacos !== null ? { sacos } : {}),
       ...(texto(f, 'clase_id') ? { clase_id: texto(f, 'clase_id') } : {}),
       ...(Object.keys(calidad).length ? { calidad } : {}),
@@ -135,14 +140,33 @@ export async function registrarSalida(id: string, _: Resultado | null, f: FormDa
     const m = texto(f, 'motivo');
     if (!m || m.length < 5) return { ok: false, mensaje: 'Escriba el motivo o el acuerdo con el proveedor.', campo: 'motivo', errorCampo: 'Mínimo 5 letras.' };
   }
+  const salida = horaBoleta(texto(f, 'fecha_salida'), texto(f, 'hora_salida'));
+  const foto = texto(f, 'foto_boleta');
+  if (!rechaza || texto(f, 'hora_salida')) {
+    const eh = errorHoraBoleta(salida, 'salida');
+    if (eh) return { ok: false, mensaje: eh, campo: 'hora_salida', errorCampo: 'Revise este dato.' };
+  }
+  if (!rechaza && !foto && f.get('foto_despues') !== 'on') return { ok: false, mensaje: 'Suba la foto de la boleta o marque «La subo después».' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_salida_recepcion', {
-    p_id: id, p_datos: { tara_kg: tara, ticket: texto(f, 'ticket'), confirmar_alertas: f.get('confirmar_alertas') === 'on',
+    p_id: id, p_datos: { controles: true, salida_en: salida, foto_boleta: foto, foto_despues: f.get('foto_despues') === 'on', tara_kg: tara, ticket: texto(f, 'ticket'), confirmar_alertas: f.get('confirmar_alertas') === 'on',
       ...(tomada ? {} : { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') }) },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
   redirect(`/produccion/recepciones/${id}?nueva=1`);
+}
+
+/** Sube desde la ficha la foto de la boleta que quedó pendiente al cerrar. */
+export async function guardarFotoBoleta(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const ruta = texto(f, 'foto_boleta');
+  if (!ruta) return { ok: false, mensaje: 'Elija la foto y espere a que diga «Foto lista».' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_foto_boleta', { p_id: id, p_ruta: ruta });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/produccion/recepciones');
+  revalidatePath(`/produccion/recepciones/${id}`);
+  return { ok: true, mensaje: 'Foto de la boleta guardada.' };
 }
 
 /** C2 · Cambia la decisión de un camión en planta. Solo quien puede autorizar, con motivo; queda en el historial. */

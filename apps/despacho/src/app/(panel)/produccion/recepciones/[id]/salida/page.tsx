@@ -85,12 +85,15 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
               codigoLote: typeof codigo === 'string' ? codigo : '…',
               silo: silo ? { codigo: silo.codigo, capacidadKg: silo.capacidadKg, saldoKg: silo.saldoKg } : null,
               valores, olor: r.olor ?? null, insectos: r.insectos_vivos ?? null,
+              entradaBoleta: r.pide_boleta ? r.entrada_en ?? null : null,
             }}
             castigos={castigosR}
             autorizan={autorizan}
             tomada={tomada}
             habitual={h && h.mediana != null && h.viajes > 0 ? { mediana: Number(h.mediana), viajes: h.viajes } : null}
             tolerancia={bases.toleranciaTara}
+            rangoNeto={bases.rangoNeto}
+            hoy={hoyBolivia()}
             tabla={armarTabla(r.producto?.descuentos, r.producto?.recepcion_humedad_tope ?? null, r.producto?.recepcion_impurezas_tope ?? null)}
             humedadBase={Number(r.humedad_base)}
             impurezasBase={Number(r.impurezas_base)}

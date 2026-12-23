@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
-import { esMateriaPrima, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, gradoDeRecepcion, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
 import {
   NOMBRE_EVENTO, alertasTara, condicionesYRechazos, humedadPorTramo, kgPorRubro, leerFiltros, liquidoDe, minutosEnPlanta, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, tiempos, totales, type FiltrosRecepcion, type RecepcionReporte,
@@ -53,12 +53,12 @@ export function hojaDetalle(filas: Recepcion[], titulo: string[]): Hoja {
     filas: filas.map((r) => {
       const ok = recibida(r);
       const k = ok ? kgPorRubro(r).rubros : {};
-      const grado = ok && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null;
+      const grado = gradoDeRecepcion(r);
       return [
         formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona,
         placaTexto(r.placa), r.guia, r.silo?.codigo, ok ? Number(r.neto_kg) : r.estado === 'rechazada' ? 0 : null,
         ...RUBROS.map((x) => (r[medidos[x]] == null ? null : Number(r[medidos[x]]))),
-        r2(grado), ok ? kg0(Number(r.descuento_kg)) : null, ok ? kg0(liquidoDe(r)) : null,
+        grado === 'sin_analisis' ? 'Sin análisis' : r2(grado), ok ? kg0(Number(r.descuento_kg)) : null, ok ? kg0(liquidoDe(r)) : null,
         ...RUBROS.map((x) => (k[x] ? kg0(k[x]!) : null)),
         textoDecision(r).texto, r.decision_motivo ?? null, r.anulada_en ? 'Anulada' : r.estado === 'rechazada' ? 'Rechazada' : 'Cerrada', r.motivo_anulacion,
       ];
