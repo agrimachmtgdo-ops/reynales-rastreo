@@ -33,3 +33,7 @@
 .mz-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0; }
 .mz-datos dt { font-size: 13px; color: var(--gris); } .mz-datos dd { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mz-lista { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+.mz-otros { margin-top: 12px; }
+.mz-otros > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.mz-otros[open] > :not(summary) { margin-top: 12px; }
