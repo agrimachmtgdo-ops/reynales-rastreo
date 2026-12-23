@@ -3,8 +3,10 @@ import AvisoFormatoFecha from '@/componentes/AvisoFormatoFecha';
 import InstalarApp from '@/componentes/InstalarApp';
 import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { MENU_ANTERIOR } from '@/lib/menu';
+import { conLateralVerde } from '@/lib/menuLateral';
 import './menuModulos.css';
 import './compacto.css';
+import './lateralYacuiba.css';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -50,15 +52,18 @@ export default function MarcoPanel({ nombre, permisos, planta, arriba, tactil = 
     </div>
   );
 
+  // Menú verde de Yacuiba: solo en el panel de escritorio; las pantallas táctiles y el menú anterior no cambian.
+  const verde = !tactil && !MENU_ANTERIOR && conLateralVerde(planta);
+
   return (
     <div className={tactil ? 'panel-con-menu' : 'panel-con-menu compacto'}>
       {/* Primer elemento con Tab: salta el menú (hasta 25 enlaces) y va directo a la página. */}
       <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>
-      <aside className="barra-lateral">
+      <aside className={verde ? 'barra-lateral ry-nav' : 'barra-lateral'}>
         <LogoEmpresa className="logo-lateral" />
         {planta && !MENU_ANTERIOR ? <span className="planta-lateral">Planta {planta}</span> : null}
         <BotonBuscar />
-        <Navegacion permisos={permisos} planta={planta} />
+        <Navegacion permisos={permisos} planta={planta} verde={verde} />
         <div className="pie-lateral">
           <InstalarApp />
           {cuenta}
