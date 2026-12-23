@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
@@ -25,7 +26,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   const filas = ((data ?? []) as Fila[]).filter((x) => Number(x.inicial_kg) || Number(x.teorico_kg) || Number(x.recepciones_kg) || Number(x.ingresos_internos_kg) || x.conteo);
   const s = (n: number) => (Number(n) === 0 ? '—' : `${Number(n) > 0 ? '+' : '−'}${Math.abs(Number(n)).toLocaleString('es-BO', { maximumFractionDigits: 1 })}`);
   const k = (n: number) => Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 });
-  return (<><AvisoLectura />
+  return (<><AvisoLectura /><AvisoSaldoProvisional />
     <section className="rp-pagina mz"><div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/silos">Silos</Link> › <span>Conciliación</span></p><h1>Conciliación física por silo</h1>
       <p className="rp-bajada">Saldo teórico del período frente al último conteo físico, en kilogramos. Una diferencia no se convierte en merma: queda por investigar hasta que Producción la aprueba con motivo.</p></div>
       <form className="mz-form"><label>Desde<input type="date" name="desde" defaultValue={desde} /></label><label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label><button className="boton secundario">Ver</button><Link className="boton" href="/produccion/silos">Registrar conteo</Link></form>

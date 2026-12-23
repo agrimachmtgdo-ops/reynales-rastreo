@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -89,9 +90,9 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
     </nav>
   );
 
-  if (!linea) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section></>;
+  if (!linea) return <><AvisoLectura /><AvisoSaldoProvisional /><section className="rp-pagina">{cabecera}<p className="vacio-catalogo">No hay líneas activas. Créelas en Catálogos → Planta.</p></section></>;
   if (error) {
-    return <><AvisoLectura /><section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
+    return <><AvisoLectura /><AvisoSaldoProvisional /><section className="rp-pagina">{cabecera}{pestañas}<div className="mensaje-error">
       {error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : detalleError(error)}</div></section></>;
   }
 
@@ -118,7 +119,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
     const excl = o.excluidos ?? [];
     return (
       <>
-      <AvisoLectura />
+      <AvisoLectura /><AvisoSaldoProvisional />
       <section className="rp-pagina">
         {cabecera}{pestañas}
         {resumen ?? <p className="vacio-catalogo">Ningún día de esta semana se puede calcular todavía.</p>}
@@ -191,7 +192,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const md = b?.merma_destino;
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="rp-pagina">
       {cabecera}{pestañas}
       {resumen ?? <p className="vacio-catalogo">No hay turnos de {linea.nombre} este día.</p>}
