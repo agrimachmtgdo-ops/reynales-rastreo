@@ -5,11 +5,12 @@
  *  - Recibida = recepción cerrada, no anulada (con neto y lote). Rechazada = estado «rechazada» (no entra a silo).
  *  - Neto físico = báscula; peso líquido = neto − descuento (neto × grado / 100 con la tabla de castigos).
  *  - Grado promedio = 100 × líquido / neto de lo recibido (ponderado por kg; vale también para las recepciones
- *    anteriores a la tabla de castigos, que solo tienen el descuento por humedad e impurezas).
+ *    anteriores a la tabla de castigos, que solo tienen el descuento por humedad e impurezas). Lo que llega sin análisis
+ *    no entra al promedio: se muestra «Sin análisis».
  *  - Rechazos y aceptados con condición: % de camiones cerrados (recibidos + rechazados).
  *  - Ranking de proveedores por peso líquido. Solo kg (sin Bs).
  */
-import { esMateriaPrima, esPlataforma, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, esPlataforma, gradoDeRecepcion, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
 
 // ---------------------------------------------------------------------------
 // Filtros comunes (en la URL)
@@ -158,7 +159,7 @@ export interface Totales {
   netoKg: number;
   liquidoKg: number;
   descuentoKg: number;
-  /** 100 × líquido / neto; null sin kg recibidos. */
+  /** 100 × líquido / neto de lo que tiene grado; null si nada lo tiene. */
   grado: number | null;
   /** 0 a 1 sobre camiones cerrados. */
   pctRechazos: number | null;
@@ -188,6 +189,9 @@ export function totales(filas: Recepcion[]): Totales {
     sinDetalle += k.sinDetalle;
     for (const [rubro, v] of Object.entries(k.rubros) as [Rubro, number][]) rubros[rubro] = (rubros[rubro] ?? 0) + v;
   }
+  // El grado promedio es solo de lo que tiene grado: un aditivo sin análisis no cuenta como 100.
+  const conGrado = rec.filter((r) => typeof gradoDeRecepcion(r) === 'number');
+  const netoGrado = conGrado.reduce((s, r) => s + num(r.neto_kg), 0);
   const cerrados = rec.length + rech.length;
   const condicion = rec.filter((r) => r.decision === 'condicion').length;
   return {
@@ -200,7 +204,7 @@ export function totales(filas: Recepcion[]): Totales {
     netoKg: neto,
     liquidoKg: liquido,
     descuentoKg: neto - liquido,
-    grado: neto > 0 ? (100 * liquido) / neto : null,
+    grado: netoGrado > 0 ? (100 * conGrado.reduce((s, r) => s + liquidoDe(r), 0)) / netoGrado : null,
     pctRechazos: cerrados ? rech.length / cerrados : null,
     pctCondicion: cerrados ? condicion / cerrados : null,
     humedad: ponderar('humedad_pct'),
