@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import { esMateriaPrima, fechaHora, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, fechaHora, gradoDeRecepcion, textoGrado, textoGradoRecepcion, type Recepcion } from '@/lib/recepciones';
 import {
   consultaFiltros, dec1, kgEntero, leerFiltros, liquidoDe, pct1, porGrupo, recibida, resumenAditivos, serie, textoDecision,
   textoPeriodo, toneladas, totales, variacionRel,
@@ -159,7 +159,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
               {(verTodo ? detalle : detalle.slice(0, DETALLE)).map((r) => {
                 const d = textoDecision(r);
                 const ok = recibida(r);
-                const grado = ok && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null;
+                const grado = gradoDeRecepcion(r);
                 return (
                   <tr key={r.id} className={r.anulada_en ? 'rr-anulada' : undefined}>
                     <td><Link href={`/produccion/recepciones/${r.id}`}>{fechaHora(r.fecha)}</Link></td>
@@ -167,7 +167,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
                     <td>{r.guia ?? '—'}</td>
                     <td>{r.proveedor?.nombre ?? '—'} · {r.producto?.nombre ?? '—'}</td>
                     <td className="numero">{ok ? kgEntero(Number(r.neto_kg)) : r.estado === 'rechazada' ? '0' : '—'}</td>
-                    <td className={`numero${grado != null && grado < metas.grado ? ' rr-oro' : ''}`}>{grado == null ? '—' : textoGrado(Math.round(grado * 100) / 100)}</td>
+                    <td className={`numero${grado === 'sin_analisis' || (grado != null && grado < metas.grado) ? ' rr-oro' : ''}`}>{textoGradoRecepcion(grado)}</td>
                     <td className="numero"><strong>{ok ? kgEntero(liquidoDe(r)) : r.estado === 'rechazada' ? '0' : '—'}</strong></td>
                     <td><span className={`rp-pildora ${d.clase === 'verde' ? '' : d.clase}`}>{d.texto}</span></td>
                   </tr>

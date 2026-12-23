@@ -8,7 +8,9 @@ import {
   textoRelacion, NOMBRE_DECISION, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
   esMateriaPrima, type TipoRecepcion,
 } from '@/lib/recepciones';
+import { errorHoraBoleta, horaBoleta, taraImposible } from '@/lib/boletaRecepcion';
 import DecisionCamion from './DecisionCamion';
+import FotoBoleta from './FotoBoleta';
 
 const Req = () => <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>;
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -18,6 +20,8 @@ export interface DatosSalida {
   producto: string; codigoLote: string; silo: { codigo: string; capacidadKg: number | null; saldoKg: number } | null;
   /** Los 8 rubros medidos en la entrada, olor e insectos vivos (soya). */
   valores: Valores; olor: string | null; insectos: boolean | null;
+  /** Hora de entrada de la boleta (null si la puso el sistema: no se compara con la salida). */
+  entradaBoleta: string | null;
 }
 export interface Autoriza { id: string; nombre: string; perfil: string }
 /** C2 · Decisión tomada en la entrada (antes de descargar): en la salida solo se muestra. */
@@ -29,10 +33,13 @@ export interface DecisionTomada { decision: 'aceptada' | 'condicion' | 'rechazad
  * alertas (tara, neto o silo) se confirman antes de cerrar. Al cerrar se crea el lote con el neto.
  */
 export default function FormularioSalidaRecepcion({
-  accion, datos, habitual, tolerancia, tabla, humedadBase, impurezasBase, castigos, autorizan, tomada = null,
+  accion, datos, habitual, tolerancia, rangoNeto, hoy, tabla, humedadBase, impurezasBase, castigos, autorizan, tomada = null,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   datos: DatosSalida; habitual: TaraHabitual | null; tolerancia: number;
+  /** Rango normal del neto de un camión de materia prima. */
+  rangoNeto: { min: number; max: number };
+  hoy: string;
   tabla: TablaDescuento; humedadBase: number; impurezasBase: number;
   /** Tabla de castigos del producto (vacía = rangos o fórmula). */
   castigos: CastigoRubro[];
@@ -48,6 +55,10 @@ export default function FormularioSalidaRecepcion({
   const [tara, setTara] = useState('');
   const [descartada, setDescartada] = useState<string | null>(null);
   const [confirmado, setConfirmado] = useState(false);
+  const [fechaSalida, setFechaSalida] = useState(hoy);
+  const [horaSalida, setHoraSalida] = useState('');
+  const [foto, setFoto] = useState('');
+  const [despues, setDespues] = useState(false);
   // Tabla local de Santa Cruz: grado, peso líquido y lo que impide aceptar sin condición.
   const g = soya ? gradoMuestra(castigos, datos.valores) : null;
   const problemas = soya ? problemasMuestra(g, datos.insectos, datos.olor) : [];
@@ -61,10 +72,12 @@ export default function FormularioSalidaRecepcion({
 
   const t = leerKg(tara);
   const valida = t != null && Number.isFinite(t) && t > 0;
-  const errorTara = valida && t >= datos.brutoKg ? `La tara debe ser menor que el bruto (${kg(datos.brutoKg)}).` : null;
+  const errorTara = !valida ? null : t >= datos.brutoKg ? `La tara debe ser menor que el bruto (${kg(datos.brutoKg)}).`
+    : taraImposible(datos.brutoKg, t) ? `Un camión de ${kg(t)} no puede traer ${kg(datos.brutoKg - t)}. Revise la tara; un saldo que ya estaba en planta va como lote de apertura.` : null;
+  const errorHora = horaSalida ? errorHoraBoleta(horaBoleta(fechaSalida, horaSalida), 'salida', datos.entradaBoleta) : null;
   const neto = valida && !errorTara ? Math.round((datos.brutoKg - Math.round(t * 10) / 10) * 10) / 10 : null;
   const sugerida = valida && descartada !== tara ? sugerenciaMiles(t, datos.brutoKg, soya) : null;
-  const alertas = neto != null ? alertasSalida({ tipo: datos.tipo, placa: datos.placa, bruto: datos.brutoKg, tara: t!, habitual, tolerancia, silo: datos.silo }) : [];
+  const alertas = neto != null ? alertasSalida({ tipo: datos.tipo, placa: datos.placa, bruto: datos.brutoKg, tara: t!, habitual, tolerancia, silo: datos.silo, rangoNeto }) : [];
   const conTabla = tabla.humedad.length > 0 || tabla.impurezas.length > 0;
   const liq = g && neto != null ? pesoLiquido(neto, g.grado) : null;
   const conCastigo = g ? RUBROS.filter((r) => (g.castigos[r] ?? 0) > 0) : [];
@@ -115,11 +128,19 @@ export default function FormularioSalidaRecepcion({
               <input name="ticket" required={!rechaza} maxLength={30} autoComplete="off" placeholder={rechaza ? 'Opcional si se rechaza' : 'Ej. 004513'} />
               <small className="rp-ayuda">Número impreso en el ticket de la 2ª pesada</small>
             </label>
-            <div className="rp-campo rp-crece">
-              <span>Hora de salida</span>
-              <span className="rp-peso rp-neto"><output>Automática</output></span>
-              <small className="rp-ayuda">Se guarda la hora de La Paz al cerrar</small>
-            </div>
+            <label className="rp-campo rp-corto"><span>Fecha de salida {!rechaza && <Req />}</span>
+              <input type="date" name="fecha_salida" required={!rechaza} max={hoy} value={fechaSalida} onChange={(e) => setFechaSalida(e.target.value)} /></label>
+            <label className="rp-campo rp-corto"><span>Hora de salida {!rechaza && <Req />}</span>
+              <input type="time" name="hora_salida" required={!rechaza} value={horaSalida} onChange={(e) => setHoraSalida(e.target.value)}
+                aria-invalid={errorHora ? true : undefined} aria-describedby="rp-hora-salida" />
+              <small id="rp-hora-salida" className={`rp-ayuda ${errorHora ? 'rojo' : ''}`} role={errorHora ? 'alert' : undefined}>{errorHora ?? 'La que imprime la boleta'}</small></label>
+          </div>
+          <div className="rp-fila">
+            <FotoBoleta alCambiar={setFoto} obligatoria={!rechaza && !despues} />
+            {!rechaza && !foto && (
+              <label className="rp-confirmar"><input type="checkbox" name="foto_despues" checked={despues} onChange={(e) => setDespues(e.target.checked)} />
+                <span>La subo después, desde la ficha (por ejemplo, con el celular).</span></label>
+            )}
           </div>
         </fieldset>
 
@@ -202,8 +223,9 @@ export default function FormularioSalidaRecepcion({
             </div>
           )}
           <div className="rp-resumen-botones">
-            <button className={`boton ${rechaza ? 'peligro' : ''}`} disabled={pendiente || (!rechaza && (!!errorTara || (alertas.length > 0 && !confirmado))) || decision === ''}>
+            <button className={`boton ${rechaza ? 'peligro' : ''}`} disabled={pendiente || !!errorHora || (!rechaza && (!!errorTara || (!foto && !despues) || (alertas.length > 0 && !confirmado))) || decision === ''}>
               {pendiente ? 'Guardando…' : rechaza ? 'Registrar rechazo' : 'Cerrar recepción'}</button>
+            {!rechaza && !foto && !despues && <small className="rp-ayuda">Falta la foto de la boleta.</small>}
             {decision === '' && <small className="rp-ayuda rojo">{problemas.join(', ')}: elija «Aceptar con condición» o «Rechazar».</small>}
             <Link href="/produccion/recepciones" className="boton-cancelar">Volver sin cerrar</Link>
           </div>
