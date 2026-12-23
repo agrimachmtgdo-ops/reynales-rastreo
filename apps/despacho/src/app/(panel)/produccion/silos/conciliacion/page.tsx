@@ -4,6 +4,7 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
+import { corteCampo } from '@/lib/inventarioCorte';
 import { kgN, pctN } from '@/lib/lineaContinua';
 import '../../mezcla/mezcla.css';
 
@@ -28,6 +29,9 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
     <section className="rp-pagina mz"><div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/silos">Silos</Link> › <span>Conciliación</span></p><h1>Conciliación física por silo</h1>
       <p className="rp-bajada">Saldo teórico del período frente al último conteo físico, en kilogramos. Una diferencia no se convierte en merma: queda por investigar hasta que Producción la aprueba con motivo.</p></div>
       <form className="mz-form"><label>Desde<input type="date" name="desde" defaultValue={desde} /></label><label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label><button className="boton secundario">Ver</button><Link className="boton" href="/produccion/silos">Registrar conteo</Link></form>
+      <section className="mz-tarjeta"><h2>Inventario por lote en Excel</h2>
+        <p className="mz-gris">Elija la fecha y la hora del corte. Muestra el saldo de cada lote a esa hora, su Calidad, los consumos automáticos y manuales, y lo que falta regularizar. No usa los conteos semanales.</p>
+        <form className="mz-form" action="/produccion/silos/conciliacion/exportar"><label>Corte<input type="datetime-local" name="corte" defaultValue={corteCampo(new Date())} max={corteCampo(new Date())} required /></label><button className="boton">Descargar Excel</button></form></section>
       {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : error.message}</div> : (
         <section className="mz-tarjeta"><div className="mz-tabla"><table><thead><tr><th>Silo</th><th className="num">Inicial</th><th className="num">Recepciones</th><th className="num">Ingresos de planta</th><th className="num">Consumo registrado</th><th className="num">Consumo estimado</th><th className="num">Despachos</th><th className="num">Ajustes</th><th className="num">Teórico</th><th className="num">Conteo físico</th><th className="num">Diferencia</th><th>Motivo y responsable</th></tr></thead>
           <tbody>{filas.map((x) => <tr key={x.silo_id}><td><strong>{x.silo}</strong>{x.virtual && <span className="mz-sello"> Virtual</span>}<small>{x.producto ?? 'Vacío'}</small></td><td className="num">{k(x.inicial_kg)}</td><td className="num">{s(x.recepciones_kg)}</td><td className="num">{s(x.ingresos_internos_kg)}</td><td className="num">{s(x.consumo_registrado_kg)}</td><td className="num">{s(x.consumo_estimado_kg)}</td><td className="num">{s(x.despachos_kg)}</td><td className="num">{s(x.ajustes_kg)}</td><td className="num"><strong>{k(x.teorico_kg)}</strong></td>
