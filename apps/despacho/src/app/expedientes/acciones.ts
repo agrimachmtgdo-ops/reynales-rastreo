@@ -123,7 +123,7 @@ const IMPORTES = ['total', 'mercaderia', 'flete_nacional', 'flete_internacional'
 function leerFactura(d: FormData): { p?: Record<string, unknown>; error?: R } {
   const p: Record<string, unknown> = {};
   for (const k of ['cuf', 'numero', 'fecha_emision', 'moneda', 'comprador', 'comprador_nit', 'emisor_nit']) if (d.has(k)) p[k] = nulo(d, k);
-  for (const k of IMPORTES) if (d.has(k)) { const n = numero(t(d, k)); if (Number.isNaN(n)) return { error: mal('Escriba el importe solo con números.', k) }; p[k] = n; }
+  for (const k of IMPORTES) if (d.has(k)) { const n = numero(t(d, k), k === 'tipo_cambio'); if (Number.isNaN(n)) return { error: mal('Escriba el importe solo con números.', k) }; p[k] = n; }
   return { p };
 }
 export async function registrarFactura(_: R | null, d: FormData): Promise<R> {
