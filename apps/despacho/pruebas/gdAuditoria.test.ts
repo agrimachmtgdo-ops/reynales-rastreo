@@ -50,7 +50,7 @@ test('2. exportaciones: el rótulo del total se parte en dos y ya no pasa por un
 });
 test('3. tipo de cambio: es el de su rótulo, no el código de cliente del mismo renglón', async () => {
   const d = await lee(EXPO); assert.deepEqual([d.tipo_cambio, d.tipo_cambio_impreso], [11.674, '11.67400']); assert.ok(Math.abs(cambioImplicito(d)! - 11.674) < 1e-4); assert.deepEqual(observar(d), []);
-  assert.equal((await lee({ ...EXPO, decimal: ',', tipoCambio: '16.74', tasa: 16.74 })).tipo_cambio, 16.74); assert.equal(cifra('16.74', ','), 16.74); assert.equal(cifra('2.046', ','), 2046); assert.equal(cifra('6.500,00', '.'), 6500); assert.equal(cifra('2,046', '.'), 2046);
+  assert.equal((await lee({ ...EXPO, decimal: ',', tipoCambio: '20.46', tasa: 20.46 })).tipo_cambio, 20.46); assert.equal(cifra('20.46', ','), 20.46); assert.equal(cifra('2.046', ','), 2046); assert.equal(cifra('6.500,00', '.'), 6500); assert.equal(cifra('2,046', '.'), 2046);
   // «11.674» se puede leer de dos maneras: deciden los dos totales impresos, no un valor fijo.
   for (const decimal of ['.', ','] as const) for (const tipoCambio of ['11.674', '11,674']) assert.equal((await lee({ ...EXPO, decimal, tipoCambio })).tipo_cambio, 11.674, `${decimal} ${tipoCambio}`);
   const dudoso = await lee({ ...EXPO, tipoCambio: '2.046', cliente: 'C-01' }); assert.match(observar(dudoso).join(), /se puede leer como 2,046 o como 2046/);

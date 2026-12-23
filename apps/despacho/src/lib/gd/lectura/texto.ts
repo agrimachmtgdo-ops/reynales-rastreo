@@ -43,7 +43,7 @@ export function cifra(t: string | undefined, decimal: ',' | '.'): number | null 
   if (!CIFRA.test(x)) return null;
   // Un número con los dos separadores dice cuál es el decimal, aunque el resto del documento use el otro.
   if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(x)) decimal = ','; else if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(x)) decimal = '.';
-  // «16.74» no puede ser 1674 aunque el documento use coma: después de un separador de miles van tres cifras.
+  // «20.46» no puede ser 2046 aunque el documento use coma: después de un separador de miles van tres cifras.
   const m = /^-?\d+([.,])(\d+)$/.exec(x); if (m && m[2]!.length !== 3) return Number(x.replace(',', '.'));
   const n = Number(decimal === ',' ? x.replace(/[.\s]/g, '').replace(',', '.') : x.replace(/[,\s]/g, ''));
   return Number.isFinite(n) ? n : null;
