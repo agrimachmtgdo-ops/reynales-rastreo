@@ -266,7 +266,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               {cobertura48 && <> Cargas de hoy a 2 días con camión: <strong>{cobertura48.pct} %</strong> ({formatoToneladas(cobertura48.cubierto)} de {formatoToneladas(cobertura48.pendiente)}).</>}</>}
           </p>
           {!errCam14 && transporte14.referencia > 0 && (
-            <p className="aviso">{transporte14.referencia === 1 ? 'Un camión confirmado no tiene' : `${transporte14.referencia} camiones confirmados no tienen`} placa o capacidad registrada: se cuenta{transporte14.referencia === 1 ? '' : 'n'} con {TONELADAS_POR_CAMION} t de referencia, sin confirmar.</p>
+            <p className="aviso-datos">{transporte14.referencia === 1 ? 'Un camión confirmado no tiene' : `${transporte14.referencia} camiones confirmados no tienen`} placa o capacidad registrada: se cuenta{transporte14.referencia === 1 ? '' : 'n'} con {TONELADAS_POR_CAMION} t de referencia, sin confirmar.</p>
           )}
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas">
