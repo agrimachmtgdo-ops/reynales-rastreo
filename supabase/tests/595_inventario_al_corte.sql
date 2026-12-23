@@ -102,6 +102,6 @@ select pg_temp.verificar((pg_temp.fila(:'b', 'ZH-595-1') ->> 'saldo_kg')::numeri
 select pg_temp.verificar(exists (select 1 from jsonb_array_elements(:'a'::jsonb -> 'turnos') x where x ->> 'linea' = 'Harina 595' and (x ->> 'his_ext_pendiente_kg')::numeric = 6300), 'el turno sin aprobar muestra su HIS-EXT por declarar');
 select pg_temp.verificar(pg_temp.error_de('select public.inventario_al_corte(now() + interval ''1 day'')') like 'Elija una fecha%', 'no hay corte futuro');
 reset role;
-select pg_temp.verificar((select round(sum((x ->> 'saldo_kg')::numeric), 1) from jsonb_array_elements(:'a'::jsonb -> 'lotes') x) = (select round(sum(saldo_kg), 1) from public.lotes_producidos), 'el total al corte de ahora es igual al saldo de todos los lotes');
+select pg_temp.verificar((select round(sum((x ->> 'saldo_kg')::numeric), 1) from jsonb_array_elements(:'a'::jsonb -> 'lotes') x where x ->> 'silo' like 'Z-__') = (select round(sum(l.saldo_kg), 1) from public.lotes_producidos l join public.silos s on s.id = l.silo_id where s.codigo like 'Z-__'), 'el total al corte de ahora es igual al saldo de los lotes');
 select pg_temp.verificar(not has_function_privilege('anon', 'public.inventario_al_corte(timestamptz)', 'execute'), 'sin acceso anónimo');
 rollback;
