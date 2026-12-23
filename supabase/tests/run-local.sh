@@ -60,6 +60,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Recepción · seis controles: cambia registrar_entrada_recepcion, registrar_salida_recepcion y requisitos_liberar; va al final, con su prueba.
   [[ "$f" == *20280520000100_recepcion_controles.sql ]] && continue
+  # Turnos históricos y dispositivos en pruebas: redefinen funciones de turnos; van al final, con su prueba.
+  [[ "$f" == *20280515000100_aprobacion_excepcional_turno.sql ]] && continue
+  [[ "$f" == *20280517000100_dispositivos_en_servicio.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3309,6 +3312,17 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes
 "${PSQL[@]}" -d "$DB" -f revertir/20280520000100_recepcion_controles.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
+# Orden de aplicación: 515 y 517 (cada una redefine funciones de la anterior).
+for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio"; do
+  read -r mig prueba <<< "$par"
+  echo "→ $mig (la reversión deja la estructura igual)"
+  pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/extrusion-antes.sql
+  "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
+  "${PSQL[@]}" -d "$DB" -f "tests/$prueba.sql"
+  "${PSQL[@]}" -d "$DB" -f "revertir/$mig.sql"
+  pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/extrusion-antes.sql - || { echo "FALLÓ: la reversión de $mig no dejó la base como estaba"; exit 1; }
+  "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
+done
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
