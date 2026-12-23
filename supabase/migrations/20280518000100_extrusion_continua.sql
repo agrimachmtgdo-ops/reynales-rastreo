@@ -1061,7 +1061,7 @@ end $$;
 -- Corregir = anular el registro equivocado (con motivo y firma si el control la pide) y registrar el correcto, enlazados.
 create function public.corregir_incorporacion(p_evento uuid, p_datos jsonb, p_motivo text, p_jefe uuid default null, p_pin text default null) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
-declare i public.incorporaciones_ingrediente; v_r jsonb; v_previo uuid;
+declare i public.incorporaciones_ingrediente; v_r jsonb; v_previo uuid; v_d jsonb; v_det jsonb;
 begin
   select id into v_previo from public.eventos_turno where uid = nullif(p_datos ->> 'uid', '')::uuid;
   if v_previo is not null then return jsonb_build_object('estado', 'repetido', 'evento_id', v_previo); end if;
@@ -1071,8 +1071,15 @@ begin
   v_r := public.anular_evento_turno(p_evento, p_motivo, p_jefe, p_pin);
   if v_r ->> 'estado' <> 'ok' then return v_r; end if;
   if p_datos is null or p_datos = '{}'::jsonb then return jsonb_build_object('estado', 'ok', 'anulado', true); end if;
+  v_d := jsonb_strip_nulls(p_datos);
+  -- Se corrige la cantidad: sigue siendo la misma bolsa, el mismo lote y la misma presentación, salvo que se diga otra cosa.
+  if coalesce((v_d ->> 'producto_id')::uuid, i.producto_id) = i.producto_id and not v_d ? 'big_bag_id' and not v_d ? 'lote_id' then
+    select detalle into v_det from public.eventos_turno where id = p_evento;
+    v_d := v_d || jsonb_strip_nulls(jsonb_build_object('big_bag_id', i.big_bag_id, 'lote_id', case when jsonb_array_length(coalesce(v_det, '[]')) = 1 then v_det -> 0 ->> 'lote_id' end));
+    if v_d ? 'unidades' and not v_d ? 'kg' and i.big_bag_id is null then v_d := jsonb_strip_nulls(jsonb_build_object('presentacion_id', i.presentacion_id)) || v_d; end if;
+  end if;
   return public.incorporar_ingrediente(i.turno_id, jsonb_build_object('producto_id', i.producto_id, 'responsable', i.responsable)
-           || p_datos || jsonb_build_object('corrige_evento_id', p_evento, 'nota', coalesce(nullif(p_datos ->> 'nota', ''), 'Corrige un registro: ' || left(btrim(p_motivo), 200))));
+           || v_d || jsonb_build_object('corrige_evento_id', p_evento, 'nota', coalesce(nullif(p_datos ->> 'nota', ''), 'Corrige un registro: ' || left(btrim(p_motivo), 200))));
 end $$;
 
 create function public.ingrediente_sin_uso(p_turno uuid, p_producto uuid, p_motivo text) returns void
@@ -1619,6 +1626,12 @@ begin
   values ((p_datos ->> 'producto_id')::uuid, (p_datos ->> 'bs_kg')::numeric, btrim(p_datos ->> 'metodo'), (p_datos ->> 'vigente_desde')::date) returning id into v_id;
   return v_id;
 end $$;
+create function public.valoraciones_ver() returns jsonb
+language plpgsql stable security definer set search_path to 'public' as $$
+begin
+  if not public.erp_registra() then return '[]'::jsonb; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'producto_id', producto_id, 'bs_kg', bs_kg, 'metodo', metodo, 'vigente_desde', vigente_desde, 'estado', estado) order by vigente_desde desc, propuesto_en desc), '[]') from public.valoraciones_ingrediente);
+end $$;
 create function public.valoracion_decidir(p_id uuid, p_validar boolean) returns void
 language plpgsql security definer set search_path to 'public' as $$
 declare v public.valoraciones_ingrediente;
@@ -1748,7 +1761,7 @@ begin
                'incorporar_ingrediente','corregir_incorporacion','ingrediente_sin_uso','turno_fijar_formula','turno_fijar_silo_soya','turno_fijar_silo_destino','turno_destinos','turno_periodos_formula','turno_ingredientes_ver',
                'turno_balance_extrusion','turno_trazabilidad_mezcla','formulacion_guardar','formulacion_composicion','formulacion_revision','formulacion_decidir','rendimiento_mezcla_proponer',
                'rendimiento_mezcla_decidir','presentacion_guardar','big_bag_registrar','big_bag_evaluar','big_bag_anular','big_bags_ver','composicion_registrar','alergenos_guardar',
-               'valoracion_guardar','valoracion_decidir','formulacion_costo','silos_conciliacion','turnos_consumo_historico','linea_ingredientes_activar','trg_formulacion_inmutable') loop
+               'valoracion_guardar','valoraciones_ver','valoracion_decidir','formulacion_costo','silos_conciliacion','turnos_consumo_historico','linea_ingredientes_activar','trg_formulacion_inmutable') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.firma);
     -- Las de uso interno no se llaman desde la pantalla.
     if f.proname not in ('linea_usa_ingredientes','rendimiento_mezcla_en','big_bag_saldo','turno_origenes_soya','turno_ingredientes_abierto','turno_periodos_formula','trg_formulacion_inmutable') then

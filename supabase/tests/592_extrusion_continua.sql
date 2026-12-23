@@ -161,9 +161,15 @@ select pg_temp.verificar(pg_temp.saldo('Z-S1') = 50000 and pg_temp.saldo('Z-S2')
 -- 5. Corrección trazable.
 select id as malo from public.eventos_turno where turno_id = :'t' and uid = :'u2' \gset
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
-select public.corregir_incorporacion(:'malo', jsonb_build_object('uid', gen_random_uuid(), 'presentacion_id', :'saco', 'unidades', 2, 'hora', pg_temp.hace(1.5)), 'Eran dos sacos') as rc \gset
+select public.corregir_incorporacion(:'malo', jsonb_build_object('uid', gen_random_uuid(), 'unidades', 2, 'hora', pg_temp.hace(1.5)), 'Eran dos sacos') as rc \gset
 select pg_temp.verificar(:'rc'::jsonb ->> 'estado' = 'ok' and pg_temp.saldo('Z-G1') = 700, 'corregir devuelve 200 kg y descuenta 100');
 select pg_temp.verificar((select count(*) = 1 from public.incorporaciones_ingrediente where corrige_evento_id = :'malo') and (select anulado_en is not null and motivo_anulacion = 'Eran dos sacos' from public.eventos_turno where id = :'malo'), 'el registro equivocado queda anulado y enlazado al correcto');
+
+select e.id as evb from public.eventos_turno e join public.incorporaciones_ingrediente i on i.evento_id = e.id where e.turno_id = :'t' and i.big_bag_id = :'bb' and e.anulado_en is null \gset
+select public.corregir_incorporacion(:'evb', jsonb_build_object('uid', gen_random_uuid(), 'kg', '500', 'lote_id', null, 'hora', pg_temp.hace(1.3)), 'Quedó más en la bolsa') \gset
+select pg_temp.verificar(pg_temp.saldo('Z-H1') = 8500 and (select (x ->> 'saldo_kg')::numeric = 400 from jsonb_array_elements(public.big_bags_ver() -> 'bolsas') x where x ->> 'id' = :'bb'), 'corregir los kg de un big bag sigue en la misma bolsa y deja su saldo correcto');
+select e.id as evb from public.eventos_turno e join public.incorporaciones_ingrediente i on i.evento_id = e.id where e.turno_id = :'t' and i.big_bag_id = :'bb' and e.anulado_en is null \gset
+select public.corregir_incorporacion(:'evb', jsonb_build_object('uid', gen_random_uuid(), 'kg', '600', 'hora', pg_temp.hace(1.3)), 'Se revisó: eran 600') \gset
 
 -- 6. Cierre: el sistema solo asienta la soya, repartida entre los silos usados.
 reset role;

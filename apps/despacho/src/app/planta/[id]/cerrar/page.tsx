@@ -8,6 +8,8 @@ import CamposFirma from '../../CamposFirma';
 import CamposEnProceso from '../../CamposEnProceso';
 import ControlesCierre, { type Controles } from '../../ControlesCierre';
 import { SinPendientes } from '../../PendientesTurno';
+import IngredientesCierre from '../../IngredientesCierre';
+import type { LineaTurno } from '@/lib/lineaContinua';
 import SeccionBorrador from '../../SeccionBorrador';
 import type { BorradorTurno } from '@/lib/borradorMermas';
 import type { EnergiaTurno } from '@/lib/estimado';
@@ -51,11 +53,13 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
   // J2b: controles del cierre (equipo, paradas del sensor, tramos de 2 h, cierre tardío) y horas-hombre.
-  const [{ data: ctl }, { data: hhT }, { data: bm }] = await Promise.all([
+  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }] = await Promise.all([
     supabase.rpc('controles_cierre_turno', { p_turno: id }),
     supabase.rpc('horas_hombre_turno', { p_turno: id }),
     supabase.rpc('borrador_mermas_turno', { p_turno: id }),
+    harina ? supabase.rpc('turno_ingredientes_ver', { p_turno: id }) : Promise.resolve({ data: null }),
   ]);
+  const linea = (lin as LineaTurno | null)?.activo ? lin as LineaTurno : null;
   const borrador = bm as BorradorTurno | null;
   const controles = (ctl ?? null) as Controles | null;
   const eventos = ((ev ?? []) as unknown as (EventoTurno & { etapa_id?: string | null })[]);
@@ -87,7 +91,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const equiposHoras = manual ? ((equC ?? []) as { id: string; nombre: string; capacidad_kg_h: number | null; potencia_kw: number | null }[]).map((e) => ({
     id: e.id, nombre: e.nombre, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null, horas: anotadas.get(e.id) ?? null,
   })) : [];
-  const faltanAditivos = manual ? (faltantes?.aditivos ?? []).map((a) => `${a.producto} (${a.codigo})`) : [];
+  const faltanAditivos = manual ? (faltantes?.aditivos ?? []).map((a) => (linea ? a.producto : `${a.producto} (${a.codigo})`)) : [];
 
   // Aditivos pesados (harina): textos de la línea, sin hablar de soya (obs. 25).
   const aditivos = vivos.filter((e) => e.tipo === 'consumo' && e.clase === 'aditivo' && !e.asiento_estimado);
@@ -117,23 +121,24 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     if (faltan.length) avisos.push({ tono: 'oro', texto: `Falta la humedad de ${faltan.join(' y de ')} de extrusora.` });
     else avisos.push({ tono: 'verde', texto: 'Humedad de entrada y de salida medidas.' });
   }
-  if (harina && recetaPct > 0 && aditivos.length === 0 && !faltanAditivos.length) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
-  if (est?.aditivos_fuera_receta) avisos.push({ tono: 'oro', texto: `Los aditivos se alejan de la receta (${nf(recetaPct, 1)} %): revise el pesaje.` });
+  if (harina && !linea && recetaPct > 0 && aditivos.length === 0 && !faltanAditivos.length) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
+  if (linea) for (const a of linea.avisos ?? []) avisos.push({ tono: 'oro', texto: a });
+  if (!linea && est?.aditivos_fuera_receta) avisos.push({ tono: 'oro', texto: `Los aditivos se alejan de la receta (${nf(recetaPct, 1)} %): revise el pesaje.` });
   if (energia && energia.equipos_sin_potencia > 0) avisos.push({ tono: 'oro', texto: `${energia.equipos_sin_potencia} equipo${energia.equipos_sin_potencia === 1 ? '' : 's'} sin potencia: su energía no se cuenta.` });
   if (vencido) avisos.push({ tono: 'rojo', texto: 'El turno está vencido: al cerrarlo ya no se pueden agregar registros.' });
 
   const totalEst = Number(est?.total_kg ?? 0);
   const mermaDetalle = [r.reprocesoKg > 0 ? `reproceso ${kgTexto(r.reprocesoKg)}` : '', totalEst > 0 ? `${nf((r.descarteKg / totalEst) * 100, 1)} % de lo estimado` : ''].filter(Boolean).join(' · ');
-  const conHis = !!vivo?.siloHis && Number(est?.his_ext_kg ?? 0) > 0;
-  const conMp = !!vivo?.siloMp && Number(est?.soya_kg ?? 0) > 0;
+  const conHis = !linea && !!vivo?.siloHis && Number(est?.his_ext_kg ?? 0) > 0;
+  const conMp = !linea && !!vivo?.siloMp && Number(est?.soya_kg ?? 0) > 0;
   const datos: DatosCierre = {
     desde, ahora, abiertoEn: t.abierto_en,
     bloquea: bloquea === true, toleranciaMin: Number(tol ?? TOLERANCIA_HOROMETRO_MIN),
     harina, extrusoras: manual ? [] : extrusoras, manual, equiposHoras, faltanAditivos, factor: Number(est?.factor ?? 1), factorCarga: Number(energia?.factor_carga ?? 1),
     siloLlenado: est?.silo_llenado?.codigo ?? null, estimadoKg: totalEst,
     materiaPrimaKg: est?.materia_prima_kg != null ? Number(est.materia_prima_kg) : null,
-    materiaPrimaDe: [conHis ? `De ${vivo!.siloHis}` : null, conMp ? `${conHis ? 'y' : 'De'} ${vivo!.siloMp}` : null].filter(Boolean).join(' '),
-    pideMarcha: harina,
+    materiaPrimaDe: linea ? 'Mezcla total estimada: ingredientes registrados + soya estimada' : [conHis ? `De ${vivo!.siloHis}` : null, conMp ? `${conHis ? 'y' : 'De'} ${vivo!.siloMp}` : null].filter(Boolean).join(' '),
+    pideMarcha: harina, ingredientes: !!linea,
     resumen: harina ? [
       { etiqueta: 'Merma', valor: kgTexto(r.descarteKg), detalle: mermaDetalle || undefined },
       { etiqueta: 'Paradas', valor: `${r.paradaMin} min`, detalle: `${r.paradas} parada${r.paradas === 1 ? '' : 's'}`, tono: r.paradaMin ? 'oro' : undefined },
@@ -170,7 +175,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
       {controles && <ControlesCierre turnoId={id} c={controles} envasadoKg={r.envasadoKg} bolsas={r.sacos} hh={Number(hhT ?? 0)} />}
       <SinPendientes turnoId={id}>
         <CierreConCola turnoId={id} titulo={tituloTurno(t)} datos={datos}
-          aditivos={harina ? (
+          aditivos={linea ? <IngredientesCierre turnoId={id} v={linea} faltan={faltanAditivos} /> : harina ? (
             <div className="pl-aditivos">
               {aditivos.length === 0
                 ? <p className="ayuda">{recetaPct > 0

@@ -1,0 +1,60 @@
+/* Línea de extrusión continua: tablero del operario (tableta: botones de 48 px o más). */
+.ln { display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 20px; }
+.ln h3 { font-size: 15px; line-height: 20px; margin: 0; }
+.ln-nota { margin: 0; color: var(--gris); font-size: 13px; line-height: 18px; }
+.ln-nota.oro { color: var(--aviso-texto); font-weight: 600; }
+.ln-aviso { margin: 0; padding: 10px 14px; border: 1px solid var(--ambar-borde); border-radius: 10px; background: var(--ambar-suave); color: var(--aviso-texto); font-weight: 600; }
+.ln-estado { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ln-caja { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-height: 84px; text-align: left; font: inherit; color: var(--tinta); background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; }
+button.ln-caja:not(:disabled) { cursor: pointer; border-color: var(--borde-control); }
+button.ln-caja[aria-expanded='true'] { border-color: var(--verde-oscuro); box-shadow: inset 0 0 0 1px var(--verde-oscuro); }
+.ln-caja small, .ln-caja span { font-size: 13px; line-height: 18px; color: var(--gris); }
+.ln-caja strong { font-size: 18px; line-height: 24px; }
+.ln-caja em, .ln-caja a { font-style: normal; font-size: 13px; font-weight: 700; color: var(--verde-oscuro); }
+.ln-panel, .ln-detalle { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie-suave); }
+.ln-detalle { padding: 12px; margin-top: 4px; }
+.ln-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 0; }
+.ln-form label, .ln-responsable { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; min-width: 0; flex: 1 1 160px; margin: 0; }
+.ln-form input, .ln-form select, .ln-responsable input { min-height: 44px; font-size: 16px; width: 100%; margin: 0; }
+.ln .ln-form .boton, .ln-confirma .boton { min-height: 44px; font-size: 14px; padding: 0 18px; }
+.ln-form > p { flex-basis: 100%; }
+.ln-responsable { max-width: 360px; }
+.ln-confirma { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ln-ingredientes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; }
+.ln-ingrediente { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); min-width: 0; }
+.ln-ingrediente.abierto { grid-column: 1 / -1; border-color: var(--borde-control); }
+.ln-ingrediente header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ln-cifra { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ln-soya { background: var(--superficie-suave); border-style: dashed; }
+.ln-sello { padding: 2px 8px; border-radius: 6px; background: var(--ambar-suave); border: 1px solid var(--ambar-borde); color: var(--aviso-texto); font-size: 12px; font-weight: 700; }
+.ln-rapidos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ln-rapidos button { min-height: 52px; min-width: 76px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 4px 12px; border: 1px solid var(--verde-oscuro); border-radius: 10px; background: var(--verde-suave); color: var(--verde-oscuro); font: inherit; cursor: pointer; }
+.ln-rapidos button b { font-size: 18px; line-height: 22px; }
+.ln-rapidos button small { font-size: 12px; line-height: 16px; }
+.ln-rapidos button.ln-otra { background: var(--superficie); border-color: var(--borde-control); color: var(--tinta); font-weight: 600; font-size: 14px; }
+.ln-rapidos button:disabled { opacity: .55; cursor: progress; }
+.ln-bolsas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ln-bolsas li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: end; padding-bottom: 8px; border-bottom: 1px solid var(--borde); }
+.ln-bolsas div { display: flex; flex-direction: column; }
+.ln-bolsas span { font-size: 13px; color: var(--gris); }
+.ln-bolsas .ln-apt.oro { color: var(--aviso-texto); } .ln-bolsas .ln-apt.verde { color: var(--verde-oscuro); } .ln-bolsas .ln-apt.rojo { color: var(--rojo); }
+.ln-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+.ln-totales > div { padding: 12px 14px; } .ln-totales > div + div { border-left: 1px solid var(--borde); }
+.ln-totales dt { font-size: 13px; color: var(--gris); } .ln-totales dt i { font-style: normal; color: var(--aviso-texto); font-weight: 700; }
+.ln-totales dd { margin: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ln-registros { border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+.ln-registros summary { padding: 12px 14px; font-weight: 700; cursor: pointer; }
+.ln-registros ul { list-style: none; margin: 0; padding: 0; }
+.ln-registros li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 10px 14px; border-top: 1px solid var(--borde); }
+.ln-registros li div { display: flex; flex-direction: column; min-width: 0; }
+.ln-registros li span { font-size: 13px; line-height: 18px; color: var(--gris); }
+.ln-registros time { font-variant-numeric: tabular-nums; color: var(--gris); }
+.ln-registros .anulado strong { text-decoration: line-through; color: var(--gris); }
+.ln-registros .ln-corregir { grid-column: 1 / -1; padding: 12px; background: var(--superficie-suave); border-radius: 10px; }
+.pt .ln-registros .boton { min-height: 40px; }
+@media (max-width: 900px) { .ln-estado { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .ln-bolsas li { grid-template-columns: minmax(0, 1fr); }
+  .ln-totales { grid-template-columns: minmax(0, 1fr); } .ln-totales > div + div { border-left: 0; border-top: 1px solid var(--borde); }
+  .ln-totales > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+}

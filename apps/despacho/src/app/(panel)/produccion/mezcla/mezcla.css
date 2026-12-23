@@ -1,0 +1,35 @@
+/* Fórmulas e ingredientes de la línea de extrusión. */
+.mz { display: flex; flex-direction: column; gap: 16px; }
+.mz h2 { font-size: 17px; margin: 0; } .mz h3 { font-size: 15px; margin: 0; }
+.mz p { margin: 0; }
+.mz .pestanas { margin-bottom: 0; }
+.mz-tarjeta { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; min-width: 0; }
+.mz-gris { color: var(--gris); font-size: 14px; line-height: 20px; }
+.mz-cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline; }
+.mz-sello { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid var(--borde); background: var(--superficie-suave); color: var(--gris); white-space: nowrap; }
+.mz-sello.verde { background: var(--verde-suave); border-color: var(--verde-borde); color: var(--verde-oscuro); }
+.mz-sello.oro { background: var(--ambar-suave); border-color: var(--ambar-borde); color: var(--aviso-texto); }
+.mz-sello.rojo { background: var(--rojo-suave); border-color: var(--rojo-borde); color: var(--rojo); }
+.mz-tabla { overflow-x: auto; }
+.mz-tabla table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mz-tabla th { text-align: left; font-size: 13px; font-weight: 600; color: var(--gris); padding: 8px 10px; border-bottom: 1px solid var(--borde-fuerte); vertical-align: bottom; }
+.mz-tabla td { padding: 9px 10px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.mz-tabla tr:last-child td { border-bottom: 0; }
+.mz-tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mz-tabla small { display: block; color: var(--gris); font-size: 12px; }
+.mz-tabla tfoot td { font-weight: 700; border-top: 1px solid var(--borde-fuerte); }
+.mz-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin: 0; }
+.mz-form > label, .mz-pcts label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; flex: 1 1 150px; min-width: 0; }
+.mz-form > label.ancho { flex: 2 1 280px; } .mz-form > label.todo, .mz-form > .todo { flex-basis: 100%; }
+.mz-form input:not([type='checkbox'], [type='radio']), .mz-form select, .mz-form textarea { width: 100%; margin: 0; min-height: 40px; }
+.mz-casillas { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0; flex-basis: 100%; }
+.mz-casillas legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+.mz-casillas label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 500; }
+.mz-casillas input { width: auto; margin: 0; }
+.mz-pcts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; flex-basis: 100%; }
+.mz-suma { font-weight: 700; } .mz-suma.mal { color: var(--rojo); } .mz-suma.bien { color: var(--verde-oscuro); }
+.mz details > summary { cursor: pointer; font-weight: 600; color: var(--verde-oscuro); padding: 4px 0; }
+.mz details > *:not(summary) { margin-top: 10px; }
+.mz-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0; }
+.mz-datos dt { font-size: 13px; color: var(--gris); } .mz-datos dd { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mz-lista { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

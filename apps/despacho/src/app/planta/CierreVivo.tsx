@@ -15,6 +15,8 @@ export interface DatosCierre {
   bloquea: boolean; toleranciaMin: number;
   /** Línea estimada (harina): estimado a silo, materia prima y energía en vivo. */
   harina: boolean; extrusoras: ExtrusoraCierre[]; factor: number; factorCarga: number;
+  /** Extrusión continua: los ingredientes ya se descontaron al registrarlos. */
+  ingredientes?: boolean;
   siloLlenado: string | null; estimadoKg: number; materiaPrimaKg: number | null; materiaPrimaDe: string;
   /** Plan de datos reales (interruptor «Cierre con horas y aditivos anotados»): horas efectivas de cada extrusora
    *  anotadas a mano en lugar del horómetro, y los aditivos de la línea que aún no se pesaron en el turno. */
@@ -207,7 +209,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
             )}
           </section>
         )}
-        {aditivos && <section className="pt-seccion"><h2><span className="pt-num">{filas.length || (datos.manual && filasH.length) ? 2 : 1}</span> Aditivos pesados</h2>{aditivos}</section>}
+        {aditivos && <section className="pt-seccion"><h2><span className="pt-num">{filas.length || (datos.manual && filasH.length) ? 2 : 1}</span> {datos.ingredientes ? 'Ingredientes del turno' : 'Aditivos pesados'}</h2>{aditivos}</section>}
         {enProceso && <section className="pt-seccion">{enProceso}</section>}
         {extra}
         <section className="pt-seccion"><h2>Nota para el turno siguiente</h2>{novedades}</section>
@@ -226,7 +228,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
           )}
           <dl className="pt-resumen-lista">
             {datos.harina && (
-              <div><dt>Materia prima a descontar</dt><dd>{mp != null ? kgT(mp) : '—'}{datos.materiaPrimaDe ? <small>{datos.materiaPrimaDe}</small> : null}</dd></div>
+              <div><dt>{datos.ingredientes ? 'Mezcla del turno (estimada)' : 'Materia prima a descontar'}</dt><dd>{mp != null ? kgT(mp) : '—'}{datos.materiaPrimaDe ? <small>{datos.materiaPrimaDe}</small> : null}</dd></div>
             )}
             {datos.resumen.map((r) => (
               <div key={r.etiqueta}><dt>{r.etiqueta}</dt><dd className={r.tono}>{r.valor}{r.detalle ? <small>{r.detalle}</small> : null}</dd></div>
