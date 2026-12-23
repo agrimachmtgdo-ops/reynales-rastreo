@@ -249,7 +249,8 @@ language sql stable security definer set search_path = public as $$
       on g.etapa <> 'descartada' and ((g.emisor_nit = i ->> 'nit' and g.cuf_base = i ->> 'base') or (g.cuf is null and public.gd__cuf_leer(g.cuf_leido) ->> 'base' = i ->> 'base'))
    order by g.cuf is null, c.n limit 1
 $$;
--- Antes de registrar: qué resultó, qué dice el CUF y si esa factura ya está. No guarda nada.
+-- Antes de registrar: qué resultó, qué dice el CUF y si esa factura ya está. No guarda nada. «identica» dice si el CUF está completo y es el mismo hasta el
+-- último carácter: sin eso, un respaldo de anulación es solo una posible coincidencia.
 create function public.gd_factura_comprobar(p_expediente uuid, p_lecturas jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare c jsonb := public.gd__lecturas_comparar(p_lecturas); i jsonb; f public.gd_facturas; e public.gd_expedientes; v_clase jsonb;
@@ -259,7 +260,8 @@ begin
   select * into f from public.gd_facturas where id = public.gd__factura_del_cuf(array[c ->> 'cuf', c ->> 'qr', c ->> 'texto', c ->> 'otro']);
   i := public.gd__cuf_leer(c ->> 'cuf'); v_clase := public.gd__cuf_clase(i ->> 'base');
   return c || jsonb_strip_nulls(jsonb_build_object('lectura', i || v_clase, 'mercado', case (v_clase ->> 'sector')::integer when 1 then 'nacional' when 3 then 'exportacion' end, 'mercado_expediente', e.mercado,
-    'repetida', case when f.id is not null then case when public.gd_ve_expediente(f.expediente_id) then jsonb_build_object('visible', true, 'id', f.id, 'numero', f.numero, 'expediente_id', f.expediente_id, 'codigo', (select codigo from public.gd_expedientes where id = f.expediente_id))
+    'repetida', case when f.id is not null then case when public.gd_ve_expediente(f.expediente_id) then jsonb_build_object('visible', true, 'id', f.id, 'numero', f.numero, 'expediente_id', f.expediente_id, 'codigo', (select codigo from public.gd_expedientes where id = f.expediente_id),
+                                                                         'identica', coalesce(f.cuf = c ->> 'cuf' and public.gd__cuf_integro(f.cuf), false))
                                                     else jsonb_build_object('visible', false) end end));
 end $$;
 -- Un CUF comprobado por el algoritmo pero sin dos lecturas iguales queda «sin contrastar» y bloquea la validación, venga de donde venga:

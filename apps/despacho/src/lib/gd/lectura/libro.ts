@@ -9,7 +9,7 @@ export interface Hoja { nombre: string; nota: string; columnas: [titulo: string,
 const xml = (t: string) => t.slice(0, 32000).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const letra = (n: number): string => (n >= 26 ? letra(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + (n % 26));
 const texto = (ref: string, s: number, t: string) => `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(t)}</t></is></c>`;
-const ROJO = /^(No cumple|Distint|Repetida|Anulada|Mal)/; const AMBAR = /^(Falta|Redondeo|Por revisar|Sin |No se puede)/; const VERDE = /^(Cumple|Sí|Bien|Vinculada)/;
+const ROJO = /^(No cumple|Distint|Repetida|Apartada|Mal)/; const AMBAR = /^(Falta|Redondeo|Por revisar|Posible|Pendiente|Sin |No se puede)/; const VERDE = /^(Cumple|Sí|Bien|Vinculada)/;
 function celda(v: Celda, tipo: Hoja['columnas'][number][1], ref: string): string {
   if (v === null || v === undefined || v === '') return ''; if (typeof v === 'number') return Number.isFinite(v) ? `<c r="${ref}" s="${tipo === 'e' ? 10 : 3}"><v>${v}</v></c>` : '';
   if (tipo === 'f' && /^\d{4}-\d\d-\d\d$/.test(v)) return `<c r="${ref}" s="4"><v>${Math.round((Date.parse(`${v}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 864e5)}</v></c>`;

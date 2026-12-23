@@ -161,7 +161,7 @@ export async function guardarDetalle(_: R | null, d: FormData): Promise<R> {
   return { ok: true, mensaje: n ? 'Detalle guardado. Revise lo que falta, en la misma factura.' : 'Detalle guardado: cantidades, precios y totales cuadran.' };
 }
 
-export interface Comparacion { estado: string; cuf: string | null; qr?: string; texto?: string; otro?: string; lectura?: { nit: string; numero: string; fecha: string; sector: number }; mercado?: string; mercado_expediente: string; repetida?: { visible: boolean; id?: string; numero?: string; expediente_id?: string; codigo?: string } }
+export interface Comparacion { estado: string; cuf: string | null; qr?: string; texto?: string; otro?: string; lectura?: { nit: string; numero: string; fecha: string; sector: number }; mercado?: string; mercado_expediente: string; repetida?: { visible: boolean; id?: string; numero?: string; expediente_id?: string; codigo?: string; /** El CUF está completo y es el mismo hasta el último carácter. */ identica?: boolean } }
 export type Sugerencia = { producto_id: string | null; clase: string; kg_unidad: number | null } | null;
 /** Lo leído en el equipo de la persona, comparado por la base. No guarda nada. */
 export async function comprobarLectura(expediente: string, lecturas: unknown[], lineas: { codigo: string; descripcion: string; unidad: string }[]): Promise<{ comparacion?: Comparacion; sugerencias?: Sugerencia[]; error?: string }> {

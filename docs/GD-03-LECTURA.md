@@ -66,10 +66,23 @@ y se conserva la lectura más completa, sin mezclar números de dos lecturas. Lo
 
 ## Respaldos de anulación
 
-Una hoja que habla de una anulación y no es una factura es un respaldo (`documento: 'anulacion'`). No se registra como factura ni cuenta como venta. Se vincula
-con su factura **solo por el CUF**. Sin CUF, se sugieren las que tienen el mismo número y decide una persona, porque el número se repite entre sucursales. Una
-factura con el sello «ANULADA» sigue siendo la factura, marcada. En el panel, el respaldo indica a qué factura registrada corresponde; la anulación se anota
-con el procedimiento de siempre (`gd_factura_estado_sin`). El SIN no publica un modelo de este respaldo: falta comprobarlo con los reales.
+Una hoja que habla de una anulación y no es una factura es un respaldo (`documento: 'anulacion'`). No se registra como factura ni cuenta como venta. Una
+factura con el sello «ANULADA» sigue siendo la factura, marcada.
+
+La vinculación entre documentos y la confirmación ante el SIN son dos cosas y se muestran por separado. La segunda nunca sale de aquí: se anota con el
+procedimiento de siempre (`gd_factura_estado_sin`).
+
+| Lo que dicen los dos CUF (`enlaceCuf`) | Vinculación | ¿La factura cuenta como venta? |
+|---|---|---|
+| Completos e idénticos, sin discrepancia abierta | Documental | Se aparta hasta confirmar la anulación ante el SIN |
+| Mismo comienzo y distinto final | Posible, pendiente de revisión | Sí, con el aviso |
+| Alguno incompleto, o su QR contradice lo impreso | Posible, pendiente de revisión | Sí, con el aviso |
+| No se leyó el CUF y coincide el número | Posible, pendiente de revisión | Sí, con el aviso |
+| Mismo número y otro CUF | Ninguna: son documentos independientes | Sí |
+
+La misma regla decide si una factura está repetida: solo el mismo archivo o el mismo CUF completo la quitan de la cuenta. En el panel, `gd_factura_comprobar`
+dice además si el CUF es idéntico al registrado (`identica`); sin eso, el respaldo se muestra como posible coincidencia. El comienzo del CUF sigue impidiendo
+registrar dos veces la misma factura, con su observación. El SIN no publica un modelo de este respaldo: falta comprobarlo con los reales.
 
 ## Segunda lectura del CUF impreso
 

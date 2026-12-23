@@ -7,7 +7,8 @@ originales, los datos fiscales y los resultados de cada factura no salen del equ
 la exactitud.
 
 **Segunda prueba (20 documentos):** 7 facturas nacionales, 11 exportaciones y 2 respaldos de anulación. Una auditoría independiente encontró los errores que
-corrige la revisión 5 (`GD-03-LECTURA.md`, «Productos, gastos, moneda y tipo de cambio»). Conviene repetirla con los mismos documentos.
+corrige la revisión 5 (`GD-03-LECTURA.md`, «Productos, gastos, moneda y tipo de cambio»). Se repite con los mismos documentos, en la modalidad de
+regresión, desde la revisión 6.
 
 ## Un solo archivo
 
@@ -19,18 +20,32 @@ clic en Edge o Chrome: sin instalar nada, sin Node y sin permisos de administrad
 | No se conecta | La política de contenido del archivo solo permite lo que lleva dentro. Se probó forzando una conexión |
 | Exige estar sin red | No deja elegir archivos con conexión. Si vuelve, se detiene. Si Windows insiste en que hay red, la persona confirma que la quitó y el resumen lo dice |
 | No guarda por su cuenta | Las facturas quedan en memoria y se olvidan al cerrar. La persona puede bajar el resumen y el Excel |
-| No pasa de lo autorizado | Lee hasta 20 facturas distintas y, del SIN, solo noviembre de 2026 |
+| No pasa de lo autorizado | Lee hasta 20 documentos (regresión) o 20 facturas distintas (integral) y, del SIN, solo noviembre de 2026 |
 | No describe a una sola | Con menos de 5 facturas no hay resumen; un grupo de una o dos se junta con otro |
 | Se comprueba antes | Lee una factura ficticia, como PDF y como foto, antes de aceptar una real |
 
-## Parcial o definitivo
+## Dos modalidades
 
-El resumen se recalcula con cada marca. Es **definitivo** solo si se cumple todo; si no, dice PARCIAL en su segunda línea y qué falta:
+| | Regresión | Integral |
+|---|---|---|
+| Para qué | Repetir los mismos 20 documentos y comparar una revisión del lector con la anterior | Medir el lector con una muestra completa |
+| Qué lleva | 20 documentos, contando los respaldos de anulación | 20 facturas distintas; los respaldos van aparte |
+| Composición | No se exige | Al menos 3 digitales, 3 escaneadas, 3 fotografías, 3 nacionales y 3 de exportación |
 
-1. 20 facturas distintas. Una repetida (el mismo archivo, o el mismo CUF en otro archivo) se señala y no se cuenta.
-2. Al menos 3 digitales, 3 escaneadas, 3 fotografías, 3 nacionales y 3 de exportación. Con menos de 3 no se pueden mostrar por separado.
-3. Los 16 datos de cada una comparados con el original.
-4. Cada discrepancia del CUF resuelta por Contabilidad o Gerencia, que elige cuál es el impreso.
+Se elige en el paso 3 y queda dicho en el resumen. El programa no puede saber si son los mismos documentos de antes: no guarda nada de una prueba a otra.
+
+## Tres estados
+
+El resumen se recalcula con cada marca.
+
+| Estado | Cuándo |
+|---|---|
+| **Parcial** | Falta trabajo: documentos, composición (solo en la integral), datos sin comparar o una discrepancia del CUF sin resolver |
+| **Definitivo con observaciones** | No falta trabajo, pero hay facturas ilegibles, lecturas parciales, errores críticos, facturas sin CUF, archivos con más de una factura, posibles repetidas o respaldos de anulación por revisar |
+| **Definitivo satisfactorio** | Ninguna de las dos cosas |
+
+Es crítico todo dato mal leído, salvo el nombre del comprador. Ilegibles, parciales, errores críticos y discrepancias pendientes se cuentan siempre, aunque
+sean cero. La pantalla dice además cuál es cada caso; el resumen que se entrega, no. Una discrepancia resuelta a favor del QR no deja observación.
 
 Lo que nadie comparó dice «Sin evaluar», nunca cero ni cien. Los porcentajes se cortan, no se redondean. Si se cambia algo después de guardar, el
 programa avisa que el archivo guardado ya no vale.
@@ -47,9 +62,7 @@ autorización de Gerencia.** Cada hoja lo dice en su segundo renglón.
 | Controles | Cada cuenta: esperado, leído, diferencia y resultado |
 | Diferencias | Solo lo que no concuerda, lo que no se pudo comprobar y lo que la persona marcó mal |
 | Observaciones | Avisos, páginas leídas y de qué rótulo salió cada gasto |
-| Anulaciones | Cada respaldo y la factura a la que lo une su CUF |
-
-Los respaldos de anulación no cuentan entre las 20 facturas.
+| Anulaciones | Cada respaldo, su vinculación documental, las posibles facturas y, aparte, que falta confirmarla ante el SIN |
 
 ## Qué se mide
 
