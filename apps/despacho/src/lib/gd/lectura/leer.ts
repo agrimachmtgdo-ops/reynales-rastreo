@@ -44,13 +44,15 @@ function lectorDeImagen(m: Motores) {
   const abrir = async () => { const { createWorker, OEM } = await import('tesseract.js'); return createWorker('spa', OEM.LSTM_ONLY, { ...m.ocr, cacheMethod: 'none' }); };
   return {
     /** bloque: el recorte de una tabla, que se lee como un solo bloque para que no se salte columnas. */
-    async leer(n: number, c: HTMLCanvasElement, bloque = false): Promise<Pagina> {
+    async leer(n: number, c: HTMLCanvasElement, bloque = false): Promise<Pagina & { cruda: Pagina }> {
       const k = await (w ??= abrir()); const modo = (m: string) => k.setParameters({ tessedit_pageseg_mode: m as import('tesseract.js').PSM }); if (bloque) await modo('6');
       const { data } = await k.recognize(c, {}, { blocks: true, text: false }).finally(() => (bloque ? modo('3') : undefined));
       // La altura y la posición de cada palabra salen de la línea de base: en una hoja apenas torcida, el recuadro de un renglón largo es mucho más alto que sus letras.
-      return { n, ancho: c.width, palabras: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => {
+      const cruda: Palabra[] = [];
+      return { n, ancho: c.width, cruda: { n, ancho: c.width, palabras: cruda }, palabras: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => {
         const { x0, y0, x1, y1 } = l.baseline; const m = x1 > x0 && Math.abs(y1 - y0) < (x1 - x0) * 0.1 ? (y1 - y0) / (x1 - x0) : 0; const alto = l.bbox.y1 - l.bbox.y0; const h = Math.max(alto * 0.45, alto - Math.abs(m) * (l.bbox.x1 - l.bbox.x0)); const pie = l.bbox.y1 - (m > 0 ? m * (l.bbox.x1 - l.bbox.x0) : 0);
-        return l.words.filter((z) => z.confidence > 30).map((z) => ({ t: z.text, x: z.bbox.x0, y: pie + m * ((z.bbox.x0 + z.bbox.x1) / 2 - l.bbox.x0) - h, w: z.bbox.x1 - z.bbox.x0, h }));
+        const ws = l.words.filter((z) => z.confidence > 30); for (const z of ws) cruda.push({ t: z.text, x: z.bbox.x0, y: l.bbox.y0, w: z.bbox.x1 - z.bbox.x0, h: alto });
+        return ws.map((z) => ({ t: z.text, x: z.bbox.x0, y: pie + m * ((z.bbox.x0 + z.bbox.x1) / 2 - l.bbox.x0) - h, w: z.bbox.x1 - z.bbox.x0, h }));
       }))) };
     },
     /** Los renglones de un recorte, admitiendo solo los caracteres de un CUF. Después vuelve a leer normalmente. */
@@ -94,7 +96,7 @@ export async function leerFactura(archivo: File, decir: (t: string) => void, mot
   // La que no se puede reconocer queda como omitida, con lo poco que traiga: nunca pasa por leída.
   const reconocer = async (n: number, c: HTMLCanvasElement, propio: Pagina | null, recorte: Parameters<typeof ampliar>[1]) => {
     const r = await ocr.leer(n, c).catch(() => null); const letras = r ? letrasDe(r) : 0; const mala = letras < 20;
-    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(r && !mala ? await releerTabla(usa, recorte).catch(() => enderezar(usa)) : enderezar(usa)); if (r && !mala) await ampliar(r, recorte).catch(() => undefined);
+    const usa = r && letras >= (propio ? letrasDe(propio) : 0) ? r : propio; if (usa) textos.push(r && !mala ? await releerTabla(usa, recorte).catch(() => enderezar(usa)) : enderezar(usa)); if (r && !mala) await ampliar(r.cruda, recorte).catch(() => undefined);
     motor.set(n, 'Tesseract 7.0.0'); leidas.push({ n, clase: mala ? 'omitida' : 'escaneada', como: mala ? 'no se reconoció texto' : 'OCR', letras });
   };
   try {
