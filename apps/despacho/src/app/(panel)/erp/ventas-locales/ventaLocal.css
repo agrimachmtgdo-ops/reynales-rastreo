@@ -184,7 +184,28 @@
 .vl-carga .vl-num { width: 96px; text-align: right; }
 .vl-carga select { min-width: 260px; }
 .vl-fila-extra td { border-top: 0; padding-top: 0; }
-.vl-carga-pie { display: flex; justify-content: flex-end; margin-top: 8px; }
+.vl-carga-pie { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.vl-lotes td { vertical-align: top; }
+.vl-lotes .vl-l-lote small { display: block; margin-top: 4px; font-size: 12px; }
+.vl-lotes .vl-l-quitar { width: 44px; }
+.vl-lotes .vl-completo { color: var(--c-oscuro, var(--e-marca-700)); }
+.vl-lotes .vl-fila-extra td { padding-top: 6px; }
+.vl-lotes tr:has(+ .vl-fila-extra) td { border-bottom: 0; }
+/* En el celular cada lote ocupa el ancho de la tarjeta: lote arriba, cantidad y «quitar» abajo. */
+@media (max-width: 767px) {
+  .vl-lotes, .vl-lotes tbody { display: block; }
+  .vl-lotes thead { display: none; }
+  .vl-lotes tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .vl-lotes td { display: block; padding-left: 0; padding-right: 0; }
+  .vl-lotes .vl-l-lote { grid-column: 1 / -1; }
+  .vl-carga .vl-lotes select { width: 100%; min-width: 0; min-height: 44px; }
+  .vl-carga .vl-lotes .vl-num { width: 100%; min-height: 44px; }
+  .vl-lotes .vl-l-quitar { padding-left: 8px; }
+  .vl-lotes .vl-quitar { width: 44px; height: 44px; }
+  .vl-lotes td:empty { display: none; }
+  .vl-lotes .vl-l-resumen .boton { min-height: 44px; }
+  .vl-lotes .vl-l-resumen .ayuda { display: block; }
+}
 .vl-devolucion { margin-top: 12px; }
 .vl-devolucion summary { cursor: pointer; font-weight: 600; }
 

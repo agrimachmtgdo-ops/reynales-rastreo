@@ -2,13 +2,12 @@ import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { fechaCorta } from '@/lib/tesoreria';
 import { num } from '@/lib/erp';
-import { leerYoVl, MODALIDADES, PRESENTACIONES, unidadVenta } from '@/lib/ventaLocal';
+import type { LineaCarga } from '@/lib/cargaLocal';
+import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
-import BotonEnviar from '../../Envio';
-import { cargarNota } from '../acciones';
+import FormularioCarga, { type LoteOpcion } from './FormularioCarga';
 import '../ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -16,12 +15,10 @@ export const dynamic = 'force-dynamic';
 const RUTA = '/erp/ventas-locales/carga';
 
 type Planta = { unidad_id: string; planta: string; activa: boolean };
-type LineaCarga = { linea_id: string; producto_id: string; producto: string; presentacion: string; sacos: number };
 type NotaCarga = {
   id: string; codigo: string; cliente: string; modalidad: string; destino: string | null; forma_pago: string; pagada: boolean; estado: string;
   placa: string | null; conductor: string | null; lineas: LineaCarga[] | null; cargas: { linea_id: string; lote: string; sacos: number }[]; salida_en: string | null;
 };
-type Lote = { id: string; codigo: string; producto_id: string; presentacion: string; saldo_unidades: number | null; saldo_kg: number; estado: string; vence: string | null; fecha_produccion: string | null };
 
 const ESTADO_CARGA: Record<string, { texto: string; tono: 'ok' | 'espera' | 'error' | 'neutral' }> = {
   lista: { texto: 'Lista para cargar', tono: 'ok' },
@@ -67,7 +64,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
     ? await supabase.from('lotes_producidos').select('id, codigo, producto_id, presentacion, saldo_unidades, saldo_kg, estado, vence, fecha_produccion')
       .in('producto_id', productos).gt('saldo_kg', 0).order('fecha_produccion', { ascending: true })
     : { data: [] };
-  const lotes = (lData ?? []) as Lote[];
+  const lotes = (lData ?? []) as LoteOpcion[];
   const volver = `${RUTA}?planta=${planta.unidad_id}`;
   const listas = notas.filter((n) => n.estado === 'lista').length;
 
@@ -78,7 +75,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
         <Link className="boton secundario" href="/porteria">Portería</Link>
       </Encabezado>
       <ComoFunciona>
-        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige el lote de cada producto y escribe los sacos contados: deben ser exactamente los de la nota. Si un producto sale de dos lotes, use la segunda fila. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
+        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige el lote de cada producto y escribe los sacos contados: deben ser exactamente los de la nota. Si un producto sale de varios lotes, use «Agregar lote»: la pantalla dice cuántos faltan y deja registrar cuando la suma es la de la nota. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
         <p>Los sacos se descuentan del lote al registrar la carga. Con el bloqueo de lotes encendido, un lote no liberado o vencido no se carga.</p>
         <p>Después, portería registra la salida con la placa y el conductor. Esta pantalla no muestra montos.</p>
       </ComoFunciona>
@@ -108,38 +105,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
               {n.placa || n.conductor ? ` · ${[n.placa, n.conductor].filter(Boolean).join(' · ')}` : ''}
               {n.salida_en ? ` · salió ${new Date(n.salida_en).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
             {n.estado === 'lista' && yo.carga ? (
-              <form action={cargarNota}>
-                <input type="hidden" name="id" value={n.id} /><input type="hidden" name="codigo" value={n.codigo} />
-                <input type="hidden" name="volver" value={volver} />
-                <div className="erp-tabla-envoltura">
-                  <table className="erp-tabla">
-                    <thead><tr><th>Producto</th><th className="num">Cantidad de la nota</th><th>Lote</th><th className="num">Contado o pesado</th></tr></thead>
-                    <tbody>
-                      {(n.lineas ?? []).map((l) => {
-                        const opciones = lotes.filter((x) => x.producto_id === l.producto_id && x.presentacion === l.presentacion);
-                        return [0, 1].map((k) => (
-                          <tr key={`${l.linea_id}-${k}`} className={k === 1 ? 'vl-fila-extra' : undefined}>
-                            <td>{k === 0 ? <>{l.producto}<span className="erp-secundario">{PRESENTACIONES[l.presentacion] ?? l.presentacion}</span><input type="hidden" name="linea" value={l.linea_id} /></> : <span className="ayuda">Segundo lote (si hace falta)</span>}</td>
-                            <td className="num">{k === 0 ? `${num(l.sacos).toLocaleString('es-BO')} ${unidadVenta(l.presentacion)}` : ''}</td>
-                            <td>
-                              <select name={`lote_${l.linea_id}_${k}`} defaultValue={k === 0 && opciones[0] ? opciones[0].id : ''} required={k === 0} aria-label={`Lote de ${l.producto}`}>
-                                <option value="">{opciones.length ? (k === 0 ? 'Elija…' : '—') : 'No hay lotes con saldo'}</option>
-                                {opciones.map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.codigo} · quedan {num(x.presentacion === 'granel' ? x.saldo_kg : x.saldo_unidades ?? 0).toLocaleString('es-BO')} {unidadVenta(x.presentacion)}{x.estado !== 'liberado' ? ` · ${x.estado.replace('_', ' ')}` : ''}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ''}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="num"><input name={`sacos_${l.linea_id}_${k}`} inputMode="numeric" className="vl-num" placeholder={k === 0 ? `de ${l.sacos}` : ''} required={k === 0} aria-label={`${l.presentacion === 'granel' ? 'Kilos pesados' : 'Sacos contados'} de ${l.producto}`} /></td>
-                          </tr>
-                        ));
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="vl-carga-pie"><BotonEnviar texto="Registrar carga" /></div>
-              </form>
+              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes} />
             ) : (
               <ul className="erp-lista-simple">
                 {(n.lineas ?? []).map((l) => {
