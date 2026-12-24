@@ -79,4 +79,5 @@ end $function$;
 
 drop trigger eventos_turno_vuelve_a_analisis on public.eventos_turno;
 drop function public.trg_lote_vuelve_a_analisis();
+drop function public.lote_controles_por_repetir(uuid);
 drop function public.lote_agregado_tras_liberar(uuid);
