@@ -74,4 +74,9 @@ select pg_temp.verificar((select estado='pedido' from public.wa_solicitudes wher
 select public.wa_solicitud_crear(:'chat','precio',now(),null,'{}','PE','manual') as precio \gset
 select pg_temp.verificar((select count(*)=1 from public.tareas_comerciales where conversacion_id=:'chat' and tipo='enviar_precio'),'se conserva la tarea de precio');
 select pg_temp.verificar((select count(*) from public.erp_facturas)=:facturas and (select count(*) from public.erp_cobros)=:cobros,'sin facturación o cobro');
+insert into public.wa_conversaciones(telefono,asignado_a,cliente_id) values ('59170607402',:'alm',:'cli') returning id as otro \gset
+select public.wa_solicitud_crear(:'otro','informacion',now(),null,'{}','PE','manual') as nueva \gset
+select pg_temp.verificar((select c.asignado_a=:'com' and t.responsable_id=c.asignado_a and s.responsable_id=c.asignado_a
+  from public.wa_solicitudes s join public.wa_conversaciones c on c.id=s.conversacion_id
+  join public.tareas_comerciales t on t.id=s.tarea_id where s.id=:'nueva'),'responsable habilitado con acceso al chat');
 rollback;
