@@ -4,18 +4,17 @@ import { envasarDesdeSilo } from './acciones';
 import CamposFirma from '@/app/planta/CamposFirma';
 import { nuevoUid } from '@/app/planta/Teclado';
 import { PRESENTACIONES } from '@/lib/turnos';
-import { repartoFifo, type LoteSilo } from '@/lib/estimado';
-import { codigoPt, estadoTope, leerCantidad, maxUnidades, pctSale, type TopeSilo } from '@/lib/envasadoSilo';
+import { codigoPt, leerCantidad } from '@/lib/envasadoSilo';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-export type { LoteSilo };
 
-export interface SiloHarina { id: string; codigo: string; nombre: string | null; linea_id: string; linea: string; lotes: LoteSilo[]; tope: TopeSilo }
+/** Lote con harina en el silo, sin su saldo: el conteo es a ciegas y el saldo no llega al navegador. */
+export interface LoteAbierto { codigo: string; fecha_produccion: string }
+export interface SiloHarina { id: string; codigo: string; nombre: string | null; linea_id: string; linea: string; lotes: LoteAbierto[] }
 export interface ProductoHarina { id: string; nombre: string; linea_id: string }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 const fechaCorta = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
 const PRES = PRESENTACIONES.filter((p) => p.id !== 'granel');
-const pct = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
 
 /** «yyyy-mm-ddThh:mm» de ahora en La Paz (UTC−4) para el campo de fecha y hora. */
 function ahoraLaPaz(): string {
@@ -24,7 +23,7 @@ function ahoraLaPaz(): string {
 
 /**
  * Obs. 44, 48, 49 y 57 · Envasado desde silo (diseño Subframe «Envasar desde silo»): silo, presentación y cantidad,
- * destino con nave; a la derecha el resumen con la barra de lo que sale del silo, el tope y la firma.
+ * destino con nave; a la derecha el resumen y la firma. El saldo del sistema se dice recién después de registrar.
  * En el celular, una columna y el botón principal fijo abajo.
  */
 export default function FormularioEnvasado({ silos, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt }: {
@@ -44,7 +43,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
   const [balanza, setBalanza] = useState('');
   const [fecha, setFecha] = useState(ahoraLaPaz);
   const [vacio, setVacio] = useState(false);
-  // Auditoría de turnos · Fase A · conteo a ciegas: el número se confirma (y queda fijo) antes de ver el saldo del sistema.
+  // Conteo a ciegas: el número se confirma (y queda fijo); si se vuelve a contar, también es sin ver el saldo.
   const [confirmado, setConfirmado] = useState(false);
   const [primerConteo, setPrimerConteo] = useState<string | null>(null);
   const [recuentos, setRecuentos] = useState(0);
@@ -52,19 +51,11 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
   const n = Math.floor(leerCantidad(unidades));
   const kgBalanza = pres === 'big_bag_1200' ? leerCantidad(balanza) : 0;
   const kg = kgBalanza || n * (p.kg ?? 0);
-  // Auditoría de turnos · Fase A: el saldo del sistema se muestra recién cuando el conteo está confirmado (antes bastaba
-  // con escribir un dígito y se veía el saldo, y los sacos terminaban copiando el estimado).
   const contado = confirmado && kg > 0;
-  const saldo = silo ? silo.lotes.reduce((a, l) => a + l.saldo_kg, 0) : 0;
-  const fifo = silo && kg > 0 ? repartoFifo(silo.lotes, kg) : null;
-  const tope = silo?.tope;
-  const maximo = tope ? maxUnidades(tope.activo ? tope.tope_kg : saldo, p.kg ?? 0) : 0;
-  const situacion = tope && kg > 0 ? estadoTope(kg, tope) : 'ok';
   const origen = silo?.lotes[0];
   const codigoNuevo = codigoPtActivo && origen ? codigoPt(origen.codigo, codigosPt) : null;
-  const queda = Math.max(0, saldo - kg);
   const unidadTxt = p.unidad === 'big bags' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos';
-  const listo = Boolean(silo && producto && contado && situacion !== 'excede');
+  const listo = Boolean(silo && producto && contado);
   const textoBoton = pendiente ? 'Registrando…' : kg > 0 && !confirmado ? 'Confirme el conteo primero' : kg > 0 ? `Registrar envasado · ${n0(kg)} kg` : 'Registrar envasado';
 
   // Registrado: nuevo identificador y cantidad en blanco para el siguiente envasado.
@@ -103,7 +94,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             {silos.length === 0 && <p className="ev-ayuda">No hay silos de producto de una línea con producción estimada (Catálogos › Planta › Silos).</p>}
           </div>
           {silo && silo.lotes.length > 1 && (
-            <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)}${contado ? `, ${n0(l.saldo_kg)} kg` : ''})`).join(' · ')}</p>
+            <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)})`).join(' · ')}</p>
           )}
           {deLinea.length > 1 && (
             <div className="ev-grupo">
@@ -129,11 +120,8 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
           <div className="ev-campos3">
             <label>{p.unidad === 'big bags' ? 'Big bags' : 'Sacos'}
               <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Ej. 20"
-                readOnly={confirmado} aria-invalid={situacion === 'excede' || undefined} />
-              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó y confirme: el saldo del sistema se muestra después.</span>}
-              {silo && tope && contado && <span className={`ev-ayuda${situacion === 'excede' ? ' ev-mal' : ''}`}>
-                Según el sistema: máximo {n0(maximo)} {p.unidad} con el saldo del silo{tope.activo ? ` (+${pct(tope.tolerancia_pct)} %)` : ''}
-              </span>}
+                readOnly={confirmado} />
+              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó y confirme. El saldo del sistema se muestra después de registrar.</span>}
             </label>
             {pres === 'big_bag_1200' ? (
               <label>Peso real de balanza (kg)
@@ -199,35 +187,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             <strong>{n0(kg)} kg</strong>
             <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg`}` : 'Escriba la cantidad'}</span>
           </div>
-          {contado && (
-            <div className={`ev-barra ev-barra-${situacion}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctSale(kg, saldo)}
-              aria-label="Parte del silo que sale">
-              <span style={{ width: `${pctSale(kg, saldo)}%` }} />
-            </div>
-          )}
-          {silo && contado && (
-            <dl className="ev-saldos">
-              <div><dt>{silo.codigo} tenía</dt><dd>{n0(saldo)} kg</dd></div>
-              <div><dt>Queda</dt><dd>{n0(queda)} kg</dd></div>
-            </dl>
-          )}
-          {contado && fifo && fifo.partes.length > 1 && (
-            <ul className="ev-fifo">
-              {fifo.partes.map((x) => <li key={x.codigo}><span className="ev-codigo">{x.codigo} · {fechaCorta(x.fecha)}</span><strong>{n0(x.kg)} kg</strong></li>)}
-            </ul>
-          )}
-          {tope && silo && contado && (
-            <p className={`ev-nota-tope ev-nota-${situacion}`}>
-              {!tope.activo
-                ? 'Sin tope: lo que pase del saldo se anota como ajuste y se revisa en el corte quincenal.'
-                : situacion === 'excede'
-                  ? `Pasa el tope de ${n0(tope.tope_kg)} kg (saldo + ${pct(tope.tolerancia_pct)} %). Si el silo tiene más, registre antes el conteo del silo con firma.`
-                  : situacion === 'sobre'
-                    ? `Pasa el saldo en ${n0(kg - saldo)} kg: queda como ajuste, dentro del tope de ${n0(tope.tope_kg)} kg.`
-                    : `Tope: saldo del silo + ${pct(tope.tolerancia_pct)} % (hasta ${n0(tope.tope_kg)} kg). Para más, primero el conteo del silo con firma.`}
-              {tope.conteo_kg != null && ` Conteo firmado vigente: ${n0(tope.conteo_kg)} kg.`}
-            </p>
-          )}
+          {silo && contado && <p className="ev-ayuda">Al registrar se compara con el sistema y se le muestra la diferencia.</p>}
         </section>
 
         <section className="ev-tarjeta ev-firmar" aria-labelledby="ev-firma">

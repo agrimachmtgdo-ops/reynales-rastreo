@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grupoSilo, puedeCerrarLote, resumenConteo, semaforoConteo, type ConteoSilo, type SiloConteo } from '../src/lib/conteoSilos.ts';
+import { apruebaConteo, leerMedidoEn, grupoSilo, puedeCerrarLote, resumenConteo, semaforoConteo, type ConteoSilo, type SiloConteo } from '../src/lib/conteoSilos.ts';
 
 const silo = (x: Partial<SiloConteo>): SiloConteo => ({ id: 's', codigo: 'EX-01', nombre: null, tipo: 'silo', producto: null, saldo_kg: 0, lotes: [], conteo: null, ...x });
 const conteo = (x: Partial<ConteoSilo>): ConteoSilo => ({
@@ -45,4 +45,19 @@ test('conteo semanal de harina: margen propio de 5 %', () => {
   assert.equal(semaforoConteo(40000, 38500, 5), 'dentro', 'silo de harina (±5 %)');
   assert.equal(semaforoConteo(40000, 38500, 0.5), 'fuera', 'silo de soya (±0,5 %)');
   assert.equal(semaforoConteo(40000, 37900, 5), 'fuera', '5,25 %: fuera también en harina');
+});
+
+test('ajuste de harina: lo aprueba gerencia; los demás silos, producción', () => {
+  const produccion = { apruebaTurnos: true, apruebaAjustesLote: false };
+  const gerencia = { apruebaTurnos: false, apruebaAjustesLote: true };
+  assert.equal(apruebaConteo({ es_harina: true }, produccion), false);
+  assert.equal(apruebaConteo({ es_harina: true }, gerencia), true);
+  assert.equal(apruebaConteo({ es_harina: false }, produccion), true);
+  assert.equal(apruebaConteo({}, produccion), true, 'base sin la migración: como siempre');
+});
+
+test('hora de la medición: hora de La Paz; vacía, la de registro', () => {
+  assert.equal(leerMedidoEn('2026-12-24T15:00'), '2026-12-24T15:00:00-04:00');
+  assert.equal(leerMedidoEn(''), null);
+  assert.equal(leerMedidoEn('24/12 15:00'), 'mal');
 });
