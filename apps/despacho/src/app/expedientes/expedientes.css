@@ -1,13 +1,13 @@
 /* Gestión documental · GD-02. Usa los estilos del ERP (erp.css); aquí va solo lo propio, bajo .gd-. */
-.gd-marco { min-height: 100vh; background: #f6f7f6; }
-.gd-cabecera { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 16px; background: #fff; border-bottom: 1px solid #e3e5e3; }
+.gd-marco { min-height: 100vh; background: var(--c-relleno, #f6f7f6); }
+.gd-cabecera { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--c-linea, #e3e5e3); }
 .gd-cabecera .logo-lateral { height: 32px; width: auto; }
 .gd-cabecera .secciones-entrada { flex: 1 1 260px; margin: 0; border: 0; }
-.gd-persona { color: #5b655f; font-size: 13px; }
+.gd-persona { color: var(--c-suave, #5b655f); font-size: 13px; }
 .gd-principal { max-width: 1280px; margin: 0 auto; padding: 12px; }
 .gd-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .gd-avance { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.gd-avance progress { width: 64px; height: 6px; accent-color: #00963f; }
+.gd-avance progress { width: 64px; height: 6px; accent-color: var(--c-marca, #00963f); }
 .gd-plegable { border: 1px solid var(--e-borde); border-radius: 8px; background: #fff; }
 .gd-plegable > summary { cursor: pointer; padding: 9px 12px; font-size: 13.5px; font-weight: 600; color: var(--e-marca-700); }
 .gd-plegable[open] > summary { border-bottom: 1px solid var(--e-borde); }
@@ -38,7 +38,7 @@
 .gd-cifras small { white-space: normal; }
 .gd-cifras .erp-chip { white-space: normal; border-radius: 10px; margin-top: 3px; }
 .gd-tabla { margin: 0; }
-.gd-tabla .gd-alerta { color: #8a5a00; }
+.gd-tabla .gd-alerta { color: var(--e-ambar-700, #8a5a00); }
 .gd-mas-producto { align-self: end; justify-self: start; padding: 8px 0; }
 .gd-plegable h3 { margin: 14px 0 4px; font-size: 14px; }
 .gd-pie { margin: 0; padding: 8px 12px; color: var(--e-suave); font-size: 12px; }
