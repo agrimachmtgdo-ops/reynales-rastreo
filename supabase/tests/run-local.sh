@@ -3359,6 +3359,7 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/estibaje-antes.
 "${PSQL[@]}" -d "$DB" -f revertir/20280603120000_estibaje_ventas_locales.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/estibaje-antes.sql - || { echo "FALLÓ: la reversión del estibaje de ventas locales no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280603120000_estibaje_ventas_locales.sql
+bash tests/611_estibaje_simultaneo.sh "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
