@@ -16,6 +16,8 @@ import DatosCostoBloque from '@/componentes/DatosCosto';
 import type { DatosCosto } from '@/lib/datosCosto';
 import { Req } from '@/componentes/Obligatorio';
 import CalidadLote, { ResumenCalidad } from '@/componentes/CalidadLote';
+import NoConformeLote from '@/componentes/NoConformeLote';
+import { cargarNoConforme } from '@/lib/noConformeServidor';
 import { cargarCalidad } from '@/lib/calidadServidor';
 import ComposicionLote, { type ClaseHermana } from '@/componentes/ComposicionLote';
 import { composicionDe, evaluarComposicion, type ClaseTamano } from '@/lib/composicion';
@@ -92,6 +94,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
       .not('clase_tamano', 'is', null).order('nombre'),
     supabase.from('cargas_lote').select('id', { count: 'exact', head: true }).eq('lote_producido_id', l.id),
   ]);
+  const noConforme = (lote as { clase?: string }).clase === 'terminado' ? await cargarNoConforme(supabase, l.id) : null;
   const claseLote = l.producto?.clase_tamano ?? null;
   const hermanas = ((clases ?? []) as { id: string; nombre: string; clase_tamano: ClaseTamano }[])
     .filter((h) => h.id !== l.producto_id).map((h): ClaseHermana => ({ id: h.id, nombre: h.nombre, clase: h.clase_tamano }));
@@ -210,6 +213,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
         nave={l.nave}
         naves={granel ? null : navesSugeridas((navesUsadas ?? []).map((r) => r.nave))}
+        noConforme={noConforme && <NoConformeLote loteId={l.id} estado={l.estado} saldoKg={Number(l.saldo_kg)} saldoUnidades={l.saldo_unidades} granel={granel}
+          casos={noConforme.casos} alcance={noConforme.alcance} enlaces={noConforme.enlaces} puedeRegistrar={permisos.registraLotes} />}
         composicion={conComposicion ? (
           <ComposicionLote loteId={l.id} estado={l.estado} composicion={composicion} clase={claseLote} nombreProducto={l.producto?.nombre ?? '—'}
             hermanas={hermanas} cargado={cargado} puedeRegistrar={permisos.registraLotes} />

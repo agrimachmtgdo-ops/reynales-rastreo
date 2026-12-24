@@ -131,7 +131,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     disponibles: (l) => Number(l.saldo_kg) > 0,
     liberados: (l) => Number(l.saldo_kg) > 0 && l.estado === 'liberado',
     en_proceso: (l) => Number(l.saldo_kg) > 0 && (l.estado === 'en_produccion' || l.estado === 'en_analisis'),
-    retenidos: (l) => Number(l.saldo_kg) > 0 && l.estado === 'retenido',
+    retenidos: (l) => Number(l.saldo_kg) > 0 && ['retenido', 'rechazado', 'en_reproceso'].includes(l.estado),
     por_vencer: (l) => Number(l.saldo_kg) > 0 && ['por_vencer', 'vencido'].includes(situacionVencimiento(l.vence, hoy, aviso)?.tipo ?? ''),
     agotados: (l) => Number(l.saldo_kg) <= 0,
   };

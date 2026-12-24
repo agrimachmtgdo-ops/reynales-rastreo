@@ -167,6 +167,8 @@ function veredicto(estado: string, requisitos: Requisito[]): { tono: 'ok' | 'avi
   const conMotivo = requisitos.some((r) => !r.cumple && r.exige_motivo);
   if (estado === 'liberado') return { tono: 'ok', texto: 'Sí. El lote está liberado y se puede cargar.' };
   if (estado === 'retenido') return { tono: 'malo', texto: 'No. El lote está retenido.' };
+  if (estado === 'rechazado') return { tono: 'malo', texto: 'No. El lote está rechazado.' };
+  if (estado === 'en_reproceso') return { tono: 'malo', texto: 'No. El lote está en reproceso.' };
   if (faltan > 0) return { tono: 'aviso', texto: `Todavía no. ${faltan === 1 ? 'Falta 1 requisito' : `Faltan ${faltan} requisitos`} para liberar el lote.` };
   if (conMotivo) return { tono: 'aviso', texto: 'Se puede liberar escribiendo el motivo.' };
   return { tono: 'ok', texto: 'Listo para liberar.' };
@@ -178,11 +180,12 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
   const listos = requisitos.filter((r) => r.cumple).length;
   const pendientes = requisitos.filter((r) => !r.cumple);
   const pct = total > 0 ? Math.round((listos / total) * 100) : 0;
-  const tono = estado === 'retenido' ? 'rojo' : estado === 'liberado' || pendientes.length === 0 ? 'verde' : 'dorado';
+  const malo = estado === 'retenido' || estado === 'rechazado' || estado === 'en_reproceso';
+  const tono = malo ? 'rojo' : estado === 'liberado' || pendientes.length === 0 ? 'verde' : 'dorado';
   return (
     <div className={`tarjeta-resumen-lote borde-${tono}`}>
       <span className="etiqueta-tarjeta-lote">Calidad</span>
-      <strong>{estado === 'liberado' ? 'Liberado' : estado === 'retenido' ? 'Retenido' : total ? `${listos} de ${total} listos` : 'Sin requisitos'}</strong>
+      <strong>{estado === 'liberado' ? 'Liberado' : malo ? nombreEstadoLote(estado) : total ? `${listos} de ${total} listos` : 'Sin requisitos'}</strong>
       {total > 0 && <span className={`barra-lote${tono === 'dorado' ? ' barra-ambar' : tono === 'rojo' ? ' barra-roja' : ''}`} aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>}
       <span className={`nota-tarjeta-lote${pendientes.length && estado !== 'liberado' ? ' nota-aviso' : ''}`}>
         {estado === 'liberado' ? 'Se puede cargar'
@@ -200,7 +203,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  */
 export default function CalidadLote({
   loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy,
-  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children,
+  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children, noConforme,
 }: {
   loteId: string;
   estado: string;
@@ -224,6 +227,8 @@ export default function CalidadLote({
   /** L4: naves sugeridas al liberar; null = no se pide (lote a granel, va en silo). */
   naves?: string[] | null;
   children?: React.ReactNode;
+  /** Rechazo y reproceso; ausente si la base todavía no lo tiene. */
+  noConforme?: React.ReactNode;
 }) {
   const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
   // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
@@ -374,7 +379,7 @@ export default function CalidadLote({
               );
             })}
           </ul>
-          {puedeRegistrar && (
+          {puedeRegistrar && estado !== 'rechazado' && estado !== 'en_reproceso' && (
             <div className="botones-decision no-imprimir">
               {estado !== 'liberado' && puedeLiberar && reclasificar && (
                 <details className="agregar decision-liberar decision-reclasificar" open>
@@ -420,6 +425,8 @@ export default function CalidadLote({
             </div>
           )}
         </section>
+
+        {noConforme}
 
         {cambios.length > 0 && (
           <section className="seccion-calidad" aria-label="Historial de estados">
