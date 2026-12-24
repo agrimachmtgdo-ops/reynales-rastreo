@@ -9,22 +9,24 @@ import { confirmarVinculo, desvincular, enlazar, estadoSin, guardarDetalle, rech
 import CargarArchivo from '../CargarArchivo';
 import Dialogo from '../Dialogo';
 import VerArchivo from '../VerArchivo';
+import Correcciones, { Fuentes } from './Correcciones';
 import LeerFactura from './LeerFactura';
 import Renglones from './Renglones';
 import { versiones, type Contexto, type Factura, type Linea, type Vinculacion } from './tipos';
 
 /** Facturas del SIN de este expediente: identidad (NIT y CUF), validación, vigencia ante el SIN y vinculación con Finanzas. */
-export default async function Facturas({ c, productos }: { c: Contexto; productos: { id: string; nombre: string }[] }) {
+export default async function Facturas({ c, productos, nombre }: { c: Contexto; productos: { id: string; nombre: string }[]; nombre: (id: string | null) => string }) {
   const supabase = await crearClienteServidor();
   const [{ data }, detalle] = await Promise.all([c.yo.valida && c.editable && c.facturas.length ? supabase.rpc('gd_enlazables', { p_expediente: c.expediente.id, p_tipo: 'factura_erp' }) : Promise.resolve({ data: [] }),
-    c.facturas.length ? supabase.from('gd_factura_lineas').select('factura_id, renglon, clase, codigo, descripcion, producto_id, unidad, cantidad, kg_unidad, kg, precio, descuento, importe').in('factura_id', c.facturas.map((f) => f.id)).eq('activo', true).order('renglon') : Promise.resolve({ data: [] })]);
-  const lineas = (detalle.data ?? []) as Linea[]; const exportacion = c.expediente.mercado === 'exportacion';
+    c.facturas.length ? supabase.from('gd_factura_lineas').select('id, factura_id, renglon, clase, codigo, descripcion, producto_id, unidad, cantidad, kg_unidad, kg, precio, descuento, importe').in('factura_id', c.facturas.map((f) => f.id)).eq('activo', true).order('renglon') : Promise.resolve({ data: [] })]);
+  const lineas = (detalle.data ?? []) as (Linea & { id: string })[]; const exportacion = c.expediente.mercado === 'exportacion';
   const deFinanzas = (data ?? []) as { id: string; texto: string; detalle: string }[];
   const vivas = c.facturas.filter((f) => f.etapa !== 'descartada');
   return (
     <>
       {vivas.length === 0 ? <section className="erp-tarjeta"><p className="erp-vacio">Todavía no hay facturas. Se puede trabajar el expediente sin ella y registrarla cuando se emita.</p></section> : null}
-      {vivas.map((f) => <Tarjeta key={f.id} f={f} c={c} v={c.vinculacion.find((x) => x.factura_id === f.id)} deFinanzas={deFinanzas} lineas={lineas.filter((x) => x.factura_id === f.id)} productos={productos} />)}
+      {vivas.length ? <Fuentes expediente={c.expediente.id} /> : null}
+      {vivas.map((f) => <Tarjeta key={f.id} f={f} c={c} v={c.vinculacion.find((x) => x.factura_id === f.id)} deFinanzas={deFinanzas} lineas={lineas.filter((x) => x.factura_id === f.id)} productos={productos} nombre={nombre} />)}
       {c.editable ? <LeerFactura expediente={c.expediente.id} exportacion={exportacion} productos={productos} recibe={c.yo.recibe_archivos} /> : null}
       {c.editable ? (
         <details className="gd-plegable"><summary>Registrar una factura a mano</summary>
@@ -64,7 +66,7 @@ function Detalle({ f, lineas, productos, editable, contable, ocultos, exportacio
         <div className="erp-tabla-envoltura"><table className="erp-tabla erp-tabla-ajusta gd-tabla">
           <thead><tr><th>Producto</th><th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Importe</th><th className="num">Kilos</th></tr></thead>
           <tbody>{lineas.map((x) => (
-            <tr key={x.renglon}><td>{x.descripcion}<br /><small className={x.clase === 'producto' && !x.producto_id ? 'gd-alerta' : undefined}>{x.clase === 'servicio' ? 'Flete o servicio: no suma kilos' : nombre(x.producto_id) ?? 'Falta relacionarlo con un producto del ERP'}</small></td>
+            <tr key={x.renglon}><td>{x.descripcion}<br /><small className={x.clase === 'producto' && !x.producto_id ? 'gd-alerta' : undefined}>{x.clase === 'servicio' ? 'Servicio: no suma kilos vendidos' : nombre(x.producto_id) ?? 'Falta relacionarlo con un producto del ERP'}</small></td>
               <td className="num" data-t="Cantidad">{Number(x.cantidad).toLocaleString('es-BO', { maximumFractionDigits: 5 })} {x.unidad?.toLowerCase()}</td><td className="num" data-t="Precio">{importe(x.precio)}</td><td className="num" data-t="Importe">{importe(x.importe)}</td><td className="num" data-t="Kilos">{x.clase === 'servicio' ? '—' : x.kg === null ? 'Faltan' : kilos(x.kg)}</td></tr>))}</tbody></table></div>)
         : <p className="ayuda">Falta el detalle de productos: sin él la factura no se cuenta en las ventas facturadas.</p>}
       {puede ? (
@@ -79,7 +81,7 @@ function Detalle({ f, lineas, productos, editable, contable, ocultos, exportacio
   );
 }
 
-function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Contexto; v?: Vinculacion; deFinanzas: { id: string; texto: string; detalle: string }[]; lineas: Linea[]; productos: { id: string; nombre: string }[] }) {
+function Tarjeta({ f, c, v, deFinanzas, lineas, productos, nombre }: { f: Factura; c: Contexto; v?: Vinculacion; deFinanzas: { id: string; texto: string; detalle: string }[]; lineas: (Linea & { id: string })[]; productos: { id: string; nombre: string }[]; nombre: (id: string | null) => string }) {
   const { yo, editable, expediente: e } = c;
   const doc = c.documentos.find((d) => d.id === f.documento_id); const vs = versiones(doc); const titulo = `Factura ${f.numero ?? 'sin número'}`;
   const fiscal = condicionFiscal(v?.condicion_fiscal); const enlace = estadoVinculacion(v?.estado);
@@ -116,6 +118,7 @@ function Tarjeta({ f, c, v, deFinanzas, lineas, productos }: { f: Factura; c: Co
         </dl>
         {trabas.length ? <div className="erp-aviso error"><strong>No se puede validar todavía</strong><ul className="erp-lista">{trabas.map((o) => <li key={o.id} className="gd-largo">{o.detalle}</li>)}</ul><Link href={`/expedientes/${e.id}?ver=observaciones`}>Ver en Observaciones</Link></div> : null}
         <Detalle f={f} lineas={lineas} productos={productos} editable={editable} contable={yo.valida} ocultos={ocultos} exportacion={e.mercado === 'exportacion'} />
+        <Correcciones f={f} lineas={lineas} c={c} nombre={nombre} />
         {v?.condicion_fiscal === 'pendiente_de_comprobacion' ? <p className="erp-aviso espera">Se puede trabajar con ella, pero no cuenta como fiscalmente confirmada hasta que Contabilidad cargue la consulta del SIN.</p> : null}
         {editable && yo.valida && f.cuf ? (
           <details className="gd-plegable"><summary>Estado ante el SIN</summary><div>

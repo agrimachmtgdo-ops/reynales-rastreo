@@ -9,7 +9,7 @@ import type { Celda, Hoja } from './libro.ts';
 import { compararCuf, cufFirme, discrepa, enlaceCuf, raizCuf, resuelta, type Marca, type Probada, type Respaldos } from './resumen.ts';
 
 /** Lo leído de un archivo, con lo que marcó la persona. */
-export interface Documento extends Probada { n: number; archivo: string; datos: DatosLeidos | null; paginas: string; motivos: string[]; /** Lo que se marca solo al conciliar: toneladas e Incoterm. */ aparte?: Record<string, Marca> }
+export interface Documento extends Probada { n: number; archivo: string; datos: DatosLeidos | null; paginas: string; motivos: string[]; /** Lo que se marca solo al conciliar: toneladas e Incoterm. */ aparte?: Record<string, Marca>; /** En un respaldo de anulación sin CUF: la factura que eligió una persona, y quién fue. */ vinculo?: { cuf: string; quien: string } }
 export const esAnulacion = (x: Documento): boolean => x.datos?.documento === 'anulacion';
 /** Su CUF: el del QR si se descifra; si no, el impreso. */
 export const cufDe = (x: Pick<Probada, 'qr' | 'texto'>): string => (leerCuf(x.qr) ? x.qr : leerCuf(x.texto) ? x.texto : '');

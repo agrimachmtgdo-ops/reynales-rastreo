@@ -235,3 +235,23 @@ export async function avisosVistos(): Promise<void> {
   await (await crearClienteServidor()).rpc('gd_avisos_vistos', { p_ids: null });
   revalidatePath('/expedientes');
 }
+
+/** Propone una equivalencia, una clase, un rango o una tolerancia. No rige hasta que Gerencia lo aprueba. */
+export async function proponerParametro(_: R | null, d: FormData): Promise<R> {
+  const n = Object.fromEntries(['valor', 'minimo', 'maximo'].map((k) => [k, numero(t(d, k))])); for (const [k, v] of Object.entries(n)) if (Number.isNaN(v)) return mal('Escriba la cifra solo con números.', k);
+  return llamar('gd_parametro_proponer', { p: { tipo: t(d, 'tipo'), texto: nulo(d, 'texto'), producto_id: nulo(d, 'producto_id'), clase: nulo(d, 'clase'), mercado: nulo(d, 'mercado'), moneda: nulo(d, 'moneda'), ...n, desde: nulo(d, 'desde'), respaldo: t(d, 'respaldo') } }, 'Propuesto. Rige cuando la Gerencia lo apruebe.');
+}
+export async function decidirParametro(_: R | null, d: FormData): Promise<R> {
+  const estado = t(d, 'estado'); return llamar('gd_parametro_decidir', { p_id: t(d, 'id'), p_estado: estado, p_motivo: nulo(d, 'motivo'), p_hasta: nulo(d, 'hasta') }, estado === 'aprobado' ? 'Aprobado.' : estado === 'rechazado' ? 'Rechazado.' : 'Retirado.');
+}
+/** Pide que un renglón mal emitido valga otros kilos en los informes internos. La factura no se toca. */
+export async function pedirCorreccion(_: R | null, d: FormData): Promise<R> {
+  const kg = numero(t(d, 'kg')); if (kg === null || Number.isNaN(kg)) return mal('Escriba los kilos correctos de todo el renglón.', 'kg');
+  return llamar('gd_correccion_pedir', { p: { linea_id: t(d, 'linea'), kg, producto_id: nulo(d, 'producto_id'), motivo: t(d, 'motivo'), respaldo: t(d, 'respaldo'), respaldo_id: nulo(d, 'respaldo_id') } }, 'Corrección solicitada. Falta que Contabilidad la revise y Gerencia la autorice.', t(d, 'expediente'));
+}
+export async function pasoCorreccion(_: R | null, d: FormData): Promise<R> {
+  return llamar('gd_correccion_paso', { p_id: t(d, 'id'), p_revision: Number(t(d, 'revision')), p_estado: t(d, 'estado'), p_nota: nulo(d, 'nota'), p_documento: nulo(d, 'documento') }, 'Guardado.', t(d, 'expediente'));
+}
+export async function anotarKilos(_: R | null, d: FormData): Promise<R> {
+  const kg = numero(t(d, 'kg')); if (Number.isNaN(kg)) return mal('Escriba los kilos solo con números.', 'kg'); return llamar('gd_documento_kilos', { p_id: t(d, 'id'), p_kg: kg }, 'Guardado.', t(d, 'expediente'));
+}

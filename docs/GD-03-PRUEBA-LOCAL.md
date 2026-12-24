@@ -15,7 +15,7 @@ registro del SIN en CUF, número, fecha, identificación e importe, sin diferenc
 la corrige y hace la conciliación dentro del mismo programa.
 
 **Cuarta prueba (revisión 7, el mismo mes):** 19 de 19 conciliadas en los siete datos, razón social incluida, y 19 revisadas a mano sin datos mal leídos. Quedaron dos
-observaciones: el respaldo de la anulada no se vinculó y un grupo de productos no se convirtió a toneladas. La revisión 8 agrega el quintal de 46 kg.
+observaciones: el respaldo de la anulada no se vinculó y un grupo de productos no se convirtió a toneladas. La revisión 8.1 corrige las dos: ver `GD-03-REV8.md`. Reemplaza a una revisión 8 que suponía 46 kg para todo quintal y que no se usa.
 
 ## Un solo archivo
 
@@ -42,8 +42,9 @@ quedan 2 datos en una venta nacional y 11 en una exportación; antes eran 16 en 
 
 | Archivo | Lleva datos fiscales | Para quién |
 |---|---|---|
-| `Conciliacion_SIN_2026-11_PRIVADO.xlsx` | **Sí.** Queda en el equipo. Ocho hojas, con productos, anulaciones y consolidado por quincena y mercado | Contabilidad y Gerencia |
+| `Conciliacion_SIN_2026-11_PRIVADO.xlsx` | **Sí.** Queda en el equipo. Doce hojas, con control de aceptación, productos, fletes, correcciones, anulaciones y consolidado por quincena y mercado | Contabilidad y Gerencia |
 | `Resumen_conciliacion_2026-11.txt` | No, solo conteos | Se puede entregar |
+| `Catalogo_GD_PRIVADO.json` | **Sí.** Unidades, clases, rangos y correcciones autorizadas. Queda en el equipo y se abre el mes siguiente | Contabilidad y Gerencia |
 | `Rotulos_respaldos_anulacion.txt` | No, solo palabras de formulario | Se puede entregar. Aparece si de un respaldo no se leyó el CUF o el número |
 
 ## Dos modalidades de prueba

@@ -173,3 +173,7 @@ export function tramoDe(mes: string, parte: string): { desde: string; hasta: str
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes)) return null; const fin = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10);
   return parte === '1' ? { desde: `${mes}-01`, hasta: `${mes}-15` } : parte === '2' ? { desde: `${mes}-16`, hasta: fin } : { desde: `${mes}-01`, hasta: fin };
 }
+
+/** GD-03 Rev. 8: lo que Gerencia autoriza para convertir, clasificar y avisar. */
+export const PARAMETRO: Record<string, string> = { unidad: 'Kilos de una unidad', clase: 'Qué es un producto o servicio', unidades: 'Unidades en que se factura un producto', precio: 'Precio habitual por tonelada', cantidad: 'Cantidad habitual por renglón', diferencia: 'Diferencia tolerada con pedido, empaque, despacho y pesaje' };
+export const ESTADO_PARAMETRO: Record<string, { texto: string; tono: 'ok' | 'espera' | 'error' | 'neutral' }> = { propuesto: { texto: 'Por aprobar', tono: 'espera' }, aprobado: { texto: 'Aprobado', tono: 'ok' }, rechazado: { texto: 'Rechazado', tono: 'error' }, retirado: { texto: 'Retirado', tono: 'neutral' } };

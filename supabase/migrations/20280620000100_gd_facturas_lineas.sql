@@ -319,7 +319,7 @@ begin
   perform set_config('gd.cuf_lectura', '', true);
   select * into f from public.gd_facturas where id = (r ->> 'id')::uuid;
   insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)
-  values ('extraccion', 'gd_facturas', f.id, v_exp, f.documento_id, f.id, jsonb_build_object('metodo', 'archivo', 'archivo', v_sha, 'paginas', v_total, 'sin_leer', to_jsonb(coalesce(v_malas[1:50], '{}')), 'detalle', case when pg_column_size(p_archivo -> 'detalle') < 20000 then p_archivo -> 'detalle' end));
+  values ('extraccion', 'gd_facturas', f.id, v_exp, f.documento_id, f.id, jsonb_build_object('metodo', 'archivo', 'archivo', v_sha, 'paginas', v_total, 'sin_leer', to_jsonb(coalesce(v_malas[1:50], '{}')), 'detalle', case when pg_column_size(p_archivo -> 'detalle') < 20000 then p_archivo -> 'detalle' end, 'lineas', case when jsonb_typeof(p_archivo -> 'lineas') = 'array' and pg_column_size(p_archivo -> 'lineas') < 20000 then p_archivo -> 'lineas' end));
   for x in select * from jsonb_array_elements(p_lecturas) loop
     if x ->> 'metodo' is null or x ->> 'metodo' not in ('qr', 'texto', 'ocr') then raise exception 'Método de lectura no válido.'; end if;
     insert into public.gd_eventos (tipo, tabla, registro_id, expediente_id, documento_id, factura_id, detalle)

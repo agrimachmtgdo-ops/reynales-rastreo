@@ -144,7 +144,7 @@ descarta: queda retenido hasta que Contabilidad o Gerencia lo compare. Esa reten
 | Total | suma de renglones + gastos − descuento = total | Bloquea desde Bs 0,01; si lo explica el redondeo, avisa |
 | Moneda | total en dólares × tipo de cambio = total en bolivianos | Igual que el total; si falta un dato, avisa |
 | Producto | Cada renglón se relaciona con un producto del ERP. Se sugiere el último usado para el mismo código y descripción | Avisa y no se cuenta en ventas |
-| Unidad | Kilogramo y tonelada se convierten. Quintal, bolsa y otras: la persona dice cuántos kilos tienen | Avisa y no se cuenta en ventas |
+| Unidad | Kilogramo, tonelada y gramo se convierten. Quintal, bolsa y otras: con el peso escrito o con una equivalencia autorizada (`GD-03-REV8.md`) | Avisa y no se cuenta en ventas |
 
 **Redondeo.** Una diferencia se justifica solo si la misma cuenta de la factura, redondeada de otra manera (renglón por renglón, al final, cortando
 decimales o al convertir), da exactamente el otro importe, y no pasa de un centavo por renglón. Queda como `diferencia_redondeo`, a la vista y sin

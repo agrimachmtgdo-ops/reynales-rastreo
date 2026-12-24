@@ -55,7 +55,7 @@ export default function LeerFactura({ expediente, exportacion, productos, recibe
     try {
       setFase('Registrando…');
       const campos = Object.fromEntries(Object.entries(l.r.datos).filter(([k, v]) => !['cufs', 'gastos', 'notas'].includes(k) && v !== '' && v !== null));
-      d.set('lecturas', JSON.stringify(l.r.lecturas.map((x) => (x.metodo === 'qr' ? x : { ...x, campos })))); d.set('archivo_leido', JSON.stringify({ sha256: l.r.sha256, paginas: l.r.paginas.length, detalle: l.r.paginas }));
+      d.set('lecturas', JSON.stringify(l.r.lecturas.map((x) => (x.metodo === 'qr' ? x : { ...x, campos })))); d.set('archivo_leido', JSON.stringify({ sha256: l.r.sha256, paginas: l.r.paginas.length, detalle: l.r.paginas, lineas: l.r.datos.lineas }));
       const r = await registrarLeida(d); let texto = r.mensaje;
       if (r.ok && r.documento && recibe) { const s = await subirVersion({ archivo: l.archivo, documento: r.documento, expediente, variante: 'original_digital', motivo: '' }, setFase); texto += ` ${s.mensaje}`; }
       setAviso({ ok: r.ok, texto }); if (r.ok) { setL(null); router.refresh(); }

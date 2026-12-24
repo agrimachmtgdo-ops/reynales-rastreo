@@ -6,7 +6,7 @@ export interface Celda { t: string; x0: number; x1: number }
 export interface Renglon { y: number; h: number; celdas: Celda[]; t: string; palabras: Palabra[] }
 
 /** Kilos por unidad, como en la base (gd__kg_unidad): solo las que no admiten duda. Un quintal o una bolsa pueden pesar distinto. */
-export const kilosDe = (unidad: string): string => { const u = unidad.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); return /^(KILOGRAMOS?|KILOS?|KGS?\.?)$/.test(u) ? '1' : /^(TONELADAS?( METRICAS?)?|TM|TN|T)\.?$/.test(u) ? '1000' : ''; };
+export const kilosDe = (unidad: string): string => { const u = unidad.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); return /^(KILOGRAMOS?|KILOS?|KGS?\.?)$/.test(u) ? '1' : /^(TONELADAS?( METRICAS?)?|TM|TN|T)\.?$/.test(u) ? '1000' : /^(GRAMOS?|GRS?|G)\.?$/.test(u) ? '0.001' : ''; };
 export const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 
 /**
@@ -27,7 +27,7 @@ export function renglones(p: Pagina): Renglon[] {
   for (const x of ps) { const f = filas.at(-1); const c = x.y + x.h / 2; const r = f?.[0]; if (f && r && Math.abs(r.y + r.h / 2 - c) < Math.max(r.h, x.h) * 0.45) f.push(x); else filas.push([x]); }
   return filas.map((f) => {
     f.sort((a, b) => a.x - b.x); const h = Math.max(...f.map((x) => x.h)); const celdas: Celda[] = [];
-    for (const x of f) { const c = celdas.at(-1); const hueco = c ? x.x - c.x1 : 0; if (c && hueco < h * 0.9) { c.t += (hueco > h * 0.12 && !/\s$/.test(c.t) ? ' ' : '') + x.t; c.x1 = x.x + x.w; } else celdas.push({ t: x.t, x0: x.x, x1: x.x + x.w }); }
+    for (const x of f) { const c = celdas.at(-1); const hueco = c ? x.x - c.x1 : 0; if (c && hueco < h * 0.9) { c.t += (hueco > h * 0.17 && !/\s$/.test(c.t) ? ' ' : '') + x.t; c.x1 = x.x + x.w; } else celdas.push({ t: x.t, x0: x.x, x1: x.x + x.w }); }
     for (const c of celdas) c.t = c.t.replace(/\s+/g, ' ').trim();
     return { y: f[0]!.y, h, celdas, t: celdas.map((c) => c.t).join('  '), palabras: f };
   });

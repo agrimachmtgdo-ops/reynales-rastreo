@@ -29,7 +29,7 @@ export default async function PaginaExpediente({ params, searchParams }: { param
   if (!e) notFound();
   const [fila, requisitos, documentos, facturas, vinculacion, enlaces, observaciones, personas, faltan, catalogo] = await Promise.all([
     supabase.rpc('gd_bandeja', { p: { q: e.codigo, estado: 'todos' } }), supabase.rpc('gd_requisitos_estado', { p_expediente: id }),
-    supabase.from('gd_documentos').select('id, tipo, numero, fecha, vigencia, vigente_desde, vigente_hasta, reservado, estado, motivo, creado_por, creado_en, gd_versiones(id, numero, variante, mime, nombre_original, motivo, subido_en, bytes)').eq('expediente_id', id).order('creado_en'),
+    supabase.from('gd_documentos').select('id, tipo, numero, fecha, vigencia, vigente_desde, vigente_hasta, reservado, estado, motivo, creado_por, creado_en, kg_neto, gd_versiones(id, numero, variante, mime, nombre_original, motivo, subido_en, bytes)').eq('expediente_id', id).order('creado_en'),
     supabase.from('gd_facturas').select('*').eq('expediente_id', id).order('creado_en'),
     supabase.rpc('gd_vinculacion', { p_expediente: id }), supabase.rpc('gd_enlaces', { p_expediente: id }),
     supabase.from('gd_observaciones').select('id, documento_id, factura_id, regla, gravedad, detalle, responsable_id, vence, estado, resolucion, creado_en, resuelta_en').eq('expediente_id', id).order('creado_en', { ascending: false }),
@@ -104,7 +104,7 @@ export default async function PaginaExpediente({ params, searchParams }: { param
       <nav className="segmento-estado gd-tabs" aria-label="Partes del expediente">
         {SECCIONES.map(([k, texto, n]) => <Link key={k} href={`/expedientes/${id}?ver=${k}`} aria-current={k === ver ? 'page' : undefined} scroll={false}>{texto}{n ? ` (${n})` : ''}</Link>)}
       </nav>
-      {ver === 'documentos' ? <Documentos c={c} nombre={nombre} /> : ver === 'facturas' ? <Facturas c={c} productos={productos} /> : ver === 'operacion' ? <Operacion c={c} />
+      {ver === 'documentos' ? <Documentos c={c} nombre={nombre} /> : ver === 'facturas' ? <Facturas c={c} productos={productos} nombre={nombre} /> : ver === 'operacion' ? <Operacion c={c} />
         : ver === 'observaciones' ? <Observaciones c={c} nombre={nombre} /> : <Historial expediente={id} antes={Number(q.antes) || null} audita={yo.audita} />}
     </>
   );

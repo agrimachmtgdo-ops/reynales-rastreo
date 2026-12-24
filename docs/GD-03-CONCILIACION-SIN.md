@@ -104,7 +104,7 @@ SIN tiene como válida no la excluye: sale como diferencia.
 
 ### El Excel
 
-Ocho hojas (`sin/informe.ts`): Resumen ejecutivo (quincena por mercado), Conciliación, Diferencias, Anulaciones, Productos, Consolidado, **Datos del PDF** y **Datos
+Doce hojas (`sin/informe.ts`): Resumen ejecutivo (quincena por mercado), Control de aceptación, Conciliación, Diferencias, Anulaciones, Productos, Consolidado, Fletes y gastos, Correcciones, Alertas, **Datos del PDF** y **Datos
 del SIN**. Las dos últimas guardan cada fuente como vino, y las diferencias muestran siempre los dos valores.
 
 ### Base para el CAIPJ
@@ -112,9 +112,8 @@ del SIN**. Las dos últimas guardan cada fuente como vino, y las diferencias mue
 `consolidado()` agrupa las ventas vigentes por quincena, mercado y producto, en toneladas. **Las exportaciones van siempre aparte**, para el control de uso y balance; las
 nacionales son las que se clasificarán para los formularios. No aplica ninguna fórmula ni precio ministerial.
 
-- Convierte solas las unidades kilo, tonelada y quintal. **El quintal es de 46 kg, fijado por Gerencia el 24 de diciembre de 2026** (`KILOS_QUINTAL`), y la hoja Productos
-  muestra los kilos usados. Una bolsa, un quintal métrico o uno con otro peso escrito quedan contados como «sin toneladas». El panel no cambió: ahí los kilos del
-  quintal todavía los escribe la persona.
+- Convierte sola una unidad de peso, o una con el peso escrito en la factura. Quintal, bolsa, big bag y litro necesitan una equivalencia autorizada
+  por Gerencia, con respaldo y vigencia. Sin ella el renglón queda «pendiente» y se cuenta aparte. Ver `GD-03-REV8.md`.
 - Dos productos se juntan solo si se llaman igual. La equivalencia con los productos del CAIPJ la define la empresa.
 - Si el SIN y el CUF no dicen el mismo mercado, la venta queda «Por clasificar». Una venta sin PDF aparece con su importe del SIN y sin producto.
 

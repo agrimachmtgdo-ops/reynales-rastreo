@@ -3,11 +3,11 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombrePais } from '@/lib/paises';
-import { AREA, estadoRequisito, porQue, tipoDocumento, textoVigencia, TIPOS_CARGA, TIPOS_CON_VIGENCIA, TIPOS_REGLA, VARIANTE, vigenciaDe, type Requisito } from '@/lib/gd/textos';
+import { AREA, enCampo, estadoRequisito, kilos, porQue, tipoDocumento, textoVigencia, TIPOS_CARGA, TIPOS_CON_VIGENCIA, TIPOS_REGLA, VARIANTE, vigenciaDe, type Requisito } from '@/lib/gd/textos';
 import { hoyLaPaz } from '@/lib/erp';
 import { Chip } from '../../(panel)/erp/Controles';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
-import { agregarRequisito, ajustarRequisito, anularDocumento, desvincular, enlazar } from '../acciones';
+import { agregarRequisito, ajustarRequisito, anotarKilos, anularDocumento, desvincular, enlazar } from '../acciones';
 import CompletarVigencia from '../CompletarVigencia';
 import CargarArchivo from '../CargarArchivo';
 import Dialogo from '../Dialogo';
@@ -125,6 +125,7 @@ function FilaDocumento({ d, c }: { d: Documento; c: Contexto }) {
         {vs.length > 1 ? <Dialogo boton={`Versiones (${vs.length})`} titulo={nombre}><ul className="gd-lista">{vs.map((x) => (
           <li key={x.id}><span className="gd-texto"><strong>Versión {x.numero}</strong> · {VARIANTE[x.variante] ?? x.variante}<br /><small>{fechaHoraBo(x.subido_en)}{x.motivo ? ` · ${x.motivo}` : ''}</small></span><a className="boton secundario boton-chico erp-boton-link" href={`/expedientes/archivo/${x.id}?descargar=1`}>Descargar</a></li>))}</ul></Dialogo> : null}
         {c.editable && d.estado === 'activo' && d.vigencia === 'desconocida' ? <CompletarVigencia d={d} confirma={c.yo.valida} expediente={c.expediente.id} /> : null}
+        {c.editable && d.estado === 'activo' && d.tipo === 'lista_empaque' ? <Dialogo boton={d.kg_neto === null ? 'Anotar peso neto' : `Peso neto ${kilos(d.kg_neto)}`} titulo="Peso neto de la lista de empaque"><FormularioAccion accion={anotarKilos} boton="Guardar"><input type="hidden" name="id" value={d.id} /><input type="hidden" name="expediente" value={c.expediente.id} /><label className="erp-campo">Kilos netos<input name="kg" inputMode="decimal" maxLength={20} defaultValue={enCampo(d.kg_neto)} /><small>Se compara con lo facturado. No cambia nada más.</small></label></FormularioAccion></Dialogo> : null}
         {c.editable && d.estado === 'activo' ? <Dialogo boton={v ? 'Versión nueva' : 'Cargar'} titulo={nombre} clase={v ? undefined : 'boton boton-chico'}><CargarArchivo expediente={c.expediente.id} documento={d.id} hayVersion={!!v} recibe={c.yo.recibe_archivos} /></Dialogo> : null}
         {c.editable && d.estado === 'activo' && (c.yo.ve_todo || d.creado_por === c.yo.id) && d.tipo !== 'factura_sin' ? <Dialogo boton="Anular" titulo={`Anular ${nombre}`}><FormularioAccion accion={anularDocumento} boton="Anular"><input type="hidden" name="id" value={d.id} /><input type="hidden" name="expediente" value={c.expediente.id} /><label className="erp-campo">Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion></Dialogo> : null}
       </span>

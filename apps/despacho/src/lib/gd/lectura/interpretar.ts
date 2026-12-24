@@ -13,6 +13,7 @@ export interface DatosLeidos {
   mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null; total_bob: number | null; lineas: LineaLeida[];
   /** Un respaldo de anulación no es una factura: no se registra ni se cuenta como venta. anulada: es la factura, con «ANULADA» escrito encima. */
   documento: 'factura' | 'anulacion'; anulada: boolean; fecha_anulacion: string; motivo_anulacion: string; /** En un respaldo sin CUF o sin número: cómo está hecho, sin sus datos. */ rotulos?: string[];
+  /** Solo se leen en un respaldo de anulación: sirven para reconocer su factura si no trae el CUF. */ sucursal?: string; punto_venta?: string;
   /** Lo que está impreso, tal cual, y de dónde salió cada gasto y subtotal: para comparar, no para calcular. */
   exportacion: boolean; moneda_impresa: string; tipo_cambio_impreso: string; subtotal: number | null; gastos: { rotulo: string; valor: number; campo: string }[]; notas: string[];
 }
@@ -89,7 +90,7 @@ function razonSocial(rs: Renglon[]): string {
     if ((pegado || propio) && arriba.length !== abajo.length) arriba = [];
     // Un salto más grande que el de sus propios renglones separa un dato del siguiente.
     const saltos = abajo.map((l, k) => l.y - (k ? abajo[k - 1]!.y : pegado || propio ? r.y : arriba[0]?.y ?? r.y)); const corte = saltos.findIndex((x, k) => k > 0 && x > Math.min(...saltos.slice(0, k)) * 1.25);
-    const t = [...arriba.reverse().map((l) => l.t), pegado || propio, ...(corte < 0 ? abajo : abajo.slice(0, corte)).map((l) => l.t)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 200);
+    const t = [...arriba.reverse().map((l) => l.t), pegado || propio, ...(corte < 0 ? abajo : abajo.slice(0, corte)).map((l) => l.t)].filter(Boolean).join(' ').replace(/\s+/g, ' ').replace(/(\p{L})- (?=\p{L}{2})/gu, '$1-').trim(); if (t) return t.slice(0, 200);
   }
   return '';
 }
@@ -174,7 +175,9 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
     }
   }
   d.cuf = d.cufs[0]?.cuf ?? ''; if (deducido) d.notas.push('No se leyeron los títulos de la tabla: los renglones se reconocieron porque cantidad por precio da el importe. Compárelos con el original.');
-  if (hojaDeAnulacion) { if (hojaDeFactura) d.anulada = true; else { d.documento = 'anulacion'; if (!d.cuf || !d.numero) d.rotulos = todo.flatMap((p) => sinDatos(p.rs)); } }
+  if (hojaDeAnulacion) { if (hojaDeFactura) d.anulada = true; else { d.documento = 'anulacion'; if (!d.cuf || !d.numero) d.rotulos = todo.flatMap((p) => sinDatos(p.rs));
+    const de = (re: RegExp) => { for (const { rs } of todo) { const v = valorDe(rs, re, (x) => /^[\s:N°ºO.]*(CASA MATRIZ|\d{1,4})\b/.exec(llano(x))?.[1] ?? ''); if (v) return v === 'CASA MATRIZ' ? '0' : String(Number(v)); } return ''; }; d.sucursal = de(/^(CODIGO (DE )?)?SUCURSAL\b/) || (todo.some(({ rs }) => rs.some((r) => /^CASA MATRIZ\b/.test(llano(r.t)))) ? '0' : ''); d.punto_venta = de(/PUNTO (DE )?VENTA\b/);
+    if (d.total === null && d.total_bob === null) for (const { rs } of todo) { const v = valorDe(rs, /^(IMPORTE|MONTO)( TOTAL)?( DE LA FACTURA)?( ?\(?(BS\.?|BOB|BOLIVIANOS)\)?)?\s*:?/, (x) => (cifra(x.replace(/^[\s:]+/, ''), decimal) === null ? '' : x.replace(/^[\s:]+/, ''))); if (v) { d.total_bob = cifra(v, decimal); break; } } } }
   // Moneda de origen: la que dicen los rótulos. Si se contradicen, no se elige.
   const dichas = [...new Set([monedas.campo, monedas.total, monedas.detalle].filter(Boolean))]; const una = dichas.length === 1 ? dichas[0]! : ''; if (dichas.length > 1) d.notas.push(`La moneda figura de más de una manera: ${dichas.join(' y ')}.`);
   if (una && !d.moneda_impresa) d.moneda_impresa = una; if (una === 'USD' || una === 'BOB') d.moneda = una; else if (una) d.notas.push(`La factura está en ${d.moneda_impresa}: el sistema solo registra dólares y bolivianos.`);
