@@ -13,13 +13,13 @@ export default function TarjetaOrigen({ o }: { o: OrigenTurno }) {
   return (
     <div className="rv-tarjeta">
       <div className="rv-tarjeta-cabeza"><h3>Producción calculada y comprobada</h3><span className={sello(estado.clase)}>{estado.texto}</span></div>
-      <p className="ayuda"><strong>{kgTexto(Number(o.calculada_kg ?? 0))}</strong> calculados con horas × capacidad × factor. No es un pesaje: se comprueba con los sacos envasados y el cierre o conteo del silo.</p>
+      <p className="ayuda"><strong>{kgTexto(Number(o.calculada_kg ?? 0))}</strong> calculados con horas × capacidad × factor. Es una estimación: se comprueba con un conteo del silo antes y después, y con los sacos pesados.</p>
       {(o.silos ?? []).length > 0 && (
         <div className="rv-tabla-envoltura"><table className="rv-tabla">
           <thead><tr><th>Silo</th><th className="num">Calculado</th><th>Control físico posterior</th></tr></thead>
           <tbody>{o.silos!.map((s) => (
             <tr key={s.silo}><td><strong>{s.silo}</strong></td><td data-etiqueta="Calculado" className="num">{kgTexto(Number(s.kg))}</td>
-              <td data-etiqueta="Control físico">{s.control ? `${s.control.tipo === 'cierre' ? 'Cierre en cero' : 'Conteo'} del ${fechaHoraBo(s.control.fecha)}` : 'Ninguno todavía'}</td></tr>
+              <td data-etiqueta="Control físico">{(() => { const c = s.control ?? s.posterior; return c ? `${c.tipo === 'cierre' ? 'Cierre en cero' : 'Conteo'} del ${fechaHoraBo(c.fecha)}` : 'Ninguno todavía'; })()}{!s.control && s.falta ? <small>{s.falta}</small> : null}</td></tr>
           ))}</tbody>
         </table></div>
       )}

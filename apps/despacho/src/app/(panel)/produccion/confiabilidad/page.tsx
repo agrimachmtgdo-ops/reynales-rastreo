@@ -32,8 +32,8 @@ export default async function PaginaConfiabilidad() {
     <section className="rp-pagina mz cf">{cabecera}
       <dl className="cf-cifras">
         <div className="cf-principal"><dt>Existencias comprobadas</dt><dd>{textoCobertura(v.cobertura)}<small>{kgN(v.cobertura.verificado_kg, 0)} contados en 7 días, de {kgN(v.cobertura.teorico_kg, 0)} en libros</small></dd></div>
-        <div><dt>Harina calculada por horas</dt><dd>{k(v.produccion.calculada_kg)} kg<small>{kgN(v.produccion.sin_comprobar_kg, 0)} todavía sin comprobar</small></dd></div>
-        <div><dt>Harina comprobada</dt><dd>{v.produccion.comprobada_kg == null ? 'Ninguna' : `${k(v.produccion.comprobada_kg)} kg`}<small>{dif == null ? 'Falta un cierre o conteo de silo' : `${s(dif)} kg frente a lo calculado en el mismo período`}</small></dd></div>
+        <div><dt>Producción de harina estimada</dt><dd>{k(v.produccion.sin_comprobar_kg)} kg<small>calculada con horas, de {kgN(v.produccion.calculada_kg, 0)} en total</small></dd></div>
+        <div><dt>Producción de harina comprobada</dt><dd>{v.produccion.comprobada_kg == null ? 'Ninguna' : `${k(v.produccion.comprobada_kg)} kg`}<small>{dif == null ? 'Exige contar el silo antes y después, y pesar los sacos' : `${s(dif)} kg frente a lo calculado en el mismo período`}</small></dd></div>
         <div><dt>Casos por revisar</dt><dd>{v.cobertura.pendientes.toLocaleString('es-BO')}<small>en {conCasos.length} de {v.controles.length} controles</small></dd></div>
       </dl>
 

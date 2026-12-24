@@ -4,10 +4,9 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { presentacionTexto, type Presentacion } from '@/lib/turnos';
 import { navesSugeridas } from '@/lib/naves';
-import { topeLocal, type TopeSilo } from '@/lib/envasadoSilo';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import FormularioEnvasado, { type LoteSilo, type ProductoHarina, type SiloHarina } from './FormularioEnvasado';
+import FormularioEnvasado, { type LoteAbierto, type ProductoHarina, type SiloHarina } from './FormularioEnvasado';
 import { anularEnvasadoSilo } from './acciones';
 import './envasado.css';
 
@@ -25,6 +24,7 @@ const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-
  * Obs. 44 · Pantalla «Envasado» (Producción › Envasado; en la tableta de planta, /planta/envasar-silo).
  * La harina se envasa días después, sin turno abierto: sale primero el lote más antiguo del silo
  * y cada saco lleva la fecha de producción de su lote. El tope lo pone la base (obs. 48).
+ * Conteo a ciegas: los saldos no se mandan al navegador; se dicen después de registrar.
  */
 export default async function PantallaEnvasado({ silo: siloParam, linea, volver }: { silo?: string; linea?: string; volver: { href: string; texto: string } }) {
   const supabase = await crearClienteServidor();
@@ -43,25 +43,21 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, volver 
     supabase.from('lotes_producidos').select('codigo').like('codigo', 'PT-%').limit(1000),
   ]);
   const silosBase = (sil ?? []) as { id: string; codigo: string; nombre: string | null; linea_id: string }[];
-  const [{ data: lot }, topes] = await Promise.all([
-    supabase.from('lotes_producidos').select('id, codigo, fecha_produccion, saldo_kg, silo_id, creado_en')
+  const [{ data: lot }, { data: porRevisar }] = await Promise.all([
+    supabase.from('lotes_producidos').select('codigo, fecha_produccion, silo_id, creado_en')
       .in('silo_id', silosBase.length ? silosBase.map((s) => s.id) : NINGUNO)
       .eq('clase', 'terminado').eq('presentacion', 'granel').gt('saldo_kg', 0).order('creado_en').order('codigo'),
-    Promise.all(silosBase.map(async (s) => {
-      const { data } = await supabase.rpc('tope_envasado_silo', { p_silo: s.id });
-      return [s.id, data as TopeSilo | null] as const;
-    })),
+    // Aparte, para que la lista se vea igual si la base todavía no tiene la columna.
+    permisos.apruebaAjustesLote
+      ? supabase.from('envasados_silo').select('id, aviso').not('aviso', 'is', null).order('envasado_en', { ascending: false }).limit(20)
+      : Promise.resolve({ data: null }),
   ]);
-  const topePorSilo = new Map(topes);
-  const lotes = (lot ?? []) as (LoteSilo & { silo_id: string })[];
-  const silos: SiloHarina[] = silosBase.map((s) => {
-    const deSilo = lotes.filter((l) => l.silo_id === s.id).map((l) => ({ id: l.id, codigo: l.codigo, fecha_produccion: l.fecha_produccion, saldo_kg: Number(l.saldo_kg) }));
-    const t = topePorSilo.get(s.id);
-    // Sin la migración 20280218000100 la base aún no pone tope: el resumen lo muestra apagado.
-    const tope = t ? { ...t, saldo_kg: Number(t.saldo_kg), tope_kg: Number(t.tope_kg), tolerancia_pct: Number(t.tolerancia_pct), conteo_kg: t.conteo_kg == null ? null : Number(t.conteo_kg) }
-      : topeLocal(deSilo.reduce((a, l) => a + l.saldo_kg, 0), 2, false);
-    return { ...s, linea: lineas.find((l) => l.id === s.linea_id)?.nombre ?? '', lotes: deSilo, tope };
-  });
+  const avisos = new Map(((porRevisar ?? []) as { id: string; aviso: string }[]).map((x) => [x.id, x.aviso]));
+  const lotes = (lot ?? []) as (LoteAbierto & { silo_id: string })[];
+  const silos: SiloHarina[] = silosBase.map((s) => ({
+    ...s, linea: lineas.find((l) => l.id === s.linea_id)?.nombre ?? '',
+    lotes: lotes.filter((l) => l.silo_id === s.id).map((l) => ({ codigo: l.codigo, fecha_produccion: l.fecha_produccion })),
+  }));
   // Productos que salen de cada línea: sus variantes terminadas o, si no tiene, el producto mismo (como en la base).
   const todos = (prods ?? []) as { id: string; nombre: string; producto_base_id: string | null; tipo_material: string }[];
   const productos: ProductoHarina[] = lineas.flatMap((l) => {
@@ -104,6 +100,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, volver 
                   <strong>{codigoSilo.get(e.silo_id) ?? 'Silo'} → {e.unidades.toLocaleString('es-BO')} × {presentacionTexto(e.presentacion)} · {n0(Number(e.kg))} kg</strong>
                   <span>{nombreProducto.get(e.producto_id) ?? ''}{e.detalle?.partes?.length ? ` · ${e.detalle.partes.map((x) => x.codigo).join(', ')}` : ''}
                     {e.detalle?.ajuste_kg ? ` · ajuste ${n0(e.detalle.ajuste_kg)} kg` : ''}{e.nave ? ` · ${e.nave}` : ''}{e.destino ? ` · ${e.destino}` : ''}</span>
+                  {!e.anulado_en && avisos.has(e.id) && <span className="ev-revisar">Por revisar: {avisos.get(e.id)}</span>}
                   {e.anulado_en && <span className="ev-anulado">Anulado: {e.motivo_anulacion}</span>}
                 </div>
                 {permisos.apruebaTurnos && !e.anulado_en && (

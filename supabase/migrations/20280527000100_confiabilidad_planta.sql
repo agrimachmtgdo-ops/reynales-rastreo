@@ -1,6 +1,7 @@
 -- Confiabilidad de producción, calidad e inventarios (Gerencia, 24-dic). No cambia existencias, turnos, lotes ni controles.
 -- 1) Conteo físico con fecha y hora de corte: guarda lo contado al lado del saldo en libros; nunca ajusta.
 -- 2) Panel de confiabilidad: solo lectura, con el detalle de cada control y su nivel propuesto. No enciende ningún bloqueo.
+-- 3) Un conteo ya no convierte en comprobada la producción anterior (corrige turno_origen_produccion y produccion_calculada_comprobada).
 -- Reversión: supabase/revertir/20280527000100_confiabilidad_planta.sql
 
 create table public.conteos_corte (
@@ -171,6 +172,99 @@ as $function$
   select k.corte, 'conteo', p.contado_kg from public.conteos_corte_partidas p join public.conteos_corte k on k.id = p.corte_id
    where p.silo_id = p_silo and p.anulada_en is null and k.estado = 'cerrado' and p.metodo <> 'visual'
 $function$;
+
+-- Un conteo comprueba la existencia de ese momento, no la producción anterior. La producción solo pasa a comprobada entre dos
+-- controles físicos y con los sacos del período pesados: el peso nominal repite el estimado. Devuelve lo que falta, o nada.
+create function public.evidencia_produccion_silo(p_silo uuid, p_desde timestamptz, p_hasta timestamptz) returns text
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select case when p_hasta is null then 'Falta un cierre o conteo del silo'
+              when p_desde is null then 'Falta un conteo inicial del silo'
+              when exists (select 1 from public.movimientos_lote m join public.lotes_producidos l on l.id = m.lote_id left join public.envasados_silo v on v.id = m.envasado_silo_id
+                            where l.silo_id = p_silo and m.tipo = 'consumo' and m.creado_en > p_desde and m.creado_en <= p_hasta
+                              and v.anulado_en is null and coalesce(v.peso_origen, 'nominal') <> 'pesado') then 'Sacos con peso nominal, sin pesar' end
+$$;
+
+create or replace function public.turno_origen_produccion(p_turno uuid)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  t public.turnos_planta;
+  v_horas jsonb;
+  v_silos jsonb;
+begin
+  if not public.lee_planta() then raise exception 'Sin permiso para ver el turno.' using errcode = '42501'; end if;
+  select * into t from public.turnos_planta where id = p_turno;
+  if t.id is null or not exists (select 1 from public.lineas_planta where id = t.linea_id and registro_produccion = 'estimado') then
+    return jsonb_build_object('aplica', false);
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x ->> 'id', 'nombre', x ->> 'nombre', 'horas', x -> 'marcha_h', 'arranque', x -> 'arranque', 'parada', x -> 'parada',
+           'categoria', public.categoria_horas(x ->> 'fuente', (x ->> 'arranque')::timestamptz, public.iot_medicion_oficial((x ->> 'id')::uuid, t.abierto_en)),
+           'motivo', h.motivo_sin_reloj) order by x ->> 'nombre'), '[]')
+    into v_horas
+    from jsonb_array_elements(public.horas_equipos_turno(t.id) -> 'equipos') x
+    left join public.horas_efectivas_turno h on h.turno_id = t.id and h.equipo_id = (x ->> 'id')::uuid
+   where coalesce((x ->> 'capacidad_kg_h')::numeric, 0) > 0;
+  -- Lo que el turno sumó a cada silo y si después hubo un cierre en cero o un conteo.
+  select coalesce(jsonb_agg(jsonb_build_object('silo', q.codigo, 'kg', q.kg,
+           'control', case when c.momento is not null and v.falta is null then jsonb_build_object('tipo', c.tipo, 'fecha', c.momento) end,
+           'posterior', case when c.momento is not null then jsonb_build_object('tipo', c.tipo, 'fecha', c.momento) end,
+           'falta', case when c.momento is not null then v.falta end) order by q.codigo), '[]')
+    into v_silos
+    from (select e.silo_id, s.codigo, sum(e.kg) as kg, min(e.registrado_en) as primero, max(e.registrado_en) as ultimo
+            from public.eventos_turno e join public.silos s on s.id = e.silo_id
+           where e.turno_id = t.id and e.tipo = 'llenado' and e.anulado_en is null group by 1, 2) q
+    left join lateral (select x.* from public.controles_fisicos_silo(q.silo_id) x where x.momento > q.ultimo order by x.momento limit 1) c on true
+    left join lateral (select max(x.momento) as momento from public.controles_fisicos_silo(q.silo_id) x where x.momento <= q.primero) a on true
+    left join lateral (select public.evidencia_produccion_silo(q.silo_id, a.momento, c.momento) as falta) v on true;
+  return jsonb_build_object('aplica', true, 'horas', v_horas, 'silos', v_silos,
+    'calculada_kg', (select coalesce(sum((x ->> 'kg')::numeric), 0) from jsonb_array_elements(v_silos) x),
+    'exige_reloj', public.control_activo('exigir_arranque_parada'),
+    'rechazados', (select coalesce(jsonb_agg(jsonb_build_object('fecha', r.creado_en, 'mensaje', r.mensaje, 'horas', r.horas, 'marcha_desde', r.marcha_desde,
+                             'jefe', j.nombre, 'usuario', u.nombre) order by r.creado_en), '[]')
+                     from public.cierres_rechazados_turno r left join public.jefes_turno j on j.id = r.jefe_id left join public.usuarios u on u.id = r.registrado_por
+                    where r.turno_id = t.id));
+end $$;
+
+create or replace function public.produccion_calculada_comprobada()
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not (public.lee_planta() or public.ve_balance_planta()) then raise exception 'Sin permiso.' using errcode = '42501'; end if;
+  return (
+    with sil as (
+      select s.id, s.codigo, s.capacidad_kg, round(public.saldo_silo(s.id), 1) as saldo,
+             u.momento as b, u.tipo as b_tipo, coalesce(u.fisico_kg, 0) as b_kg, a.momento as a, coalesce(a.fisico_kg, 0) as a_kg,
+             public.evidencia_produccion_silo(s.id, a.momento, u.momento) as falta
+        from public.silos s join public.lineas_planta l on l.id = s.linea_id and l.registro_produccion = 'estimado'
+        left join lateral (select * from public.controles_fisicos_silo(s.id) c order by c.momento desc limit 1) u on true
+        left join lateral (select * from public.controles_fisicos_silo(s.id) c where c.momento < u.momento order by c.momento desc limit 1) a on true
+       where s.activo
+    ), mov as (
+      select l.silo_id, m.creado_en, m.kg,
+             case when m.tipo = 'produccion' or (m.tipo = 'anulacion_envasado' and e.tipo = 'llenado') then 'calculada'
+                  when m.tipo in ('consumo', 'anulacion_consumo') then 'envasada'
+                  when m.tipo in ('ajuste', 'correccion') then 'libros' else 'otras' end as g
+        from public.movimientos_lote m join public.lotes_producidos l on l.id = m.lote_id left join public.eventos_turno e on e.id = m.evento_turno_id
+       where l.silo_id in (select id from sil)
+    ), sumas as (
+      select s.id,
+             coalesce(sum(m.kg) filter (where g = 'calculada'), 0) as calc_t,
+             - coalesce(sum(m.kg) filter (where g = 'envasada'), 0) as env_t,
+             coalesce(sum(m.kg) filter (where g = 'calculada' and m.creado_en <= s.b and (s.a is null or m.creado_en > s.a)), 0) as calc_c,
+             - coalesce(sum(m.kg) filter (where g = 'envasada' and m.creado_en <= s.b and (s.a is null or m.creado_en > s.a)), 0) as env_c,
+             coalesce(sum(m.kg) filter (where g = 'otras' and m.creado_en <= s.b and (s.a is null or m.creado_en > s.a)), 0) as otras_c,
+             max(m.creado_en) filter (where g = 'envasada' and m.kg < 0) as ult_env
+        from sil s left join mov m on m.silo_id = s.id group by s.id
+    )
+    select coalesce(jsonb_agg(jsonb_build_object('silo_id', s.id, 'silo', s.codigo, 'capacidad_kg', s.capacidad_kg, 'saldo_kg', s.saldo,
+             'exceso_kg', case when s.capacidad_kg > 0 and s.saldo > s.capacidad_kg then round(s.saldo - s.capacidad_kg, 1) end,
+             'ultimo_envasado', x.ult_env,
+             'sin_comprobar', jsonb_build_object('desde', null, 'calculada_kg', round(x.calc_t - case when s.b is not null and s.falta is null then x.calc_c else 0 end, 1),
+                 'envasada_kg', round(x.env_t - case when s.b is not null and s.falta is null then x.env_c else 0 end, 1)),
+             'conciliado', z.c, 'comprobado', case when s.falta is null then z.c end) order by s.codigo), '[]')
+      from sil s join sumas x on x.id = s.id
+      cross join lateral (select case when s.b is not null then jsonb_build_object('desde', s.a, 'hasta', s.b, 'control', s.b_tipo, 'fisico_kg', s.b_kg, 'falta', s.falta,
+                 'calculada_kg', round(x.calc_c, 1), 'comprobada_kg', round(x.env_c + s.b_kg - s.a_kg - x.otras_c, 1),
+                 'diferencia_kg', round(x.env_c + s.b_kg - s.a_kg - x.otras_c - x.calc_c, 1)) end as c) z);
+end $$;
 
 create function public.confiabilidad_planta() returns jsonb
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
@@ -352,7 +446,7 @@ begin
       'pct', case when v_teorico > 0 then least(floor(v_contado / v_teorico * 100), case when v_pend > 0 or v_contado < v_teorico then 99 else 100 end) end));
 end $$;
 
-revoke all on function public.saldo_libros_al(uuid, uuid, timestamptz), public.conteo_corte_abrir(timestamptz, text), public.conteo_corte_anotar(uuid, jsonb),
+revoke all on function public.evidencia_produccion_silo(uuid, timestamptz, timestamptz), public.saldo_libros_al(uuid, uuid, timestamptz), public.conteo_corte_abrir(timestamptz, text), public.conteo_corte_anotar(uuid, jsonb),
   public.conteo_corte_terminar(uuid, text), public.conteo_corte_ver(uuid), public.confiabilidad_planta() from public, anon, authenticated;
 grant execute on function public.conteo_corte_abrir(timestamptz, text), public.conteo_corte_anotar(uuid, jsonb), public.conteo_corte_terminar(uuid, text),
   public.conteo_corte_ver(uuid), public.confiabilidad_planta() to authenticated;

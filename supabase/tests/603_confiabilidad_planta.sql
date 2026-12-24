@@ -100,4 +100,26 @@ select public.conteo_corte_terminar(:'c2', 'Prueba de anulación');
 reset role;
 select pg_temp.verificar((select count(*) = 1 from public.controles_fisicos_silo(:'x1')) and (select count(*) = 1 from public.controles_fisicos_silo(:'s1')), 'solo el conteo cerrado cuenta como control físico');
 select pg_temp.verificar((select count(*) = :movs and sum(saldo_kg) = :saldo from public.lotes_producidos) and (select count(*) = :nmov from public.movimientos_lote), 'ningún saldo ni movimiento cambió');
+
+-- 4 · Un conteo comprueba la existencia, no la producción anterior.
+create function pg_temp.prod(p_silo text) returns jsonb language sql as $$ select x from jsonb_array_elements(public.produccion_calculada_comprobada()) x where x ->> 'silo' = p_silo $$;
+grant execute on function pg_temp.prod(text) to authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+select pg_temp.verificar(f -> 'comprobado' = 'null' and f #>> '{conciliado,falta}' = 'Falta un conteo inicial del silo' and (f #>> '{sin_comprobar,calculada_kg}')::numeric = 30000, 'el primer conteo no vuelve comprobada la producción histórica') from pg_temp.prod('EX-603') f;
+select pg_temp.verificar((public.confiabilidad_planta() #> '{produccion,comprobada_kg}') = 'null' or not exists (select 1 from jsonb_array_elements(public.produccion_calculada_comprobada()) x where x ->> 'silo' = 'EX-603' and x -> 'comprobado' <> 'null'), 'el panel separa existencia contada de producción comprobada');
+reset role;
+-- Segundo período: con sacos de peso nominal sigue estimada; con sacos pesados queda comprobada.
+insert into public.movimientos_lote (lote_id, tipo, kg, creado_en) values (:'lg', 'produccion', 6000, now() - interval '40 minutes');
+insert into public.envasados_silo (uid, silo_id, linea_id, producto_id, presentacion, unidades, kg, peso_origen, envasado_en) values (gen_random_uuid(), :'x1', :'lin', :'prod', 'saco_50', 100, 5000, 'nominal', now() - interval '30 minutes') returning id as env \gset
+insert into public.movimientos_lote (lote_id, tipo, kg, creado_en, envasado_silo_id) values (:'lg', 'consumo', -5000, now() - interval '30 minutes', :'env');
+insert into public.conteos_corte (corte, estado, cerrado_en) values (now() - interval '20 minutes', 'cerrado', now()) returning id as c4 \gset
+insert into public.conteos_corte_partidas (corte_id, categoria, silo_id, contado_kg, metodo, teorico_kg, responsable) values (:'c4', 'granel', :'x1', 19300, 'altura', 31000, 'Contador uno');
+set role authenticated;
+select pg_temp.verificar(f -> 'comprobado' = 'null' and f #>> '{conciliado,falta}' = 'Sacos con peso nominal, sin pesar' and (f #>> '{conciliado,comprobada_kg}')::numeric = 5800 and (f #>> '{sin_comprobar,calculada_kg}')::numeric = 36000, 'dos conteos con sacos nominales: conciliada, pero sigue estimada') from pg_temp.prod('EX-603') f;
+reset role;
+update public.envasados_silo set peso_origen = 'pesado' where id = :'env';
+set role authenticated;
+select pg_temp.verificar((f #>> '{comprobado,comprobada_kg}')::numeric = 5800 and (f #>> '{comprobado,calculada_kg}')::numeric = 6000 and (f #>> '{comprobado,diferencia_kg}')::numeric = -200 and (f #>> '{sin_comprobar,calculada_kg}')::numeric = 30000, 'con dos conteos y sacos pesados: comprobado solo ese período; lo anterior sigue estimado') from pg_temp.prod('EX-603') f;
+reset role;
 rollback;

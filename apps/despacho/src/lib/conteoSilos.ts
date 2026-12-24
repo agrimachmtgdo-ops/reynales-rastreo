@@ -8,7 +8,11 @@ export interface ConteoSilo {
   aprobado_por: string | null; aprobado_en: string | null; motivo: string | null; recontar_nota: string | null;
   /** E2: altura medida (m) y medida aproximada que solo se anota. Faltan con la base de antes de E2. */
   altura_m?: number | null; solo_anotar?: boolean;
+  /** Harina: hora en que se midió y, si el ajuste espera aprobación, el turno que falta para compararlo bien. */
+  medido_en?: string | null; turno_pendiente?: TurnoPendiente | null;
 }
+/** Turno sin cerrar (abierto) o sin cargar que deja incompleto el saldo de los silos de harina. */
+export interface TurnoPendiente { abierto: boolean; texto: string }
 /** E2: fila de la tabla de equivalencia del silo. */
 export interface FilaAltura { altura_m: number; kg: number }
 /** E2: lo que pasó por el silo desde el último cierre de lote (resumen_cierre_lote). */
@@ -25,6 +29,10 @@ export interface SiloConteo {
   capacidad_kg?: number | null; tabla?: FilaAltura[]; desde_cierre?: DesdeCierre; ultimo_cierre?: UltimoCierre | null;
   /** Margen del silo (%): los silos de harina aceptan 5 %; el resto, el general de la semana. */
   tolerancia_pct?: number;
+  /** Silo de harina: su ajuste lo aprueba gerencia. */
+  es_harina?: boolean; turno_pendiente?: TurnoPendiente | null;
+  /** Se vació después de contarlo y volvió a tener harina: hay que contarlo otra vez. */
+  vaciado_en?: string | null;
 }
 export interface ConteoSemana {
   semana: string; hasta: string; tolerancia_pct: number; silos: SiloConteo[];
@@ -205,4 +213,15 @@ export function puedeCerrarLote(s: Pick<SiloConteo, 'conteo' | 'desde_cierre' | 
   if (!s.desde_cierre || !c || c.estado === 'recontar' || Number(c.kg_contado) !== 0) return false;
   // Ya cerrado después de ese conteo: no se cierra dos veces.
   return !(s.ultimo_cierre && new Date(s.ultimo_cierre.hasta).getTime() >= new Date(c.contado_en).getTime());
+}
+
+/** ¿Quién puede aprobar el ajuste de este silo? Harina: gerencia o el administrador; los demás: producción o el administrador. */
+export const apruebaConteo = (s: Pick<SiloConteo, 'es_harina'>, p: { apruebaTurnos: boolean; apruebaAjustesLote: boolean }): boolean =>
+  s.es_harina ? p.apruebaAjustesLote : p.apruebaTurnos;
+
+/** Hora de la medición escrita en la pantalla (hora de La Paz, UTC−4) → ISO; vacío → null (la base usa la hora de registro). */
+export function leerMedidoEn(texto: string | null | undefined): string | null | 'mal' {
+  const v = (texto ?? '').trim();
+  if (!v) return null;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}:00-04:00`)) ? `${v}:00-04:00` : 'mal';
 }
