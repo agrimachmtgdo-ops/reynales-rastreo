@@ -15,6 +15,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
   # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
+  # Estibaje de ventas locales: redefine funciones de estiba que las pruebas anteriores simulan; va al final, con su prueba.
+  [[ "$f" == *20280603120000_estibaje_ventas_locales.sql ]] && continue
   # Fase 1 · A · Acopio (productores y boleta): usa los módulos de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271201000100_acopio_productores_boleta.sql ]] && continue
   # Fase 1 · B · Acopio (calidad, microlotes y aflatoxina): se apoya en la Parte A; va después de ella, al final.
@@ -3349,6 +3351,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+# Estibaje de ventas locales: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ estibaje de ventas locales (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/estibaje-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280603120000_estibaje_ventas_locales.sql
+"${PSQL[@]}" -d "$DB" -f tests/610_estibaje_ventas_locales.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280603120000_estibaje_ventas_locales.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/estibaje-antes.sql - || { echo "FALLÓ: la reversión del estibaje de ventas locales no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280603120000_estibaje_ventas_locales.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
