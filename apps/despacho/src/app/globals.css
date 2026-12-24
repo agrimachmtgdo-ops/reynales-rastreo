@@ -11168,5 +11168,6 @@ tr.solo-pdf { display: none; }
   :is(.rp-dos, .rp-form) > * { width: 100%; max-width: 100%; }
   .pagina-documento.vl-impresa { width: 100%; min-width: 0; max-width: 100%; }
   .vl-impresa > .vl-hoja { overflow-x: auto; }
+  .hoja-recibo-estiba { grid-template-columns: minmax(0, 1fr); overflow-x: auto; }
   .vl-impresa > .vl-hoja > *:not(.vl-sello) { min-width: 600px; }
 }
