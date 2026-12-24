@@ -255,3 +255,15 @@ export async function pasoCorreccion(_: R | null, d: FormData): Promise<R> {
 export async function anotarKilos(_: R | null, d: FormData): Promise<R> {
   const kg = numero(t(d, 'kg')); if (Number.isNaN(kg)) return mal('Escriba los kilos solo con números.', 'kg'); return llamar('gd_documento_kilos', { p_id: t(d, 'id'), p_kg: kg }, 'Guardado.', t(d, 'expediente'));
 }
+
+/** CAIPJ-01: a qué producto del informe corresponde un producto del ERP o un nombre de factura. */
+export async function proponerCorrespondencia(_: R | null, d: FormData): Promise<R> {
+  return llamar('caipj_correspondencia_proponer', { p: { producto_id: nulo(d, 'producto_id'), texto: nulo(d, 'texto'), codigo: nulo(d, 'codigo'), respaldo: t(d, 'respaldo') } }, 'Propuesta. Rige cuando la Gerencia la apruebe.');
+}
+export async function proponerPrecio(_: R | null, d: FormData): Promise<R> {
+  const valor = numero(t(d, 'valor')); if (!valor || Number.isNaN(valor)) return mal('Escriba el precio solo con números.', 'valor');
+  return llamar('caipj_precio_proponer', { p: { codigo: t(d, 'codigo'), desde: t(d, 'desde'), hasta: t(d, 'hasta'), moneda: t(d, 'moneda'), unidad: t(d, 'unidad'), operacion: t(d, 'operacion'), valor, respaldo: t(d, 'respaldo') } }, 'Propuesto. Rige cuando la Gerencia lo apruebe.');
+}
+export async function decidirCaipj(_: R | null, d: FormData): Promise<R> {
+  const estado = t(d, 'estado'); return llamar('caipj_decidir', { p_que: t(d, 'que'), p_id: t(d, 'id'), p_estado: estado, p_motivo: nulo(d, 'motivo'), p_hasta: nulo(d, 'hasta') }, estado === 'aprobado' ? 'Aprobado.' : estado === 'rechazado' ? 'Rechazado.' : 'Retirado.');
+}

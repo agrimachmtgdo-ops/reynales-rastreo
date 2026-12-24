@@ -204,7 +204,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280514000100_regularizacion_pedidos.sql ]] && continue
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
-  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql ]] && continue
+  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql || "$f" == *_caipj_*.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3400,6 +3400,18 @@ SALIDA=$({ echo "begin;"; echo "insert into public.gd_parametros (tipo, valor, d
 "${PSQL[@]}" -d "$DB" -f revertir/20280625000100_gd_correcciones.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd8_antes" - || { echo "FALLÓ: la reversión de GD-03 Rev. 8 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280625000100_gd_correcciones.sql
+# CAIPJ-01: catálogo de productos y precios de referencia.
+echo "→ CAIPJ-01 · catálogo y precios de referencia"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj1_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
+"${PSQL[@]}" -d "$DB" -f tests/607_caipj_catalogo.sql
+for t in 604_gd_facturas_lineas 606_gd_correcciones; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (CAIPJ-01)"
+SALIDA=$({ echo "begin;"; echo "insert into public.caipj_precios (codigo, gestion, desde, hasta, moneda, valor, respaldo) values ('CAIPJ-HIS', 2026, '2026-06-01', '2026-06-30', 'USD', 1, 'Prueba ficticia');"; grep -v '^begin;$\|^commit;$' revertir/20280705000100_caipj_catalogo.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"Hay precios de referencia"* ]] || { echo "FALLÓ: la reversión de CAIPJ-01 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280705000100_caipj_catalogo.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj1_antes" - || { echo "FALLÓ: la reversión de CAIPJ-01 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
