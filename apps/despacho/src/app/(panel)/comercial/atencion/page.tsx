@@ -51,6 +51,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const meta15 = metaDe(sp.meta15);
   const meta2h = metaDe(sp.meta2h);
   const cifra: Cifra | null = esCifra(sp.cifra) ? sp.cifra : null;
+  const sinRespuesta = cifra === 'abiertas' && sp.sinRespuesta === '1';
   const sem = esFecha(sp.sem) ? sp.sem : null;
   // C10: `?r=` solo como UUID o «sin»; otro valor no llega a la consulta.
   const persona = personaDe(sp.r);
@@ -70,7 +71,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     return (
       <>
       <AvisoLectura />
-      <div className="ac-pagina">
+      <div className="ac-pagina" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
         <h1>Atención comercial</h1>
         <PestanasAtencion actual="atencion" />
         <div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : `No se pudo leer el tablero: ${detalleError(error)}`}</div>
@@ -100,6 +101,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     });
     // C8: mismos filtros que la cifra del embudo (producto y país, con la misma regla de vacíos).
     casos = filtrarCasos((data ?? []) as Caso[], { persona, producto, pais });
+    if (sinRespuesta) casos = casos.filter((c) => !c.primera_respuesta_en);
   }
   const base = { desde, hasta, meta15: String(meta15), meta2h: String(meta2h) };
   const enlace = (cambios: Record<string, string | null>) => {
@@ -114,7 +116,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   return (
     <>
     <AvisoLectura />
-    <div className="ac-pagina">
+    <div className="ac-pagina" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <p className="wa-migas"><Link href="/comercial/whatsapp">WhatsApp comercial</Link> › Atención</p>
       <h1>Atención comercial</h1>
       <PestanasAtencion actual="atencion" />
@@ -151,7 +153,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
               <div className="ac-equipo">
                 <div><Link href={enlace({ cifra: 'abiertas' })}><strong>{total.abiertas}</strong></Link><span>Oportunidades abiertas</span></div>
                 <div><strong>{total.en_negociacion}</strong><span>Con precio o pedido sin venta confirmada</span></div>
-                <div><strong className={total.sin_respuesta ? 'rojo' : undefined}>{total.sin_respuesta}</strong><span>Abiertas sin primera respuesta</span></div>
+                <div><Link href={enlace({ cifra: 'abiertas', sinRespuesta: '1' })}><strong className={total.sin_respuesta ? 'rojo' : undefined}>{total.sin_respuesta}</strong></Link><span>Abiertas sin primera respuesta</span></div>
                 <div><strong>{porcentaje(total)}</strong><span>{total.convertidas} de {total.consultas} consultas convertidas</span></div>
               </div>
               <p className="wa-ayuda">Consultas iniciadas en el período, sin descartadas. Se cuenta una conversión por consulta con proforma y pedido vinculados a una venta aprobada o cerrada, aunque tenga varios productos. El resultado se actualiza al consultar.</p>
@@ -167,7 +169,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
                           <td style={numero}>{f.consultas}</td>
                           <td style={numero}><Link href={enlace({ cifra: 'abiertas', r: quien })}>{f.abiertas}</Link></td>
                           <td style={numero}><Link className={f.vencidas ? 'rojo' : undefined} href={enlace({ cifra: 'vencidas', r: quien })}>{f.vencidas}</Link></td>
-                          <td style={numero}>{f.sin_respuesta}</td>
+                          <td style={numero}><Link href={enlace({ cifra: 'abiertas', sinRespuesta: '1', r: quien })}>{f.sin_respuesta}</Link></td>
                           <td style={numero}>{f.utiles}</td>
                           <td style={numero}>{f.mediana_util == null ? '—' : duracion(f.mediana_util)}</td>
                           <td style={numero}>{f.convertidas}</td>
@@ -178,7 +180,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
                   </tbody>
                 </table>
               </div>
-              <p className="wa-ayuda">Seleccione abiertas o vencidas para revisar los casos. La mediana mide el tiempo laboral hasta la primera respuesta útil. Una consulta ya respondida puede seguir vencida mientras espera precio o cierre.</p>
+              <p className="wa-ayuda">Seleccione abiertas, vencidas o sin respuesta para revisar los casos. La mediana mide el tiempo laboral hasta la primera respuesta útil. Una consulta ya respondida puede seguir vencida mientras espera precio o cierre.</p>
             </>
           )}
         </section>
@@ -247,7 +249,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       {cifra && (
         <section id="casos" className="ac-casos tarjeta">
           <h2>
-            {cifraNombre}{sem ? ` · ${semanaTexto(sem).toLowerCase()}` : ''}{persona === 'sin' ? ' · sin responsable' : ''}{producto ? ` · ${producto}` : ''}{pais ? ` · ${pais}` : ''}
+            {sinRespuesta ? 'Abiertas sin primera respuesta' : cifraNombre}{sem ? ` · ${semanaTexto(sem).toLowerCase()}` : ''}{persona === 'sin' ? ' · sin responsable' : ''}{producto ? ` · ${producto}` : ''}{pais ? ` · ${pais}` : ''}
             <span>{casos.length} caso{casos.length === 1 ? '' : 's'}</span>
           </h2>
           <Link href={enlace({ cifra: null, sem: null, r: null, prod: null, pais: null }).replace('#casos', '')} className="boton-texto">Cerrar la lista</Link>
