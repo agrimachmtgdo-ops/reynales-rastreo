@@ -103,6 +103,11 @@ const DEFINICION: DefGrupo[] = [
         { href: '/produccion/silos', texto: 'Conteo', ver: (p) => p.veBalance },
         { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
       ] },
+    { href: '/produccion/confiabilidad', modulo: 'planta', texto: 'Confiabilidad', icono: 'balance', claves: 'inventario fisico teorico conteo corte controles diferencias capacidad', ver: (p) => p.veBalance,
+      sub: [
+        { href: '/produccion/confiabilidad', texto: 'Panel', ver: (p) => p.veBalance },
+        { href: '/produccion/confiabilidad/conteo', texto: 'Conteo físico', claves: 'corte inventario general sacos silos', ver: (p) => p.veBalance },
+      ] },
     { href: '/produccion/envasado', modulo: 'planta', texto: 'Envasado', icono: 'envasado', claves: 'embolsado silo sacos', ver: (p) => p.operaPlanta },
     { href: '/produccion/balance', modulo: 'planta', texto: 'Balance', icono: 'balance', claves: 'balance oficial merma rendimiento', ver: todo },
     { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', claves: 'maquinas equipos', ver: (p) => p.veBalance },

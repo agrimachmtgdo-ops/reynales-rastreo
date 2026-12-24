@@ -26,6 +26,7 @@ export const TRAZO_PANTALLA: Record<string, string> = {
   '/erp/compras/documentos': 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   // Planta y Producción
   '/planta': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 8.5v7l5.5-3.5z',
+  '/produccion/confiabilidad': 'M12 3l7 3v5c0 4.6-2.9 8.3-7 10-4.1-1.7-7-5.4-7-10V6zM8.8 12l2.3 2.3 4.2-4.6',
   '/produccion/mezcla': 'M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9',
   // Calidad y Almacenes
   '/produccion/recepciones': 'M4 20h16l-2-10H6zM8 10a4 4 0 0 1 8 0M12 10l1.8-2.6M9 16h6',
