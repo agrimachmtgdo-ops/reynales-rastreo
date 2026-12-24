@@ -2,7 +2,7 @@
 
 /* Formulario «Nueva nota de venta» · diseño v2 (Subframe, aprobado 20-dic-2026) ---------------------------------------
    Secciones como tarjetas amplias, opciones en tarjetas, resumen con línea dorada. Todo bajo .vl-form. */
-.vl-form { --vl-verde: #00963f; --vl-verde-o: #007a33; --vl-oro: #e2a900; --vl-oro-50: #fff8e1; --vl-cafe: #5a371b; --vl-cafe-100: #f1e8df; }
+.vl-form { --vl-verde: var(--c-marca, #00963f); --vl-verde-o: var(--c-oscuro, #007a33); --vl-oro: #e2a900; --vl-oro-50: #fff8e1; --vl-cafe: var(--c-titulo, #5a371b); --vl-cafe-100: var(--c-relleno, #f1e8df); }
 .vl-form .erp-form-h1 { font-size: 22px; color: var(--vl-cafe); }
 .vl-form .erp-form-cuerpo { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
 .vl-form .erp-form-secciones { gap: 16px; }
@@ -15,7 +15,7 @@
 .vl-form .ayuda { margin: 0; color: var(--e-suave); font-size: 12.5px; }
 
 /* Planta fija */
-.vl-planta { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #bfe2cb; background: var(--e-marca-50); border-radius: 10px; color: var(--vl-verde-o); }
+.vl-planta { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--c-linea-marca, #bfe2cb); background: var(--e-marca-50); border-radius: 10px; color: var(--vl-verde-o); }
 .vl-planta strong { flex: 1; color: var(--vl-cafe); font-size: 14px; }
 .vl-planta span { font-size: 12px; color: var(--e-suave); }
 .vl-planta b { font-size: 14px; color: var(--e-marca-700); font-variant-numeric: tabular-nums; }
@@ -35,7 +35,7 @@
 .vl-ficha-texto small { color: var(--e-suave); font-size: 12px; }
 .vl-etiquetas { display: flex; gap: 6px; flex-wrap: wrap; }
 .vl-etiqueta { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--e-tenue); color: var(--e-texto); border: 1px solid var(--e-borde); white-space: nowrap; }
-.vl-etiqueta.ok { background: var(--e-marca-50); color: var(--e-marca-700); border-color: #bfe2cb; }
+.vl-etiqueta.ok { background: var(--e-marca-50); color: var(--e-marca-700); border-color: var(--c-linea-marca, #bfe2cb); }
 .vl-etiqueta.espera { background: var(--e-ambar-50); color: var(--e-ambar-700); border-color: #ecd690; }
 .vl-sin-cliente { padding: 2px 0; }
 
@@ -56,7 +56,7 @@
 .vl-lista, .vl-importe, .vl-fila > .num > .vl-etiqueta, .vl-guion { line-height: var(--e-control); }
 .vl-lista { color: var(--e-suave); font-variant-numeric: tabular-nums; }
 .vl-importe { font-weight: 700; color: var(--vl-cafe); font-variant-numeric: tabular-nums; }
-.vl-guion { color: #a6ada8; }
+.vl-guion { color: var(--c-apagado, #a6ada8); }
 .vl-quitar { width: 32px; height: var(--e-control); display: grid; place-items: center; border: 0; background: transparent; color: var(--e-suave); border-radius: 6px; cursor: pointer; }
 .vl-quitar:hover { background: var(--e-rojo-50); color: var(--e-rojo-700); }
 .vl-quitar[hidden] { display: none; }
@@ -80,7 +80,7 @@
 .vl-tarjeta:hover .vl-tarjeta-cuerpo { border-color: var(--e-borde-fuerte); }
 .vl-tarjeta input:checked + .vl-tarjeta-cuerpo { border: 2px solid var(--vl-verde); background: var(--e-marca-50); padding: 11px 15px; }
 .vl-tarjeta input:focus-visible + .vl-tarjeta-cuerpo { outline: 2px solid var(--foco, #9a7200); outline-offset: 2px; }
-.vl-tarjeta-icono { color: #a6ada8; display: flex; margin-top: 1px; }
+.vl-tarjeta-icono { color: var(--c-apagado, #a6ada8); display: flex; margin-top: 1px; }
 .vl-tarjeta input:checked + .vl-tarjeta-cuerpo .vl-tarjeta-icono { color: var(--vl-verde-o); }
 .vl-tarjeta-texto { display: flex; flex-direction: column; gap: 2px; }
 .vl-tarjeta-texto strong { font-size: 14px; color: var(--vl-cafe); }
@@ -151,7 +151,7 @@
 .vl-pie-montos { display: grid; grid-template-columns: 1fr 250px; gap: 20px; align-items: start; }
 .vl-letras p { margin: 0 0 5px; color: var(--tinta, #2b1d10); }
 .vl-total { border: 2px solid var(--cafe, #5a371b); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; text-align: right; }
-.vl-total.pagado { border-color: var(--verde-oscuro, #007a33); background: #eef7f1; }
+.vl-total.pagado { border-color: var(--verde-oscuro, #007a33); background: var(--c-palido, #eef7f1); }
 .vl-total span { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--gris, #6b6b6b); font-weight: 700; }
 .vl-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .vl-total small { color: var(--gris, #6b6b6b); font-size: 12px; }

@@ -96,82 +96,82 @@ export default async function PaginaTrazabilidad({ searchParams }: { searchParam
           <h3>Hacia atrás: de qué se hizo</h3>
           <p className="ayuda">Por turno: cada lote se une con lo que se consumió en el turno en que recibió producción. Si el turno hizo dos lotes, los dos comparten esas entradas.</p>
           {tz.atras.length === 0 ? <p className="vacio-catalogo">Sin lotes de entrada registrados.</p> : (
-            <table className="tabla">
+            <div className="tabla-desplazable"><table className="tabla">
               <thead><tr><th>Nivel</th><th>Lote</th><th>Producto</th><th>Origen</th><th>Kg usados</th><th>Para</th></tr></thead>
               <tbody>{tz.atras.map((l) => (
                 <tr key={l.lote_id}><td>{l.nivel}</td><td><Link href={`/produccion/trazabilidad?lote=${l.lote_id}`}>{l.codigo}</Link></td><td>{l.producto ?? '—'}</td>
                   <td>{ORIGEN[l.origen ?? ''] ?? l.origen ?? '—'}</td><td>{kg(l.kg)}</td><td>{(l.para ?? []).join(', ')}</td></tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
           <h3>Recepciones y proveedores</h3>
           {tz.recepciones.length === 0 ? <p className="vacio-catalogo">Ninguna recepción en la cadena.</p> : (
-            <table className="tabla">
+            <div className="tabla-desplazable"><table className="tabla">
               <thead><tr><th>Fecha</th><th>Lote</th><th>Proveedor</th><th>Guía</th><th>Placa</th><th>Neto</th></tr></thead>
               <tbody>{tz.recepciones.map((r, i) => (
                 <tr key={i}><td>{dia(r.fecha)}</td><td>{r.lote}</td><td>{r.proveedor ?? '—'}{r.proveedor_codigo ? ` (${r.proveedor_codigo})` : ''}</td><td>{r.guia ?? '—'}</td><td>{r.placa ?? '—'}</td><td>{kg(r.neto_kg)}</td></tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
 
           <h3>Hacia adelante: qué se hizo con él</h3>
           {tz.adelante.length === 0 ? <p className="vacio-catalogo">No se usó en otros lotes.</p> : (
-            <table className="tabla">
+            <div className="tabla-desplazable"><table className="tabla">
               <thead><tr><th>Nivel</th><th>Lote</th><th>Producto</th><th>Kg producidos</th><th>Desde</th></tr></thead>
               <tbody>{tz.adelante.map((l) => (
                 <tr key={l.lote_id}><td>{l.nivel}</td><td><Link href={`/produccion/trazabilidad?lote=${l.lote_id}`}>{l.codigo}</Link></td><td>{l.producto ?? '—'}</td><td>{kg(l.kg)}</td><td>{(l.desde ?? []).join(', ')}</td></tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
           <h3>Despachos y clientes</h3>
           {tz.clientes.length > 0 && <p><strong>Clientes:</strong> {tz.clientes.join(', ')}</p>}
           {tz.despachos.length === 0 ? <p className="vacio-catalogo">Sin cargas registradas.</p> : (
-            <table className="tabla">
+            <div className="tabla-desplazable"><table className="tabla">
               <thead><tr><th>Fecha</th><th>Lote</th><th>Misión</th><th>Cliente</th><th>Placa</th><th>Kg</th><th>Unidades</th></tr></thead>
               <tbody>{tz.despachos.map((d, i) => (
                 <tr key={i}><td>{dia(d.fecha)}</td><td>{d.lote}{d.por_texto ? ' (anotado a mano)' : ''}</td><td>{d.mision ?? '—'}</td><td>{d.cliente ?? '—'}</td><td>{d.placa ?? '—'}</td><td>{kg(d.kg)}</td><td>{d.unidades ?? '—'}</td></tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
           {mas && (
             <>
               <h3>Ventas locales</h3>
               {mas.ventas.length === 0 ? <p className="vacio-catalogo">Sin ventas locales de este lote.</p> : (
-                <table className="tabla">
+                <div className="tabla-desplazable"><table className="tabla">
                   <thead><tr><th>Fecha</th><th>Lote</th><th>Nota</th><th>Cliente</th><th>Placa</th><th>Kg</th><th>Sacos</th></tr></thead>
                   <tbody>{mas.ventas.map((v, i) => (
                     <tr key={i}><td>{fechaHoraBo(v.fecha)}</td><td>{v.lote}</td><td>{v.nota}{v.devuelta ? ' (carga anulada)' : v.estado === 'cargada' ? ' (sin salir)' : ''}</td><td>{v.cliente ?? '—'}</td><td>{v.placa ?? '—'}</td><td>{kg(v.kg)}</td><td>{v.sacos}</td></tr>
                   ))}</tbody>
-                </table>
+                </table></div>
               )}
               {mas.devoluciones.length > 0 && (
                 <>
                   <h3>Devoluciones de clientes</h3>
-                  <table className="tabla">
+                  <div className="tabla-desplazable"><table className="tabla">
                     <thead><tr><th>Fecha</th><th>Lote</th><th>Nota</th><th>Kg</th><th>Por decidir</th></tr></thead>
                     <tbody>{mas.devoluciones.map((d, i) => (
                       <tr key={i}><td>{fechaHoraBo(d.fecha)}</td><td>{d.lote}</td><td>{d.nota}</td><td>{kg(d.kg)}</td><td>{d.pendiente_kg > 0 ? kg(d.pendiente_kg) : 'Resuelta'}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </>
               )}
               <h3>Cuadre de kilos del lote</h3>
-              <table className="tabla">
+              <div className="tabla-desplazable"><table className="tabla">
                 <thead><tr><th>Movimiento</th><th>Kg</th></tr></thead>
                 <tbody>
                   {mas.cuadre.map((c) => <tr key={c.tipo}><td>{TIPOS_MOVIMIENTO[c.tipo] ?? c.tipo}</td><td>{kg(c.kg)}</td></tr>)}
                   <tr><td><strong>Saldo</strong></td><td><strong>{kg(mas.cuadre.reduce((t, c) => t + Number(c.kg), 0))}</strong></td></tr>
                 </tbody>
-              </table>
+              </table></div>
               {mas.historial.length > 0 && (
                 <>
                   <h3>Reservas y decisiones de Calidad</h3>
-                  <table className="tabla">
+                  <div className="tabla-desplazable"><table className="tabla">
                     <thead><tr><th>Fecha</th><th>Qué pasó</th><th>Kg</th><th>Venta</th><th>Quién</th></tr></thead>
                     <tbody>{mas.historial.map((h, i) => (
                       <tr key={i}><td>{fechaHoraBo(h.creado_en)}</td><td>{ACCIONES[h.accion] ?? h.accion}{h.motivo ? `: ${h.motivo}` : ''}</td><td>{kg(h.kg)}</td><td>{h.venta ?? '—'}</td><td>{h.usuario ?? 'Sistema'}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </>
               )}
             </>
