@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { hoyLaPaz, num } from '@/lib/erp';
-import { bs, clavePresentacion, ESTADOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, textoPago, tonoNota, unidadVenta } from '@/lib/ventaLocal';
+import { conLateralVerde } from '@/lib/menuLateral';
+import { bs, clavePresentacion, esFiltroEstado, ESTADOS_NOTA, PERIODOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, textoPago, tonoNota, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -19,6 +20,7 @@ import { ClienteNota, Tarjetas, type ClienteVl, type CreditoVl } from './Cliente
 import { ICONOS_VL } from './iconos';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { anularNota, registrarDevolucion, registrarNota, vincularFactura } from './acciones';
+import ListadoNotas, { type NotaDeLista } from './ListadoNotas';
 import './ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -49,9 +51,9 @@ const ABIERTAS = ['por_aprobar', 'por_cobrar', 'lista', 'cargada'];
 
 /** ERP › Ventas locales (VL2): la nota de venta de Yacuiba y Monteagudo, su ficha y su impresión. */
 export default async function PaginaVentasLocales({ searchParams }: {
-  searchParams: Promise<{ ok?: string; error?: string; nuevo?: string; id?: string; planta?: string; ver?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; nuevo?: string; id?: string; planta?: string; ver?: string; estado?: string }>;
 }) {
-  const { ok, error, nuevo, id, planta: plantaElegida, ver } = await searchParams;
+  const { ok, error, nuevo, id, planta: plantaElegida, ver, estado } = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: yoCrudo, error: eYo } = await supabase.rpc('vl_yo');
   if (eYo) {
@@ -309,6 +311,21 @@ export default async function PaginaVentasLocales({ searchParams }: {
 
   // Lista -------------------------------------------------------------------------------------------------------
   const unidad = plantaElegida && plantas.some((p) => p.unidad_id === plantaElegida) ? plantaElegida : null;
+  // Rediseño de Yacuiba (23-dic-2026): abre en su planta, con las notas de cualquier fecha para filtrar en pantalla.
+  const { data: empresa } = await supabase.from('empresa').select('ciudad').maybeSingle();
+  if (conLateralVerde((empresa as { ciudad: string | null } | null)?.ciudad)) {
+    const { data, error: eLista } = await supabase.rpc('vl_notas_lista', { p_unidad: null, p_desde: null, p_hasta: null, p_estado: null });
+    const propia = plantaElegida === 'todas' ? '' : unidad ?? plantas.find((p) => conLateralVerde(p.planta))?.unidad_id ?? '';
+    return (
+      <>
+        <AvisoLectura />
+        <Resultado ok={ok} error={error} />
+        <ListadoNotas notas={(data ?? []) as NotaDeLista[]} plantas={plantas.map((p) => ({ unidad_id: p.unidad_id, planta: p.planta }))} yo={yo} hoy={hoyLaPaz()}
+          inicial={{ unidad: propia, periodo: ver && Object.hasOwn(PERIODOS_NOTA, ver) ? ver : 'abiertas', estado: estado && esFiltroEstado(estado) ? estado : '' }}
+          error={eLista ? mensajeLectura('las notas de venta', eLista) : null} />
+      </>
+    );
+  }
   const desde = new Date(Date.now() - 60 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const { data: nData } = await supabase.rpc('vl_notas_lista', { p_unidad: unidad, p_desde: ver === 'todas' ? desde : null, p_hasta: null, p_estado: null });
   const todas = (nData ?? []) as NotaFila[];

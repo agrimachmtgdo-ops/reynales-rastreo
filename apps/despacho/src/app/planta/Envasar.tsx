@@ -133,11 +133,11 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
               <button key={x.id} type="button" className={`pl-silo${siloId === x.id ? ' activo' : ''}`} aria-pressed={siloId === x.id}
                 onClick={() => { setSiloId(x.id); setError(null); }}>
                 <strong>{x.codigo}</strong>
-                <span>{Number(x.saldo_kg) > 0 ? `${n0(Number(x.saldo_kg))} kg estimados${x.lote ? ` · lote ${x.lote}` : ''}` : 'Vacío'}</span>
+                <span>{Number(x.saldo_kg) > 0 ? `Con harina${x.lote ? ` · lote ${x.lote}` : ''}` : 'Vacío en libros'}</span>
               </button>
             ))}
           </div>
-          <p className="ayuda">Lo envasado baja la harina del silo. Si sale más de lo estimado, la diferencia se ve en el cierre de lote del silo.</p>
+          <p className="ayuda">Escriba los sacos que contó. El estimado no se muestra aquí para no influir en el conteo. Si no coincide, la diferencia se ve en el cierre de lote del silo.</p>
         </>)}
 
         <h2 className="pl-paso">{paso(2)}. ¿En qué presentación?</h2>

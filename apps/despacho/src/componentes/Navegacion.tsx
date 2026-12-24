@@ -6,6 +6,7 @@ import {
   activoDe, activoEnBarra, barraPara, esNuevo, gruposBuscador, gruposPara, MENU_ANTERIOR, mismoEnlace, plegadosPorDefecto, ubicacionDe,
   type Enlace, type Grupo, type NombreIcono,
 } from '@/lib/menu';
+import { TRAZO_MODULO, TRAZO_PANTALLA } from '@/lib/menuLateral';
 import type { Permisos } from '@/lib/perfiles';
 import { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -55,10 +56,11 @@ const ICONOS: Record<NombreIcono, React.ReactNode> = {
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
-function Icono({ nombre }: { nombre: NombreIcono }) {
+/** trazo: dibujo propio del menú verde (lib/menuLateral.ts); sin él se usa el ícono de siempre. */
+function Icono({ nombre, trazo }: { nombre: NombreIcono; trazo?: string }) {
   return (
     <svg className="icono-menu" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {ICONOS[nombre]}
+      {trazo ? <path d={trazo} /> : ICONOS[nombre]}
     </svg>
   );
 }
@@ -69,10 +71,10 @@ function hoyLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function EnlaceMenu({ e, activo, hoy, onClick }: { e: Enlace; activo: boolean; hoy?: string; onClick?: () => void }) {
+function EnlaceMenu({ e, activo, hoy, trazo, onClick }: { e: Enlace; activo: boolean; hoy?: string; trazo?: string; onClick?: () => void }) {
   return (
     <Link href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined} onClick={onClick}>
-      <Icono nombre={e.icono} />
+      <Icono nombre={e.icono} trazo={trazo} />
       <span>{e.texto}</span>
       {hoy && esNuevo(e, hoy) && <span className="punto-nuevo" title="Pantalla nueva"><span className="solo-lector">(nuevo)</span></span>}
     </Link>
@@ -129,11 +131,21 @@ export function SeccionesEntrada({ permisos }: { permisos: Permisos }) {
 /** Nombre del módulo en una sola línea del menú lateral (maqueta «F1 · 04»); el completo queda como ayuda del enlace. */
 const tituloCorto = (titulo: string) => (titulo === 'Logística, Despacho y Rastreo' ? 'Logística y Rastreo' : titulo);
 
+/** Desplaza solo la lista del menú (no la página) lo justo para que el elemento quede a la vista. */
+function mostrarEnMenu(el: Element | null | undefined) {
+  const lista = el?.closest<HTMLElement>('.menu-lateral');
+  if (!el || !lista) return;
+  const e = el.getBoundingClientRect();
+  const l = lista.getBoundingClientRect();
+  if (e.top < l.top || e.height > l.height) lista.scrollTop += e.top - l.top;
+  else if (e.bottom > l.bottom) lista.scrollTop += e.bottom - l.bottom;
+}
+
 /**
  * Menú lateral (computadora): los módulos del ERP, filtrados por perfil, cargo y planta.
  * Los grupos se pliegan; cada equipo recuerda cómo los dejó y el grupo de la página actual siempre se abre.
  */
-export default function Navegacion({ permisos, planta }: { permisos: Permisos; planta?: string | null }) {
+export default function Navegacion({ permisos, planta, verde = false }: { permisos: Permisos; planta?: string | null; /** Presentación de Yacuiba. */ verde?: boolean }) {
   const ruta = usePathname();
   const grupos = gruposPara(permisos);
   const activo = activoDe(ruta, grupos.flatMap((g) => g.enlaces));
@@ -152,6 +164,13 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
     return nuevo;
   });
 
+  // Menú verde: en pantallas bajas, la pantalla actual queda a la vista al entrar.
+  useEffect(() => {
+    if (verde) mostrarEnMenu(document.querySelector('.ry-nav .menu-lateral [aria-current="page"]'));
+  }, [verde, ruta]);
+  const trazoModulo = (titulo: string) => (verde ? TRAZO_MODULO[titulo] : undefined);
+  const trazoPantalla = (href: string) => (verde ? TRAZO_PANTALLA[href] : undefined);
+
   const ubicacion = MENU_ANTERIOR ? null : ubicacionDe(ruta, grupos);
   if (ubicacion?.grupo.aparte) {
     return <MenuDeModulo grupo={ubicacion.grupo} entrada={ubicacion.entrada} seccion={ubicacion.seccion} planta={planta} inicio={grupos[0]?.enlaces[0]?.href ?? '/'} />;
@@ -165,7 +184,7 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
           return (
             <div key={g.titulo} className="grupo-lateral">
               <Link href={g.enlaces[0]!.href} className="modulo-aparte">
-                {g.icono && <Icono nombre={g.icono} />}
+                {g.icono && <Icono nombre={g.icono} trazo={trazoModulo(g.titulo)} />}
                 <span title={g.titulo}>{tituloCorto(g.titulo)}</span>
                 <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
               </Link>
@@ -175,7 +194,7 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
         // Un grupo de un solo enlace (Análisis, o Inicio con solo Tablero) no lleva título ni se pliega.
         const unico = g.enlaces.length === 1 ? g.enlaces[0] : undefined;
         if (unico) {
-          return <div key={g.titulo} className="grupo-lateral"><EnlaceMenu e={g.titulo === 'Inicio' && !MENU_ANTERIOR ? { ...unico, texto: 'Inicio' } : unico} activo={unico.href === activo} hoy={hoy} /></div>;
+          return <div key={g.titulo} className="grupo-lateral"><EnlaceMenu e={g.titulo === 'Inicio' && !MENU_ANTERIOR ? { ...unico, texto: 'Inicio' } : unico} activo={unico.href === activo} hoy={hoy} trazo={trazoModulo(g.titulo === 'Inicio' ? g.titulo : '') ?? trazoPantalla(unico.href)} /></div>;
         }
         const plegable = g.titulo !== 'Inicio';
         const abierto = !plegable || conActivo || !plegados.includes(g.titulo);
@@ -183,8 +202,13 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
         return (
           <div key={g.titulo} className="grupo-lateral">
             {plegable ? (
-              <button type="button" className="titulo-grupo boton-grupo" aria-expanded={abierto} aria-controls={id} onClick={() => alternar(g.titulo)} disabled={conActivo} title={conActivo ? 'Contiene la página actual' : undefined}>
-                {g.icono && <Icono nombre={g.icono} />}
+              <button type="button" className="titulo-grupo boton-grupo" aria-expanded={abierto} aria-controls={id} onClick={(ev) => {
+                alternar(g.titulo);
+                // Al desplegar un módulo del final, sus pantallas quedan a la vista.
+                const grupo = ev.currentTarget.parentElement;
+                if (verde && !abierto) requestAnimationFrame(() => mostrarEnMenu(grupo));
+              }} disabled={conActivo} title={conActivo ? 'Contiene la página actual' : undefined}>
+                {g.icono && <Icono nombre={g.icono} trazo={trazoModulo(g.titulo)} />}
                 <span title={g.titulo}>{tituloCorto(g.titulo)}</span>
                 {!abierto && <span className="cuenta-grupo">{g.enlaces.length}</span>}
                 <svg className="flecha-grupo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -196,7 +220,7 @@ export default function Navegacion({ permisos, planta }: { permisos: Permisos; p
             )}
             {abierto && (
               <div id={id} className="enlaces-grupo">
-                {g.enlaces.map((e) => <EnlaceMenu key={e.href} e={e} activo={e.href === activo} hoy={hoy} />)}
+                {g.enlaces.map((e) => <EnlaceMenu key={e.href} e={e} activo={e.href === activo} hoy={hoy} trazo={trazoPantalla(e.href)} />)}
               </div>
             )}
           </div>

@@ -194,6 +194,8 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
     p_fijar_marcha: fijaMarcha, p_marcha: hora || null, p_horas: horas.length ? horas : null,
   });
   if (error) {
+    // El rechazo deshizo la operación: se anota aparte lo que se escribió (nunca el PIN). Si esto falla, no cambia la respuesta.
+    if (error.code === 'P0001') await supabase.rpc('anotar_cierre_rechazado', { p_turno: turnoId, p_jefe: fir.jefe, p_mensaje: error.message, p_marcha: hora || null, p_horas: horas });
     const r = errorBase(error);
     return /hora de marcha/i.test(error.message) ? { ...r, campo: 'marcha_desde', errorCampo: 'Revise la hora.' } : r;
   }
@@ -607,7 +609,7 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
  * aceptan vacías, y en un turno cerrado solo se cambian en corrección (queda en el historial).
  */
 /** Registro manual de una máquina: arranque y parada (HH:MM) y horas efectivas. Sin las horas, la base las calcula. */
-type HorasEquipo = { equipo_id: string; horas: string; arranque: string; parada: string };
+type HorasEquipo = { equipo_id: string; horas: string; arranque: string; parada: string; motivo?: string };
 const HORA_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Campos `horas_<equipo>`, `arranque_<equipo>` y `parada_<equipo>` del formulario. */
@@ -626,7 +628,8 @@ function leerHorasEfectivas(f: FormData): HorasEquipo[] | Resultado {
     for (const [campo, h] of [[`arranque_${id}`, arranque], [`parada_${id}`, parada]] as const) {
       if (h && !HORA_HHMM.test(h)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo, errorCampo: 'Hora HH:MM.' };
     }
-    horas.push({ equipo_id: id, horas: t, arranque, parada });
+    const motivo = texto(f, `motivo_${id}`)?.slice(0, 300);
+    horas.push({ equipo_id: id, horas: t, arranque, parada, ...(motivo ? { motivo } : {}) });
   }
   return horas;
 }

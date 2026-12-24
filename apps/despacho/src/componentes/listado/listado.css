@@ -1,0 +1,131 @@
+/*
+ * Listados del ERP: línea gráfica verde y dorada (23-dic-2026, propuesta «Ventas_Yacuiba» de Gerencia).
+ * Todo cuelga de .ls: una pantalla la adopta al envolver su lista en <div className="ls">. No toca .erp ni las demás pantallas.
+ * Los pares de color cumplen WCAG AA; pruebas/listadoVentas.test.ts lo comprueba.
+ */
+.ls {
+  --ls-verde: #086648; --ls-verde-o: #075640; --ls-tinta: #1e3532; --ls-suave: #526b65; --ls-linea: #dde6e3; --ls-control: #7d928b; --ls-palido: #eaf4ef; --ls-cabeza: #f2f6f5;
+  --ls-oro: #f1cf76; --ls-foco: #9a6700;
+  container-type: inline-size; min-width: 0; color: var(--ls-tinta); font-size: 14px;
+}
+.ls :is(a, button, input, select, summary):focus-visible { outline: 2px solid var(--ls-foco); outline-offset: 2px; }
+
+/* Encabezado */
+.ls-encabezado { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin: 2px 0 16px; }
+.ls-migas { margin: 0 0 4px; color: var(--ls-suave); font-size: 13px; }
+.ls-miga-sep { margin: 0 8px; }
+.ls-miga-actual { color: var(--ls-verde-o); font-weight: 600; }
+.ls-titulo { display: flex; align-items: center; gap: 10px; }
+.compacto .contenido.contenido .ls-titulo h1 { margin: 0; color: #14372f; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.3px; }
+.ls-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls .boton { margin: 0; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--ls-verde); border-radius: 8px; background: var(--ls-verde); color: #fff; font-size: 13.5px; font-weight: 600; line-height: 1.25; text-decoration: none; box-shadow: 0 1px 2px rgba(18, 58, 49, .06); transition: background-color .15s ease; }
+.ls .boton:hover { background: var(--ls-verde-o); }
+.ls .boton.secundario { border-color: #cedcd7; background: #fff; color: #27433c; }
+.ls .boton.secundario:hover { background: var(--ls-palido); }
+
+/* Indicadores */
+.ls-indicadores { display: grid; grid-template-columns: 1.36fr 1fr 1fr 1fr; gap: 12px; margin: 0 0 16px; }
+.ls-indicador { position: relative; min-width: 0; overflow: hidden; padding: 14px 16px; border: 1px solid var(--ls-linea); border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(9, 45, 39, .05); }
+.ls-indicador dt { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ls-suave); font-size: 13.5px; font-weight: 500; }
+.ls-indicador dt svg { flex: none; color: #167754; }
+.ls-indicador dd { position: relative; z-index: 1; margin: 6px 0 0; font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: -.4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ls-indicador dd small { display: block; margin-top: 2px; color: var(--ls-suave); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.ls-indicador:first-child { border-color: #135a49; background: linear-gradient(120deg, #103e35, #09624a); color: #fff; }
+.ls-indicador:first-child :is(dt, small) { color: #d8f0e7; }
+.ls-indicador:first-child dt svg { color: var(--ls-oro); }
+.ls-indicador:first-child::after { content: ''; position: absolute; right: -38px; bottom: -84px; width: 169px; height: 158px; transform: rotate(-28deg); background: repeating-radial-gradient(ellipse at 100% 100%, transparent 0 7px, rgba(249, 215, 118, .26) 8px 9px); pointer-events: none; }
+
+/* Filtros. La tarjeta no recorta: el menú de la última fila se abre completo. */
+.ls-tarjeta { border: 1px solid var(--ls-linea); border-radius: 12px; background: #fff; box-shadow: 0 1px 4px rgba(16, 58, 48, .06); }
+.ls-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--ls-linea); }
+.ls-filtros :is(input, select) { min-width: 0; max-width: 100%; min-height: 36px; margin: 0; border: 1px solid var(--ls-control); border-radius: 8px; background-color: #fff; color: var(--ls-tinta); font: inherit; font-size: 13.5px; }
+.ls-buscador { position: relative; display: flex; align-items: center; flex: 1 1 260px; min-width: 0; margin: 0; }
+.ls-buscador > svg { position: absolute; left: 11px; color: var(--ls-suave); pointer-events: none; }
+.ls .ls-buscador input { width: 100%; padding-left: 36px; }
+.ls-buscador input::placeholder { color: #5c706a; opacity: 1; }
+.ls .ls-selector { flex: 0 1 auto; width: auto; padding-left: 10px; font-weight: 500; }
+
+/* Tabla */
+.ls-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.ls .ls-tabla :is(th, td) { padding: 9px 10px; border: 0; border-bottom: 1px solid #e5edeb; background: none; color: inherit; text-align: left; vertical-align: middle; }
+.ls .ls-tabla :is(th, td):first-child { padding-left: 16px; }
+.ls .ls-tabla :is(th, td):last-child { padding-right: 14px; }
+.ls .ls-tabla thead th { background: var(--ls-cabeza); color: #48605a; font-size: 12.5px; font-weight: 600; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.ls .ls-tabla .num { text-align: right; white-space: nowrap; }
+.ls .ls-tabla .acciones { text-align: right; }
+.ls-tabla tbody tr:hover td { background: #f6fbf8; }
+.ls-tabla small { display: block; margin-top: 2px; color: var(--ls-suave); font-size: 12px; }
+.ls .ls-tabla .ls-codigo { color: var(--ls-verde); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ls .ls-tabla .ls-codigo:hover { text-decoration: underline; }
+.ls-tabla tr.ls-sin-efecto :is(.num strong, .num) { color: var(--ls-suave); text-decoration: line-through; }
+.ls .ls-tabla tfoot td { border: 0; background: var(--ls-palido); color: #174c3a; font-weight: 700; padding-block: 12px; }
+.ls-tabla tfoot td:first-child { border-bottom-left-radius: 11px; }
+.ls-tabla tfoot td:last-child { border-bottom-right-radius: 11px; }
+.ls-fila-acciones { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.ls .ls-fila-acciones .boton { min-height: 32px; padding: 4px 12px; border-color: #d4e4dc; background: #f0f6f3; color: var(--ls-verde-o); font-size: 13px; box-shadow: none; }
+.ls .erp-menu summary { width: 32px; height: 32px; border-color: #d4e4dc; border-radius: 8px; }
+.ls .erp-menu-panel { min-width: 170px; }
+.ls-etiqueta { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ls-etiqueta.ok { background: #e1f6eb; color: #096144; }
+.ls-etiqueta.espera { background: #fff3d3; color: #7a4f00; }
+.ls-etiqueta.error { background: #fdeae7; color: #9c2a1c; }
+.ls-etiqueta.neutral { background: #eef1f0; color: #4a5c57; }
+.ls-vacio { margin: 0; padding: 32px 16px; color: var(--ls-suave); text-align: center; }
+.ls-pie { margin: 12px 2px 0; color: var(--ls-suave); font-size: 12.5px; line-height: 1.5; }
+.ls-rotulo { display: none; }
+.ls-junto { white-space: nowrap; }
+.ls-na { color: var(--ls-suave); font-size: 13px; }
+
+/* Portátil con el menú abierto: la tabla se ajusta sin perder columnas. */
+@container (max-width: 1100px) {
+  .ls-tabla { font-size: 13px; }
+  .ls .ls-tabla :is(th, td) { padding-inline: 7px; }
+  .ls .ls-tabla :is(th, td):first-child { padding-left: 12px; }
+  .ls .ls-tabla :is(th, td):last-child { padding-right: 10px; }
+  .ls-etiqueta { padding-inline: 7px; font-size: 12px; }
+  .ls .ls-fila-acciones .boton { padding-inline: 9px; }
+  .ls-fila-acciones { gap: 4px; }
+}
+
+/* Espacio angosto (zoom alto, tableta o celular): cada fila pasa a ser una ficha, sin desplazamiento horizontal. */
+@container (max-width: 900px) {
+  .ls-tabla, .ls-tabla :is(tbody, tfoot) { display: block; }
+  .ls-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ls-tabla tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 14px; border-bottom: 1px solid var(--ls-linea); }
+  .ls .ls-tabla :is(td, td:first-child, td:last-child) { display: block; padding: 0; border: 0; }
+  .ls .ls-tabla tbody .num { text-align: left; }
+  .ls-tabla tbody tr:hover td { background: none; }
+  .ls .ls-tabla .ls-total { text-align: right; }
+  .ls-tabla .ls-total strong { font-size: 15px; }
+  .ls-rotulo { display: block; margin-bottom: 2px; color: var(--ls-suave); font-size: 12px; font-weight: 500; }
+  .ls-orden-1 { order: 1; } .ls-orden-2 { order: 2; } .ls-orden-3 { order: 3; } .ls-orden-4 { order: 4; } .ls-orden-5 { order: 5; } .ls-orden-6 { order: 6; } .ls-orden-7 { order: 7; } .ls-orden-8 { order: 8; } .ls-orden-9 { order: 9; }
+  .ls-tabla tfoot tr { border: 0; border-radius: 0 0 11px 11px; background: var(--ls-palido); }
+  .ls .ls-tabla tfoot td { background: none; }
+  .ls .ls-tabla tfoot td.ls-relleno { display: none; }
+}
+@container (max-width: 720px) {
+  .ls-acciones .boton:not(.secundario) { order: -1; }
+  .ls-indicadores { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .ls-indicador { padding: 11px 12px; }
+  .ls-indicador:first-child { grid-column: 1 / -1; }
+  .ls-indicador dd { font-size: 21px; }
+}
+@container (max-width: 520px) {
+  .ls-acciones { width: 100%; }
+  .ls-acciones .boton { flex: 1 1 calc(50% - 8px); }
+  .ls-acciones .boton:not(.secundario) { flex-basis: 100%; }
+  .ls-indicador dt { font-size: 12.5px; }
+  .ls-indicador:not(:first-child) dt svg { display: none; }
+  .ls-filtros { padding: 10px; }
+  .ls-buscador { flex-basis: 100%; }
+  .ls .ls-selector { flex: 1 1 auto; }
+  .ls-tabla tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Dedo: controles de 44 px. */
+@media (pointer: coarse), (max-width: 900px) {
+  .ls .boton, .ls .ls-fila-acciones .boton, .ls-filtros :is(input, select) { min-height: 44px; }
+  .ls .erp-menu summary { width: 44px; height: 44px; }
+}
+@media (max-width: 600px) { .ls-filtros :is(input, select) { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .ls .boton { transition: none; } }
+@media print { .ls-filtros, .ls-acciones, .ls-fila-acciones { display: none; } }

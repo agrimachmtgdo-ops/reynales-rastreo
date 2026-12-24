@@ -1,0 +1,97 @@
+/*
+ * Menú lateral verde de la planta de Yacuiba (23-dic-2026, propuesta «Menu_Yacuiba» de Gerencia).
+ * El lateral verde incluye los puestos táctiles anchos de Yacuiba. Se respeta la densidad de cada puesto.
+ * Los pares de color cumplen WCAG AA; pruebas/menuLateral.test.ts lo comprueba.
+ */
+@media screen and (min-width: 901px) {
+  .ry-tema .barra-lateral.ry-nav {
+    --rn-fondo-1: #10493e; --rn-fondo-2: #083a32; --rn-fondo-3: #092e2a; --rn-abierto: #226854; --rn-activo: #e3f7ed;
+    --rn-oro: #ffcf61; --rn-tinta: #effaf6; --rn-suave: #d1e6e0; --rn-icono: #9fd8c7; --rn-activo-tinta: #074c37; --rn-borde: #8fb5ab;
+    width: 258px; padding: 0 12px 10px; gap: 10px; border: 0; color: var(--rn-tinta);
+    background: linear-gradient(166deg, var(--rn-fondo-1), var(--rn-fondo-2) 43%, var(--rn-fondo-3));
+    box-shadow: 3px 0 14px rgba(17, 47, 39, .08);
+  }
+
+  /* Encabezado blanco con el logo original y filete dorado. */
+  .ry-tema .ry-nav .logo-lateral {
+    flex: none; display: block; width: calc(100% + 24px); max-width: none; height: 62px; margin: 0 -12px; padding: 11px 18px;
+    background: #fff; color: var(--rn-activo-tinta); border-bottom: 3px solid #e7b43b; object-fit: contain; object-position: left center;
+  }
+  .ry-tema .ry-nav .planta-lateral { flex: none; display: flex; align-items: center; gap: 9px; margin: 2px 6px 0; color: var(--rn-tinta); font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .ry-nav .planta-lateral::before { content: ''; flex: none; width: 10px; height: 10px; margin: 0 3px 4px; border: 2px solid var(--rn-oro); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+
+  .ry-tema .ry-nav .boton-buscar { min-height: 35px; padding: 0 10px; border-color: var(--rn-borde); background: rgba(255, 255, 255, .06); color: var(--rn-tinta); font-size: 13px; }
+  .ry-nav .boton-buscar kbd { padding: 2px 5px; border-color: rgba(255, 255, 255, .25); background: rgba(0, 43, 40, .5); color: var(--rn-tinta); font-size: 11px; }
+
+  /* Lista de módulos: es lo único que se desplaza. */
+  .ry-tema .ry-nav .menu-lateral { gap: 3px; margin: 0 -9px 0 -4px; padding: 2px 6px 3px 4px; scrollbar-width: thin; scrollbar-color: #5f9184 transparent; }
+  .ry-nav .grupo-lateral { flex: none; gap: 0; }
+  .ry-tema .ry-nav .menu-lateral :is(.boton-grupo, a) {
+    display: flex; align-items: center; gap: 9px; min-height: 37px; padding: 5px 8px; border-radius: 8px; background: transparent; color: var(--rn-tinta);
+    font-size: 13px; font-weight: 550; line-height: 1.3; text-align: left; overflow-wrap: anywhere;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .ry-tema .ry-nav .menu-lateral :is(.boton-grupo, a) > span:not(.punto-nuevo) { min-width: 0; white-space: normal; }
+  .ry-tema .ry-nav .menu-lateral .icono-menu { flex: none; width: 19px; height: 19px; color: var(--rn-icono); }
+  .ry-tema .ry-nav .menu-lateral .flecha-grupo { flex: none; color: var(--rn-icono); opacity: 1; }
+
+  /* Módulo desplegado. */
+  .ry-tema .ry-nav .menu-lateral .boton-grupo[aria-expanded='true'] { background: var(--rn-abierto); color: #fff; font-weight: 700; }
+  .ry-tema .ry-nav .menu-lateral .boton-grupo[aria-expanded='true'] :is(.icono-menu, .flecha-grupo) { color: var(--rn-oro); }
+  .ry-tema .ry-nav .menu-modulos .enlaces-grupo, .ry-tema .ry-nav .menu-sub { gap: 1px; margin: 4px 0 5px 17px; padding: 0 0 0 8px; border-left: 1px solid #559080; }
+  .ry-tema .ry-nav .menu-modulos .enlaces-grupo { animation: rn-desplegar .16s ease-out; }
+  .ry-tema .ry-nav .menu-modulos .enlaces-grupo a, .ry-tema .ry-nav .menu-lateral .menu-sub a { min-height: 30px; padding: 4px 8px; color: var(--rn-suave); font-size: 13px; font-weight: 450; }
+  .ry-tema .ry-nav .menu-modulos .enlaces-grupo .icono-menu { display: inline-block; width: 16px; height: 16px; }
+
+  /* Puntero encima. */
+  .ry-tema .ry-nav .menu-lateral a:hover, .ry-tema .ry-nav .menu-lateral .boton-grupo:not(:disabled):hover,
+  .ry-tema .ry-nav .boton-buscar:hover, .ry-tema .ry-nav .cuenta-usuario .boton-salir:hover, .ry-tema .ry-nav .boton-instalar:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+  .ry-tema .ry-nav .boton-buscar:hover { border-color: #fff; }
+
+  /* Pantalla actual. */
+  .ry-tema .ry-nav .menu-lateral a[aria-current='page'], .ry-tema .ry-nav .menu-lateral a[aria-current='page']:hover {
+    background: var(--rn-activo); color: var(--rn-activo-tinta); font-weight: 700; box-shadow: inset 4px 0 var(--rn-oro), 0 2px 4px rgba(0, 30, 36, .2);
+  }
+  .ry-tema .ry-nav .menu-lateral a[aria-current='page'] .icono-menu { color: var(--rn-activo-tinta); }
+
+  /* Menú propio de Finanzas: la planta ya se lee arriba. Con secciones a la vista, resalta la sección y su entrada queda como módulo abierto. */
+  .ry-tema .ry-nav .menu-lateral.menu-modulo { gap: 8px; }
+  .ry-nav .menu-modulo-titulo strong { color: #fff; }
+  .ry-nav .menu-modulo-titulo span { display: none; }
+  .ry-tema .ry-nav .menu-lateral a.menu-volver, .ry-tema .ry-nav .menu-lateral a.menu-volver:hover { color: var(--rn-oro); }
+  .ry-tema .ry-nav .menu-lateral a.activo:has(+ .menu-sub), .ry-tema .ry-nav .menu-lateral a.activo:has(+ .menu-sub):hover { background: var(--rn-abierto); color: #fff; box-shadow: none; }
+  .ry-tema .ry-nav .menu-lateral a.activo:has(+ .menu-sub) .icono-menu { color: var(--rn-oro); }
+
+  /* Pie: instalar la app y perfil del usuario. */
+  .ry-tema .ry-nav .pie-lateral { gap: 6px; }
+  .ry-tema .ry-nav .boton-instalar { min-height: 30px; border: 0; background: transparent; color: var(--rn-suave); font-size: 12.5px; }
+  .ry-nav .cuenta-usuario { padding-top: 10px; border-color: rgba(255, 255, 255, .2); }
+  .ry-nav .cuenta-usuario .avatar { flex: none; width: 34px; height: 34px; background: #f8d578; color: #133a31; font-weight: 700; }
+  .ry-nav .cuenta-usuario .usuario-nombre { color: #fff; font-size: 13px; }
+  .ry-nav .cuenta-usuario .usuario-perfil { color: var(--rn-suave); font-size: 12px; }
+  .ry-nav .cuenta-usuario :is(.usuario-nombre, .usuario-perfil) { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
+  .ry-tema .ry-nav .cuenta-usuario .boton-salir { border: 1px solid var(--rn-borde); background: transparent; color: var(--rn-tinta); }
+
+  /* Teclado. */
+  .ry-tema .ry-nav :is(a, button):focus-visible { outline: 2px solid var(--rn-oro); outline-offset: -2px; }
+  .ry-tema .ry-nav .menu-lateral a[aria-current='page']:focus-visible { outline-color: var(--rn-activo-tinta); }
+
+  /* Portátiles y zoom de Windows: menos alto por fila. */
+  @media (max-height: 780px) {
+    .ry-tema .barra-lateral.ry-nav { gap: 8px; }
+    .ry-tema .ry-nav .logo-lateral { height: 51px; padding-block: 7px; }
+    .ry-tema .ry-nav .menu-lateral :is(.boton-grupo, a) { min-height: 32px; }
+    .ry-tema .ry-nav .menu-modulos .enlaces-grupo a, .ry-tema .ry-nav .menu-lateral .menu-sub a { min-height: 27px; }
+  }
+  /* Tableta en horizontal: se toca con el dedo. */
+  @media (pointer: coarse) {
+    .ry-tema .ry-nav .menu-lateral :is(.boton-grupo, a), .ry-tema .ry-nav .menu-modulos .enlaces-grupo a, .ry-tema .ry-nav .menu-lateral .menu-sub a { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ry-tema .ry-nav .menu-lateral :is(.boton-grupo, a) { transition: none; }
+    .ry-tema .ry-nav .menu-modulos .enlaces-grupo { animation: none; }
+  }
+  /* Alto contraste de Windows: los fondos desaparecen, la pantalla actual se marca con borde. */
+  @media (forced-colors: active) { .ry-tema .ry-nav .menu-lateral a[aria-current='page'] { outline: 2px solid Highlight; outline-offset: -2px; } }
+}
+@keyframes rn-desplegar { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }

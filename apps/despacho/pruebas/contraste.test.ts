@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // C3 · Los colores de texto, bordes de campos y anillo de foco del panel cumplen el contraste mínimo (WCAG AA).
-const css = readFileSync(new URL('../src/app/globals.css', import.meta.url), 'utf8');
+// Las hojas escriben var(--c-rol, color original); aquí se mide el original. Los pares de Yacuiba se miden en temaYacuiba.test.ts.
+const leerCss = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), 'utf8').replace(/var\(--c-[\w-]+, (#[0-9a-fA-F]{3,6})\)/g, '$1');
+const css = leerCss('../src/app/globals.css');
 const variable = (nombre: string) => {
   const m = css.match(new RegExp(`--${nombre}:\\s*(#[0-9a-fA-F]{6})`));
   assert.ok(m, `falta la variable --${nombre}`);
@@ -68,7 +70,7 @@ test('los avisos usan --aviso-texto en lugar de dorados sueltos', () => {
 });
 
 // Tablero en vivo v4 (revisión 12-dic-2026): paleta reducida en su propio archivo.
-const cssTablero = readFileSync(new URL('../src/componentes/tableroEnVivo.css', import.meta.url), 'utf8');
+const cssTablero = leerCss('../src/componentes/tableroEnVivo.css');
 const colorTablero = (nombre: string) => {
   const m = cssTablero.match(new RegExp(`--tv-${nombre}:\\s*(#[0-9a-fA-F]{6})`));
   assert.ok(m, `falta --tv-${nombre}`);
