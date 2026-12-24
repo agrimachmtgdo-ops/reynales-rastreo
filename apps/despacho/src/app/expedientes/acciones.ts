@@ -262,7 +262,23 @@ export async function proponerCorrespondencia(_: R | null, d: FormData): Promise
 }
 export async function proponerPrecio(_: R | null, d: FormData): Promise<R> {
   const valor = numero(t(d, 'valor')); if (!valor || Number.isNaN(valor)) return mal('Escriba el precio solo con números.', 'valor');
-  return llamar('caipj_precio_proponer', { p: { codigo: t(d, 'codigo'), desde: t(d, 'desde'), hasta: t(d, 'hasta'), moneda: t(d, 'moneda'), unidad: t(d, 'unidad'), operacion: t(d, 'operacion'), valor, respaldo: t(d, 'respaldo') } }, 'Propuesto. Rige cuando la Gerencia lo apruebe.');
+  return llamar('caipj_precio_proponer', { p: { codigo: t(d, 'codigo'), desde: t(d, 'desde'), hasta: t(d, 'hasta'), moneda: t(d, 'moneda'), unidad: t(d, 'unidad'), operacion: t(d, 'operacion'), valor, estado: t(d, 'estado'), fuente: nulo(d, 'fuente'), respaldo: nulo(d, 'respaldo') } }, 'Registrado. Sirve para borradores hasta que la Gerencia lo apruebe.');
+}
+export async function pasoPrecio(_: R | null, d: FormData): Promise<R> {
+  const e = t(d, 'estado'); return llamar('caipj_precio_paso', { p_id: t(d, 'id'), p_estado: e, p_texto: nulo(d, 'texto'), p_documento: null, p_hasta: nulo(d, 'hasta') }, e === 'respaldado' ? 'Respaldo registrado. Falta que lo valide Contabilidad.' : e === 'validado' ? 'Validado. Falta que lo apruebe la Gerencia.' : e === 'aprobado' ? 'Aprobado.' : 'Sustituido.');
+}
+export async function proponerCriterio(_: R | null, d: FormData): Promise<R> {
+  return llamar('caipj_criterio_proponer', { p: { codigo: nulo(d, 'codigo'), precio: t(d, 'precio'), desde: t(d, 'desde'), hasta: t(d, 'hasta'), respaldo: t(d, 'respaldo') } }, 'Propuesto. Rige cuando la Gerencia lo apruebe.');
+}
+/** Saldo declarado o conteo físico. Ninguno de los dos mueve el inventario del ERP. */
+export async function registrarExistencia(_: R | null, d: FormData): Promise<R> {
+  const tm = numero(t(d, 'tm')); if (tm === null || Number.isNaN(tm) || tm < 0) return mal('Escriba las toneladas solo con números. Si no hay, escriba 0.', 'tm'); const cuenta = t(d, 'que') === 'conteo'; const p = { codigo: t(d, 'codigo'), unidad_id: t(d, 'unidad_id'), gestion: Number(t(d, 'gestion')), tm, fecha: t(d, 'fecha'), respaldo: t(d, 'respaldo'), contado_por: nulo(d, 'contado_por') };
+  return llamar(cuenta ? 'caipj_existencia_contar' : 'caipj_existencia_declarar', { p }, cuenta ? 'Conteo registrado.' : 'Saldo declarado registrado. No abre la gestión.');
+}
+export async function conciliarExistencia(_: R | null, d: FormData): Promise<R> {
+  const de = (k: string) => d.getAll(k).map((x) => String(x).trim()); const [fechas, conceptos, sentidos, tms, respaldos] = ['m_fecha', 'm_concepto', 'm_sentido', 'm_tm', 'm_respaldo'].map(de) as [string[], string[], string[], string[], string[]]; const filas = fechas.map((fecha, i) => ({ fecha, concepto: conceptos[i]!, tm: tms[i]!, sentido: sentidos[i], respaldo: respaldos[i]! })).filter((m) => m.fecha || m.concepto || m.tm || m.respaldo); const movimientos: { fecha: string; concepto: string; tm: number; respaldo: string }[] = [];
+  for (const m of filas) { const n = numero(m.tm); if (!n || Number.isNaN(n) || n < 0 || !m.fecha) return mal('Cada movimiento lleva fecha, concepto, toneladas y respaldo.'); movimientos.push({ fecha: m.fecha, concepto: m.concepto, tm: m.sentido === 'salida' ? -n : n, respaldo: m.respaldo }); }
+  return llamar('caipj_existencia_conciliar', { p_id: t(d, 'id'), p_movimientos: movimientos, p_sin_movimientos: d.get('sin_movimientos') === 'si', p_explicacion: nulo(d, 'explicacion') }, 'Saldo conciliado.');
 }
 export async function decidirCaipj(_: R | null, d: FormData): Promise<R> {
   const estado = t(d, 'estado'); return llamar('caipj_decidir', { p_que: t(d, 'que'), p_id: t(d, 'id'), p_estado: estado, p_motivo: nulo(d, 'motivo'), p_hasta: nulo(d, 'hasta') }, estado === 'aprobado' ? 'Aprobado.' : estado === 'rechazado' ? 'Rechazado.' : 'Retirado.');

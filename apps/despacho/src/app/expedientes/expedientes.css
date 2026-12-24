@@ -70,6 +70,8 @@
 .gd-renglon .gd-r-kg_unidad { grid-column: span 2; }
 .gd-renglon .boton { justify-self: start; }
 @media (max-width: 760px) { .gd-renglon { grid-template-columns: 1fr 1fr; } .gd-renglon .gd-r-descripcion, .gd-renglon .gd-r-producto_id, .gd-renglon .gd-r-kg_unidad { grid-column: 1 / -1; } }
+.gd-casilla { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
+.gd-casilla input { width: auto; flex: none; }
 .gd-periodo { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
 .gd-periodo .erp-campo { flex: 0 1 180px; margin: 0; }
 @media (max-width: 760px) { .gd-tabla td[data-t]::before { content: attr(data-t); float: left; color: var(--e-suave); } }
