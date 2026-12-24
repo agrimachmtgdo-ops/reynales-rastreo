@@ -6,7 +6,7 @@ import type { Documento } from '../src/lib/gd/lectura/verificacion.ts';
 import { abrirReporte } from '../src/lib/gd/sin/archivo.ts';
 import { conciliar, cuentas, estadoDe, mercadoDeRenglon, mesesDe, razonesSociales, type Conciliacion } from '../src/lib/gd/sin/conciliar.ts';
 import { conciliacionEnTexto, hojasDeConciliacion } from '../src/lib/gd/sin/informe.ts';
-import { confirmacionFiscal, consolidado, movimientos, quienComprueba, revisionDocumental } from '../src/lib/gd/sin/ventas.ts';
+import { confirmacionFiscal, consolidado, kilosPorUnidad, movimientos, toneladas, quienComprueba, revisionDocumental } from '../src/lib/gd/sin/ventas.ts';
 import type { Celda } from '../src/lib/gd/sin/reporte.ts';
 import { anulacionPdf, cufFicticio, modeloPdf } from './facturasFicticias.ts';
 
@@ -134,6 +134,9 @@ test('datos para el CAIPJ: por quincena, mercado y producto, en toneladas, con l
   assert.deepEqual(consolidado(c).map((x) => [x.quincena, x.mercado, x.producto, x.facturas, x.tm, x.sin_tm, x.importe_bs]), [[1, 'Nacional', 'Sin PDF: no se conoce el producto', 1, 0, 1, 1106], [1, 'Nacional', 'Harina', 1, 0, 1, 80], [1, 'Nacional', 'Soya en grano', 2, 22.5, 0, 3000], [1, 'Nacional', 'Flete', 1, 0, 0, 50], [2, 'Exportación', 'Soya en grano', 1, 10, 0, 1201]]);
   const m = movimientos(c); assert.equal(m.length, 6); assert.deepEqual(m.map((x) => x.tm), [10, 2.5, null, 10, null, 10]); const h = hoja(c, 'Consolidado'); assert.equal(celda(h, 4, 'Uso para el CAIPJ'), 'Control de uso y balance, aparte'); assert.equal(celda(h, 0, 'Uso para el CAIPJ'), 'Ventas nacionales, para los formularios'); assert.equal(celda(h, 1, 'Estado de los datos'), 'Faltan datos'); assert.equal(celda(hoja(c, 'Productos'), 5, 'Incoterm'), 'CPT');
   const r = hoja(c, 'Resumen ejecutivo'); const tm = r.filas.find((f) => f[0] === 'Toneladas métricas de productos')!; assert.deepEqual(tm.slice(1), [22.5, 0, 0, 10, 22.5, 10, 32.5]);
+  // El quintal es de 46 kg, por decisión de Gerencia. Otra medida, u otro peso escrito, no se supone.
+  assert.deepEqual(['QUINTAL', 'Quintales', 'qq.', ' QQ ', 'KILOGRAMO', 'TONELADA'].map(kilosPorUnidad), [46, 46, 46, 46, 1, 1000]); assert.deepEqual(['QUINTAL METRICO', 'QUINTAL 45,36 KG', 'BOLSA', 'UNIDAD', ''].map(kilosPorUnidad), [null, null, null, null, null]);
+  assert.deepEqual([toneladas(LIN({ unidad: 'Quintal', cantidad: 86.92 })), toneladas(LIN({ unidad: 'Quintal', clase: 'servicio' })), toneladas(LIN({ unidad: 'Quintal', cantidad: null }))], [3.99832, null, null]); const q = await haz([doc(NAC, { lineas: [LIN({ unidad: 'QUINTAL', cantidad: 50 }), LIN()] })], fila(NAC)); assert.deepEqual(consolidado(q).map((x) => [x.tm, x.sin_tm]), [[12.3, 0]]); assert.deepEqual([0, 1].map((i) => [celda(hoja(q, 'Productos'), i, 'Kilos por unidad'), celda(hoja(q, 'Productos'), i, 'Toneladas métricas')]), [[46, 2.3], [1000, 10]]);
   // El mismo producto en otra quincena o en otro mercado va aparte, y un flete cobrado por tonelada no es producto.
   const S = [LIN()]; const T: F = { n: 107, dia: 20 }; const y = await haz([doc(NAC, { lineas: S }), doc(T, { lineas: [...S, LIN({ clase: 'servicio', descripcion: 'Flete', importe: 9 })] }), doc(EXP, { lineas: S, moneda: 'USD', tipo_cambio: 12 })], fila(NAC), fila(T), fila(EXP)); assert.deepEqual(consolidado(y).map((x) => [x.quincena, x.mercado, x.producto, x.tm]), [[1, 'Nacional', 'Soya en grano', 10], [2, 'Nacional', 'Soya en grano', 10], [2, 'Nacional', 'Flete', 0], [2, 'Exportación', 'Soya en grano', 10]]);
   // Si el SIN y el CUF no dicen el mismo mercado, no se elige: queda por clasificar, a la vista y dentro del total.

@@ -14,6 +14,9 @@ regresión, desde la revisión 6.
 registro del SIN en CUF, número, fecha, identificación e importe, sin diferencias. Las siete exportaciones salieron con la razón social cortada. La revisión 7
 la corrige y hace la conciliación dentro del mismo programa.
 
+**Cuarta prueba (revisión 7, el mismo mes):** 19 de 19 conciliadas en los siete datos, razón social incluida, y 19 revisadas a mano sin datos mal leídos. Quedaron dos
+observaciones: el respaldo de la anulada no se vinculó y un grupo de productos no se convirtió a toneladas. La revisión 8 agrega el quintal de 46 kg.
+
 ## Un solo archivo
 
 `node scripts/prueba-local.mjs` (en `apps/despacho`) arma **un archivo HTML** con el lector del panel y sus motores dentro. En Windows se abre con doble

@@ -36,7 +36,10 @@ export const confirmacionFiscal = (x: Renglon): string => `Pendiente. ${!x.fila 
 /** Un renglón de una factura. tm: null si su unidad no se convierte sola. importe_bs: con el tipo de cambio impreso. */
 export interface Movimiento { renglon: Renglon; quincena: 0 | 1 | 2; mercado: Mercado; vigente: boolean; motivo: string; n: number; clase: 'producto' | 'servicio'; codigo: string; producto: string; cantidad: number | null; unidad: string; tm: number | null; precio: number | null; descuento: number; importe: number | null; moneda: string; tipo_cambio: number | null; importe_bs: number | null }
 const redondo = (n: number, d: number) => Math.round((n + Number.EPSILON) * 10 ** d) / 10 ** d;
-export const toneladas = (l: { clase: string; cantidad: number | null; unidad: string }): number | null => { const k = Number(kilosDe(l.unidad)); return l.clase !== 'producto' || l.cantidad === null || !k ? null : redondo((l.cantidad * k) / 1000, 6); };
+/** Kilos del quintal con el que factura la empresa. Lo fijó Gerencia el 24 de diciembre de 2026. Un quintal con otro peso escrito, o el métrico, no se convierte. */
+export const KILOS_QUINTAL = 46;
+export const kilosPorUnidad = (unidad: string): number | null => Number(kilosDe(unidad)) || (/^\s*(quintal(es)?|qqs?)\s*\.?\s*$/i.test(unidad) ? KILOS_QUINTAL : null);
+export const toneladas = (l: { clase: string; cantidad: number | null; unidad: string }): number | null => { const k = kilosPorUnidad(l.unidad); return l.clase !== 'producto' || l.cantidad === null || !k ? null : redondo((l.cantidad * k) / 1000, 6); };
 /** Todos los renglones de todas las facturas leídas del mes. Las que no son ventas vigentes también están, con el motivo: no se pierde ninguna. */
 export function movimientos(c: Conciliacion): Movimiento[] {
   return c.renglones.flatMap((r) => { const d = r.doc?.datos; if (!d) return []; const si = vigente(r); const cambio = d.moneda === 'BOB' ? 1 : d.tipo_cambio; const motivo = si ? '' : r.situacion === 'anulada' ? 'Anulada según el SIN' : r.situacion === 'duplicada' ? 'Duplicada' : r.situacion === 'falta_sin' ? 'No está en el SIN' : 'Por revisar';

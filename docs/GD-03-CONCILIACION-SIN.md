@@ -112,7 +112,9 @@ del SIN**. Las dos últimas guardan cada fuente como vino, y las diferencias mue
 `consolidado()` agrupa las ventas vigentes por quincena, mercado y producto, en toneladas. **Las exportaciones van siempre aparte**, para el control de uso y balance; las
 nacionales son las que se clasificarán para los formularios. No aplica ninguna fórmula ni precio ministerial.
 
-- Convierte solas las unidades kilo y tonelada. Un quintal o una bolsa quedan contados como «sin toneladas».
+- Convierte solas las unidades kilo, tonelada y quintal. **El quintal es de 46 kg, fijado por Gerencia el 24 de diciembre de 2026** (`KILOS_QUINTAL`), y la hoja Productos
+  muestra los kilos usados. Una bolsa, un quintal métrico o uno con otro peso escrito quedan contados como «sin toneladas». El panel no cambió: ahí los kilos del
+  quintal todavía los escribe la persona.
 - Dos productos se juntan solo si se llaman igual. La equivalencia con los productos del CAIPJ la define la empresa.
 - Si el SIN y el CUF no dicen el mismo mercado, la venta queda «Por clasificar». Una venta sin PDF aparece con su importe del SIN y sin producto.
 
