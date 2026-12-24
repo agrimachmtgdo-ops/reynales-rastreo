@@ -3422,6 +3422,18 @@ echo "→ ida y vuelta de la reversión (CAIPJ-02)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280710000100_caipj_clasificacion.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj2_antes" - || { echo "FALLÓ: la reversión de CAIPJ-02 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280710000100_caipj_clasificacion.sql
+# Gestión documental · CAIPJ-03: estados del precio de referencia, qué precio se declara y existencias. No cambia el kardex ni las facturas.
+echo "→ CAIPJ-03 · precio de referencia y existencias"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj3_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280715000100_caipj_formularios.sql
+"${PSQL[@]}" -d "$DB" -f tests/609_caipj_formularios.sql
+echo "→ la reversión de CAIPJ-03 se detiene si hay existencias cargadas"
+SALIDA=$({ echo "begin;"; echo "insert into public.caipj_existencias (codigo, unidad_id, gestion, declarada_tm, declarada_fecha, declarada_respaldo, estado) select 'GRANO', id, 2026, 1, '2025-11-30', 'Prueba ficticia', 'declarada' from public.unidades_negocio limit 1;"; grep -v '^\(begin\|commit\);$' revertir/20280715000100_caipj_formularios.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"la reversión los perdería"* ]] || { echo "FALLÓ: la reversión de CAIPJ-03 no se detuvo con datos: $SALIDA"; exit 1; }
+echo "→ ida y vuelta de la reversión (CAIPJ-03)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280715000100_caipj_formularios.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj3_antes" - || { echo "FALLÓ: la reversión de CAIPJ-03 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280715000100_caipj_formularios.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
