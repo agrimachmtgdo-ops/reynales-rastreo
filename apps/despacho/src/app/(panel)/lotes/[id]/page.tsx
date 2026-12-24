@@ -95,6 +95,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('cargas_lote').select('id', { count: 'exact', head: true }).eq('lote_producido_id', l.id),
   ]);
   const noConforme = (lote as { clase?: string }).clase === 'terminado' ? await cargarNoConforme(supabase, l.id) : null;
+  const separadoDe = noConforme?.casos.find((c) => c.lote_id === l.id && c.separado_de)?.separado_de ?? null;
   const claseLote = l.producto?.clase_tamano ?? null;
   const hermanas = ((clases ?? []) as { id: string; nombre: string; clase_tamano: ClaseTamano }[])
     .filter((h) => h.id !== l.producto_id).map((h): ClaseHermana => ({ id: h.id, nombre: h.nombre, clase: h.clase_tamano }));
@@ -181,7 +182,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
           <strong>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}{!granel && <> · {formatoKg(Number(l.saldo_kg))}</>}</strong>
           <span className="barra-lote" aria-hidden="true"><span style={{ width: `${pctSaldo}%` }} /></span>
           <span className="nota-tarjeta-lote">
-            {granel ? formatoKg(enSaldo) : enSaldo} de {saldoTexto(l.presentacion, l.unidades_producidas, Number(l.kg_producidos))} producidos
+            {separadoDe ? `Separados de ${separadoDe} por Calidad` : <>{granel ? formatoKg(enSaldo) : enSaldo} de {saldoTexto(l.presentacion, l.unidades_producidas, Number(l.kg_producidos))} producidos</>}
             {salio > 0 ? ` · salieron ${granel ? formatoKg(salio) : saldoTexto(l.presentacion, salio, 0)}` : ' · nada cargado aún'}
           </span>
         </div>
@@ -213,6 +214,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
         nave={l.nave}
         naves={granel ? null : navesSugeridas((navesUsadas ?? []).map((r) => r.nave))}
+        separado={separadoDe !== null}
         noConforme={noConforme && <NoConformeLote loteId={l.id} estado={l.estado} saldoKg={Number(l.saldo_kg)} saldoUnidades={l.saldo_unidades} granel={granel}
           casos={noConforme.casos} alcance={noConforme.alcance} enlaces={noConforme.enlaces} puedeRegistrar={permisos.registraLotes} />}
         composicion={conComposicion ? (

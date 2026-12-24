@@ -189,6 +189,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
       {total > 0 && <span className={`barra-lote${tono === 'dorado' ? ' barra-ambar' : tono === 'rojo' ? ' barra-roja' : ''}`} aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>}
       <span className={`nota-tarjeta-lote${pendientes.length && estado !== 'liberado' ? ' nota-aviso' : ''}`}>
         {estado === 'liberado' ? 'Se puede cargar'
+          : estado === 'rechazado' || estado === 'en_reproceso' ? 'No se puede cargar ni consumir'
           : pendientes.length ? `Falta: ${pendientes.map((r) => r.requisito.charAt(0).toLowerCase() + r.requisito.slice(1)).join('; ')}`
           : 'Todos los requisitos cumplidos'}
       </span>
@@ -203,7 +204,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  */
 export default function CalidadLote({
   loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy,
-  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children, noConforme,
+  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children, noConforme, separado = false,
 }: {
   loteId: string;
   estado: string;
@@ -229,11 +230,13 @@ export default function CalidadLote({
   children?: React.ReactNode;
   /** Rechazo y reproceso; ausente si la base todavía no lo tiene. */
   noConforme?: React.ReactNode;
+  /** Parte separada por Calidad: decide con su propio análisis, no con el del lote del que salió. */
+  separado?: boolean;
 }) {
   const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
   // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
   const origenes = calidad.origenes ?? [];
-  const heredado = origenes.length > 0;
+  const heredado = origenes.length > 0 && !separado;
   const activos = parametros.filter((p) => p.activo);
   const planta = activos.filter((p) => p.momento === 'planta');
   const laboratorio = activos.filter((p) => p.momento === 'laboratorio');
