@@ -98,7 +98,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/ventas-locales;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas-locales/[id]/imprimir;Comercial y Ventas;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /erp/ventas-locales/caja;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
-/erp/ventas-locales/carga;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
+/erp/ventas-locales/carga;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;Formulario de lotes rehecho el 24/12/2026: falta volver a verlo en los cuatro anchos
 /erp/ventas-locales/precios;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo/[id];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;

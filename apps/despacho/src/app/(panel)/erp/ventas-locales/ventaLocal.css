@@ -181,30 +181,31 @@
 .vl-fecha { display: flex; gap: 6px; align-items: center; }
 
 /* Carga del día (VL4) */
-.vl-carga .vl-num { width: 96px; text-align: right; }
-.vl-carga select { min-width: 260px; }
-.vl-fila-extra td { border-top: 0; padding-top: 0; }
+.vl-sugerir { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0; }
+.vl-sugerir .ayuda, .vl-carga-pie .ayuda { margin: 0; }
+.vl-producto { border-top: 1px solid var(--e-borde, #e3e5e3); padding: 12px 0 4px; }
+.vl-producto-cabeza { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
+.vl-producto-cabeza dl { display: grid; grid-template-columns: repeat(3, minmax(96px, auto)); gap: 8px 24px; margin: 0; }
+.vl-producto-cabeza dt { font-size: 12px; color: var(--e-suave, #5b655f); }
+.vl-producto-cabeza dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vl-producto-cabeza dd small { display: block; min-height: 18px; font-weight: 400; font-size: 12px; color: var(--e-suave, #5b655f); }
+.vl-completo { color: var(--c-oscuro, var(--e-marca-700)); }
+.vl-lote { display: grid; grid-template-columns: minmax(0, 1fr) 112px 44px; gap: 4px 8px; align-items: start; padding: 4px 0; }
+.vl-lote select, .vl-lote .vl-num { width: 100%; min-width: 0; }
+.vl-lote .vl-num { text-align: right; }
+.vl-lote small { display: block; margin-top: 2px; font-size: 12px; color: var(--e-suave, #5b655f); }
+.vl-lote-cantidad small { text-align: right; }
+.vl-lote .vl-quitar { width: 44px; }
+.vl-confirma { display: flex; align-items: flex-start; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--e-borde, #e3e5e3); cursor: pointer; }
+.vl-confirma input { flex: none; width: 20px; height: 20px; margin: 0; }
 .vl-carga-pie { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
-.vl-lotes td { vertical-align: top; }
-.vl-lotes .vl-l-lote small { display: block; margin-top: 4px; font-size: 12px; }
-.vl-lotes .vl-l-quitar { width: 44px; }
-.vl-lotes .vl-completo { color: var(--c-oscuro, var(--e-marca-700)); }
-.vl-lotes .vl-fila-extra td { padding-top: 6px; }
-.vl-lotes tr:has(+ .vl-fila-extra) td { border-bottom: 0; }
-/* En el celular cada lote ocupa el ancho de la tarjeta: lote arriba, cantidad y «quitar» abajo. */
 @media (max-width: 767px) {
-  .vl-lotes, .vl-lotes tbody { display: block; }
-  .vl-lotes thead { display: none; }
-  .vl-lotes tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-  .vl-lotes td { display: block; padding-left: 0; padding-right: 0; }
-  .vl-lotes .vl-l-lote { grid-column: 1 / -1; }
-  .vl-carga .vl-lotes select { width: 100%; min-width: 0; min-height: 44px; }
-  .vl-carga .vl-lotes .vl-num { width: 100%; min-height: 44px; }
-  .vl-lotes .vl-l-quitar { padding-left: 8px; }
-  .vl-lotes .vl-quitar { width: 44px; height: 44px; }
-  .vl-lotes td:empty { display: none; }
-  .vl-lotes .vl-l-resumen .boton { min-height: 44px; }
-  .vl-lotes .vl-l-resumen .ayuda { display: block; }
+  .vl-producto-cabeza dl { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .vl-lote { grid-template-columns: minmax(0, 1fr) 44px; padding: 8px 0; }
+  .vl-lote > div:first-child { grid-column: 1 / -1; }
+  .vl-lote select, .vl-lote .vl-num, .vl-lote .vl-quitar, .vl-sugerir .boton, .vl-carga-pie .boton { min-height: 44px; }
+  .vl-lote .vl-quitar { height: 44px; }
+  .vl-confirma { min-height: 44px; }
 }
 .vl-devolucion { margin-top: 12px; }
 .vl-devolucion summary { cursor: pointer; font-weight: 600; }

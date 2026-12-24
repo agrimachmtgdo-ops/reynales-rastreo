@@ -3,11 +3,11 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { num } from '@/lib/erp';
-import type { LineaCarga } from '@/lib/cargaLocal';
+import type { LineaCarga, LoteCarga } from '@/lib/cargaLocal';
 import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
-import FormularioCarga, { type LoteOpcion } from './FormularioCarga';
+import FormularioCarga from './FormularioCarga';
 import '../ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -59,14 +59,11 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   }
   const { data: nData } = await supabase.rpc('vl_carga_dia', { p_unidad: planta.unidad_id });
   const notas = (nData ?? []) as NotaCarga[];
-  const productos = [...new Set(notas.filter((n) => n.estado === 'lista').flatMap((n) => (n.lineas ?? []).map((l) => l.producto_id)))];
-  const { data: lData } = productos.length && yo.carga
-    ? await supabase.from('lotes_producidos').select('id, codigo, producto_id, presentacion, saldo_unidades, saldo_kg, estado, vence, fecha_produccion')
-      .in('producto_id', productos).gt('saldo_kg', 0).order('fecha_produccion', { ascending: true })
-    : { data: [] };
-  const lotes = (lData ?? []) as LoteOpcion[];
-  const volver = `${RUTA}?planta=${planta.unidad_id}`;
   const listas = notas.filter((n) => n.estado === 'lista').length;
+  // Lo disponible de cada lote para cada nota, sin lo retenido ni lo reservado para otra venta.
+  const { data: lData, error: eLotes } = listas > 0 && yo.carga ? await supabase.rpc('vl_carga_lotes', { p_unidad: planta.unidad_id }) : { data: [], error: null };
+  const lotes = (lData ?? []) as LoteCarga[];
+  const volver = `${RUTA}?planta=${planta.unidad_id}`;
 
   return (
     <>
@@ -75,8 +72,9 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
         <Link className="boton secundario" href="/porteria">Portería</Link>
       </Encabezado>
       <ComoFunciona>
-        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige el lote de cada producto y escribe los sacos contados: deben ser exactamente los de la nota. Si un producto sale de varios lotes, use «Agregar lote»: la pantalla dice cuántos faltan y deja registrar cuando la suma es la de la nota. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
-        <p>Los sacos se descuentan del lote al registrar la carga. Con el bloqueo de lotes encendido, un lote no liberado o vencido no se carga.</p>
+        <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige los lotes de cada producto con «Agregar lote» y escribe los sacos contados: la suma debe ser exactamente la de la nota. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
+        <p>«Sugerir distribución» propone primero los lotes que vencen antes. Es una propuesta: Almacén corrige lo que haga falta y confirma que coincide con lo que contó en el camión.</p>
+        <p>No se carga un lote sin liberar, retenido, rechazado, en reproceso o vencido, ni lo reservado para otra venta. Al registrar, el sistema vuelve a revisar la existencia y recién entonces descuenta cada lote.</p>
         <p>Después, portería registra la salida con la placa y el conductor. Esta pantalla no muestra montos.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
@@ -104,8 +102,10 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
             <p className="ayuda">{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.forma_pago === 'credito' ? ' · a crédito' : ''}
               {n.placa || n.conductor ? ` · ${[n.placa, n.conductor].filter(Boolean).join(' · ')}` : ''}
               {n.salida_en ? ` · salió ${new Date(n.salida_en).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
-            {n.estado === 'lista' && yo.carga ? (
-              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes} />
+            {n.estado === 'lista' && yo.carga && eLotes ? (
+              <div className="mensaje-error">{mensajeLectura('la existencia disponible de los lotes', eLotes)} Sin ella no se registra la carga.</div>
+            ) : n.estado === 'lista' && yo.carga ? (
+              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes.filter((x) => x.nota_id === n.id)} />
             ) : (
               <ul className="erp-lista-simple">
                 {(n.lineas ?? []).map((l) => {
