@@ -65,7 +65,7 @@ export async function cargarExtrasAlmacen(supabase: Cliente, desde: string, hast
   const limite = sumarDias(hoy, 30);
   for (const l of (stock.data ?? []) as { estado: string; vence: string | null; saldo_kg: number }[]) {
     const kg = Number(l.saldo_kg);
-    if (l.estado === 'retenido') { lotes.retenidos.n += 1; lotes.retenidos.kg += kg; }
+    if (['retenido', 'rechazado', 'en_reproceso'].includes(l.estado)) { lotes.retenidos.n += 1; lotes.retenidos.kg += kg; }
     if (l.vence && l.vence < hoy) { lotes.vencidos.n += 1; lotes.vencidos.kg += kg; }
     else if (l.vence && l.vence <= limite) { lotes.porVencer.n += 1; lotes.porVencer.kg += kg; }
   }

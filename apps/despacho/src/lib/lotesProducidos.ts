@@ -3,18 +3,18 @@ import type { Presentacion } from './lotes';
 
 const UNIDAD: Record<string, string> = { saco_50: 'sacos', saco_40: 'sacos', big_bag_1200: 'big bags' };
 
-export type EstadoLote = 'en_produccion' | 'en_analisis' | 'liberado' | 'retenido';
+export type EstadoLote = 'en_produccion' | 'en_analisis' | 'liberado' | 'retenido' | 'rechazado' | 'en_reproceso';
 
 export const ESTADOS_LOTE: { id: EstadoLote; nombre: string; clase: string }[] = [
   { id: 'en_produccion', nombre: 'En producción', clase: 'alerta' },
   { id: 'en_analisis', nombre: 'En análisis', clase: 'alerta' },
   { id: 'liberado', nombre: 'Liberado', clase: 'ok' },
   { id: 'retenido', nombre: 'Retenido', clase: 'pendiente' },
+  { id: 'en_reproceso', nombre: 'En reproceso', clase: 'alerta' },
+  { id: 'rechazado', nombre: 'Rechazado', clase: 'pendiente' },
 ];
-/** Solo aditivos de planta (F1c): no se ofrece en los filtros de Lotes. */
-const RECHAZADO = { id: 'rechazado', nombre: 'Rechazado', clase: 'pendiente' };
-export const nombreEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.nombre : ESTADOS_LOTE.find((x) => x.id === e)?.nombre ?? e);
-export const claseEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.clase : ESTADOS_LOTE.find((x) => x.id === e)?.clase ?? 'gris');
+export const nombreEstadoLote = (e: string) => ESTADOS_LOTE.find((x) => x.id === e)?.nombre ?? e;
+export const claseEstadoLote = (e: string) => ESTADOS_LOTE.find((x) => x.id === e)?.clase ?? 'gris';
 
 export const MOTIVOS_AJUSTE: { id: string; nombre: string }[] = [
   { id: 'conteo', nombre: 'Conteo físico' },
@@ -38,6 +38,7 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   anulacion_consumo: 'Consumo anulado',
   anulacion_envasado: 'Envasado anulado',
   rechazo: 'Rechazado',
+  separacion: 'Separado por Calidad',
   correccion: 'Corrección',
 };
 
@@ -99,7 +100,7 @@ export function resumenInventario(lotes: Pick<LoteProducido, 'estado' | 'saldo_k
     const kg = Number(l.saldo_kg);
     if (kg <= 0) { r.agotados++; continue; }
     if (l.estado === 'liberado') r.liberadoKg += kg;
-    else if (l.estado === 'retenido') r.retenidoKg += kg;
+    else if (l.estado === 'retenido' || l.estado === 'rechazado' || l.estado === 'en_reproceso') r.retenidoKg += kg;
     else r.enProcesoKg += kg;
     const v = situacionVencimiento(l.vence, hoy, aviso);
     if (v?.tipo === 'vencido') r.vencidos++;
