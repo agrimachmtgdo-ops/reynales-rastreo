@@ -33,7 +33,7 @@ export default async function PaginaCatalogoCaipj() {
   return (
     <>
       <AvisoLectura />
-      <Encabezado titulo="Catálogo del CAIPJ" ayuda="El informe quincenal de ventas lleva solo estos tres productos. Lo que no está enlazado y podría ser uno de ellos lo valida una persona." />
+      <Encabezado titulo="Catálogo del CAIPJ" ayuda="Solo estos tres productos van en el informe quincenal de ventas. Lo dudoso lo valida una persona." />
       <p><Link href="/expedientes/caipj">Volver a la clasificación</Link></p>
       {error ? <p className="erp-aviso error" role="alert">{mensajeError(error)}</p> : null}
       <span className="gd-fila-acciones">
