@@ -121,7 +121,7 @@ export default function VistaTipoCambio({ estado, hoy, dias, revision, bitacora,
           <span className="cifra-titulo">Última lectura</span>
           <strong className="tc-lectura">
             {ultima && (ultima.ok
-              ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#00963F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>
+              ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" style={{ stroke: 'var(--c-dato, #00963F)' }} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>
               : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#c0392b" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5h.01" /></svg>)}
             {ultima ? `${cuando(ultima.leido_en, hoy)}${ultima.ok ? '' : ' · falló'}` : 'Ninguna'}
           </strong>

@@ -1,26 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codigoPt, estadoTope, leerCantidad, maxUnidades, pctSale, topeKg, topeLocal } from '../src/lib/envasadoSilo.ts';
-
-// Caso real del 13/12/2026: EX-01 con 1.190 kg (lote HIS-261213-01) y un intento de 50 sacos (2.500 kg).
-test('obs. 48: tope = saldo del silo + 2 %; con conteo firmado, el mayor de los dos', () => {
-  assert.equal(topeKg(1190, 2), 1213.8);
-  assert.equal(topeKg(1190, 2, 1500), 1530);
-  assert.equal(topeKg(1190, 2, 900), 1213.8, 'un conteo menor no baja el tope');
-  assert.deepEqual(topeLocal(1190), { activo: true, saldo_kg: 1190, tolerancia_pct: 2, tope_kg: 1213.8, conteo_kg: null, conteo_en: null });
-});
-
-test('obs. 48: máximo de sacos y estado frente al tope', () => {
-  assert.equal(maxUnidades(1213.8, 50), 24);
-  assert.equal(maxUnidades(1190, 50), 23);
-  assert.equal(maxUnidades(1200, 1200), 1);
-  assert.equal(maxUnidades(100, 0), 0);
-  const t = topeLocal(1190);
-  assert.equal(estadoTope(1000, t), 'ok');
-  assert.equal(estadoTope(1200, t), 'sobre');
-  assert.equal(estadoTope(2500, t), 'excede');
-  assert.equal(estadoTope(2500, { ...t, activo: false }), 'sobre', 'con el tope apagado, pasa como ajuste');
-});
+import { readFileSync } from 'node:fs';
+import { codigoPt, leerCantidad, resultadoEnvasado } from '../src/lib/envasadoSilo.ts';
 
 test('obs. 49: código PT- del lote de silo, con -2, -3 si se repite', () => {
   assert.equal(codigoPt('HIS-261213-01'), 'PT-HIS-261213-01');
@@ -29,12 +10,25 @@ test('obs. 49: código PT- del lote de silo, con -2, -3 si se repite', () => {
   assert.equal(codigoPt('X'.repeat(50)).length, 36);
 });
 
-test('resumen: porcentaje que sale y lectura de la cantidad', () => {
-  assert.equal(pctSale(1000, 1190), 84);
-  assert.equal(pctSale(2500, 1190), 100);
-  assert.equal(pctSale(0, 0), 0);
+test('lectura de la cantidad', () => {
   assert.equal(leerCantidad('1.200'), 1200);
   assert.equal(leerCantidad(' 20 '), 20);
   assert.equal(leerCantidad('abc'), 0);
   assert.equal(leerCantidad(''), 0);
+});
+
+test('conteo a ciegas: el formulario no recibe el saldo del silo', () => {
+  const ruta = '../src/app/(panel)/produccion/envasado/';
+  const formulario = readFileSync(new URL(`${ruta}FormularioEnvasado.tsx`, import.meta.url), 'utf8');
+  const pantalla = readFileSync(new URL(`${ruta}PantallaEnvasado.tsx`, import.meta.url), 'utf8');
+  assert.ok(!/saldo_kg|tope/i.test(formulario), 'ni saldo ni tope en el navegador');
+  assert.ok(!/select\([^)]*saldo_kg/.test(pantalla) && !/tope_envasado_silo/.test(pantalla), 'la página tampoco los pide');
+});
+
+test('después de registrar: la diferencia y el aviso a gerencia', () => {
+  assert.equal(resultadoEnvasado({ saldo_sistema_kg: 10000, diferencia_kg: null, aviso: null }), '', 'salida parcial: nada que comparar');
+  assert.equal(resultadoEnvasado({ saldo_sistema_kg: 10000, diferencia_kg: -1000, aviso: 'x' }), 'El sistema tenía 10.000 kg en el silo: 1000 kg más de lo contado. Gerencia recibe un aviso para revisarlo.'.replace('1000 kg más', `${(1000).toLocaleString('es-BO')} kg más`));
+  assert.match(resultadoEnvasado({ saldo_sistema_kg: 9000, diferencia_kg: 1000 }), /menos de lo contado\.$/);
+  assert.equal(resultadoEnvasado({ saldo_sistema_kg: 10000, diferencia_kg: -1000, aviso: 'x' }, true), 'Gerencia recibe un aviso para revisarlo.', 'el cierre del silo ya dice la diferencia');
+  assert.equal(resultadoEnvasado({}), '', 'base sin la migración');
 });

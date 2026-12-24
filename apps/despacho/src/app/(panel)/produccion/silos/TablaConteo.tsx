@@ -67,6 +67,8 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
   // Los silos de harina tienen su propio margen (5 %); si hay más de uno, el resumen no repite un solo número.
   const margenes = [...new Set(silos.map((s) => Number(s.tolerancia_pct ?? tolerancia)))];
   const hayEditables = silos.some(editable);
+  const harinaEditable = silos.filter((s) => s.es_harina && editable(s));
+  const turnoPendiente = harinaEditable.find((s) => s.turno_pendiente)?.turno_pendiente;
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -116,7 +118,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
             <h2 id="cn-res" className="cn-sobretitulo">Resultado del conteo</h2>
             <ul className="cn-resultado">
               <li><span className="cn-punto verde" />{margenes.length > 1 ? 'Dentro del margen de cada silo' : `Dentro de ±${tolerancia.toLocaleString('es-BO')} %`}<strong>{r.dentro}</strong></li>
-              <li><span className="cn-punto rojo" />Fuera: producción aprueba el ajuste con motivo<strong>{r.fuera}</strong></li>
+              <li><span className="cn-punto rojo" />Fuera: el ajuste se aprueba con motivo<strong>{r.fuera}</strong></li>
               <li><span className="cn-punto gris" />Sin contar<strong>{r.sinContar}</strong></li>
             </ul>
           </section>
@@ -124,6 +126,8 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
             <h2 id="cn-firma-t" className="cn-sobretitulo">Firmar el conteo</h2>
             {hayEditables ? (<>
               <CamposFirma jefes={jefes} />
+              {harinaEditable.length > 0 && <label className="cn-nota">Hora en que se midió la harina <small>(vacío: ahora)</small><input type="datetime-local" name="medido_en" /></label>}
+              {turnoPendiente && <p className="cn-ayuda oro">Harina: {turnoPendiente.texto}. La diferencia se vuelve a calcular al cargarlo.</p>}
               <label className="cn-nota">Nota <small>(opcional)</small><input name="nota" maxLength={300} placeholder="Ej. medido con sonda" /></label>
               {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
               <button className="boton cn-boton" disabled={pendiente}>{pendiente ? 'Registrando…' : 'Registrar conteo'}</button>
@@ -216,6 +220,7 @@ function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura,
       <td data-etiqueta="Estado">
         {semaforo ? <span className={`cn-etiqueta ${semaforo === 'dentro' ? 'verde' : 'rojo'}`}>{semaforo === 'dentro' ? `Dentro de ±${tolerancia.toLocaleString('es-BO')} %` : 'Fuera: por aprobar'}</span>
           : <span className={`cn-etiqueta ${ESTADO_CONTEO[f.estado].clase}`}>{ESTADO_CONTEO[f.estado].texto}</span>}
+        {!semaforo && !co && s.vaciado_en ? <small>Se vació el {fechaCorta(s.vaciado_en)} y volvió a llenarse: mídalo otra vez</small> : null}
         {!semaforo && co?.recontar_nota && co.estado === 'recontar' ? <small>{co.recontar_nota}</small> : null}
         {!semaforo && co?.estado === 'aprobado' && co.motivo ? <small>{co.motivo}</small> : null}
         {!semaforo && co && co.estado !== 'aprobado' && co.jefe ? <small>Firmó {co.jefe}</small> : null}

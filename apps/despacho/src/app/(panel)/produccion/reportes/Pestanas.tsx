@@ -7,7 +7,7 @@ import {
 
 const ESTADO: Record<string, string> = { abierto: 'Abierto', cerrado: 'Por aprobar', aprobado: 'Aprobado' };
 const FUENTE: Record<string, string> = { horometro: 'H', manual: 'M', mixta: 'H+T', horario: 'T', desconocido: 'Sin registro histórico' };
-const VERDES = ['#00963f', '#3fb36f', '#86d1a3', '#0b6b35', '#b5e3c6'];
+const VERDES = ['var(--c-dato, #00963f)', '#3fb36f', '#86d1a3', 'var(--c-oscuro, #0b6b35)', '#b5e3c6'];
 
 function Disp({ pct, provisional }: { pct: number | null; provisional?: boolean }) {
   if (pct === null) return <>—</>;

@@ -5,7 +5,7 @@ import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo'
 import { kgTexto, mensajePin, type RespuestaPin } from '@/lib/turnos';
 import { leerKg } from '@/lib/pesos';
 import { mensajeError } from '@/lib/errores';
-import { notaConteo } from '@/lib/envasadoSilo';
+import { leerCantidad, notaConteo, resultadoEnvasado } from '@/lib/envasadoSilo';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -54,8 +54,8 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   const pin = texto(f, 'pin');
   if (!pin || !/^[0-9]{4,8}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del encargado (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
   const nave = (texto(f, 'nave') ?? '').slice(0, 40) || null;
-  // Auditoría de turnos · Fase A: conteo a ciegas. El número se confirma antes de ver el saldo; si se volvió a contar,
-  // el primer conteo queda en la nota del envasado.
+  // Conteo a ciegas: el número se confirma sin ver el saldo; si se volvió a contar, el primer conteo queda en la nota y,
+  // aparte, en el envasado (la base avisa a gerencia si cambió).
   const conteo = notaConteo({ confirmado: f.get('conteo_confirmado') === '1', recuentos: f.get('recuentos'), primero: f.get('primer_conteo') }, unidades);
   if (!conteo.confirmado) {
     return { ok: false, mensaje: 'Confirme el conteo de sacos antes de registrar.', campo: 'unidades', errorCampo: 'Falta confirmar el conteo.' };
@@ -67,12 +67,15 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     uid, silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, envasado_en: envasadoEn,
     destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota,
     nave, jefe_id: jefe, pin,
+    primer_conteo: leerCantidad(texto(f, 'primer_conteo') ?? '') || unidades, recuentos: Number(texto(f, 'recuentos') ?? 0) || 0,
+    silo_vacio: f.get('silo_vacio') === '1',
   } });
   if (error) {
     const r = errorBase(error);
-    return /^El silo .* tiene .* kg en el sistema/.test(r.mensaje ?? '') ? { ...r, campo: 'unidades', errorCampo: 'Pasa el saldo del silo.' } : r;
+    return /^(El silo .* tiene .* kg en el sistema|Lo contado .* pasa lo que el sistema tiene)/.test(r.mensaje ?? '') ? { ...r, campo: 'unidades', errorCampo: 'Pasa el saldo del silo.' } : r;
   }
-  const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean };
+  const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean;
+    saldo_sistema_kg?: number; diferencia_kg?: number | null; aviso?: string | null };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Encargado inactivo.' : 'Revise el PIN.' };
   if ((r.estado as string) === 'repetido') return { ok: true, mensaje: 'Este envasado ya estaba registrado.' };
@@ -95,6 +98,7 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     `Envasado registrado desde ${r.silo ?? 'el silo'}: ${partes}${nave ? ` · ${nave}` : ''}.`,
     r.ajuste_kg ? `Con el conteo firmado, ${kgTexto(r.ajuste_kg)} más que el sistema quedaron como ajuste.` : '',
     cierre || `Queda en el silo ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
+    resultadoEnvasado(r, Boolean(cierre)),
     !cierre && r.propone_cierre_lote ? 'El silo quedó vacío: cuente 0 en Conteo de silos y cierre el lote desde su fila.' : '',
   ].filter(Boolean).join(' ') };
 }

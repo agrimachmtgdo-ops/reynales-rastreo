@@ -6,11 +6,11 @@
  * El estado se marca solo con la barra izquierda de 4 px y el texto de estado (sin fondo teñido ni pastilla).
  */
 .tablero-vivo {
-  --tv-verde: #00963f; --tv-verde-texto: #007a33;
+  --tv-verde: var(--c-marca, #00963f); --tv-verde-texto: var(--c-oscuro, #007a33);
   --tv-oro: #e2a900; --tv-oro-oscuro: #9c7400;
   --tv-rojo: #a3261a;
-  --tv-crema: #f6f1ec; --tv-borde: #e9ddd2; --tv-cafe: #5a371b; --tv-tinta: #3a2311;
-  --tv-blanco: #ffffff; --tv-gris: #6b5d52;
+  --tv-crema: var(--c-relleno, #f6f1ec); --tv-borde: var(--c-relleno, #e9ddd2); --tv-cafe: var(--c-titulo, #5a371b); --tv-tinta: var(--c-texto, #3a2311);
+  --tv-blanco: #ffffff; --tv-gris: var(--c-suave, #6b5d52);
   color: var(--tv-tinta);
   font-size: var(--t14, 14px);
 }

@@ -1,10 +1,12 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
+import AvisoSiloSobreCapacidad from '@/componentes/AvisoSiloSobreCapacidad';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
+import { apruebaConteo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
 import { aprobarAjuste, pedirRecontar } from './acciones';
 import TablaConteo, { type EstimadoSilo } from './TablaConteo';
 import type { EstimadoReal } from '@/lib/estimado';
@@ -13,11 +15,12 @@ import './conteo.css';
 export const dynamic = 'force-dynamic';
 
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+const fechaHora = (f: string) => new Date(f).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' });
 
 /**
  * Producción → Conteo de silos (obs. 45, 46 y 47; diseño Subframe «Conteo de silos»): conteo físico semanal de cada silo
  * frente al saldo de sus lotes, en una tabla compacta agrupada con el semáforo al escribir y la firma a la derecha.
- * Fuera de ±0,5 % (±5 % en los silos de harina) producción aprueba el ajuste con motivo; se reparte del lote más nuevo al más antiguo.
+ * Fuera de ±0,5 % (±5 % en los silos de harina) producción aprueba el ajuste con motivo (en harina, gerencia); se reparte del lote más nuevo al más antiguo.
  * El envasado ya no sale de aquí: Producción › Envasado o el menú ⋮ de la fila del silo.
  */
 export default async function PaginaConteoSilos() {
@@ -38,13 +41,13 @@ export default async function PaginaConteoSilos() {
           {c && <span className={`cn-etiqueta ${c.contados >= c.total ? 'verde' : 'oro'}`}>{c.contados} de {c.total} contados</span>}
         </div>
         {c && <div className="cn-progreso" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Silos contados"><span style={{ width: `${pct}%` }} /></div>}
-        <p className="cn-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % (±5 % en los silos de harina) queda al día; fuera, producción aprueba el ajuste con un motivo. Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote.</p>
+        <p className="cn-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % (±5 % en los silos de harina) queda al día; fuera, producción aprueba el ajuste con un motivo (en los de harina, gerencia). Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote.</p>
       </header>
     );
   };
   if (error) {
     const falta = error.code === 'PGRST202' || error.code === '42883';
-    return <><AvisoLectura /><section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section></>;
+    return <><AvisoLectura /><AvisoSaldoProvisional /><section className="cn-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.' : 'No se pudo leer el conteo de silos. Vuelva a intentar en un momento.'}</div></section></>;
   }
   const c = data as ConteoSemana;
   // Obs. 46 · silos de producto (harina integral): estimado al llenar y envasado real, en su propia fila.
@@ -62,7 +65,7 @@ export default async function PaginaConteoSilos() {
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional /><AvisoSiloSobreCapacidad />
     <section className="cn-pagina">
       {cabecera(c)}
       {porAprobar.length > 0 && (
@@ -74,14 +77,15 @@ export default async function PaginaConteoSilos() {
               <section key={s.id} className="cn-tarjeta cn-ajuste" aria-label={`Ajuste por aprobar de ${s.codigo}`}>
                 <h2 className="cn-sobretitulo">Ajuste por aprobar · {s.codigo}</h2>
                 <p className="cn-ajuste-cifra"><strong>{kgConSigno(co.diferencia_kg)}</strong> <span>({pctConSigno(co.diferencia_pct)})</span></p>
-                <p className="cn-ayuda">Contó {co.jefe ?? co.contado_por ?? '—'}{co.nota ? ` · ${co.nota}` : ''}. Se reparte del lote más nuevo al más antiguo{reparto.length ? `: ${reparto.map((r) => `${r.codigo} ${kgConSigno(r.kg)}`).join(' · ')}` : ''}.</p>
+                <p className="cn-ayuda">Contó {co.jefe ?? co.contado_por ?? '—'}{co.medido_en ? ` · medido el ${fechaHora(co.medido_en)}` : ''}{co.nota ? ` · ${co.nota}` : ''}. Se reparte del lote más nuevo al más antiguo{reparto.length ? `: ${reparto.map((r) => `${r.codigo} ${kgConSigno(r.kg)}`).join(' · ')}` : ''}.</p>
                 {!reparto.length && <p className="cn-ayuda oro">El silo no tiene lotes con saldo: {Number(co.diferencia_kg) > 0 ? 'registre la entrada como recepción o pida recontar.' : 'pida recontar.'}</p>}
-                {permisos.apruebaTurnos ? (
+                {co.turno_pendiente && <p className="cn-ayuda oro">{co.turno_pendiente.abierto ? `Se aprueba cuando se cierre: ${co.turno_pendiente.texto}.` : `Antes de aprobar: ${co.turno_pendiente.texto}.`}</p>}
+                {apruebaConteo(s, permisos) || (s.es_harina && permisos.apruebaTurnos) ? (
                   <div className="cn-ajuste-acciones">
-                    <FormularioAccion accion={aprobarAjuste.bind(null, co.id)} boton="Aprobar ajuste" claseBoton="boton boton-chico" clase="cn-en-linea"
+                    {apruebaConteo(s, permisos) && !co.turno_pendiente?.abierto && <FormularioAccion accion={aprobarAjuste.bind(null, co.id)} boton="Aprobar ajuste" claseBoton="boton boton-chico" clase="cn-en-linea"
                       confirmar={`¿Aprobar el ajuste de ${kgConSigno(co.diferencia_kg)} en ${s.codigo}? Cambia el saldo de los lotes.`}>
                       <label><span className="solo-lector">Motivo</span><input name="motivo" required minLength={3} maxLength={300} placeholder="Motivo (ej. humedad perdida en el secado)" /></label>
-                    </FormularioAccion>
+                    </FormularioAccion>}
                     <details className="cn-recontar">
                       <summary>Pedir recontar</summary>
                       <FormularioAccion accion={pedirRecontar.bind(null, co.id)} boton="Pedir recontar" claseBoton="boton secundario boton-chico">
@@ -89,7 +93,8 @@ export default async function PaginaConteoSilos() {
                       </FormularioAccion>
                     </details>
                   </div>
-                ) : <p className="cn-ayuda">Producción o el administrador aprueban el ajuste.</p>}
+                ) : null}
+                {!apruebaConteo(s, permisos) && <p className="cn-ayuda">{s.es_harina ? 'Gerencia o el administrador aprueban el ajuste de la harina.' : 'Producción o el administrador aprueban el ajuste.'}</p>}
               </section>
             );
           })}

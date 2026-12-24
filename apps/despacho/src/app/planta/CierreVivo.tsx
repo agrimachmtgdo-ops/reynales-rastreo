@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { numeroHorometro } from '@/lib/turnos';
+import { horasEntre } from '@/lib/origenProduccion';
 import { duracionTexto, energiaVivo, estimadoVivo, horaLaPaz, horometroImposible, instanteHora, maxHorasHorometro } from '@/lib/turnoPlanta';
 
 export interface ExtrusoraCierre { id: string; nombre: string; apertura: number | null; capacidad_kg_h: number; potencia_kw: number | null }
@@ -20,6 +21,8 @@ export interface DatosCierre {
   siloLlenado: string | null; estimadoKg: number; materiaPrimaKg: number | null; materiaPrimaDe: string;
   /** Plan de datos reales (interruptor «Cierre con horas y aditivos anotados»): horas efectivas de cada extrusora
    *  anotadas a mano en lugar del horómetro, y los aditivos de la línea que aún no se pesaron en el turno. */
+  /** Control «exigir_arranque_parada»: pide arranque y parada de cada extrusora, o el motivo. */
+  exigeReloj?: boolean;
   manual: boolean; equiposHoras: EquipoHoras[]; faltanAditivos: string[];
   /** Si se pregunta la hora desde la que corrió la línea (harina). */
   pideMarcha: boolean;
@@ -79,17 +82,22 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
   // Horas efectivas anotadas a mano (plan de datos reales): tope = tiempo del turno + 30 min, como en la base.
   const [arranque, setArranque] = useState<Record<string, string>>({});
   const [parada, setParada] = useState<Record<string, string>>({});
+  const [motivo, setMotivo] = useState<Record<string, string>>({});
   const [horas, setHoras] = useState<Record<string, string>>(() =>
     Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.horas != null ? horasT(e.horas) : ''])));
   const maxManual = Math.min(24, maxHorasHorometro(desdeIso, ahora, 30));
   const filasH = datos.equiposHoras.map((e) => {
     const v = numeroHoras(horas[e.id] ?? '');
-    const mal = v != null && (Number.isNaN(v) || v > maxManual + 1e-9);
-    return { e, horasH: v != null && !Number.isNaN(v) ? v : null, mal };
+    const entre = horasEntre(arranque[e.id], parada[e.id]);
+    const pasa = v != null && entre != null && v > entre + 1e-9;
+    const mal = pasa || (v != null && (Number.isNaN(v) || v > maxManual + 1e-9));
+    const sinReloj = v != null && v > 0 && !arranque[e.id] && !parada[e.id];
+    return { e, horasH: v != null && !Number.isNaN(v) ? v : null, mal, entre, pasa, sinReloj, faltaReloj: sinReloj && (motivo[e.id] ?? '').trim().length < 5 };
   });
   const faltanHoras = filasH.filter((f) => f.horasH == null);
   const malHoras = filasH.filter((f) => f.mal);
-  const bloqueoManual = datos.manual && (faltanHoras.length > 0 || malHoras.length > 0 || datos.faltanAditivos.length > 0);
+  const faltaReloj = filasH.filter((f) => f.faltaReloj);
+  const bloqueoManual = datos.manual && ((!!datos.exigeReloj && faltaReloj.length > 0) || faltanHoras.length > 0 || malHoras.length > 0 || datos.faltanAditivos.length > 0);
   const bloqueo = (datos.bloquea && excedidas.length > 0) || bloqueoManual;
   useEffect(() => { onBloqueo(bloqueo); }, [bloqueo, onBloqueo]);
 
@@ -116,12 +124,17 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
     }
   }
   if (datos.manual) {
-    if (malHoras.length) {
+    const pasan = malHoras.filter((f) => f.pasa);
+    if (pasan.length) {
+      avisos.push({ tono: 'rojo', texto: `${pasan.map((f) => `${f.e.nombre}: anotó ${horasT(f.horasH!)} h, pero de ${arranque[f.e.id]} a ${parada[f.e.id]} hay ${horasT(f.entre!)} h`).join('. ')}. Corrija las horas o el arranque y la parada.` });
+    } else if (malHoras.length) {
       avisos.push({ tono: 'rojo', texto: `Revise las horas de ${malHoras.map((f) => f.e.nombre).join(' y de ')}: máximo ${h2(maxManual)} h (el turno lleva ${duracionTexto(minutosTurno)}).` });
     } else if (faltanHoras.length) {
       avisos.push({ tono: 'rojo', texto: `Faltan las horas efectivas de ${faltanHoras.map((f) => f.e.nombre).join(' y de ')}.` });
+    } else if (faltaReloj.length) {
+      avisos.push({ tono: datos.exigeReloj ? 'rojo' : 'oro', texto: `${faltaReloj.map((f) => f.e.nombre).join(' y ')}: sin arranque ni parada, las horas quedan como estimadas. ${datos.exigeReloj ? 'Anótelos o explique por qué no los conoce.' : 'Anótelos si los conoce.'}` });
     } else if (filasH.length) {
-      avisos.push({ tono: 'verde', texto: 'Horas efectivas anotadas.' });
+      avisos.push({ tono: 'verde', texto: filasH.some((f) => f.sinReloj) ? 'Horas anotadas; algunas quedan como estimadas.' : 'Horas efectivas anotadas.' });
     }
     if (datos.faltanAditivos.length) avisos.push({ tono: 'rojo', texto: `Falta el peso real de ${datos.faltanAditivos.join(', ')}.` });
   }
@@ -182,17 +195,18 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
           <section className="pt-seccion">
             <h2><span className="pt-num">1</span> Horas efectivas de cada extrusora</h2>
             <p className="pt-sub">Anote las horas que trabajó cada extrusora en el turno (lleva {duracionTexto(minutosTurno)} desde las {horaLaPaz(desdeIso)}). La producción se calcula con estas horas.</p>
-            <div className="pt-tabla-horometro" role="table" aria-label="Horas efectivas de cada extrusora">
+            <div className="pt-tabla-horometro pt-con-reloj" role="table" aria-label="Horas efectivas de cada extrusora">
               <div role="row" className="pt-fila pt-fila-cabeza">
                 <span role="columnheader">Extrusora</span><span role="columnheader">Arranque y parada</span><span role="columnheader">Horas efectivas</span>
                 <span role="columnheader">Producción</span><span role="columnheader">Energía</span>
               </div>
-              {filasH.map(({ e, horasH, mal }) => (
+              {filasH.map(({ e, horasH, mal, entre, sinReloj }) => (
                 <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
                   <strong role="cell">{e.nombre}</strong>
                   <span role="cell" data-etiqueta="Arranque y parada" className="pt-arranque">
-                    <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} />
-                    <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} />
+                    <label>Arranque <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} /></label>
+                    <label>Parada <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} /></label>
+                    {entre != null && <small>Entre ambas: {horasT(entre)} h</small>}
                   </span>
                   <span role="cell" data-etiqueta="Horas efectivas">
                     <input name={`horas_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Ej. 11,5" aria-label={`${e.nombre}: horas efectivas`}
@@ -200,10 +214,15 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                   </span>
                   <span role="cell" className={mal ? 'rojo' : undefined}>{horasH != null && !mal ? kgT(estimadoVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH }], datos.factor)) : '—'}<small> máx. {h2(maxManual)} h</small></span>
                   <span role="cell">{horasH != null && !mal ? `${energiaVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH, potencia_kw: e.potencia_kw }], datos.factorCarga).toLocaleString('es-BO')} kWh` : '—'}</span>
+                  {sinReloj && (
+                    <label className="pt-sin-reloj">¿Por qué no conoce el arranque y la parada?{datos.exigeReloj ? ' *' : ''}
+                      <input name={`motivo_${e.id}`} maxLength={300} minLength={5} required={!!datos.exigeReloj} value={motivo[e.id] ?? ''} onChange={(ev) => setMotivo({ ...motivo, [e.id]: ev.target.value })} />
+                    </label>
+                  )}
                 </div>
               ))}
             </div>
-            <p className="ayuda">Horas con coma decimal: 11,5. Si una extrusora no trabajó, anote 0. El arranque y la parada son opcionales: escríbalos solo si los conoce.</p>
+            <p className="ayuda">Horas con coma decimal: 11,5. Si una extrusora no trabajó, anote 0. {datos.exigeReloj ? 'Anote el arranque y la parada de cada una.' : 'Anote el arranque y la parada si los conoce.'} Un total sin ellos queda como estimado.</p>
             {datos.pideMarcha && (
               <details className="pt-marcha" open={marcha !== horaLaPaz(datos.desde) || undefined}>
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>

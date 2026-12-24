@@ -7,6 +7,7 @@ import type { FacturaAbierta } from '@/lib/carteras';
 import { CLASES_FIRMA, kilos, num } from '@/lib/erp';
 import { veFinanzasErp } from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
+import { pendientesHisExt, type TurnoPorDeclarar } from '@/lib/hisExtPendientes';
 import { COLUMNAS_TAREA, type Tarea } from '@/lib/tareas';
 import { monto } from '@/lib/tesoreria';
 import { deAlarma, diaLaPaz, ordenarTrabajo, responsable, sumarDias, type Pendiente } from '@/lib/trabajo';
@@ -77,6 +78,13 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string): 
         plazo: null, vencido: false, prioridad: 'media' as const, accion: 'Facturar', enlace: '/erp/cobros/por-facturar', mio: false }] : []),
     ];
   };
-  const partes = await Promise.all([alarmas(), tareas(), firmas(), vencimientos()]);
+  /** Turnos de harina con HIS-EXT por declarar: quién responde, de qué día y hasta cuánto. */
+  const hisExt = async (): Promise<Pendiente[]> => {
+    if (!p.operaPlanta && !p.veBalance) return [];
+    const { data, error } = await supabase.rpc('his_ext_por_declarar');
+    if (error) { sinLeer.push('las declaraciones de HIS-EXT'); return []; }
+    return pendientesHisExt((data ?? []) as TurnoPorDeclarar[]);
+  };
+  const partes = await Promise.all([alarmas(), tareas(), firmas(), vencimientos(), hisExt()]);
   return { lista: ordenarTrabajo(partes.flat()), sinLeer };
 }

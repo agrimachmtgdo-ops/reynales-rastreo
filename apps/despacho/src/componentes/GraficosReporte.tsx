@@ -7,7 +7,7 @@
  */
 import { formatoHoras } from '@/lib/reportes';
 
-export const COLOR_SERIE = ['#00963F', '#E2A900', '#3A7BD5'] as const;
+export const COLOR_SERIE = ['var(--c-dato, #00963F)', 'var(--c-dato-2, #E2A900)', '#3A7BD5'] as const;
 
 function escalaMaxima(maximo: number): { tope: number; marcas: number[] } {
   if (maximo <= 0) return { tope: 1, marcas: [0, 1] };
@@ -45,8 +45,8 @@ export function GraficoColumnas({
           return (
             <g key={d.etiqueta} className="marca">
               <rect x={izq + anchoBanda * i} y={arriba} width={anchoBanda} height={alto - arriba - abajo} fill="transparent" />
-              {h >= 4 ? <path d={`M${x},${y(0)} v${-(h - 4)} q0,-4 4,-4 h${barra - 8} q4,0 4,4 v${h - 4} z`} fill={COLOR_SERIE[0]} />
-                : h > 0 && <rect x={x} y={y(d.valor)} width={barra} height={h} fill={COLOR_SERIE[0]} />}
+              {h >= 4 ? <path d={`M${x},${y(0)} v${-(h - 4)} q0,-4 4,-4 h${barra - 8} q4,0 4,4 v${h - 4} z`} style={{ fill: COLOR_SERIE[0] }} />
+                : h > 0 && <rect x={x} y={y(d.valor)} width={barra} height={h} style={{ fill: COLOR_SERIE[0] }} />}
               {d.valor > 0 && (d.valor === mayor || datos.length <= 6) && (
                 <text x={x + barra / 2} y={y(d.valor) - 8} textAnchor="middle" className="valor">{numero(d.valor)}</text>
               )}
@@ -83,7 +83,7 @@ export function GraficoBarras({
               <text x={izq - 10} y={yy + 18} textAnchor="end" className="eje-nombre">
                 {d.etiqueta.length > 18 ? `${d.etiqueta.slice(0, 17)}…` : d.etiqueta}
               </text>
-              {w > 0 && <path d={`M${izq},${yy + 2} h${Math.max(0, w - 6)} q6,0 6,6 v12 q0,6 -6,6 h${-Math.max(0, w - 6)} z`} fill={COLOR_SERIE[0]} />}
+              {w > 0 && <path d={`M${izq},${yy + 2} h${Math.max(0, w - 6)} q6,0 6,6 v12 q0,6 -6,6 h${-Math.max(0, w - 6)} z`} style={{ fill: COLOR_SERIE[0] }} />}
               <text x={izq + w + 8} y={yy + 20} className="valor">{numero(d.valor)} {u(d.valor)}</text>
               <title>{`${d.etiqueta}: ${numero(d.valor)} ${u(d.valor)}${d.detalle ? ` · ${d.detalle}` : ''}`}</title>
             </g>
@@ -108,7 +108,7 @@ export function BarraPartes({ titulo, partes }: { titulo: string; partes: { nomb
           const w = ((p.horas ?? 0) / total) * ancho;
           const segmento = (
             <g key={p.nombre} className="marca">
-              <rect x={x} y={4} width={Math.max(0, w - 2)} height={26} rx={i === 0 || i === partes.length - 1 ? 4 : 0} fill={COLOR_SERIE[i]} />
+              <rect x={x} y={4} width={Math.max(0, w - 2)} height={26} rx={i === 0 || i === partes.length - 1 ? 4 : 0} style={{ fill: COLOR_SERIE[i] }} />
               {w > 70 && <text x={x + w / 2} y={22} textAnchor="middle" className={i === 1 ? 'valor-sobre-claro' : 'valor-sobre-oscuro'}>{formatoHoras(p.horas)}</text>}
               <title>{`${p.nombre}: ${formatoHoras(p.horas)} (mediana)`}</title>
             </g>
@@ -139,11 +139,11 @@ export function BarraMeta({ titulo, valor, meta, detalle, rotulo = 'a tiempo' }:
             {valor >= meta ? '✓ cumple' : '✗ por debajo de la meta'} <span className="ayuda">({detalle})</span>
           </p>
           <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`${titulo}: ${Math.round(valor * 100)} %, meta ${Math.round(meta * 100)} %`}>
-            <rect x={0} y={10} width={ancho} height={16} rx={4} fill="#ece7de" />
-            <rect x={0} y={10} width={Math.max(0, ancho * Math.min(1, valor))} height={16} rx={4} fill={COLOR_SERIE[0]}>
+            <rect x={0} y={10} width={ancho} height={16} rx={4} style={{ fill: 'var(--c-pista, #ece7de)' }} />
+            <rect x={0} y={10} width={Math.max(0, ancho * Math.min(1, valor))} height={16} rx={4} style={{ fill: COLOR_SERIE[0] }}>
               <title>{`${Math.round(valor * 100)} % ${rotulo}`}</title>
             </rect>
-            <line x1={ancho * meta} x2={ancho * meta} y1={4} y2={32} stroke="#2b1d10" strokeWidth={2} />
+            <line x1={ancho * meta} x2={ancho * meta} y1={4} y2={32} style={{ stroke: 'var(--c-eje, #2b1d10)' }} strokeWidth={2} />
             <text x={ancho * meta} y={40} textAnchor="middle" className="eje">meta</text>
           </svg>
         </>
@@ -203,18 +203,18 @@ export function GraficoLinea({
           ))}
           {meta !== undefined && meta <= tope && (
             <g>
-              <line x1={izq} x2={ancho - der} y1={y(meta)} y2={y(meta)} stroke="#2b1d10" strokeWidth={1.5} strokeDasharray="5 4" />
+              <line x1={izq} x2={ancho - der} y1={y(meta)} y2={y(meta)} style={{ stroke: 'var(--c-eje, #2b1d10)' }} strokeWidth={1.5} strokeDasharray="5 4" />
               <text x={izq + 6} y={y(meta) - 6} className="eje">meta {formato(meta)}</text>
             </g>
           )}
           {tramos.map((t) => (
             <path key={t[0]!.i} d={t.map((p, k) => `${k ? 'L' : 'M'}${x(p.i)},${y(p.v)}`).join(' ')}
-              fill="none" stroke={COLOR_SERIE[0]} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+              fill="none" style={{ stroke: COLOR_SERIE[0] }} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
           ))}
           {datos.map((d, i) => (
             <g key={d.etiqueta} className="marca">
               <rect x={x(i) - paso / 2} y={arriba} width={paso} height={alto - arriba - abajo} fill="transparent" />
-              {d.valor !== null && <circle cx={x(i)} cy={y(d.valor)} r={4} fill="#fff" stroke={COLOR_SERIE[0]} strokeWidth={2.5} />}
+              {d.valor !== null && <circle cx={x(i)} cy={y(d.valor)} r={4} fill="#fff" style={{ stroke: COLOR_SERIE[0] }} strokeWidth={2.5} />}
               {d.valor !== null && i === ultimoConDato && (
                 <text x={i === datos.length - 1 && datos.length > 1 ? x(i) - 8 : x(i)} y={y(d.valor) - 10} textAnchor={i === datos.length - 1 && datos.length > 1 ? 'end' : 'middle'} className="valor">{formato(d.valor)}</text>
               )}
@@ -263,7 +263,7 @@ export function GraficoBarrasReferencia({
                 <text x={izq - 10} y={yy + 24} textAnchor="end" className="eje-nombre">
                   {d.etiqueta.length > 22 ? `${d.etiqueta.slice(0, 21)}…` : d.etiqueta}
                 </text>
-                {w > 0 && <path d={`M${izq},${yy + 8} h${Math.max(0, w - 6)} q6,0 6,6 v12 q0,6 -6,6 h${-Math.max(0, w - 6)} z`} fill={color} />}
+                {w > 0 && <path d={`M${izq},${yy + 8} h${Math.max(0, w - 6)} q6,0 6,6 v12 q0,6 -6,6 h${-Math.max(0, w - 6)} z`} style={{ fill: color }} />}
                 <text x={izq + w + 8} y={yy + 24} className="valor">{formato(d.valor)}{d.texto ? ` · ${d.texto}` : ''}</text>
                 <title>{`${d.etiqueta}: ${formato(d.valor)}${d.texto ? ` · ${d.texto}` : ''}${d.detalle ? ` · ${d.detalle}` : ''}`}</title>
               </g>
@@ -271,7 +271,7 @@ export function GraficoBarrasReferencia({
           })}
           {referencia && referencia.valor <= tope && (
             <g>
-              <line x1={izq + largo(referencia.valor)} x2={izq + largo(referencia.valor)} y1={arriba - 4} y2={alto} stroke="#2b1d10" strokeWidth={1.5} strokeDasharray="5 4" />
+              <line x1={izq + largo(referencia.valor)} x2={izq + largo(referencia.valor)} y1={arriba - 4} y2={alto} style={{ stroke: 'var(--c-eje, #2b1d10)' }} strokeWidth={1.5} strokeDasharray="5 4" />
               <text x={izq + largo(referencia.valor)} y={12} textAnchor="middle" className="eje">{referencia.texto}</text>
             </g>
           )}
