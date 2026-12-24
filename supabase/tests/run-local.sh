@@ -3400,7 +3400,7 @@ SALIDA=$({ echo "begin;"; echo "insert into public.gd_parametros (tipo, valor, d
 "${PSQL[@]}" -d "$DB" -f revertir/20280625000100_gd_correcciones.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd8_antes" - || { echo "FALLÓ: la reversión de GD-03 Rev. 8 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280625000100_gd_correcciones.sql
-# CAIPJ-01: catálogo de productos y precios de referencia.
+# Gestión documental · CAIPJ-01: catálogo de productos y precios de referencia.
 echo "→ CAIPJ-01 · catálogo y precios de referencia"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj1_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
@@ -3412,6 +3412,16 @@ SALIDA=$({ echo "begin;"; echo "insert into public.caipj_precios (codigo, gestio
 "${PSQL[@]}" -d "$DB" -f revertir/20280705000100_caipj_catalogo.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj1_antes" - || { echo "FALLÓ: la reversión de CAIPJ-01 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
+# Gestión documental · CAIPJ-02: clasificación de ventas nacionales y exportaciones. Solo consultas.
+echo "→ CAIPJ-02 · clasificación de ventas"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj2_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280710000100_caipj_clasificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/608_caipj_clasificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/607_caipj_catalogo.sql > /dev/null
+echo "→ ida y vuelta de la reversión (CAIPJ-02)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280710000100_caipj_clasificacion.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj2_antes" - || { echo "FALLÓ: la reversión de CAIPJ-02 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280710000100_caipj_clasificacion.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da

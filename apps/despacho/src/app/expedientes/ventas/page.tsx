@@ -58,7 +58,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
     <>
       <AvisoLectura />
       <Encabezado titulo="Ventas facturadas" ayuda="Según las facturas del SIN de los expedientes, por fecha de emisión. No cambia Finanzas ni inventario." />
-      <p><Link href="/expedientes/ventas/sin">Comparar con el reporte de ventas del SIN</Link> · <Link href="/expedientes/ventas/parametros">Unidades y límites</Link> · <Link href="/expedientes/caipj/catalogo">Catálogo del CAIPJ</Link></p>
+      <p><Link href="/expedientes/ventas/sin">Comparar con el reporte de ventas del SIN</Link> · <Link href="/expedientes/ventas/parametros">Unidades y límites</Link> · <Link href="/expedientes/caipj">Clasificación para el CAIPJ</Link></p>
       <form className="erp-tarjeta gd-periodo" key={`${desde}${hasta}${planta}`}>
         <CampoFecha nombre="desde" etiqueta="Desde" valor={desde} /><CampoFecha nombre="hasta" etiqueta="Hasta" valor={hasta} />
         {yo.plantas.length > 1 ? <label className="erp-campo">Planta<select name="planta" defaultValue={planta}><option value="">Todas</option>{yo.plantas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label> : null}
