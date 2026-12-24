@@ -62,6 +62,8 @@ on public.wa_solicitudes for each row execute function public.f04__consulta();
 create function public.f04__chat() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- El relevo nativo actualiza solicitudes y escribe su propio historial después del chat.
+  if current_setting('wa.motivo',true)='relevo' then return null; end if;
   update public.wa_solicitudes set
     responsable_id=case when new.asignado_a is distinct from old.asignado_a and new.asignado_a is not null
                          then new.asignado_a else responsable_id end,
@@ -74,6 +76,25 @@ revoke all on function public.f04__chat() from public, anon, authenticated;
 create trigger f04_chat after update on public.wa_conversaciones for each row
 when (new.cliente_id is distinct from old.cliente_id or new.asignado_a is distinct from old.asignado_a)
 execute function public.f04__chat();
+
+-- La visibilidad de WhatsApp depende del chat. Al finalizar el alta, corregir sólo
+-- chats sin dueño disponible. El disparador de chat no vuelve a escribir tarea_id.
+create function public.f04__acceso() returns trigger
+language plpgsql security definer set search_path = public as $
+begin
+  update public.wa_conversaciones c set asignado_a=new.responsable_id,actualizado_en=now()
+    where c.id=new.conversacion_id and c.asignado_a is distinct from new.responsable_id
+      and public.wa_cuenta_meta(c.tipo_contacto) and not public.wa_es_prueba(c.cliente_id)
+      and not exists(select from public.usuarios u where u.id=c.asignado_a and u.activo
+         and u.perfiles && array['comercial','gerencia','administrador'] and not public.wa_ausente(u.id))
+      and exists(select from public.usuarios u where u.id=new.responsable_id and u.activo
+         and u.perfiles && array['comercial','gerencia','administrador'] and not public.wa_ausente(u.id));
+  return null;
+end $;
+revoke all on function public.f04__acceso() from public, anon, authenticated;
+create trigger f04_acceso after update of tarea_id on public.wa_solicitudes for each row
+when (new.estado in ('abierta','esperando_dato') and new.origen<>'llamada' and new.responsable_id is not null)
+execute function public.f04__acceso();
 
 -- Antes de wa_solicitud_proforma. Si hay precio pendiente se mantiene el circuito existente.
 -- Sin precio sólo se atribuye el envío a una única consulta compatible del mismo cliente.
