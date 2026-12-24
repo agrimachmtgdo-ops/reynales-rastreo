@@ -12,6 +12,14 @@ import PestanasAtencion from './Pestanas';
 
 export const dynamic = 'force-dynamic';
 
+type Conversion = {
+  equipo: boolean; responsable_id: string | null; responsable: string; consultas: number;
+  abiertas: number; vencidas: number; sin_respuesta: number; utiles: number; mediana_util: number | null;
+  en_negociacion: number; convertidas: number; conversion: number | string | null;
+};
+const numero = { textAlign: 'right' } as const;
+const porcentaje = (f: Conversion) => f.conversion == null ? '—' : Number(f.conversion).toLocaleString('es-BO', { maximumFractionDigits: 1 }) + ' %';
+
 type Embudo = {
   producto: string; pais: string; solicitudes: number; con_prospecto: number; cotizacion_enviada: number;
   pedido: number; perdida: number; postergada: number; abiertas: number; perdidas_por_motivo: Record<string, number> | null;
@@ -49,11 +57,13 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const producto = sp.prod || null;
   const pais = sp.pais || null;
 
-  const [{ data: tabData, error }, { data: embData }, { data: horarioData }, { data: reglas }] = await Promise.all([
+  const gerencia = permisos.esAdmin || permisos.perfiles.includes('gerencia');
+  const [{ data: tabData, error }, { data: embData }, { data: horarioData }, { data: reglas }, { data: conversion, error: errorConversion }] = await Promise.all([
     supabase.rpc('wa_tablero_atencion', { p_desde: desde, p_hasta: hasta }),
     supabase.rpc('wa_embudo_comercial', { p_desde: desde, p_hasta: hasta }),
     supabase.from('configuracion').select('valor').eq('clave', 'whatsapp_horario').maybeSingle(),
     supabase.rpc('wa_reglas_atencion'),
+    gerencia ? supabase.rpc('wa_conversion_atencion', { p_desde: desde, p_hasta: hasta }) : { data: null, error: null },
   ]);
   if (error) {
     const falta = error.message.includes('Could not find') || error.message.includes('does not exist');
@@ -68,6 +78,8 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       </>
     );
   }
+  const resultados = (conversion ?? []) as Conversion[];
+  const total = resultados.find((f) => f.equipo);
   const filas = (tabData ?? []) as FilaTablero[];
   const tarjetas = tarjetasTablero(filas, { primera: meta15, precio: meta2h });
   const semanas = [...new Set(tarjetas.map((t) => t.semana))];
@@ -109,7 +121,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       <p className="ac-corte">
         Datos al {fecha(hoy)} a las {horaLaPaz(new Date().toISOString())} (La Paz) · del {fecha(desde)} al {fecha(hasta)} · horario aplicado: {horario}.
         {' '}Primera respuesta: dentro de {aviso} min de atención. Precio: dentro de {duracion(plazo)} de atención (sin contar la pausa por un dato pedido).
-        {r.atencion_util === false ? ' Cuenta cualquier respuesta (la regla de respuesta útil está apagada).' : ' Cuenta la primera respuesta útil (no un «ok» ni un mensaje automático).'}
+        {' '}El cumplimiento de respuesta mide la primera respuesta registrada.
       </p>
 
       <form className="ac-filtros" action="/comercial/atencion">
@@ -124,8 +136,53 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
         <div><strong className={equipo.primera != null && equipo.primera < meta15 ? 'rojo' : 'verde'}>{equipo.primera != null ? `${equipo.primera} %` : '—'}</strong><span>Respuestas en {aviso} min · meta {meta15} %</span></div>
         <div><strong className={equipo.precio != null && equipo.precio < meta2h ? 'rojo' : 'verde'}>{equipo.precio != null ? `${equipo.precio} %` : '—'}</strong><span>Precios en {duracion(plazo)} · meta {meta2h} %</span></div>
         <div><Link href={enlace({ cifra: 'todas', sem: null, r: null })}><strong>{equipo.solicitudes}</strong></Link><span>Solicitudes del período</span></div>
-        <div><Link href={enlace({ cifra: 'vencidas', sem: null, r: null })}><strong className={equipo.vencidas ? 'rojo' : undefined}>{equipo.vencidas}</strong></Link><span>Abiertas y vencidas ahora</span></div>
+        <div><Link href={enlace({ cifra: 'vencidas', sem: null, r: null })}><strong className={equipo.vencidas ? 'rojo' : undefined}>{equipo.vencidas}</strong></Link><span>Vencidas del período aún abiertas</span></div>
       </section>
+
+      {gerencia && (
+        <section className="ac-embudo tarjeta" aria-labelledby="resumen-ventas">
+          <h2 id="resumen-ventas">Oportunidades y conversión a ventas</h2>
+          {errorConversion || !total ? (
+            <p className="mensaje-error">No se pudo consultar la conversión. Actualice la página o avise a Administración.</p>
+          ) : total.consultas === 0 ? (
+            <p className="wa-ayuda">Sin consultas comerciales en el período. Amplíe las fechas para ver resultados.</p>
+          ) : (
+            <>
+              <div className="ac-equipo">
+                <div><Link href={enlace({ cifra: 'abiertas' })}><strong>{total.abiertas}</strong></Link><span>Oportunidades abiertas</span></div>
+                <div><strong>{total.en_negociacion}</strong><span>Con precio o pedido sin venta confirmada</span></div>
+                <div><strong className={total.sin_respuesta ? 'rojo' : undefined}>{total.sin_respuesta}</strong><span>Abiertas sin primera respuesta</span></div>
+                <div><strong>{porcentaje(total)}</strong><span>{total.convertidas} de {total.consultas} consultas convertidas</span></div>
+              </div>
+              <p className="wa-ayuda">Consultas iniciadas en el período, sin descartadas. Se cuenta una conversión por consulta con proforma y pedido vinculados a una venta aprobada o cerrada, aunque tenga varios productos. El resultado se actualiza al consultar.</p>
+              <div className="ac-tabla-envoltura tabla-desplazable">
+                <table className="ac-tabla" aria-label="Resultados del período por responsable">
+                  <thead><tr><th>Responsable</th>{['Consultas','Abiertas','Vencidas','Sin respuesta','Respuestas útiles','Mediana útil','Con venta','Conversión'].map((titulo) => <th key={titulo} style={numero}>{titulo}</th>)}</tr></thead>
+                  <tbody>
+                    {resultados.map((f) => {
+                      const quien = f.equipo ? null : f.responsable_id ?? 'sin';
+                      return (
+                        <tr key={f.equipo ? 'equipo' : quien}>
+                          <th scope="row">{f.responsable}</th>
+                          <td style={numero}>{f.consultas}</td>
+                          <td style={numero}><Link href={enlace({ cifra: 'abiertas', r: quien })}>{f.abiertas}</Link></td>
+                          <td style={numero}><Link className={f.vencidas ? 'rojo' : undefined} href={enlace({ cifra: 'vencidas', r: quien })}>{f.vencidas}</Link></td>
+                          <td style={numero}>{f.sin_respuesta}</td>
+                          <td style={numero}>{f.utiles}</td>
+                          <td style={numero}>{f.mediana_util == null ? '—' : duracion(f.mediana_util)}</td>
+                          <td style={numero}>{f.convertidas}</td>
+                          <td style={numero}><strong>{porcentaje(f)}</strong></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="wa-ayuda">Seleccione abiertas o vencidas para revisar los casos. La mediana mide el tiempo laboral hasta la primera respuesta útil. Una consulta ya respondida puede seguir vencida mientras espera precio o cierre.</p>
+            </>
+          )}
+        </section>
+      )}
 
       {tarjetas.length === 0 && <p className="wa-ayuda">Todavía no hay solicitudes, avisos ni llamadas en este período.</p>}
       {semanas.map((s) => (
