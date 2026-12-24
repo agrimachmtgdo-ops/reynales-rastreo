@@ -25,7 +25,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /almacen/estiba/anticipo/recibo;Logística, Despacho y Rastreo;No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp/estiba.;
 /almacen/estiba/cuadrilla/[id];Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
 /almacen/estiba/pagar;Logística, Despacho y Rastreo;No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp/estiba.;
-/almacen/estiba/recibo;Logística, Despacho y Rastreo;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";"Se vio sin recibo emitido; falta verla con un pago registrado."
+/almacen/estiba/recibo;Logística, Despacho y Rastreo;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /almacen/precintos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /catalogos;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/alarmas;Administración;Sí;Sí;Sí;Sí;Sí;;
@@ -46,7 +46,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /cobranzas/pedido/[id];Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /comercial/atencion;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /comercial/compradores;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
-/comercial/compradores/[ruc];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;"Se vio sin importaciones; falta verla con datos."
+/comercial/compradores/[ruc];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /comercial/llamadas;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /comercial/prospectos;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /comercial/prospectos/[id];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
@@ -108,7 +108,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /existencias/regularizar;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/reservas;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/vinculos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
-/f/[token];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;"Se vio el aviso de enlace no válido; falta verla con un contrato vigente."
+/f/[token];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
 /finanzas;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/compras;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/compras/[id];Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
@@ -119,12 +119,12 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /finanzas/terceros/[id];Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/ventas;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /instalar;Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
-/login;Páginas externas;No;Sí;No;No;Sí;Página previa al ingreso: aún no se sabe la planta. Conserva la marca original.;
+/login;Páginas externas;No;Sí;Sí;Sí;Sí;Página previa al ingreso: aún no se sabe la planta. Conserva la marca original.;
 /lotes;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /lotes/[id];Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /lotes/[id]/coa;Calidad y Almacenes;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /lotes/ajustes;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
-/lotes/ficha;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;"Se vio el aviso de lote no encontrado; falta verla con un lote entregado."
+/lotes/ficha;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /lotes/movimientos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /lotes/nuevo;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /lotes/plantillas;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
@@ -144,7 +144,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /pedidos/cotizaciones/[id]/proforma;Comercial y Ventas;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /pedidos/cotizaciones/configuracion;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /pedidos/cotizaciones/fichas;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
-/pedidos/cotizaciones/fichas/[producto];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;"Se vio el aviso de ficha no encontrada; falta verla con una ficha cargada."
+/pedidos/cotizaciones/fichas/[producto];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /pedidos/cotizaciones/firmantes;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /pedidos/cotizaciones/nueva;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /pedidos/importar;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
@@ -241,7 +241,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /tesoreria/registrar;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /tesoreria/revisar;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /tipo-cambio;Finanzas;Sí;Sí;Sí;Sí;Sí;;
-/transbordo;Páginas externas;No;No;No;No;No;"Pantalla del operador externo de transbordo; conserva la marca original.";Verla con una cuenta de operador externo.
-/transbordo/[id];Páginas externas;No;No;No;No;No;"Pantalla del operador externo de transbordo; conserva la marca original.";Verla con una cuenta de operador externo.
+/transbordo;Páginas externas;No;Sí;Sí;Sí;Sí;"Pantalla del operador externo de transbordo; conserva la marca original.";
+/transbordo/[id];Páginas externas;No;Sí;Sí;Sí;Sí;"Pantalla del operador externo de transbordo; conserva la marca original.";
 /usuarios;Administración;Sí;Sí;Sí;Sí;Sí;;
-/v/[codigo];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;"Se vio el aviso de enlace no válido; falta verla con un contrato vigente."
+/v/[codigo];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;

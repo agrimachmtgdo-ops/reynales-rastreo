@@ -4,7 +4,7 @@ Panel de operación (Next.js, `apps/despacho`), app de choferes (`apps/`) y base
 
 ## Antes de tocar una pantalla
 
-Lea `docs/ESTANDAR-VISUAL.md`. En resumen:
+`docs/ESTANDAR-VISUAL.md` es una norma permanente aprobada por Gerencia: todo módulo, submódulo, formulario, listado o pantalla nueva la cumple. Léala antes de empezar. En resumen:
 
 - La identidad verde y dorada es la norma de todo el ERP de Yacuiba y se hereda sola. No cree una hoja de estilos propia para una pantalla si ya existe la pieza.
 - No escriba colores a mano: use `var(--c-rol, #respaldo)`. Hay una prueba que lo impide.
