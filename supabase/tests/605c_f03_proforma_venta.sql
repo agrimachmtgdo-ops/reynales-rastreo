@@ -42,7 +42,7 @@ select public.guardar_cotizacion(null, jsonb_build_object('cliente_id', :'cli', 
                     jsonb_build_object('producto_id', :'p2', 'toneladas', 10, 'tolerancia_pct', 5, 'precio_base', 400, 'descuentos', '[]'::jsonb))) as cot \gset
 
 select pg_temp.verificar(pg_temp.error_de(format('select public.generar_pedido_cotizacion(%L)', :'cot')) is not null, 'un borrador no genera pedido');
-update public.cotizaciones set estado='enviada', emitida_en=now(), vence_el=:'hoy'::date+5 where id=:'cot';
+update public.cotizaciones set estado='enviada', lugar_carga_id=(select id from public.ubicaciones where nombre='Planta 6053'), emitida_en=now(), vence_el=:'hoy'::date+5 where id=:'cot';
 insert into public.documentos_comerciales(cotizacion_id,tipo,ruta,sha256,bytes,mime)
  values (:'cot','aceptacion','cotizaciones/6053/aceptacion.pdf',repeat('e',64),1000,'application/pdf');
 select count(*) as facturas from public.erp_facturas \gset
