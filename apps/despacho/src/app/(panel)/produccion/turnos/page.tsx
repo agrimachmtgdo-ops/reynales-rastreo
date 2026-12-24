@@ -250,7 +250,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
 }
 
 /** Turnos v4: color de cada línea (barra a la izquierda de la fila), por orden de la línea en Catálogos. */
-const COLORES_LINEA = ['#00963F', '#E2A900', '#5A371B', '#4F7A8C'];
+const COLORES_LINEA = ['var(--ry-linea-1, #00963F)', 'var(--ry-linea-2, #E2A900)', 'var(--ry-linea-3, #5A371B)', '#4F7A8C'];
 
 type CierreFila = Pick<CierreDia, 'id' | 'linea_id' | 'fecha' | 'estado' | 'envasado_kg' | 'descarte_kg' | 'his_ext_kg' | 'salida_kg'> & { silo?: { codigo: string } | null };
 

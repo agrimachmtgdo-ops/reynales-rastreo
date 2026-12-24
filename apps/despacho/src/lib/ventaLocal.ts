@@ -184,3 +184,88 @@ export function numeroFactura(texto: string | null | undefined): string | null {
 
 /** Texto de la factura en la ficha y la nota impresa. */
 export const textoFactura = (n: string | null | undefined) => numeroFactura(n) ?? 'Sin factura';
+
+// Lista de notas (rediseño 23-dic-2026): estados separados, filtros e indicadores. Solo leen lo que ya entrega vl_notas_lista.
+
+/** Lo que usa la lista de cada nota. «saldo» es el del documento por cobrar; nulo si la nota todavía no lo tiene. */
+export type NotaLista = {
+  codigo: string; unidad_id: string; fecha: string; cliente: string; vendedor: string | null; factura_numero: string | null;
+  estado: string; forma_pago: string; sacos: number; total: number; saldo: number | null;
+};
+type TonoNota = ReturnType<typeof tonoNota>;
+export type EstadoSeparado = { clave: string; texto: string; tono: TonoNota };
+
+const SIN_EFECTO = ['anulada', 'rechazada'];
+export const notaVigente = (estado: string) => !SIN_EFECTO.includes(estado);
+
+/** Estado comercial: si la venta vale, espera a gerencia o quedó sin efecto. */
+export function estadoComercial(n: Pick<NotaLista, 'estado'>): EstadoSeparado {
+  if (n.estado === 'por_aprobar') return { clave: 'por_aprobar', texto: 'Por aprobar', tono: 'espera' };
+  if (!notaVigente(n.estado)) return { clave: n.estado, texto: ESTADOS_NOTA[n.estado]!, tono: tonoNota(n.estado) };
+  return { clave: 'vigente', texto: 'Vigente', tono: 'ok' };
+}
+
+/**
+ * Estado financiero, según el saldo registrado y nunca según la salida: una nota que salió sin cobro registrado no dice «Cobrada».
+ * El saldo baja con cobros y con notas de crédito aprobadas; por eso, a crédito, el saldo en cero se llama «Sin saldo».
+ */
+export function estadoCobro(n: Pick<NotaLista, 'estado' | 'forma_pago' | 'total' | 'saldo'>): EstadoSeparado {
+  if (!notaVigente(n.estado)) return { clave: 'no_corresponde', texto: 'No aplica', tono: 'neutral' };
+  if (n.estado === 'por_aprobar') return { clave: 'en_espera', texto: 'En espera', tono: 'neutral' };
+  if (n.saldo === null || n.saldo === undefined) {
+    return n.estado === 'por_cobrar' ? { clave: 'por_cobrar', texto: 'Por cobrar', tono: 'espera' } : { clave: 'sin_dato', texto: 'Sin dato', tono: 'neutral' };
+  }
+  const saldo = Number(n.saldo);
+  if (saldo <= 0.005) return n.forma_pago === 'credito' ? { clave: 'cobrada', texto: 'Sin saldo', tono: 'ok' } : { clave: 'cobrada', texto: 'Cobrada', tono: 'ok' };
+  return saldo < Number(n.total) - 0.005 ? { clave: 'con_saldo', texto: 'Con saldo', tono: 'espera' } : { clave: 'por_cobrar', texto: 'Por cobrar', tono: 'espera' };
+}
+
+/** Estado logístico: almacén y portería. */
+export function estadoSalida(n: Pick<NotaLista, 'estado'>): EstadoSeparado {
+  if (!notaVigente(n.estado)) return { clave: 'no_corresponde', texto: 'No aplica', tono: 'neutral' };
+  if (n.estado === 'salio') return { clave: 'salio', texto: 'Salió', tono: 'ok' };
+  if (n.estado === 'cargada') return { clave: 'cargada', texto: 'Cargada', tono: 'espera' };
+  if (n.estado === 'lista') return { clave: 'por_cargar', texto: 'Por cargar', tono: 'espera' };
+  return { clave: 'sin_cargar', texto: 'Sin cargar', tono: 'neutral' };
+}
+
+/** Periodos de la lista. «abiertas»: lo que falta aprobar, cobrar, cargar o dar salida, de cualquier fecha. */
+export const PERIODOS_NOTA: Record<string, { texto: string; dias?: number }> = {
+  abiertas: { texto: 'Abiertas' }, hoy: { texto: 'Hoy', dias: 0 }, semana: { texto: 'Últimos 7 días', dias: 7 }, mes: { texto: 'Últimos 30 días', dias: 30 }, todas: { texto: 'Últimos 60 días', dias: 60 },
+};
+export const NOTAS_ABIERTAS = ['por_aprobar', 'por_cobrar', 'lista', 'cargada'];
+export const FILTROS_ESTADO: { grupo: string; opciones: { valor: string; texto: string }[] }[] = [
+  { grupo: 'Comercial', opciones: [{ valor: 'comercial:por_aprobar', texto: 'Por aprobar' }, { valor: 'comercial:vigente', texto: 'Vigente' }, { valor: 'comercial:rechazada', texto: 'Rechazada' }, { valor: 'comercial:anulada', texto: 'Anulada' }] },
+  { grupo: 'Cobro', opciones: [{ valor: 'cobro:por_cobrar', texto: 'Por cobrar' }, { valor: 'cobro:con_saldo', texto: 'Con saldo' }, { valor: 'cobro:cobrada', texto: 'Cobrada o sin saldo' }] },
+  { grupo: 'Despacho', opciones: [{ valor: 'salida:sin_cargar', texto: 'Sin cargar' }, { valor: 'salida:por_cargar', texto: 'Por cargar' }, { valor: 'salida:cargada', texto: 'Cargada' }, { valor: 'salida:salio', texto: 'Salió' }] },
+];
+export const esFiltroEstado = (v: string) => FILTROS_ESTADO.some((g) => g.opciones.some((o) => o.valor === v));
+
+export type FiltroNotas = { texto: string; unidad: string; periodo: string; estado: string };
+const llano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Notas que cumplen los filtros. hoy: fecha de La Paz, AAAA-MM-DD. El texto se busca por palabras en nota, cliente, vendedor y factura. */
+export function filtrarNotas<T extends NotaLista>(notas: T[], f: FiltroNotas, hoy: string): T[] {
+  const dias = PERIODOS_NOTA[f.periodo]?.dias;
+  const desde = dias === undefined ? null : new Date(Date.parse(`${hoy}T00:00:00Z`) - dias * 86400000).toISOString().slice(0, 10);
+  const palabras = llano(f.texto).split(/\s+/).filter(Boolean);
+  const [eje, clave] = f.estado.split(':');
+  const leer = { comercial: estadoComercial, cobro: estadoCobro, salida: estadoSalida }[eje ?? ''];
+  return notas.filter((n) => {
+    if (f.unidad && n.unidad_id !== f.unidad) return false;
+    if (desde ? n.fecha < desde : !NOTAS_ABIERTAS.includes(n.estado)) return false;
+    if (leer && leer(n).clave !== clave) return false;
+    const donde = llano([n.codigo, n.cliente, n.vendedor, numeroFactura(n.factura_numero)].filter(Boolean).join(' '));
+    return palabras.every((p) => donde.includes(p));
+  });
+}
+
+/** Indicadores de las notas visibles. Anuladas y rechazadas se cuentan como notas, pero no suman importe ni sacos. */
+export function indicadoresNotas(notas: NotaLista[]) {
+  const vigentes = notas.filter((n) => notaVigente(n.estado));
+  return {
+    notas: notas.length, sinEfecto: notas.length - vigentes.length,
+    importe: r2(vigentes.reduce((s, n) => s + Number(n.total), 0)), sacos: vigentes.reduce((s, n) => s + Number(n.sacos), 0),
+    aGranel: vigentes.filter((n) => Number(n.sacos) === 0).length, conSalida: vigentes.filter((n) => n.estado === 'salio').length,
+  };
+}

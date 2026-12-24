@@ -54,7 +54,7 @@ export default async function PaginaDispositivos() {
         <div className="rp-tarjeta">
           <h2>Dados de alta</h2>
           {lista.length === 0 ? <p className="vacio-catalogo">Ninguno todavía.</p> : (
-            <table className="cc-tabla">
+            <div className="tabla-desplazable"><table className="cc-tabla">
               <thead><tr><th>Código</th><th>Extrusora</th><th>Firmware</th><th>Último contacto</th><th>Estado</th><th></th></tr></thead>
               <tbody>
                 {lista.map((d) => (
@@ -76,7 +76,7 @@ export default async function PaginaDispositivos() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
         {permisos.esAdmin && <FormularioAlta equipos={equipos} hoy={hoy} />}
