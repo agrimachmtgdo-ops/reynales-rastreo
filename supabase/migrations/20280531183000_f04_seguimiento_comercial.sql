@@ -80,7 +80,7 @@ execute function public.f04__chat();
 -- La visibilidad de WhatsApp depende del chat. Al finalizar el alta, corregir sólo
 -- chats sin dueño disponible. El disparador de chat no vuelve a escribir tarea_id.
 create function public.f04__acceso() returns trigger
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 begin
   update public.wa_conversaciones c set asignado_a=new.responsable_id,actualizado_en=now()
     where c.id=new.conversacion_id and c.asignado_a is distinct from new.responsable_id
@@ -90,7 +90,7 @@ begin
       and exists(select from public.usuarios u where u.id=new.responsable_id and u.activo
          and u.perfiles && array['comercial','gerencia','administrador'] and not public.wa_ausente(u.id));
   return null;
-end $;
+end $$;
 revoke all on function public.f04__acceso() from public, anon, authenticated;
 create trigger f04_acceso after update of tarea_id on public.wa_solicitudes for each row
 when (new.estado in ('abierta','esperando_dato') and new.origen<>'llamada' and new.responsable_id is not null)
