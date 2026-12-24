@@ -7,6 +7,7 @@ import { conLateralVerde } from '@/lib/menuLateral';
 import './menuModulos.css';
 import './compacto.css';
 import './lateralYacuiba.css';
+import './temaYacuiba.css';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
@@ -52,11 +53,11 @@ export default function MarcoPanel({ nombre, permisos, planta, arriba, tactil = 
     </div>
   );
 
-  // Menú verde de Yacuiba: solo en el panel de escritorio; las pantallas táctiles y el menú anterior no cambian.
-  const verde = !tactil && !MENU_ANTERIOR && conLateralVerde(planta);
+  // El color se comparte. Solo la densidad depende del modo táctil.
+  const verde = !MENU_ANTERIOR && conLateralVerde(planta);
 
   return (
-    <div className={tactil ? 'panel-con-menu' : 'panel-con-menu compacto'}>
+    <div className={`panel-con-menu${tactil ? '' : ' compacto'}${verde ? ' ry-tema' : ''}`}>
       {/* Primer elemento con Tab: salta el menú (hasta 25 enlaces) y va directo a la página. */}
       <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>
       <aside className={verde ? 'barra-lateral ry-nav' : 'barra-lateral'}>

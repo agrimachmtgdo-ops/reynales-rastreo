@@ -13,17 +13,17 @@
 
 .aviso-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--a36, 36px); padding: 0 var(--e12, 12px);
-  border: 1px solid #e9ddd2; border-radius: 8px; background: #ffffff; color: #3a2311;
+  border: 1px solid var(--c-linea, #e9ddd2); border-radius: 8px; background: #ffffff; color: var(--c-texto, #3a2311);
   font: inherit; font-size: var(--t14, 14px); font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
-.aviso-chip:hover { background: #f6f1ec; }
-.aviso-chip:focus-visible { outline: 2px solid #5a371b; outline-offset: 2px; }
-.aviso-chip-n { color: #5a371b; font-weight: 700; }
+.aviso-chip:hover { background: var(--c-relleno, #f6f1ec); }
+.aviso-chip:focus-visible { outline: 2px solid var(--c-titulo, #5a371b); outline-offset: 2px; }
+.aviso-chip-n { color: var(--c-titulo, #5a371b); font-weight: 700; }
 .aviso-chip-nota { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .aviso-chip.urgente { border-color: #a3261a; color: #a3261a; }
 .aviso-chip.urgente .aviso-chip-n { color: #a3261a; }
 .aviso-chip-oro { border-color: #9c7400; }
-.aviso-chip-texto { font-weight: 500; color: #5a371b; }
+.aviso-chip-texto { font-weight: 500; color: var(--c-titulo, #5a371b); }
 .aviso-chip:disabled { opacity: .6; cursor: default; }
 span.aviso-chip { cursor: default; white-space: normal; }
 
