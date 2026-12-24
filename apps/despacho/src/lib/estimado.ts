@@ -25,6 +25,8 @@ export interface EstimadoTurno {
   aplica: boolean; desde?: string; hasta?: string; turno_h?: number; factor?: number; capacidad_linea_kg_h?: number | null;
   extrusoras?: ExtrusoraEstimada[]; total_kg?: number; aditivos_kg?: number; aditivos_pct?: number | null; aditivos_receta_pct?: number | null;
   rendimiento_teorico_kg_t?: number | null; materia_prima_kg?: number | null; his_ext_kg?: number | null; his_ext_saldo_kg?: number | null;
+  /** HIS-EXT solo por registro: lo declarado y lo que falta declarar (null = cálculo anterior). */
+  his_ext_registro?: { registrado_kg: number; pendiente_kg: number } | null;
   soya_kg?: number | null; consumo_registrado_kg?: number; envasado_kg?: number;
   /** E3b: estado del turno, silo que se está llenando y lo asentado al cerrar (null = todavía nada). */
   base_kg?: number; estado_turno?: string;

@@ -21,13 +21,14 @@ export default async function LayoutPlanta({ children }: { children: React.React
   const supabase = await crearClienteServidor();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) redirect('/login');
-  const [{ data: perfil }, { data: permisos }] = await Promise.all([
+  const [{ data: perfil }, { data: permisos }, { data: sede }] = await Promise.all([
     supabase.from('usuarios').select('nombre, activo').eq('id', data.claims.sub).maybeSingle(),
     consultarPermisosYModulos(supabase),
+    supabase.from('empresa').select('ciudad').maybeSingle(),
   ]);
   if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} tactil arriba={<ColaPlanta />}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} planta={(sede as { ciudad: string | null } | null)?.ciudad} tactil arriba={<ColaPlanta />}>
       <div className="tn-pagina">{children}</div>
     </MarcoPanel>
   );

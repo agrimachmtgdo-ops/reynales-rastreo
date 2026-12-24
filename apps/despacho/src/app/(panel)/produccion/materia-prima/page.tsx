@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -48,7 +49,7 @@ export default async function PaginaMateriaPrima() {
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/recepciones">Recepciones</Link> › <span>Materia prima</span></p>

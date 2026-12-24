@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -22,7 +23,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   const q = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data, error }, ret, { data: permisos }, pol] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase), supabase.rpc('exi_politica_ver')]);
-  if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
+  if (error) return <><AvisoLectura /><AvisoSaldoProvisional /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as Existencia[]).filter((f) => contiene(q.q, f.codigo, f.producto, f.nave));
   const grupos = agrupar(filas);
   const retenciones = ((ret.data ?? []) as Retencion[]).filter((r) => contiene(q.q, r.lote, r.producto, r.nota));
@@ -32,7 +33,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   const obligatoria = politica?.calidad_obligatoria === true;
   return (
     <>
-      <AvisoLectura />
+      <AvisoLectura /><AvisoSaldoProvisional />
       <Encabezado titulo={TITULO} ayuda="Producto terminado en planta: retenido, reservado, disponible o en carga.">
         <Link className="boton secundario erp-boton-link" href="/existencias/compromisos">Compromisos por fecha</Link>
         <Link className="boton secundario erp-boton-link" href="/lotes">Lotes</Link>

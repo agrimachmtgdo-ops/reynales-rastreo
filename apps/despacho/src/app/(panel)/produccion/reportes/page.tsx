@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -114,7 +115,7 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="rp-pagina tb-pagina rpp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>

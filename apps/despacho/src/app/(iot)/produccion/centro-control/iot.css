@@ -23,7 +23,7 @@
 .iot-con-si { color: #4ADE80; }
 .iot-con-no { color: #CBD5E1; }
 .iot-cabecera .cc-vivo { font-size: 12px; color: #94A3B8; border: 1px solid #33496B; border-radius: 999px; padding: 3px 9px; }
-.iot-cabecera .cc-vivo-si { color: #4ADE80; border-color: #2F6B4A; }
+.iot-cabecera .cc-vivo-si { color: #4ADE80; border-color: var(--c-marca, #2F6B4A); }
 .iot-usuario { font-size: 15px; font-weight: 600; }
 .iot-volver-movil { display: none; color: #fff !important; text-decoration: none; font-weight: 600; }
 
@@ -77,7 +77,7 @@
 .iot-empuje { margin-left: auto; }
 
 .iot-chip { display: inline-block; font-weight: 700; font-size: 14px; padding: 6px 12px; border-radius: 8px; white-space: nowrap; }
-.iot-chip-operando { background: #DCFCE7; color: #166534; }
+.iot-chip-operando { background: var(--c-palido, #DCFCE7); color: var(--c-oscuro, #166534); }
 .iot-chip-detenida { background: #E2E8F0; color: #1E293B; }
 .iot-chip-falla { background: #FEE2E2; color: #991B1B; }
 .iot-chip-sin-senal { background: #F8FAFC; color: #334155; border: 1px dashed #64748B; }
@@ -185,7 +185,7 @@
 .iot-texto-error { color: #991B1B !important; }
 /* Paradas de hoy: ESP32 contra el turno. Ámbar solo para la variación de 5 min o más. */
 .iot-variacion-alta { color: #92400E; background: #FEF3C7; font-weight: 700; }
-.iot-parada-comparada { color: #166534; font-weight: 600; }
+.iot-parada-comparada { color: var(--c-oscuro, #166534); font-weight: 600; }
 .iot-parada-no-reportada, .iot-parada-no-marcada { color: #92400E; font-weight: 600; }
 .iot-parada-prueba, .iot-parada-corta, .iot-parada-en-curso, .iot-parada-sin-datos, .iot-parada-sin-hora { color: var(--iot-sec); }
 /* Sin señal del ESP32: no es parada; gris con borde a rayas para no confundirla con una parada. */
@@ -205,7 +205,7 @@
 .iot-maquina-punto { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff;
   font: 700 12px/1 inherit; color: #fff; background: #64748B; cursor: pointer; box-shadow: 0 1px 4px rgba(15, 23, 42, .35); padding: 0; }
 .iot-maquina-punto.on { outline: 3px solid var(--iot-acento); outline-offset: 2px; }
-.iot-maquina-punto.iot-dato-real { background: #16A34A; }
+.iot-maquina-punto.iot-dato-real { background: var(--c-marca, #16A34A); }
 .iot-maquina-punto.iot-dato-estimado { background: var(--iot-acento); }
 .iot-maquina-punto.iot-dato-desactualizado { background: #B45309; }
 .iot-maquina-etiqueta { position: absolute; transform: translate(-50%, -50%); background: rgba(255, 255, 255, .95); border: 1px solid var(--iot-borde);
@@ -220,7 +220,7 @@
 .iot-medicion dd { margin: 2px 0 0; }
 .iot-medicion dd.iot-n { font-size: 20px; }
 .iot-dato-estado { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid transparent; }
-.iot-dato-estado.iot-dato-real { background: #DCFCE7; color: #166534; }
+.iot-dato-estado.iot-dato-real { background: var(--c-palido, #DCFCE7); color: var(--c-oscuro, #166534); }
 .iot-dato-estado.iot-dato-estimado { background: #DBEAFE; color: #1E40AF; }
 .iot-dato-estado.iot-dato-simulado { background: #F5F3FF; color: #5B21B6; border: 1px dashed #7C3AED; }
 .iot-dato-estado.iot-dato-desactualizado { background: #FEF3C7; color: #92400E; }
@@ -233,7 +233,7 @@
 /* Línea de tiempo de hoy */
 .iot-tiempo { position: relative; height: 28px; border-radius: 6px; background: #F8FAFC; border: 1px solid var(--iot-borde); overflow: hidden; }
 .iot-tramo { position: absolute; top: 0; bottom: 0; }
-.iot-tramo-marcha { background: #16A34A; }
+.iot-tramo-marcha { background: var(--c-marca, #16A34A); }
 .iot-tramo-parada { background: #94A3B8; }
 .iot-tramo-sin-senal { background: repeating-linear-gradient(135deg, #fff 0 4px, #CBD5E1 4px 6px); }
 .iot-tiempo-ahora { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--iot-texto); }
@@ -268,4 +268,4 @@
 /* Auditoría 20-dic: aviso «en marcha sin turno abierto» (ámbar con figura y palabra). */
 .iot-aviso-turno { border-left: 4px solid #B45309; background: #FFFBEB; }
 .iot-aviso-turno b { color: #92400E; }
-.iot-pruebas { margin: 12px 16px 0; padding: 10px 14px; border: 1px solid #E2A900; border-radius: 8px; background: #FFF7DD; color: #5A371B; font-size: 14px; line-height: 20px; }
+.iot-pruebas { margin: 12px 16px 0; padding: 10px 14px; border: 1px solid #E2A900; border-radius: 8px; background: #FFF7DD; color: var(--c-titulo, #5A371B); font-size: 14px; line-height: 20px; }
