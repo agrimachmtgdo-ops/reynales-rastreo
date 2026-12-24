@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INICIAL, type CatalogoCaipj, type PrecioReferencia } from '../src/lib/gd/caipj/catalogo.ts';
+import { conCaipj, conPrecio, deCaipj, INICIAL, type CatalogoCaipj, type PrecioReferencia } from '../src/lib/gd/caipj/referencias.ts';
 import { clasificarCaipj, pendientesCaipj, type Lista } from '../src/lib/gd/caipj/clasificar.ts';
-import { VACIO, type Catalogo } from '../src/lib/gd/catalogo/catalogo.ts';
+import { hojasCaipj } from '../src/lib/gd/caipj/hojas.ts';
+import { deArchivo, enArchivo, VACIO, type Catalogo } from '../src/lib/gd/catalogo/catalogo.ts';
 import { interpretar, type DatosLeidos } from '../src/lib/gd/lectura/interpretar.ts';
 import type { Documento } from '../src/lib/gd/lectura/verificacion.ts';
 import { conciliar } from '../src/lib/gd/sin/conciliar.ts';
@@ -37,4 +38,12 @@ test('sin precio autorizado, sin toneladas o sin decidir el producto, la quincen
 test('una venta vigente sin su PDF o sin productos no desaparece', () => {
   const k = clasificarCaipj(mes([doc(A, [L(H, 10, 11200)])], [A, B]), VACIO, CON); assert.equal(k.sin_detalle.length, 1); assert.deepEqual(pendientesCaipj(k, 2), ['Facturas sin productos leídos: 1']);
   const fuera = clasificarCaipj(mes([doc(A, [L(H, 10, 11200)]), doc(B, [L(H, 4, 2800)])], [A]), VACIO, CON).ventas.find((v) => v.numero === '2')!; assert.equal(fuera.lista, 'por_validar'); assert.match(fuera.por, /no está en el sin/i);
+});
+test('las hojas del Excel llevan los datos del punto 11 y cada venta una sola vez', () => {
+  const k = clasificarCaipj(mes(), VACIO, CON); const hs = hojasCaipj(k, 'Nota'); const h = (n: string) => hs.find((x) => x.nombre === n)!; const cel = (n: string, i: number, t: string) => h(n).filas[i]![h(n).columnas.findIndex(([x]) => x === t)]; for (const t of ['Identificación del comprador', 'Razón social', 'Número de factura', 'CUF', 'Fecha de emisión', 'Producto', 'Cantidad', 'Unidad original', 'Cantidad en TM', 'Precio fiscal por TM, en Bs', 'Precio de referencia por TM', 'Importe con precio de referencia', 'Documento de respaldo']) assert.ok(h('CAIPJ nacionales').columnas.some(([x]) => x === t), t);
+  assert.deepEqual([h('CAIPJ nacionales').filas.length, h('CAIPJ exportaciones').filas.length, h('CAIPJ otros').filas.length], [2, 1, 4]); assert.deepEqual(['Cantidad en TM', 'Importe fiscal, en Bs', 'Importe con precio de referencia'].map((t) => cel('CAIPJ nacionales', 0, t)), [10, 7000, 1000]); assert.equal(cel('CAIPJ otros', 0, 'Situación'), 'Por validar'); assert.equal(cel('CAIPJ resumen', 1, 'Estado'), 'Sin movimiento'); for (const x of hs) for (const f of x.filas) assert.ok(f.length <= x.columnas.length, x.nombre);
+});
+test('el catálogo guardado conserva nombres y precios, y un precio no pisa a otro', () => {
+  const t = conCaipj(enArchivo(VACIO, 'hoy'), CON); assert.deepEqual(deCaipj(t), CON); assert.deepEqual(deArchivo(t), VACIO); assert.deepEqual(deCaipj(enArchivo(VACIO, 'hoy')), INICIAL); assert.deepEqual(deCaipj(JSON.stringify({ caipj: { correspondencias: [{ texto: 'X', codigo: 'OTRO' }], precios: [{ ...P, valor: '100' }, { ...P, desde: 'ayer' }] } })), { correspondencias: [], precios: [] });
+  assert.throws(() => conPrecio(CON, { ...P, desde: '2026-06-30', hasta: '2026-07-31' }), /Ya hay un precio/); assert.throws(() => conPrecio(INICIAL, { ...P, respaldo: '' }), /Ministerio/); assert.throws(() => conPrecio(INICIAL, { ...P, hasta: '2027-01-15' }), /misma gestión/); assert.equal(conPrecio(CON, { ...P, desde: '2026-07-01', hasta: '2026-07-31' }).precios.length, 2);
 });

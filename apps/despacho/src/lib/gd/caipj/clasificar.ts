@@ -7,7 +7,7 @@ import type { Catalogo } from '../catalogo/catalogo.ts';
 import { cufDe } from '../lectura/verificacion.ts';
 import { vigente, type Conciliacion, type Renglon } from '../sin/conciliar.ts';
 import { movimientos, revisionDocumental, type Movimiento } from '../sin/ventas.ts';
-import { esCodigo, identificar, precioDe, PRODUCTOS_CAIPJ, type CatalogoCaipj, type CodigoCaipj } from './catalogo.ts';
+import { esCodigo, identificar, precioDe, PRODUCTOS_CAIPJ, type CatalogoCaipj, type CodigoCaipj } from './referencias.ts';
 
 export type Lista = 'nacional' | 'exportacion' | 'por_validar' | 'excluida';
 const redondo = (n: number, d: number) => Math.round((n + Number.EPSILON) * 10 ** d) / 10 ** d;

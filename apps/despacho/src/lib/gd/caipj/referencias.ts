@@ -30,3 +30,17 @@ export function identificar(texto: string, clase: Clase, cat: CatalogoCaipj): Id
 export function precioDe(cat: CatalogoCaipj, codigo: CodigoCaipj, fecha: string, operacion: PrecioReferencia['operacion'] = 'venta_nacional'): (PrecioReferencia & { valor_tm: number }) | null {
   const p = cat.precios.filter((x) => x.codigo === codigo && x.operacion === operacion && x.valor > 0 && !!x.hasta && vigenteEn(x, fecha) && !!x.autoriza.trim() && x.respaldo.trim().length >= 5).at(-1); return p ? { ...p, valor_tm: p.unidad === 'KG' ? p.valor * 1000 : p.valor } : null;
 }
+
+/** Va dentro del mismo archivo que el catálogo de unidades. Lo que falta, no se entiende o no tiene respaldo se descarta: no se completa. */
+export const conCaipj = (archivo: string, c: CatalogoCaipj): string => JSON.stringify({ ...(JSON.parse(archivo) as object), caipj: c }, null, 1);
+export function deCaipj(archivo: string): CatalogoCaipj {
+  const x = (JSON.parse(archivo) as { caipj?: { correspondencias?: unknown; precios?: unknown } }).caipj; const filas = (y: unknown) => (Array.isArray(y) ? (y as Record<string, unknown>[]).filter((r) => r && typeof r === 'object') : []); const t = (y: unknown) => (typeof y === 'string' ? y : ''); const dia = (y: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(t(y)); if (!x) return structuredClone(INICIAL);
+  const correspondencias = filas(x.correspondencias).flatMap((r): Correspondencia[] => (t(r.texto) && (r.codigo === '' || esCodigo(t(r.codigo))) ? [{ texto: denominacion(t(r.texto)), codigo: r.codigo as Correspondencia['codigo'], respaldo: t(r.respaldo), autoriza: t(r.autoriza) }] : []));
+  const precios = filas(x.precios).flatMap((r): PrecioReferencia[] => (esCodigo(t(r.codigo)) && dia(r.desde) && dia(r.hasta) && typeof r.valor === 'number' && r.valor > 0 && (r.moneda === 'BOB' || r.moneda === 'USD') && (r.unidad === 'TM' || r.unidad === 'KG') && (r.operacion === 'venta_nacional' || r.operacion === 'exportacion') ? [{ codigo: r.codigo as CodigoCaipj, desde: t(r.desde), hasta: t(r.hasta), moneda: r.moneda, unidad: r.unidad, operacion: r.operacion, valor: r.valor, respaldo: t(r.respaldo), autoriza: t(r.autoriza) }] : []));
+  return { correspondencias, precios };
+}
+/** Un precio nuevo. No reemplaza a otro: si dos rigen el mismo día, primero hay que ponerle fecha final al anterior. */
+export function conPrecio(c: CatalogoCaipj, p: PrecioReferencia): CatalogoCaipj {
+  if (!(p.valor > 0)) throw new Error('Escriba el precio.'); if (!p.desde || !p.hasta || p.hasta < p.desde || p.desde.slice(0, 4) !== p.hasta.slice(0, 4)) throw new Error('Escriba desde y hasta cuándo rige, dentro de la misma gestión.'); if (p.respaldo.trim().length < 5) throw new Error('Escriba qué comunicación o disposición del Ministerio lo respalda.'); if (!p.autoriza.trim()) throw new Error('Escriba quién de Gerencia lo autoriza.');
+  if (c.precios.some((x) => x.codigo === p.codigo && x.operacion === p.operacion && x.desde <= p.hasta && x.hasta >= p.desde)) throw new Error('Ya hay un precio de ese producto en esas fechas. Quítelo o cambie las fechas.'); return { ...c, precios: [...c.precios, p] };
+}

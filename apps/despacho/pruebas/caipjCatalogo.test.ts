@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { identificar, INICIAL, precioDe, PRODUCTOS_CAIPJ, type CatalogoCaipj, type PrecioReferencia } from '../src/lib/gd/caipj/catalogo.ts';
+import { identificar, INICIAL, precioDe, PRODUCTOS_CAIPJ, type CatalogoCaipj, type PrecioReferencia } from '../src/lib/gd/caipj/referencias.ts';
 
 /** CAIPJ-01. Todo es ficticio. La misma regla se prueba en la base (607). */
 const es = (t: string, c: CatalogoCaipj = INICIAL, clase: Parameters<typeof identificar>[1] = 'sin_clasificar') => { const x = identificar(t, clase, c); return `${x.situacion}/${x.codigo}`; };

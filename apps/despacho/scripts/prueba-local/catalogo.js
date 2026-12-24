@@ -6,7 +6,7 @@ const diceCat = (t, mal = false) => { $('cat-dice').textContent = t; $('cat-dice
 /** Una fila por producto y unidad de las ventas del mes. Se vuelve a armar solo si cambian las facturas o el catálogo: así no borra lo que se está escribiendo. */
 let claveCat = '';
 function verCatalogo() {
-  const ms = hecho ? movimientos(hecho, cat).filter((m) => m.vigente) : []; $('caja-catalogo').hidden = !ms.length; $('cat-guardar').className = JSON.stringify(cat) === catGuardado ? '' : 'fuerte'; const clave = JSON.stringify([ms.map((m) => [m.renglon.fila?.autorizacion, m.n, m.nombre, m.unidad]), cat]); if (!ms.length || clave === claveCat) return; claveCat = clave;
+  const ms = hecho ? movimientos(hecho, cat).filter((m) => m.vigente) : []; $('caja-catalogo').hidden = !ms.length; $('cat-guardar').className = JSON.stringify(cat) === catGuardado && JSON.stringify(propio) === propioGuardado ? '' : 'fuerte'; const clave = JSON.stringify([ms.map((m) => [m.renglon.fila?.autorizacion, m.n, m.nombre, m.unidad]), cat]); if (!ms.length || clave === claveCat) return; claveCat = clave;
   const g = new Map(); for (const m of ms) { const k = `${m.nombre}|${m.conversion.por === 'documento' ? 'x' : unidadDe(m.unidad) === 'peso' ? 'peso' : m.unidad}|${m.mercado}|${m.moneda}`; const x = g.get(k) ?? { m, n: 0 }; x.n++; g.set(k, x); }
   const t = $('cat-tabla'); t.replaceChildren(); const cab = nodo('tr', undefined, t); for (const x of ['Producto en la factura', 'Mercado', 'Renglones', 'Qué es', 'Unidad', 'Kilos por unidad', 'Precio por tonelada: mínimo', 'Máximo', 'Máximo de toneladas']) nodo('th', x, cab);
   filasCat = [...g.values()].map(({ m, n }) => {
@@ -41,8 +41,8 @@ function verCorreccion(c, p) {
   const sigue = pasosDe(e); if (!sigue.length) return; const f = nodo('div', undefined, d, { className: 'marcas' }); const quien = campo(f, 'Quién da este paso', 18); const nota = campo(f, 'Nota o documento', 24); const dice = nodo('p', '', d, { className: 'error' });
   for (const s of sigue) nodo('button', { por_autorizar: 'Revisada: pedir autorización', aprobada: 'Gerencia autoriza', rechazada: 'Rechazar', regularizacion_pendiente: 'Falta regularizar ante el SIN', regularizada: 'Ya se regularizó ante el SIN' }[s] ?? CORRECCION[s], f).onclick = () => { try { const x = pasar(c, s, quien.value, hoyBo(), nota.value); cat = { ...cat, correcciones: cat.correcciones.map((y) => (y === c ? x : y)) }; recalcular(); } catch (z) { dice.textContent = z.message; } };
 }
-$('cat-guardar').onclick = () => { catGuardado = JSON.stringify(cat); nodo('a', undefined, undefined, { href: direccion(enArchivo(cat, cuando()), 'application/json'), download: 'Catalogo_GD_PRIVADO.json' }).click(); diceCat('Guardado como Catalogo_GD_PRIVADO.json en la carpeta Descargas.'); recalcular(); };
-$('cat-abrir').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { cat = deArchivo(await f.text()); catGuardado = JSON.stringify(cat); diceCat('Catálogo abierto.'); } catch (x) { diceCat(x.message, true); } e.target.value = ''; recalcular(); };
+$('cat-guardar').onclick = () => { catGuardado = JSON.stringify(cat); propioGuardado = JSON.stringify(propio); nodo('a', undefined, undefined, { href: direccion(conCaipj(enArchivo(cat, cuando()), propio), 'application/json'), download: 'Catalogo_GD_PRIVADO.json' }).click(); diceCat('Guardado como Catalogo_GD_PRIVADO.json en la carpeta Descargas.'); recalcular(); };
+$('cat-abrir').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const x = await f.text(); cat = deArchivo(x); propio = deCaipj(x); catGuardado = JSON.stringify(cat); propioGuardado = JSON.stringify(propio); diceCat('Catálogo abierto.'); } catch (x) { diceCat(x.message, true); } e.target.value = ''; recalcular(); };
 
 /** Un respaldo de anulación que no se pudo identificar solo: una persona dice de qué factura anulada es, y queda su nombre. */
 function verVinculo(a) {
