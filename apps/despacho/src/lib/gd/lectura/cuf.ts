@@ -2,17 +2,21 @@
  * CUF en el navegador, con el algoritmo público del SIN; la que decide es la base (gd__cuf_leer), que lo vuelve a comprobar.
  *
  * El dígito verificador solo cubre la primera parte. El final es el código de control del SIN: si se pierde o cambia un carácter ahí, el CUF se
- * descifra igual. Por eso «descifrado» no es «íntegro»: `completo` dice si el final tiene los 15 caracteres de los que publica el SIN, y que sean
- * los correctos solo lo prueba otra lectura independiente que diga lo mismo.
+ * descifra igual. Por eso «descifrado» no es «íntegro»: `habitual` dice si el final tiene los 15 caracteres vistos hasta ahora. No es una
+ * regla: con otro largo no se descarta, se pide que dos fuentes digan lo mismo. Que sean los correctos solo lo prueba otra lectura independiente igual.
  */
-export interface Cuf { nit: string; fecha: string; sucursal: number; puntoVenta: number; numero: string; tipoFactura: number; sector: number; control: string; completo: boolean }
+export interface Cuf { nit: string; fecha: string; sucursal: number; puntoVenta: number; numero: string; tipoFactura: number; sector: number; control: string; habitual: boolean }
 
 const CONTROL = 15;
 
 export const limpiarCuf = (t: string | null | undefined): string => (t ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 
+const yaLeidos = new Map<string, Cuf | null>();
+/** Descifrar cuesta, y comparar todas las facturas de un mes entre sí lo pide miles de veces: cada CUF se descifra una sola vez. */
 export function leerCuf(texto: string | null | undefined): Cuf | null {
-  const v = limpiarCuf(texto);
+  const v = limpiarCuf(texto); const ya = yaLeidos.get(v); if (ya !== undefined) return ya; if (yaLeidos.size > 5000) yaLeidos.clear(); const k = descifrar(v); yaLeidos.set(v, k); return k;
+}
+function descifrar(v: string): Cuf | null {
   if (!/^[0-9A-F]{37,80}$/.test(v)) return null;
   let hallado: Cuf | null = null;
   for (let l = 36; l <= Math.min(v.length - 1, 45); l++) {
@@ -29,7 +33,7 @@ export function leerCuf(texto: string | null | undefined): Cuf | null {
     const nit = d.slice(0, 13).replace(/^0+/, '');
     if (nit.length < 5 || [34, 35, 36].some((k) => d[k] === '0') || !Number(d.slice(39, 49))) continue;
     if (hallado) return null; // dos lecturas posibles: no se elige
-    hallado = { nit, fecha, sucursal: Number(d.slice(30, 34)), tipoFactura: Number(d[36]), sector: Number(d.slice(37, 39)), numero: String(Number(d.slice(39, 49))), puntoVenta: Number(d.slice(49, 53)), control: v.slice(l), completo: v.length - l === CONTROL };
+    hallado = { nit, fecha, sucursal: Number(d.slice(30, 34)), tipoFactura: Number(d[36]), sector: Number(d.slice(37, 39)), numero: String(Number(d.slice(39, 49))), puntoVenta: Number(d.slice(49, 53)), control: v.slice(l), habitual: v.length - l === CONTROL };
   }
   return hallado;
 }

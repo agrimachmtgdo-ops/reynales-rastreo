@@ -1,10 +1,9 @@
 'use client';
 import { useState } from 'react';
+import { kilosDe } from '@/lib/gd/lectura/texto';
 import type { LineaTexto } from '../acciones';
 
 export const VACIO: LineaTexto = { clase: 'producto', codigo: '', descripcion: '', producto_id: '', unidad: '', cantidad: '', kg_unidad: '', precio: '', descuento: '', importe: '' };
-/** Kilos que dice la propia unidad. Las demás (quintal, bolsa, unidad) las aclara la persona: no se suponen. */
-export const kilosDe = (unidad: string): string => { const u = unidad.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase(); return /^(KILOGRAMOS?|KILOS?|KGS?\.?)$/.test(u) ? '1' : /^(TONELADAS?( METRICAS?)?|TM|TN|T)\.?$/.test(u) ? '1000' : ''; };
 
 /** Los renglones de la factura. Viajan juntos en un campo oculto; la base vuelve a hacer las cuentas. */
 export default function Renglones({ iniciales, productos }: { iniciales: LineaTexto[]; productos: { id: string; nombre: string }[] }) {

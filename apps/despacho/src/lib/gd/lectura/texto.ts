@@ -5,6 +5,8 @@ export interface LineaLeida { codigo: string; descripcion: string; unidad: strin
 export interface Celda { t: string; x0: number; x1: number }
 export interface Renglon { y: number; h: number; celdas: Celda[]; t: string; palabras: Palabra[] }
 
+/** Kilos por unidad, como en la base (gd__kg_unidad): solo las que no admiten duda. Un quintal o una bolsa pueden pesar distinto. */
+export const kilosDe = (unidad: string): string => { const u = unidad.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); return /^(KILOGRAMOS?|KILOS?|KGS?\.?)$/.test(u) ? '1' : /^(TONELADAS?( METRICAS?)?|TM|TN|T)\.?$/.test(u) ? '1000' : ''; };
 export const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 
 /**

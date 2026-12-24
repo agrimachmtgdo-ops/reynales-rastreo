@@ -6,13 +6,14 @@ import { leerCuf } from './cuf.ts';
 import { cambioCuadra, cambioImplicito, importeEsperado, totalEsperado, type DatosLeidos } from './interpretar.ts';
 import { decimalesDe } from './texto.ts';
 import type { Celda, Hoja } from './libro.ts';
-import { compararCuf, cufFirme, discrepa, enlaceCuf, raizCuf, resuelta, type Probada, type Respaldos } from './resumen.ts';
+import { compararCuf, cufFirme, discrepa, enlaceCuf, raizCuf, resuelta, type Marca, type Probada, type Respaldos } from './resumen.ts';
 
 /** Lo leído de un archivo, con lo que marcó la persona. */
-export interface Documento extends Probada { n: number; archivo: string; datos: DatosLeidos | null; paginas: string; motivos: string[] }
+export interface Documento extends Probada { n: number; archivo: string; datos: DatosLeidos | null; paginas: string; motivos: string[]; /** Lo que se marca solo al conciliar: toneladas e Incoterm. */ aparte?: Record<string, Marca> }
 export const esAnulacion = (x: Documento): boolean => x.datos?.documento === 'anulacion';
 /** Su CUF: el del QR si se descifra; si no, el impreso. */
 export const cufDe = (x: Pick<Probada, 'qr' | 'texto'>): string => (leerCuf(x.qr) ? x.qr : leerCuf(x.texto) ? x.texto : '');
+const otroLargo = (x: Documento) => !leerCuf(cufDe(x))?.habitual;
 const igualNumero = (a: Documento, b: Documento) => !!a.datos?.numero && a.datos.numero === b.datos?.numero && a.datos.emisor_nit === b.datos.emisor_nit;
 
 /**
@@ -38,9 +39,9 @@ export function relacionar(xs: Documento[]): Map<Documento, Relacion> {
 export function facturaAnulada(a: Documento, xs: Documento[]): { factura: Documento | null; posibles: Documento[]; texto: string } {
   const fs = xs.filter((x) => x.leida && !esAnulacion(x)); const cuales = (ys: Documento[]) => ys.map((y) => `la factura ${y.n}`).join(' o '); const factura = fs.find((x) => enlaceCuf(a, x) === 'identico') ?? null; if (factura) return { factura, posibles: [], texto: `Vinculada con la factura ${factura.n}: CUF completo e idéntico` };
   const parecidas = fs.filter((x) => enlaceCuf(a, x) === 'posible');
-  if (parecidas.length) return { factura: null, posibles: parecidas, texto: `Posible coincidencia con ${cuales(parecidas)}, pendiente de revisión: ${discrepa(a) ? 'el QR y el CUF impreso de este respaldo no dicen lo mismo' : !cufFirme(a) ? 'el CUF de este respaldo está incompleto' : parecidas.every((x) => !cufFirme(x)) ? 'el CUF de la factura está incompleto o tiene una discrepancia sin resolver' : 'el CUF empieza igual y termina distinto'}` };
+  if (parecidas.length) return { factura: null, posibles: parecidas, texto: `Posible coincidencia con ${cuales(parecidas)}, pendiente de revisión: ${discrepa(a) ? 'el QR y el CUF impreso de este respaldo no dicen lo mismo' : otroLargo(a) ? 'el CUF de este respaldo puede estar recortado' : parecidas.every((x) => !cufFirme(x) || otroLargo(x)) ? 'el CUF de la factura puede estar recortado o tiene una discrepancia sin resolver' : 'el CUF empieza igual y termina distinto'}` };
   if (raizCuf(a)) return { factura: null, posibles: [], texto: 'Sin su factura: el CUF no es el de ninguna de las que se leyeron' };
-  const posibles = fs.filter((x) => igualNumero(a, x)); return { factura: null, posibles, texto: posibles.length ? `Posible coincidencia con ${cuales(posibles)}, pendiente de revisión: ${a.qr || a.texto ? 'el CUF está incompleto' : 'no se leyó el CUF'} y solo coincide el número` : 'Pendiente de revisión: no se leyó un CUF completo ni hay una factura con ese número' };
+  const posibles = fs.filter((x) => igualNumero(a, x)); return { factura: null, posibles, texto: posibles.length ? `Posible coincidencia con ${cuales(posibles)}, pendiente de revisión: ${a.qr || a.texto ? 'el CUF no se descifra' : 'no se leyó el CUF'} y solo coincide el número` : 'Pendiente de revisión: no se leyó un CUF completo ni hay una factura con ese número' };
 }
 /** Los respaldos distintos y cómo quedaron, para el resumen. */
 export function respaldos(xs: Documento[]): Respaldos {
@@ -69,7 +70,7 @@ export function controlar(x: Documento, r: Relacion): Control[] {
   const cuenta = (control: string, esperado: number | null, leido: number | null, falta: string, redondeo = 0) => { if (esperado === null || leido === null) return pone(control, 'No se puede comprobar', falta, esperado, leido); const dif = Math.round((leido - esperado) * 100) / 100; pone(control, dif === 0 ? 'Cumple' : Math.abs(dif) <= redondeo ? 'Redondeo' : 'No cumple', '', esperado, leido, dif); };
   const c = compararCuf(x.qr, x.texto); const k = leerCuf(cufDe(x)); const iguales = (nombre: string, a: string, b: string) => pone(nombre, !a || !b ? 'No se puede comprobar' : a === b ? 'Cumple' : 'No cumple', '', a, b);
   pone('CUF: QR igual al impreso', c === 'iguales' ? 'Cumple' : discrepa(x) ? (resuelta(x) ? 'Distintos, resuelto' : 'Distintos: bloqueada') : 'Falta comparar con el original', discrepa(x) && resuelta(x) ? `El impreso es ${{ qr: 'el del QR', texto: 'el leído del papel', ninguno: 'ninguno de los dos', '': '' }[x.igual]}. Lo resolvió ${x.resolvio}.` : c === 'iguales' ? '' : c, x.qr, x.texto);
-  pone('CUF completo', !k ? 'No cumple' : k.completo ? 'Cumple' : 'No cumple', k ? `Final de ${k.control.length} caracteres` : 'No se descifra', 15, k ? k.control.length : null);
+  pone('CUF completo', !k ? 'No cumple' : k.habitual || cufFirme(x) ? 'Cumple' : 'Por revisar', !k ? 'No se descifra' : `Final de ${k.control.length} caracteres${k.habitual ? '' : `, y lo habitual son 15. ${cufFirme(x) ? 'El QR y lo impreso son idénticos' : 'Puede estar recortado: compárelo con el original'}`}`, 15, k ? k.control.length : null);
   iguales('NIT del emisor: CUF y factura', k?.nit ?? '', d.emisor_nit); iguales('Número: CUF y factura', k?.numero ?? '', d.numero ? String(Number(d.numero)) : ''); iguales('Fecha: CUF y factura', k?.fecha ?? '', d.fecha_emision);
   pone('CUF no repetido', r.repite ? 'Repetida' : k ? 'Cumple' : 'No se puede comprobar', r.repite ? `Mismo CUF completo o mismo archivo que la factura ${r.repite.n}` : '');
   if (r.parecidas.length && !r.repite) pone('CUF parecido al de otra', 'Por revisar', `Empieza igual que el de ${docs(r.parecidas)}, pero no son idénticos o alguno está incompleto.`); if (r.posibles.length) pone('Posible anulación', 'Por revisar', `Ver ${docs(r.posibles)}. No la quita de las ventas.`);

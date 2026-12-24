@@ -10,6 +10,10 @@ la exactitud.
 corrige la revisión 5 (`GD-03-LECTURA.md`, «Productos, gastos, moneda y tipo de cambio»). Se repite con los mismos documentos, en la modalidad de
 regresión, desde la revisión 6.
 
+**Tercera prueba (revisión 6, noviembre de 2026):** 19 facturas y 1 respaldo de anulación. Según la auditoría independiente, las 19 coincidieron con el
+registro del SIN en CUF, número, fecha, identificación e importe, sin diferencias. Las siete exportaciones salieron con la razón social cortada. La revisión 7
+la corrige y hace la conciliación dentro del mismo programa.
+
 ## Un solo archivo
 
 `node scripts/prueba-local.mjs` (en `apps/despacho`) arma **un archivo HTML** con el lector del panel y sus motores dentro. En Windows se abre con doble
@@ -20,11 +24,26 @@ clic en Edge o Chrome: sin instalar nada, sin Node y sin permisos de administrad
 | No se conecta | La política de contenido del archivo solo permite lo que lleva dentro. Se probó forzando una conexión |
 | Exige estar sin red | No deja elegir archivos con conexión. Si vuelve, se detiene. Si Windows insiste en que hay red, la persona confirma que la quitó y el resumen lo dice |
 | No guarda por su cuenta | Las facturas quedan en memoria y se olvidan al cerrar. La persona puede bajar el resumen y el Excel |
-| No pasa de lo autorizado | Lee hasta 20 documentos (regresión) o 20 facturas distintas (integral) y, del SIN, solo noviembre de 2026 |
+| Cada modalidad tiene su límite | La conciliación lee todas las facturas del mes. Las pruebas de lectura, hasta 20. La estructura del archivo del SIN se guarda solo para noviembre de 2026 |
 | No describe a una sola | Con menos de 5 facturas no hay resumen; un grupo de una o dos se junta con otro |
 | Se comprueba antes | Lee una factura ficticia, como PDF y como foto, antes de aceptar una real |
 
-## Dos modalidades
+## Conciliar un mes con el SIN
+
+Es lo que el programa ofrece al abrirse. Se eligen los PDF del mes y el CSV del SIN tal como se descarga, en cualquier orden. No hay que copiar ni pegar nada.
+Las reglas están en `GD-03-CONCILIACION-SIN.md`, «Conciliación en el equipo». **Es una muestra de validación nueva cada mes, aparte de la regresión:** no comparte con
+ella resumen, límites ni marcas.
+
+Después de conciliar, cada factura muestra quién comprueba cada dato. Lo que coincide con el SIN dice «Coincide con el archivo del SIN» y no se marca. A mano
+quedan 2 datos en una venta nacional y 11 en una exportación; antes eran 16 en cualquiera. Lo que no coincide vuelve a la persona.
+
+| Archivo | Lleva datos fiscales | Para quién |
+|---|---|---|
+| `Conciliacion_SIN_2026-11_PRIVADO.xlsx` | **Sí.** Queda en el equipo. Ocho hojas, con productos, anulaciones y consolidado por quincena y mercado | Contabilidad y Gerencia |
+| `Resumen_conciliacion_2026-11.txt` | No, solo conteos | Se puede entregar |
+| `Rotulos_respaldos_anulacion.txt` | No, solo palabras de formulario | Se puede entregar. Aparece si de un respaldo no se leyó el CUF o el número |
+
+## Dos modalidades de prueba
 
 | | Regresión | Integral |
 |---|---|---|
@@ -68,17 +87,17 @@ autorización de Gerencia.** Cada hoja lo dice en su segundo renglón.
 
 | Pregunta | Meta propuesta |
 |---|---|
-| ¿El CUF termina siempre en 15 caracteres? | Se confirma con 10 o más facturas distintas cuyo QR completo una persona halló idéntico al CUF impreso. **Una sola en contra la niega** |
+| ¿El CUF termina en 15 caracteres en esta muestra? | Se responde con 10 o más facturas distintas cuyo QR completo una persona halló idéntico al CUF impreso. **Es un dato de la muestra, no una regla del lector** |
 | ¿Se leen bien NIT, número, fecha, moneda y total? | 95 % en digitales, 80 % en escaneadas |
 | ¿Los renglones salen completos y las cuentas cuadran? | 90 % en digitales |
 | ¿Hubo datos mal leídos sin aviso? | **Ninguno** |
 
-Confirmar el largo es una estadística: no valida ninguna factura ni cambia la validación fiscal, que está en la base.
+El largo es una estadística: no valida ni descarta ninguna factura, ni cambia la validación fiscal, que está en la base.
 
-## Archivo de ventas del SIN
+## Estructura del archivo del SIN
 
-Autorizado solo noviembre de 2026 y solo su estructura. Las filas de otro mes se cuentan y no se analizan; un archivo sin filas de ese mes se rechaza. Se
-entrega `Estructura_ventas_SIN.txt`: títulos, tipos, formatos y conteos.
+`Estructura_ventas_SIN.txt` sigue disponible para noviembre de 2026, el único mes autorizado: títulos, tipos, formatos y conteos. Se usó para armar la
+conciliación.
 
 ## Si algo falla
 

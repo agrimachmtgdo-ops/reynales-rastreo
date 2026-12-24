@@ -64,6 +64,15 @@ avisa y no se cambia. Solo cuando el impreso se puede leer de dos maneras («11.
 **Hojas escaneadas.** Primero se endereza la hoja (hasta 2,5 grados). Si algún renglón de productos no sale entero, se lee otra vez solo la tabla, ampliada,
 y se conserva la lectura más completa, sin mezclar números de dos lecturas. Lo que falta queda vacío y se avisa.
 
+## Razón social en varios renglones
+
+Una razón social larga se parte en varios renglones, sobre todo en las exportaciones. El lector tomaba solo el primero. Ahora junta lo que sigue en la misma
+columna hasta el próximo rótulo, con el rótulo arriba o al medio y con su traducción debajo. No arrastra la dirección ni lo que está a la derecha, y no completa
+nada que no esté impreso: tampoco con el nombre del SIN.
+
+Límite: si un renglón de otro dato queda debajo del nombre, sin rótulo, a la misma distancia y sin parecer una dirección, se juntaría. La conciliación con el SIN lo
+muestra como diferencia.
+
 ## Respaldos de anulación
 
 Una hoja que habla de una anulación y no es una factura es un respaldo (`documento: 'anulacion'`). No se registra como factura ni cuenta como venta. Una
@@ -121,9 +130,10 @@ dan exactamente lo mismo**. Si no, bloquea la validación hasta que Contabilidad
 crea otra: se avisa en la que está. Vale también para una provisional y para el mismo archivo cargado dos veces, aunque su CUF no se lea. Si
 está en un expediente que la persona no puede ver, se le dice que existe, sin decir cuál.
 
-**Supuesto por confirmar.** El SIN no publica el largo del código de control; su ejemplo tiene 15. La prueba local con facturas reales
-(`GD-03-PRUEBA-LOCAL.md`) lo dirá. Si hubiera otro largo, esas facturas quedan bloqueadas, no perdidas, y se ajusta en un solo lugar:
-`gd__cuf_integro`.
+**El largo no es una regla.** El SIN no publica el largo del código de control; su ejemplo tiene 15, y también las muestras vistas hasta ahora. Eso no alcanza
+para fijarlo. Desde la revisión 7, el lector local no descarta un CUF por su largo: vale si el QR y lo impreso son idénticos, o si es idéntico en el archivo del
+SIN, y uno más largo se lee entero. Leído de un solo lado no se sabe si está recortado, y lo mira una persona. En el panel, un final de otro largo tampoco se
+descarta: queda retenido hasta que Contabilidad o Gerencia lo compare. Esa retención está en un solo lugar, `gd__cuf_integro`, y no se cambió en esta revisión.
 
 ## Qué se valida
 

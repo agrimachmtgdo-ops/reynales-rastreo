@@ -4,7 +4,7 @@
  */
 import { leerCuf, limpiarCuf } from './cuf.ts';
 import { detalle, type Columna } from './detalle.ts';
-import { cifra, decimalesDe, llano, renglones, separador, type LineaLeida, type Pagina, type Renglon } from './texto.ts';
+import { cifra, decimalesDe, llano, renglones, separador, type Celda, type LineaLeida, type Pagina, type Renglon } from './texto.ts';
 
 export { cifra, renglones, separador } from './texto.ts';
 export type { LineaLeida, Pagina, Palabra } from './texto.ts';
@@ -12,9 +12,14 @@ export interface DatosLeidos {
   cuf: string; cufs: { n: number; cuf: string }[]; emisor_nit: string; numero: string; fecha_emision: string; comprador: string; comprador_nit: string; moneda: 'BOB' | 'USD' | ''; tipo_cambio: number | null; incoterm: string;
   mercaderia: number | null; flete_nacional: number | null; flete_internacional: number | null; otros_gastos: number | null; descuento: number | null; total: number | null; total_bob: number | null; lineas: LineaLeida[];
   /** Un respaldo de anulación no es una factura: no se registra ni se cuenta como venta. anulada: es la factura, con «ANULADA» escrito encima. */
-  documento: 'factura' | 'anulacion'; anulada: boolean; fecha_anulacion: string; motivo_anulacion: string;
+  documento: 'factura' | 'anulacion'; anulada: boolean; fecha_anulacion: string; motivo_anulacion: string; /** En un respaldo sin CUF o sin número: cómo está hecho, sin sus datos. */ rotulos?: string[];
   /** Lo que está impreso, tal cual, y de dónde salió cada gasto y subtotal: para comparar, no para calcular. */
   exportacion: boolean; moneda_impresa: string; tipo_cambio_impreso: string; subtotal: number | null; gastos: { rotulo: string; valor: number; campo: string }[]; notas: string[];
+}
+/** Un CUF más largo que los vistos hasta ahora seguiría en el renglón de abajo: en su misma columna, sin rótulo y después de un renglón lleno. */
+function colaDe(rs: Renglon[], k: number, rotulo: { x0: number }, junto: string): string {
+  const hexa = (t: string) => /^[0-9A-F ]+$/.test(llano(t)); const ultimo = rs[k]!.celdas.filter((z) => hexa(z.t) && z.x1 > rotulo.x0 - 20).at(-1); const x = rs[k + 1]; if (!ultimo || !x || x.y - rs[k]!.y > rs[k]!.h * 1.8) return '';
+  const suyas = x.celdas.filter((z) => z.x1 > rotulo.x0 - 20); const sigue = suyas.length === 1 && hexa(suyas[0]!.t) && Math.abs(suyas[0]!.x0 - ultimo.x0) < 3 ? limpiarCuf(suyas[0]!.t) : ''; const largo = limpiarCuf(ultimo.t).length; return sigue && sigue.length <= largo && junto.length % largo === 0 && leerCuf(junto + sigue) ? sigue : '';
 }
 /** Busca el CUF junto a su rótulo. Suele venir partido en varias líneas: se unen hasta que se descifra. */
 function buscarCuf(rs: Renglon[]): string {
@@ -25,7 +30,7 @@ function buscarCuf(rs: Renglon[]): string {
     for (const x of rs[i]!.celdas) if (x.x0 > c.x0 && x !== c && /^[0-9A-F ]{4,}$/.test(llano(x.t))) trozos.push(limpiarCuf(x.t));
     for (let k = i; k <= Math.min(i + 6, rs.length - 1); k++) {
       if (k > i) { const x = rs[k]!.celdas.filter((z) => /^[0-9A-F ]{3,}$/.test(llano(z.t)) && z.x1 > c.x0 - 20).map((z) => limpiarCuf(z.t)); if (x.length) trozos.push(...x); else if (trozos.length) break; }
-      const junto = trozos.join(''); if (junto.length >= 50 && leerCuf(junto)?.completo) return junto;
+      const junto = trozos.join(''); if (junto.length >= 50 && leerCuf(junto)?.habitual) return junto + colaDe(rs, k, c, junto);
     }
     const junto = trozos.join(''); if (junto.length >= 30) return junto.slice(0, 80);
   }
@@ -54,6 +59,41 @@ function valorDe(rs: Renglon[], rotulo: RegExp, sirve: (t: string) => string): s
   return '';
 }
 
+const COMPRADOR = /^(NOMBRE ?\/ ?RAZON SOCIAL|RAZON SOCIAL|SENOR(ES)?|NOMBRE|CLIENTE|COMPRADOR|IMPORTADOR)(\s*\([^)]*\))?\s*:?\s*/;
+/** Otro rótulo del encabezado: ahí termina el nombre, a su derecha o hacia abajo. */
+const OTRO_ROTULO = /^[^:]{2,45}:|^(NIT|CI|CEX|COD|CODIGO|FECHA|LUGAR|DIRECCION|DOMICILIO|INCOTERM|MONEDA|TIPO DE CAMBIO|PUERTO|PAIS|TELEFONO|NANDINA|CANTIDAD|DESCRIPCION|DETALLE)\b/;
+const DOMICILIO = /^(AV|AVDA|AVENIDA|CALLE|CLL|CRA|CARRERA|JR|JIRON|PJ|PASAJE|KM|CARRETERA|URB|MZA?|PARQUE INDUSTRIAL)\b[. ]/;
+/**
+ * La razón social completa. Una larga se parte en varios renglones, y su rótulo puede quedar arriba, al medio o llevar debajo su traducción entre
+ * paréntesis. Se junta lo que sigue en la misma columna hasta el próximo rótulo. No se completa con nada que no esté impreso ahí.
+ */
+function razonSocial(rs: Renglon[]): string {
+  for (const [i, r] of rs.entries()) for (const c of r.celdas) {
+    const m = COMPRADOR.exec(llano(c.t)); if (!m) continue;
+    const pegado = c.t.slice(m[0].length).trim(); const esRotulo = (z: Celda) => OTRO_ROTULO.test(llano(z.t)); const cerca = [rs[i - 1], r, rs[i + 1]].filter((x): x is Renglon => !!x && Math.abs(x.y - r.y) < r.h * 1.3);
+    // En la columna del valor, lo que hay antes del próximo rótulo o de un hueco grande. A la izquierda: si hay un rótulo, ese renglón ya es de otro dato.
+    const lado = (x: Renglon, desde: number) => {
+      const zs = x.celdas.filter((z) => z.x0 >= desde); const mio: Celda[] = []; for (const z of zs) { if (esRotulo(z) || (mio.length && z.x0 - mio.at(-1)!.x1 > x.h * 4)) break; mio.push(z); }
+      return { y: x.y, h: x.h, mio, rotulo: x.celdas.some((z) => z.x0 < desde && z.x1 > c.x0 - r.h && !/^\(|\)$/.test(z.t)) };
+    };
+    const propio = pegado ? '' : lado(r, c.x1).mio.map((z) => z.t).join(' '); const inicio = pegado ? c.x0 + ((c.x1 - c.x0) * m[0].length) / Math.max(1, c.t.length) : Math.min(Infinity, ...cerca.flatMap((x) => lado(x, c.x1).mio.slice(0, 1).map((z) => z.x0))); if (inicio === Infinity) continue;
+    const sigue = (paso: 1 | -1) => {
+      const ls: { y: number; h: number; t: string }[] = []; let previo = { y: r.y, h: r.h };
+      for (let k = i + paso; rs[k] && ls.length < 7; k += paso) {
+        const l = lado(rs[k]!, inicio - r.h * 0.7); const salto = Math.abs(l.y - previo.y); if (l.rotulo || salto > Math.max(previo.h, r.h) * 2.2) break; if (!l.mio.length || l.mio[0]!.x0 > inicio + r.h * 1.5) continue;
+        const t = l.mio.map((z) => z.t).join(' '); if (/^\(/.test(t) || (DOMICILIO.test(llano(t)) && /\d|S\/N/i.test(t)) || !/\p{L}/u.test(t)) break; ls.push({ y: l.y, h: l.h, t }); previo = l;
+      } return ls;
+    };
+    const abajo = sigue(1); let arriba = pegado ? [] : sigue(-1);
+    // Lo de arriba solo es suyo si el rótulo está al medio: sin nada en su renglón, o con tantos renglones arriba como abajo.
+    if ((pegado || propio) && arriba.length !== abajo.length) arriba = [];
+    // Un salto más grande que el de sus propios renglones separa un dato del siguiente.
+    const saltos = abajo.map((l, k) => l.y - (k ? abajo[k - 1]!.y : pegado || propio ? r.y : arriba[0]?.y ?? r.y)); const corte = saltos.findIndex((x, k) => k > 0 && x > Math.min(...saltos.slice(0, k)) * 1.25);
+    const t = [...arriba.reverse().map((l) => l.t), pegado || propio, ...(corte < 0 ? abajo : abajo.slice(0, corte)).map((l) => l.t)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 200);
+  }
+  return '';
+}
+
 const EMPIEZA = /^(SUB ?-?TOTAL|TOTAL|DESCUENTO|MONTO|IMPORTE|FLETE|TRANSPORTE|SEGURO|GASTO|COSTO|OTROS|PRECIO|VALOR)/;
 /** Renglones con su importe a la derecha. Un rótulo largo se parte en dos o tres renglones y la cifra queda en uno solo: aquí se vuelve a juntar. */
 function partidas(rs: Renglon[], decimal: ',' | '.'): { rotulo: string; valor: number | null }[] {
@@ -76,7 +116,14 @@ function partidas(rs: Renglon[], decimal: ',' | '.'): { rotulo: string; valor: n
 const suma = (...xs: (number | null)[]) => Math.round(xs.reduce<number>((s, x) => s + (x ?? 0), 0) * 100) / 100;
 /** En un respaldo de anulación el CUF puede estar en cualquier lugar y sin su rótulo: vale solo si se descifra y está completo. */
 function cufSuelto(rs: Renglon[]): string {
-  const ts = rs.flatMap((r) => r.t.split(/[^0-9A-Fa-f]+/)).filter((x) => x.length >= 8); for (let i = 0; i < ts.length; i++) { let j = ''; for (let k = i; k < Math.min(i + 5, ts.length); k++) { j += ts[k]!; if (leerCuf(j)?.completo) return limpiarCuf(j); } } return '';
+  const ts = rs.flatMap((r) => r.t.split(/[^0-9A-Fa-f]+/)).filter((x) => x.length >= 8); for (let i = 0; i < ts.length; i++) { let j = ''; for (let k = i; k < Math.min(i + 5, ts.length); k++) { j += ts[k]!; if (leerCuf(j)?.habitual) return limpiarCuf(j); } } return '';
+}
+
+const ROTULOS = new Set('A AL ANULACION ANULADA ANULADO ANULAR AUTORIZACION BS CI CEX CLIENTE COD CODIGO COMPLEMENTO CONSTANCIA CONTROL CUF CUFD DE DEL DIGITAL DOCUMENTO EL ELECTRONICA EMISION EMISOR EN ESTADO FACTURA FACTURACION FECHA FISCAL HORA IDENTIFICACION IMPORTE IMPUESTOS LA LINEA MODALIDAD MONTO MOTIVO N NACIONALES NIT NO NOMBRE NRO NUMERO O PUNTO RAZON RECEPCION REGISTRO REPORTE RESPUESTA SECTOR SERVICIO SIAT SIN SISTEMA SOCIAL SOLICITUD SUCURSAL TIPO TOTAL TRANSACCION USUARIO VALIDA VENTA VERIFICACION Y'.split(' '));
+/** Cómo está hecho un documento, sin copiar sus datos: quedan solo palabras de esta lista, que son de formulario; lo demás se dice qué es. */
+export function sinDatos(rs: Renglon[]): string[] {
+  const forma = (t: string) => { const x = llano(t).replace(/^[^A-Z0-9]+|[^A-Z0-9:]+$/g, ''); if (!x) return ''; const p = x.replace(/:$/, ''); return ROTULOS.has(p) ? x : /^\d+$/.test(p) ? `[${p.length} dígitos]` : /^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/.test(p) ? '[fecha]' : /^\d{1,2}:\d\d(:\d\d)?$/.test(p) ? '[hora]' : /^[\d.,]+$/.test(p) ? '[cifra]' : /^[0-9A-F]{10,}$/.test(p) ? `[código de ${p.length}]` : '[texto]'; };
+  return rs.map((r) => r.celdas.map((c) => c.t.split(/\s+|(?<=\p{L}:)|(?<=\p{L})\/(?=\p{L})/u).map(forma).filter(Boolean).join(' ').replace(/\[texto\]( \[texto\])+/g, '[texto]')).filter(Boolean).join(' | ')).filter(Boolean).slice(0, 80);
 }
 
 export function interpretar(paginas: Pagina[]): DatosLeidos {
@@ -92,7 +139,7 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
     const t = detalle(rs, decimal, cols); if (t) { d.lineas.push(...t.lineas); cols = t.cols; deducido ||= t.deducido; }
     // La hoja que habla de una anulación y no es una factura es su respaldo. En la factura misma, «ANULADA» es un sello o su estado, solo en su renglón.
     const esFactura = /DERECHO A CREDITO FISCAL/.test(todoTexto) || !!t; if (esFactura) hojaDeFactura = true; if (dice && !esFactura) hojaDeAnulacion = true; if (esFactura && [...palabras, ...rs.flatMap((r) => r.celdas)].some((c) => /^(FACTURA |ESTADO ?:? ?)?ANULAD[AO]$/.test(llano(c.t).trim()))) d.anulada = true;
-    d.motivo_anulacion ||= valorDe(rs, /MOTIVO( DE( LA)? ANULACION)?\s*:?/, (x) => x.replace(/^[\s:]+/, '').trim()).slice(0, 200);
+    d.comprador ||= razonSocial(rs); d.motivo_anulacion ||= valorDe(rs, /MOTIVO( (DE )?(LA )?ANULACION)?\s*:?/, (x) => x.replace(/^[\s:]+/, '').trim()).slice(0, 200);
     const cambio = valorDe(rs, /TIPO DE CAMBIO[^\d:=]*:?/, (x) => { const m = /^[^\d]*?(?:1\s*[^\d=]{1,12}=\s*[^\d]{0,6})?(\d[\d.,]*)/.exec(x); return m && !/[A-Z]{3,}[^=]*$/.test(llano(x.slice(0, x.indexOf(m[1]!))).replace(/OFICIAL|USD|BOB|DOLAR|EXCHANGE|RATE/g, '')) ? m[1]! : ''; });
     if (cambio && !d.tipo_cambio_impreso) { d.tipo_cambio_impreso = cambio; lecturasCambio = tasas(cambio, decimal); }
     const campo = valorDe(rs, /^(TIPO DE )?MONEDA[^:]*:?/, (x) => (monedaDe(x) ? x.replace(/^[\s:]+/, '').trim() : '')); if (campo && !monedas.campo) { monedas.campo = monedaDe(campo); d.moneda_impresa = campo.slice(0, 60); }
@@ -104,7 +151,6 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
       const f = /FECHA[^\d]{0,25}(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(l); if (f) { const v = `${f[3]}-${f[2]!.padStart(2, '0')}-${f[1]!.padStart(2, '0')}`; if (/ANULACION|SOLICITUD/.test(f[0])) d.fecha_anulacion ||= v; else d.fecha_emision ||= v; }
       r.celdas.forEach((c, k) => {
         const u = llano(c.t); const resto = (re: RegExp) => { const m = re.exec(u); if (!m) return null; const x = c.t.slice(m[0].length).trim(); return x || r.celdas[k + 1]?.t || ''; };
-        if (!d.comprador) d.comprador = resto(/^(NOMBRE ?\/ ?RAZON SOCIAL|RAZON SOCIAL|SENOR(ES)?|NOMBRE|CLIENTE|COMPRADOR|IMPORTADOR)\s*:?\s*/) ?? '';
         if (!d.comprador_nit) d.comprador_nit = (resto(/^(NIT ?\/ ?CI ?\/ ?CEX|NIT ?\/ ?CI|NRO\.? ?DOCUMENTO|DOCUMENTO)\s*:?\s*/) ?? '').slice(0, 30);
       });
       if (!d.incoterm) d.incoterm = uno(/INCOTERM[^:]*:?\s+([A-Z]{3})\b/);
@@ -128,7 +174,7 @@ export function interpretar(paginas: Pagina[]): DatosLeidos {
     }
   }
   d.cuf = d.cufs[0]?.cuf ?? ''; if (deducido) d.notas.push('No se leyeron los títulos de la tabla: los renglones se reconocieron porque cantidad por precio da el importe. Compárelos con el original.');
-  if (hojaDeAnulacion) { if (hojaDeFactura) d.anulada = true; else d.documento = 'anulacion'; }
+  if (hojaDeAnulacion) { if (hojaDeFactura) d.anulada = true; else { d.documento = 'anulacion'; if (!d.cuf || !d.numero) d.rotulos = todo.flatMap((p) => sinDatos(p.rs)); } }
   // Moneda de origen: la que dicen los rótulos. Si se contradicen, no se elige.
   const dichas = [...new Set([monedas.campo, monedas.total, monedas.detalle].filter(Boolean))]; const una = dichas.length === 1 ? dichas[0]! : ''; if (dichas.length > 1) d.notas.push(`La moneda figura de más de una manera: ${dichas.join(' y ')}.`);
   if (una && !d.moneda_impresa) d.moneda_impresa = una; if (una === 'USD' || una === 'BOB') d.moneda = una; else if (una) d.notas.push(`La factura está en ${d.moneda_impresa}: el sistema solo registra dólares y bolivianos.`);

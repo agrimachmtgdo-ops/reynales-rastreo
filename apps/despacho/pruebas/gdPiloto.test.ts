@@ -86,7 +86,9 @@ test('un CUF vincula solo si está completo, es idéntico y no tiene una discrep
   const cambiado = `${K.slice(0, -1)}${K.endsWith('A') ? 'B' : 'A'}`; const x = (qr: string, texto = qr, m: Partial<Probada> = {}) => una({ qr, texto, ...m }); const con = (y: Probada, z = x(K)) => [enlaceCuf(z, y), enlaceCuf(y, z)];
   assert.deepEqual(con(x(K)), ['identico', 'identico']); assert.deepEqual(con(x('', K)), ['identico', 'identico']); assert.deepEqual(con(x(K.toLowerCase())), ['identico', 'identico']);
   for (const y of [x(cambiado), x(K.slice(0, -1)), x(`${K}0`), x(K, cambiado), x(K, K.slice(0, -1)), x(K, cambiado, { igual: 'qr' }), x(K, cambiado, { igual: 'ninguno', resolvio: 'gerencia' }), x('', K.slice(0, -6))]) assert.deepEqual(con(y), ['posible', 'posible'], `${y.qr} ${y.texto}`);
-  assert.deepEqual(con(x(cufFicticio(74, { sucursal: 1 }))), ['distinto', 'distinto']); assert.deepEqual(con(x('', '')), ['distinto', 'distinto']); assert.deepEqual([enlaceCuf(x(K.slice(0, -1)), x(K.slice(0, -1))), enlaceCuf(x('', ''), x('', ''))], ['posible', 'distinto']);
+  assert.deepEqual(con(x(cufFicticio(74, { sucursal: 1 }))), ['distinto', 'distinto']); assert.deepEqual(con(x('', '')), ['distinto', 'distinto']); assert.deepEqual([enlaceCuf(x('', K.slice(0, -1)), x('', K.slice(0, -1))), enlaceCuf(x('', ''), x('', ''))], ['posible', 'distinto']);
+  // El largo no es una regla: con otro final, vale si el QR y lo impreso son idénticos; de un solo lado, no se sabe si está recortado.
+  for (const y of [`${K}7B`, K.slice(0, -2)]) { assert.deepEqual(con(x(y), x(y)), ['identico', 'identico']); assert.deepEqual(con(x(y), x('', y)), ['posible', 'posible']); assert.equal(cufFirme(x(y, '')), ''); }
   assert.equal(cufFirme(x(K, cambiado, { igual: 'qr', resolvio: 'contabilidad' })), K); assert.equal(cufFirme(x(cambiado, K, { igual: 'texto', resolvio: 'gerencia' })), K);
 });
 test('comparación del QR con lo impreso', () => {

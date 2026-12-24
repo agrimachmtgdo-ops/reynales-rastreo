@@ -56,9 +56,16 @@ export const sectorDe = (x: Pick<Probada, 'qr' | 'texto'>): string => { const s 
  * factura. No identifica: el código de control pudo leerse mal o ser de otro documento.
  */
 export const raizCuf = (x: Pick<Probada, 'qr' | 'texto'>): string => { const v = limpiarCuf(leerCuf(x.qr) ? x.qr : x.texto); const k = leerCuf(v); return k ? v.slice(0, v.length - k.control.length) : ''; };
-/** El CUF con el que se puede vincular: completo y sin una discrepancia abierta. Si no, vacío. */
+/** El CUF del documento, si se descifra y no tiene una discrepancia abierta. Si no, vacío. */
+export function cufElegido(x: Pick<Probada, 'qr' | 'texto' | 'igual' | 'resolvio' | 'marcas'>): string {
+  const abierta = discrepa(x); if (abierta && !(x.igual && x.resolvio && x.igual !== 'ninguno')) return ''; const v = limpiarCuf(abierta && x.igual === 'texto' ? x.texto : x.qr || x.texto); return leerCuf(v) ? v : '';
+}
+/**
+ * El CUF con el que se puede vincular. Ningún largo es una regla: un final de otro largo vale si el QR y lo impreso son idénticos. Leído de un solo lado
+ * no se sabe si está recortado, y lo mira una persona. Contra el archivo del SIN se compara entero, tenga el largo que tenga.
+ */
 export function cufFirme(x: Pick<Probada, 'qr' | 'texto' | 'igual' | 'resolvio' | 'marcas'>): string {
-  const abierta = discrepa(x); if (abierta && !(x.igual && x.resolvio && x.igual !== 'ninguno')) return ''; const v = limpiarCuf(abierta && x.igual === 'texto' ? x.texto : x.qr || x.texto); return leerCuf(v)?.completo ? v : '';
+  const v = cufElegido(x); return v && (leerCuf(v)!.habitual || (limpiarCuf(x.qr) === v && limpiarCuf(x.texto) === v)) ? v : '';
 }
 type ConCuf = Pick<Probada, 'huella' | 'qr' | 'texto' | 'igual' | 'resolvio' | 'marcas'>;
 /** identico: el mismo CUF completo. posible: el mismo comienzo, pero otro final, un CUF incompleto o una discrepancia abierta. distinto: lo demás. */
@@ -129,6 +136,6 @@ export function resumenEnTexto(r: Resumen, nombres: Record<string, string>, equi
     const t = g.todas!; s.push(`${nombres[k] ?? k}: ${!t.evaluadas && t.no_figura && !t.sin_revisar ? 'ninguna factura lo trae' : `${porcentaje(t)}${t.no_figura ? `. No figura en ${pocas(t.no_figura)}` : ''}`}`);
     if (t.evaluadas) for (const [n, x] of Object.entries(g)) if (n !== 'todas' && (x.evaluadas || x.sin_revisar)) s.push(`   ${n}: ${x.evaluadas && x.evaluadas < GRUPO ? `menos de ${GRUPO} evaluadas` : porcentaje(x)}`);
   }
-  s.push('', 'CUF', `QR y CUF impreso leídos iguales por el programa: ${r.cuf.iguales} de ${r.cuf.de}${Object.keys(r.cuf.resto).length ? `. Las demás: ${c(r.cuf.resto)}` : ''}`, `Discrepancias: ${r.cuf.discrepancias}. Sin resolver por Contabilidad o Gerencia: ${r.cuf.sin_resolver}`, `Con un QR que no es del SIN: ${pocas(r.cuf.qr_de_otra_direccion)}`, `QR completos: ${r.cuf.qr_completos}. Largo de su final (largo: facturas): ${c(r.cuf.largo_final)}`, `QR iguales al CUF impreso, comparados por una persona: ${r.cuf.confirmadas_a_mano}`, `Regla de los 15 caracteres: ${r.cuf.regla_de_15}. Es una estadística: no valida ninguna factura`);
+  s.push('', 'CUF', `QR y CUF impreso leídos iguales por el programa: ${r.cuf.iguales} de ${r.cuf.de}${Object.keys(r.cuf.resto).length ? `. Las demás: ${c(r.cuf.resto)}` : ''}`, `Discrepancias: ${r.cuf.discrepancias}. Sin resolver por Contabilidad o Gerencia: ${r.cuf.sin_resolver}`, `Con un QR que no es del SIN: ${pocas(r.cuf.qr_de_otra_direccion)}`, `QR completos: ${r.cuf.qr_completos}. Largo de su final (largo: facturas): ${c(r.cuf.largo_final)}`, `QR iguales al CUF impreso, comparados por una persona: ${r.cuf.confirmadas_a_mano}`, `Final de 15 caracteres en las comparadas a mano: ${{ confirmada: 'en todas', 'no se cumple': 'no en todas', 'faltan facturas': 'faltan facturas para decirlo' }[r.cuf.regla_de_15]}. Es una estadística, no una regla, y no valida ninguna factura`);
   return s.join('\n');
 }

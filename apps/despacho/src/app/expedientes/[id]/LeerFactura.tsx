@@ -9,7 +9,8 @@ import { enCampo } from '@/lib/gd/textos';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { comprobarLectura, registrarLeida, type Comparacion, type LineaTexto, type Sugerencia } from '../acciones';
 import { subirVersion } from '../subir';
-import Renglones, { kilosDe } from './Renglones';
+import { kilosDe } from '@/lib/gd/lectura/texto';
+import Renglones from './Renglones';
 
 const CONTRASTAR = 'Falta una segunda lectura que diga lo mismo: Contabilidad deberá compararlo con el original antes de validarla.';
 const RESULTADO: Record<string, { texto: string; clase: string }> = {

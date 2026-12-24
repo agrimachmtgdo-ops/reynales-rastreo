@@ -29,10 +29,10 @@ export const aumentos = (letra: number): number[] => [46, 60, 34].map((alto) => 
 /** Une los renglones hasta que el CUF se descifra completo. Lo que haya antes (hasta dos renglones) o después no es del CUF. */
 export function unirCuf(renglones: string[]): string {
   const r = renglones.map(limpiarCuf).filter((x) => x.length > 2);
-  for (let i = 0; i < Math.min(3, r.length); i++) { let j = ''; for (const x of r.slice(i, i + 7)) { j += x; if (leerCuf(j)?.completo) return j; } }
+  for (let i = 0; i < Math.min(3, r.length); i++) { let j = ''; for (const x of r.slice(i, i + 7)) { j += x; if (leerCuf(j)?.habitual) return j; } }
   return '';
 }
 /** Una sola respuesta completa: esa. Dos respuestas completas que se contradicen: ninguna, y lo compara una persona. Lo incompleto no opina. */
 export function acordar(lecturas: string[]): { cuf: string; contradice: boolean } {
-  const distintas = [...new Set(lecturas.filter((x) => leerCuf(x)?.completo))]; return { cuf: distintas.length === 1 ? distintas[0]! : '', contradice: distintas.length > 1 };
+  const distintas = [...new Set(lecturas.filter((x) => leerCuf(x)?.habitual))]; return { cuf: distintas.length === 1 ? distintas[0]! : '', contradice: distintas.length > 1 };
 }

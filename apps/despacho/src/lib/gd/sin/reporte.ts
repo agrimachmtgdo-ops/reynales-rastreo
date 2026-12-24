@@ -19,6 +19,9 @@ const CLAVES: Record<Clave, { nombre: string; es: RegExp }> = {
   importe: { nombre: 'Importe total de la venta', es: /^IMPORTE TOTAL( DE)?( LA)?( VENTA)?$/ },
   estado: { nombre: 'Estado', es: /^ESTADO( DE LA)?( FACTURA)?$/ },
 };
+/** Las que además usa la conciliación local. Si falta una, su dato no se compara; no impide lo demás. */
+type Otra = 'comprador_nit' | 'complemento' | 'comprador' | 'exportacion' | 'descuento';
+const OTRAS: Record<Otra, RegExp> = { comprador_nit: /^NIT CI( CEX)?( DEL)? CLIENTE$/, complemento: /^COMPLEMENTO$/, comprador: /^NOMBRE O RAZON SOCIAL$/, exportacion: /^EXPORTACIONES Y OPERACIONES EXENTAS$/, descuento: /^DESCUENTOS BONIFICACIONES Y REBAJAS SUJETAS AL IVA$/ };
 /** Las 24 columnas del Registro de Ventas Estándar, según la guía del SIN. */
 const TITULOS = ['N', 'ESPECIFICACION', 'FECHA DE LA FACTURA', 'N DE LA FACTURA', 'CODIGO DE AUTORIZACION', 'NIT CI CLIENTE', 'COMPLEMENTO', 'NOMBRE O RAZON SOCIAL', 'IMPORTE TOTAL DE LA VENTA', 'IMPORTE ICE', 'IMPORTE IEHD', 'IMPORTE IPJ', 'TASAS', 'OTROS NO SUJETOS AL IVA', 'EXPORTACIONES Y OPERACIONES EXENTAS', 'VENTAS GRAVADAS A TASA CERO', 'SUBTOTAL', 'DESCUENTOS BONIFICACIONES Y REBAJAS SUJETAS AL IVA', 'IMPORTE GIFT CARD', 'IMPORTE BASE PARA DEBITO FISCAL', 'DEBITO FISCAL', 'ESTADO', 'CODIGO DE CONTROL', 'TIPO DE VENTA'];
 /** Los mismos de gd_estados_fiscales en la base, que es la que decide. */
@@ -58,7 +61,8 @@ export function fechaSin(c: Celda): string {
   const [a, m, dia] = d ? [d[3]!, d[2]!, d[1]!] : i ? [i[1]!, i[2]!, i[3]!] : ['', '', '']; if (!a || Number(m) > 12) return t;
   return `${a}-${m.padStart(2, '0')}-${dia.padStart(2, '0')}`;
 }
-const texto = (c: Celda) => (c === null || c === undefined ? '' : c instanceof Date ? fechaSin(c) : String(c).trim());
+/** Una celda como texto, tal como vino. */
+export const texto = (c: Celda) => (c === null || c === undefined ? '' : c instanceof Date ? fechaSin(c) : String(c).trim());
 
 export function filasSin(t: Tabla): { filas: FilaSin[]; sin_datos: number } {
   const { fecha, numero, autorizacion, importe, estado } = t.columnas as Record<Clave, number>; const decimal = separador(t.cuerpo.map((x) => (typeof x.c[importe] === 'string' ? (x.c[importe] as string).trim() : '')));
@@ -66,6 +70,16 @@ export function filasSin(t: Tabla): { filas: FilaSin[]; sin_datos: number } {
   const son = t.cuerpo.filter((x) => ![fecha, numero, autorizacion].every((k) => vacia(x.c[k])));
   return { sin_datos: t.cuerpo.length - son.length, filas: son.map(({ n, c }) => { const v = c[importe]; const i = typeof v === 'number' ? v : cifra(texto(v), decimal); return { fila: n, autorizacion: texto(c[autorizacion]), numero: texto(c[numero]), fecha: fechaSin(c[fecha]), importe: i === null ? texto(v) : i.toFixed(8).replace(/\.?0+$/, ''), estado: texto(c[estado]) }; }) };
 }
+
+/** Una fila con todo lo que se compara y, en `celdas`, lo que vino en el archivo sin tocar. */
+export interface FilaCompleta extends FilaSin { comprador_nit: string; complemento: string; comprador: string; exportacion: number | null; descuento: number | null; celdas: Celda[]; /** Tiene más celdas que títulos: sus columnas están corridas. */ corrida: boolean }
+export function filasCompletas(filas: Celda[][], t: Tabla): FilaCompleta[] {
+  const titulos = filas[t.titulos]!; const de = (re: RegExp) => { const d = titulos.flatMap((c, i) => (re.test(llano(c)) ? [i] : [])); return d.length === 1 ? d[0]! : -1; }; const o = Object.fromEntries(Object.entries(OTRAS).map(([k, re]) => [k, de(re)])) as Record<Otra, number>;
+  const decimal = separador(t.cuerpo.flatMap((x) => [t.columnas.importe!, o.exportacion, o.descuento].map((k) => texto(x.c[k])))); const n = (c: Celda) => (typeof c === 'number' ? c : cifra(texto(c), decimal));
+  const celdas = new Map(t.cuerpo.map((x) => [x.n, x.c])); return filasSin(t).filas.map((f) => { const c = celdas.get(f.fila)!; return { ...f, comprador_nit: texto(c[o.comprador_nit]), complemento: texto(c[o.complemento]), comprador: texto(c[o.comprador]), exportacion: n(c[o.exportacion]), descuento: n(c[o.descuento]), celdas: c, corrida: c.slice(titulos.length).some((x) => !vacia(x)) }; });
+}
+/** V, A, C, L o vacío si no se reconoce. */
+export const estadoFiscal = (t: string): string => ESTADOS.find(([, re]) => re.test(llano(t)))?.[0] ?? '';
 
 type Cuenta = Record<string, number>;
 const contar = (xs: (string | number)[]): Cuenta => { const r: Cuenta = {}; for (const x of xs) r[x] = (r[x] ?? 0) + 1; return r; };

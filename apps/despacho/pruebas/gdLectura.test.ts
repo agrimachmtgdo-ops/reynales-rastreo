@@ -16,17 +16,17 @@ const HARINA = { codigo: 'PT-011', cantidad: 40, unidad: 'TONELADA', descripcion
 const SOYA = { codigo: '1201.90.00.00', cantidad: 58, unidad: 'TONELADA METRICA', descripcion: 'SOYA EN GRANO', precio: 540 };
 
 test('CUF: el ejemplo oficial del SIN y lo que no se descifra', () => {
-  assert.deepEqual(leerCuf('8727F63A15F8976591FDDE5B387C5D015A29E06A1A19E23EF34124CD'), { nit: '123456789', fecha: '2019-01-13', sucursal: 0, tipoFactura: 1, sector: 1, numero: '1', puntoVenta: 0, control: 'A19E23EF34124CD', completo: true });
+  assert.deepEqual(leerCuf('8727F63A15F8976591FDDE5B387C5D015A29E06A1A19E23EF34124CD'), { nit: '123456789', fecha: '2019-01-13', sucursal: 0, tipoFactura: 1, sector: 1, numero: '1', puntoVenta: 0, control: 'A19E23EF34124CD', habitual: true });
   const k = cufFicticio(74, { sector: 3 }); assert.equal(leerCuf(k)?.sector, 3); assert.equal(leerCuf(`${k.slice(0, 20)} \n ${k.slice(20).toLowerCase()}`)?.numero, '74');
   assert.equal(leerCuf(k.slice(0, 35)), null); assert.equal(leerCuf(k.slice(0, 10) + (k[10] === 'A' ? 'B' : 'A') + k.slice(11)), null); assert.equal(leerCuf(''), null);
 });
 test('CUF recortado o alterado: se descifra, pero nunca pasa por íntegro', () => {
   const k = cufFicticio(74); const base = k.length - 15; const cambia = (n: number) => k.slice(0, n) + (k[n] === '0' ? '1' : '0') + k.slice(n + 1);
-  for (let n = 1; n < k.length; n++) { const r = leerCuf(k.slice(0, n)); assert.ok(!r?.completo, `recortado en ${n}`); if (n > base) assert.equal(r?.numero, '74'); }
-  assert.equal(leerCuf(`${k}A`)?.completo, false);
+  for (let n = 1; n < k.length; n++) { const r = leerCuf(k.slice(0, n)); assert.ok(!r?.habitual, `recortado en ${n}`); if (n > base) assert.equal(r?.numero, '74'); }
+  assert.equal(leerCuf(`${k}A`)?.habitual, false);
   // En la primera parte lo nota el verificador; en el final, no: por eso hacen falta dos lecturas iguales.
   for (let n = 0; n < base; n++) assert.notEqual(leerCuf(cambia(n))?.numero === '74' && leerCuf(cambia(n))?.fecha === '2026-06-14' && leerCuf(cambia(n))?.nit === '1000000600' && leerCuf(cambia(n))?.sucursal === 0, true, `cambiado en ${n}`);
-  for (let n = base; n < k.length; n++) { assert.equal(leerCuf(cambia(n))?.completo, true); assert.notEqual(cambia(n), k); }
+  for (let n = base; n < k.length; n++) { assert.equal(leerCuf(cambia(n))?.habitual, true); assert.notEqual(cambia(n), k); }
 });
 test('QR: solo se aceptan direcciones del SIN y nunca se abren', () => {
   const k = cufFicticio(45); assert.deepEqual(leerQrSin(urlQr(k, 45)), { cuf: k, nit: '1000000600', numero: '45' });
