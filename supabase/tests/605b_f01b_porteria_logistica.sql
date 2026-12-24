@@ -41,8 +41,8 @@ insert into public.vehiculos (transportista_id, placa) values (:'t1', '605PFK') 
 insert into public.vehiculos (transportista_id, placa) values (:'t1', '605ABC') returning id as v2 \gset
 insert into public.pedidos (cliente_id, producto, destino_id, incoterm, estado, toneladas, entrega_hasta)
   values (:'cli', 'Harina 605', :'dest', 'CPT', 'confirmado', 58, current_date + 30) returning id as ped \gset
-insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente)
-  values (:'ped', 1, 58, current_date, current_date + 3) returning id as env \gset
+insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)
+  values (:'ped', 1, 58, current_date, current_date + 3, 'pendiente', 2) returning id as env \gset
 insert into public.misiones (cliente_id, origen_id, destino_id, producto_id, factura, envio_id)
   values (:'cli', :'fab', :'dest', :'prod', 'F-605', :'env') returning id as m1 \gset
 -- Solicitud registrada después de la presentación: presentación hace 5 h, creada hace 4 h.
