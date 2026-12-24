@@ -319,10 +319,10 @@ begin
                           'estado_calidad', b.estado_calidad, 'ubicacion', b.ubicacion, 'reservado', b.reservado, 'responsable', b.responsable, 'nota', b.nota) order by coalesce(s.codigo, l.codigo), b.etiqueta), '[]')
                    from public.conteos_corte_big_bags b left join public.silos s on s.id = b.silo_id left join public.lotes_producidos l on l.id = b.lote_id
                   where b.corte_id = c.id and b.anulado_en is null and (v_ve or not v_cerrado)),
-    -- Con «estados» la ubicación guarda producto de más de un estado de Calidad: se anota cada uno por separado.
+    -- Con «estados» la ubicación guarda producto separado por Calidad junto a producto usable: se anota cada uno.
     'silos', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'nombre', s.codigo, 'detalle', s.nombre,
                        'big_bags', exists (select 1 from public.motivos_planta m where m.silo_id = s.id and m.destino = 'his_ext'),
-                       'estados', (select count(distinct x.estado) > 1 from public.lotes_producidos x where x.silo_id = s.id and x.saldo_kg > 0)) order by s.codigo), '[]') from public.silos s where s.activo),
+                       'estados', (select coalesce(bool_or(x.estado in ('retenido', 'rechazado', 'en_reproceso')) and bool_or(x.estado not in ('retenido', 'rechazado', 'en_reproceso')), false) from public.lotes_producidos x where x.silo_id = s.id and x.saldo_kg > 0)) order by s.codigo), '[]') from public.silos s where s.activo),
     'lotes', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'nombre', l.codigo, 'detalle', pr.nombre, 'presentacion', l.presentacion, 'peso_nominal_kg', public.kg_por_unidad(l.presentacion),
                        'estado', l.estado, 'ubicacion', l.nave) order by pr.nombre, l.codigo), '[]')
                 from public.lotes_producidos l join public.productos pr on pr.id = l.producto_id
