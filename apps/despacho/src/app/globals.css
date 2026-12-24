@@ -7172,6 +7172,8 @@ button.pros-paso-item:hover { background: var(--crema); }
 .he-horas form { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end; }
 .he-horas label { display: grid; gap: .2rem; font-size: .85rem; }
 .he-horas input { width: 8.5rem; }
+.he-horas .he-reloj { display: flex; flex-wrap: wrap; gap: .4rem; }
+.he-horas input[name^='motivo_'] { width: 100%; min-width: 17.5rem; }
 .he-total { display: flex; justify-content: space-between; align-items: baseline; gap: var(--e12, 12px); padding: var(--e10, 10px) var(--e14, 14px); border-radius: 10px; background: var(--c-palido, #eef7f1); font-weight: 600; }
 .he-total strong { font-size: var(--t20, 20px); font-variant-numeric: tabular-nums; }
 .he-sub { margin: 6px 0 0; font-size: var(--t16, 16px); }

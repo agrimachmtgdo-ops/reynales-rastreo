@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
+import AvisoSiloSobreCapacidad from '@/componentes/AvisoSiloSobreCapacidad';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -63,7 +64,7 @@ export default async function PaginaConteoSilos() {
 
   return (
     <>
-    <AvisoLectura /><AvisoSaldoProvisional />
+    <AvisoLectura /><AvisoSaldoProvisional /><AvisoSiloSobreCapacidad />
     <section className="cn-pagina">
       {cabecera(c)}
       {porAprobar.length > 0 && (
