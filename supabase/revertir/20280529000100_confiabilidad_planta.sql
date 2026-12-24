@@ -1,4 +1,4 @@
--- Vuelve atrás la migración 20280527000100. No borra información: con conteos registrados se detiene.
+-- Vuelve atrás la migración 20280529000100. No borra información: con conteos registrados se detiene.
 do $$ begin
   if exists (select 1 from public.conteos_corte) then raise exception 'Hay conteos físicos registrados: guarde una copia antes de revertir.'; end if;
 end $$;

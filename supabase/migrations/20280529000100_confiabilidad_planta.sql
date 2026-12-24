@@ -2,7 +2,7 @@
 -- 1) Conteo físico con fecha y hora de corte: guarda lo contado al lado del saldo en libros; nunca ajusta.
 -- 2) Panel de confiabilidad: solo lectura, con el detalle de cada control y su nivel propuesto. No enciende ningún bloqueo.
 -- 3) Un conteo ya no convierte en comprobada la producción anterior (corrige turno_origen_produccion y produccion_calculada_comprobada).
--- Reversión: supabase/revertir/20280527000100_confiabilidad_planta.sql
+-- Reversión: supabase/revertir/20280529000100_confiabilidad_planta.sql
 
 create table public.conteos_corte (
   id uuid primary key default gen_random_uuid(),
