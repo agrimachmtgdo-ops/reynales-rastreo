@@ -4,13 +4,15 @@ export interface HoraRechazada { equipo_id: string; nombre: string; horas: strin
 export interface OrigenTurno {
   aplica: boolean; calculada_kg?: number; exige_reloj?: boolean;
   horas?: { id: string; nombre: string; horas: number | null; arranque: string | null; parada: string | null; categoria: CategoriaHoras; motivo: string | null }[];
-  silos?: { silo: string; kg: number; control: { tipo: 'cierre' | 'conteo'; fecha: string } | null }[];
+  silos?: { silo: string; kg: number; control: { tipo: 'cierre' | 'conteo'; fecha: string } | null; posterior?: { tipo: 'cierre' | 'conteo'; fecha: string } | null; falta?: string | null }[];
   rechazados?: { fecha: string; mensaje: string; horas: HoraRechazada[]; marcha_desde: string | null; jefe: string | null; usuario: string | null }[];
 }
+export interface PeriodoSilo { desde: string | null; hasta: string; control: 'cierre' | 'conteo'; fisico_kg: number; calculada_kg: number; comprobada_kg: number; diferencia_kg: number; falta?: string | null }
 export interface SiloComprobado {
   silo_id: string; silo: string; capacidad_kg: number | null; saldo_kg: number; exceso_kg: number | null; ultimo_envasado: string | null;
   sin_comprobar: { desde: string | null; calculada_kg: number; envasada_kg: number };
-  comprobado: { desde: string | null; hasta: string; control: 'cierre' | 'conteo'; fisico_kg: number; calculada_kg: number; comprobada_kg: number; diferencia_kg: number } | null;
+  /** Entre los dos últimos controles físicos. Solo es «comprobado» con conteo inicial, conteo final y sacos pesados. */
+  conciliado?: PeriodoSilo | null; comprobado: PeriodoSilo | null;
 }
 
 export const CATEGORIA_HORAS: Record<CategoriaHoras, { texto: string; clase: string; explica: string }> = {
@@ -28,13 +30,13 @@ export function horasEntre(arranque?: string | null, parada?: string | null): nu
   return Math.round((((p - a + 1440) % 1440) / 60) * 100) / 100;
 }
 
-/** Cómo quedó comprobada la producción de un turno: cada silo que llenó necesita un cierre en cero o un conteo posterior. */
+/** Un conteo posterior prueba la existencia, no la producción: esta solo se comprueba con conteo inicial, final y sacos pesados. */
 export function estadoComprobacion(silos: OrigenTurno['silos']): { texto: string; clase: string } {
   const total = silos?.length ?? 0;
   const con = (silos ?? []).filter((s) => s.control).length;
   if (!total) return { texto: 'Sin producción en silo', clase: '' };
-  if (con === total) return { texto: 'Con control físico posterior', clase: 'verde' };
-  return { texto: con ? 'Comprobada en parte' : 'Sin comprobar', clase: 'oro' };
+  if (con === total) return { texto: 'Comprobada', clase: 'verde' };
+  return { texto: con ? 'Comprobada en parte' : 'Estimada', clase: 'oro' };
 }
 
 /** Silos que en libros pasan su capacidad: el dato no puede ser físico. */

@@ -1,0 +1,20 @@
+/* Panel de confiabilidad. Colores del estándar visual; el color siempre va con texto. */
+.cf .mz-tarjeta > h2, .cf-control h3 { color: var(--c-titulo, #2b1d10); }
+.cf-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0; }
+.cf-cifras > div { min-width: 0; padding: 14px 16px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 10px; background: var(--superficie); }
+.cf-cifras > div.cf-principal { border-color: var(--c-oscuro, #1e6b3a); background: var(--c-oscuro, #1e6b3a); color: #fff; }
+.cf-cifras dt { color: var(--c-suave, #6d5a48); font-size: 13.5px; }
+.cf-cifras dd { margin: 4px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cf-cifras dd small { display: block; margin-top: 4px; color: var(--c-suave, #6d5a48); font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+.cf-principal :is(dt, dd small) { color: inherit; }
+.cf-control { border-bottom: 1px solid var(--c-linea, #e6dccb); }
+.cf-control:last-child { border-bottom: 0; }
+.cf-control > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; min-height: 44px; padding: 8px 0; cursor: pointer; font-weight: 400; }
+.cf-control > summary h3 { margin: 0; font-size: 15px; }
+.cf-control > summary small { grid-column: 1 / -1; color: var(--c-suave, #6d5a48); font-size: 13px; font-weight: 400; }
+.cf-casos { min-width: 64px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cf-control > :not(summary) { margin: 0 0 12px; }
+.cf-conteo-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.cf .cf-conteo-form :is(input, select, .boton) { width: 100%; height: 44px; min-height: 44px; margin: 0; }
+.cf-conteo-form label { margin: 0; }
+.cf-cerrar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }

@@ -10,11 +10,12 @@ test('horas entre arranque y parada, también al cruzar la medianoche', () => {
   assert.equal(horasEntre('25:00', '03:00'), null);
 });
 
-test('la producción del turno solo figura comprobada si todos sus silos tienen un control posterior', () => {
+test('un conteo posterior no comprueba la producción del turno: hace falta evidencia en todos sus silos', () => {
   const c = { tipo: 'cierre' as const, fecha: '2026-01-01T00:00:00Z' };
-  assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: null }]).texto, 'Sin comprobar');
+  assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: null }]).texto, 'Estimada');
+  assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: null, posterior: c, falta: 'Falta un conteo inicial del silo' }]).texto, 'Estimada');
   assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: c }, { silo: 'B', kg: 1, control: null }]).texto, 'Comprobada en parte');
-  assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: c }]).texto, 'Con control físico posterior');
+  assert.equal(estadoComprobacion([{ silo: 'A', kg: 1, control: c }]).texto, 'Comprobada');
   assert.equal(estadoComprobacion([]).texto, 'Sin producción en silo');
 });
 
