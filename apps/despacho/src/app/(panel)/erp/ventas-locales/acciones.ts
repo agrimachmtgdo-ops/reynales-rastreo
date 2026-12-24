@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
 import { cargasDeFormulario } from '@/lib/cargaLocal';
+import { leerEstibaje } from '@/lib/estibaLocal';
 import { lineasDeFormulario, numeroFactura } from '@/lib/ventaLocal';
 import { mensajeError } from '@/lib/errores';
 
@@ -146,7 +147,10 @@ export async function cerrarCaja(f: FormData) {
 export async function cargarNota(f: FormData) {
   const r = cargasDeFormulario(f.getAll('linea').map(String), (campo) => f.getAll(campo).map(String));
   if (!r.ok) volver(f, false, r.error);
-  await llamar(f, 'vl_cargar', { p_nota: uuid(texto(f, 'id')), p_cargas: r.ok ? r.cargas : [] },
+  // La carga y su estibaje se guardan juntos: si algo no cuadra, no queda ninguno de los dos.
+  const e = leerEstibaje(texto(f, 'estibaje'));
+  if (!e.ok) volver(f, false, e.error);
+  await llamar(f, 'vl_cargar_estiba', { p_nota: uuid(texto(f, 'id')), p_cargas: r.ok ? r.cargas : [], p_estiba: e.ok ? e.datos : null },
     `${texto(f, 'codigo') ?? 'La nota'} cargada: portería ya puede dejarla salir.`);
 }
 

@@ -10,6 +10,8 @@ import { mesValido, rangoSemana, totalesMovimientos } from '@/lib/estibaHistoria
 import { cargarMovimientosEstiba } from '@/lib/estibaServidor';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import { AGRUPAR_COSTOS, type AgruparCosto } from '@/lib/estibaLocal';
+import Costo from './Costo';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,26 +29,33 @@ export default async function PaginaPagosEstiba({ searchParams }: { searchParams
   const { error, lista } = await cargarMovimientosEstiba(supabase, desde, hasta);
   const t = totalesMovimientos(lista);
   const siguiente = mesVecino(mes, 1);
+  const costo = sp.vista === 'costo';
+  const por = (AGRUPAR_COSTOS.find((a) => a.id === sp.por)?.id ?? 'documento') as AgruparCosto;
+  const cola = costo ? `&vista=costo&por=${por}` : '';
 
   return (
     <>
       <AvisoLectura />
       <NavReportes activa="estiba" esComercial={permisos.soloClientesPropios} veCostos
-        titulo="Pagos de estiba"
-        descripcion={<>Pagos de semana y anticipos entregados a las cuadrillas en {nombreMes(mes)}, por fecha de pago. Los anulados se muestran pero no suman.</>}
+        titulo={costo ? 'Costo de estiba' : 'Pagos de estiba'}
+        descripcion={costo ? <>Lo que costó la estiba en {nombreMes(mes)}, por fecha del trabajo: exportación, ventas nacionales y ventas locales.</> : <>Pagos de semana y anticipos entregados a las cuadrillas en {nombreMes(mes)}, por fecha de pago. Los anulados se muestran pero no suman.</>}
         acciones={<>
-          {!error && <a className="boton secundario" href={`/reportes/estiba/exportar?mes=${mes}`}>Excel</a>}
+          {!error && !costo && <a className="boton secundario" href={`/reportes/estiba/exportar?mes=${mes}`}>Excel</a>}
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
+        <nav className="pestanas no-imprimir" aria-label="Pagos o costo">
+          <Link href={`/reportes/estiba?mes=${mes}`} className={costo ? undefined : 'activa'} aria-current={costo ? undefined : 'page'}>Pagos</Link>
+          <Link href={`/reportes/estiba?mes=${mes}&vista=costo`} className={costo ? 'activa' : undefined} aria-current={costo ? 'page' : undefined}>Costo del trabajo</Link>
+        </nav>
         <nav className="selector-semana selector-mes no-imprimir" aria-label="Mes">
-          <Link href={`/reportes/estiba?mes=${mesVecino(mes, -1)}`} aria-label="Mes anterior">‹</Link>
+          <Link href={`/reportes/estiba?mes=${mesVecino(mes, -1)}${cola}`} aria-label="Mes anterior">‹</Link>
           <strong>{nombreMes(mes)}</strong>
           {siguiente <= hoy.slice(0, 7)
-            ? <Link href={`/reportes/estiba?mes=${siguiente}`} aria-label="Mes siguiente">›</Link>
+            ? <Link href={`/reportes/estiba?mes=${siguiente}${cola}`} aria-label="Mes siguiente">›</Link>
             : <span aria-hidden="true" className="inactivo">›</span>}
         </nav>
-        {error ? <p className="mensaje-error">No se pudieron leer los pagos: {error}</p> : (
+        {costo ? null : error ? <p className="mensaje-error">No se pudieron leer los pagos: {error}</p> : (
           <div className="cifras">
             <div className="cifra"><span className="cifra-titulo">Total entregado</span><span className="cifra-valor">{bs(t.total)}</span>
               <span className="cifra-detalle">{Object.entries(t.porMedio).map(([m, v]) => `${TEXTO_MEDIO[m as MedioPago] ?? 'Sin medio'} ${bs(v)}`).join(' · ') || 'Sin movimientos'}</span></div>
@@ -60,7 +69,9 @@ export default async function PaginaPagosEstiba({ searchParams }: { searchParams
         )}
       </section>
 
-      {!error && t.porCuadrilla.length > 0 && (
+      {costo ? <Costo mes={mes} hoy={hoy} por={por} /> : null}
+
+      {!costo && !error && t.porCuadrilla.length > 0 && (
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Por cuadrilla</h2>
           <div className="tabla-desplazable"><table className="tabla-tarjetas">
@@ -80,7 +91,7 @@ export default async function PaginaPagosEstiba({ searchParams }: { searchParams
         </section>
       )}
 
-      {!error && (
+      {!costo && !error && (
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Detalle ({lista.length})</h2>
           {lista.length === 0 ? <p className="nota-estimado">Ningún pago ni anticipo de estiba en {nombreMes(mes)}.</p> : (

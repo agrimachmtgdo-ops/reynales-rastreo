@@ -7,7 +7,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { mesVecino, nombreMes, periodoMes } from '@/lib/tendencia';
-import { bs, cifra, lunesDe, sumarDias, sacosDe, TEXTO_ESTADO, TEXTO_MEDIO, TEXTO_TIPO, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
+import { bs, cifra, lunesDe, sumarDias, sacosDe, TEXTO_ESTADO, TEXTO_MEDIO, TEXTO_TIPO, textoHechos, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
 import { cargaDelMes, mesValido, rangoSemana, saldoCuadrilla, totalesMovimientos, type FilaLiquidacion, type Movimiento } from '@/lib/estibaHistorial';
 import { cargarMovimientosEstiba } from '@/lib/estibaServidor';
 
@@ -17,10 +17,10 @@ interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string
 const dia = (f: string) => fechaBo(f);
 
 /** Semana todavía sin cerrar (en curso o terminada sin cerrar), calculada en vivo. */
-interface SemanaAbierta { semana: string; camiones: number; unidades: Unidades; total: number; enCurso: boolean }
+interface SemanaAbierta { semana: string; camiones: number; locales: number; unidades: Unidades; total: number; enCurso: boolean }
 /** I4 + M2 · cuenta_cuadrilla_estiba: todas las semanas sin cerrar, el saldo en contra y las diferencias pendientes. */
 interface Cuenta {
-  semanas_abiertas: { semana: string; en_curso: boolean; camiones: number; unidades: Unidades; total: number; anticipos: number }[];
+  semanas_abiertas: { semana: string; en_curso: boolean; camiones: number; locales?: number; unidades: Unidades; total: number; anticipos: number }[];
   saldo_en_contra: number; diferencias: number;
 }
 
@@ -66,8 +66,8 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
   const cuenta = cuentaR.data as Cuenta | null;
   const liqs = (liqR.data ?? []) as FilaLiquidacion[];
   const movs = movR.lista;
-  const abiertas: SemanaAbierta[] = (cuenta?.semanas_abiertas ?? []).filter((s) => s.camiones > 0)
-    .map((s) => ({ semana: s.semana, camiones: s.camiones, unidades: s.unidades, total: Number(s.total), enCurso: s.en_curso }));
+  const abiertas: SemanaAbierta[] = (cuenta?.semanas_abiertas ?? []).filter((s) => s.camiones > 0 || Number(s.locales ?? 0) > 0)
+    .map((s) => ({ semana: s.semana, camiones: s.camiones, locales: Number(s.locales ?? 0), unidades: s.unidades, total: Number(s.total), enCurso: s.en_curso }));
   const enCurso = abiertas.find((a) => a.enCurso);
   const sinCerrarLista = abiertas.filter((a) => !a.enCurso);
   const sinCerrar = sinCerrarLista.length ? { total: sinCerrarLista.reduce((s, a) => s + a.total, 0), semana: sinCerrarLista[sinCerrarLista.length - 1]!.semana, n: sinCerrarLista.length } : null;
@@ -132,9 +132,9 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
             <div className={`cifra-estiba${sinCerrar ? ' aviso' : ''}`}><span>{sinCerrar && !enCurso ? 'Semana sin cerrar' : 'Esta semana'}</span>
               <strong>{bs((enCurso?.total ?? 0) + (sinCerrar?.total ?? 0))}</strong>
               <small>{enCurso || sinCerrar
-                ? [enCurso ? `${enCurso.camiones} ${enCurso.camiones === 1 ? 'camión' : 'camiones'} · se cierra el lunes ${Number(sumarDias(lunesHoy, 7).slice(8))}` : '',
+                ? [enCurso ? `${textoHechos(enCurso.camiones, enCurso.locales)} · se cierra el lunes ${Number(sumarDias(lunesHoy, 7).slice(8))}` : '',
                     sinCerrar ? (sinCerrar.n === 1 ? `${rangoSemana(sinCerrar.semana)} sin cerrar: ${bs(sinCerrar.total)}` : `${sinCerrar.n} semanas sin cerrar: ${bs(sinCerrar.total)}`) : ''].filter(Boolean).join(' · ')
-                : 'Sin camiones esta semana'}</small></div>
+                : 'Sin trabajos esta semana'}</small></div>
             <div className="cifra-estiba"><span>Pagado en {nombreMes(mes).split(' ')[0]}</span><strong>{bs(t.total)}</strong>
               <small>{t.semanas || t.cantidadAnticipos
                 ? [t.semanas ? `${t.semanas} ${t.semanas === 1 ? 'semana' : 'semanas'}` : '', t.cantidadAnticipos ? `${t.cantidadAnticipos} ${t.cantidadAnticipos === 1 ? 'anticipo' : 'anticipos'}` : ''].filter(Boolean).join(' + ')
@@ -147,7 +147,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
             {enContraCuenta < 0 ? ' en contra (anticipos mayores a lo ganado)' : ''}
             {diferencias !== 0 ? ` · cambios después del cierre ${diferencias > 0 ? 'a favor' : 'en contra'} ${bs(Math.abs(diferencias))}` : ''}.
             {' '}{enContraCuenta < 0 || diferencias !== 0
-              ? 'Se liquida al cerrar la próxima semana de la cuadrilla en Estiba, aunque no tenga camiones.'
+              ? 'Se liquida al cerrar la próxima semana de la cuadrilla en Estiba, aunque no tenga trabajos.'
               : 'Nada pendiente fuera de las semanas abiertas.'}
           </p>
           {sinComprobante > 0 && (
@@ -159,7 +159,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
               <h2 id="titulo-historial">Historial de pagos y anticipos</h2>
               <span>Últimos 6 meses · lo más reciente primero</span>
             </header>
-            {filas.length === 0 ? <p className="nota-estimado relleno-estiba">Todavía no hay camiones, pagos ni anticipos de {c.nombre} en los últimos 6 meses.</p> : (
+            {filas.length === 0 ? <p className="nota-estimado relleno-estiba">Todavía no hay trabajos, pagos ni anticipos de {c.nombre} en los últimos 6 meses.</p> : (
               <div className="tabla-desplazable">
                 <table className="tabla-tarjetas tabla-estiba tabla-historial-cuadrilla">
                   <thead><tr><th>Semana o movimiento</th><th className="numero">Sacos</th><th className="numero">Monto</th><th>Pago</th><th className="numero">Estado</th></tr></thead>
@@ -168,7 +168,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
                       const { a } = f;
                       return (
                         <tr key={f.clave} className="fila-semana-abierta">
-                          <td data-etiqueta="Semana"><Link href={`/almacen/estiba?semana=${a.semana}`}><strong>{rangoSemana(a.semana)}</strong></Link> · {a.camiones} {a.camiones === 1 ? 'camión' : 'camiones'}
+                          <td data-etiqueta="Semana"><Link href={`/almacen/estiba?semana=${a.semana}`}><strong>{rangoSemana(a.semana)}</strong></Link> · {textoHechos(a.camiones, a.locales)}
                             <span className="detalle-celda">{a.enCurso ? 'Monto acumulado: puede subir hasta el domingo' : 'Terminó: falta cerrarla en Estiba'}</span></td>
                           <td data-etiqueta="Sacos" className="numero">{cifra(sacosDe(a.unidades ?? {}))}</td>
                           <td data-etiqueta="Monto" className="numero"><strong>{bs(a.total)}</strong></td>

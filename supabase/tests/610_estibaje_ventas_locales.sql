@@ -76,12 +76,13 @@ select public.guardar_cuadrilla(null, 'Planta 610', 'Jefe planta', null, true, '
 update public.terceros set documento = '610' || right(id::text, 4), tipo_documento = 'ci' where id in (select tercero_id from public.cuadrillas where id in (:'qa', :'qb'));
 select tercero_id as ta from public.cuadrillas where id = :'qa' \gset
 select tercero_id as tb from public.cuadrillas where id = :'qb' \gset
-select public.fijar_tarifa_estiba_desde('saco_50', null, 0.70, :'hoy'::date - 30);
+-- Directo a la tabla: en la corrida completa otra prueba ya pagó semanas anteriores y la función no deja cambiar esas fechas.
+insert into public.tarifas_estiba_vigencia (presentacion, monto_bs, vigente_desde) values ('saco_50', 0.70, :'hoy'::date - 30);
 select public.guardar_trabajo_estiba(null, 'Descarga 610', 'saco', true) as td \gset
 select public.guardar_trabajo_estiba(null, 'Reenvasado 610', 'saco', true) as tr \gset
 select public.guardar_trabajo_estiba(null, 'Maniobra 610', 'camion', true) as tm \gset
-select public.fijar_tarifa_estiba_desde(null, :'td', 0.50, :'hoy'::date - 30);
-select public.fijar_tarifa_estiba_desde(null, :'tm', 20, :'hoy'::date - 30);
+insert into public.tarifas_estiba_vigencia (trabajo_id, monto_bs, vigente_desde) values (:'td', 0.50, :'hoy'::date - 30);
+insert into public.tarifas_estiba_vigencia (trabajo_id, monto_bs, vigente_desde) values (:'tm', 20, :'hoy'::date - 30);
 
 -- Permisos y secreto de los montos.
 select pg_temp.verificar(not has_function_privilege('anon', 'public.vl_cargar_estiba(uuid, jsonb, jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.estiba__trabajos(date, date)', 'execute')

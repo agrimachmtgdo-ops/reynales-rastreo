@@ -7,7 +7,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import SubirComprobanteEstiba from '@/componentes/SubirComprobanteEstiba';
 import { subirComprobanteEstiba } from '../../acciones';
-import { anticiposVigentes, bs, cifra, montoEnLetras, sacosDe, sumarUnidades, TEXTO_MEDIO, textoAjuste, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
+import { anticiposVigentes, bs, cifra, montoEnLetras, nombreTrabajo, sacosDe, sumarUnidades, TEXTO_MEDIO, textoAjuste, textoHechos, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla, semanaYCuadrilla } from '@/lib/estibaServidor';
 import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
@@ -83,15 +83,15 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         <div className="datos-recibo">
           <div><span className="rotulo">Cuadrilla</span><strong>{nombre}</strong><span>Jefe: {jefe}{ci && recibio === jefe ? ` · C.I. ${ci}` : ''}</span></div>
           <div><span className="rotulo">Semana</span><strong>{textoSemana(semana)}</strong>
-            <span>{fila.camiones} {fila.camiones === 1 ? 'camión' : 'camiones'} · {textoUnidades(unidades)}</span></div>
+            <span>{textoHechos(fila.camiones, fila.locales)} · {textoUnidades(unidades)}</span></div>
         </div>
 
         <table className="tabla-recibo">
-          <thead><tr><th>Camión y fecha de carga</th><th className="numero">Sacos</th><th className="numero">Adicionales</th><th className="numero">Importe</th></tr></thead>
+          <thead><tr><th>Trabajo y fecha</th><th className="numero">Sacos</th><th className="numero">Adicionales</th><th className="numero">Importe</th></tr></thead>
           <tbody>
             {fila.detalle.map((d, i) => (
-              <tr key={`${d.asignacion_id ?? 'x'}-${i}`}>
-                <td>{d.placa ?? 'Camión'} · {diaMes(d.fin_carga)}{d.compartido_con ? ` (relevo con ${d.compartido_con})` : ''}</td>
+              <tr key={`${d.asignacion_id ?? d.origen_id ?? 'x'}-${i}`}>
+                <td>{nombreTrabajo(d)}{d.origen === 'interno' ? `: ${d.mision}` : ''} · {diaMes(d.fin_carga)}{d.compartido_con ? ` (relevo con ${d.compartido_con})` : ''}</td>
                 <td className="numero">{sacosDe(d.unidades) ? cifra(sacosDe(d.unidades)) : textoUnidades(d.unidades)}</td>
                 <td className="numero">{d.trabajos?.length ? textoTrabajos(d.trabajos) : '—'}</td>
                 <td className="numero">{bs(d.monto)}</td>

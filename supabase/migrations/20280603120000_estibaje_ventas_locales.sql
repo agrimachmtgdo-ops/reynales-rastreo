@@ -895,23 +895,23 @@ end $function$;
 drop function public.erp_estiba_pendientes();
 create function public.erp_estiba_pendientes()
 returns table (asignacion_id uuid, cuadrilla_id uuid, tercero_id uuid, cuadrilla text, fecha date, mision text, placa text, monto_bs numeric,
-               labor_id uuid, ajuste_id uuid, origen text, concepto text, cliente text, detalle text, cantidad numeric, tarifa numeric, sin_tarifa boolean)
+               labor_id uuid, ajuste_id uuid, nota_id uuid, origen text, concepto text, cliente text, detalle text, cantidad numeric, tarifa numeric, sin_tarifa boolean)
 language sql stable security definer set search_path = public as $$
   with t as (
     select * from public.estiba__trabajos('2000-01-01', public.erp__hoy() + 1) x where public.erp_liquida_fletes() and x.paga
   ), g as (
     select t.asignacion_id, t.cuadrilla_id, min(t.fecha) as fecha, min(t.documento) as documento, min(t.placa) as placa, round(coalesce(sum(t.importe), 0), 2) as monto,
-           null::uuid as labor_id, null::uuid as ajuste_id, min(t.origen) as origen,
+           null::uuid as labor_id, null::uuid as ajuste_id, null::uuid as nota_id, min(t.origen) as origen,
            case when count(*) filter (where t.concepto <> 'Carga') = 0 then 'Carga' else 'Carga y trabajos' end as concepto, min(t.cliente) as cliente,
            string_agg(case when t.concepto = 'Carga' then concat_ws(' ', t.producto, t.presentacion) else t.concepto end, ' · ' order by t.concepto <> 'Carga', t.clave) as detalle,
            sum(t.cantidad) filter (where t.concepto = 'Carga') as cantidad, case when count(distinct t.tarifa) = 1 and count(*) = 1 then min(t.tarifa) end as tarifa, bool_or(t.importe is null) as sin_tarifa
       from t where t.clase = 'camion' group by t.asignacion_id, t.cuadrilla_id
     union all
-    select null, t.cuadrilla_id, t.fecha, t.documento, t.placa, coalesce(t.importe, 0), t.labor_id, t.ajuste_id, t.origen, t.concepto, t.cliente,
+    select null, t.cuadrilla_id, t.fecha, t.documento, t.placa, coalesce(t.importe, 0), t.labor_id, t.ajuste_id, t.nota_id, t.origen, t.concepto, t.cliente,
            coalesce(concat_ws(' ', t.producto, t.presentacion), t.observaciones), t.cantidad, t.tarifa, t.importe is null
       from t where t.clase <> 'camion'
   )
-  select g.asignacion_id, g.cuadrilla_id, cu.tercero_id, cu.nombre, g.fecha, g.documento, g.placa, g.monto, g.labor_id, g.ajuste_id, g.origen, g.concepto, g.cliente, nullif(g.detalle, ''), g.cantidad, g.tarifa, g.sin_tarifa
+  select g.asignacion_id, g.cuadrilla_id, cu.tercero_id, cu.nombre, g.fecha, g.documento, g.placa, g.monto, g.labor_id, g.ajuste_id, g.nota_id, g.origen, g.concepto, g.cliente, nullif(g.detalle, ''), g.cantidad, g.tarifa, g.sin_tarifa
     from g join public.cuadrillas cu on cu.id = g.cuadrilla_id
    where (g.monto <> 0 or g.sin_tarifa)
      and not exists (select 1 from public.erp_estiba_cargas ec join public.erp_estiba e on e.id = ec.liquidacion_id
