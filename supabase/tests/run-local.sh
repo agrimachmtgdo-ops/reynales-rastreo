@@ -70,6 +70,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280523000100_his_ext_provisional.sql ]] && continue
   [[ "$f" == *20280525000100_lote_vuelve_a_analisis.sql ]] && continue
   [[ "$f" == *20280526000100_origen_horas_produccion.sql ]] && continue
+  [[ "$f" == *20280527000100_f01_salidas_reales.sql ]] && continue
   [[ "$f" == *20280528000100_silos_harina_conteo_reparto.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
@@ -3322,7 +3323,7 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
 # Orden de aplicación: 515, 517, 518, 519, 521, 522, 523, 525, 526 y 528 (cada una redefine funciones de la anterior).
-for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance" "20280521000100_his_ext_por_registro 594_his_ext_por_registro" "20280522000100_inventario_al_corte 595_inventario_al_corte" "20280523000100_his_ext_provisional 596_his_ext_provisional" "20280525000100_lote_vuelve_a_analisis 599_lote_vuelve_a_analisis" "20280526000100_origen_horas_produccion 602_origen_horas_produccion" "20280528000100_silos_harina_conteo_reparto 604_silos_harina_conteo_reparto"; do
+for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance" "20280521000100_his_ext_por_registro 594_his_ext_por_registro" "20280522000100_inventario_al_corte 595_inventario_al_corte" "20280523000100_his_ext_provisional 596_his_ext_provisional" "20280525000100_lote_vuelve_a_analisis 599_lote_vuelve_a_analisis" "20280526000100_origen_horas_produccion 602_origen_horas_produccion" "20280527000100_f01_salidas_reales 603_f01_salidas_reales" "20280528000100_silos_harina_conteo_reparto 604_silos_harina_conteo_reparto"; do
   read -r mig prueba <<< "$par"
   echo "→ $mig (la reversión deja la estructura igual)"
   pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/extrusion-antes.sql
