@@ -13,7 +13,7 @@ import type { Permisos } from './perfiles.ts';
 type Ver = (p: Permisos) => boolean;
 
 const direccion: Ver = (p) => todo(p) || p.cargoErp === 'gerente_general';
-const oficina: Ver = (p) => p.perfiles.length > 0 && !p.soloPlanta && !p.soloPorteria;
+const oficina: Ver = (p) => p.perfiles.length > 0 && !p.soloPlanta && !p.soloPorteria && !p.soloComex;
 const planta: Ver = (p) => direccion(p) || tiene(p, 'produccion', 'almacen');
 const operacion: Ver = (p) => direccion(p) || tiene(p, 'logistica') || despachoErp(p);
 /** Reportes de clientes y documentos: finanzas por cargo; el perfil Tesorería sin cargo no los usa. */

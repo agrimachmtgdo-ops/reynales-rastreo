@@ -219,7 +219,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   [[ "$f" == *20280512000100_f7_prevision_prestamos.sql ]] && continue
   # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
-  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql || "$f" == *_caipj_*.sql ]] && continue
+  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql || "$f" == *_caipj_*.sql || "$f" == *_perfil_comercio_exterior.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3438,6 +3438,15 @@ echo "→ ida y vuelta de la reversión (GD-02)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280605000100_gd_expediente.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd2_antes" - || { echo "FALLÓ: la reversión de GD-02 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280605000100_gd_expediente.sql
+# Usuarios · perfil «Comercio Exterior» (PR aparte). GD-01 y GD-02 deben pasar igual con el perfil en lugar de la lista.
+echo "→ Usuarios · perfil Comercio Exterior"
+pg_dump -s -O -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cx_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280610000100_perfil_comercio_exterior.sql
+for t in 603_perfil_comercio_exterior 602_gd_expediente 600_gd_base; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+{ echo "begin;"; echo "insert into auth.users (email) values ('x603@reynales.test'); update public.usuarios set perfiles = '{comercio_exterior}' where id = (select id from auth.users where email = 'x603@reynales.test');"; cat revertir/20280610000100_perfil_comercio_exterior.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" >/dev/null 2>&1 && { echo "FALLÓ: la reversión del perfil no se detuvo con usuarios"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280610000100_perfil_comercio_exterior.sql
+pg_dump -s -O -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cx_antes" - || { echo "FALLÓ: la reversión del perfil no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280610000100_perfil_comercio_exterior.sql
 # Gestión documental · GD-03: lectura de facturas, detalle y ventas facturadas. GD-01 y GD-02 deben seguir pasando igual.
 echo "→ GD-03 · facturas del SIN"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd3_antes"

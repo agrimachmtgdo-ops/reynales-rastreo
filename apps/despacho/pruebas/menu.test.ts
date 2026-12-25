@@ -83,6 +83,15 @@ test('la tableta de planta y Portería conservan su menú propio', () => {
   assert.deepEqual(rutas(gruposPara(permisosDe(['planta'], [], null))), ['/planta', '/planta/envasar-silo']);
   assert.deepEqual(rutas(gruposPara(permisosDe(['porteria'], [], null))), ['/porteria']);
 });
+test('Comercio Exterior solo ve Expedientes, aunque el módulo esté apagado o le den un cargo', () => {
+  for (const p of [permisosDe(['comercio_exterior'], [], null), permisosDe(['comercio_exterior'], ['gestion_documental'], null), permisosDe(['comercio_exterior'], [], 'contadora')]) {
+    for (const g of [gruposPara(p), pantallasPara(p)]) assert.deepEqual([...new Set(rutas(g))], ['/expedientes', '/expedientes/corporativos']);
+    assert.deepEqual(barraPara(p).map((e) => e.href), ['/expedientes', '/expedientes/corporativos']);
+  }
+  const p = permisosDe(['comercio_exterior']); const claves = Object.entries(p).filter(([, v]) => v === true).map(([k]) => k);
+  assert.deepEqual(claves, ['soloComex'], 'no enciende ningún otro permiso del panel');
+  assert.equal(permisosDe(['comercio_exterior', 'comercial']).soloComex, false);
+});
 test('celular: hasta cuatro accesos, sin repetir y siempre visibles para ese usuario', () => {
   for (const { nombre, permisos } of casos) {
     const b = barraPara(permisos).map((e) => e.href);

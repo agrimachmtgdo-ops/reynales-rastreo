@@ -8,7 +8,7 @@ import { fechaBo } from '@/lib/fechas';
 import { condicionFiscal, estadoVinculacion, tipoDocumento, AREA } from '@/lib/gd/textos';
 import { Encabezado } from '../../(panel)/erp/Pestanas';
 import { Chip } from '../../(panel)/erp/Controles';
-import { asignarComercioExterior, registrarEnsayo } from '../acciones';
+import { registrarEnsayo } from '../acciones';
 import CampoFecha from '../../(panel)/erp/CampoFecha';
 import { hoyLaPaz } from '@/lib/erp';
 import Reglas from './Reglas';
@@ -20,7 +20,7 @@ type Panel = {
   faltan_por_documento: { tipo: string; area: string; n: number }[]; por_responsable: { nombre: string; n: number; vencidas: number }[]; condicion_fiscal: Record<string, number>; vinculacion: Record<string, number>;
   antiguos: { id: string; codigo: string; titulo: string; dias: number }[]; certificados: { id: string; tipo: string; numero: string | null; vigente_hasta: string | null; vencido: boolean | null; desconocida: boolean }[]; respaldo: { listo: boolean; ensayado_en: string | null };
 };
-type Persona = { id: string; nombre: string; asignado: boolean };
+type Persona = { id: string; nombre: string };
 
 /** Panel de control de Gerencia y Contabilidad: cuánto hay en trabajo, qué lo detiene y en manos de quién está. */
 export default async function PaginaPanel() {
@@ -58,11 +58,7 @@ export default async function PaginaPanel() {
       <Reglas edita={yo.aprueba} />
       {yo.aprueba ? (
         <details className="gd-plegable"><summary>Comercio Exterior y respaldo</summary><div className="gd-dos">
-          <FormularioAccion accion={asignarComercioExterior} boton="Guardar">
-            <p className="ayuda">Llevan Comercio Exterior: {(gente as Persona[] | null)?.filter((x) => x.asignado).map((x) => x.nombre).join(', ') || 'nadie todavía'}. Ven solo las exportaciones que abren o se les asignan.</p>
-            <div className="erp-rejilla tres"><label className="erp-campo doble">Persona<select name="usuario" required defaultValue=""><option value="" disabled>Elija</option>{((gente ?? []) as Persona[]).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
-              <label className="erp-campo">Comercio Exterior<select name="asignado" defaultValue="si"><option value="si">Sí</option><option value="no">No</option></select></label></div>
-          </FormularioAccion>
+          <p className="ayuda">Llevan Comercio Exterior: {(gente as Persona[] | null)?.map((x) => x.nombre).join(', ') || 'nadie todavía'}. Ven solo las exportaciones que abren o se les asignan. El perfil lo da el administrador en Usuarios.</p>
           <FormularioAccion accion={registrarEnsayo} boton="Registrar ensayo" confirmar={{ titulo: '¿El respaldo se restauró y se comparó archivo por archivo?', texto: 'Al registrarlo, el depósito empieza a recibir originales fiscales.', accion: 'Sí, registrar' }}>
             <p className="ayuda">{p.respaldo.ensayado_en ? `Último ensayo de restauración: ${fechaBo(p.respaldo.ensayado_en)}.` : 'Todavía no hay un ensayo de restauración.'}</p>
             <div className="erp-rejilla tres"><CampoFecha nombre="fecha" etiqueta="Fecha del ensayo" max={hoyLaPaz()} /><label className="erp-campo">Archivos restaurados<input name="archivos" inputMode="numeric" required maxLength={6} /></label><label className="erp-campo">Responsable<input name="responsable" required minLength={3} maxLength={120} /></label>

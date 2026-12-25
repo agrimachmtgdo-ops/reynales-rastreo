@@ -24,7 +24,7 @@ function CasillasPerfiles({ marcados }: { marcados?: string[] }) {
   return (
     <fieldset className="grupo-campos casillas-perfiles">
       <legend>Perfiles <Req /></legend>
-      <span className="ayuda-campo">Marque uno o más. Los permisos se suman.</span>
+      <span className="ayuda-campo">Marque uno o más. Los permisos se suman. La tableta de planta, Portería y Comercio Exterior van solos.</span>
       {PERFILES.map((p) => (
         <label key={p.id} className="casilla">
           <input type="checkbox" name="perfiles" value={p.id} defaultChecked={marcados?.includes(p.id)} /> {p.nombre}

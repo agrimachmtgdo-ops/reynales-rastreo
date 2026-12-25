@@ -114,9 +114,8 @@ pendiente de comprobación se trabaja con normalidad (expediente, archivos, obse
 | Logística, Almacén, Producción, Planta, Portería, chofer y visitante | Nada | Nada |
 | Administrador del sistema | Todo | No valida facturas ni registra el ensayo de respaldo |
 
-**Comercio Exterior** es una función propia del módulo (`gd_comercio_exterior_asignar`). No es un cargo del ERP, porque un cargo
-abre Finanzas, ni un perfil general, porque un perfil de personal abre misiones y documentos de Logística. Antes de crear el
-usuario, GD-02 debe agregar el perfil al panel y excluirlo de `es_personal()`; hasta entonces no conviene darlo de alta.
+**Comercio Exterior** es un perfil de Usuarios, `comercio_exterior`, que va solo. No es un cargo del ERP, porque un cargo abre Finanzas, y no cuenta como
+personal (`es_personal()`), porque el personal lee misiones, clientes y precios.
 
 ## Lectura automática del CUF y ventas facturadas (GD-03)
 
@@ -164,7 +163,7 @@ Migración `20280605000100_gd_expediente.sql` (agrega a GD-01, no la edita) y pa
 | `/expedientes/[id]` | Quien ve el expediente | Documentos, facturas, operación, observaciones e historial |
 | `/expedientes/corporativos` | Los mismos | Certificados de la empresa, con vigencia, para varios expedientes |
 | `/expedientes/movimientos` | Almacén, Contabilidad y Gerencia | Carga y salida, sin facturas, clientes ni importes |
-| `/expedientes/panel` | Contabilidad y Gerencia | Qué falta, qué bloquea y a cargo de quién; reglas y asignación, solo Gerencia |
+| `/expedientes/panel` | Contabilidad y Gerencia | Qué falta, qué bloquea y a cargo de quién; las reglas las cambia solo Gerencia |
 
 ### Documentos que pide cada operación
 
@@ -247,10 +246,10 @@ la base comprueba el permiso, anota quién abrió y entrega un enlace de 60 segu
 `lib/perfiles.ts` (registra el módulo `gestion_documental`, que cuenta como apagado si su fila no dice lo contrario), `lib/menu.ts` (dos entradas) y la prueba que
 enumera los módulos apagados. Nada más fuera de `gd`.
 
-### Propuesta: perfil de Comercio Exterior (sin programar, toca Usuarios)
+### Perfil de Comercio Exterior
 
-Un usuario necesita al menos un perfil y casi todos leen el resto del ERP. Hoy la Gerencia asigna la función en una lista y las pruebas usan el perfil de
-Portería, que está aislado pero deja a la persona en la pantalla del guardia. Hasta decidirlo, **no dar de alta** a esa persona en producción.
+Migración `20280610000100_perfil_comercio_exterior.sql`, en un PR aparte porque toca Usuarios. No crea ni activa cuentas. Reemplaza la lista que GD-02 guardaba
+en configuración: hay una sola forma de darlo, y la da el administrador en Usuarios.
 
 | Puede | No puede |
 |---|---|
@@ -262,19 +261,17 @@ Portería, que está aislado pero deja a la persona en la pantalla del guardia. 
 | Dar por completo si no falta nada | Cerrar o anular el expediente |
 | | Entrar a pedidos, precios, clientes, misiones, Finanzas, inventario o usuarios |
 
-Medido en el Supabase aislado con el perfil de prueba: de todas las tablas y vistas del ERP lee solo las de este módulo, su propio usuario, los datos de la
-empresa y los nombres de las plantas.
+`603_perfil_comercio_exterior.sql` recorre **todas** las tablas, vistas y funciones a las que llega una cuenta: con este perfil lee solo las de este módulo,
+su propio usuario, los datos de la empresa y los nombres de las plantas.
 
-**Cambios necesarios.** Perfil nuevo `comercio_exterior`, que va solo, igual que Portería:
-
-| Dónde | Qué |
+| Dónde | Qué cambia |
 |---|---|
-| Migración de Usuarios | Aceptarlo en `usuarios_perfiles_validos`, `normalizar_perfiles` y `guardar_personal`; excluirlo de `es_personal()`, para que no lea el resto |
-| Migración de este módulo | `gd__es_comex()` pasa a mirar el perfil y se retira la lista aparte: una sola forma de darlo |
-| Panel | `lib/perfiles.ts`, `lib/menu.ts`, `lib/menuAnterior.ts`, `lib/accesoPantallas.ts`, `(panel)/layout.tsx` y `(panel)/pendientes`: entra directo a Expedientes |
-| Pruebas | Qué lee tabla por tabla, menú, accesos directos y que los demás perfiles no cambien |
+| Base | `usuarios_perfiles_validos`, `normalizar_perfiles` y `guardar_personal` lo aceptan solo; `es_personal()` lo excluye; `gd__es_comex()` mira el perfil |
+| Panel | Entra directo a Expedientes. Menú propio con Expedientes y Certificados. Cualquier otra dirección lo devuelve ahí. Con el módulo apagado ve un aviso |
+| Reversión | Se niega mientras alguien tenga el perfil |
 
-Por confirmar: si ve solo las exportaciones asignadas (hoy) o todas, y si le sirve consultar el programa de exportaciones.
+**Lo que no cambia y conviene saber.** Los cargos del ERP se asignan en Finanzas (`erp_cargo_asignar`), que no se tocó: si después se le da un cargo a esta
+persona, ese cargo abre sus propias pantallas. `guardar_personal` sí rechaza dar el perfil a quien ya tiene cargo.
 
 ### Pruebas
 
@@ -286,7 +283,7 @@ todas las migraciones y trabaja con cuentas, archivos y datos ficticios. No usa 
 
 ```bash
 bash supabase/integracion/gd/levantar.sh          # unos 25 s
-bash supabase/integracion/gd/pruebas-sql.sh       # 600 y 602 en Postgres 17
+bash supabase/integracion/gd/pruebas-sql.sh       # 600, 602 y 603 en Postgres 17
 . /tmp/gd-integracion/entorno && node supabase/integracion/gd/probar.mjs
 ```
 

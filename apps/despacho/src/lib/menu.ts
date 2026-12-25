@@ -244,10 +244,14 @@ function entradaPara(d: Def, p: Permisos): Enlace | null {
 const PORTERIA: Grupo[] = [{ titulo: 'Logística, Despacho y Rastreo', enlaces: [{ href: '/porteria', texto: 'Portería', icono: 'almacen' }] }];
 const TABLETA: Grupo[] = [{ titulo: 'Planta y Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'envasado' }] }];
 
+/** Comercio Exterior: solo Expedientes. Con el módulo apagado queda la entrada, y su pantalla lo explica. */
+const COMEX: Grupo[] = [{ titulo: 'Comercio Exterior', enlaces: [{ href: '/expedientes', texto: 'Expedientes', icono: 'parte' }, { href: '/expedientes/corporativos', texto: 'Certificados de la empresa', corto: 'Certificados', icono: 'parte' }] }];
+
 /** Módulos y entradas que ve el usuario en su planta. */
 export function modulosPara(p: Permisos): Grupo[] {
   if (p.soloPlanta) return TABLETA;
   if (p.soloPorteria) return PORTERIA;
+  if (p.soloComex) return COMEX;
   return DEFINICION
     .map(({ titulo, icono, aparte, enlaces }) => ({ titulo, icono, aparte, enlaces: enlaces.map((e) => entradaPara(e, p)).filter((e): e is Enlace => !!e) }))
     .filter((g) => g.enlaces.length > 0)
@@ -258,7 +262,7 @@ const soloHistorico = (p: Permisos, g: Grupo) => !tiene(p, 'tesoreria') && g.enl
 
 /** Grupos para el buscador Ctrl K: cada pantalla, también las secciones de cada entrada. */
 export function pantallasPara(p: Permisos): Grupo[] {
-  if (p.soloPlanta || p.soloPorteria) return modulosPara(p);
+  if (p.soloPlanta || p.soloPorteria || p.soloComex) return modulosPara(p);
   return DEFINICION
     .map((g) => ({
       titulo: g.titulo,
@@ -316,7 +320,7 @@ const RELEVO = ['/pendientes', '/acopio/cuentas', '/acopio/liquidaciones', '/ped
 
 function barraErp(p: Permisos): Enlace[] {
   const todos = pantallasPara(p).flatMap((g) => g.enlaces);
-  if (p.soloPlanta || p.soloPorteria) return todos;
+  if (p.soloPlanta || p.soloPorteria || p.soloComex) return todos;
   const deseadas = (p.cargoErp && BARRA_CARGO[p.cargoErp]) || BARRA_PERFIL.find(([x]) => p.perfiles.includes(x))?.[1] || ['/pendientes', '/reportes'];
   const hallar = (h: string) => todos.find((e) => e.href === h);
   const fijos = deseadas.map(hallar).filter((e): e is Enlace => !!e);

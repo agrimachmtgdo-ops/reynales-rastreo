@@ -72,7 +72,9 @@ update public.usuarios set activo = true, nombre = 'Contadora A', perfiles = '{t
 update public.usuarios set activo = true, nombre = 'Contadora B', perfiles = '{tesoreria}' where id = :'conb';
 update public.usuarios set activo = true, nombre = 'Vendedora', perfiles = '{comercial}' where id = :'ven';
 update public.usuarios set activo = true, nombre = 'Otro comercial', perfiles = '{comercial}' where id = :'otro';
-update public.usuarios set activo = true, nombre = 'Comex', perfiles = '{porteria}' where id = :'cex';  -- perfil que no abre otros módulos: lo que ve sale de este
+-- Con el PR de Usuarios aplicado tiene su propio perfil (prueba 603); sin él, uno que no abre nada y la lista del módulo.
+select to_regprocedure('public.gd_comercio_exterior_asignar(uuid, boolean)') is not null as por_lista \gset
+update public.usuarios set activo = true, nombre = 'Comex', perfiles = case when :'por_lista' then '{porteria}' else '{comercio_exterior}' end::text[] where id = :'cex';
 update public.usuarios set activo = true, nombre = 'Almacén', perfiles = '{almacen}' where id = :'alm';
 update public.usuarios set activo = true, nombre = 'Logística', perfiles = '{logistica}' where id = :'log';
 update public.usuarios set activo = true, nombre = 'Administrador', perfiles = '{administrador}' where id = :'adm';
@@ -105,8 +107,10 @@ select pg_temp.como(:'ven'); set local role authenticated;
 select pg_temp.verificar((public.gd_yo() ->> 'activo')::boolean is false and pg_temp.error_de('select public.gd_bandeja()') like '42501%' and pg_temp.error_de(format('select public.gd_expediente_abrir(%L)', jsonb_build_object('titulo', 'Prueba', 'unidad_id', :'pa'))) like '42501%', 'con el módulo apagado no hay bandeja ni expedientes');
 reset role; update public.configuracion_modulos set activo = true where modulo = 'gestion_documental';
 select pg_temp.como(:'gg'); set local role authenticated;
+\if :por_lista
 select public.gd_comercio_exterior_asignar(:'cex', true);
 select pg_temp.verificar((select array_agg(nombre) = '{Comex}' from public.gd_comercio_exterior() where asignado), 'la Gerencia asigna a una persona a Comercio Exterior');
+\endif
 select pg_temp.verificar((select count(*) from public.gd_requisitos where expediente_id is null) = 16, 'la Gerencia ve las reglas iniciales de requisitos');
 
 -- 2 · Venta nacional completa ------------------------------------------------------------------------------------------------------
