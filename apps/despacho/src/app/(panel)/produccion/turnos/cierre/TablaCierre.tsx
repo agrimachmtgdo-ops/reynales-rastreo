@@ -11,7 +11,7 @@ interface Props { titulo: string; filas: FilaCierre[]; b: BalanceCaptura; hoy: s
 const pc = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('es-BO')} %`);
 const CLASE_ESTADO = { pendiente: 'oro', cero: 'gris', cantidad: '', sin_respaldo: 'rojo' } as const;
 const USO: Record<ClaseSalida, string> = { subproducto_extrusion: 'extrusión', descarte_comercializable: 'venta', por_clasificar: 'lote aparte', merma_real: '', reproceso: '' };
-const destino = (c: ClaseSalida, silo: string | null) => (c === 'reproceso' ? 'Vuelve a la línea' : silo ? `${silo}${USO[c] ? ` · ${USO[c]}` : ''}` : 'Sin ingreso');
+const destino = (c: ClaseSalida, silo: string | null, aparte: boolean) => (c === 'reproceso' ? 'Vuelve a la línea' : silo ? `${silo}${USO[c] ? ` · ${USO[c]}` : ''}${aparte ? ' · lote aparte' : ''}` : 'Sin ingreso');
 const partes = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString();
 const horaTexto = (iso: string) => { const t = partes(iso); return `${t.slice(8, 10)}/${t.slice(5, 7)} ${t.slice(11, 16)}`; };
 const ERROR_ENVIO: ResultadoFormulario = { ok: false, mensaje: 'No se guardó por un error de conexión. Lo escrito sigue aquí; intente de nuevo.' };
@@ -20,6 +20,9 @@ const valor = (v: CambioPesaje['antes']) => (!v ? '' : v.neto != null ? `${kg(Nu
 const ACCION: Record<string, string> = { pesaje_agregado: 'Agregó', pesaje_corregido: 'Corrigió', pesaje_eliminado: 'Eliminó', declarado: 'Declaró', declaracion_retirada: 'Retiró' };
 const cambio = (h: CambioPesaje) => {
   const [a, d] = [valor(h.antes), valor(h.despues)];
+  if (h.accion.startsWith('decl') && !!h.antes?.lote_aparte !== !!h.despues?.lote_aparte && (h.antes?.estado ?? null) === (h.despues?.estado ?? null)) {
+    return h.despues?.lote_aparte ? 'Marcó lote aparte' : 'Quitó la marca de lote aparte';
+  }
   return `${ACCION[h.accion] ?? h.accion} ${h.accion === 'pesaje_corregido' ? (a === d ? `la hora o quién pesó de ${d}` : `${a} por ${d}`) : (h.accion === 'declaracion_retirada' ? a : d || a) || 'el punto de proceso'}`;
 };
 
@@ -44,14 +47,14 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
       if (r.ok) listo?.(); else abrir(motivo);
     });
   };
-  const declarar = (x: FilaCierre, estado: 'cero' | 'sin_respaldo' | null, nota: string | null = null, etapa = x.etapa) =>
-    hacer(x.id, () => declararConcepto(edita!.lineaId, edita!.fecha, x.id, { estado, nota, etapa_id: etapa || null }));
+  const declarar = (x: FilaCierre, estado: 'cero' | 'sin_respaldo' | null, nota: string | null = null, etapa = x.etapa, aparte = x.aparte) =>
+    hacer(x.id, () => declararConcepto(edita!.lineaId, edita!.fecha, x.id, { estado, nota, etapa_id: etapa || null, aparte }));
 
   const clases = CLASES_SALIDA.filter((g) => filas.some((c) => c.clase === g.id));
   return (
     <section className="cd-tarjeta cd-registro">
       <h2>{titulo}<span className="cd-subtotal">{b.confirmados} de {b.total} confirmados</span></h2>
-      {edita && <p className="cd-guia">Pese cada subproducto por separado, antes de mezclarlo. Lo que no tiene pesajes queda pendiente: si comprobó que no hubo, confírmelo con «En cero».</p>}
+      {edita && <p className="cd-guia">Pese cada subproducto por separado, antes de mezclarlo. Cada pesaje se guarda al momento, sin mover inventario: puede salir y continuar después. Lo que no tiene pesajes queda pendiente: si comprobó que no hubo, confírmelo con «En cero».</p>}
       {falta && <p role="alert" className="mensaje-error">{falta}</p>}
       <table className="cd-tabla cd-pesajes">
         <thead><tr><th>Concepto</th><th>Pesajes</th><th className="num">Peso neto</th><th className="num">%</th><th>Destino</th>{edita && <th>Acción</th>}</tr></thead>
@@ -83,7 +86,7 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
                       </td>
                       <td className="num cd-peso">{x.kg == null ? 'Pendiente' : kg(x.kg)}</td>
                       <td className="num cd-pct">{x.clase === 'reproceso' ? '—' : pc(b.porcentaje(x.kg))}</td>
-                      <td className="cd-destino">{destino(x.clase, x.silo)}</td>
+                      <td className="cd-destino">{destino(x.clase, x.silo, x.aparte)}</td>
                       {edita && (
                         <td className="cd-accion">
                           <button type="button" id={`agregar-${x.id}`} className="boton secundario boton-chico" disabled={ocupado} aria-label={`Agregar pesaje de ${x.nombre}`}
@@ -102,7 +105,7 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
                               setUltimo({ pesado_en: String(d.get('pesado_en') ?? ''), pesado_por: String(d.get('pesado_por') ?? '') });
                               if (version == null) listo(); else setForma(null);
                             })}
-                            eliminar={(p) => hacer(x.id, () => eliminarPesaje(edita!.lineaId, edita!.fecha, p.id, p.version))} declarar={(e, nota, etapa) => declarar(x, e, nota, etapa)} />
+                            eliminar={(p) => hacer(x.id, () => eliminarPesaje(edita!.lineaId, edita!.fecha, p.id, p.version))} declarar={(e, nota, etapa, aparte) => declarar(x, e, nota, etapa, aparte)} />
                         </td>
                       </tr>
                     )}
@@ -120,7 +123,7 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
 function Detalle({ x, edita, hoy, ocupado, forma, ultimo, aviso, editar, cerrar, guardar, eliminar, declarar }: {
   x: FilaCierre; edita?: Edicion; hoy: string; ocupado: boolean; forma: { pesaje: Pesaje | null } | null; ultimo: { pesado_en: string; pesado_por: string }; aviso: { ok: boolean; texto: string } | null;
   editar: (p: Pesaje) => void; cerrar: () => void; guardar: (id: string, version: number | null, d: FormData, listo: () => void) => void; eliminar: (p: Pesaje) => void;
-  declarar: (estado: 'cero' | 'sin_respaldo' | null, nota: string | null, etapa: string | null) => void;
+  declarar: (estado: 'cero' | 'sin_respaldo' | null, nota: string | null, etapa: string | null, aparte?: boolean) => void;
 }) {
   const [borra, setBorra] = useState<string | null>(null);
   const [investiga, setInvestiga] = useState(false);
@@ -157,6 +160,9 @@ function Detalle({ x, edita, hoy, ocupado, forma, ultimo, aviso, editar, cerrar,
                 {edita.etapas.map((t) => <option key={t.id} value={t.id}>{t.nombre}{t.id === x.etapa_id ? ' (configurado)' : ''}</option>)}
               </select>
             </label>
+          )}
+          {(x.clase === 'subproducto_extrusion' || x.clase === 'descarte_comercializable') && (
+            <label className="cd-aparte"><input type="checkbox" checked={x.aparte} disabled={ocupado} onChange={(e) => declarar(estado, x.nota, x.etapa, e.target.checked)} />No se mezcló con los demás: lote aparte</label>
           )}
           {x.estado === 'sin_respaldo' ? <button type="button" className="boton secundario boton-chico" disabled={ocupado} onClick={() => declarar(null, null, x.etapa)}>Quitar «sin respaldo»</button>
             : investiga ? (

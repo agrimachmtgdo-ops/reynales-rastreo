@@ -15,12 +15,14 @@ export interface Pesaje {
   pesado_en: string; pesado_por: string; responsable: string; registrado_por?: string | null; version: number; lote?: string | null;
 }
 /** Lo declarado sin pesar. Estado nulo = solo guarda el punto de proceso. */
-export interface Declaracion { motivo_id: string; estado: 'cero' | 'sin_respaldo' | null; nota: string | null; etapa_id: string | null; por?: string | null }
+export interface Declaracion { motivo_id: string; estado: 'cero' | 'sin_respaldo' | null; nota: string | null; etapa_id: string | null; lote_aparte?: boolean; por?: string | null }
 export interface CambioPesaje { motivo_id: string; accion: string; en: string; por: string | null; antes: ValorCambio | null; despues: ValorCambio | null }
-interface ValorCambio { neto?: number; recipiente?: string; estado?: string; nota?: string }
+interface ValorCambio { neto?: number; recipiente?: string; estado?: string; nota?: string; lote_aparte?: boolean }
 /** cierre_dia_pesajes: todo lo guardado del día. */
-export interface PesajesDia { pesajes: Pesaje[]; conceptos: Declaracion[]; historial: CambioPesaje[] }
-export interface FilaCierre extends ConceptoCierre { pesajes: Pesaje[]; estado: EstadoCaptura; kg: number | null; nota: string | null; etapa: string | null; historial: CambioPesaje[] }
+export interface PesajesDia { pesajes: Pesaje[]; conceptos: Declaracion[]; historial: CambioPesaje[]; en_proceso?: EnProceso | null }
+/** Kg dentro de la línea al abrir el primer turno y al cerrar el último, como los anotaron los turnos. Nulo = sin anotar. */
+export interface EnProceso { inicial: number | null; final: number | null }
+export interface FilaCierre extends ConceptoCierre { pesajes: Pesaje[]; estado: EstadoCaptura; kg: number | null; nota: string | null; etapa: string | null; aparte: boolean; historial: CambioPesaje[] }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 export const kgTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
@@ -34,7 +36,7 @@ export function filasCierre(conceptos: ConceptoCierre[], d: PesajesDia): FilaCie
     const pesajes = d.pesajes.filter((p) => p.motivo_id === c.id).map((p) => ({ ...p, neto: Number(p.neto), bruto: p.bruto == null ? null : Number(p.bruto), tara: p.tara == null ? null : Number(p.tara) }));
     const x = d.conceptos.find((y) => y.motivo_id === c.id);
     const estado: EstadoCaptura = x?.estado === 'sin_respaldo' ? 'sin_respaldo' : pesajes.length ? 'cantidad' : x?.estado === 'cero' ? 'cero' : 'pendiente';
-    return { ...c, pesajes, estado, nota: x?.nota ?? null, etapa: x?.etapa_id ?? c.etapa_id, historial: d.historial.filter((h) => h.motivo_id === c.id),
+    return { ...c, pesajes, estado, nota: x?.nota ?? null, etapa: x?.etapa_id ?? c.etapa_id, aparte: !!x?.lote_aparte, historial: d.historial.filter((h) => h.motivo_id === c.id),
       kg: pesajes.length ? r1(pesajes.reduce((s, p) => s + p.neto, 0)) : estado === 'cero' ? 0 : null };
   });
 }
@@ -49,12 +51,6 @@ export function pesoCierre(texto: string): number | null {
   if (/^\d+\.\d$/.test(v)) return Number(v);
   if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:[ \u00a0]\d{3})+)(?:,\d)?$/.test(v)) return NaN;
   return Number(v.replace(/[.\s\u00a0]/g, '').replace(',', '.'));
-}
-/** Igual, con signo: la variación de producto en proceso puede ser + o −. */
-export function pesoConSigno(texto: string): number | null {
-  const m = /^\s*([+\-−]?)\s*(.*)$/s.exec(texto)!;
-  const n = pesoCierre(m[2]!);
-  return n == null ? (m[1] ? NaN : null) : m[1] && m[1] !== '+' && n !== 0 ? -n : n;
 }
 
 export interface EscritoPesaje { bruto: string; tara: string; neto: string }
@@ -97,20 +93,22 @@ export interface BalanceCaptura {
   grupos: Record<ClaseSalida, GrupoBalance>;
   confirmados: number; total: number; faltan: number; sinRespaldo: number; completo: boolean; certeza: Certeza;
   /** Envasado + todo lo pesado que sale de la línea, sin el reproceso. Parcial mientras falte algo. */
+  salidas: number;
+  /** Lo que quedó en la línea menos lo que había al empezar. Nula si falta alguno de los dos datos. */
+  enProceso: EnProceso | null; variacion: number | null;
+  /** Soya que salió del silo si no se midió: salidas + variación en proceso. */
   calculado: number;
   medido: number | null;
   /** Medido − calculado, con signo. Nunca se convierte en merma. */
   diferencia: number | null;
-  /** Variación de producto en proceso declarada y lo que queda sin explicar de la diferencia. */
-  proceso: number | null; sinExplicar: number | null;
-  /** Soya consumida: la medida si existe; si no, la calculada. */
+  /** Soya procesada: la que se convirtió en algo ese día. Lo que quedó en la línea no baja el rendimiento. */
   base: number;
   porcentaje: (kg: number | null) => number | null;
   indicadores: Indicador[];
 }
 
 /** Balance del día con lo pesado hasta ahora. Misma cuenta que registrar_cierre_dia y balance_masa. */
-export function balanceCaptura(filas: FilaCierre[], envasadoKg: number, medidoKg: number | null, exigeMedido = false, procesoKg: number | null = null): BalanceCaptura {
+export function balanceCaptura(filas: FilaCierre[], envasadoKg: number, medidoKg: number | null, exigeMedido = false, enProceso: EnProceso | null = null): BalanceCaptura {
   const vacio = (): GrupoBalance => ({ kg: 0, faltan: 0, total: 0 });
   const grupos: Record<ClaseSalida, GrupoBalance> = { subproducto_extrusion: vacio(), descarte_comercializable: vacio(), merma_real: vacio(), por_clasificar: vacio(), reproceso: vacio() };
   let faltan = 0, sinRespaldo = 0;
@@ -121,25 +119,26 @@ export function balanceCaptura(filas: FilaCierre[], envasadoKg: number, medidoKg
     if (x.estado === 'pendiente') { g.faltan++; faltan++; } else if (x.estado === 'sin_respaldo') { g.faltan++; sinRespaldo++; }
   }
   const { subproducto_extrusion: sub, descarte_comercializable: des, merma_real: mer, por_clasificar: cla } = grupos;
-  const calculado = r1(envasadoKg + sub.kg + des.kg + mer.kg + cla.kg);
+  const salidas = r1(envasadoKg + sub.kg + des.kg + mer.kg + cla.kg);
+  const variacion = enProceso?.inicial != null && enProceso.final != null ? r1(Number(enProceso.final) - Number(enProceso.inicial)) : null;
+  const calculado = r1(salidas + (variacion ?? 0));
   const completo = filas.length > 0 && faltan + sinRespaldo === 0 && (!exigeMedido || medidoKg != null);
-  const base = medidoKg ?? calculado;
+  const base = medidoKg == null ? salidas : r1(medidoKg - (variacion ?? 0));
   // Con datos pendientes el consumo es parcial: un 100 % ahí solo dice que falta pesar, no que se aprovechó todo.
   // Y completo, el redondeo no convierte en 100 % un día que tuvo merma.
   const porcentaje = (n: number | null) => { const p = n == null ? null : pct(n, base); return p == null || p < 100 ? p : !completo ? null : n! < base ? 99.9 : p; };
   const ind = (id: string, nombre: string, n: number | null): Indicador => ({ id, nombre, kg: n, pct: porcentaje(n) });
   const grupo = (g: GrupoBalance) => (g.total && g.faltan === g.total && g.kg === 0 ? null : g.kg);
-  const dif = medidoKg == null ? null : r1(medidoKg - calculado);
   return {
-    grupos, total: filas.length, confirmados: filas.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, calculado, base, porcentaje,
+    grupos, total: filas.length, confirmados: filas.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, salidas, enProceso, variacion, calculado, base, porcentaje,
     certeza: !completo ? 'provisional' : medidoKg == null ? 'estimado' : 'medido',
-    medido: medidoKg, diferencia: dif, proceso: dif == null ? null : procesoKg, sinExplicar: dif == null ? null : r1(dif - (procesoKg ?? 0)),
+    medido: medidoKg, diferencia: medidoKg == null ? null : r1(medidoKg - calculado),
     indicadores: [
-      ind('seleccionada', 'Rendimiento de soya seleccionada', envasadoKg),
+      ind('seleccionada', 'Rendimiento comercial (soya seleccionada)', envasadoKg),
       ...filas.filter((x) => x.clase === 'subproducto_extrusion' || x.clase === 'descarte_comercializable').map((x) => ind(x.id, x.nombre, x.kg)),
-      ind('extrusion', 'Recuperación para extrusión', grupo(sub)),
-      ind('comercial', 'Recuperación comercial (descartes)', grupo(des)),
-      ind('aprovechamiento', 'Aprovechamiento total', r1(envasadoKg + sub.kg + des.kg)),
+      ind('extrusion', 'Recuperación industrial (a extrusión)', grupo(sub)),
+      ind('comercial', 'Descartes para la venta', grupo(des)),
+      ind('aprovechamiento', 'Aprovechamiento total (los tres anteriores)', r1(envasadoKg + sub.kg + des.kg)),
       ind('merma', 'Merma real', grupo(mer)),
     ],
   };
@@ -157,7 +156,11 @@ export function alertasCierre(filas: FilaCierre[], b: BalanceCaptura, envasadoKg
     vistos.set(clave, x.nombre);
   }
   if (b.diferencia != null && b.diferencia < 0) r.push(`La soya medida es ${kgTexto(-b.diferencia)} menor que lo que salió. Así no se puede registrar: revise la medición o los pesajes.`);
-  if (b.completo && b.calculado === envasadoKg) r.push('Todo quedó en cero. Confirme que ese día no salió nada más que lo envasado.');
+  const p = b.enProceso;
+  if (p && (p.inicial == null) !== (p.final == null)) {
+    r.push(`Falta anotar el producto en proceso ${p.inicial == null ? 'al inicio' : 'al final'} de la jornada. Con un solo dato no entra en el consumo; se anota en el turno.`);
+  }
+  if (b.completo && b.salidas === envasadoKg) r.push('Todo quedó en cero. Confirme que ese día no salió nada más que lo envasado.');
   const aviso = b.completo ? avisoRendimiento(envasadoKg + b.grupos.subproducto_extrusion.kg, b.base, planPct) : null;
   if (aviso) r.push(`Envasado más subproductos para extrusión: ${aviso.pct.toLocaleString('es-BO')} %, por debajo de la referencia de ${aviso.plan.toLocaleString('es-BO')} % (${kgTexto(aviso.faltaKg)} menos).`);
   return r;
@@ -209,15 +212,16 @@ export function turnosPorVerificar(programa: Horario[], registrados: Horario[], 
 // ── Resumen de movimientos (cierre_dia_previsualizar) ─────────────────────────────────────────────────────────────
 export interface MovimientoCierre { tipo: string; lote: string; silo: string | null; kg: number; queda: number; detalle: { motivo: string; kg: number }[] | null }
 /** Una fila de cierres_dia_planta.captura: lo declarado al registrar. */
-export interface FilaCaptura { motivo_id: string; motivo: string; clasificacion: string; estado: EstadoCaptura; kg: number | null; silo: string | null; etapa: string | null; pesajes: Omit<Pesaje, 'motivo_id' | 'version'>[] }
+export interface FilaCaptura { motivo_id: string; motivo: string; clasificacion: string; estado: EstadoCaptura; kg: number | null; silo: string | null; etapa: string | null; lote_aparte?: boolean; pesajes: Omit<Pesaje, 'motivo_id' | 'version'>[] }
 export interface ResumenCierre {
   estado: string; huella: string; salida_kg: number; consumo_kg: number; merma_no_explicada_kg: number | null; reparto_por: 'borrador' | 'envasado' | null;
+  en_proceso_inicial_kg?: number | null; en_proceso_final_kg?: number | null;
   misma_persona_pesaje: boolean; aviso_silo: string | null; captura: FilaCaptura[]; movimientos: MovimientoCierre[];
 }
 export const conceptosCierre = (motivos: { id: string; nombre: string; destino: string | null; clasificacion: string | null; etapa_id: string | null; silo: { codigo: string } | null }[]): ConceptoCierre[] =>
   motivos.map((m) => ({ id: m.id, nombre: m.nombre, clase: claseSalida(m), silo: m.silo?.codigo ?? null, etapa_id: m.etapa_id }));
 /** Lo registrado, para mostrarlo con la misma tabla: sale de la foto del cierre, no del catálogo de hoy. */
 export const filasRegistradas = (captura: FilaCaptura[], d: PesajesDia): FilaCierre[] => captura.map((c) => ({
-  id: c.motivo_id, nombre: c.motivo, clase: claseSalida(c), silo: c.silo, etapa_id: null, etapa: c.etapa, estado: c.estado, kg: c.kg, nota: null, historial: d.historial.filter((h) => h.motivo_id === c.motivo_id),
+  id: c.motivo_id, nombre: c.motivo, clase: claseSalida(c), silo: c.silo, etapa_id: null, etapa: c.etapa, estado: c.estado, kg: c.kg, nota: null, aparte: !!c.lote_aparte, historial: d.historial.filter((h) => h.motivo_id === c.motivo_id),
   pesajes: c.pesajes.map((p) => ({ ...p, motivo_id: c.motivo_id, version: 1, lote: d.pesajes.find((x) => x.id === p.id)?.lote ?? null })),
 }));

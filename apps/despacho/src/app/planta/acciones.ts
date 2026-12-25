@@ -17,7 +17,7 @@ import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 import { horaLocalAIso } from '@/lib/borradorMermas';
-import { netoPesaje, pesoCierre, pesoConSigno, type ResumenCierre } from '@/lib/cierreCaptura';
+import { netoPesaje, pesoCierre, type ResumenCierre } from '@/lib/cierreCaptura';
 import { mensajeError } from '@/lib/errores';
 import { resumenPersonal, type FilaPersonal } from '@/lib/personalTurno';
 
@@ -579,10 +579,10 @@ export async function eliminarPesaje(lineaId: string, fecha: string, id: string,
   return { ok: true, mensaje: 'Pesaje eliminado. Queda en el historial.' };
 }
 
-/** Cierre del día: cero confirmado, dato sin respaldo o ninguno (retira lo declarado), y el punto de proceso del concepto. */
-export async function declararConcepto(lineaId: string, fecha: string, motivoId: string, d: { estado: 'cero' | 'sin_respaldo' | null; nota?: string | null; etapa_id: string | null }): Promise<Resultado> {
+/** Cierre del día: cero confirmado, dato sin respaldo o ninguno (retira lo declarado), el punto de proceso del concepto y si va en lote aparte. */
+export async function declararConcepto(lineaId: string, fecha: string, motivoId: string, d: { estado: 'cero' | 'sin_respaldo' | null; nota?: string | null; etapa_id: string | null; aparte: boolean }): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cierre_concepto_declarar', { p_linea: lineaId, p_fecha: fecha, p_motivo: motivoId, p_estado: d.estado, p_nota: d.nota ?? null, p_etapa: d.etapa_id });
+  const { error } = await supabase.rpc('cierre_concepto_declarar', { p_linea: lineaId, p_fecha: fecha, p_motivo: motivoId, p_estado: d.estado, p_nota: d.nota ?? null, p_etapa: d.etapa_id, p_lote_aparte: d.aparte });
   if (error) return errorBase(error);
   rutasCierre(lineaId, fecha);
   return { ok: true, mensaje: 'Guardado.' };
@@ -595,8 +595,6 @@ function datosCierre(lineaId: string, fecha: string, f: FormData) {
   const medidoTexto = texto(f, 'consumo_kg');
   const medido = medidoTexto ? pesoCierre(medidoTexto) : null;
   if (medidoTexto && !(medido != null && medido > 0)) return { error: { ok: false, mensaje: 'Revise los kg de soya medidos.', campo: 'consumo_kg', errorCampo: 'Escriba kg con un decimal como máximo, por ejemplo 36.100,5.' } as Resultado };
-  const proceso = medido != null ? pesoConSigno(texto(f, 'consumo_proceso') ?? '') : null;
-  if (Number.isNaN(proceso)) return { error: { ok: false, mensaje: 'Revise la variación de producto en proceso.', campo: 'consumo_proceso', errorCampo: 'Escriba kg con un decimal como máximo, con − si quedó menos.' } as Resultado };
   // Solo si el día no tiene ningún pesaje (todo en cero): quién lo comprobó y cuándo.
   const pesadoPor = texto(f, 'pesado_por');
   const pesadoEn = horaLocalAIso(texto(f, 'pesado_en'));
@@ -608,7 +606,7 @@ function datosCierre(lineaId: string, fecha: string, f: FormData) {
   if (!uid) return { error: { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' } as Resultado };
   return { datos: {
     p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
-    p_consumo: medido != null ? { kg: medido, fuente: texto(f, 'consumo_fuente') ?? 'tolva', nota: (texto(f, 'consumo_nota') ?? '').slice(0, 300) || null, proceso } : null,
+    p_consumo: medido != null ? { kg: medido, fuente: texto(f, 'consumo_fuente') ?? 'tolva', nota: (texto(f, 'consumo_nota') ?? '').slice(0, 300) || null } : null,
     p_pesaje: pesadoPor ? { pesado_por: pesadoPor, pesado_en: pesadoEn } : null,
   } };
 }
@@ -643,7 +641,7 @@ export async function registrarCierreDeclarado(lineaId: string, fecha: string, h
   const pin = pinCierre(r);
   if (pin) return pin;
   rutasCierre(lineaId, fecha);
-  return { ok: true, mensaje: r.estado === 'repetido' ? YA_REGISTRADO : `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.` };
+  return { ok: true, mensaje: r.estado === 'repetido' ? YA_REGISTRADO : `Cierre del día registrado: salida de soya ${Number(r.consumo_kg ?? 0).toLocaleString('es-BO')} kg.` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */

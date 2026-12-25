@@ -9887,6 +9887,8 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .cd-pesaje-pie .boton { min-height: var(--a44, 44px); }
 .cd-otros, .cd-investiga { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px var(--e12, 12px); }
 .cd-otros > label { flex: 0 1 240px; }
+.cd-otros .cd-aparte { flex: 1 1 260px; flex-direction: row; align-items: center; gap: 8px; min-height: var(--a44, 44px); font-weight: 500; }
+.cd-otros .cd-aparte input { width: 20px; min-height: 0; height: 20px; flex: none; margin: 0; }
 .cd-investiga { flex: 1 1 100%; }
 .cd-investiga label { flex: 1 1 260px; }
 .cd-historial summary { min-height: var(--a44, 44px); align-content: center; cursor: pointer; font-weight: 600; }

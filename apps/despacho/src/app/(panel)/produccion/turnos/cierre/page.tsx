@@ -354,7 +354,9 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
 }
 
 function ResumenFijo({ c, j, planPct }: { c: CierreDia; j: Jornada | null; planPct: number | null }) {
-  const entro = Number(c.consumo_medido_kg ?? c.salida_kg);
+  // Sobre la soya procesada: con producto en proceso anotado no es lo mismo que lo que salió del silo.
+  const entro = Number(j?.procesada_kg ?? c.consumo_medido_kg ?? c.salida_kg);
+  const proceso = j?.en_proceso_inicial_kg != null && j.en_proceso_final_kg != null;
   const p = (n: number) => `${(pct(n, entro) ?? 0).toLocaleString('es-BO')} %`;
   const aviso = avisoRendimiento(Number(c.envasado_kg) + Number(c.his_ext_kg), entro, planPct);
   return (
@@ -366,11 +368,13 @@ function ResumenFijo({ c, j, planPct }: { c: CierreDia; j: Jornada | null; planP
         <div><dt>+ Descartes para venta</dt><dd>{kg(j?.descarte_kg ?? c.descarte_kg)}</dd></div>
         {Number(j?.por_clasificar_kg) > 0 && <div><dt>+ Por clasificar</dt><dd>{kg(Number(j!.por_clasificar_kg))}</dd></div>}
         {Number(j?.merma_real_kg) > 0 && <div><dt>+ Merma real</dt><dd className="rojo">{kg(Number(j!.merma_real_kg))}</dd></div>}
-        <div className="cd-total"><dt>= Salida de soya</dt><dd>{kg(c.salida_kg)}</dd></div>
+        <div className="cd-total"><dt>= {proceso ? 'Total de salidas' : 'Salida de soya'}</dt><dd>{kg(c.salida_kg)}</dd></div>
+        {proceso && <><div><dt>+ En proceso al final − al inicio</dt><dd>{kg(Number(j!.en_proceso_final_kg) - Number(j!.en_proceso_inicial_kg))}</dd></div>
+          {c.consumo_medido_kg == null && <div className="cd-total"><dt>= Salida de soya</dt><dd>{kg(Number(j!.consumo_kg))}</dd></div>}</>}
         {c.consumo_medido_kg != null && <div><dt>Soya medida ({ETIQUETA_FUENTE[c.consumo_fuente ?? ''] ?? 'otra forma'})</dt><dd>{kg(c.consumo_medido_kg)}</dd></div>}
         {c.merma_no_explicada_kg != null && <div><dt>Diferencia pendiente de investigación</dt><dd className="rojo">{kg(c.merma_no_explicada_kg)} · {(pct(c.merma_no_explicada_kg, c.consumo_medido_kg ?? 0) ?? 0).toLocaleString('es-BO')} %</dd></div>}
       </dl>
-      {c.consumo_medido_kg == null && <p className="cd-nota">Sin soya medida: la salida se calculó de lo envasado y las mermas.</p>}
+      {c.consumo_medido_kg == null && <p className="cd-nota">Sin soya medida: la salida se calculó de lo envasado y las mermas{proceso ? ', con el producto en proceso' : ''}.</p>}
       {Number(c.reproceso_kg) > 0 && <p className="cd-nota">Reproceso {kg(c.reproceso_kg)}: volvió a la línea, no suma.</p>}
       <p className="cd-nota">Se descontó de {c.silo?.codigo ?? 'el silo'} por orden de llegada: {c.lotes.map((l) => `${l.codigo} ${kg(l.kg)}`).join(' y ')}.</p>
       <div className="cd-barra" aria-hidden="true">
@@ -386,7 +390,7 @@ function ResumenFijo({ c, j, planPct }: { c: CierreDia; j: Jornada | null; planP
 function AvisoRendimiento({ aviso }: { aviso: { pct: number; plan: number; faltaKg: number } }) {
   return (
     <p className="mensaje-aviso cd-aviso-rendimiento" role="status">
-      Aprovechamiento del día {aviso.pct.toLocaleString('es-BO')} %, por debajo de la referencia de {aviso.plan.toLocaleString('es-BO')} %
+      Producto más extrusión {aviso.pct.toLocaleString('es-BO')} %, por debajo de la referencia de {aviso.plan.toLocaleString('es-BO')} %
       ({kg(aviso.faltaKg)} menos). Revise lo anotado; la referencia está por validar.
     </p>
   );
@@ -407,7 +411,8 @@ function CierreRegistrado({ filas, hoy, ficha, planPct, cierre: c, lineaId, prop
   return (
     <>
       {ficha ? <FichaDia f={ficha} planPct={planPct} /> : <p className="mensaje-aviso">No se pudo leer el detalle del cierre. Recargue la página.</p>}
-      {filas && <TablaCierre titulo="Pesajes registrados" filas={filas} hoy={hoy} b={balanceCaptura(filas, Number(c.envasado_kg), c.consumo_medido_kg == null ? null : Number(c.consumo_medido_kg))} />}
+      {filas && <TablaCierre titulo="Pesajes registrados" filas={filas} hoy={hoy} b={balanceCaptura(filas, Number(c.envasado_kg), c.consumo_medido_kg == null ? null : Number(c.consumo_medido_kg), false,
+        ficha ? { inicial: ficha.jornada.en_proceso_inicial_kg ?? null, final: ficha.jornada.en_proceso_final_kg ?? null } : null)} />}
       {conReparto.length > 0 && (
         <section className="cd-tarjeta jb-reparto">
           <h2>Reparto entre los turnos <small>· {c.reparto_por === 'borrador' ? 'por el borrador de cada jefe' : 'por lo envasado (faltó algún borrador)'}</small></h2>

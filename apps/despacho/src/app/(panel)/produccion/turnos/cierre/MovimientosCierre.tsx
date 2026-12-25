@@ -42,6 +42,7 @@ export default function MovimientosCierre({ r, fecha, envasadoKg, sinTurno, ocup
           <ul className="cd-lista">
             <li>Los {kg(envasadoKg)} envasados ya ingresaron con cada turno, y cada pesaje entra una sola vez en el lote de su destino.</li>
             <li>{r.merma_no_explicada_kg == null ? 'El consumo es calculado (estimado), no medido.' : `Consumo medido. Diferencia pendiente de investigación: ${kg(r.merma_no_explicada_kg)}.`}</li>
+            {r.en_proceso_inicial_kg != null && r.en_proceso_final_kg != null && <li>En proceso: {kg(r.en_proceso_inicial_kg)} al inicio y {kg(r.en_proceso_final_kg)} al final. Lo que quedó en la línea también sale del silo.</li>}
             {ceros.length > 0 && <li>En cero confirmado: {ceros.join(', ')}.</li>}
             {r.reparto_por === 'envasado' && <li>Falta el borrador de algún turno: las cantidades se reparten por lo envasado.</li>}
           </ul>

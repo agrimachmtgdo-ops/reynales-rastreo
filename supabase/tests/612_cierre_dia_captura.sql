@@ -177,9 +177,19 @@ reset role; rollback to cambio; select pg_temp.como(:'tab'); set role authentica
 select pg_temp.verificar(pg_temp.foto() = :'foto0', 'todavía no hay movimientos');
 select pg_temp.reg(:'u1', :'res'::jsonb ->> 'huella') as r1 \gset
 select pg_temp.verificar(:'r1'::jsonb ->> 'estado' = 'ok' and (:'r1'::jsonb -> 'movimientos') = (:'res'::jsonb -> 'movimientos'), 'lo registrado es exactamente lo que mostró el resumen');
-select pg_temp.verificar((select salida_kg = 14400.5 and envasado_kg = 12000 and reproceso_kg = 40 and consumo_medido_kg is null and jsonb_array_length(captura) = 8 and jsonb_array_length(mermas) = 6
+select pg_temp.verificar((select salida_kg = 14400.5 and envasado_kg = 12000 and reproceso_kg = 40 and consumo_medido_kg is null and en_proceso_inicial_kg is null and jsonb_array_length(captura) = 8 and jsonb_array_length(mermas) = 6
   and captura @> '[{"motivo": "Sobre medida", "estado": "cero", "kg": 0, "pesajes": []}, {"motivo": "Grano partido", "kg": 1200.5, "etapa": "Limpieza 612", "pesajes": [{"bruto": 812.5, "tara": 12, "neto": 800.5, "recipiente": "BB-01", "responsable": "Pesador 612"}]}]'
   from public.cierres_dia_planta where id = (:'r1'::jsonb ->> 'cierre_id')::uuid), 'el cierre guarda la foto de los pesajes y los ceros confirmados');
+reset role;
+select pg_temp.verificar((select count(*) = 2 and bool_and(l.kg_producidos = q.pesado and l.saldo_kg = q.pesado and q.pesado = q.eventos and q.eventos = q.movido and q.partidas = q.movimientos)
+  from public.lotes_producidos l cross join lateral (select
+    (select sum(neto_kg) from public.cierre_pesajes where lote_id = l.id) as pesado,
+    (select sum(kg) from public.eventos_turno where lote_id = l.id and tipo = 'merma') as eventos, (select count(*) from public.eventos_turno where lote_id = l.id and tipo = 'merma') as partidas,
+    (select sum(kg) from public.movimientos_lote where lote_id = l.id) as movido, (select count(*) from public.movimientos_lote where lote_id = l.id) as movimientos) q
+  where l.clase = 'subproducto' and l.turno_id in (select id from public.turnos_planta where linea_id = :'lin'))
+  and (select count(*) = 5 and count(distinct lote_id) = 2 and bool_and(cierre_id = (:'r1'::jsonb ->> 'cierre_id')::uuid) from public.cierre_pesajes x join public.motivos_planta m on m.id = x.motivo_id where x.linea_id = :'lin' and m.clasificacion in ('subproducto_extrusion', 'descarte_comercializable')),
+  'pesajes = partidas = movimientos = existencias en cada destino, y cada pesaje apunta a un solo lote');
+select pg_temp.como(:'tab'); set role authenticated;
 reset role;
 select pg_temp.verificar((select count(distinct x.lote_id) = 1 and bool_and(l.kg_producidos = 2000.5 and l.saldo_kg = 2000.5) from public.cierre_pesajes x join public.lotes_producidos l on l.id = x.lote_id where x.linea_id = :'lin' and x.motivo_id in (:'partido', :'rechazo'))
   and (select count(distinct x.lote_id) = 1 and bool_and(l.saldo_kg = 390) from public.cierre_pesajes x join public.lotes_producidos l on l.id = x.lote_id where x.linea_id = :'lin' and x.motivo_id in (:'granillo', :'casca'))
@@ -200,17 +210,57 @@ select pg_temp.verificar((select bool_and(cierre_id is null and lote_id is null)
 select pg_temp.como(:'tab'); set role authenticated;
 select gen_random_uuid() as u2 \gset
 select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, cons => %L)', :'u2', '{"kg": 14000, "fuente": "tolva"}')) like 'La soya medida%es menor%', 'soya medida menor que lo que salió: se rechaza, como hoy');
-select pg_temp.ver(:'u2', cons => '{"kg": 14500.5, "fuente": "tolva", "proceso": 60}') as res2 \gset
+select pg_temp.ver(:'u2', cons => '{"kg": 14500.5, "fuente": "tolva"}') as res2 \gset
 select pg_temp.verificar((:'res2'::jsonb ->> 'salida_kg')::numeric = 14400.5 and (:'res2'::jsonb ->> 'consumo_kg')::numeric = 14500.5 and (:'res2'::jsonb ->> 'merma_no_explicada_kg')::numeric = 100, 'medido, calculado y diferencia van por separado');
-select pg_temp.reg(:'u2', :'res2'::jsonb ->> 'huella', cons => '{"kg": 14500.5, "fuente": "tolva", "proceso": 60}') as r2 \gset
-select pg_temp.verificar((select variacion_proceso_kg = 60 and merma_no_explicada_kg = 100 and descarte_kg = 400 from public.cierres_dia_planta where id = (:'r2'::jsonb ->> 'cierre_id')::uuid), 'la variación en proceso se guarda aparte: ni la diferencia ni la merma cambian');
+select pg_temp.reg(:'u2', :'res2'::jsonb ->> 'huella', cons => '{"kg": 14500.5, "fuente": "tolva"}') as r2 \gset
+select pg_temp.verificar((select merma_no_explicada_kg = 100 and descarte_kg = 400 and en_proceso_inicial_kg is null and en_proceso_final_kg is null from public.cierres_dia_planta where id = (:'r2'::jsonb ->> 'cierre_id')::uuid), 'sin producto en proceso anotado, la cuenta es la de siempre; la diferencia no se vuelve merma');
 select pg_temp.verificar((select count(*) = 2 and count(*) filter (where estado = 'anulado' and motivo_anulacion = 'Granillo mal pesado') = 1 from public.cierres_dia_planta where linea_id = :'lin'), 'el cierre anulado queda en el historial');
 reset role;
 select pg_temp.verificar((select sum(l.saldo_kg) = 2390.5 and count(*) filter (where l.saldo_kg > 0) = 2 from public.lotes_producidos l where l.turno_id in (select id from public.turnos_planta where linea_id = :'lin') and l.clase = 'subproducto'), 'al registrar de nuevo no se duplican lotes ni existencias');
 
--- 6. Lo que no cambia: por clasificar conserva lote propio; un pesaje del jefe que firma lleva a aprobación de gerencia.
+-- 6. Producto en proceso entre jornadas: cuenta con los dos datos y no deja diferencias ficticias.
 select pg_temp.como(:'adm'); set role authenticated;
-select public.anular_cierre_dia((:'r2'::jsonb ->> 'cierre_id')::uuid, 'Prueba de barrido');
+select public.anular_cierre_dia((:'r2'::jsonb ->> 'cierre_id')::uuid, 'Prueba de producto en proceso');
+reset role;
+select t.id as t1 from public.turnos_planta t join public.turnos_plantilla p on p.id = t.turno_id where t.linea_id = :'lin' and p.nombre = 'M612' \gset
+select t.id as t2 from public.turnos_planta t join public.turnos_plantilla p on p.id = t.turno_id where t.linea_id = :'lin' and p.nombre = 'N612' \gset
+update public.turnos_planta set abierto_en = now() - interval '26 hours' where id = :'t1';
+savepoint proceso;
+insert into public.en_proceso_turno (turno_id, etapa_id, momento, kg) values (:'t2', :'limpieza', 'cierre', 800);
+select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.verificar((pg_temp.ver(gen_random_uuid()) ->> 'consumo_kg')::numeric = 14400.5 and (public.cierre_dia_pesajes(:'lin', :'ayer') -> 'en_proceso') @> '{"inicial": null, "final": 800}', 'con un solo dato no se supone el otro: el consumo no cambia');
+reset role;
+insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, cerrado_en, jefe_cierre_id, abierto_por, hora_inicio, hora_fin)
+select :'lin', :'ayer'::date - 1, id, :'jefe', now() - interval '40 hours', 'cerrado', now() - interval '32 hours', :'jefe', :'tab', hora_inicio, hora_fin from public.turnos_plantilla where linea_id = :'lin' and nombre = 'N612' returning id as t0 \gset
+insert into public.en_proceso_turno (turno_id, etapa_id, momento, kg) values (:'t0', :'limpieza', 'cierre', 500);
+select pg_temp.como(:'tab'); set role authenticated;
+select gen_random_uuid() as u4 \gset
+select pg_temp.ver(:'u4') as res4 \gset
+select pg_temp.verificar(:'res4'::jsonb @> '{"salida_kg": 14400.5, "consumo_kg": 14700.5, "en_proceso_inicial_kg": 500, "en_proceso_final_kg": 800, "merma_no_explicada_kg": null}', 'lo que dejó la jornada anterior es lo inicial de esta: consumo = salidas + 800 − 500');
+select pg_temp.reg(:'u4', :'res4'::jsonb ->> 'huella') as r4 \gset
+select public.balance_masa(:'lin', :'ayer', :'ayer') -> 0 as b4 \gset
+select pg_temp.verificar(:'b4'::jsonb @> '{"consumo_kg": 14700.5, "procesada_kg": 14400.5, "diferencia_kg": null, "comercial_pct": 83.3, "extrusion_pct": 13.9, "descarte_pct": 2.7, "merma_pct": 0.1, "aprovechamiento_pct": 97.2}', 'los indicadores van sobre la soya procesada, no sobre lo que quedó en la línea');
+reset role;
+select pg_temp.verificar((select sum(-m.kg) = 14700.5 from public.movimientos_lote m join public.eventos_turno e on e.id = m.evento_turno_id where e.cierre_dia_id = (:'r4'::jsonb ->> 'cierre_id')::uuid and m.tipo = 'consumo')
+  and (public.calcular_balance_planta(:'lin', array[:'t1', :'t2']::uuid[], 'dia') ->> 'diferencia_kg')::numeric = 0, 'del silo sale lo mismo que muestra el resumen y el balance oficial queda sin diferencia ficticia');
+rollback to proceso;
+insert into public.en_proceso_turno (turno_id, etapa_id, momento, kg) values (:'t1', :'limpieza', 'apertura', 800), (:'t2', :'limpieza', 'cierre', 200);
+select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.verificar(pg_temp.ver(gen_random_uuid(), cons => '{"kg": 13900.5, "fuente": "tolva"}') @> '{"salida_kg": 14400.5, "consumo_kg": 13900.5, "merma_no_explicada_kg": 100}', 'soya medida: sale lo medido; la diferencia es 100 y no −500');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(gen_random_uuid(), cons => %L)', '{"kg": 13700, "fuente": "tolva"}')) like 'La soya medida%con el producto en proceso%', 'medida menor que lo que salió, ya descontado lo que estaba en la línea: se rechaza');
+select pg_temp.verificar((pg_temp.ver(gen_random_uuid()) ->> 'consumo_kg')::numeric = 13800.5, 'si la línea se vacía, el consumo del día baja');
+reset role; update public.en_proceso_turno set kg = 20000 where turno_id = :'t1'; select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.verificar(pg_temp.error_de('select pg_temp.ver(gen_random_uuid())') like 'Al inicio había 20.000,0 kg en proceso%', 'más producto en proceso que salidas: pide revisarlo');
+reset role; rollback to proceso;
+
+-- 7. Una mezcla física por lote: lo que no se mezcló va aparte; por clasificar conserva lote propio; un pesaje del jefe que
+--    firma lleva a aprobación de gerencia.
+select pg_temp.como(:'tab'); set role authenticated;
+select public.cierre_concepto_declarar(:'lin', :'ayer', :'granillo', null, null, null, true);
+select pg_temp.ver(gen_random_uuid()) as res5 \gset
+select pg_temp.verificar((select count(*) = 3 and sum((x ->> 'kg')::numeric) = 2390.5 and bool_or(x -> 'detalle' = '[{"kg": 300, "motivo": "Granillo"}]') from jsonb_array_elements(:'res5'::jsonb -> 'movimientos') x where x ->> 'tipo' = 'produccion')
+  and exists (select 1 from public.cierre_pesajes_historial where motivo_id = :'granillo' and (despues ->> 'lote_aparte')::boolean), 'lo que no se mezcló entra en su propio lote, con los mismos kg');
+select public.cierre_concepto_declarar(:'lin', :'ayer', :'granillo', null, null, null, false);
 reset role;
 insert into public.trabajadores (nombre, linea_id, jefe_turno_id) values ('Jefe que pesa 612', :'lin', :'jefe') returning id as w2 \gset
 select pg_temp.como(:'tab'); set role authenticated;
@@ -220,7 +270,7 @@ select pg_temp.ver(gen_random_uuid()) as res3 \gset
 select pg_temp.verificar(:'rep' = 'repetido' and (select count(*) filter (where x ->> 'tipo' = 'produccion') = 3 from jsonb_array_elements(:'res3'::jsonb -> 'movimientos') x), 'lo que está por clasificar no se mezcla con los descartes');
 select pg_temp.verificar((:'res3'::jsonb ->> 'misma_persona_pesaje')::boolean and not (:'res'::jsonb ->> 'misma_persona_pesaje')::boolean, 'basta un pesaje de quien firma para que lo apruebe gerencia');
 
--- 7. Quién puede.
+-- 8. Quién puede.
 reset role; select pg_temp.como(:'com'); set role authenticated;
 select pg_temp.verificar(pg_temp.error_de('select pg_temp.ver(gen_random_uuid())') like 'Solo la tableta de planta%' and pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'partido', '{"neto": 5}')) like 'Solo la tableta de planta%'
   and pg_temp.error_de(format('select pg_temp.declarar(%L, %L)', :'sobre', 'cero')) like 'Solo la tableta de planta%', 'comercial no pesa, no declara ni ve el resumen');

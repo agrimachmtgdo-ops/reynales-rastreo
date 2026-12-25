@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { alertasCierre, balanceCaptura, conceptosCierre, faltaCierre, filasCierre, filasRegistradas, netoPesaje, pesoCierre, pesoConSigno, turnosPorVerificar, type Declaracion, type Pesaje } from '../src/lib/cierreCaptura.ts';
+import { alertasCierre, balanceCaptura, conceptosCierre, faltaCierre, filasCierre, filasRegistradas, netoPesaje, pesoCierre, turnosPorVerificar, type Declaracion, type Pesaje } from '../src/lib/cierreCaptura.ts';
 
 const conceptos = conceptosCierre([
   { id: 'p', nombre: 'Grano partido', destino: 'his_ext', clasificacion: 'subproducto_extrusion', etapa_id: null, silo: { codigo: 'HIS-01' } },
@@ -52,8 +52,6 @@ test('cierre: negativos, ambiguos y más de un decimal se rechazan', () => {
   assert.equal(pesoCierre('  '), null);
   assert.equal(pesoCierre('0,0'), 0);
   for (const t of ['-5', '1e8', 'Infinity', '0,0001', '1,000', 'NaN', '10..00', '3,5.5', '5,25', 'abc']) assert.ok(Number.isNaN(pesoCierre(t)), t);
-  assert.deepEqual([pesoConSigno('-60,5'), pesoConSigno('−60'), pesoConSigno('+ 60'), pesoConSigno('60'), pesoConSigno('')], [-60.5, -60, 60, 60, null]);
-  assert.ok(Number.isNaN(pesoConSigno('--5')) && Number.isNaN(pesoConSigno('-')));
 });
 
 test('cierre: lo que falta se nombra y un dato sin respaldo no deja cerrar', () => {
@@ -78,13 +76,21 @@ test('cierre: indicadores por concepto y por destino; el reproceso no suma y nad
   assert.deepEqual([b.completo, b.certeza, b.calculado, b.medido, b.diferencia], [true, 'estimado', 14400.5, null, null]);
   assert.deepEqual([b.grupos.subproducto_extrusion.kg, b.grupos.descarte_comercializable.kg, b.grupos.reproceso.kg], [2000.5, 390, 40]);
   assert.deepEqual(b.indicadores.map((x) => [x.id, x.kg, x.pct]), [['seleccionada', 12000, 83.3], ['p', 1200.5, 8.3], ['r', 800, 5.6], ['g', 390, 2.7], ['extrusion', 2000.5, 13.9], ['comercial', 390, 2.7], ['aprovechamiento', 14390.5, 99.9], ['merma', 10, 0.1]]);
+  const nombre = Object.fromEntries(b.indicadores.map((x) => [x.id, x.nombre]));
+  assert.match(`${nombre.seleccionada} ${nombre.extrusion} ${nombre.aprovechamiento} ${nombre.merma}`, /Rendimiento comercial.*Recuperación industrial.*Aprovechamiento total.*Merma real/);
 });
 
-test('cierre: medido, diferencia con signo y variación en proceso, sin volverlas merma', () => {
+test('cierre: producto en proceso con inicial y final, sin diferencias ficticias', () => {
   const f = filas([pesaje('p', 1000)], ...cero('r', 'g', 'm', 'b', 's'));
-  const b = balanceCaptura(f, 12000, 13100, true, 60);
-  assert.deepEqual([b.certeza, b.diferencia, b.proceso, b.sinExplicar, b.grupos.merma_real.kg], ['medido', 100, 60, 40, 0]);
-  assert.equal(b.indicadores[0]!.pct, 91.6, 'con soya medida, los porcentajes son sobre lo medido');
+  const con = (medido: number | null, inicial: number | null, final: number | null) => balanceCaptura(f, 12000, medido, medido != null, { inicial, final });
+  const b = con(null, 500, 800);
+  assert.deepEqual([b.salidas, b.variacion, b.calculado, b.base, b.diferencia], [13000, 300, 13300, 13000, null], 'lo que quedó en la línea salió del silo, pero no baja el rendimiento');
+  assert.equal(b.indicadores[0]!.pct, 92.3);
+  assert.deepEqual([con(13300, 500, 800).diferencia, con(13400, 500, 800).diferencia, con(12600, 800, 200).diferencia], [0, 100, 200]);
+  assert.deepEqual([con(13400, 500, 800).base, con(13400, 500, 800).grupos.merma_real.kg], [13100, 0], 'la diferencia no se vuelve merma');
+  assert.deepEqual([con(null, null, 800).variacion, con(null, null, 800).calculado], [null, 13000], 'con un solo dato no se supone el otro');
+  assert.match(alertasCierre(f, con(null, null, 800), 12000, null).join(), /Falta anotar el producto en proceso al inicio/);
+  assert.equal(con(null, 0, 0).variacion, 0, 'cero anotado es un dato');
   assert.equal(balanceCaptura(f, 12000, 12900, true).diferencia, -100);
   assert.equal(balanceCaptura(f, 12000, null, true).certeza, 'provisional', 'si se exige medir y falta, sigue provisional');
 });

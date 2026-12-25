@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { ResultadoFormulario } from '@/componentes/errorCampo';
 import { previsualizarCierreDia, registrarCierreDeclarado } from '@/app/planta/acciones';
-import { alertasCierre, balanceCaptura, faltaCierre, filasCierre, kgTexto as kg, pesoCierre, pesoConSigno, type ConceptoCierre, type PesajesDia, type ResumenCierre, type TramoSinTurno } from '@/lib/cierreCaptura';
+import { alertasCierre, balanceCaptura, faltaCierre, filasCierre, kgTexto as kg, pesoCierre, type ConceptoCierre, type PesajesDia, type ResumenCierre, type TramoSinTurno } from '@/lib/cierreCaptura';
 import type { UnidadBorrador } from '@/lib/borradorMermas';
 import BalanceDia from './BalanceDia';
 import MovimientosCierre from './MovimientosCierre';
@@ -32,7 +32,6 @@ export default function FormularioCierre(p: Props) {
   const form = useRef<HTMLFormElement>(null);
   const [uid] = useState(p.uid);
   const [medidoTexto, setMedidoTexto] = useState('');
-  const [procesoTexto, setProcesoTexto] = useState('');
   const [intento, setIntento] = useState(false);
   const [estado, setEstado] = useState<ResultadoFormulario | null>(null);
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -41,8 +40,7 @@ export default function FormularioCierre(p: Props) {
 
   const filas = useMemo(() => filasCierre(p.conceptos, p.dia), [p.conceptos, p.dia]);
   const medidoKg = medir ? pesoCierre(medidoTexto) : null;
-  const procesoKg = medir ? pesoConSigno(procesoTexto) : null;
-  const b = balanceCaptura(filas, envasadoKg, medidoKg != null && medidoKg > 0 ? medidoKg : null, medir, Number.isNaN(procesoKg) ? null : procesoKg);
+  const b = balanceCaptura(filas, envasadoKg, medidoKg != null && medidoKg > 0 ? medidoKg : null, medir, p.dia.en_proceso ?? null);
   const alertas = alertasCierre(filas, b, envasadoKg, p.planPct);
   const sinPesajes = b.confirmados === b.total && filas.every((x) => x.pesajes.length === 0);
 
@@ -125,12 +123,9 @@ export default function FormularioCierre(p: Props) {
                     <option value="otro">Otra forma (escríbala)</option>
                   </select>
                 </label>
-                <label>Variación de producto en proceso (opcional)
-                  <span className="cd-kg"><input name="consumo_proceso" autoComplete="off" value={procesoTexto} onChange={(e) => setProcesoTexto(e.target.value)} placeholder="+ quedó más, − quedó menos" {...inv('consumo_proceso')} /><small>kg</small></span>{falta('consumo_proceso')}
-                </label>
                 <label>Nota de la medición (opcional)<input name="consumo_nota" maxLength={300} autoComplete="off" /></label>
               </div>
-              <small className="ayuda">Lo medido es lo que se descuenta del silo. La diferencia con lo calculado queda pendiente de investigación: no es merma. La variación en proceso solo la explica, no mueve inventario.</small>
+              <small className="ayuda">Lo medido es lo que se descuenta del silo. La diferencia con lo calculado queda pendiente de investigación: no es merma. Lo que quedó dentro de la línea, si los turnos lo anotaron, ya no cuenta como diferencia.</small>
             </section>
           )}
           {p.conPesaje && (

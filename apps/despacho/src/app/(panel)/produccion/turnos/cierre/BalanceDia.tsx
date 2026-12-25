@@ -4,8 +4,8 @@ const conSigno = (n: number) => `${n > 0 ? '+' : ''}${kg(n)}`;
 const pc = (n: number | null) => (n == null ? 'Pendiente' : `${n.toLocaleString('es-BO')} %`);
 const CERTEZA: Record<Certeza, [string, string, string]> = {
   provisional: ['Provisional', 'oro', 'Faltan datos: los porcentajes cambian con cada pesaje.'],
-  estimado: ['Estimado', 'gris', 'Sobre el consumo calculado, que es la suma de lo que salió. No es una medición.'],
-  medido: ['Con soya medida', '', 'Sobre la soya medida.'],
+  estimado: ['Estimado', 'gris', 'Sobre la suma de lo que salió. No es una medición.'],
+  medido: ['Con soya medida', '', 'Sobre la soya medida, sin lo que quedó en la línea.'],
 };
 
 function Linea({ nombre, g, nota }: { nombre: string; g: GrupoBalance; nota?: string }) {
@@ -31,21 +31,23 @@ export default function BalanceDia({ b, envasadoKg, medir, alertas }: { b: Balan
         <Linea nombre="Descartes comercializables" nota="DES-01, a la venta" g={b.grupos.descarte_comercializable} />
         <Linea nombre="Mermas reales" g={b.grupos.merma_real} />
         <Linea nombre="Pendiente de clasificación" g={b.grupos.por_clasificar} />
+        <div className="cd-total"><dt>Total de salidas{!b.completo && b.faltan + b.sinRespaldo > 0 && <small>parcial</small>}</dt><dd>{kg(b.salidas)}</dd></div>
+        <div><dt>+ En proceso al final</dt><dd>{b.enProceso?.final == null ? 'Sin anotar' : kg(Number(b.enProceso.final))}</dd></div>
+        <div><dt>− En proceso al inicio</dt><dd>{b.enProceso?.inicial == null ? 'Sin anotar' : kg(Number(b.enProceso.inicial))}</dd></div>
         <div className="cd-total"><dt>Consumo calculado<small>{b.completo ? 'estimado, no medido' : 'parcial'}</small></dt><dd>{kg(b.calculado)}</dd></div>
         <div><dt>Consumo medido</dt><dd>{b.medido != null ? kg(b.medido) : medir ? 'Pendiente' : 'Sin medición'}</dd></div>
         {b.diferencia != null && <div className={b.diferencia ? 'falta' : undefined}><dt>Diferencia real<small>no es merma</small></dt><dd>{b.faltan + b.sinRespaldo === 0 ? conSigno(b.diferencia) : 'Pendiente'}</dd></div>}
-        {b.proceso != null && b.proceso !== 0 && <><div><dt>Variación en proceso</dt><dd>{conSigno(b.proceso)}</dd></div><div className="falta"><dt>Sin explicar</dt><dd>{conSigno(b.sinExplicar!)}</dd></div></>}
         <Linea nombre="Reproceso interno" nota="no suma al consumo" g={b.grupos.reproceso} />
       </dl>
       {alertas.map((x) => <p key={x} className="mensaje-aviso">{x}</p>)}
       <h3>Indicadores <span className={`rp-pildora ${clase}`}>{titulo}</span></h3>
       <table className="cd-indicadores">
-        <thead><tr><th>Sobre la soya consumida</th><th>kg</th><th>%</th></tr></thead>
+        <thead><tr><th>Sobre la soya procesada</th><th>kg</th><th>%</th></tr></thead>
         <tbody>{b.indicadores.map((x) => (
           <tr key={x.id}><th scope="row">{x.nombre}</th><td>{x.kg == null ? '—' : x.kg.toLocaleString('es-BO', { maximumFractionDigits: 1 })}</td><td>{pc(x.pct)}</td></tr>
         ))}</tbody>
       </table>
-      <p className="cd-nota">{explica}</p>
+      <p className="cd-nota">{explica}{b.variacion == null ? ' Los turnos no anotaron el producto en proceso: el consumo no lo incluye.' : ''}</p>
     </div>
   );
 }
