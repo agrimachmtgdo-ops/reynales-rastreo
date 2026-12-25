@@ -116,7 +116,7 @@ function evaluarFecha(l: LibresProducto, kg: number) {
   const r = l.respaldo;
   const motivos = [...(r?.motivos ?? ['plan sin verificar'])];
   if (l.sinMedir && !motivos.includes('capacidad sin medir')) motivos.push('capacidad sin medir');
-  if (l.conAtraso) motivos.push('pedidos en atraso');
+  if (l.conAtraso) motivos.push('hay pedidos que salen tarde');
   if (l.libresKg == null) return { fecha: null, motivos, texto: 'sin capacidad cargada' };
   if (!Number.isFinite(kg) || kg <= 0) return { fecha: null, motivos, texto: 'verificar cantidad' };
   if (faltaMateriaPrima(l, kg)) return { fecha: null, motivos, texto: 'falta materia prima para esa cantidad' };
@@ -137,14 +137,14 @@ export function textoEntrega(l: LibresProducto, kg: number): string | null {
 
 export function textoLibres(l: LibresProducto, kg: number, hasta?: string | null): string {
   if (l.libresKg == null) return `Libres a ${DIAS_LIBRES} días: sin capacidad cargada`;
-  const partes = [`Libres a ${DIAS_LIBRES} días (estimación) · ${toneladasTexto(l.libresKg)}`];
+  const partes = [`Libres a ${DIAS_LIBRES} días: ${toneladasTexto(l.libresKg)} (estimación)`];
   if (l.limitaMateriaPrima) partes.push('limitado por la materia prima');
   const entrega = textoEntrega(l, kg);
   if (entrega) partes.push(entrega);
   if (hasta) {
     const { fecha, motivos } = evaluarFecha(l, kg);
-    const estado = !fecha || fecha > hasta ? 'sin cobertura' : motivos.length ? 'por validar' : 'previsto en el plan';
-    partes.push(`despacho del ${fechaCorta(hasta)} ${estado}`);
+    if (!fecha || fecha > hasta) partes.push(`sin cobertura · no está listo para el despacho del ${fechaCorta(hasta)}`);
+    else partes.push(`despacho del ${fechaCorta(hasta)} ${motivos.length ? 'por validar' : 'previsto en el plan'}`);
   }
   if (l.faltaDesde && !l.conAtraso) partes.push(`compromete el stock de reserva desde ${fechaCorta(l.faltaDesde)}`);
   return partes.join(' · ');
