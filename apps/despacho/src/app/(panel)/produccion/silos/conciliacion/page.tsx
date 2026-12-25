@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import AvisoSiloSobreCapacidad from '@/componentes/AvisoSiloSobreCapacidad';
+import ConciliacionHis from '@/componentes/ConciliacionHis';
+import type { ConciliacionHisExt } from '@/lib/conciliacionHis';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
@@ -25,8 +27,8 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
   const ok = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
   const hasta = ok(sp.hasta) ?? new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
   const desde = ok(sp.desde) ?? `${hasta.slice(0, 8)}01`;
-  const [{ data, error }, { data: comp }] = await Promise.all([
-    supabase.rpc('silos_conciliacion', { p_desde: desde, p_hasta: hasta }), supabase.rpc('produccion_calculada_comprobada'),
+  const [{ data, error }, { data: comp }, { data: his }] = await Promise.all([
+    supabase.rpc('silos_conciliacion', { p_desde: desde, p_hasta: hasta }), supabase.rpc('produccion_calculada_comprobada'), supabase.rpc('his_ext_conciliacion'),
   ]);
   const filas = ((data ?? []) as Fila[]).filter((x) => Number(x.inicial_kg) || Number(x.teorico_kg) || Number(x.recepciones_kg) || Number(x.ingresos_internos_kg) || x.conteo);
   const s = (n: number) => (Number(n) === 0 ? '—' : `${Number(n) > 0 ? '+' : '−'}${Math.abs(Number(n)).toLocaleString('es-BO', { maximumFractionDigits: 1 })}`);
@@ -35,6 +37,8 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
     <section className="rp-pagina mz"><div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/silos">Silos</Link> › <span>Conciliación</span></p><h1>Conciliación física por silo</h1>
       <p className="rp-bajada">Saldo teórico del período frente al último conteo físico, en kilogramos. Una diferencia no se convierte en merma: queda por investigar hasta que Producción la aprueba con motivo.</p></div>
       <form className="mz-form"><label>Desde<input type="date" name="desde" defaultValue={desde} /></label><label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label><button className="boton secundario">Ver</button><Link className="boton" href="/produccion/silos">Registrar conteo</Link></form>
+      {his && ((his as ConciliacionHisExt).turnos.length > 0 || (his as ConciliacionHisExt).regularizados.length > 0) && (
+        <section className="mz-tarjeta" id="his-ext"><h2>HIS-EXT por declarar</h2><ConciliacionHis c={his as ConciliacionHisExt} /></section>)}
       <section className="mz-tarjeta"><h2>Inventario por lote en Excel</h2>
         <p className="mz-gris">Elija la fecha y la hora del corte. Muestra el saldo de cada lote a esa hora, su Calidad, los consumos automáticos y manuales, y lo que falta regularizar. No usa los conteos semanales.</p>
         <form className="mz-form" action="/produccion/silos/conciliacion/exportar"><label>Corte<input type="datetime-local" name="corte" defaultValue={corteCampo(new Date())} max={corteCampo(new Date())} required /></label><button className="boton">Descargar Excel</button></form></section>
