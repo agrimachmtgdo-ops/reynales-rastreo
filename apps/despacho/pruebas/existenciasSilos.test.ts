@@ -12,7 +12,7 @@ const lote = (saldo_kg: number, estado = 'liberado', sin_control_kg = 0) => ({ i
 function silo(codigo: string, saldo: number | null, mas: Partial<SiloExistencia> = {}): SiloExistencia {
   const kg = saldo ?? 0;
   return {
-    id: codigo, codigo, nombre: 'Silo de ejemplo', capacidad_kg: 20000, capacidad_tipo: 'provisional', saldo_kg: saldo, movimientos: 3, control: null, conteo_por_aprobar: null, turno_pendiente: null,
+    id: codigo, codigo, nombre: 'Silo de ejemplo', producto: 'Harina de ejemplo', capacidad_kg: 20000, capacidad_tipo: 'provisional', saldo_kg: saldo, movimientos: 3, control: null, conteo_por_aprobar: null, turno_pendiente: null,
     balance: { desde: null, inicial_kg: 0, produccion_kg: kg, recibidas_kg: 0, envasados_kg: 0, realizadas_kg: 0, ajustes_kg: 0, suma_kg: kg },
     lotes: kg > 0 ? [lote(kg)] : [], ultimo_ingreso: null, ultimo_envasado: null, detalle: [], ...mas,
   };
