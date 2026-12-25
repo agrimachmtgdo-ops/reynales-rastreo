@@ -1,15 +1,13 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import type { ConceptoCierre, ResumenCierre, TramoSinTurno } from '@/lib/cierreCaptura';
-
-const kg = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
+import { kgTexto as kg, type ResumenCierre, type TramoSinTurno } from '@/lib/cierreCaptura';
 
 /**
  * Último paso antes de registrar: los movimientos exactos que hará el cierre, calculados por la base con la misma función
  * que los registra y deshechos. Nada queda guardado hasta «Confirmar y registrar».
  */
-export default function MovimientosCierre({ r, fecha, envasadoKg, conceptos, sinTurno, ocupado, volver, confirmar }: {
-  r: ResumenCierre | null; fecha: string; envasadoKg: number; conceptos: ConceptoCierre[]; sinTurno: TramoSinTurno[]; ocupado: boolean; volver: () => void; confirmar: () => void;
+export default function MovimientosCierre({ r, fecha, envasadoKg, sinTurno, ocupado, volver, confirmar }: {
+  r: ResumenCierre | null; fecha: string; envasadoKg: number; sinTurno: TramoSinTurno[]; ocupado: boolean; volver: () => void; confirmar: () => void;
 }) {
   const ventana = useRef<HTMLDialogElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -20,8 +18,7 @@ export default function MovimientosCierre({ r, fecha, envasadoKg, conceptos, sin
   }, [r]);
   const sale = r?.movimientos.filter((m) => m.kg < 0) ?? [];
   const entra = r?.movimientos.filter((m) => m.kg > 0) ?? [];
-  const fuera = r?.captura.filter((c) => c.estado === 'cantidad' && !entra.some((m) => m.motivo === c.motivo)) ?? [];
-  const reproceso = (id: string) => conceptos.find((c) => c.id === id)?.clase === 'reproceso';
+  const fuera = r?.captura.filter((c) => c.estado === 'cantidad' && !entra.some((m) => m.detalle?.some((d) => d.motivo === c.motivo))) ?? [];
   const ceros = r?.captura.filter((c) => c.estado === 'cero').map((c) => c.motivo) ?? [];
   return (
     <dialog ref={ventana} className="dialogo-confirmar cd-movimientos" aria-modal="true" aria-labelledby="cd-mov-titulo"
@@ -37,14 +34,14 @@ export default function MovimientosCierre({ r, fecha, envasadoKg, conceptos, sin
               {sale.map((m) => <tr key={`s${m.lote}`}><td>{m.lote}</td><td>{m.silo ?? '—'}</td><td className="num">{kg(m.kg)}</td><td className="num">{kg(m.queda)}</td></tr>)}
               <tr className="cd-mov-grupo"><th colSpan={4} scope="rowgroup">Entra a silos · {kg(entra.reduce((s, m) => s + m.kg, 0))}</th></tr>
               {entra.length === 0 && <tr><td colSpan={4}>Ningún subproducto ni descarte.</td></tr>}
-              {entra.map((m) => <tr key={`e${m.lote}`}><td>{m.motivo}<small>{m.lote}</small></td><td>{m.silo ?? '—'}</td><td className="num">+{kg(m.kg)}</td><td className="num">{kg(m.queda)}</td></tr>)}
+              {entra.map((m) => <tr key={`e${m.lote}`}><td>{m.lote}<small>{m.detalle?.map((d) => `${d.motivo} ${kg(d.kg)}`).join(' + ')}</small></td><td>{m.silo ?? '—'}</td><td className="num">+{kg(m.kg)}</td><td className="num">{kg(m.queda)}</td></tr>)}
               {fuera.length > 0 && <tr className="cd-mov-grupo"><th colSpan={4} scope="rowgroup">Sin ingreso a inventario</th></tr>}
-              {fuera.map((c) => <tr key={c.motivo_id}><td>{c.motivo}</td><td>{reproceso(c.motivo_id) ? 'Vuelve a la línea' : '—'}</td><td className="num">{kg(c.kg ?? 0)}</td><td className="num">—</td></tr>)}
+              {fuera.map((c) => <tr key={c.motivo_id}><td>{c.motivo}</td><td>{c.clasificacion === 'reproceso' ? 'Vuelve a la línea' : '—'}</td><td className="num">{kg(c.kg ?? 0)}</td><td className="num">—</td></tr>)}
             </tbody>
           </table>
           <ul className="cd-lista">
-            <li>Los {kg(envasadoKg)} envasados ya ingresaron con cada turno: este cierre no los repite.</li>
-            <li>{r.merma_no_explicada_kg == null ? 'El consumo es calculado, no medido.' : `Consumo medido. Diferencia pendiente de investigación: ${kg(r.merma_no_explicada_kg)}.`}</li>
+            <li>Los {kg(envasadoKg)} envasados ya ingresaron con cada turno, y cada pesaje entra una sola vez en el lote de su destino.</li>
+            <li>{r.merma_no_explicada_kg == null ? 'El consumo es calculado (estimado), no medido.' : `Consumo medido. Diferencia pendiente de investigación: ${kg(r.merma_no_explicada_kg)}.`}</li>
             {ceros.length > 0 && <li>En cero confirmado: {ceros.join(', ')}.</li>}
             {r.reparto_por === 'envasado' && <li>Falta el borrador de algún turno: las cantidades se reparten por lo envasado.</li>}
           </ul>

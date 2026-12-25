@@ -1,21 +1,46 @@
 /**
- * Cierre del día (soya para leche): qué se sabe de cada concepto y qué balance sale de eso. Un campo vacío es un dato
- * pendiente, no un cero. Las reglas se repiten en la base (cierre_dia_captura_revisar), que es la que decide.
+ * Cierre del día (soya para leche): pesajes individuales de cada concepto, qué falta por declarar y el balance que sale de
+ * eso. Un concepto sin pesajes es un dato pendiente, no un cero. Las reglas se repiten en la base, que es la que decide.
  */
-import { claseSalida, type ClaseSalida } from './balanceMasa.ts';
+import { CLASES_SALIDA, claseSalida, type ClaseSalida } from './balanceMasa.ts';
+import { avisoRendimiento } from './cierreDia.ts';
 
 export type EstadoCaptura = 'pendiente' | 'cero' | 'cantidad' | 'sin_respaldo';
-export const TEXTO_ESTADO: Record<EstadoCaptura, string> = { pendiente: 'Pendiente', cero: 'Cero confirmado', cantidad: 'Registrado', sin_respaldo: 'Sin respaldo' };
+export const TEXTO_ESTADO: Record<EstadoCaptura, string> = { pendiente: 'Pendiente de registrar', cero: 'Cero confirmado', cantidad: 'Peso registrado', sin_respaldo: 'Dato histórico sin respaldo' };
 
 /** Concepto del catálogo que lleva el cierre de la línea. */
 export interface ConceptoCierre { id: string; nombre: string; clase: ClaseSalida; silo: string | null; etapa_id: string | null }
-/** Una fila guardada en la base (avance o cierre). */
-export interface FilaCaptura { motivo_id: string; motivo?: string; estado: EstadoCaptura; kg: number | null; etapa_id: string | null; nota?: string | null; silo?: string | null; etapa?: string | null }
-/** Lo que hay escrito en pantalla para un concepto. */
-export interface Escrito { texto: string; sinRespaldo: boolean; nota: string; etapa_id: string }
+export interface Pesaje {
+  id: string; motivo_id: string; motivo?: string; bruto: number | null; tara: number | null; neto: number; recipiente: string | null;
+  pesado_en: string; pesado_por: string; responsable: string; registrado_por?: string | null; version: number; lote?: string | null;
+}
+/** Lo declarado sin pesar. Estado nulo = solo guarda el punto de proceso. */
+export interface Declaracion { motivo_id: string; estado: 'cero' | 'sin_respaldo' | null; nota: string | null; etapa_id: string | null; por?: string | null }
+export interface CambioPesaje { motivo_id: string; accion: string; en: string; por: string | null; antes: ValorCambio | null; despues: ValorCambio | null }
+interface ValorCambio { neto?: number; recipiente?: string; estado?: string; nota?: string }
+/** cierre_dia_pesajes: todo lo guardado del día. */
+export interface PesajesDia { pesajes: Pesaje[]; conceptos: Declaracion[]; historial: CambioPesaje[] }
+export interface FilaCierre extends ConceptoCierre { pesajes: Pesaje[]; estado: EstadoCaptura; kg: number | null; nota: string | null; etapa: string | null; historial: CambioPesaje[] }
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+export const kgTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
+
+const orden = (c: ClaseSalida) => CLASES_SALIDA.findIndex((x) => x.id === c);
+/** Une el catálogo con lo guardado, en el orden de la tabla. Un pesaje cuyo concepto salió del catálogo sigue a la vista, para eliminarlo. */
+export function filasCierre(conceptos: ConceptoCierre[], d: PesajesDia): FilaCierre[] {
+  const fuera = [...new Map(d.pesajes.filter((p) => !conceptos.some((c) => c.id === p.motivo_id)).map((p) => [p.motivo_id, p.motivo])).entries()]
+    .map(([id, nombre]): ConceptoCierre => ({ id, nombre: `${nombre ?? 'Concepto'} (fuera del catálogo)`, clase: 'por_clasificar', silo: null, etapa_id: null }));
+  return [...conceptos, ...fuera].sort((a, b) => orden(a.clase) - orden(b.clase)).map((c) => {
+    const pesajes = d.pesajes.filter((p) => p.motivo_id === c.id).map((p) => ({ ...p, neto: Number(p.neto), bruto: p.bruto == null ? null : Number(p.bruto), tara: p.tara == null ? null : Number(p.tara) }));
+    const x = d.conceptos.find((y) => y.motivo_id === c.id);
+    const estado: EstadoCaptura = x?.estado === 'sin_respaldo' ? 'sin_respaldo' : pesajes.length ? 'cantidad' : x?.estado === 'cero' ? 'cero' : 'pendiente';
+    return { ...c, pesajes, estado, nota: x?.nota ?? null, etapa: x?.etapa_id ?? c.etapa_id, historial: d.historial.filter((h) => h.motivo_id === c.id),
+      kg: pesajes.length ? r1(pesajes.reduce((s, p) => s + p.neto, 0)) : estado === 'cero' ? 0 : null };
+  });
+}
 
 /**
- * Kg escritos a mano, sin adivinar: «28.150» y «28 150» son miles, «3.281,1» y «12.5» llevan un decimal.
+ * Kg escritos a mano, sin adivinar: «35.200» y «35 200» son miles, «3.281,1» y «12.5» llevan un decimal.
  * null = vacío; NaN = negativo, ambiguo («1,000») o con más de un decimal.
  */
 export function pesoCierre(texto: string): number | null {
@@ -25,84 +50,117 @@ export function pesoCierre(texto: string): number | null {
   if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:[ \u00a0]\d{3})+)(?:,\d)?$/.test(v)) return NaN;
   return Number(v.replace(/[.\s\u00a0]/g, '').replace(',', '.'));
 }
-
-/** Estado de un concepto según lo escrito. Un número que no se entiende sigue pendiente. */
-export function estadoEscrito(e: Escrito): { estado: EstadoCaptura; kg: number | null; error: string | null } {
-  if (e.sinRespaldo) return { estado: 'sin_respaldo', kg: null, error: e.nota.trim().length < 5 ? 'Escriba qué falta para respaldarlo.' : null };
-  const kg = pesoCierre(e.texto);
-  if (kg === null) return { estado: 'pendiente', kg: null, error: null };
-  if (Number.isNaN(kg)) return { estado: 'pendiente', kg: null, error: e.texto.trim().startsWith('-') ? 'No puede ser negativo.' : 'Escriba kg con un decimal como máximo, por ejemplo 120,5.' };
-  if (kg > 200_000) return { estado: 'pendiente', kg: null, error: 'Revise los kg: es más de 200.000.' };
-  return kg === 0 ? { estado: 'cero', kg: 0, error: null } : { estado: 'cantidad', kg, error: null };
+/** Igual, con signo: la variación de producto en proceso puede ser + o −. */
+export function pesoConSigno(texto: string): number | null {
+  const m = /^\s*([+\-−]?)\s*(.*)$/s.exec(texto)!;
+  const n = pesoCierre(m[2]!);
+  return n == null ? (m[1] ? NaN : null) : m[1] && m[1] !== '+' && n !== 0 ? -n : n;
 }
 
-/** Lo escrito en el formulario (merma_, sin_, nota_ y etapa_ de cada concepto), contra el catálogo vigente. */
-export function leerEscrito(f: { get(k: string): unknown }, id: string): Escrito {
-  const t = (k: string) => { const v = f.get(k); return typeof v === 'string' ? v : ''; };
-  return { texto: t(`merma_${id}`), sinRespaldo: t(`sin_${id}`) === 'on', nota: t(`nota_${id}`), etapa_id: t(`etapa_${id}`) };
+export interface EscritoPesaje { bruto: string; tara: string; neto: string }
+export interface ProblemaPesaje { campo: keyof EscritoPesaje; mensaje: string }
+const MAL = (v: string) => (/^\s*[-−]/.test(v) ? 'No puede ser negativo.' : 'Escriba kg con un decimal como máximo, por ejemplo 812,5.');
+/** Neto de un pesaje: bruto menos tara, o el neto escrito si no se anotó el bruto. `incompleto` = todavía no hay qué decir. */
+export function netoPesaje(e: EscritoPesaje): { bruto: number | null; tara: number | null; neto: number | null; problema: ProblemaPesaje | null; incompleto: boolean } {
+  const bruto = pesoCierre(e.bruto), tara = pesoCierre(e.tara), directo = pesoCierre(e.neto);
+  const sale = (problema: ProblemaPesaje | null, neto: number | null = null, incompleto = false) => ({ bruto: Number.isNaN(bruto) ? null : bruto, tara: Number.isNaN(tara) ? null : tara, neto, problema, incompleto });
+  if (Number.isNaN(bruto)) return sale({ campo: 'bruto', mensaje: MAL(e.bruto) });
+  if (Number.isNaN(tara)) return sale({ campo: 'tara', mensaje: MAL(e.tara) });
+  if (bruto == null) {
+    if (tara != null) return sale({ campo: 'bruto', mensaje: 'Escriba el peso bruto o deje la tara vacía.' }, null, true);
+    if (Number.isNaN(directo)) return sale({ campo: 'neto', mensaje: MAL(e.neto) });
+    if (directo == null) return sale({ campo: 'neto', mensaje: 'Escriba el bruto y la tara, o el peso neto.' }, null, true);
+    if (directo === 0) return sale({ campo: 'neto', mensaje: 'Si no hubo cantidad, confírmelo con «En cero».' });
+    return directo > 200_000 ? sale({ campo: 'neto', mensaje: 'Revise los kg: es más de 200.000.' }) : sale(null, directo);
+  }
+  if (tara == null) return sale({ campo: 'tara', mensaje: 'Escriba la tara (0 si no hay recipiente).' }, null, true);
+  if (tara >= bruto) return sale({ campo: 'tara', mensaje: 'La tara no puede ser igual o mayor que el bruto.' });
+  return bruto - tara > 200_000 ? sale({ campo: 'bruto', mensaje: 'Revise los kg: es más de 200.000.' }) : sale(null, r1(bruto - tara));
 }
-export const aFila = (id: string, e: Escrito): FilaCaptura => {
-  const { estado, kg } = estadoEscrito(e);
-  return { motivo_id: id, estado, kg, etapa_id: e.etapa_id || null, nota: estado === 'sin_respaldo' ? e.nota.trim().slice(0, 200) : null };
-};
 
-export interface ProblemaCaptura { campo: string; mensaje: string; errorCampo: string }
-/** Primer problema que impide seguir. Para el avance (completa = false) solo cuentan los datos mal escritos. */
-export function problemaCaptura(conceptos: Pick<ConceptoCierre, 'id' | 'nombre'>[], escrito: (id: string) => Escrito, completa: boolean): ProblemaCaptura | null {
-  const lista = conceptos.map((c) => { const e = escrito(c.id); return { c, e, ...estadoEscrito(e) }; });
-  const mal = lista.find((x) => x.error);
-  if (mal) return { campo: mal.e.sinRespaldo ? `nota_${mal.c.id}` : `merma_${mal.c.id}`, mensaje: `Revise «${mal.c.nombre}».`, errorCampo: mal.error! };
-  if (!completa) return null;
-  const faltan = lista.filter((x) => x.estado === 'pendiente');
-  if (faltan.length) {
-    return { campo: `merma_${faltan[0]!.c.id}`, errorCampo: 'Escriba los kg, o 0 si comprobó que no hubo.',
-      mensaje: `${faltan.length === 1 ? 'Falta 1 cantidad' : `Faltan ${faltan.length} cantidades`} por confirmar: ${faltan.map((x) => x.c.nombre).join(', ')}.` };
-  }
-  const sin = lista.filter((x) => x.estado === 'sin_respaldo');
-  if (sin.length) {
-    return { campo: `nota_${sin[0]!.c.id}`, errorCampo: 'El día no se cierra mientras falte este dato.',
-      mensaje: `Sin respaldo: ${sin.map((x) => x.c.nombre).join(', ')}. Guarde el avance y cierre el día cuando la cantidad esté confirmada.` };
-  }
+/** Lo que impide cerrar el día, con el concepto donde empezar. */
+export function faltaCierre(filas: FilaCierre[]): { id: string; mensaje: string } | null {
+  const nombres = (l: FilaCierre[]) => l.map((x) => x.nombre).join(', ');
+  const faltan = filas.filter((x) => x.estado === 'pendiente');
+  if (faltan.length) return { id: faltan[0]!.id, mensaje: `Falta registrar: ${nombres(faltan)}. Agregue los pesajes, o confirme el cero si comprobó que no hubo.` };
+  const sin = filas.filter((x) => x.estado === 'sin_respaldo');
+  if (sin.length) return { id: sin[0]!.id, mensaje: `Sin respaldo: ${nombres(sin)}. El día no se cierra hasta confirmar esas cantidades.` };
   return null;
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
 const pct = (p: number, t: number) => (t > 0 ? Math.round((p * 1000) / t) / 10 : null);
 export interface GrupoBalance { kg: number; faltan: number; total: number }
+/** provisional = faltan datos; estimado = todo confirmado, pero el consumo es calculado; medido = con soya medida. */
+export type Certeza = 'provisional' | 'estimado' | 'medido';
+export interface Indicador { id: string; nombre: string; kg: number | null; pct: number | null }
 export interface BalanceCaptura {
   grupos: Record<ClaseSalida, GrupoBalance>;
-  confirmados: number; total: number; faltan: number; sinRespaldo: number; completo: boolean;
-  /** Envasado + todo lo confirmado que sale de la línea, sin el reproceso. Parcial mientras falte algo. */
+  confirmados: number; total: number; faltan: number; sinRespaldo: number; completo: boolean; certeza: Certeza;
+  /** Envasado + todo lo pesado que sale de la línea, sin el reproceso. Parcial mientras falte algo. */
   calculado: number;
   medido: number | null;
   /** Medido − calculado, con signo. Nunca se convierte en merma. */
   diferencia: number | null;
-  /** Sobre el consumo medido si existe; si no, sobre el calculado. Nulos hasta que todo esté confirmado. */
-  comercial: number | null; aprovechamiento: number | null; descarte: number | null; merma: number | null; porClasificar: number | null;
+  /** Variación de producto en proceso declarada y lo que queda sin explicar de la diferencia. */
+  proceso: number | null; sinExplicar: number | null;
+  /** Soya consumida: la medida si existe; si no, la calculada. */
+  base: number;
+  porcentaje: (kg: number | null) => number | null;
+  indicadores: Indicador[];
 }
 
-/** Balance del día con lo confirmado hasta ahora. Misma cuenta que registrar_cierre_dia y balance_masa. */
-export function balanceCaptura(conceptos: ConceptoCierre[], filas: Map<string, { estado: EstadoCaptura; kg: number | null }>, envasadoKg: number, medidoKg: number | null, exigeMedido = false): BalanceCaptura {
+/** Balance del día con lo pesado hasta ahora. Misma cuenta que registrar_cierre_dia y balance_masa. */
+export function balanceCaptura(filas: FilaCierre[], envasadoKg: number, medidoKg: number | null, exigeMedido = false, procesoKg: number | null = null): BalanceCaptura {
   const vacio = (): GrupoBalance => ({ kg: 0, faltan: 0, total: 0 });
   const grupos: Record<ClaseSalida, GrupoBalance> = { subproducto_extrusion: vacio(), descarte_comercializable: vacio(), merma_real: vacio(), por_clasificar: vacio(), reproceso: vacio() };
   let faltan = 0, sinRespaldo = 0;
-  for (const c of conceptos) {
-    const x = filas.get(c.id) ?? { estado: 'pendiente' as const, kg: null };
-    const g = grupos[c.clase];
+  for (const x of filas) {
+    const g = grupos[x.clase];
     g.total++;
-    if (x.estado === 'cantidad' || x.estado === 'cero') g.kg = r1(g.kg + r1(x.kg ?? 0));
-    else { g.faltan++; if (x.estado === 'sin_respaldo') sinRespaldo++; else faltan++; }
+    g.kg = r1(g.kg + (x.kg ?? 0));
+    if (x.estado === 'pendiente') { g.faltan++; faltan++; } else if (x.estado === 'sin_respaldo') { g.faltan++; sinRespaldo++; }
   }
   const { subproducto_extrusion: sub, descarte_comercializable: des, merma_real: mer, por_clasificar: cla } = grupos;
   const calculado = r1(envasadoKg + sub.kg + des.kg + mer.kg + cla.kg);
-  const completo = conceptos.length > 0 && faltan + sinRespaldo === 0 && (!exigeMedido || medidoKg != null);
+  const completo = filas.length > 0 && faltan + sinRespaldo === 0 && (!exigeMedido || medidoKg != null);
   const base = medidoKg ?? calculado;
-  const p = (n: number) => (completo ? pct(n, base) : null);
+  // Con datos pendientes el consumo es parcial: un 100 % ahí solo dice que falta pesar, no que se aprovechó todo.
+  // Y completo, el redondeo no convierte en 100 % un día que tuvo merma.
+  const porcentaje = (n: number | null) => { const p = n == null ? null : pct(n, base); return p == null || p < 100 ? p : !completo ? null : n! < base ? 99.9 : p; };
+  const ind = (id: string, nombre: string, n: number | null): Indicador => ({ id, nombre, kg: n, pct: porcentaje(n) });
+  const grupo = (g: GrupoBalance) => (g.total && g.faltan === g.total && g.kg === 0 ? null : g.kg);
+  const dif = medidoKg == null ? null : r1(medidoKg - calculado);
   return {
-    grupos, total: conceptos.length, confirmados: conceptos.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, calculado,
-    medido: medidoKg, diferencia: medidoKg == null ? null : r1(medidoKg - calculado),
-    comercial: p(envasadoKg), aprovechamiento: p(envasadoKg + sub.kg), descarte: p(des.kg), merma: p(mer.kg), porClasificar: p(cla.kg),
+    grupos, total: filas.length, confirmados: filas.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, calculado, base, porcentaje,
+    certeza: !completo ? 'provisional' : medidoKg == null ? 'estimado' : 'medido',
+    medido: medidoKg, diferencia: dif, proceso: dif == null ? null : procesoKg, sinExplicar: dif == null ? null : r1(dif - (procesoKg ?? 0)),
+    indicadores: [
+      ind('seleccionada', 'Rendimiento de soya seleccionada', envasadoKg),
+      ...filas.filter((x) => x.clase === 'subproducto_extrusion' || x.clase === 'descarte_comercializable').map((x) => ind(x.id, x.nombre, x.kg)),
+      ind('extrusion', 'Recuperación para extrusión', grupo(sub)),
+      ind('comercial', 'Recuperación comercial (descartes)', grupo(des)),
+      ind('aprovechamiento', 'Aprovechamiento total', r1(envasadoKg + sub.kg + des.kg)),
+      ind('merma', 'Merma real', grupo(mer)),
+    ],
   };
+}
+
+/** Cosas que conviene revisar antes de firmar. No bloquean: lo que no se puede, lo rechaza la base. */
+export function alertasCierre(filas: FilaCierre[], b: BalanceCaptura, envasadoKg: number, planPct: number | null): string[] {
+  const r: string[] = [];
+  const vistos = new Map<string, string>();
+  for (const x of filas) for (const p of x.pesajes) {
+    if (!p.recipiente) continue;
+    const clave = `${p.recipiente.toLowerCase()}|${p.neto}`;
+    const antes = vistos.get(clave);
+    if (antes) r.push(`${p.recipiente} aparece dos veces con ${kgTexto(p.neto)} (${antes === x.nombre ? x.nombre : `${antes} y ${x.nombre}`}). Revise que no sea el mismo pesaje.`);
+    vistos.set(clave, x.nombre);
+  }
+  if (b.diferencia != null && b.diferencia < 0) r.push(`La soya medida es ${kgTexto(-b.diferencia)} menor que lo que salió. Así no se puede registrar: revise la medición o los pesajes.`);
+  if (b.completo && b.calculado === envasadoKg) r.push('Todo quedó en cero. Confirme que ese día no salió nada más que lo envasado.');
+  const aviso = b.completo ? avisoRendimiento(envasadoKg + b.grupos.subproducto_extrusion.kg, b.base, planPct) : null;
+  if (aviso) r.push(`Envasado más subproductos para extrusión: ${aviso.pct.toLocaleString('es-BO')} %, por debajo de la referencia de ${aviso.plan.toLocaleString('es-BO')} % (${kgTexto(aviso.faltaKg)} menos).`);
+  return r;
 }
 
 // ── Turnos que podrían faltar ─────────────────────────────────────────────────────────────────────────────────────
@@ -149,10 +207,17 @@ export function turnosPorVerificar(programa: Horario[], registrados: Horario[], 
 }
 
 // ── Resumen de movimientos (cierre_dia_previsualizar) ─────────────────────────────────────────────────────────────
-export interface MovimientoCierre { tipo: string; lote: string; silo: string | null; motivo: string | null; kg: number; queda: number }
+export interface MovimientoCierre { tipo: string; lote: string; silo: string | null; kg: number; queda: number; detalle: { motivo: string; kg: number }[] | null }
+/** Una fila de cierres_dia_planta.captura: lo declarado al registrar. */
+export interface FilaCaptura { motivo_id: string; motivo: string; clasificacion: string; estado: EstadoCaptura; kg: number | null; silo: string | null; etapa: string | null; pesajes: Omit<Pesaje, 'motivo_id' | 'version'>[] }
 export interface ResumenCierre {
   estado: string; huella: string; salida_kg: number; consumo_kg: number; merma_no_explicada_kg: number | null; reparto_por: 'borrador' | 'envasado' | null;
   misma_persona_pesaje: boolean; aviso_silo: string | null; captura: FilaCaptura[]; movimientos: MovimientoCierre[];
 }
 export const conceptosCierre = (motivos: { id: string; nombre: string; destino: string | null; clasificacion: string | null; etapa_id: string | null; silo: { codigo: string } | null }[]): ConceptoCierre[] =>
   motivos.map((m) => ({ id: m.id, nombre: m.nombre, clase: claseSalida(m), silo: m.silo?.codigo ?? null, etapa_id: m.etapa_id }));
+/** Lo registrado, para mostrarlo con la misma tabla: sale de la foto del cierre, no del catálogo de hoy. */
+export const filasRegistradas = (captura: FilaCaptura[], d: PesajesDia): FilaCierre[] => captura.map((c) => ({
+  id: c.motivo_id, nombre: c.motivo, clase: claseSalida(c), silo: c.silo, etapa_id: null, etapa: c.etapa, estado: c.estado, kg: c.kg, nota: null, historial: d.historial.filter((h) => h.motivo_id === c.motivo_id),
+  pesajes: c.pesajes.map((p) => ({ ...p, motivo_id: c.motivo_id, version: 1, lote: d.pesajes.find((x) => x.id === p.id)?.lote ?? null })),
+}));

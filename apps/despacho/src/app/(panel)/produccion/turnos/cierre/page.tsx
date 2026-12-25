@@ -14,8 +14,9 @@ import FichaDia from './FichaDia';
 import { CLASES_SALIDA, claseSalida, type FichaCierre, type Jornada } from '@/lib/balanceMasa';
 import { cantidadTexto, unidadDe, type TurnoBorradorDia } from '@/lib/borradorMermas';
 import { conLateralVerde } from '@/lib/menuLateral';
-import { conceptosCierre, turnosPorVerificar, type FilaCaptura, type Horario } from '@/lib/cierreCaptura';
-import FormularioCierre, { type AvanceCierre } from './FormularioCierre';
+import { balanceCaptura, conceptosCierre, filasCierre, filasRegistradas, turnosPorVerificar, type FilaCaptura, type FilaCierre, type Horario, type PesajesDia } from '@/lib/cierreCaptura';
+import FormularioCierre from './FormularioCierre';
+import TablaCierre from './TablaCierre';
 import TurnosDia from './TurnosDia';
 
 export const dynamic = 'force-dynamic';
@@ -126,32 +127,33 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   const listoParaCerrar = turnos.length > 0 && abiertos.length === 0 && enCorreccion.length === 0;
   const nombreTurno = (t: TurnoDia) => t.turno?.nombre?.split(' - ')[0] ?? 'Turno';
   const fechaTitulo = fechaLarga(fecha);
-  // Captura declarada (Yacuiba): horario de la línea, parada del día y avance guardado. Otra planta conserva su formulario.
+  // Pesajes individuales (Yacuiba): horario de la línea, parada del día y lo ya guardado. Otra planta conserva su formulario.
   const yac = conLateralVerde((sede as { ciudad: string | null } | null)?.ciudad);
-  const [{ data: plantillasData }, { data: paradaData }, { data: avanceData }, { data: capturaData }] = yac && porDia
+  const [{ data: plantillasData }, { data: paradaData }, { data: diaData, error: errorDia }, { data: capturaData }] = yac && porDia
     ? await Promise.all([
       supabase.from('turnos_plantilla').select('nombre, hora_inicio, hora_fin, activo').eq('linea_id', linea.id).order('orden'),
       supabase.from('paradas_planta').select('motivo').eq('fecha', fecha).maybeSingle(),
-      cierre ? Promise.resolve({ data: null }) : supabase.from('cierres_dia_avance').select('captura, novedades, guardado_en, guardador:usuarios(nombre)').eq('linea_id', linea.id).eq('fecha', fecha).maybeSingle(),
+      supabase.rpc('cierre_dia_pesajes', { p_linea: linea.id, p_fecha: fecha }),
       cierre ? supabase.from('cierres_dia_planta').select('captura').eq('id', cierre.id).maybeSingle() : Promise.resolve({ data: null }),
     ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null, error: null }, { data: null }];
   const plantillas = (plantillasData ?? []) as (Horario & { activo: boolean })[];
   const sinTurno = turnosPorVerificar(plantillas.filter((x) => x.activo), turnos.map((t) => ({ nombre: '', hora_inicio: t.hora_inicio, hora_fin: t.hora_fin })), plantillas);
-  const av = avanceData as unknown as { captura: FilaCaptura[]; novedades: string | null; guardado_en: string; guardador: { nombre: string } | null } | null;
-  const avance: AvanceCierre | null = av && { captura: av.captura, novedades: av.novedades, guardado_en: av.guardado_en, guardado_por: av.guardador?.nombre ?? null, hora: horaConDia(av.guardado_en, fecha) };
-  const enInvestigacion = avance?.captura.filter((x) => x.estado === 'sin_respaldo') ?? [];
-  const ceros = ((capturaData as { captura: FilaCaptura[] | null } | null)?.captura ?? []).filter((x) => x.estado === 'cero').map((x) => x.motivo ?? '');
-  const sinLectura = yac && !!(errorTurnos || errorCierre || errorMotivos);
+  const dia = (diaData ?? { pesajes: [], conceptos: [], historial: [] }) as PesajesDia;
+  const filas = yac && !cierre ? filasCierre(conceptosCierre(motivos), dia) : [];
+  const enInvestigacion = filas.some((x) => x.estado === 'sin_respaldo');
+  const captura = (capturaData as { captura: FilaCaptura[] | null } | null)?.captura ?? null;
+  const registradas = captura ? filasRegistradas(captura, dia) : null;
+  const sinLectura = yac && !!(errorTurnos || errorCierre || errorMotivos || errorDia);
   const siguiente = new Date(Date.parse(`${fecha}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
   const estadoPildora = cierre
     ? cierre.estado === 'aprobado' ? { texto: 'Aprobado', clase: 'gris' } : { texto: 'Por aprobar', clase: 'oro' }
-    : enInvestigacion.length ? { texto: 'Pendiente de investigación', clase: 'rojo' }
+    : enInvestigacion ? { texto: 'Pendiente de investigación', clase: 'rojo' }
     : cierreAtrasado(fecha) ? { texto: 'Falta registrar · atrasado', clase: 'rojo' } : { texto: 'Falta registrar', clase: 'oro' };
 
   const turnosDia = (
-    <TurnosDia sinTurno={sinTurno} parada={(paradaData as { motivo: string } | null)?.motivo ?? null} estadoCierre={enInvestigacion.length ? 'En investigación' : avance ? 'Con avance' : 'Sin registrar'}
+    <TurnosDia sinTurno={sinTurno} parada={(paradaData as { motivo: string } | null)?.motivo ?? null} estadoCierre={enInvestigacion ? 'En investigación' : filas.some((x) => x.estado !== 'pendiente') ? 'Con pesajes' : 'Sin registrar'}
       turnos={turnos.map((t) => ({
         id: t.id, nombre: nombreTurno(t), horario: t.hora_inicio && t.hora_fin ? `${t.hora_inicio.slice(0, 5)} a ${t.hora_fin.slice(0, 5)}` : null, kg: env.get(t.id)?.kg ?? 0, sacos: env.get(t.id)?.unidades ?? 0,
         estado: t.estado === 'abierto' ? 'abierto' as const : enCorreccion.includes(t) ? 'correccion' as const : t.estado === 'aprobado' ? 'aprobado' as const : 'cerrado' as const,
@@ -200,27 +202,22 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
       ) : sinLectura ? (
         <p className="mensaje-error" role="alert">No se pudo leer el día completo. Recargue la página antes de registrar nada.</p>
       ) : yac && !cierre ? (
-        listoParaCerrar && permisos.operaPlanta && motivos.length > 0 ? (
-          <FormularioCierre key={`${linea.id}-${fecha}`} lineaId={linea.id} fecha={fecha} fechaTexto={fechaTitulo} uid={randomUUID()} conceptos={conceptosCierre(motivos)} etapas={etapas}
+        turnos.length > 0 && motivos.length > 0 ? (
+          <FormularioCierre key={`${linea.id}-${fecha}`} lineaId={linea.id} fecha={fecha} fechaTexto={fechaTitulo} hoy={hoy} uid={randomUUID()} conceptos={conceptosCierre(motivos)} dia={dia} etapas={etapas}
+            opera={permisos.operaPlanta} espera={abiertos.length ? `Falta cerrar: ${abiertos.map(nombreTurno).join(', ')}. Los pesajes ya se pueden anotar; el cierre se firma cuando terminen los turnos.`
+              : enCorreccion.length ? `En corrección: ${enCorreccion.map(nombreTurno).join(', ')}. Termine la corrección antes del cierre del día.` : null}
             unidades={Object.fromEntries(motivos.map((m) => [m.id, unidadDe(m.destino)]))} envasadoKg={envasadoKg} planPct={planPct} medir={medir} conPesaje={conPesaje}
             turnos={turnos.map((t) => {
               const b = borrador?.turnos.find((x) => x.turno_id === t.id);
               return { turno_id: t.id, nombre: nombreTurno(t), envasado_kg: env.get(t.id)?.kg ?? 0, guardado_en: b?.guardado_en ?? null, cantidades: b?.cantidades ?? {} };
             })}
             sinTurno={sinTurno} personal={personal} jefes={jefes} silos={silos.map((s) => ({ id: s.id, texto: `${s.codigo}${s.nombre ? ` · ${s.nombre}` : ''} · ${kg(s.saldo)} disponibles` }))}
-            siloPorDefecto={siloPorDefecto} avance={avance} antes={turnosDia} despues={cierresAnulados} control={control} />
+            siloPorDefecto={siloPorDefecto} antes={turnosDia} despues={cierresAnulados} control={control} />
         ) : (
           <div className="cd-columnas">
             <div className="cd-principal">
               {turnosDia}
-              <p className="mensaje-aviso">
-                {turnos.length === 0 ? 'Sin turnos en este día: no hay nada que cerrar.'
-                  : abiertos.length ? `Falta cerrar: ${abiertos.map(nombreTurno).join(', ')}.`
-                    : enCorreccion.length ? `En corrección: ${enCorreccion.map(nombreTurno).join(', ')}. Termine la corrección antes del cierre del día.`
-                      : !motivos.length ? 'La línea no tiene conceptos de cierre en el catálogo. Revíselo en Catálogos → Planta.'
-                        : 'El cierre del día lo registra el jefe de día (tableta de planta, producción o el administrador).'}
-              </p>
-              {avance && <p className="mensaje-aviso">Avance guardado{avance.guardado_por ? ` por ${avance.guardado_por}` : ''} el {avance.hora}. El inventario no cambió.{enInvestigacion.length > 0 && ` Sin respaldo: ${enInvestigacion.map((x) => `${x.motivo}${x.nota ? ` (${x.nota})` : ''}`).join(', ')}.`}</p>}
+              <p className="mensaje-aviso">{turnos.length === 0 ? 'Sin turnos en este día: no hay nada que cerrar.' : 'La línea no tiene conceptos de cierre en el catálogo. Revíselo en Catálogos → Planta.'}</p>
               {cierresAnulados}
             </div>
             <aside className="cd-lateral">{control}</aside>
@@ -248,7 +245,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
             </section>
 
             {cierre ? (
-              <CierreRegistrado ceros={ceros} ficha={ficha} planPct={planPct} cierre={cierre} lineaId={linea.id} propio={propio} permisos={permisos} nombres={Object.fromEntries(turnos.map((t) => [t.id, nombreTurno(t)]))} />
+              <CierreRegistrado filas={registradas} hoy={hoy} ficha={ficha} planPct={planPct} cierre={cierre} lineaId={linea.id} propio={propio} permisos={permisos} nombres={Object.fromEntries(turnos.map((t) => [t.id, nombreTurno(t)]))} />
             ) : !listoParaCerrar ? (
               <p className="mensaje-aviso">
                 {turnos.length === 0 ? 'Sin turnos en este día: no hay nada que cerrar.'
@@ -397,7 +394,7 @@ function AvisoRendimiento({ aviso }: { aviso: { pct: number; plan: number; falta
 
 type Permisos = Awaited<ReturnType<typeof consultarPermisos>>['data'];
 
-function CierreRegistrado({ ceros, ficha, planPct, cierre: c, lineaId, propio, permisos, nombres }: { ceros: string[]; ficha: FichaCierre | null; planPct: number | null; cierre: CierreDia; lineaId: string; propio: boolean; permisos: Permisos; nombres: Record<string, string> }) {
+function CierreRegistrado({ filas, hoy, ficha, planPct, cierre: c, lineaId, propio, permisos, nombres }: { filas: FilaCierre[] | null; hoy: string; ficha: FichaCierre | null; planPct: number | null; cierre: CierreDia; lineaId: string; propio: boolean; permisos: Permisos; nombres: Record<string, string> }) {
   const admin = permisos.reabreTurnos;
   // J3: si pesó y registró la misma persona, aprueba gerencia o el administrador (no producción); si no, producción o el administrador.
   const misma = c.misma_persona_pesaje === true;
@@ -410,6 +407,7 @@ function CierreRegistrado({ ceros, ficha, planPct, cierre: c, lineaId, propio, p
   return (
     <>
       {ficha ? <FichaDia f={ficha} planPct={planPct} /> : <p className="mensaje-aviso">No se pudo leer el detalle del cierre. Recargue la página.</p>}
+      {filas && <TablaCierre titulo="Pesajes registrados" filas={filas} hoy={hoy} b={balanceCaptura(filas, Number(c.envasado_kg), c.consumo_medido_kg == null ? null : Number(c.consumo_medido_kg))} />}
       {conReparto.length > 0 && (
         <section className="cd-tarjeta jb-reparto">
           <h2>Reparto entre los turnos <small>· {c.reparto_por === 'borrador' ? 'por el borrador de cada jefe' : 'por lo envasado (faltó algún borrador)'}</small></h2>
@@ -435,7 +433,6 @@ function CierreRegistrado({ ceros, ficha, planPct, cierre: c, lineaId, propio, p
         <h2>Firma</h2>
         {c.pesado_en && <p>Pesó <strong>{c.pesador?.nombre ?? '—'}</strong> el {horaConDia(c.pesado_en, c.fecha)}{misma ? <span className="rp-pildora oro">Pesó y registró la misma persona · aprueba gerencia</span> : null}</p>}
         <p>Jefe de día <strong>{c.jefe?.nombre ?? '—'}</strong> · registrado por {c.registrador?.nombre ?? '—'} el {horaConDia(c.registrado_en, c.fecha)}</p>
-        {ceros.length > 0 && <p>En cero confirmado: {ceros.join(', ')}.</p>}
         {c.novedades && <p>Novedades: «{c.novedades}»</p>}
         {c.estado === 'aprobado' && <p>Aprobado por <strong>{c.aprobador?.nombre ?? 'Producción'}</strong>{c.aprobado_en ? ` el ${horaConDia(c.aprobado_en, c.fecha)}` : ''}{c.motivo_aprobacion ? ` · con motivo: «${c.motivo_aprobacion}»` : ''}. Sus turnos quedaron aprobados.</p>}
       </section>

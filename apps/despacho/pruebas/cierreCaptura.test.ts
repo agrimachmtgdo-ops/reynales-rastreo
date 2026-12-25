@@ -1,93 +1,108 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aFila, balanceCaptura, conceptosCierre, estadoEscrito, leerEscrito, pesoCierre, problemaCaptura, turnosPorVerificar, type Escrito } from '../src/lib/cierreCaptura.ts';
+import { alertasCierre, balanceCaptura, conceptosCierre, faltaCierre, filasCierre, filasRegistradas, netoPesaje, pesoCierre, pesoConSigno, turnosPorVerificar, type Declaracion, type Pesaje } from '../src/lib/cierreCaptura.ts';
 
-const e = (texto: string, x: Partial<Escrito> = {}): Escrito => ({ texto, sinRespaldo: false, nota: '', etapa_id: '', ...x });
 const conceptos = conceptosCierre([
   { id: 'p', nombre: 'Grano partido', destino: 'his_ext', clasificacion: 'subproducto_extrusion', etapa_id: null, silo: { codigo: 'HIS-01' } },
-  { id: 'r', nombre: 'Rechazo', destino: 'his_ext', clasificacion: 'subproducto_extrusion', etapa_id: null, silo: { codigo: 'HIS-01' } },
+  { id: 'r', nombre: 'Rechazo', destino: 'his_ext', clasificacion: 'subproducto_extrusion', etapa_id: 'optica', silo: { codigo: 'HIS-01' } },
   { id: 'g', nombre: 'Granillo', destino: 'descarte', clasificacion: 'descarte_comercializable', etapa_id: null, silo: { codigo: 'DES-01' } },
   { id: 'm', nombre: 'Polvo', destino: 'descarte', clasificacion: 'merma_real', etapa_id: null, silo: null },
   { id: 'b', nombre: 'Barrido', destino: 'descarte', clasificacion: null, etapa_id: null, silo: { codigo: 'DES-01' } },
   { id: 's', nombre: 'Sacos rotos', destino: 'reproceso', clasificacion: 'reproceso', etapa_id: null, silo: null },
 ]);
-const balance = (x: Record<string, string>, medido: number | null = null, exige = false) =>
-  balanceCaptura(conceptos, new Map(Object.entries(x).map(([k, v]) => [k, estadoEscrito(e(v))])), 12000, medido, exige);
+let sig = 0;
+const pesaje = (motivo_id: string, neto: number, recipiente: string | null = null): Pesaje => ({ id: `x${++sig}`, motivo_id, bruto: null, tara: null, neto, recipiente, pesado_en: '2026-01-02T08:00:00Z', pesado_por: 'w', responsable: 'W', version: 1 });
+const dec = (motivo_id: string, estado: Declaracion['estado'], x: Partial<Declaracion> = {}): Declaracion => ({ motivo_id, estado, nota: null, etapa_id: null, ...x });
+const filas = (pesajes: Pesaje[], ...conceptosDia: Declaracion[]) => filasCierre(conceptos, { pesajes, conceptos: conceptosDia, historial: [] });
+const cero = (...ids: string[]) => ids.map((i) => dec(i, 'cero'));
+const e = (bruto: string, tara: string, neto = '') => netoPesaje({ bruto, tara, neto });
 
-test('cierre: vacío no es cero', () => {
-  assert.equal(pesoCierre('  '), null);
-  assert.equal(pesoCierre('0'), 0);
-  assert.equal(pesoCierre('0,0'), 0);
-  assert.equal(estadoEscrito(e('')).estado, 'pendiente');
-  assert.equal(estadoEscrito(e('0')).estado, 'cero');
-  assert.equal(estadoEscrito(e('120,5')).estado, 'cantidad');
-  assert.equal(estadoEscrito(e('', { sinRespaldo: true, nota: 'Falta la boleta' })).estado, 'sin_respaldo');
-  assert.ok(estadoEscrito(e('', { sinRespaldo: true })).error);
+test('cierre: sin pesajes es pendiente, nunca cero', () => {
+  const f = filas([pesaje('p', 800.5), pesaje('p', 400)], dec('g', 'cero'), dec('b', 'sin_respaldo', { nota: 'Falta la boleta' }), dec('m', null, { etapa_id: 'e1' }));
+  assert.deepEqual(f.map((x) => [x.id, x.estado, x.kg]), [['p', 'cantidad', 1200.5], ['r', 'pendiente', null], ['g', 'cero', 0], ['m', 'pendiente', null], ['b', 'sin_respaldo', null], ['s', 'pendiente', null]]);
+  assert.equal(f.find((x) => x.id === 'r')!.etapa, 'optica', 'punto único configurado: queda elegido');
+  assert.equal(f.find((x) => x.id === 'g')!.etapa, null, 'sin configurar no se inventa');
+  assert.equal(f.find((x) => x.id === 'm')!.etapa, 'e1');
+});
+
+test('cierre: un pesaje cuyo concepto salió del catálogo no desaparece', () => {
+  const f = filas([{ ...pesaje('zz', 50), motivo: 'Viejo' }]);
+  assert.deepEqual(f.filter((x) => x.id === 'zz').map((x) => [x.nombre, x.kg, x.estado]), [['Viejo (fuera del catálogo)', 50, 'cantidad']]);
+});
+
+test('cierre: neto = bruto menos tara, o neto directo', () => {
+  assert.equal(e('812,5', '12').neto, 800.5);
+  assert.equal(e('1.045', '0').neto, 1045);
+  assert.equal(e('', '', '300').neto, 300);
+  assert.equal(e('', '', '300').bruto, null, 'el neto directo no inventa bruto');
+  for (const [b, t, n, campo] of [['812', '', '', 'tara'], ['', '12', '', 'bruto'], ['10', '10', '', 'tara'], ['10', '12', '', 'tara'], ['-10', '2', '', 'bruto'], ['10', '-2', '', 'tara'], ['', '', '-5', 'neto'], ['', '', '0', 'neto'], ['', '', '', 'neto'], ['', '', '5,25', 'neto'], ['', '', '250.000', 'neto']] as const) {
+    assert.equal(e(b, t, n).problema?.campo, campo, `${b}|${t}|${n}`);
+    assert.equal(e(b, t, n).neto, null);
+  }
+  assert.equal(e('', '', '-5').problema!.mensaje, 'No puede ser negativo.');
+  assert.equal(e('812', '').incompleto, true, 'a medio escribir todavía no es un error');
 });
 
 test('cierre: separadores de miles y decimales', () => {
-  for (const [t, v] of [['28.150', 28150], ['28 150', 28150], ['3.281,1', 3281.1], ['12.5', 12.5], ['12,5 kg', 12.5], ['1.045.650', 1045650], ['0450', 450]] as const) assert.equal(pesoCierre(t), v, t);
+  for (const [t, v] of [['35.200', 35200], ['35 200', 35200], ['3.281,1', 3281.1], ['12.5', 12.5], ['12,5 kg', 12.5], ['1.045.650', 1045650], ['0450', 450]] as const) assert.equal(pesoCierre(t), v, t);
 });
 
 test('cierre: negativos, ambiguos y más de un decimal se rechazan', () => {
+  assert.equal(pesoCierre('  '), null);
+  assert.equal(pesoCierre('0,0'), 0);
   for (const t of ['-5', '1e8', 'Infinity', '0,0001', '1,000', 'NaN', '10..00', '3,5.5', '5,25', 'abc']) assert.ok(Number.isNaN(pesoCierre(t)), t);
-  assert.equal(estadoEscrito(e('-5')).error, 'No puede ser negativo.');
-  assert.equal(estadoEscrito(e('-5')).estado, 'pendiente');
-  assert.ok(estadoEscrito(e('250000')).error);
+  assert.deepEqual([pesoConSigno('-60,5'), pesoConSigno('−60'), pesoConSigno('+ 60'), pesoConSigno('60'), pesoConSigno('')], [-60.5, -60, 60, 60, null]);
+  assert.ok(Number.isNaN(pesoConSigno('--5')) && Number.isNaN(pesoConSigno('-')));
 });
 
-test('cierre: lo que falta se nombra y un dato sin respaldo no deja cerrar, pero sí guardar el avance', () => {
-  const x: Record<string, Escrito> = { p: e('100'), r: e('0'), g: e(''), m: e('0'), b: e('0'), s: e('') };
-  const de = (id: string) => x[id]!;
-  assert.match(problemaCaptura(conceptos, de, true)!.mensaje, /^Faltan 2 cantidades por confirmar: Granillo, Sacos rotos\.$/);
-  assert.equal(problemaCaptura(conceptos, de, true)!.campo, 'merma_g');
-  assert.equal(problemaCaptura(conceptos, de, false), null);
-  x.s = e('0'); x.g = e('', { sinRespaldo: true, nota: 'No hay boleta de la noche' });
-  assert.match(problemaCaptura(conceptos, de, true)!.mensaje, /^Sin respaldo: Granillo\./);
-  assert.equal(problemaCaptura(conceptos, de, false), null);
-  x.p = e('-1');
-  assert.equal(problemaCaptura(conceptos, de, false)!.campo, 'merma_p');
-  x.p = e('100'); x.g = e('0');
-  assert.equal(problemaCaptura(conceptos, de, true), null);
+test('cierre: lo que falta se nombra y un dato sin respaldo no deja cerrar', () => {
+  assert.deepEqual(faltaCierre(filas([pesaje('p', 100)], ...cero('r', 'm', 'b')))!, { id: 'g', mensaje: 'Falta registrar: Granillo, Sacos rotos. Agregue los pesajes, o confirme el cero si comprobó que no hubo.' });
+  assert.match(faltaCierre(filas([pesaje('g', 50)], dec('g', 'sin_respaldo', { nota: 'Falta la noche' }), ...cero('p', 'r', 'm', 'b', 's')))!.mensaje, /^Sin respaldo: Granillo\./);
+  assert.equal(faltaCierre(filas([pesaje('p', 100)], ...cero('r', 'g', 'm', 'b', 's'))), null);
 });
 
-test('cierre: lo escrito viaja con su estado y el punto', () => {
-  const f = new Map<string, string>([['merma_p', '1.200,5'], ['etapa_p', 'x1'], ['sin_g', 'on'], ['nota_g', ' Falta la boleta '], ['merma_r', '0']]);
-  assert.deepEqual(aFila('p', leerEscrito(f, 'p')), { motivo_id: 'p', estado: 'cantidad', kg: 1200.5, etapa_id: 'x1', nota: null });
-  assert.deepEqual(aFila('g', leerEscrito(f, 'g')), { motivo_id: 'g', estado: 'sin_respaldo', kg: null, etapa_id: null, nota: 'Falta la boleta' });
-  assert.deepEqual(aFila('r', leerEscrito(f, 'r')), { motivo_id: 'r', estado: 'cero', kg: 0, etapa_id: null, nota: null });
-  assert.equal(aFila('m', leerEscrito(f, 'm')).estado, 'pendiente');
-});
-
-test('cierre: sin todo confirmado no hay rendimiento (nunca un 100 % por falta de datos)', () => {
-  const nada = balance({});
-  assert.equal(nada.calculado, 12000);
-  assert.equal(nada.comercial, null);
+test('cierre: con datos pendientes todo es provisional y nunca hay un 100 % por falta de datos', () => {
+  const nada = balanceCaptura(filas([]), 12000, null);
+  assert.equal(nada.certeza, 'provisional');
+  assert.ok(nada.indicadores.every((x) => x.pct == null));
   assert.equal(nada.faltan, 6);
-  const parcial = balance({ p: '1000', r: '500', g: '300', m: '0', b: '0' });
-  assert.equal(parcial.comercial, null);
-  assert.equal(parcial.grupos.subproducto_extrusion.kg, 1500);
-  assert.equal(balance({ p: '0', r: '0', g: '0', m: '0', b: '0', s: '0' }).comercial, 100);
+  const parcial = balanceCaptura(filas([pesaje('p', 1000)], dec('r', 'cero')), 12000, null);
+  assert.deepEqual([parcial.certeza, parcial.calculado, parcial.porcentaje(1000)], ['provisional', 13000, 7.7]);
+  const i = Object.fromEntries(parcial.indicadores.map((x) => [x.id, x.pct]));
+  assert.deepEqual([i.seleccionada, i.aprovechamiento, i.merma, i.g], [92.3, null, null, null]);
 });
 
-test('cierre: balance calculado; el reproceso no suma', () => {
-  const b = balance({ p: '1.200,5', r: '800', g: '390', m: '10', b: '0', s: '40' });
-  assert.equal(b.completo, true);
-  assert.equal(b.calculado, 14400.5);
-  assert.equal(b.grupos.reproceso.kg, 40);
-  assert.deepEqual([b.comercial, b.aprovechamiento, b.descarte, b.merma], [83.3, 97.2, 2.7, 0.1]);
-  assert.equal(b.medido, null);
-  assert.equal(b.diferencia, null);
+test('cierre: indicadores por concepto y por destino; el reproceso no suma y nada de esto es merma', () => {
+  const b = balanceCaptura(filas([pesaje('p', 800.5), pesaje('p', 400), pesaje('r', 800), pesaje('g', 390), pesaje('m', 10), pesaje('s', 40)], dec('b', 'cero')), 12000, null);
+  assert.deepEqual([b.completo, b.certeza, b.calculado, b.medido, b.diferencia], [true, 'estimado', 14400.5, null, null]);
+  assert.deepEqual([b.grupos.subproducto_extrusion.kg, b.grupos.descarte_comercializable.kg, b.grupos.reproceso.kg], [2000.5, 390, 40]);
+  assert.deepEqual(b.indicadores.map((x) => [x.id, x.kg, x.pct]), [['seleccionada', 12000, 83.3], ['p', 1200.5, 8.3], ['r', 800, 5.6], ['g', 390, 2.7], ['extrusion', 2000.5, 13.9], ['comercial', 390, 2.7], ['aprovechamiento', 14390.5, 99.9], ['merma', 10, 0.1]]);
 });
 
-test('cierre: medido y diferencia con signo, sin volverla merma', () => {
-  const x = { p: '1000', r: '0', g: '0', m: '0', b: '0', s: '0' };
-  assert.equal(balance(x, 13100, true).diferencia, 100);
-  assert.equal(balance(x, 12900, true).diferencia, -100);
-  assert.equal(balance(x, 13100, true).merma, 0);
-  assert.equal(balance(x, 13100, true).comercial, 91.6, 'con soya medida, los porcentajes son sobre lo medido');
-  assert.equal(balance(x, null, true).completo, false, 'si se exige medir y falta, no hay rendimiento');
+test('cierre: medido, diferencia con signo y variación en proceso, sin volverlas merma', () => {
+  const f = filas([pesaje('p', 1000)], ...cero('r', 'g', 'm', 'b', 's'));
+  const b = balanceCaptura(f, 12000, 13100, true, 60);
+  assert.deepEqual([b.certeza, b.diferencia, b.proceso, b.sinExplicar, b.grupos.merma_real.kg], ['medido', 100, 60, 40, 0]);
+  assert.equal(b.indicadores[0]!.pct, 91.6, 'con soya medida, los porcentajes son sobre lo medido');
+  assert.equal(balanceCaptura(f, 12000, 12900, true).diferencia, -100);
+  assert.equal(balanceCaptura(f, 12000, null, true).certeza, 'provisional', 'si se exige medir y falta, sigue provisional');
+});
+
+test('cierre: avisos de inconsistencias', () => {
+  const f = filas([pesaje('p', 500, 'BB-01'), pesaje('r', 500, 'bb-01'), pesaje('g', 500, 'BB-02')], ...cero('m', 'b', 's'));
+  const a = (medido: number | null, plan: number | null) => alertasCierre(f, balanceCaptura(f, 12000, medido), 12000, plan).join('\n');
+  assert.match(a(null, null), /^bb-01 aparece dos veces con 500 kg \(Grano partido y Rechazo\)/);
+  assert.match(a(13000, null), /500 kg menor que lo que salió/);
+  assert.match(a(null, 98), /96,3 %, por debajo de la referencia de 98 %/);
+  const z = filas([], ...cero('p', 'r', 'g', 'm', 'b', 's'));
+  assert.match(alertasCierre(z, balanceCaptura(z, 12000, null), 12000, 98).join(), /^Todo quedó en cero/);
+});
+
+test('cierre: lo registrado se lee de su foto, no del catálogo de hoy', () => {
+  const { motivo_id: _m, version: _v, ...uno } = pesaje('p', 800.5, 'BB-01');
+  const f = filasRegistradas([{ motivo_id: 'p', motivo: 'Partido (nombre anterior)', clasificacion: 'subproducto_extrusion', estado: 'cantidad', kg: 800.5, silo: 'HIS-01', etapa: null, pesajes: [uno] }], { pesajes: [{ ...uno, motivo_id: 'p', version: 3, lote: 'L-1' }], conceptos: [], historial: [] });
+  assert.deepEqual([f[0]!.nombre, f[0]!.clase, f[0]!.pesajes[0]!.lote], ['Partido (nombre anterior)', 'subproducto_extrusion', 'L-1']);
 });
 
 const h = (nombre: string, a: string, b: string) => ({ nombre, hora_inicio: `${a}:00`, hora_fin: `${b}:00` });
@@ -104,11 +119,10 @@ test('cierre: turnos por verificar según las horas programadas, sin inventar tu
   assert.deepEqual(turnosPorVerificar([], [tres[0]!]), []);
 });
 
-test('cierre: el servidor toma los conceptos del catálogo y Monteagudo conserva su formulario', () => {
+test('cierre: las cantidades salen de la base y Monteagudo conserva su formulario', () => {
   const acciones = readFileSync(new URL('../src/app/planta/acciones.ts', import.meta.url), 'utf8');
-  const leer = acciones.slice(acciones.indexOf('async function leerCaptura'), acciones.indexOf('async function datosCierre'));
-  assert.match(leer, /from\('motivos_planta'\)/);
-  assert.match(leer, /problemaCaptura\(conceptos/);
+  const datos = acciones.slice(acciones.indexOf('function datosCierre'), acciones.indexOf('type RespuestaCierre'));
+  assert.ok(datos.length > 100 && !/p_captura|merma_/.test(datos));
   const pagina = readFileSync(new URL('../src/app/(panel)/produccion/turnos/cierre/page.tsx', import.meta.url), 'utf8');
   assert.match(pagina, /yac && !cierre \? \(/);
   assert.match(pagina, /accion=\{registrarCierreDia\.bind/);

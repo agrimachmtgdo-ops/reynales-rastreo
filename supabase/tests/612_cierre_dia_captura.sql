@@ -1,5 +1,5 @@
--- Cierre del día con cada concepto declarado (20280607000100): pendiente, cero, cantidad y sin respaldo; avance sin
--- movimientos; resumen que no deja rastro; registro igual al resumen, una sola vez. Datos ficticios; todo se deshace.
+-- Cierre del día con pesajes individuales (20280607000100): bruto, tara y neto; pendiente, cero y sin respaldo; historial;
+-- un lote por destino; resumen que no deja rastro; registro igual al resumen, una sola vez. Datos ficticios; todo se deshace.
 \set QUIET on
 \pset tuples_only on
 \pset format unaligned
@@ -82,110 +82,150 @@ select t.id, gen_random_uuid(), 'envasado', case p.nombre when 'M612' then 5000 
   from public.turnos_planta t join public.turnos_plantilla p on p.id = t.turno_id where t.linea_id = :'lin';
 set session_replication_role = origin;
 
-create function pg_temp.fila(m uuid, e text, k numeric default null, etapa uuid default null, n text default null) returns jsonb language sql as $$
-  select jsonb_build_object('motivo_id', m, 'estado', e, 'kg', k, 'etapa_id', etapa, 'nota', n) $$;
 create function pg_temp.foto() returns text language sql security definer as $$
   select md5(concat_ws('#', (select count(*) || ':' || coalesce(sum(kg), 0) from public.movimientos_lote), (select count(*) || ':' || sum(saldo_kg) || ':' || sum(kg_producidos) from public.lotes_producidos),
     (select count(*) from public.eventos_turno), (select count(*) from public.cierres_dia_planta), (select string_agg(id::text || estado, ',' order by id) from public.turnos_planta))) $$;
-grant execute on function pg_temp.fila(uuid, text, numeric, uuid, text), pg_temp.foto() to authenticated;
-select pg_temp.foto() as foto0 \gset
-select pg_get_functiondef('public.registrar_cierre_dia'::regproc) like '%cierre_dia_captura%' as toco \gset
-select pg_temp.verificar(not :'toco'::boolean, 'registrar_cierre_dia (la que mueve inventario) sigue siendo la vigente');
-
-select jsonb_build_object('pesado_por', :'w1', 'pesado_en', now() - interval '1 hour') as pesaje \gset
-select jsonb_build_array(pg_temp.fila(:'partido', 'cantidad', 1200.5, :'limpieza'), pg_temp.fila(:'rechazo', 'cantidad', 800), pg_temp.fila(:'granillo', 'cantidad', 300), pg_temp.fila(:'sobre', 'cero'),
-  pg_temp.fila(:'casca', 'cantidad', 90), pg_temp.fila(:'barrido', 'cero'), pg_temp.fila(:'rotos', 'cantidad', 40), pg_temp.fila(:'polvo', 'cantidad', 10)) as completa \gset
--- Llamadas cortas con los datos de esta prueba.
-select format($f$create function pg_temp.ver(c jsonb, u uuid, pin text default '6121', cons jsonb default null, nov text default 'Polvo pesado con balanza de piso') returns jsonb language sql as $b$
-  select public.cierre_dia_previsualizar(%L, %L, %L, c, %L, pin, nov, u, cons, %L) $b$ $f$, :'lin', :'ayer', :'silo', :'jefe', :'pesaje') \gexec
-select format($f$create function pg_temp.reg(c jsonb, u uuid, h text, cons jsonb default null) returns jsonb language sql as $b$
-  select public.cierre_dia_registrar(%L, %L, %L, c, %L, '6121', 'Polvo pesado con balanza de piso', u, cons, %L, h) $b$ $f$, :'lin', :'ayer', :'silo', :'jefe', :'pesaje') \gexec
+-- Llamadas cortas con la línea, el día y las personas de esta prueba.
+select format($f$create function pg_temp.pesar(m uuid, i uuid, d jsonb, v integer default null) returns jsonb language sql as $b$
+  select public.cierre_pesaje_guardar(%L, %L, m, i, v, jsonb_build_object('pesado_por', %L::uuid, 'pesado_en', %L::timestamptz) || d) $b$ $f$, :'lin', :'ayer', :'w1', now() - interval '1 hour') \gexec
+select format($f$create function pg_temp.declarar(m uuid, e text, n text default null, et uuid default null) returns void language sql as $b$
+  select public.cierre_concepto_declarar(%L, %L, m, e, n, et) $b$ $f$, :'lin', :'ayer') \gexec
+select format($f$create function pg_temp.ver(u uuid, pin text default '6121', cons jsonb default null, nov text default 'Polvo pesado con balanza de piso', j uuid default %L) returns jsonb language sql as $b$
+  select public.cierre_dia_previsualizar(%L, %L, %L, j, pin, nov, u, cons, null) $b$ $f$, :'jefe', :'lin', :'ayer', :'silo') \gexec
+select format($f$create function pg_temp.reg(u uuid, h text, cons jsonb default null) returns jsonb language sql as $b$
+  select public.cierre_dia_registrar(%L, %L, %L, %L, '6121', 'Polvo pesado con balanza de piso', u, cons, null, h) $b$ $f$, :'lin', :'ayer', :'silo', :'jefe') \gexec
 grant execute on all functions in schema pg_temp to authenticated;
-select gen_random_uuid() as u1 \gset
+select pg_temp.foto() as foto0 \gset
+select gen_random_uuid() as u1, gen_random_uuid() as p1, gen_random_uuid() as p2, gen_random_uuid() as p3 \gset
 
 select pg_temp.como(:'tab'); set role authenticated;
--- 1. Campos incompletos, ceros, negativos y decimales.
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', '[]', :'u1')) like 'Falta confirmar: %Grano partido%', 'sin nada escrito: nombra lo que falta, no lo toma como cero');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', :'completa'::jsonb - 3, :'u1')) like 'Falta confirmar: Sobre medida.%', 'un concepto que el formulario no envía se detecta contra el catálogo');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{3}', pg_temp.fila(:'sobre', 'pendiente')), :'u1')) like 'Falta confirmar: Sobre medida.%', 'pendiente no es cero');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{3}', pg_temp.fila(:'sobre', 'sin_respaldo', null, null, 'No hay boleta de balanza')), :'u1')) like 'Sin respaldo: Sobre medida.%', 'un dato sin respaldo no deja cerrar el día');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{2}', pg_temp.fila(:'granillo', 'cantidad', -5)), :'u1')) = 'Revise los kg de «Granillo».', 'cantidad negativa: rechazada');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{2}', pg_temp.fila(:'granillo', 'cantidad', 0)), :'u1')) = 'Revise los kg de «Granillo».', 'el cero se confirma como cero, no como cantidad');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{2}', pg_temp.fila(:'granillo', 'cantidad', 5.25)), :'u1')) like '%un decimal como máximo%', 'dos decimales: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{2,kg}', '"abc"'), :'u1')) like 'Hay un dato mal escrito%', 'texto en lugar de kg: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{3}', pg_temp.fila(:'sobre', 'cero', 5)), :'u1')) like '%está en cero y trae kg%', 'cero con kg: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', :'completa'::jsonb || pg_temp.fila(:'granillo', 'cero'), :'u1')) = '«Granillo» está dos veces.', 'concepto repetido: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', :'completa'::jsonb || pg_temp.fila(:'ajeno', 'cero'), :'u1')) like 'El catálogo cambió: «Solo de la otra 612»%', 'concepto de otra línea: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L)', jsonb_set(:'completa', '{2}', pg_temp.fila(:'granillo', 'cantidad', 5, :'ajena')), :'u1')) like 'El punto de proceso de «Granillo» no es%', 'punto de otra línea: rechazado');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L, nov => %L)', :'completa', :'u1', '')) like 'Merma real (Polvo%', 'la merma real sigue pidiendo cómo se comprobó');
-select pg_temp.verificar(pg_temp.foto() = :'foto0', 'ningún rechazo dejó movimientos');
+-- 1. Pesajes: bruto, tara, neto, decimales, negativos y repetidos.
+select pg_temp.verificar(pg_temp.pesar(:'partido', :'p1', '{"bruto": 812.5, "tara": 12, "recipiente": "BB-01"}') @> '{"estado": "ok", "neto": 800.5}', 'neto = bruto menos tara');
+select pg_temp.verificar(pg_temp.pesar(:'partido', :'p1', '{"bruto": 812.5, "tara": 12, "recipiente": "BB-01"}') ->> 'estado' = 'repetido' and (select count(*) = 1 from public.cierre_pesajes where linea_id = :'lin'), 'doble envío del mismo pesaje: no se duplica');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'partido', '{"neto": 800.5, "recipiente": "BB-01"}')) like 'Ese pesaje de «Grano partido» ya está registrado%', 'mismo peso, hora y recipiente: rechazado');
+select pg_temp.pesar(:'partido', :'p2', '{"neto": 400, "recipiente": "BB-02"}') \gset
+select pg_temp.verificar((select sum(neto_kg) = 1200.5 and count(*) = 2 and count(bruto_kg) = 1 from public.cierre_pesajes where linea_id = :'lin' and motivo_id = :'partido'), 'varios pesajes por concepto; el neto directo no inventa bruto ni tara');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"neto": -5}')) like 'Revise los kg del pesaje%', 'neto negativo: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"neto": 0}')) like '%confirme el cero%', 'un pesaje no vale cero');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"neto": 5.25}')) like '%un decimal como máximo%', 'dos decimales: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"neto": "abc"}')) like 'Hay un dato mal escrito%', 'texto en lugar de kg: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"bruto": 10, "tara": 10}')) like 'La tara no puede ser%', 'tara igual al bruto: rechazada');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"bruto": 10}')) like 'Escriba la tara%', 'bruto sin tara: la pide, no la supone');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"bruto": 100, "tara": 10, "neto": 95}')) = 'El neto no es el bruto menos la tara.', 'neto que no cuadra: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{}')) like 'Escriba el peso neto%', 'pesaje vacío: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), jsonb_build_object(%L, 5, %L, now() + interval %L))', :'rechazo', 'neto', 'pesado_en', '1 hour')) like '%no puede ser futura%', 'hora futura: rechazada');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), jsonb_build_object(%L, 5, %L, now() - interval %L))', :'rechazo', 'neto', 'pesado_en', '5 days')) like '%anterior al día%', 'hora anterior al día: rechazada');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'rechazo', '{"neto": 5, "pesado_por": null}')) = 'Elija quién pesó.', 'sin responsable: rechazado');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'ajeno', '{"neto": 5}')) like 'El catálogo cambió: «Solo de la otra 612»%', 'concepto de otra línea: rechazado');
+-- Corregir y eliminar, con historial.
+select pg_temp.pesar(:'partido', :'p2', '{"neto": 410, "recipiente": "BB-02"}', 1) \gset
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, %L, %L, 1)', :'partido', :'p2', '{"neto": 420}')) like 'Otra persona cambió%', 'corregir sobre una versión vieja: rechazado');
+select pg_temp.pesar(:'partido', :'p2', '{"neto": 400, "recipiente": "BB-02"}', 2) \gset
+select pg_temp.pesar(:'granillo', :'p3', '{"neto": 999}') \gset
+select public.cierre_pesaje_eliminar(:'p3', 1); select public.cierre_pesaje_eliminar(:'p3', 1);
+select pg_temp.verificar(not exists (select 1 from public.cierre_pesajes where id = :'p3') and (select count(*) = 1 and bool_and((antes ->> 'neto_kg')::numeric = 999 and por = :'tab') from public.cierre_pesajes_historial where pesaje_id = :'p3' and accion = 'pesaje_eliminado')
+  and (select count(*) = 2 from public.cierre_pesajes_historial where pesaje_id = :'p2' and accion = 'pesaje_corregido' and antes is not null and despues is not null), 'el historial conserva lo corregido y lo eliminado, con quién');
+select public.cierre_dia_pesajes(:'lin', :'ayer') as vista \gset
+select pg_temp.verificar(jsonb_array_length(:'vista'::jsonb -> 'pesajes') = 2 and (:'vista'::jsonb -> 'pesajes') @> '[{"bruto": 812.5, "tara": 12, "neto": 800.5, "recipiente": "BB-01", "responsable": "Pesador 612", "version": 1}]'
+  and (:'vista'::jsonb -> 'historial') @> '[{"accion": "pesaje_eliminado", "antes": {"neto": 999}}, {"accion": "pesaje_corregido", "antes": {"neto": 400}, "despues": {"neto": 410}}]', 'la tableta ve los pesajes, quién pesó y qué cambió');
+select pg_temp.verificar(pg_temp.error_de(format('insert into public.cierre_pesajes (id, linea_id, fecha, motivo_id, neto_kg, pesado_en, pesado_por) values (gen_random_uuid(), %L, %L, %L, 5, now(), %L)', :'lin', :'ayer', :'partido', :'w1')) like '%permission denied%'
+  and pg_temp.error_de('delete from public.cierre_pesajes_historial') like '%permission denied%', 'pesajes e historial solo se escriben por sus funciones');
 
--- 2. Avance: guarda pendientes y sin respaldo, sin mover inventario.
-select jsonb_build_array(pg_temp.fila(:'partido', 'cantidad', 1200.5), pg_temp.fila(:'sobre', 'cero'), pg_temp.fila(:'casca', 'sin_respaldo', null, null, 'No se encontró la boleta')) as parcial \gset
-select pg_temp.verificar(pg_temp.error_de(format('select public.cierre_dia_guardar_avance(%L, %L, %L, null, null)', :'lin', :'ayer', jsonb_build_array(pg_temp.fila(:'casca', 'sin_respaldo')))) like 'Escriba qué falta para respaldar «Cascarilla»%', 'sin respaldo pide decir qué falta');
-select public.cierre_dia_guardar_avance(:'lin', :'ayer', :'parcial', 'Falta la boleta de la mañana', null) as en1 \gset
-select pg_temp.verificar((select jsonb_array_length(captura) = 3 and novedades = 'Falta la boleta de la mañana' and guardado_por = :'tab'
-  and captura @> '[{"motivo": "Cascarilla", "estado": "sin_respaldo", "nota": "No se encontró la boleta", "kg": null}, {"motivo": "Sobre medida", "estado": "cero", "kg": 0}]'
-  from public.cierres_dia_avance where linea_id = :'lin' and fecha = :'ayer'), 'el avance distingue cantidad, cero y sin respaldo');
-select pg_temp.verificar(pg_temp.error_de(format('select public.cierre_dia_guardar_avance(%L, %L, %L, null, null)', :'lin', :'ayer', :'parcial')) like 'Otra persona guardó un avance%', 'no se pisa el avance de otra persona');
-select public.cierre_dia_guardar_avance(:'lin', :'ayer', :'parcial', null, date_trunc('milliseconds', :'en1'::timestamptz)) \gset
-select pg_temp.verificar(pg_temp.foto() = :'foto0', 'el avance no mueve inventario ni cambia turnos');
-select pg_temp.verificar(pg_temp.error_de(format('insert into public.cierres_dia_avance (linea_id, fecha, captura) values (%L, current_date, %L)', :'lin', '[]')) like '%permission denied%', 'el avance solo se escribe por su función');
+-- 2. Pendiente, cero, sin respaldo.
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L)', :'u1')) like 'Falta registrar: %Granillo%' and pg_temp.error_de(format('select pg_temp.ver(%L)', :'u1')) not like '%Grano partido%', 'lo que falta se nombra; nunca se completa con cero');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.declarar(%L, %L)', :'partido', 'cero')) like '%tiene pesajes%', 'un concepto con pesajes no se confirma en cero');
+select pg_temp.declarar(:'sobre', 'cero'); select pg_temp.declarar(:'barrido', 'cero');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.declarar(%L, %L)', :'casca', 'sin_respaldo')) like 'Escriba qué falta para respaldar «Cascarilla»%', 'sin respaldo pide decir qué falta');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.declarar(%L, null, null, %L)', :'granillo', :'ajena')) like 'El punto de proceso de «Granillo» no es%', 'punto de otra línea: rechazado');
+select pg_temp.declarar(:'partido', null, null, :'limpieza');
+select pg_temp.declarar(:'casca', 'sin_respaldo', 'No se encontró la boleta');
+select pg_temp.pesar(:'rechazo', gen_random_uuid(), '{"bruto": 815, "tara": 15}') \gset
+select pg_temp.pesar(:'granillo', gen_random_uuid(), '{"neto": 300}') \gset
+select pg_temp.pesar(:'rotos', gen_random_uuid(), '{"neto": 40}') \gset
+select pg_temp.declarar(:'polvo', 'cero');
+select pg_temp.pesar(:'polvo', gen_random_uuid(), '{"neto": 10}') \gset
+select pg_temp.verificar((select estado is null from public.cierre_conceptos where linea_id = :'lin' and motivo_id = :'polvo') and exists (select 1 from public.cierre_pesajes_historial where motivo_id = :'polvo' and accion = 'declaracion_retirada'), 'un pesaje retira el cero que lo contradice y queda en el historial');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L)', :'u1')) like 'Sin respaldo: Cascarilla.%', 'un dato histórico sin respaldo no deja cerrar el día');
+select pg_temp.declarar(:'casca', null);
+select pg_temp.pesar(:'casca', gen_random_uuid(), '{"neto": 90}') \gset
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, nov => %L)', :'u1', '')) like 'Merma real (Polvo%', 'la merma real sigue pidiendo cómo se comprobó');
+select pg_temp.verificar(pg_temp.foto() = :'foto0', 'pesar, corregir y declarar no mueve inventario ni cambia turnos');
 
--- 3. Resumen: los movimientos exactos y ningún rastro.
-select pg_temp.ver(:'completa', :'u1') as res \gset
+-- 3. Resumen: los movimientos exactos, un lote por destino y ningún rastro.
+select pg_temp.ver(:'u1') as res \gset
 select pg_temp.verificar(:'res'::jsonb ->> 'estado' = 'ok' and (:'res'::jsonb ->> 'salida_kg')::numeric = 14400.5, 'consumo calculado: 12.000 envasados + 2.400,5; los 40 de reproceso no suman');
 select pg_temp.verificar((select sum((x ->> 'kg')::numeric) filter (where x ->> 'tipo' = 'consumo') = -14400.5 and sum((x ->> 'kg')::numeric) filter (where x ->> 'tipo' = 'produccion') = 2390.5
-  and bool_or(x ->> 'lote' = 'SH-612-A' and (x ->> 'kg')::numeric = -3000 and (x ->> 'queda')::numeric = 0) and not bool_or(x ->> 'motivo' in ('Polvo no recuperable', 'Sacos rotos'))
-  from jsonb_array_elements(:'res'::jsonb -> 'movimientos') x), 'el resumen muestra la soya que sale por lote y lo que entra; merma real y reproceso no entran');
-select pg_temp.verificar(pg_temp.foto() = :'foto0' and not (:'res'::jsonb ? 'cierre_id'), 'ver el resumen no deja cierre, lotes ni movimientos');
-select pg_temp.verificar(pg_temp.ver(:'completa', :'u1', '9999') @> '{"estado": "pin_incorrecto", "restantes": 4}', 'PIN errado: no hay resumen');
+  and count(*) filter (where x ->> 'tipo' = 'produccion') = 2 and bool_or(x ->> 'lote' = 'SH-612-A' and (x ->> 'kg')::numeric = -3000 and (x ->> 'queda')::numeric = 0)
+  from jsonb_array_elements(:'res'::jsonb -> 'movimientos') x), 'sale la soya por lote y entran dos lotes: uno por destino; merma real y reproceso no entran');
+select pg_temp.verificar((:'res'::jsonb -> 'movimientos') @> '[{"kg": 2000.5, "detalle": [{"motivo": "Grano partido", "kg": 1200.5}, {"motivo": "Rechazo electrónica", "kg": 800}]}, {"kg": 390, "detalle": [{"motivo": "Cascarilla", "kg": 90}, {"motivo": "Granillo", "kg": 300}]}]', 'cada lote consolidado conserva el detalle por concepto');
+select pg_temp.verificar(pg_temp.foto() = :'foto0' and not (:'res'::jsonb ? 'cierre_id') and not exists (select 1 from public.cierre_pesajes where cierre_id is not null), 'ver el resumen no deja cierre, lotes ni movimientos');
+select pg_temp.verificar(pg_temp.ver(:'u1', '9999') @> '{"estado": "pin_incorrecto", "restantes": 4}', 'PIN errado: no hay resumen');
 reset role;
 select pg_temp.verificar((select pin_intentos = 1 from public.jefes_turno where id = :'jefe'), 'el PIN errado en el resumen cuenta como intento');
 select pg_temp.como(:'tab'); set role authenticated;
 
 -- 4. Registro: igual al resumen, una sola vez.
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, %L, null)', :'completa', :'u1')) like 'Las existencias o las cantidades cambiaron%', 'sin haber visto el resumen no registra');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, %L, %L)', jsonb_set(:'completa', '{2}', pg_temp.fila(:'granillo', 'cantidad', 301)), :'u1', :'res'::jsonb ->> 'huella')) like 'Las existencias o las cantidades cambiaron%', 'si cambia una cantidad después del resumen no registra');
-reset role;
-savepoint otro_consumo;
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, null)', :'u1')) like 'Los pesajes o las existencias cambiaron%', 'sin haber visto el resumen no registra');
+reset role; savepoint cambio; select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.pesar(:'granillo', gen_random_uuid(), '{"neto": 1}') \gset
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, %L)', :'u1', :'res'::jsonb ->> 'huella')) like 'Los pesajes o las existencias cambiaron%', 'si alguien agrega un pesaje después del resumen no registra');
+reset role; rollback to cambio;
 insert into public.movimientos_lote (lote_id, tipo, kg, motivo_tipo, motivo) values (:'la', 'ajuste', -100, 'merma', 'Prueba 612');
 select pg_temp.como(:'tab'); set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, %L, %L)', :'completa', :'u1', :'res'::jsonb ->> 'huella')) like 'Las existencias o las cantidades cambiaron%', 'si otro movimiento usó el silo después del resumen no registra');
-reset role;
-rollback to otro_consumo;
-select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, %L)', :'u1', :'res'::jsonb ->> 'huella')) like 'Los pesajes o las existencias cambiaron%', 'si otro movimiento usó el silo después del resumen no registra');
+reset role; rollback to cambio; select pg_temp.como(:'tab'); set role authenticated;
 select pg_temp.verificar(pg_temp.foto() = :'foto0', 'todavía no hay movimientos');
-select pg_temp.reg(:'completa', :'u1', :'res'::jsonb ->> 'huella') as r1 \gset
+select pg_temp.reg(:'u1', :'res'::jsonb ->> 'huella') as r1 \gset
 select pg_temp.verificar(:'r1'::jsonb ->> 'estado' = 'ok' and (:'r1'::jsonb -> 'movimientos') = (:'res'::jsonb -> 'movimientos'), 'lo registrado es exactamente lo que mostró el resumen');
-select pg_temp.verificar((select salida_kg = 14400.5 and envasado_kg = 12000 and reproceso_kg = 40 and consumo_medido_kg is null and jsonb_array_length(captura) = 8
-  and captura @> '[{"motivo": "Sobre medida", "estado": "cero", "kg": 0}]' and jsonb_array_length(mermas) = 6 from public.cierres_dia_planta where id = (:'r1'::jsonb ->> 'cierre_id')::uuid), 'el cierre guarda qué ceros se confirmaron');
-select pg_temp.verificar(not exists (select 1 from public.cierres_dia_avance where linea_id = :'lin'), 'al registrar, el avance se borra');
+select pg_temp.verificar((select salida_kg = 14400.5 and envasado_kg = 12000 and reproceso_kg = 40 and consumo_medido_kg is null and jsonb_array_length(captura) = 8 and jsonb_array_length(mermas) = 6
+  and captura @> '[{"motivo": "Sobre medida", "estado": "cero", "kg": 0, "pesajes": []}, {"motivo": "Grano partido", "kg": 1200.5, "etapa": "Limpieza 612", "pesajes": [{"bruto": 812.5, "tara": 12, "neto": 800.5, "recipiente": "BB-01", "responsable": "Pesador 612"}]}]'
+  from public.cierres_dia_planta where id = (:'r1'::jsonb ->> 'cierre_id')::uuid), 'el cierre guarda la foto de los pesajes y los ceros confirmados');
+reset role;
+select pg_temp.verificar((select count(distinct x.lote_id) = 1 and bool_and(l.kg_producidos = 2000.5 and l.saldo_kg = 2000.5) from public.cierre_pesajes x join public.lotes_producidos l on l.id = x.lote_id where x.linea_id = :'lin' and x.motivo_id in (:'partido', :'rechazo'))
+  and (select count(distinct x.lote_id) = 1 and bool_and(l.saldo_kg = 390) from public.cierre_pesajes x join public.lotes_producidos l on l.id = x.lote_id where x.linea_id = :'lin' and x.motivo_id in (:'granillo', :'casca'))
+  and (select bool_and(lote_id is null and cierre_id is not null) from public.cierre_pesajes where linea_id = :'lin' and motivo_id in (:'polvo', :'rotos')), 'cada pesaje llega a su lote consolidado, sin duplicar kg');
+select pg_temp.como(:'tab'); set role authenticated;
 select pg_temp.foto() as foto1 \gset
-select pg_temp.verificar(pg_temp.reg(:'completa', :'u1', :'res'::jsonb ->> 'huella') ->> 'estado' = 'repetido' and pg_temp.foto() = :'foto1', 'doble envío: responde «repetido» y no duplica movimientos');
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(%L, gen_random_uuid(), %L)', :'completa', :'res'::jsonb ->> 'huella')) like '%ya está registrado%' and pg_temp.foto() = :'foto1', 'otro envío del mismo día: rechazado, sin duplicar');
-select pg_temp.verificar(pg_temp.error_de(format('select public.cierre_dia_guardar_avance(%L, %L, %L, null, null)', :'lin', :'ayer', :'parcial')) like '%ya está registrado%', 'un día cerrado no admite avance');
+select pg_temp.verificar(pg_temp.reg(:'u1', :'res'::jsonb ->> 'huella') ->> 'estado' = 'repetido' and pg_temp.foto() = :'foto1', 'doble envío: responde «repetido» y no duplica movimientos');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.reg(gen_random_uuid(), %L)', :'res'::jsonb ->> 'huella')) like '%ya está registrado%' and pg_temp.foto() = :'foto1', 'otro envío del mismo día: rechazado, sin duplicar');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'granillo', '{"neto": 5}')) like '%ya está registrado%' and pg_temp.error_de(format('select public.cierre_pesaje_eliminar(%L, 1)', :'p1')) like '%ya está registrado%', 'un día registrado no admite cambios en sus pesajes');
+select pg_temp.verificar((public.cierre_dia_ficha((:'r1'::jsonb ->> 'cierre_id')::uuid) -> 'lotes') @> '[{"motivos": ["Grano partido", "Rechazo electrónica"], "clasificacion": "subproducto_extrusion", "kg": 2000.5}]', 'la ficha del cierre muestra el lote consolidado y su clase');
 
--- 5. Corrección: se anula, queda el historial y se registra de nuevo; con soya medida, la diferencia va aparte.
+-- 5. Corrección: se anula, los pesajes vuelven a ser corregibles y el historial queda; con soya medida, la diferencia va aparte.
 reset role; select pg_temp.como(:'adm'); set role authenticated;
 select public.anular_cierre_dia((:'r1'::jsonb ->> 'cierre_id')::uuid, 'Granillo mal pesado');
 reset role;
-select pg_temp.verificar((select sum(saldo_kg) = 53000 from public.lotes_producidos where silo_id = :'silo'), 'al anular vuelve toda la soya');
+select pg_temp.verificar((select sum(saldo_kg) = 53000 from public.lotes_producidos where silo_id = :'silo') and (select sum(saldo_kg) = 0 from public.lotes_producidos where turno_id in (select id from public.turnos_planta where linea_id = :'lin') and clase = 'subproducto'), 'al anular vuelve toda la soya y salen los subproductos');
+select pg_temp.verificar((select bool_and(cierre_id is null and lote_id is null) and count(*) = 7 from public.cierre_pesajes where linea_id = :'lin') and (select captura is not null from public.cierres_dia_planta where id = (:'r1'::jsonb ->> 'cierre_id')::uuid), 'los pesajes quedan para corregir y el cierre anulado conserva su foto');
 select pg_temp.como(:'tab'); set role authenticated;
 select gen_random_uuid() as u2 \gset
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, %L, cons => %L)', :'completa', :'u2', '{"kg": 14000, "fuente": "tolva"}')) like 'La soya medida%es menor%', 'soya medida menor que lo que salió: se rechaza, como hoy');
-select pg_temp.ver(:'completa', :'u2', cons => '{"kg": 14500.5, "fuente": "tolva"}') as res2 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, cons => %L)', :'u2', '{"kg": 14000, "fuente": "tolva"}')) like 'La soya medida%es menor%', 'soya medida menor que lo que salió: se rechaza, como hoy');
+select pg_temp.ver(:'u2', cons => '{"kg": 14500.5, "fuente": "tolva", "proceso": 60}') as res2 \gset
 select pg_temp.verificar((:'res2'::jsonb ->> 'salida_kg')::numeric = 14400.5 and (:'res2'::jsonb ->> 'consumo_kg')::numeric = 14500.5 and (:'res2'::jsonb ->> 'merma_no_explicada_kg')::numeric = 100, 'medido, calculado y diferencia van por separado');
-select pg_temp.reg(:'completa', :'u2', :'res2'::jsonb ->> 'huella', cons => '{"kg": 14500.5, "fuente": "tolva"}') as r2 \gset
-select pg_temp.verificar((select count(*) = 2 and count(*) filter (where estado = 'anulado' and motivo_anulacion = 'Granillo mal pesado' and captura is not null) = 1 from public.cierres_dia_planta where linea_id = :'lin'), 'el cierre anulado queda en el historial');
-select pg_temp.verificar((public.cierre_dia_ficha((:'r2'::jsonb ->> 'cierre_id')::uuid) -> 'jornada' ->> 'diferencia_kg')::numeric = 100, 'la ficha del cierre sigue funcionando igual');
-
--- 6. Quién puede.
-reset role; select pg_temp.como(:'com'); set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.ver(%L, gen_random_uuid())', :'completa')) like 'Solo la tableta de planta%' and pg_temp.error_de(format('select public.cierre_dia_guardar_avance(%L, %L, %L, null, null)', :'lin', :'ayer', :'parcial')) like 'Solo la tableta de planta%', 'comercial no ve el resumen ni guarda avances');
+select pg_temp.reg(:'u2', :'res2'::jsonb ->> 'huella', cons => '{"kg": 14500.5, "fuente": "tolva", "proceso": 60}') as r2 \gset
+select pg_temp.verificar((select variacion_proceso_kg = 60 and merma_no_explicada_kg = 100 and descarte_kg = 400 from public.cierres_dia_planta where id = (:'r2'::jsonb ->> 'cierre_id')::uuid), 'la variación en proceso se guarda aparte: ni la diferencia ni la merma cambian');
+select pg_temp.verificar((select count(*) = 2 and count(*) filter (where estado = 'anulado' and motivo_anulacion = 'Granillo mal pesado') = 1 from public.cierres_dia_planta where linea_id = :'lin'), 'el cierre anulado queda en el historial');
 reset role;
-select pg_temp.verificar(not has_function_privilege('anon', 'public.cierre_dia_registrar(uuid,date,uuid,jsonb,uuid,text,text,uuid,jsonb,jsonb,text)', 'execute')
-  and not has_function_privilege('anon', 'public.cierre_dia_previsualizar(uuid,date,uuid,jsonb,uuid,text,text,uuid,jsonb,jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.cierre_dia_ejecutar(uuid,date,uuid,jsonb,uuid,text,text,uuid,jsonb,jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.cierre_dia_captura_revisar(uuid,jsonb,boolean)', 'execute'), 'permisos: nada para anónimos y lo interno cerrado');
+select pg_temp.verificar((select sum(l.saldo_kg) = 2390.5 and count(*) filter (where l.saldo_kg > 0) = 2 from public.lotes_producidos l where l.turno_id in (select id from public.turnos_planta where linea_id = :'lin') and l.clase = 'subproducto'), 'al registrar de nuevo no se duplican lotes ni existencias');
+
+-- 6. Lo que no cambia: por clasificar conserva lote propio; un pesaje del jefe que firma lleva a aprobación de gerencia.
+select pg_temp.como(:'adm'); set role authenticated;
+select public.anular_cierre_dia((:'r2'::jsonb ->> 'cierre_id')::uuid, 'Prueba de barrido');
+reset role;
+insert into public.trabajadores (nombre, linea_id, jefe_turno_id) values ('Jefe que pesa 612', :'lin', :'jefe') returning id as w2 \gset
+select pg_temp.como(:'tab'); set role authenticated;
+select pg_temp.pesar(:'barrido', gen_random_uuid(), jsonb_build_object('neto', 25, 'pesado_por', :'w2'::uuid, 'pesado_en', now() - interval '3 hours')) \gset
+select pg_temp.ver(:'u1'::uuid) ->> 'estado' as rep \gset
+select pg_temp.ver(gen_random_uuid()) as res3 \gset
+select pg_temp.verificar(:'rep' = 'repetido' and (select count(*) filter (where x ->> 'tipo' = 'produccion') = 3 from jsonb_array_elements(:'res3'::jsonb -> 'movimientos') x), 'lo que está por clasificar no se mezcla con los descartes');
+select pg_temp.verificar((:'res3'::jsonb ->> 'misma_persona_pesaje')::boolean and not (:'res'::jsonb ->> 'misma_persona_pesaje')::boolean, 'basta un pesaje de quien firma para que lo apruebe gerencia');
+
+-- 7. Quién puede.
+reset role; select pg_temp.como(:'com'); set role authenticated;
+select pg_temp.verificar(pg_temp.error_de('select pg_temp.ver(gen_random_uuid())') like 'Solo la tableta de planta%' and pg_temp.error_de(format('select pg_temp.pesar(%L, gen_random_uuid(), %L)', :'partido', '{"neto": 5}')) like 'Solo la tableta de planta%'
+  and pg_temp.error_de(format('select pg_temp.declarar(%L, %L)', :'sobre', 'cero')) like 'Solo la tableta de planta%', 'comercial no pesa, no declara ni ve el resumen');
+reset role;
+select pg_temp.verificar(not has_function_privilege('anon', 'public.cierre_dia_registrar(uuid,date,uuid,uuid,text,text,uuid,jsonb,jsonb,text)', 'execute') and not has_function_privilege('anon', 'public.cierre_dia_pesajes(uuid,date)', 'execute') and not has_function_privilege('anon', 'public.cierre_pesaje_guardar(uuid,date,uuid,uuid,integer,jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cierre_dia_ejecutar(uuid,date,uuid,uuid,text,text,uuid,jsonb,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.cierre_dia_captura(uuid,date)', 'execute')
+  and not has_function_privilege('authenticated', 'public.merma_a_silo(public.turnos_planta,public.motivos_planta,numeric,uuid)', 'execute'), 'permisos: nada para anónimos y lo interno cerrado');
 rollback;
