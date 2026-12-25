@@ -1,0 +1,28 @@
+/* Estibaje de la carga: se usa en Carga de ventas locales y en Estiba › Trabajos. Colores por rol (docs/ESTANDAR-VISUAL.md). */
+.estibaje { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--c-linea, var(--borde)); }
+.estibaje h3 { margin: 0; font-size: 15px; color: var(--c-titulo, var(--cafe)); }
+.estibaje-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 12px; align-items: start; flex: 1; min-width: 0; }
+.estibaje label { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; font-size: 13px; font-weight: 500; color: var(--c-suave, var(--gris)); }
+.estibaje label small, .estibaje-nota { margin: 0; font-size: 12.5px; font-weight: 400; color: var(--c-suave, var(--gris)); }
+.estibaje label input, .estibaje label select { width: 100%; min-width: 0; min-height: 38px; margin: 0; }
+.estibaje-ancho { grid-column: span 2; }
+.estibaje-cantidad input { text-align: right; font-variant-numeric: tabular-nums; }
+.estibaje-fila { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--c-linea, var(--borde)); border-radius: 10px; }
+.estibaje-quitar { flex: none; width: 44px; height: 44px; margin-top: 14px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--c-suave, var(--gris)); cursor: pointer; }
+.estibaje-quitar:hover { color: var(--rojo); }
+.estibaje-quitar[hidden] { display: none; }
+.estibaje-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.estibaje-sacos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.estibaje-bien { color: var(--c-oscuro, var(--verde-oscuro)); }
+.estibaje-mal { color: var(--rojo); }
+@media (max-width: 767px) {
+  .estibaje-campos { grid-template-columns: minmax(0, 1fr); }
+  .estibaje-ancho { grid-column: auto; }
+  .estibaje-quitar { margin-top: 0; }
+}
+.filtros-trabajos-estiba { margin-bottom: 12px; align-items: end; }
+.pagina-estiba .lista-cuadrillas details.agregar[open] { flex-basis: 100%; }
+/* Tableta y celular: 44 px para el dedo. La clase repetida gana a la altura de escritorio del ERP (.erp-contenido input…). */
+@media (max-width: 900px) {
+  .estibaje.estibaje.estibaje label input, .estibaje.estibaje.estibaje label select, .estibaje .boton { min-height: 44px; }
+}

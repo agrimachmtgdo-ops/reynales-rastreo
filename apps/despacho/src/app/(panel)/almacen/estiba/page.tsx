@@ -11,20 +11,23 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirComprobanteEstiba from '@/componentes/SubirComprobanteEstiba';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  anticiposVigentes, bs, estadoAnticipo, estadoDe, lunesDe, motivoNoCierra, pasosSemana, textoAjuste, textoSemanaPendiente, TIPOS_AJUSTE, PRESENTACIONES_ESTIBA, TEXTO_ESTADO, TEXTO_MEDIO, resumenSemana, semanaTerminada, sumarDias, textoSemana, textoTrabajos, textoUnidades,
+  anticiposVigentes, bs, estadoAnticipo, nombreTrabajo, textoHechos, estadoDe, lunesDe, motivoNoCierra, pasosSemana, textoAjuste, textoSemanaPendiente, TIPOS_AJUSTE, PRESENTACIONES_ESTIBA, TEXTO_ESTADO, TEXTO_MEDIO, resumenSemana, semanaTerminada, sumarDias, textoSemana, textoTrabajos, textoUnidades,
   type CuadrillaLiquidacion, type DisponibleAnticipo, type Liquidacion, type Pendientes, TEXTO_TIPO, TEXTO_UNIDAD_TRABAJO, type TarifasEn, type TipoCuadrilla, type UnidadTrabajo,
 } from '@/lib/estiba';
 import {
   agregarAjusteEstiba, aprobarEstiba, asignarCuadrillaVarios, cerrarEstiba, reabrirEstiba, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, anularPagoEstiba,
   quitarAjusteEstiba, quitarTarifaEstiba, anularAnticipoEstiba, aprobarAnticipoEstiba, rechazarAnticipoEstiba, subirComprobanteEstiba, fijarAnticipoAprobarDesde,
 } from '../acciones';
+import { leerYo } from '@/lib/erp';
+import { enlaceOrigen } from '@/lib/estibaLocal';
+import Trabajos from './Trabajos';
 
 export const dynamic = 'force-dynamic';
 
 interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string | null; activa: boolean; tipo: TipoCuadrilla }
 interface Trabajo { id: string; nombre: string; unidad: UnidadTrabajo; activo: boolean }
 interface Vigencia { id: string; presentacion: string | null; trabajo_id: string | null; monto_bs: number; vigente_desde: string }
-type Vista = 'semana' | 'cuadrillas' | 'tarifas';
+type Vista = 'semana' | 'trabajos' | 'cuadrillas' | 'tarifas';
 
 /** «02/12/2026». */
 const textoFecha = (f: string) => f.split('-').reverse().join('/');
@@ -32,7 +35,16 @@ const textoFecha = (f: string) => f.split('-').reverse().join('/');
 const dia = (f: string) => String(Number(f.slice(8, 10)));
 
 const valida = (f: unknown) => (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f)) ? f : null);
-const vistaValida = (v: unknown): Vista => (v === 'cuadrillas' || v === 'tarifas' ? v : 'semana');
+const vistaValida = (v: unknown): Vista => (v === 'cuadrillas' || v === 'tarifas' || v === 'trabajos' ? v : 'semana');
+const direccion = (v: Vista, s: string) => `/almacen/estiba?semana=${s}${v === 'semana' ? '' : `&vista=${v}`}`;
+const PESTANAS: [Vista, string][] = [['semana', 'Semana'], ['trabajos', 'Trabajos'], ['cuadrillas', 'Cuadrillas'], ['tarifas', 'Tarifas y trabajos']];
+function Pestanas({ vista, semana }: { vista: Vista; semana: string }) {
+  return (
+    <nav className="pestanas pestanas-estiba no-imprimir" aria-label="Secciones de estiba">
+      {PESTANAS.map(([v, nombre]) => <Link key={v} href={direccion(v, semana)} className={vista === v ? 'activa' : undefined} aria-current={vista === v ? 'page' : undefined}>{nombre}</Link>)}
+    </nav>
+  );
+}
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /**
@@ -50,9 +62,30 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const vista = vistaValida(sp.vista);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.registraCarga && !permisos.manejaDineroEstiba) notFound();
+  // Administración regulariza y corrige desde «Trabajos» aunque no maneje la semana.
+  const administra = vista === 'trabajos' && leerYo((await supabase.rpc('erp_yo')).data).registra;
+  const soloTrabajos = !permisos.registraCarga && !permisos.manejaDineroEstiba;
+  if (soloTrabajos && !administra) notFound();
   const ve = permisos.manejaDineroEstiba;
   const edita = permisos.registraCarga;
+  if (vista === 'trabajos') {
+    return (
+      <>
+      <AvisoLectura />
+      <section className="pagina-almacen pagina-estiba">
+        <div className="cabecera-estiba">
+          <div>
+            <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Estiba</span></nav>
+            <h1>Estiba</h1>
+            <p>Todo lo que hicieron las cuadrillas, de cualquier origen, con su estado de pago.</p>
+          </div>
+        </div>
+        {soloTrabajos ? null : <Pestanas vista={vista} semana={semana} />}
+        <Trabajos sp={sp} hoy={hoy} registra={edita} regulariza={ve || administra} />
+      </section>
+      </>
+    );
+  }
   const [{ data: liqData, error }, { data: cuadData }, { data: tarData }, { data: trabData }, { data: vigData }, { data: pagoData }, { data: pendData }, { data: aprobarDesdeData }] = await Promise.all([
     supabase.rpc('liquidacion_estiba', { p_semana: semana }),
     supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa, tipo').order('activa', { ascending: false }).order('nombre'),
@@ -103,15 +136,15 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     const { data } = await supabase.rpc('disponible_anticipo_estiba', { p_semana: semana, p_cuadrilla: f.cuadrilla_id });
     return [f.cuadrilla_id, data as DisponibleAnticipo] as const;
   }))).filter(([, d]) => d != null));
-  const url = (v: Vista, s = semana) => `/almacen/estiba?semana=${s}${v === 'semana' ? '' : `&vista=${v}`}`;
+  const url = (v: Vista, s = semana) => direccion(v, s);
 
   /** Camiones de una cuadrilla (con relevo y trabajos adicionales). */
   const listaCamiones = (f: CuadrillaLiquidacion) => (
     <ul className="camiones-cuadrilla-semana">
       {f.detalle.map((c) => (
-        <li key={c.asignacion_id}>
-          <span><strong><Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link> · {horaCorta(c.fin_carga)}</strong>
-            <small>{textoUnidades(c.unidades)} · <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link>
+        <li key={c.asignacion_id ?? c.origen_id}>
+          <span><strong>{enlaceOrigen(c) && (ve || c.asignacion_id) ? <Link href={enlaceOrigen(c)!}>{nombreTrabajo(c)}</Link> : nombreTrabajo(c)} · {horaCorta(c.fin_carga)}</strong>
+            <small>{Object.keys(c.unidades).length > 0 || c.mision_id ? textoUnidades(c.unidades) : c.mision}{c.mision_id ? <> · <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link></> : null}
               {c.trabajos?.length ? <> · <span className="trabajos-camion">+ {textoTrabajos(c.trabajos)}</span></> : null}
               {c.compartido_con ? ` · cargó junto con ${c.compartido_con}` : ''}</small></span>
           {ve && c.monto != null && <strong className="monto-camion">{bs(c.monto)}</strong>}
@@ -129,7 +162,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
       const noCierra = motivoNoCierra(f, terminada);
       return noCierra ? <small className="motivo-paso">{noCierra}</small> : (
         <FormularioAccion accion={cerrarEstiba.bind(null, semana, f.cuadrilla_id)} boton="Cerrar semana" claseBoton="boton"
-          confirmar={`¿Cerrar la semana de ${f.nombre} por ${bs(f.total)}? El detalle por camión queda congelado; los cambios posteriores pasan a la semana siguiente.`}><></></FormularioAccion>
+          confirmar={`¿Cerrar la semana de ${f.nombre} por ${bs(f.total)}? El detalle por trabajo queda congelado; los cambios posteriores pasan a la semana siguiente.`}><></></FormularioAccion>
       );
     }
     if (estado === 'cerrada') {
@@ -231,10 +264,10 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     return (
       <article key={f.cuadrilla_id} className={`cuadrilla-semana ${estado}${ve ? ' con-paso' : ''}`}>
         <details className="detalle-cuadrilla-semana">
-          <summary className="cabeza-cuadrilla-semana" aria-label={`${f.nombre}: ver camiones${ve && movimientos ? ` y ${plural(movimientos, 'movimiento', 'movimientos')}` : ''}`}>
+          <summary className="cabeza-cuadrilla-semana" aria-label={`${f.nombre}: ver trabajos${ve && movimientos ? ` y ${plural(movimientos, 'movimiento', 'movimientos')}` : ''}`}>
             <div className="nombre-cuadrilla-semana">
               <strong>{f.nombre}</strong>
-              <span>Jefe: {f.jefe} · {plural(f.camiones, 'camión', 'camiones')} · {textoUnidades(f.unidades)}
+              <span>Jefe: {f.jefe} · {textoHechos(f.camiones, f.locales)} · {textoUnidades(f.unidades)}
                 {ve && descuentos > 0 ? ` · menos ${anticipos.length === 1 ? 'anticipo' : 'anticipos'} ${bs(descuentos)}` : ''}</span>
               {ve && Number(f.saldo ?? 0) < 0 && (
                 <span className="saldo-cuadrilla-semana">Saldo en contra {bs(-Number(f.saldo))}{f.saldo_llevado ? ': ya pasó a la semana siguiente.' : ': se descuenta la próxima semana.'}</span>
@@ -419,7 +452,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         <div>
           <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Estiba</span></nav>
           <h1>Estiba</h1>
-          <p>Lo que se paga a las cuadrillas por cargar camiones, semana por semana.
+          <p>Lo que se paga a las cuadrillas: camiones, ventas locales y trabajos adicionales en una sola cuenta.
             {!ve && ' Los montos los ven gerencia y el administrador.'}</p>
         </div>
         <div className="acciones-estiba no-imprimir">
@@ -436,11 +469,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <nav className="pestanas pestanas-estiba no-imprimir" aria-label="Secciones de estiba">
-        <Link href={url('semana')} className={vista === 'semana' ? 'activa' : undefined} aria-current={vista === 'semana' ? 'page' : undefined}>Semana</Link>
-        <Link href={url('cuadrillas')} className={vista === 'cuadrillas' ? 'activa' : undefined} aria-current={vista === 'cuadrillas' ? 'page' : undefined}>Cuadrillas</Link>
-        <Link href={url('tarifas')} className={vista === 'tarifas' ? 'activa' : undefined} aria-current={vista === 'tarifas' ? 'page' : undefined}>Tarifas y trabajos</Link>
-      </nav>
+      <Pestanas vista={vista} semana={semana} />
 
       {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {detalleError(error)}</p> : (
         <>
@@ -480,7 +509,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           {sinCuadrilla.map((c) => (
                             <li key={c.asignacion_id}>
                               <label className="casilla casilla-camion">
-                                <input type="checkbox" name="camion" value={c.asignacion_id} defaultChecked />
+                                <input type="checkbox" name="camion" value={c.asignacion_id ?? ""} defaultChecked />
                                 <span><strong>{c.placa ?? 'Camión'} · {c.mision}</strong>
                                   <span className="detalle">Cerrado {horaCorta(c.fin_carga)} · {textoUnidades(c.unidades)}</span></span>
                               </label>
@@ -531,7 +560,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                     !ants.length ? 'Ninguno esta semana' : ''].filter(Boolean).join(' · ') || 'Todos firmados'}</small></div>
               );
             })()}
-            <div className="cifra-estiba"><span>Cargado</span><strong>{plural(r.camiones, 'camión', 'camiones')}</strong>
+            <div className="cifra-estiba"><span>Cargado</span><strong>{textoHechos(r.camiones, r.locales)}</strong>
               <small>{textoUnidades(r.unidades)}</small></div>
             <div className={`cifra-estiba${sinCuadrilla.length ? ' aviso' : ''}`}><span>Sin cuadrilla</span>
               <strong>{plural(sinCuadrilla.length, 'camión', 'camiones')}</strong>
@@ -541,13 +570,13 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           <section className="cuadrillas-semana" aria-labelledby="titulo-cuadrillas-semana">
             <header className="cabeza-cuadrillas-semana">
               <h2 id="titulo-cuadrillas-semana">Cuadrillas de esta semana</h2>
-              {externas.length > 0 && <span>Toque una cuadrilla para ver sus camiones</span>}
+              {externas.length > 0 && <span>Toque una cuadrilla para ver sus trabajos</span>}
             </header>
-            {filas.length === 0 && <p className="vacio-estiba">Ningún camión cargado por una cuadrilla esta semana.</p>}
+            {filas.length === 0 && <p className="vacio-estiba">Ninguna cuadrilla cargó esta semana.</p>}
             {externas.map(tarjetaCuadrilla)}
             {planta.map((f) => (
               <details key={f.cuadrilla_id} className="linea-planta">
-                <summary><span>{f.nombre} (planta, no cobra estiba) · {plural(f.camiones, 'camión', 'camiones')} · {textoUnidades(f.unidades)}</span><span className="accion-linea">Ver camiones</span></summary>
+                <summary><span>{f.nombre} (planta, no cobra estiba) · {textoHechos(f.camiones, f.locales)} · {textoUnidades(f.unidades)}</span><span className="accion-linea">Ver trabajos</span></summary>
                 {listaCamiones(f)}
               </details>
             ))}
