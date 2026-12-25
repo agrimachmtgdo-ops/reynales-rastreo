@@ -9,7 +9,7 @@ const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
  * y la diferencia frente al sistema. «Solo anotar» viene marcado: la medida por altura es aproximada.
  */
 export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaAntes, anotarAntes, sinAnotar = false, onKg }: {
-  siloId: string; codigo: string; tabla: FilaAltura[]; sistemaKg: number; alturaAntes?: number | null; anotarAntes?: boolean;
+  siloId: string; codigo: string; tabla: FilaAltura[]; sistemaKg: number | null; alturaAntes?: number | null; anotarAntes?: boolean;
   /** E4 · corte quincenal: la medida siempre cuenta (sin «Solo anotar»). */
   sinAnotar?: boolean;
   /** Obs. 45 · avisa los kg que da la altura (null si no hay medida válida), para el semáforo de la fila. */
@@ -19,7 +19,7 @@ export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaA
   const altura = leerAltura(texto);
   const r = kgPorAltura(tabla, altura);
   const maximo = tabla.length ? Math.max(...tabla.map((f) => Number(f.altura_m))) : 0;
-  const dif = r ? diferenciaPct(sistemaKg, r.kg) : null;
+  const dif = r && sistemaKg != null ? diferenciaPct(sistemaKg, r.kg) : null;
   const kgMedido = r?.kg ?? null;
   useEffect(() => { onKg?.(kgMedido); }, [kgMedido, onKg]);
   return (

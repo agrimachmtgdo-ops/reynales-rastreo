@@ -53,7 +53,9 @@ export default async function PaginaConteoSilos() {
   // Obs. 46 · silos de producto (harina integral): estimado al llenar y envasado real, en su propia fila.
   const { data: sp } = await supabase.from('silos').select('id').not('linea_id', 'is', null).eq('activo', true);
   const deProducto = ((sp ?? []) as { id: string }[]).map((x) => x.id);
-  const estimados: Record<string, EstimadoSilo> = Object.fromEntries(await Promise.all(deProducto.map(async (id) => {
+  // Conteo a ciegas: el estimado y el envasado acumulados permiten deducir el saldo; no se piden hasta contar.
+  const aCiegas = new Set(c.silos.filter((x) => x.a_ciegas).map((x) => x.id));
+  const estimados: Record<string, EstimadoSilo> = Object.fromEntries(await Promise.all(deProducto.filter((id) => !aCiegas.has(id)).map(async (id) => {
     const ult = c.silos.find((y) => y.id === id)?.ultimo_cierre ?? null;
     const [{ data: ahora }, cierre] = await Promise.all([
       supabase.rpc('estimado_real_silo', { p_silo: id }),
@@ -65,7 +67,7 @@ export default async function PaginaConteoSilos() {
 
   return (
     <>
-    <AvisoLectura /><AvisoSaldoProvisional /><AvisoSiloSobreCapacidad />
+    <AvisoLectura /><AvisoSaldoProvisional />{aCiegas.size === 0 && <AvisoSiloSobreCapacidad />}
     <section className="cn-pagina">
       {cabecera(c)}
       {porAprobar.length > 0 && (

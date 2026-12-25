@@ -61,7 +61,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
   const filas = silos.map((s) => {
     const sistema = Number(s.conteo && s.conteo.estado !== 'recontar' ? s.conteo.kg_sistema : s.saldo_kg);
     const ahora = contadoAhora(s);
-    return { s, sistema, ahora, semaforo: semaforoConteo(Number(s.saldo_kg), ahora, Number(s.tolerancia_pct ?? tolerancia)), estado: estadoSilo(s), grupo: grupoSilo(s, productos.has(s.id)) };
+    return { s, sistema, ahora, semaforo: s.a_ciegas ? null : semaforoConteo(Number(s.saldo_kg), ahora, Number(s.tolerancia_pct ?? tolerancia)), estado: estadoSilo(s), grupo: grupoSilo(s, productos.has(s.id)) };
   });
   const r = resumenConteo(filas);
   // Los silos de harina tienen su propio margen (5 %); si hay más de uno, el resumen no repite un solo número.
@@ -86,7 +86,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
             {GRUPOS_SILO.map((g) => {
               const delGrupo = filas.filter((f) => f.grupo === g.id);
               if (!delGrupo.length) return null;
-              const vacio = (f: (typeof filas)[number]) => Number(f.s.saldo_kg) === 0 && !f.s.conteo && f.ahora == null;
+              const vacio = (f: (typeof filas)[number]) => !f.s.a_ciegas && Number(f.s.saldo_kg) === 0 && !f.s.conteo && f.ahora == null;
               const ocultos = abiertos[g.id] ? [] : delGrupo.filter(vacio);
               const visibles = delGrupo.filter((f) => !ocultos.includes(f));
               const contadosG = delGrupo.filter((f) => f.ahora != null || (f.estado !== 'sin_contar' && f.estado !== 'recontar')).length;
@@ -134,6 +134,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
               <p className="cn-ayuda">Puede guardar unos silos ahora y otros después.</p>
             </>) : <p className="cn-ayuda">{operaPlanta ? 'Todos los silos de la semana tienen el ajuste aprobado.' : 'Solo la planta, producción o el administrador registran el conteo.'}</p>}
           </section>
+          {silos.some((s) => s.a_ciegas) && <p className="cn-consejo">La harina se cuenta a ciegas: escriba lo medido. El saldo y la diferencia aparecen al registrar.</p>}
           <p className="cn-consejo">¿Un silo quedó vacío? Cuente 0 y use el menú ⋮ de su fila para cerrar el lote.</p>
         </aside>
 
@@ -184,8 +185,9 @@ function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura,
   const { s, ahora, semaforo } = f;
   const co = s.conteo;
   const guardado = co && co.estado !== 'recontar' ? co : null;
-  const difPct = ahora != null ? diferenciaPct(Number(s.saldo_kg), ahora) : guardado?.diferencia_pct ?? null;
-  const difKg = ahora != null ? ahora - Number(s.saldo_kg) : guardado ? Number(guardado.diferencia_kg) : null;
+  const ciego = !!s.a_ciegas;
+  const difPct = ciego ? null : ahora != null ? diferenciaPct(Number(s.saldo_kg), ahora) : guardado?.diferencia_pct ?? null;
+  const difKg = ciego ? null : ahora != null ? ahora - Number(s.saldo_kg) : guardado ? Number(guardado.diferencia_kg) : null;
   const tono = semaforo ?? (f.estado === 'por_aprobar' ? 'fuera' : f.estado === 'ok' || f.estado === 'aprobado' ? 'dentro' : null);
   const alAltura = useCallback((k: number | null) => onAltura(s.id, k), [onAltura, s.id]);
   const cerrable = apruebaTurnos && puedeCerrarLote(s);
@@ -201,11 +203,11 @@ function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura,
           {est?.cierre ? ` · Último cierre ${kg(Number(est.cierre.estimado_kg))} → ${kg(Number(est.cierre.real_kg))}` : ''}</small>}
         {!e && s.ultimo_cierre && <small>Último cierre de lote {fechaCorta(s.ultimo_cierre.hasta)} · {kgConSigno(s.ultimo_cierre.diferencia_kg)}</small>}
       </td>
-      <td className="num" data-etiqueta="Sistema">{kg(f.sistema)}{co && Number(co.kg_sistema) !== Number(s.saldo_kg) ? <small>Hoy {kg(Number(s.saldo_kg))}</small> : null}</td>
+      <td className="num" data-etiqueta="Sistema">{ciego ? <small>Se muestra después de contar</small> : kg(f.sistema)}{!ciego && co && Number(co.kg_sistema) !== Number(s.saldo_kg) ? <small>Hoy {kg(Number(s.saldo_kg))}</small> : null}</td>
       <td className="num cn-contado" data-etiqueta="Contado">
         {editable ? (<>
           <input type="hidden" name="silo" value={s.id} />
-          {s.tabla?.length ? <MedidaAltura siloId={s.id} codigo={s.codigo} tabla={s.tabla} sistemaKg={Number(s.saldo_kg)} onKg={alAltura}
+          {s.tabla?.length ? <MedidaAltura siloId={s.id} codigo={s.codigo} tabla={s.tabla} sistemaKg={ciego ? null : Number(s.saldo_kg)} onKg={alAltura}
             alturaAntes={guardado ? guardado.altura_m : null} anotarAntes={co?.altura_m != null ? !!co.solo_anotar : true} /> : null}
           <label><span className="solo-lector">Kg contados de {s.codigo}</span>
             <input name={`kg_${s.id}`} inputMode="decimal" autoComplete="off" className="cn-kg" value={escrito} onChange={(x) => onEscribir(x.target.value)}

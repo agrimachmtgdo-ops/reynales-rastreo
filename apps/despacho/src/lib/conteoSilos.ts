@@ -26,6 +26,8 @@ export interface UltimoCierre {
 export interface SiloConteo {
   id: string; codigo: string; nombre: string | null; tipo: string; producto: string | null;
   saldo_kg: number; lotes: LoteSilo[]; conteo: ConteoSilo | null;
+  /** Silo de harina sin contar, visto por quien puede contarlo: la base no manda ningún saldo (saldo_kg llega null). */
+  a_ciegas?: boolean;
   capacidad_kg?: number | null; tabla?: FilaAltura[]; desde_cierre?: DesdeCierre; ultimo_cierre?: UltimoCierre | null;
   /** Margen del silo (%): los silos de harina aceptan 5 %; el resto, el general de la semana. */
   tolerancia_pct?: number;

@@ -8,6 +8,7 @@
  * Reversión: NEXT_PUBLIC_SIN_CONTROL_PANTALLAS=1.
  */
 import { despachoErp, tiene, todo, veFinanzasErp } from './menuAnterior.ts';
+import { veSimulacionSilos } from './rebalse.ts';
 import type { Permisos } from './perfiles.ts';
 
 type Ver = (p: Permisos) => boolean;
@@ -28,6 +29,7 @@ const PANTALLAS: [RegExp, Ver][] = [
   [/^\/existencias(\/(reservas|regularizar|vinculos))?$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
   [/^\/misiones\/nueva$/, operacion],
+  [/^\/produccion\/silos\/simulacion$/, (p) => direccion(p) || veSimulacionSilos(p)],
   [/^\/misiones\/[0-9a-f-]{36}$/i, consultaDespacho],
   [/^\/reportes\/documentos$/, reportesClientes],
   [/^\/reportes\/cartera$/, reportesClientes],
@@ -35,6 +37,7 @@ const PANTALLAS: [RegExp, Ver][] = [
   [/^\/pedidos\/[0-9a-f-]{36}$/i, (p) => consultaDespacho(p) || veFinanzasErp(p) || tiene(p, 'tesoreria')],
   [/^\/pedidos\/cotizaciones\/[0-9a-f-]{36}(\/editar)?$/i, cotizaciones],
   [/^\/programa\/[0-9a-f-]{36}$/i, consultaDespacho],
+  [/^\/produccion\/silos\/existencias$/, (p) => direccion(p) || p.veExistenciasSilos],
 ];
 
 /** Descargas: el mismo permiso que su pantalla. */

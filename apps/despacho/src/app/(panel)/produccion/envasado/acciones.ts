@@ -27,11 +27,37 @@ function revalidar() {
   for (const r of ['/produccion/envasado', '/planta/envasar-silo', '/produccion/silos', '/produccion/turnos', '/lotes']) revalidatePath(r);
 }
 
+/** datetime-local en hora de La Paz (UTC−4, sin horario de verano) → texto con zona, o null. */
+const horaBo = (f: FormData, k: string) => { const v = texto(f, k); return v && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? `${v}:00-04:00` : null; };
+
+/** Empieza un envasado: anota el silo y la hora. No descuenta nada. */
+async function iniciarEnvasado(f: FormData): Promise<Resultado> {
+  if (!texto(f, 'silo_id')) return { ok: false, mensaje: 'Elija el silo del que va a envasar.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' };
+  if (!texto(f, 'producto_id')) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('iniciar_envasado_silo', { p_datos: { id: texto(f, 'uid'), silo_id: texto(f, 'silo_id'), producto_id: texto(f, 'producto_id'), presentacion: texto(f, 'presentacion') } });
+  if (error) return errorBase(error);
+  revalidar();
+  return { ok: true, mensaje: `Empezó el envasado desde ${(data as { silo?: string }).silo ?? 'el silo'}. Todavía no se descontó nada.` };
+}
+
+/** Guarda lo contado hasta ahora, anota el fin o descarta un envasado empezado. No descuenta nada. */
+export async function avanzarEnvasado(id: string, paso: 'avance' | 'terminar' | 'descartar', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const unidades = (texto(f, 'unidades') ?? '').replace(/\./g, '');
+  if (paso === 'avance' && !/^[1-9]\d{0,3}$/.test(unidades)) return { ok: false, mensaje: 'Escriba cuántos van hasta ahora.', campo: 'unidades', errorCampo: 'Número entero mayor que cero.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('avanzar_envasado_silo', { p_id: id, p_datos: paso === 'descartar' ? { descartar: true, motivo: texto(f, 'motivo') } : { unidades: unidades || null, ...(paso === 'terminar' ? { terminado_en: new Date().toISOString() } : {}) } });
+  if (error) return errorBase(error);
+  revalidar();
+  return { ok: true, mensaje: paso === 'avance' ? 'Avance guardado. Todavía no se descontó nada.' : paso === 'terminar' ? 'Terminado. Falta contar, firmar y registrar.' : 'Envasado descartado.' };
+}
+
 /**
  * Obs. 44 y 48 · PLANTA, PRODUCCIÓN O ADMINISTRADOR: envasa harina de un silo de producto con la firma del encargado.
  * La base pone el tope (saldo del silo + tolerancia; más, solo con un conteo firmado) y guarda la nave.
  */
 export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promise<Resultado> {
+  if (f.get('modo') === 'empezar') return iniciarEnvasado(f);
   const uid = texto(f, 'uid');
   if (!uid || !/^[0-9a-f-]{36}$/i.test(uid)) return { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' };
   const silo = texto(f, 'silo_id');
@@ -45,10 +71,15 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   const balanzaTxt = texto(f, 'kg_balanza');
   const balanza = balanzaTxt ? leerKg(balanzaTxt) : null;
   if (balanza != null && (Number.isNaN(balanza) || balanza <= 0)) return { ok: false, mensaje: 'Revise el peso de balanza.', campo: 'kg_balanza', errorCampo: 'Número no válido.' };
-  const fecha = texto(f, 'envasado_en');
-  // datetime-local en hora de La Paz (UTC−4, sin horario de verano).
-  const envasadoEn = fecha && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fecha) ? `${fecha}:00-04:00` : null;
-  if (!envasadoEn) return { ok: false, mensaje: 'Escriba la fecha y hora del envasado.', campo: 'envasado_en', errorCampo: 'Dato obligatorio.' };
+  const iniciadoEn = horaBo(f, 'iniciado_en'), envasadoEn = horaBo(f, 'envasado_en');
+  if (!iniciadoEn) return { ok: false, mensaje: 'Escriba cuándo empezó el envasado.', campo: 'iniciado_en', errorCampo: 'Dato obligatorio.' };
+  if (!envasadoEn) return { ok: false, mensaje: 'Escriba cuándo terminó el envasado.', campo: 'envasado_en', errorCampo: 'Dato obligatorio.' };
+  if (envasadoEn <= iniciadoEn) return { ok: false, mensaje: 'La hora de fin tiene que ser posterior a la de inicio.', campo: 'envasado_en', errorCampo: 'Anterior al inicio.' };
+  const vacio = f.get('silo_vacio') === '1';
+  const comprobacion = { en: horaBo(f, 'vacio_en'), metodo: texto(f, 'vacio_metodo'), flujo: texto(f, 'vacio_flujo'), nota: (texto(f, 'vacio_nota') ?? '').slice(0, 300) || null };
+  if (vacio && (!comprobacion.en || !comprobacion.metodo || !comprobacion.flujo)) {
+    return { ok: false, mensaje: 'Para dar el silo por vacío, indique cuándo se comprobó, cómo y si entraba harina.', campo: !comprobacion.metodo ? 'vacio_metodo' : 'vacio_en', errorCampo: 'Falta la comprobación.' };
+  }
   const jefe = texto(f, 'jefe_id');
   if (!jefe) return { ok: false, mensaje: 'Elija el encargado que firma.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
   const pin = texto(f, 'pin');
@@ -61,43 +92,38 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     return { ok: false, mensaje: 'Confirme el conteo de sacos antes de registrar.', campo: 'unidades', errorCampo: 'Falta confirmar el conteo.' };
   }
   const notaUsuario = texto(f, 'nota');
-  const nota = [conteo.nota, notaUsuario].filter(Boolean).join(' · ').slice(0, 500) || null;
+  const motivoRecuento = (texto(f, 'motivo_recuento') ?? '').slice(0, 120);
+  if (conteo.nota && motivoRecuento.length < 5) return { ok: false, mensaje: 'Escriba por qué se volvió a contar.', campo: 'motivo_recuento', errorCampo: 'Al menos 5 letras.' };
+  const nota = [conteo.nota, motivoRecuento && conteo.nota ? `Motivo: ${motivoRecuento}` : null, notaUsuario].filter(Boolean).join(' · ').slice(0, 500) || null;
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('envasar_desde_silo', { p_datos: {
-    uid, silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, envasado_en: envasadoEn,
+  const { data, error } = await supabase.rpc('confirmar_envasado_silo', { p_datos: {
+    uid, abierto_id: texto(f, 'abierto_id'), silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, iniciado_en: iniciadoEn, envasado_en: envasadoEn,
     destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota,
     nave, jefe_id: jefe, pin,
     primer_conteo: leerCantidad(texto(f, 'primer_conteo') ?? '') || unidades, recuentos: Number(texto(f, 'recuentos') ?? 0) || 0,
-    silo_vacio: f.get('silo_vacio') === '1',
+    silo_vacio: vacio, ...(vacio ? { comprobacion } : {}),
   } });
   if (error) {
     const r = errorBase(error);
     return /^(El silo .* tiene .* kg en el sistema|Lo contado .* pasa lo que el sistema tiene)/.test(r.mensaje ?? '') ? { ...r, campo: 'unidades', errorCampo: 'Pasa el saldo del silo.' } : r;
   }
   const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean;
-    saldo_sistema_kg?: number; diferencia_kg?: number | null; aviso?: string | null };
+    saldo_sistema_kg?: number; diferencia_kg?: number | null; aviso?: string | null; cierre?: { diferencia_kg?: number }; cerrado?: boolean };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Encargado inactivo.' : 'Revise el PIN.' };
   if ((r.estado as string) === 'repetido') return { ok: true, mensaje: 'Este envasado ya estaba registrado.' };
-  // Auditoría fase 2: «el silo quedó vacío» cierra el lote del silo con lo contado (kg/h real al historial de factores).
-  let cierre = '';
-  if (f.get('silo_vacio') === '1') {
-    const { data: c, error: ec } = await supabase.rpc('cerrar_lote_al_envasar', { p_uid: uid });
-    if (ec) {
-      cierre = ec.code === 'PGRST202' || ec.code === '42883'
-        ? 'El lote del silo no se cerró: esta función todavía no está habilitada. Avise al administrador del sistema.'
-        : `El envasado quedó registrado, pero el lote del silo no se cerró (${errorBase(ec).mensaje}). Ciérrelo en Producción › Silos.`;
-    } else {
-      const d = Number((c as { diferencia_kg?: number } | null)?.diferencia_kg ?? 0);
-      cierre = `Lote del silo cerrado con lo contado: ${d === 0 ? 'el sistema coincidía.' : d < 0 ? `el sistema tenía ${kgTexto(-d)} más de lo que había.` : `había ${kgTexto(d)} más de lo que tenía el sistema.`}`;
-    }
-  }
+  // El cierre del lote va en la misma operación: si algo falla, no queda registrado a medias. El detalle, solo para quien supervisa.
+  const d = Number(r.cierre?.diferencia_kg ?? 0);
+  const cierre = !vacio ? '' : !r.cierre ? 'El lote del silo quedó cerrado, con la comprobación del vacío.'
+    : `Lote del silo cerrado con lo contado: ${d === 0 ? 'el sistema coincidía.' : d < 0 ? `el sistema tenía ${kgTexto(-d)} más de lo que había.` : `había ${kgTexto(d)} más de lo que tenía el sistema.`}`;
   revalidar();
   const partes = (r.partes ?? []).map((p) => `${p.codigo} (${kgTexto(p.kg)})`).join(', ');
   return { ok: true, mensaje: [
     `Envasado registrado desde ${r.silo ?? 'el silo'}: ${partes}${nave ? ` · ${nave}` : ''}.`,
     r.ajuste_kg ? `Con el conteo firmado, ${kgTexto(r.ajuste_kg)} más que el sistema quedaron como ajuste.` : '',
-    cierre || `Queda en el silo ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
+    cierre,
+    // La base manda el saldo solo a quien supervisa: para el operador sería el número esperado del próximo conteo.
+    !cierre && r.saldo_silo_kg != null ? `Quedan ${kgTexto(r.saldo_silo_kg)} en el silo, según el sistema.` : '',
     resultadoEnvasado(r, Boolean(cierre)),
     !cierre && r.propone_cierre_lote ? 'El silo quedó vacío: cuente 0 en Conteo de silos y cierre el lote desde su fila.' : '',
   ].filter(Boolean).join(' ') };

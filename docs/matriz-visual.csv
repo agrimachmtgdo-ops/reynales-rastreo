@@ -208,7 +208,10 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /produccion/rechazos;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/reportes;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/silos;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/silos/capacidad;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/silos/conciliacion;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/silos/existencias;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/silos/simulacion;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/tablero;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/trazabilidad;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/turnos;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;

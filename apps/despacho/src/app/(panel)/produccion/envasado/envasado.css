@@ -7,7 +7,7 @@
 .ev-volver { font-size: 12px; line-height: 16px; color: var(--gris); text-decoration: none; }
 .ev-volver:hover { color: var(--verde-oscuro); text-decoration: underline; }
 .ev-bajada { margin: 0; max-width: 72ch; color: var(--gris); }
-.ev-boton-chico { min-height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.ev-boton-chico { min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 
 .ev-form { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .ev-columna, .ev-lateral { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -33,7 +33,7 @@
 .ev-grupo { display: flex; flex-direction: column; gap: 6px; }
 .ev-etiqueta { font-weight: 600; }
 .ev-alternar { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--c-relleno, #f3efe8); border-radius: 8px; align-self: flex-start; }
-.ev-alternar button { min-height: 28px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--gris); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.ev-alternar button { min-height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--gris); background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .ev-alternar button.activo { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 2px rgba(43, 29, 16, .12); }
 
 .ev-campos3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -41,7 +41,7 @@
 .ev-vacio { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13px; line-height: 18px; color: inherit; cursor: pointer; }
 .ev-vacio input { margin-top: 2px; width: 16px; height: 16px; flex: none; }
 .ev-campos3 label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; min-width: 0; }
-.ev-campos3 input { min-height: 32px; padding: 4px 10px; font: inherit; font-weight: 400; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; background: var(--superficie); }
+.ev-campos3 input { min-height: 40px; padding: 4px 10px; font: inherit; font-weight: 400; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; background: var(--superficie); }
 .ev-campos3 input[aria-invalid='true'] { border-color: var(--rojo); }
 .ev-solo-lectura { background: var(--c-cabecera, #f7f4ef) !important; color: var(--gris); }
 .ev-linea-lote { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--verde-suave); color: var(--tinta); font-size: 12px; line-height: 16px; }
@@ -53,8 +53,8 @@
 
 .ev-firmar .pl-firma { grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; margin: 0; }
 .ev-firmar .pl-firma label { gap: 4px; font-size: 13px; }
-.ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 32px; font-size: 13px; padding: 4px 10px; border-width: 1px; border-radius: 8px; }
-.ev-boton { width: 100%; min-height: 36px; font-size: 13px; font-weight: 700; }
+.ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 40px; font-size: 13px; padding: 4px 10px; border-width: 1px; border-radius: 8px; }
+.ev-boton { width: 100%; min-height: 44px; font-size: 13px; font-weight: 700; }
 
 .ev-recientes ul { list-style: none; margin: 0; padding: 0; }
 .ev-recientes li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--c-linea, #f0ebe2); }
@@ -72,6 +72,24 @@
   .ev-form { grid-template-columns: minmax(0, 1fr) 320px; }
 }
 
+/* Envasados empezados, horario y comprobación del vacío. */
+.ev-abiertos ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ev-abiertos li { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.ev-abiertos li > div:first-child { display: grid; gap: 2px; flex: 1 1 260px; }
+.ev-pasos { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.ev-pasos form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 0; }
+.ev-pasos label { margin: 0; font-size: 13px; }
+.ev-pasos :is(input, .boton) { min-height: 44px; margin: 0; }
+.ev-pasos input { max-width: 180px; }
+.ev-abiertos .ev-anular summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; }
+.ev-recuento { display: grid; gap: 4px; margin: 0; max-width: 420px; font-weight: 600; }
+.ev-recuento input { min-height: 44px; margin: 0; font-weight: 400; }
+.ev-horario { align-items: end; }
+.ev-horario > span { padding-bottom: 12px; }
+.ev-comprobacion { padding: 12px; border: 1px solid var(--ambar-borde); border-radius: 8px; }
+.ev-campos3 select { width: 100%; min-height: 44px; margin: 0; font: inherit; font-weight: 400; }
+.ev-ancho { grid-column: 1 / -1; }
+
 /* Celular: una columna, tarjetas y el botón principal fijo abajo (sobre la barra inferior del panel). */
 @media (max-width: 767px) {
   .ev-cabecera { flex-direction: column; gap: 8px; }
@@ -82,6 +100,8 @@
   .ev-lateral { position: static; }
   .ev-silos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ev-campos3 { grid-template-columns: 1fr; }
+  .ev-pasos, .ev-pasos form { width: 100%; }
+  .ev-pasos label { flex: 1 1 120px; }
   .ev-campos3 input, .ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 44px; font-size: 16px; }
   .ev-firmar .pl-firma { grid-template-columns: 1fr 120px; }
   .ev-accion { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100;

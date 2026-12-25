@@ -98,6 +98,8 @@ export interface Permisos {
   vePendientes: boolean;
   /** Reportes de recepciones de planta (RR1–RR4): administrador, gerencia, producción, almacén o logística. */
   veReportesPlanta: boolean;
+  /** Consulta gerencial de existencias en silos de harina: administrador o gerencia (ve_existencias_silos en la base). Producción y planta cuentan a ciegas. */
+  veExistenciasSilos: boolean;
   /** Cobranzas: lleva las cuentas, cuentas bancarias y confirma en banco: administrador, gerencia o tesorería (gestiona_cobranzas). */
   gestionaCobranzas: boolean;
   /** Ve Cobranzas: quien lleva las cuentas o el comercial (de sus clientes). */
@@ -234,6 +236,7 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargo
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),
+    veExistenciasSilos: esAdmin || tiene('gerencia'),
     veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
     gestionaCobranzas: esAdmin || tiene('gerencia') || (tiene('tesoreria') && !finRestringido),
     veCobranzas: esAdmin || tiene('gerencia') || ((tiene('tesoreria') || esComercial) && !finRestringido),

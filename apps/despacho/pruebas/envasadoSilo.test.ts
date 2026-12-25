@@ -25,6 +25,17 @@ test('conteo a ciegas: el formulario no recibe el saldo del silo', () => {
   assert.ok(!/select\([^)]*saldo_kg/.test(pantalla) && !/tope_envasado_silo/.test(pantalla), 'la página tampoco los pide');
 });
 
+test('el formulario no sugiere cantidades ni llama vacío a un silo sin saldo', () => {
+  const ruta = '../src/app/(panel)/produccion/envasado/';
+  const [formulario, pantalla, acciones] = ['FormularioEnvasado.tsx', 'PantallaEnvasado.tsx', 'acciones.ts'].map((f) => readFileSync(new URL(ruta + f, import.meta.url), 'utf8'));
+  assert.match(formulario!, /useState\(''\);\n  const \[balanza/, 'la cantidad empieza en blanco');
+  assert.ok(!/placeholder="[^"]*\d/.test(formulario!.match(/<input name="unidades"[\s\S]*?\/>/)![0]), 'sin número de ejemplo en la cantidad');
+  assert.ok(!/'Vacío'/.test(formulario!) && /Sin saldo registrado/.test(formulario!));
+  assert.match(pantalla!, /error: errLotes[\s\S]*lecturaFallida=\{!!errLotes\}/, 'un error al leer los lotes se dice');
+  assert.ok(!/existencias_silos_harina|veExistenciasSilos/.test(formulario! + pantalla!), 'la consulta de gerencia no se mezcla con el registro');
+  assert.ok(!/saldo_silo_kg \?\?/.test(acciones!), 'al registrar no se dice cuánto queda en el silo');
+});
+
 test('después de registrar: la diferencia y el aviso a gerencia', () => {
   assert.equal(resultadoEnvasado({ saldo_sistema_kg: 10000, diferencia_kg: null, aviso: null }), '', 'salida parcial: nada que comparar');
   assert.equal(resultadoEnvasado({ saldo_sistema_kg: 10000, diferencia_kg: -1000, aviso: 'x' }), 'El sistema tenía 10.000 kg en el silo: 1000 kg más de lo contado. Gerencia recibe un aviso para revisarlo.'.replace('1000 kg más', `${(1000).toLocaleString('es-BO')} kg más`));
