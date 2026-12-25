@@ -109,7 +109,7 @@ select pg_temp.usar(:'tab') \gset
 set role authenticated;
 select public.turno_revision_ver(:'t') as v \gset
 select pg_temp.verificar((:'v'::jsonb ->> 'aplica')::boolean and :'v'::jsonb -> 'his_ext' ->> 'pendiente_kg' = '4900.0' and jsonb_array_length(:'v'::jsonb -> 'consumos') = 4, '1 · el formulario recibe los cuatro consumos y lo pendiente');
-select pg_temp.verificar((select string_agg(c ->> 'producto', ', ' order by c ->> 'producto') from jsonb_array_elements(:'v'::jsonb -> 'consumos') c) = 'Expeller 613, Poroto mungo 613, Soya industria 613, Sésamo 613', '1 · cada ingrediente con su nombre, no «Aditivo»');
+select pg_temp.verificar((select string_agg(c ->> 'producto', ', ' order by c ->> 'producto' collate "C") from jsonb_array_elements(:'v'::jsonb -> 'consumos') c) = 'Expeller 613, Poroto mungo 613, Soya industria 613, Sésamo 613', '1 · cada ingrediente con su nombre, no «Aditivo»');
 select pg_temp.verificar((select count(*) = 3 from jsonb_array_elements(:'v'::jsonb -> 'consumos') c where c -> 'metodo' = 'null' and not (c ->> 'calculada')::boolean), '1 · sin método anotado, no se inventa uno');
 
 -- ═════ 6. Sin horómetro instalado ═════
