@@ -228,9 +228,10 @@ select pg_temp.verificar(exists (select 1 from jsonb_array_elements(:'r'::jsonb 
 select public.anular_envasado_silo((select id from public.envasados_silo where silo_id = pg_temp.silo('A', 1)), 'Se contó dos veces') \g /dev/null
 select pg_temp.sis(pg_temp.ts(0, '02:00')) as r \gset
 select pg_temp.verificar(pg_temp.t(:'r'::jsonb -> 'simulacion', 'envasado_kg') = 0 and pg_temp.zs(:'r') = '21700/12300/0/0', 'caso 24: el envasado anulado sale de la simulación');
+update public.turnos_planta set estado = 'aprobado', aprobado_en = now() where id = :'t3';
 update public.horas_efectivas_turno set horas = 11 where turno_id = :'t3';
 select public.asentar_estimado_turno(:'t3') \g /dev/null
-select pg_temp.verificar(pg_temp.t(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simulacion', 'producido_kg') = 35000, 'caso 29: la corrección de un turno reemplaza sus kilos, no los suma');
+select pg_temp.verificar(pg_temp.t(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simulacion', 'producido_kg') = 35000, 'caso 29: la corrección de un turno ya aprobado reemplaza sus kilos en la simulación, no los suma');
 
 -- Conteo físico: se compara con la simulación; y con el conteo abierto quien puede contar no ve saldos.
 select public.registrar_conteo_silo(pg_temp.silo('A', 1), jsonb_build_object('kg', 21000, 'jefe_id', :'jefe', 'pin', '6151', 'medido_en', now())) ->> 'estado' as e \gset
