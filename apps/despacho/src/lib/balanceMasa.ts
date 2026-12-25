@@ -30,6 +30,8 @@ export interface Jornada {
   consumo_metodo: 'medido' | 'calculado' | null; consumo_fuente: string | null; subproducto_kg: number | null; descarte_kg: number | null;
   por_clasificar_kg: number | null; merma_real_kg: number | null; reproceso_kg: number | null; diferencia_kg: number | null;
   comercial_pct: number | null; extrusion_pct: number | null; descarte_pct: number | null; merma_pct: number | null; aprovechamiento_pct: number | null;
+  /** Desde 20280607000100: soya convertida ese día (sin la variación en proceso) y lo que había en la línea. */
+  procesada_kg?: number | null; en_proceso_inicial_kg?: number | null; en_proceso_final_kg?: number | null;
   mermas: MermaJornada[] | null; borrador: { motivo: string; cantidad: number; unidad: string }[] | null;
 }
 export interface LoteFicha {
@@ -48,6 +50,15 @@ export interface TotalJornadas {
   jornadas: number; sinCierre: number; productoSinCierre: number; producto: number; consumo: number; subproducto: number; descarte: number;
   porClasificar: number; merma: number; comercial: number | null; extrusion: number | null; descartePct: number | null; aprovechamiento: number | null;
 }
+/** Producto + extrusión + descartes que se venden, sobre la soya procesada. Lo demás es merma, por clasificar o sin explicar. */
+export const aprovechamientoTotal = (j: Jornada): number | null => {
+  const base = Number(j.procesada_kg ?? j.consumo_kg ?? 0);
+  const util = Number(j.producto_kg) + Number(j.subproducto_kg ?? 0) + Number(j.descarte_kg ?? 0);
+  if (!(base > 0)) return null;
+  // 100 % solo si no se perdió nada: el redondeo no lo inventa.
+  const pct = Math.round((util * 1000) / base) / 10;
+  return pct === 100 && util < base ? 99.9 : pct;
+};
 const uno = (parte: number, total: number) => (total > 0 ? Math.round((parte * 1000) / total) / 10 : null);
 
 /** Totales del período. Las jornadas sin cierre no entran en los porcentajes: su consumo no se conoce. */
@@ -57,10 +68,12 @@ export function totalJornadas(lista: Jornada[]): TotalJornadas {
   const s = (l: Jornada[], k: 'producto_kg' | 'consumo_kg' | 'subproducto_kg' | 'descarte_kg' | 'por_clasificar_kg' | 'merma_real_kg') =>
     Math.round(l.reduce((a, j) => a + Number(j[k] ?? 0), 0) * 10) / 10;
   const producto = s(con, 'producto_kg'), consumo = s(con, 'consumo_kg'), subproducto = s(con, 'subproducto_kg'), descarte = s(con, 'descarte_kg');
+  // Los porcentajes van sobre la soya procesada; sin producto en proceso anotado es la misma que la usada.
+  const base = Math.round(con.reduce((a, j) => a + Number(j.procesada_kg ?? j.consumo_kg ?? 0), 0) * 10) / 10;
   return {
     jornadas: con.length, sinCierre: sin.length, productoSinCierre: s(sin, 'producto_kg'), producto, consumo, subproducto, descarte,
     porClasificar: s(con, 'por_clasificar_kg'), merma: s(con, 'merma_real_kg'),
-    comercial: uno(producto, consumo), extrusion: uno(subproducto, consumo), descartePct: uno(descarte, consumo), aprovechamiento: uno(producto + subproducto, consumo),
+    comercial: uno(producto, base), extrusion: uno(subproducto, base), descartePct: uno(descarte, base), aprovechamiento: uno(producto + subproducto, base),
   };
 }
 

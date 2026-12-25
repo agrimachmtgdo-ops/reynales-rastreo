@@ -13,8 +13,8 @@ const kg = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 
  * pesados del día, muestra cómo se reparten entre los turnos según el borrador de cada jefe (o por lo envasado si
  * algún turno no lo dejó). Misma regla que registrar_cierre_dia en la base.
  */
-export default function RepartoVivo({ formId, turnos, motivos }: { formId: string; turnos: TurnoReparto[]; motivos: Record<string, MotivoReparto> }) {
-  const [pesos, setPesos] = useState<{ motivo_id: string; kg: number }[]>([]);
+export default function RepartoVivo({ formId, turnos, motivos, pesos: fijos }: { formId: string; turnos: TurnoReparto[]; motivos: Record<string, MotivoReparto>; pesos?: { motivo_id: string; kg: number }[] }) {
+  const [escritos, setPesos] = useState<{ motivo_id: string; kg: number }[]>([]);
   useEffect(() => {
     const form = document.getElementById(formId) as HTMLFormElement | null;
     if (!form) return;
@@ -33,6 +33,7 @@ export default function RepartoVivo({ formId, turnos, motivos }: { formId: strin
     return () => { form.removeEventListener('input', leer); form.removeEventListener('reset', alLimpiar); };
   }, [formId]);
 
+  const pesos = fijos ?? escritos; // con pesajes guardados no hay casillas que leer
   const r = repartoDia(turnos, pesos.map((p) => ({ ...p, reproceso: motivos[p.motivo_id]?.reproceso ?? false })));
   const sinBorrador = turnos.filter((t) => !t.guardado_en).map((t) => t.nombre);
   return (
@@ -41,7 +42,7 @@ export default function RepartoVivo({ formId, turnos, motivos }: { formId: strin
       {sinBorrador.length > 0 && (
         <p className="mensaje-aviso">Sin borrador de mermas: {sinBorrador.join(', ')}. Mientras falte, el peso del día se reparte por lo envasado de cada turno.</p>
       )}
-      {r.filas.length === 0 ? <p className="ayuda">Escriba los kg pesados de cada motivo: aquí verá cuánto le toca a cada turno.</p> : (
+      {r.filas.length === 0 ? <p className="ayuda">{fijos ? 'Agregue pesajes' : 'Escriba los kg pesados de cada motivo'}: aquí verá cuánto le toca a cada turno.</p> : (
         <div className="jb-tabla-envoltura">
           <table className="jb-tabla">
             <thead><tr><th>Motivo</th>{turnos.map((t) => <th key={t.turno_id}>{t.nombre}</th>)}</tr></thead>
