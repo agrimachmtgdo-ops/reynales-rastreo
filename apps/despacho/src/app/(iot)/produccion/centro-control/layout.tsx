@@ -9,7 +9,10 @@ import MenuMas from './MenuMas';
 import { leerCentro } from './leer';
 import { ConexionCabecera, CuentaAlarmas, EnlaceIot, FechaHora, FranjaAlarmas, RelojIot } from './Vivo';
 import { ESTADO_DISPOSITIVO, type EstadoDispositivo } from '@/lib/dispositivos';
+import { conLateralVerde } from '@/lib/menuLateral';
+import { MENU_ANTERIOR } from '@/lib/menu';
 import './iot.css';
+import '@/componentes/temaYacuiba.css';
 
 const plex = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--fuente-iot' });
 
@@ -47,13 +50,15 @@ export default async function LayoutCentroControl({ children }: { children: Reac
   const { data: sesion } = await supabase.auth.getClaims();
   const user = sesion?.claims;
   if (!user) redirect('/login');
-  const [{ data: permisos }, { data: perfil }, centro, empresa, { data: servicio }] = await Promise.all([
+  const [{ data: permisos }, { data: perfil }, centro, empresa, { data: servicio }, { data: sede }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
     leerCentro(),
     empresaPublica(),
     supabase.from('iot_devices').select('codigo, estado').eq('activo', true).order('codigo'),
+    supabase.from('empresa').select('ciudad').maybeSingle(),
   ]);
+  const verde = !MENU_ANTERIOR && conLateralVerde((sede as { ciudad: string | null } | null)?.ciudad);
   const sinServicio = ((servicio ?? []) as { codigo: string; estado: EstadoDispositivo }[]).filter((d) => d.estado !== 'operativo_validado');
   const veDispositivos = permisos.esAdmin || permisos.perfiles.includes('gerencia');
   if (!perfil?.activo || !(permisos.veBalance || permisos.operaPlanta)) redirect('/produccion/turnos');
@@ -64,7 +69,7 @@ export default async function LayoutCentroControl({ children }: { children: Reac
 
   return (
     <RelojIot leidoMs={centro.leidoMs}>
-      <div className={`iot ${plex.variable}`}>
+      <div className={`iot ${plex.variable}${verde ? ' ry-tema' : ''}`}>
         <header className="iot-cabecera">
           <Link href="/produccion/turnos" className="iot-volver-movil" aria-label="Volver al ERP">‹ ERP</Link>
           <div className="iot-marca">INDREY <span>IoT</span></div>

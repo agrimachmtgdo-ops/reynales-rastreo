@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { leerKg } from '@/lib/pesos';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
@@ -203,6 +204,29 @@ export async function decidirLote(loteId: string, decision: 'liberar' | 'retener
   if (error) return errorDecision(mensajeError(error));
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: decision === 'liberar' ? `Lote liberado${nave ? ` en ${nave}` : ''}: ya se puede cargar.` : 'Lote retenido. No se debe cargar hasta liberarlo.' };
+}
+
+/** Rechaza el lote (o una parte) o lo envía a reproceso. La evidencia ya está subida en calidad/<lote>/. */
+export async function decidirNoConforme(loteId: string, decision: 'rechazar' | 'reprocesar', d: Record<string, string>, evidencias: string[]): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const cantidad = (d.cantidad ?? '').trim();
+  if (cantidad && !/^\d+$/.test(cantidad)) return { ok: false, mensaje: 'Escriba la cantidad en unidades enteras.' };
+  const { error } = await supabase.rpc('calidad_decidir_no_conforme', { p_lote: loteId, p_datos: {
+    decision, cantidad, ubicacion: d.ubicacion, motivo: d.motivo, responsable_id: d.responsable_id, evidencias, exige_analisis: decision === 'rechazar' || d.exige_analisis === 'on' } });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: decision === 'rechazar' ? 'Rechazado: ya no se puede cargar, vender ni consumir.' : 'En reproceso: no se puede cargar, vender ni consumir hasta terminarlo.' };
+}
+
+/** Termina el reproceso: recuperado vuelve a análisis; no recuperado queda rechazado. */
+export async function cerrarReproceso(casoId: string, d: Record<string, string>, evidencias: string[]): Promise<Resultado> {
+  const peso = leerKg(d.kg ?? '');
+  if (peso == null || !Number.isFinite(peso) || peso < 0) return { ok: false, mensaje: 'Escriba el peso en kg, como 4.950.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('calidad_cerrar_reproceso', { p_caso: casoId, p_datos: { resultado: d.resultado, kg: peso, nota: d.nota, evidencias } });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: d.resultado === 'recuperado' ? 'Reproceso terminado: el lote volvió a análisis.' : 'Reproceso terminado: el lote queda rechazado.' };
 }
 
 /** Fase 2b: pasa el lote a otra clase de tamaño de su familia (y, si se pide, lo libera en el mismo paso). */

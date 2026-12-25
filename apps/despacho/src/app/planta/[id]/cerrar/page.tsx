@@ -55,12 +55,13 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
   // J2b: controles del cierre (equipo, paradas del sensor, tramos de 2 h, cierre tardío) y horas-hombre.
-  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }, { data: hx }] = await Promise.all([
+  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }, { data: hx }, { data: reloj }] = await Promise.all([
     supabase.rpc('controles_cierre_turno', { p_turno: id }),
     supabase.rpc('horas_hombre_turno', { p_turno: id }),
     supabase.rpc('borrador_mermas_turno', { p_turno: id }),
     harina ? supabase.rpc('turno_ingredientes_ver', { p_turno: id }) : Promise.resolve({ data: null }),
     harina ? supabase.rpc('turno_his_ext_ver', { p_turno: id }) : Promise.resolve({ data: null }),
+    supabase.rpc('control_activo', { p_clave: 'exigir_arranque_parada' }),
   ]);
   const linea = (lin as LineaTurno | null)?.activo ? lin as LineaTurno : null;
   const hisExt = (hx as HisExtTurno | null)?.aplica ? hx as HisExtTurno : null;
@@ -138,6 +139,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const conHis = !linea && !!vivo?.siloHis && Number(est?.his_ext_kg ?? 0) > 0;
   const conMp = !linea && !!vivo?.siloMp && Number(est?.soya_kg ?? 0) > 0;
   const datos: DatosCierre = {
+    exigeReloj: reloj === true,
     desde, ahora, abiertoEn: t.abierto_en,
     bloquea: bloquea === true, toleranciaMin: Number(tol ?? TOLERANCIA_HOROMETRO_MIN),
     harina, extrusoras: manual ? [] : extrusoras, manual, equiposHoras, faltanAditivos, factor: Number(est?.factor ?? 1), factorCarga: Number(energia?.factor_carga ?? 1),

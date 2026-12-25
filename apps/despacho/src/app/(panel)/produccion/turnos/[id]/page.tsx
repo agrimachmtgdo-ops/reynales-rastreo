@@ -26,6 +26,8 @@ import type { DatosCosto } from '@/lib/datosCosto';
 import type { EnergiaTurno, EstimadoTurno, SiloProducto } from '@/lib/estimado';
 import TarjetaEstimado from './TarjetaEstimado';
 import TarjetaExcepcion from './TarjetaExcepcion';
+import TarjetaOrigen from './TarjetaOrigen';
+import { CATEGORIA_HORAS, type OrigenTurno } from '@/lib/origenProduccion';
 import { TarjetaBalanceLinea, TarjetaPeriodos, TarjetaTrazaMezcla } from './TarjetaLineaContinua';
 import type { BalanceExtrusion, TrazaMezcla } from '@/lib/lineaContinua';
 import type { ExcepcionTurno } from '@/lib/excepcionTurno';
@@ -132,6 +134,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const [{ data: bl }, { data: exc }] = estimado
     ? await Promise.all([supabase.rpc('turno_balance_extrusion', { p_turno: t.id }), supabase.rpc('turno_excepcion_ver', { p_turno: t.id })])
     : [{ data: null }, { data: null }];
+  // Origen de las horas (medidas, declaradas, estimadas) y si la producción tiene un control físico posterior.
+  const { data: ori } = estimado ? await supabase.rpc('turno_origen_produccion', { p_turno: t.id }) : { data: null };
+  const origen = (ori as OrigenTurno | null)?.aplica ? (ori as OrigenTurno) : null;
+  const categoria = new Map((origen?.horas ?? []).map((h) => [h.id, CATEGORIA_HORAS[h.categoria]]));
   const linea = (bl as BalanceExtrusion | null)?.activo ? (bl as BalanceExtrusion) : null;
   const traza = linea ? ((await supabase.rpc('turno_trazabilidad_mezcla', { p_turno: t.id })).data as TrazaMezcla | null) : null;
   const excepcion = (exc as ExcepcionTurno | null)?.susceptible ? (exc as ExcepcionTurno) : null;
@@ -275,7 +281,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           const comp = compararSensor(x.horas_efectivas ?? null, sen ?? null);
           return (
             <tr key={x.id}>
-              <td><strong>{x.nombre}</strong>{x.fuente && <small>{ORIGEN_HORAS[x.fuente]?.texto}</small>}</td>
+              <td><strong>{x.nombre}</strong>{x.fuente && <small className={categoria.get(x.id)?.clase === 'oro' ? 'oro' : undefined}>{categoria.has(x.id) ? `Horas ${categoria.get(x.id)!.texto.toLowerCase()}` : ORIGEN_HORAS[x.fuente]?.texto}</small>}</td>
               <td data-etiqueta="Horas anotadas" className={`num${x.horas_efectivas == null && x.fuente !== 'desconocido' ? ' rojo' : ''}`}>{x.horas_efectivas != null ? horasTexto(Number(x.horas_efectivas)) : x.fuente === 'desconocido' ? 'Sin registro histórico' : 'Sin anotar'}
                 {x.arranque && x.parada && <small>{horaBolivia(x.arranque)} a {horaBolivia(x.parada)}{x.registrado_por ? ` · ${x.registrado_por}` : ''}</small>}</td>
               <td data-etiqueta="Sensor" className={`num${comp.aviso ? ' oro' : ''}`}>{sen ? horasTexto(sen.marcha_h) : '—'}
@@ -480,6 +486,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
             <EntroSalio eventos={eventos} r={r} abierto={t.estado === 'abierto'} porDia={porDia} estimado={lineaEstimada} linea={!!linea}
               diferencia={bal2.diferenciaKg} diferenciaPct={bal2.diferenciaPct} />
             {tablaExtrusoras}
+            {origen && <TarjetaOrigen o={origen} />}
             {oee && <TarjetaOee o={oee} horario={horario} alSilo={lineaEstimada} />}
             {balance && cerrado && !porDia && !linea && (
               <details className="rv-plegable">
