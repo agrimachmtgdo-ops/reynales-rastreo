@@ -1,0 +1,8 @@
+/* De qué silo salió la soya del turno. */
+.sy .sy-form { max-width: 560px; margin-top: var(--e10, 10px); }
+.sy-form fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.sy-form legend { margin-bottom: 4px; padding: 0; }
+.sy-form .sy-opcion { display: flex; flex: 1 1 200px; align-items: center; gap: 8px; min-height: var(--a44, 44px); padding: 0 var(--e10, 10px); border: 1px solid var(--borde-control); border-radius: 8px; cursor: pointer; }
+.sy-form .sy-opcion input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--verde); }
+.sy-form .sy-opcion:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
+.sy-form:not(:has(input[value="parte"]:checked)) .sy-kg { display: none; }

@@ -12,6 +12,8 @@ import { horasCortas, type EstimadoTurno } from '@/lib/estimado';
 import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import TableroLinea from './TableroLinea';
 import HisExtDelTurno from './HisExtDelTurno';
+import SoyaDelTurno from './SoyaDelTurno';
+import { textoSoya, type SoyaTurno } from '@/lib/soyaTurno';
 import type { HisExtTurno } from '@/lib/hisExt';
 import type { LineaTurno } from '@/lib/lineaContinua';
 import { fijarHorasEfectivas, terminarCorreccion } from './acciones';
@@ -53,6 +55,8 @@ export interface VivoHarina {
   extrusoras: { id: string; nombre: string; apertura: number | null }[];
   /** Silos de donde sale la materia prima por receta: primero el de HIS-EXT, luego el de la línea. */
   siloHis: string | null; siloMp: string | null;
+  /** De qué silos salió la soya (null sin la migración). */
+  soya: SoyaTurno | null;
 }
 
 /** Obs. 23: solo las etapas de la línea que guardan producto en proceso (etapas_planta.en_proceso). Sin la columna, todas. */
@@ -75,16 +79,19 @@ export async function horometrosAlAbrir(supabase: Awaited<ReturnType<typeof crea
 
 /** Producción estimada y materia prima de una línea estimada, hasta ahora. */
 export async function cargarVivoHarina(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, t: TurnoPlanta): Promise<VivoHarina> {
-  const [{ data: e }, extrusoras, { data: his }, { data: li }] = await Promise.all([
+  const [{ data: e }, extrusoras, { data: his }, { data: li }, { data: sy }] = await Promise.all([
     supabase.rpc('estimado_turno', { p_turno: t.id }),
     horometrosAlAbrir(supabase, t.linea_id, t.id),
     supabase.from('motivos_planta').select('silo:silos(codigo)').eq('destino', 'his_ext').eq('activo', true).not('silo_id', 'is', null).limit(1).maybeSingle(),
     supabase.from('lineas_planta').select('silo_mp:silos!lineas_planta_silo_materia_prima_id_fkey(codigo)').eq('id', t.linea_id).maybeSingle(),
+    supabase.rpc('turno_soya_ver', { p_turno: t.id }),
   ]);
+  const soya = (sy as SoyaTurno | null)?.aplica ? (sy as SoyaTurno) : null;
   return {
     est: (e ?? null) as EstimadoTurno | null, extrusoras,
     siloHis: (his as unknown as { silo: { codigo: string } | null } | null)?.silo?.codigo ?? null,
-    siloMp: (li as unknown as { silo_mp: { codigo: string } | null } | null)?.silo_mp?.codigo ?? null,
+    soya,
+    siloMp: soya?.silo ?? (li as unknown as { silo_mp: { codigo: string } | null } | null)?.silo_mp?.codigo ?? null,
   };
 }
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
@@ -235,7 +242,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const materiaPrimaDe = vivo?.est ? [
     Number(vivo.est.his_ext_kg ?? 0) > 0 ? `${kgTexto(Number(vivo.est.his_ext_kg))} de ${vivo.siloHis ?? 'HIS-EXT'}` : null,
     Number(vivo.est.his_ext_registro?.pendiente_kg ?? 0) > 0 ? `${kgTexto(Number(vivo.est.his_ext_registro!.pendiente_kg))} de HIS-EXT por declarar` : null,
-    Number(vivo.est.soya_kg ?? 0) > 0 ? `${kgTexto(Number(vivo.est.soya_kg))} de ${vivo.siloMp ?? 'el silo de la línea'}` : null,
+    textoSoya(vivo.soya, Number(vivo.est.soya_kg ?? 0), vivo.siloMp),
   ].filter(Boolean).join(' · ') : '';
 
   // Turnos v4 (V3): un solo aviso a la vista (el más urgente) y «N avisos más». Rojo solo para lo que bloquea.
@@ -389,6 +396,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
       )}
 
       {hisExt && activo === 'inicio' && <HisExtDelTurno turnoId={t.id} v={hisExt} />}
+      {vivo?.soya && !linea && activo === 'inicio' && <SoyaDelTurno turnoId={t.id} v={vivo.soya} />}
       {linea && activo === 'inicio' && <TableroLinea turnoId={t.id} v={linea} abierto={abierto} jefes={jefesAnula} />}
 
       {extra}
