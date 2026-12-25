@@ -64,7 +64,7 @@ export default async function PaginaJornadas({ searchParams }: { searchParams: P
           <section className="cd-tarjeta">
             <div className="tabla-desplazable">
               <table className="cd-tabla">
-                <thead><tr><th>Día</th><th className="num">Producto</th><th className="num">Soya usada</th><th className="num">A extrusión</th><th className="num">Descarte</th><th className="num">Merma real</th><th className="num">Diferencia</th><th className="num">Comercial</th><th className="num">Aprovecha-<br />miento</th><th>Cierre</th></tr></thead>
+                <thead><tr><th>Día</th><th className="num">Producto</th><th className="num">Soya usada</th><th className="num">A extrusión</th><th className="num">Descarte</th><th className="num">Merma real</th><th className="num">Diferencia</th><th className="num">Comercial</th><th className="num">Producto +<br />extrusión</th><th>Cierre</th></tr></thead>
                 <tbody>{jornadas.map((j) => (
                   <tr key={j.fecha}>
                     <td><Link href={`/produccion/turnos/cierre?linea=${linea!.id}&fecha=${j.fecha}`}>{dma(j.fecha)}</Link></td>
@@ -82,7 +82,7 @@ export default async function PaginaJornadas({ searchParams }: { searchParams: P
                 {t.jornadas > 0 && <tfoot><tr><td>{t.jornadas} con cierre</td><td className="num">{kg(t.producto)}</td><td className="num">{kg(t.consumo)}</td><td className="num">{kg(t.subproducto)}</td><td className="num">{kg(t.descarte)}</td><td className="num">{kg(t.merma)}</td><td /><td className="num">{p(t.comercial)}</td><td className="num">{p(t.aprovechamiento)}</td><td /></tr></tfoot>}
               </table>
             </div>
-            <p className="cd-nota">Comercial: producto ÷ soya usada. Aprovechamiento: producto más lo que va a extrusión.{plan != null ? ` La referencia de ${plan.toLocaleString('es-BO')} % de la línea corresponde al aprovechamiento y está por validar.` : ''} Cuando la soya es calculada, el balance cuadra siempre: no prueba que no haya faltantes.</p>
+            <p className="cd-nota">Comercial: producto ÷ soya procesada. Producto + extrusión no incluye los descartes que se venden.{plan != null ? ` La referencia de ${plan.toLocaleString('es-BO')} % de la línea corresponde a producto + extrusión y está por validar.` : ''} Cuando la soya es calculada, el balance cuadra siempre: no prueba que no haya faltantes.</p>
           </section>
         )}
         {pendientes.length > 0 && (

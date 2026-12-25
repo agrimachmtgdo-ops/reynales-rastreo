@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { CLASES_SALIDA, TIPO_MOVIMIENTO, type ClaseSalida, type FichaCierre } from '@/lib/balanceMasa';
+import { CLASES_SALIDA, TIPO_MOVIMIENTO, aprovechamientoTotal, type ClaseSalida, type FichaCierre } from '@/lib/balanceMasa';
 
 const kg = (n: number | null | undefined) => (n == null ? 'Sin dato' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`);
 const p = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO')} %`);
@@ -48,10 +48,11 @@ export default function FichaDia({ f, planPct }: { f: FichaCierre; planPct: numb
   const clase = (id: ClaseSalida) => CLASES_SALIDA.find((c) => c.id === id)!;
   const productos = f.lotes.filter((l) => l.clase === 'producto');
   const salida = Number(j.producto_kg) + Number(j.subproducto_kg ?? 0) + Number(j.descarte_kg ?? 0) + Number(j.por_clasificar_kg ?? 0) + Number(j.merma_real_kg ?? 0);
+  const proceso = j.en_proceso_inicial_kg != null && j.en_proceso_final_kg != null;
   return (
     <>
       <Seccion n={1} titulo="Materia prima" total={kg(j.consumo_kg)}
-        nota={j.consumo_metodo === 'medido' ? `Medida con ${FUENTE[j.consumo_fuente ?? ''] ?? 'otra forma'}.` : 'Calculada: es la suma de todo lo que salió. No se pesó al entrar a la línea.'}>
+        nota={j.consumo_metodo === 'medido' ? `Medida con ${FUENTE[j.consumo_fuente ?? ''] ?? 'otra forma'}.` : `Calculada: es la suma de todo lo que salió${proceso ? ', más lo que quedó en la línea y menos lo que había al empezar' : ''}. No se pesó al entrar a la línea.`}>
         <div className="tabla-desplazable"><table className="cd-tabla">
           <thead><tr><th>Lote de soya</th><th>Recepción</th><th className="num">Usado</th><th className="num">Queda</th></tr></thead>
           <tbody>{f.materia_prima.map((l) => <tr key={l.lote_id}><td><Link href={`/lotes/${l.lote_id}`}>{l.codigo}</Link></td><td>{fecha(l.recepcion)}</td><td className="num">{kg(l.kg)}</td><td className="num">{kg(l.saldo_kg)}</td></tr>)}</tbody>
@@ -71,7 +72,9 @@ export default function FichaDia({ f, planPct }: { f: FichaCierre; planPct: numb
       </Seccion>
       <Seccion n={6} titulo="Balance de masa" total={j.diferencia_kg == null ? undefined : `Diferencia ${kg(j.diferencia_kg)}`}>
         <dl className="cd-balance">
-          <div><dt>Soya que entró</dt><dd>{kg(j.consumo_kg)}</dd></div>
+          <div><dt>Soya que salió del silo</dt><dd>{kg(j.consumo_kg)}</dd></div>
+          {proceso && <><div><dt>+ En proceso al inicio</dt><dd>{kg(j.en_proceso_inicial_kg)}</dd></div><div><dt>− En proceso al final</dt><dd>{kg(j.en_proceso_final_kg)}</dd></div>
+            <div><dt>Soya procesada en la jornada</dt><dd>{kg(j.procesada_kg)}</dd></div></>}
           <div><dt>Producto + subproductos + descartes{Number(j.merma_real_kg) + Number(j.por_clasificar_kg) > 0 ? ' + merma y por clasificar' : ''}</dt><dd>{kg(salida)}</dd></div>
           {j.diferencia_kg != null && <div><dt>Diferencia de balance pendiente de investigación</dt><dd className={Number(j.diferencia_kg) > 0 ? 'rojo' : undefined}>{kg(j.diferencia_kg)}</dd></div>}
           {Number(j.reproceso_kg) > 0 && <div><dt>Reproceso (volvió a la línea)</dt><dd>{kg(j.reproceso_kg)}</dd></div>}
@@ -80,13 +83,13 @@ export default function FichaDia({ f, planPct }: { f: FichaCierre; planPct: numb
       </Seccion>
       <Seccion n={7} titulo="Rendimientos">
         <dl className="cd-balance">
-          <div><dt>Rendimiento comercial (producto)</dt><dd>{p(j.comercial_pct)}</dd></div>
-          <div><dt>A extrusión</dt><dd>{p(j.extrusion_pct)}</dd></div>
-          <div><dt>Descarte para venta</dt><dd>{p(j.descarte_pct)}</dd></div>
+          <div><dt>Rendimiento comercial (producto envasado)</dt><dd>{p(j.comercial_pct)}</dd></div>
+          <div><dt>Recuperación industrial (a extrusión)</dt><dd>{p(j.extrusion_pct)}</dd></div>
+          <div><dt>Descartes para la venta</dt><dd>{p(j.descarte_pct)}</dd></div>
+          <div className="cd-total"><dt>Aprovechamiento total (los tres anteriores)</dt><dd>{p(aprovechamientoTotal(j))}</dd></div>
           <div><dt>Merma real</dt><dd>{p(j.merma_pct)}</dd></div>
-          <div className="cd-total"><dt>Aprovechamiento (producto + extrusión)</dt><dd>{p(j.aprovechamiento_pct)}</dd></div>
         </dl>
-        {planPct != null && <p className="cd-nota">Referencia de la línea: {planPct.toLocaleString('es-BO')} %. Se compara con el aprovechamiento, no con el rendimiento comercial, y está por validar.</p>}
+        {planPct != null && <p className="cd-nota">Referencia de la línea: {planPct.toLocaleString('es-BO')} %. Se compara con producto más extrusión ({p(j.aprovechamiento_pct)}), sin los descartes, y está por validar.</p>}
       </Seccion>
       <Seccion n={8} titulo="Movimientos generados" nota="Los hizo el registro del cierre, una sola vez.">
         <div className="tabla-desplazable"><table className="cd-tabla">
