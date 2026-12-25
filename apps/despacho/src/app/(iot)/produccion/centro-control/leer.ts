@@ -2,10 +2,10 @@ import { detalleError } from '@/lib/errores';
 import { cache } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import {
-  arranquesDesdeMinutos, compararParadas, cortesDeSenal, desdeTrasCorte, numerarExtrusoras, paradasVisibles, relojDeFila, separarPruebas,
-  HUECO_SENAL_S, type CorteSenal, type EquipoIot, type MinutoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
+  arranquesDesdeMinutos, compararParadas, conLecturaValida, cortesDeSenal, desdeTrasCorte, numerarExtrusoras, paradasVisibles, relojDeFila, separarPruebas,
+  HUECO_SENAL_S, TENSION_MIN_V, type CorteSenal, type EquipoIot, type EstadoMedidor, type MinutoIot, type FilaCentro, type FilaComparacion, type ParadaIot, type ParadaTurnoIot, type TotalTurno, type TurnoIot,
 } from '@/lib/centroControl';
-import { ventanaTurno, type ProduccionTurno } from '@/lib/maquina';
+import { ventanaTurno, type LecturaAnalizador, type ProduccionTurno } from '@/lib/maquina';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -24,6 +24,8 @@ export type FilaEnVivo = FilaCentro & {
   arranquesHoy: number | null;
   /** El reloj «Desde» volvió a contar tras un corte de señal (estado_desde = primer dato después del corte). */
   trasCorte: boolean;
+  /** Analizador: si su lectura es creíble; si no, corriente, tensión, potencia y FP vienen vacíos (auditoría 21-dic). */
+  medidor: EstadoMedidor;
 };
 
 /** Una extrusora de la planta, con su ESP32 si ya está dado de alta (fila) o sin él (fila = null). */
@@ -76,9 +78,9 @@ function inicioDiaLaPaz(ahoraMs: number): string {
  * Reloj en vivo de cada fila (relojDeFila), arranques de hoy y, tras un corte de señal, el reloj «Desde» desde el primer
  * dato después del corte: en el hueco no se sabe si la extrusora paró.
  */
-async function conReloj(supabase: Cliente, filas: FilaCentro[], ahora: number): Promise<FilaEnVivo[]> {
+async function conReloj(supabase: Cliente, leidas: FilaCentro[], ahora: number): Promise<FilaEnVivo[]> {
   const desde = inicioDiaLaPaz(ahora);
-  return Promise.all(filas.map(async (f) => {
+  return Promise.all(leidas.map(conLecturaValida).map(async (f) => {
     if (!f.captured_at) {
       return { ...f, ...relojDeFila(f), arranquesHoy: null, trasCorte: false, horasDesdeInstalacion: null, horasPrevias: null };
     }
@@ -108,7 +110,7 @@ async function conReloj(supabase: Cliente, filas: FilaCentro[], ahora: number): 
  */
 const horometroInicial = cache(async (supabase: Cliente, equipoId: string): Promise<number | null> => {
   const { data } = await supabase.from('iot_telemetry_minute').select('horometro_s_min').eq('equipo_id', equipoId)
-    .order('minuto').limit(1).maybeSingle();
+    .not('horometro_s_min', 'is', null).order('minuto').limit(1).maybeSingle();
   return data?.horometro_s_min == null ? null : Number(data.horometro_s_min);
 });
 
@@ -127,14 +129,17 @@ const corteAntesDeHoy = cache(async (supabase: Cliente, f: FilaCentro, desde: st
   const relojS = (Date.parse(f.captured_at) - Date.parse(f.estado_desde)) / 1000 - 60;
   const horometroS = f.horas_total * 3600 - Number(alInicio.horometro_s_min);
   if (relojS - horometroS < HUECO_SENAL_S) return null;
+  // Del más nuevo hacia atrás (auditoría 21-dic): en una campaña de más de ~5 días el corte que importa es el último, y
+  // leer desde el inicio del estado agotaba las 8 páginas antes de llegar a él.
   const minutos: MinutoIot[] = [];
   for (let pagina = 0; pagina < 8; pagina++) {
     const { data } = await supabase.from('iot_telemetry_minute').select('minuto, horometro_s_min, horometro_s_max')
-      .eq('equipo_id', f.equipo_id).gte('minuto', f.estado_desde).lt('minuto', desde).order('minuto')
+      .eq('equipo_id', f.equipo_id).gte('minuto', f.estado_desde).lt('minuto', desde).order('minuto', { ascending: false })
       .range(pagina * 1000, pagina * 1000 + 999);
     minutos.push(...((data ?? []) as MinutoIot[]));
     if (!data || data.length < 1000) break;
   }
+  minutos.reverse();
   const fin = cortesDeSenal(f.equipo_id, minutos, null, Date.parse(desde)).filter((c) => c.fin)
     .map((c) => c.fin as string).sort().pop();
   if (!fin) return null;
@@ -307,6 +312,8 @@ export interface VistaMaquinaDatos {
   /** Hay un turno abierto en la línea de la extrusora (para el aviso «en marcha sin turno abierto»). */
   turnoAbierto: boolean;
   linea: string | null;
+  /** Frecuencia y corriente por fase de la última muestra (van en el mensaje del ESP32, no en columnas). */
+  analizador: LecturaAnalizador | null;
 }
 
 /**
@@ -318,12 +325,13 @@ export const leerVistaMaquina = cache(async (equipoId: string): Promise<VistaMaq
   const supabase = await clienteDelPedido();
   const ahora = ahoraDelPedido();
   const desde = inicioDiaLaPaz(ahora);
-  const [hoy, { data: equipo }] = await Promise.all([
+  const [hoy, { data: equipo }, analizador] = await Promise.all([
     minutosHoy(supabase, equipoId, desde),
     supabase.from('equipos_planta').select('linea_id, linea:lineas_planta(nombre)').eq('id', equipoId).maybeSingle(),
+    leerAnalizador(supabase, equipoId),
   ]);
   const linea = unoDe(equipo?.linea as { nombre: string } | { nombre: string }[] | null)?.nombre ?? null;
-  const base: VistaMaquinaDatos = { minutos: hoy?.minutos ?? [], desdeMs: Date.parse(desde), leidoMs: ahora, produccion: null, turnoAbierto: false, linea };
+  const base: VistaMaquinaDatos = { minutos: hoy?.minutos ?? [], desdeMs: Date.parse(desde), leidoMs: ahora, produccion: null, turnoAbierto: false, linea, analizador };
   const lineaId = (equipo?.linea_id as string | null) ?? null;
   if (!lineaId) return base;
 
@@ -359,3 +367,23 @@ export const leerVistaMaquina = cache(async (equipoId: string): Promise<VistaMaq
     },
   };
 });
+
+/**
+ * Última muestra del ESP32 con lo que el analizador manda solo dentro del mensaje (firmware 1.6.0): frecuencia, corriente
+ * de cada fase y su estado. Si la tensión de esa muestra es menor a TENSION_MIN_V, no se usa nada.
+ */
+async function leerAnalizador(supabase: Cliente, equipoId: string): Promise<LecturaAnalizador | null> {
+  const { data } = await supabase.from('iot_telemetry_raw')
+    .select('captured_at, motor_voltage_v, hz:payload->>motor_frequency_hz, ia:payload->>motor_ia_a, ib:payload->>motor_ib_a, ic:payload->>motor_ic_a, estado:payload->>meter_status')
+    .eq('equipo_id', equipoId).order('captured_at', { ascending: false }).limit(1).maybeSingle();
+  if (!data) return null;
+  const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const tension = num(data.motor_voltage_v);
+  const valida = tension != null && tension >= TENSION_MIN_V;
+  return {
+    captured_at: typeof data.captured_at === 'string' ? data.captured_at : null,
+    estado: typeof data.estado === 'string' ? data.estado : null,
+    frecuencia_hz: valida ? num(data.hz) : null,
+    fases_a: valida ? [num(data.ia), num(data.ib), num(data.ic)] : null,
+  };
+}

@@ -3,7 +3,7 @@
  * sobre cada parte. Cada dato dice de dónde viene y si es real, estimado, simulado, viejo o todavía no existe: nunca se
  * muestra un número inventado como medición.
  */
-import { duracion, horas, HUECO_SENAL_S, numero, SIN_SENAL_S, type FilaCentro } from './centroControl.ts';
+import { duracion, horas, HUECO_SENAL_S, numero, SIN_SENAL_S, TENSION_MIN_V, type EstadoMedidor, type FilaCentro } from './centroControl.ts';
 
 /** Cómo es el dato que se muestra. */
 export type EstadoDato = 'real' | 'estimado' | 'simulado' | 'desactualizado' | 'no-disponible' | 'error';
@@ -86,6 +86,55 @@ export function ventanaTurno(fecha: string, horaInicio: string, horaFin: string)
   return { inicioMs: ini, finMs: fin };
 }
 
+/** Lo que el analizador manda solo dentro del mensaje del ESP32 (firmware 1.6.0). Vacío si la tensión no es creíble. */
+export interface LecturaAnalizador {
+  captured_at: string | null;
+  /** Estado que informa el firmware («ok», «sin_respuesta», «trama_invalida»…). */
+  estado: string | null;
+  frecuencia_hz: number | null;
+  fases_a: [number | null, number | null, number | null] | null;
+}
+
+type FilaElectrica = Pick<FilaCentro, 'corriente_a' | 'tension_v' | 'potencia_actual_kw' | 'fp'> & { medidor?: EstadoMedidor };
+
+const ORIGEN_ANALIZADOR = 'Analizador CHINT PD666-2S3 por Modbus RTU (ESP32)';
+
+/**
+ * Mediciones del motor principal con el analizador (auditoría del 21-dic, aprobada por Ronald): corriente, tensión,
+ * potencia, FP, frecuencia y uso de la corriente de placa. Sin tensión creíble no se muestra ningún número.
+ */
+export function medicionesMotor(f: FilaElectrica | null, est: EstadoDato, act: string | null,
+  extra: { analizador?: LecturaAnalizador | null; corrienteNominalA?: number | null } = {}): Medicion[] {
+  const medidor = f?.medidor ?? 'sin-dato';
+  if (!f || medidor !== 'ok') {
+    const sinTension = medidor === 'sin-tension';
+    const falla = extra.analizador?.estado && extra.analizador.estado !== 'ok' ? ` (${extra.analizador.estado.replace(/_/g, ' ')})` : '';
+    return [{
+      nombre: 'Lectura eléctrica',
+      valor: !f ? '— sin ESP32' : sinTension ? '— medidor sin tensión' : `— sin lectura del analizador${falla}`,
+      estado: sinTension ? 'error' : 'no-disponible',
+      origen: ORIGEN_ANALIZADOR,
+      actualizado: act,
+      nota: sinTension ? `Marca menos de ${TENSION_MIN_V} V entre fases: está sin conectar o sin tensión, y su lectura no se usa.` : undefined,
+    }];
+  }
+  const m = (nombre: string, v: number | null, unidad: string, dec: number, nota?: string): Medicion =>
+    ({ nombre, valor: v == null ? '—' : `${numero(v, dec)}${unidad}`, estado: v == null ? 'no-disponible' : est, origen: ORIGEN_ANALIZADOR, actualizado: act, nota });
+  const fases = extra.analizador?.fases_a;
+  const textoFases = fases && fases.every((x) => x != null) ? `Por fase: ${fases.map((x) => numero(x as number, 1)).join(' / ')} A.` : undefined;
+  const inom = extra.corrienteNominalA ?? null;
+  const uso = f.corriente_a != null && inom ? (f.corriente_a / inom) * 100 : null;
+  return [
+    m('Corriente promedio', f.corriente_a, ' A', 1, textoFases),
+    m('Tensión entre fases', f.tension_v, ' V', 0),
+    m('Potencia activa', f.potencia_actual_kw, ' kW', 1),
+    m('Factor de potencia', f.fp, '', 2),
+    m('Frecuencia', extra.analizador?.frecuencia_hz ?? null, ' Hz', 2),
+    m(inom ? `Uso de la corriente de placa (${numero(inom)} A)` : 'Uso de la corriente de placa', uso, ' %', 0,
+      'Es el % de la corriente de placa, no la carga mecánica real del motor.'),
+  ];
+}
+
 const NO_DISP = (nombre: string, entrega: string, origen: string): Medicion =>
   ({ nombre, valor: `— llega con ${entrega}`, estado: 'no-disponible', origen, actualizado: null });
 
@@ -102,10 +151,11 @@ const TEXTO_MARCHA: Record<string, string> = { RUNNING: 'En marcha', STOPPED: 'D
  * producción de la línea con los sacos contados en el turno y el resto «no disponible» con la entrega que lo trae.
  */
 export function puntosMaquina(
-  f: (Pick<FilaCentro, 'state' | 'edad_s' | 'captured_at' | 'horas_total' | 'dispositivo'> & {
+  f: (Pick<FilaCentro, 'state' | 'edad_s' | 'captured_at' | 'horas_total' | 'dispositivo'> & Partial<FilaElectrica> & {
     marchaHoyS?: number | null; horas_motor?: number | null; horasDesdeInstalacion?: number | null; horasPrevias?: number | null;
   }) | null,
   prod: ProduccionTurno | null,
+  extra: { analizador?: LecturaAnalizador | null; corrienteNominalA?: number | null } = {},
 ): PuntoMaquina[] {
   const est = estadoEsp32(f);
   const marcha = f?.state ? (TEXTO_MARCHA[f.state] ?? f.state) : '—';
@@ -116,16 +166,21 @@ export function puntosMaquina(
   const kgh = kgPorHora(prod);
   const horasEsp = f?.horasDesdeInstalacion ?? f?.horas_total ?? null;
 
+  const electrica: FilaElectrica | null = f
+    ? { corriente_a: f.corriente_a ?? null, tension_v: f.tension_v ?? null, potencia_actual_kw: f.potencia_actual_kw ?? null, fp: f.fp ?? null, medidor: f.medidor }
+    : null;
+  const conLectura = electrica?.medidor === 'ok' && electrica.corriente_a != null;
+  const resumenMotor = !f ? 'Sin ESP32'
+    : conLectura ? `${marcha} · ${numero(electrica.corriente_a as number, 0)} A${electrica.potencia_actual_kw != null ? ` · ${numero(electrica.potencia_actual_kw, 1)} kW` : ''}`
+    : marcha;
+
   const def = (clave: string, resumen: string, estado: EstadoDato, mediciones: Medicion[]): PuntoMaquina =>
     ({ clave, ...GEOMETRIA[clave]!, resumen, estado, mediciones });
 
   return [
-    def('motor', f ? marcha : 'Sin ESP32', est, [
+    def('motor', resumenMotor, est, [
       estadoMarcha,
-      NO_DISP('Corriente promedio', 'E2', 'Medidor CHINT PD666-2S3 (Modbus RTU)'),
-      NO_DISP('Potencia activa', 'E2', 'Medidor CHINT PD666-2S3 (Modbus RTU)'),
-      { ...NO_DISP('Uso de la corriente nominal', 'E2', 'Corriente medida ÷ corriente de placa'),
-        nota: 'Es el % de la corriente de placa, no la carga mecánica real del motor.' },
+      ...medicionesMotor(electrica, est, act, extra),
     ]),
     def('transmision', f ? marcha : 'Sin ESP32', est, [
       { ...estadoMarcha, nota: 'Se deduce de la marcha del motor principal: no hay sensor en la transmisión.' },
@@ -192,14 +247,18 @@ export function tramosDelDia(minutos: { minuto: string; muestras: number; muestr
   let cursor = desdeMs;
   for (const m of minutos) {
     const ini = Math.max(Date.parse(m.minuto), desdeMs);
+    let desdeTramo = ini;
     if (ini > cursor) {
       // Un hueco menor de 2 min sigue el tramo anterior: mismo umbral que «Sin señal del ESP32» en la lista de paradas.
       const previo = tramos[tramos.length - 1];
-      if (previo && ini - cursor < HUECO_SENAL_S * 1000) previo.finMs = ini;
+      const corto = ini - cursor < HUECO_SENAL_S * 1000;
+      if (previo && corto) previo.finMs = ini;
+      // Al empezar el día (sin tramo anterior) un hueco corto tampoco es «sin señal»: el tramo empieza a la medianoche.
+      else if (!previo && corto) desdeTramo = cursor;
       else agregar('sin-senal', cursor, ini);
     }
     const fin = Math.min(Date.parse(m.minuto) + 60_000, ahoraMs);
-    agregar(m.muestras > 0 && m.muestras_marcha * 2 >= m.muestras ? 'marcha' : 'parada', ini, fin);
+    agregar(m.muestras > 0 && m.muestras_marcha * 2 >= m.muestras ? 'marcha' : 'parada', desdeTramo, fin);
     cursor = Math.max(cursor, fin);
   }
   if (ahoraMs > cursor) {
