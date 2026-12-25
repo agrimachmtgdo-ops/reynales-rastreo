@@ -18,8 +18,11 @@
 @media (max-width: 767px) {
   .estibaje-campos { grid-template-columns: minmax(0, 1fr); }
   .estibaje-ancho { grid-column: auto; }
-  .estibaje label input, .estibaje label select, .estibaje .boton { min-height: 44px; }
   .estibaje-quitar { margin-top: 0; }
 }
 .filtros-trabajos-estiba { margin-bottom: 12px; align-items: end; }
 .pagina-estiba .lista-cuadrillas details.agregar[open] { flex-basis: 100%; }
+/* Tableta y celular: 44 px para el dedo. La clase repetida gana a la altura de escritorio del ERP (.erp-contenido input…). */
+@media (max-width: 900px) {
+  .estibaje.estibaje.estibaje label input, .estibaje.estibaje.estibaje label select, .estibaje .boton { min-height: 44px; }
+}
