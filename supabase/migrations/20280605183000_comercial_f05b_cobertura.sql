@@ -1,7 +1,7 @@
 -- F05-B. Simulación global por lote. Sin escrituras ni reservas implícitas.
 create function public.f05b__cobertura()
 returns table (origen text, documento uuid, renglon uuid, libre numeric, espera numeric, ajena numeric, envasar numeric)
-language plpgsql stable security definer set search_path = public as $
+language plpgsql stable security definer set search_path = public as $$
 declare
   v record;
   l record;
@@ -76,7 +76,7 @@ begin
     end if;
     return next;
   end loop;
-end $;
+end $$;
 revoke all on function public.f05b__cobertura() from public, anon, authenticated;
 do $cambio$
 declare
