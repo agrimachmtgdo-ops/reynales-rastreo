@@ -53,6 +53,7 @@ export interface DatosCrudos {
   plan?: PlanAprobado | null;
   materias?: FilaMateria[];
   arribos?: ArriboMP[];
+  producido_hoy?: { producto_id: string; kg: number }[];
   producido?: { producto_id: string; kg: number }[];
 }
 
@@ -107,8 +108,11 @@ export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): Da
   const fechasParada = new Set(listaParadas.filter((p) => !p.linea_id && p.horas == null).map((p) => p.fecha));
   const aprobado = d.plan ? { ...d.plan, dias: (d.plan.dias ?? []).map((x) => ({ ...x, kg: Number(x.kg) || 0 })) } : null;
   const producidoHoy = new Map<string, number>();
-  for (const l of d.existencias ?? []) {
-    if (l.fecha_produccion === hoy) producidoHoy.set(baseDe(l.producto_id), (producidoHoy.get(baseDe(l.producto_id)) ?? 0) + (Number(l.kg) || 0));
+  // F05-C. Una carga o un envasado cambia el saldo, pero no la producción del turno.
+  // Compatibilidad con servidores anteriores al nuevo campo, incluso durante la reversión.
+  const entradasHoy = d.producido_hoy ?? (d.existencias ?? []).filter((l) => l.fecha_produccion === hoy);
+  for (const l of entradasHoy) {
+    producidoHoy.set(baseDe(l.producto_id), (producidoHoy.get(baseDe(l.producto_id)) ?? 0) + (Number(l.kg) || 0));
   }
   const planificados = lista.filter((p) => p.activo && p.se_planifica && !p.producto_base_id);
   const planes = planificados.map((p) => {
