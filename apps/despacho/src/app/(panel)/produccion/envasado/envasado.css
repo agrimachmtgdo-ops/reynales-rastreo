@@ -7,7 +7,7 @@
 .ev-volver { font-size: 12px; line-height: 16px; color: var(--gris); text-decoration: none; }
 .ev-volver:hover { color: var(--verde-oscuro); text-decoration: underline; }
 .ev-bajada { margin: 0; max-width: 72ch; color: var(--gris); }
-.ev-boton-chico { min-height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.ev-boton-chico { min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 
 .ev-form { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .ev-columna, .ev-lateral { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -33,7 +33,7 @@
 .ev-grupo { display: flex; flex-direction: column; gap: 6px; }
 .ev-etiqueta { font-weight: 600; }
 .ev-alternar { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--c-relleno, #f3efe8); border-radius: 8px; align-self: flex-start; }
-.ev-alternar button { min-height: 28px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--gris); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.ev-alternar button { min-height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--gris); background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .ev-alternar button.activo { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 2px rgba(43, 29, 16, .12); }
 
 .ev-campos3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -41,7 +41,7 @@
 .ev-vacio { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13px; line-height: 18px; color: inherit; cursor: pointer; }
 .ev-vacio input { margin-top: 2px; width: 16px; height: 16px; flex: none; }
 .ev-campos3 label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; min-width: 0; }
-.ev-campos3 input { min-height: 32px; padding: 4px 10px; font: inherit; font-weight: 400; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; background: var(--superficie); }
+.ev-campos3 input { min-height: 40px; padding: 4px 10px; font: inherit; font-weight: 400; border: 1px solid var(--borde-control, var(--borde)); border-radius: 8px; background: var(--superficie); }
 .ev-campos3 input[aria-invalid='true'] { border-color: var(--rojo); }
 .ev-solo-lectura { background: var(--c-cabecera, #f7f4ef) !important; color: var(--gris); }
 .ev-linea-lote { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--verde-suave); color: var(--tinta); font-size: 12px; line-height: 16px; }
@@ -53,8 +53,8 @@
 
 .ev-firmar .pl-firma { grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; margin: 0; }
 .ev-firmar .pl-firma label { gap: 4px; font-size: 13px; }
-.ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 32px; font-size: 13px; padding: 4px 10px; border-width: 1px; border-radius: 8px; }
-.ev-boton { width: 100%; min-height: 36px; font-size: 13px; font-weight: 700; }
+.ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 40px; font-size: 13px; padding: 4px 10px; border-width: 1px; border-radius: 8px; }
+.ev-boton { width: 100%; min-height: 44px; font-size: 13px; font-weight: 700; }
 
 .ev-recientes ul { list-style: none; margin: 0; padding: 0; }
 .ev-recientes li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--c-linea, #f0ebe2); }
