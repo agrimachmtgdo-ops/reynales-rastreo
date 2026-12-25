@@ -76,6 +76,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/compras/regularizacion;Compras y Acopio;Sí;Sí;Sí;Sí;Sí;;
 /erp/conciliacion;Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/consolidado;Finanzas;Sí;Sí;Sí;Sí;Sí;;
+/erp/cuadre;Finanzas;Sí;Por revisar;Por revisar;Por revisar;Por revisar;;Revisar en los cuatro anchos antes de publicar F7.
 /erp/cuentas;Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/despacho;Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
 /erp/despacho/exportaciones;Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
@@ -86,6 +87,8 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/informes;Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/pagos;Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/posicion;Finanzas;Sí;Sí;Sí;Sí;Sí;;
+/erp/prestamos;Finanzas;Sí;Por revisar;Por revisar;Por revisar;Por revisar;;Revisar en los cuatro anchos antes de publicar F7.
+/erp/prevision;Finanzas;Sí;Por revisar;Por revisar;Por revisar;Por revisar;;Revisar en los cuatro anchos antes de publicar F7.
 /erp/propuestas;Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/proveedores/[id];Finanzas;Sí;Sí;Sí;Sí;Sí;;
 /erp/resumen;Finanzas;No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp/posicion.;
