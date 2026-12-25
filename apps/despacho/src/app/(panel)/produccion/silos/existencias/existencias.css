@@ -1,0 +1,45 @@
+/* Existencias de harina en silos (consulta de gerencia). Tarjetas y sellos salen de mezcla.css; las cifras, de confiabilidad.css. */
+.ex .ex-resumen { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ex-silos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.ex-silo h2 { font-size: 20px; }
+.ex-silo header p { margin-top: 2px; }
+.ex-pasado { border-color: var(--rojo-borde); }
+.ex .ex-sellos { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex .ex-sellos .mz-sello { white-space: normal; }
+.ex-saldo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--c-suave, var(--gris)); font-size: 14px; }
+.ex-saldo strong { color: var(--c-titulo, var(--texto)); font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ex-ocupacion { display: grid; gap: 4px; color: var(--c-suave, var(--gris)); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ex-barra { height: 12px; overflow: hidden; border: 1px solid var(--c-linea-fuerte, var(--borde-fuerte)); border-radius: 6px; background: var(--c-relleno, var(--superficie-suave)); }
+.ex-barra i { display: block; height: 100%; background: var(--c-marca, var(--verde)); }
+.ex-pasado .ex-barra i { background: var(--rojo); }
+.ex-motivos { margin: 0; padding: 0 0 0 18px; color: var(--rojo); font-size: 13.5px; line-height: 1.4; }
+.ex-datos { display: grid; gap: 8px; margin: 0; }
+.ex-datos > div { padding-top: 8px; border-top: 1px solid var(--c-linea, var(--borde)); }
+.ex-datos dt { color: var(--c-suave, var(--gris)); font-size: 13px; }
+.ex-datos dd { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ex-linea { display: block; }
+.ex .ex-alerta { color: var(--aviso-texto); }
+.ex-silo > .boton { min-height: 44px; margin-top: auto; }
+.ex-detalle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
+.ex-detalle > div { display: grid; gap: 8px; align-content: start; }
+.ex-balance { margin: 0; }
+.ex-balance > div, .ex-lotes li, .ex-movimientos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--c-linea, var(--borde)); font-size: 14px; }
+.ex-balance dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ex-balance .ex-total { border-bottom: 0; font-size: 16px; font-weight: 700; }
+.ex-lotes, .ex-movimientos { margin: 0; padding: 0; list-style: none; }
+.ex-lotes li { align-items: center; }
+.ex-lotes li > :is(a, small) { flex: 1 1 100%; }
+.ex-movimientos li { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; }
+.ex-movimientos :is(time, strong) { font-variant-numeric: tabular-nums; }
+.ex-movimientos small { display: block; color: var(--c-suave, var(--gris)); font-size: 13px; }
+.ex :is(.ex-lotes, .ex-movimientos, .mz-cabeza) a { display: inline-flex; align-items: center; min-height: 32px; }
+@media (max-width: 1100px) { .ex .ex-resumen, .ex-silos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .ex .ex-resumen { gap: 8px; }
+  .ex .ex-resumen > div { padding: 12px; }
+  .ex .ex-resumen dd { font-size: 19px; }
+  .ex-silos, .ex-detalle { grid-template-columns: minmax(0, 1fr); }
+  .ex-movimientos li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ex-movimientos time { grid-column: 1 / -1; color: var(--c-suave, var(--gris)); font-size: 13px; }
+  .ex :is(.ex-lotes, .ex-movimientos, .mz-cabeza) a { min-height: 44px; }
+}

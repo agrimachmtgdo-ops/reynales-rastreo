@@ -112,6 +112,7 @@ const DEFINICION: DefGrupo[] = [
     { href: '/produccion/silos', modulo: 'planta', texto: 'Silos', icono: 'silos', claves: 'conteo existencias stock', ver: (p) => p.veBalance,
       sub: [
         { href: '/produccion/silos', texto: 'Conteo', ver: (p) => p.veBalance },
+        { href: '/produccion/silos/existencias', texto: 'Existencias de harina', claves: 'saldo ocupacion capacidad libre envasado gerencia', ver: (p) => p.veExistenciasSilos },
         { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
       ] },
     { href: '/produccion/confiabilidad', modulo: 'planta', texto: 'Confiabilidad', icono: 'balance', claves: 'inventario fisico teorico conteo corte controles diferencias capacidad', ver: (p) => p.veBalance,

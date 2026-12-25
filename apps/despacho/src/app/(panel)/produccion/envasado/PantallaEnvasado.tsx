@@ -24,7 +24,8 @@ const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-
  * Obs. 44 · Pantalla «Envasado» (Producción › Envasado; en la tableta de planta, /planta/envasar-silo).
  * La harina se envasa días después, sin turno abierto: sale primero el lote más antiguo del silo
  * y cada saco lleva la fecha de producción de su lote. El tope lo pone la base (obs. 48).
- * Conteo a ciegas: los saldos no se mandan al navegador; se dicen después de registrar.
+ * Conteo a ciegas: los saldos no se mandan al navegador. Gerencia los consulta aparte, en Silos › Existencias de harina.
+ * Si no se pueden leer los lotes, se dice: un error no es un silo vacío.
  */
 export default async function PantallaEnvasado({ silo: siloParam, linea, volver }: { silo?: string; linea?: string; volver: { href: string; texto: string } }) {
   const supabase = await crearClienteServidor();
@@ -43,7 +44,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, volver 
     supabase.from('lotes_producidos').select('codigo').like('codigo', 'PT-%').limit(1000),
   ]);
   const silosBase = (sil ?? []) as { id: string; codigo: string; nombre: string | null; linea_id: string }[];
-  const [{ data: lot }, { data: porRevisar }] = await Promise.all([
+  const [{ data: lot, error: errLotes }, { data: porRevisar }] = await Promise.all([
     supabase.from('lotes_producidos').select('codigo, fecha_produccion, silo_id, creado_en')
       .in('silo_id', silosBase.length ? silosBase.map((s) => s.id) : NINGUNO)
       .eq('clase', 'terminado').eq('presentacion', 'granel').gt('saldo_kg', 0).order('creado_en').order('codigo'),
@@ -85,7 +86,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, volver 
       {error ? <div role="alert" className="mensaje-error">{detalleError(error)}</div>
         : errEnv && /nave/.test(errEnv.message) ? <div role="alert" className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
           : errEnv ? <div role="alert" className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
-            : <FormularioEnvasado silos={silos} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial}
+            : <FormularioEnvasado silos={silos} lecturaFallida={!!errLotes} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial}
                 naves={navesSugeridas(((recientes ?? []) as { nave: string | null }[]).map((r) => r.nave), 8)}
                 codigoPtActivo={pt === true} codigosPt={((pts ?? []) as { codigo: string }[]).map((x) => x.codigo)} />}
 

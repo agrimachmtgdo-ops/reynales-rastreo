@@ -23,11 +23,11 @@ function ahoraLaPaz(): string {
 
 /**
  * Obs. 44, 48, 49 y 57 · Envasado desde silo (diseño Subframe «Envasar desde silo»): silo, presentación y cantidad,
- * destino con nave; a la derecha el resumen y la firma. El saldo del sistema se dice recién después de registrar.
+ * destino con nave; a la derecha el resumen y la firma. No recibe saldos: el conteo es a ciegas.
  * En el celular, una columna y el botón principal fijo abajo.
  */
-export default function FormularioEnvasado({ silos, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt }: {
-  silos: SiloHarina[]; productos: ProductoHarina[]; jefes: { id: string; nombre: string }[]; naves: string[];
+export default function FormularioEnvasado({ silos, lecturaFallida = false, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt }: {
+  silos: SiloHarina[]; lecturaFallida?: boolean; productos: ProductoHarina[]; jefes: { id: string; nombre: string }[]; naves: string[];
   siloInicial?: string; codigoPtActivo: boolean; codigosPt: string[];
 }) {
   const [estado, accion, pendiente] = useActionState<Resultado | null, FormData>(envasarDesdeSilo, null);
@@ -79,6 +79,9 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
       <div className="ev-columna">
         <section className="ev-tarjeta" aria-labelledby="ev-t1">
           <h2 id="ev-t1" className="ev-titulo"><span className="ev-num">1</span>¿De qué silo sale?</h2>
+          {lecturaFallida && (
+            <div role="alert" className="mensaje-error">No se pudo leer qué lotes hay en los silos. No significa que estén vacíos: vuelva a cargar la página antes de envasar.</div>
+          )}
           <div className="ev-silos">
             {silos.map((s) => {
               const primero = s.lotes[0];
@@ -86,13 +89,16 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
                 <button key={s.id} type="button" className={`ev-silo${siloId === s.id ? ' activo' : ''}`} aria-pressed={siloId === s.id}
                   disabled={!s.lotes.length} onClick={() => { setSiloId(s.id); setProductoId(''); }}>
                   <span className="ev-silo-cod">{s.codigo}</span>
-                  <strong>{s.lotes.length ? 'Con harina' : 'Vacío'}</strong>
-                  <span className="ev-silo-lote">{primero ? `${primero.codigo} · ${fechaCorta(primero.fecha_produccion)}${s.lotes.length > 1 ? ` +${s.lotes.length - 1}` : ''}` : 'Sin lote'}</span>
+                  <strong>{lecturaFallida ? 'Sin información' : s.lotes.length ? 'Con saldo registrado' : 'Sin saldo registrado'}</strong>
+                  <span className="ev-silo-lote">{primero ? `${primero.codigo} · ${fechaCorta(primero.fecha_produccion)}${s.lotes.length > 1 ? ` +${s.lotes.length - 1}` : ''}` : lecturaFallida ? 'No se pudo leer' : 'Sin lote con saldo'}</span>
                 </button>
               );
             })}
             {silos.length === 0 && <p className="ev-ayuda">No hay silos de producto de una línea con producción estimada (Catálogos › Planta › Silos).</p>}
           </div>
+          {!lecturaFallida && silos.some((s) => !s.lotes.length) && (
+            <p className="ev-ayuda">«Sin saldo registrado» no quiere decir vacío. Si ese silo tiene harina, avise a Producción: falta cargar un turno o conciliar.</p>
+          )}
           {silo && silo.lotes.length > 1 && (
             <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)})`).join(' · ')}</p>
           )}
@@ -119,9 +125,9 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
           </div>
           <div className="ev-campos3">
             <label>{p.unidad === 'big bags' ? 'Big bags' : 'Sacos'}
-              <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Ej. 20"
+              <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Lo contado"
                 readOnly={confirmado} />
-              {silo && !contado && <span className="ev-ayuda">Escriba lo que se contó y confirme. El saldo del sistema se muestra después de registrar.</span>}
+              {silo && !contado && <span className="ev-ayuda">Cuente, escriba lo contado y confirme. No use un número calculado ni el de otro envasado.</span>}
             </label>
             {pres === 'big_bag_1200' ? (
               <label>Peso real de balanza (kg)
@@ -130,8 +136,9 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             ) : (
               <label>Peso por saco<input value={`${p.kg} kg`} readOnly tabIndex={-1} className="ev-solo-lectura" /></label>
             )}
-            <label>Fecha y hora
+            <label>¿Cuándo se envasó?
               <input type="datetime-local" name="envasado_en" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
+              <span className="ev-ayuda">La hora real, no la de este registro.</span>
             </label>
           </div>
           {silo && (
@@ -187,7 +194,7 @@ export default function FormularioEnvasado({ silos, productos, jefes, naves, sil
             <strong>{n0(kg)} kg</strong>
             <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg`}` : 'Escriba la cantidad'}</span>
           </div>
-          {silo && contado && <p className="ev-ayuda">Al registrar se compara con el sistema y se le muestra la diferencia.</p>}
+          {silo && contado && <p className="ev-ayuda">Al registrar se compara con el sistema. Si no coincide, gerencia recibe un aviso.</p>}
         </section>
 
         <section className="ev-tarjeta ev-firmar" aria-labelledby="ev-firma">

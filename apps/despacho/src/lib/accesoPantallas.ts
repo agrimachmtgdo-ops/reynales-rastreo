@@ -35,6 +35,7 @@ const PANTALLAS: [RegExp, Ver][] = [
   [/^\/pedidos\/[0-9a-f-]{36}$/i, (p) => consultaDespacho(p) || veFinanzasErp(p) || tiene(p, 'tesoreria')],
   [/^\/pedidos\/cotizaciones\/[0-9a-f-]{36}(\/editar)?$/i, cotizaciones],
   [/^\/programa\/[0-9a-f-]{36}$/i, consultaDespacho],
+  [/^\/produccion\/silos\/existencias$/, (p) => direccion(p) || p.veExistenciasSilos],
 ];
 
 /** Descargas: el mismo permiso que su pantalla. */

@@ -97,7 +97,8 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   return { ok: true, mensaje: [
     `Envasado registrado desde ${r.silo ?? 'el silo'}: ${partes}${nave ? ` · ${nave}` : ''}.`,
     r.ajuste_kg ? `Con el conteo firmado, ${kgTexto(r.ajuste_kg)} más que el sistema quedaron como ajuste.` : '',
-    cierre || `Queda en el silo ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
+    // Conteo a ciegas: no se dice cuánto queda, porque sería el número esperado del próximo envasado de este silo.
+    cierre,
     resultadoEnvasado(r, Boolean(cierre)),
     !cierre && r.propone_cierre_lote ? 'El silo quedó vacío: cuente 0 en Conteo de silos y cierre el lote desde su fila.' : '',
   ].filter(Boolean).join(' ') };
