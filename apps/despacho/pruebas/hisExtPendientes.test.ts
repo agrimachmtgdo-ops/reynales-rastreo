@@ -13,7 +13,7 @@ test('el pendiente dice responsable, fecha y cantidad', () => {
 });
 test('un turno cerrado sin declarar deja provisionales el silo de HIS-EXT y el de soya', () => {
   assert.deepEqual([...silosProvisionales([t({})])], ['H-1', 'S-1']);
-  assert.equal(textoProvisional([t({}), t({ pendiente_kg: 800 })])!.hasta, '5.000 kg');
+  assert.equal(textoProvisional([t({}), t({ pendiente_kg: 800 })])!.hasta, '5.800 kg');
 });
 test('un turno abierto se lista, pero todavía no vuelve provisional ningún saldo', () => {
   const a = [t({ estado: 'abierto' })];
