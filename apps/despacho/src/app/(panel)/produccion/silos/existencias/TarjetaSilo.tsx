@@ -10,7 +10,7 @@ const toneladas = (n: number) => `${(n / 1000).toLocaleString('es-BO', { minimum
 function control(s: SiloExistencia): string {
   const c = s.control;
   if (!c) return 'Nunca se contó';
-  return `${c.tipo === 'cierre' ? 'Declarado vacío' : `${kilos(Number(c.fisico_kg))} contados`} · ${fechaHoraBo(c.en)}${c.posteriores ? `, con ${c.posteriores} ${c.posteriores === 1 ? 'movimiento' : 'movimientos'} después` : ''}`;
+  return `${c.tipo === 'cierre' ? (c.comprobado ? 'Vacío comprobado' : 'Declarado vacío, sin comprobar') : `${kilos(Number(c.fisico_kg))} contados`} · ${fechaHoraBo(c.en)}${c.posteriores ? `, con ${c.posteriores} ${c.posteriores === 1 ? 'movimiento' : 'movimientos'} después` : ''}`;
 }
 
 /** Barra de llenado. Lo que pasa de la capacidad se dibuja aparte: nunca se recorta en 100 %. */

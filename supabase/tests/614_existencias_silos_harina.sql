@@ -141,8 +141,8 @@ select pg_temp.verificar(pg_temp.b(2) = '0/10000/0/0/0/0' and pg_temp.ex(2) -> '
 select gen_random_uuid() as u \gset
 select pg_temp.envasar('A', 1, 200, pg_temp.ts(1, '17:00'), jsonb_build_object('uid', :'u', 'silo_vacio', true)) \g /dev/null
 select public.cerrar_lote_al_envasar(:'u') \g /dev/null
-select pg_temp.verificar((pg_temp.ex(1) ->> 'saldo_kg')::numeric = 0 and pg_temp.ex(1) -> 'control' ->> 'tipo' = 'cierre' and (pg_temp.ex(1) -> 'control' ->> 'en')::timestamptz = pg_temp.ts(1, '17:00')
-                     and (pg_temp.ex(1) -> 'control' ->> 'posteriores')::int = 0 and pg_temp.cuadra(), 'vaciado al envasar: control físico a su hora y sin movimientos posteriores');
+select pg_temp.verificar((pg_temp.ex(1) ->> 'saldo_kg')::numeric = 0 and pg_temp.ex(1) -> 'control' ->> 'tipo' = 'cierre' and pg_temp.ex(1) -> 'control' ->> 'comprobado' = 'false' and (pg_temp.ex(1) -> 'control' ->> 'en')::timestamptz = pg_temp.ts(1, '17:00')
+                     and (pg_temp.ex(1) -> 'control' ->> 'posteriores')::int = 0 and pg_temp.cuadra(), 'declarado vacío al envasar: queda a su hora, pero no cuenta como comprobado');
 
 -- 5 · Conteo físico con diferencia, a mitad de un turno: el turno entra por partes.
 select public.registrar_conteo_silo(pg_temp.silo('A', 3), jsonb_build_object('kg', 2050, 'jefe_id', :'jefe', 'pin', '6141', 'medido_en', pg_temp.ts(1, '02:00'))) ->> 'estado' as e3 \gset

@@ -14,7 +14,7 @@ export type ClaseMovimiento = 'inicial' | 'produccion' | 'transferencia_recibida
 export interface MovimientoSilo { en: string; registrado_en: string; clase: ClaseMovimiento; kg: number; turno_id: string | null; envasado_id: string | null }
 export interface SiloExistencia {
   id: string; codigo: string; nombre: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada'; saldo_kg: number | null; movimientos: number;
-  control: { en: string; tipo: 'cierre' | 'conteo'; fisico_kg: number; libros_kg: number | null; posteriores: number; tolerancia_pct: number } | null;
+  control: { en: string; tipo: 'cierre' | 'conteo'; comprobado: boolean; fisico_kg: number; libros_kg: number | null; posteriores: number; tolerancia_pct: number } | null;
   conteo_por_aprobar: { en: string; contado_kg: number; sistema_kg: number } | null;
   balance: BalanceSilo; turno_pendiente: { abierto: boolean; texto: string } | null;
   /** null al consultar una fecha pasada: la Calidad de entonces no se puede afirmar. */
@@ -114,13 +114,14 @@ export function estadoSilo(s: SiloExistencia, todos: SiloExistencia[], ahora: st
   const quieto = !!c && Number(c.posteriores) === 0;
   const reciente = !!c && Date.parse(ahora) - Date.parse(c.en) <= DIAS_CONTEO * 86_400_000;
   let existencia: Existencia;
-  if (saldo <= MARGEN_KG) existencia = c && quieto && Number(c.fisico_kg) === 0 && !conciliar.length ? 'vacio_comprobado' : 'sin_saldo';
+  if (saldo <= MARGEN_KG) existencia = c?.comprobado && quieto && Number(c.fisico_kg) === 0 && !conciliar.length ? 'vacio_comprobado' : 'sin_saldo';
   else existencia = c?.tipo === 'conteo' && quieto && reciente && conteoCoincide && !conciliar.length ? 'comprobada' : 'estimada';
   const conCap = cap != null && cap > 0;
   const pct = conCap ? (saldo / cap) * 100 : null;
   const capacidad: Capacidad | null = !conCap ? null : exceso > 0 ? 'exceso' : saldo >= cap - MARGEN_KG ? 'alcanzada' : pct! >= PCT_PROXIMO ? 'proximo' : null;
   const confianza: Confianza = conciliar.length ? { nivel: 'Baja', motivo: 'Tiene diferencias por conciliar.' }
     : existencia === 'comprobada' || existencia === 'vacio_comprobado' ? { nivel: 'Alta', motivo: 'Coincide con el último control físico.' }
+      : c && !c.comprobado ? { nivel: 'Baja', motivo: 'Se declaró vacío al envasar, sin comprobación física.' }
       : c && reciente ? { nivel: 'Media', motivo: 'Calculado desde un control físico de los últimos 7 días.' }
         : { nivel: 'Baja', motivo: c ? 'El último control físico tiene más de 7 días.' : 'Nunca se contó.' };
   return { existencia, capacidad, conciliar, exceso_kg: exceso, libre_kg: conCap ? Math.max(cap - saldo, 0) : null, ocupacion_pct: pct, confianza };
