@@ -81,6 +81,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280601183000_f05_tablero_atencion.sql ]] && continue
   [[ "$f" == *20280602183000_f06_recuperacion.sql ]] && continue
   [[ "$f" == *20280604183000_comercial_f05a_demanda.sql ]] && continue
+  # Cierre del día con cada concepto declarado: usa las funciones de turnos que se aplican al final; va al final, con su prueba.
+  [[ "$f" == *20280607000100_cierre_dia_captura.sql ]] && continue
   [[ "$f" == *20280530000100_calidad_rechazo_reproceso.sql ]] && continue
   [[ "$f" == *20280531000100_conteo_detallado.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
@@ -3370,6 +3372,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/estibaje-antes.
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/estibaje-antes.sql - || { echo "FALLÓ: la reversión del estibaje de ventas locales no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280603120000_estibaje_ventas_locales.sql
 bash tests/611_estibaje_simultaneo.sh "$DB"
+# Cierre del día con cada concepto declarado: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280607000100_cierre_dia_captura (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/cierre-captura-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280607000100_cierre_dia_captura.sql
+"${PSQL[@]}" -d "$DB" -f tests/612_cierre_dia_captura.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280607000100_cierre_dia_captura.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/cierre-captura-antes.sql - || { echo "FALLÓ: la reversión del cierre del día no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280607000100_cierre_dia_captura.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

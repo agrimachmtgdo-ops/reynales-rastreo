@@ -9835,6 +9835,70 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .cd-clasificar form { margin-top: 12px; }
 .cd-traza, .cd-lista { margin: 0; font-size: 13.5px; }
 .cd-lista { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+/* Cierre del día con cada concepto declarado (Yacuiba): fila alineada de concepto, kg, punto y estado. */
+.cd-captura { grid-template-columns: minmax(0, 1fr) 330px; }
+.cd-captura .cd-principal { container-type: inline-size; }
+.cd-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0; }
+.cd-cifras > div { padding: 8px var(--e12, 12px); border-radius: 8px; background: var(--c-relleno, #f4efe6); }
+.cd-cifras dt { font-size: 12.5px; color: var(--c-suave, #6b5a4a); }
+.cd-cifras dd { margin: 0; font-size: var(--t17, 17px); font-weight: 700; color: var(--c-titulo, #2b1d10); font-variant-numeric: tabular-nums; }
+.cd-cifras .atencion { background: var(--ambar-suave, #fdf3d0); }
+.cd-cifras .atencion dd { color: var(--aviso-texto, #5a4300); }
+.cd-tabla.cd-turnos, .cd-tabla.cd-mov { min-width: 0; }
+.cd-turnos td { vertical-align: middle; }
+.cd-guia { margin: 0; padding: 4px var(--e12, 12px); border-inline-start: 3px solid var(--dorado); font-size: var(--t14, 14px); }
+.cd-tarjeta h2 .cd-subtotal { font-size: var(--t14, 14px); font-weight: 600; color: var(--c-suave, #6b5a4a); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cd-conceptos { display: flex; flex-direction: column; }
+.cd-concepto { display: grid; grid-template-columns: minmax(130px, 1.3fr) 130px minmax(140px, 1fr) 118px auto; align-items: center; gap: 6px 10px; padding: 8px 0; }
+.cd-concepto + .cd-concepto { border-top: 1px solid var(--c-linea, #e6dccb); }
+.cd-concepto:last-child { padding-bottom: 0; }
+.cd-concepto .cd-nombre { gap: 0; font-size: var(--t14, 14px); overflow-wrap: anywhere; }
+.cd-concepto .cd-kg input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.cd-concepto :is(input:not([type="checkbox"]), select) { min-height: 44px; }
+.cd-concepto select { width: 100%; min-width: 0; font-size: var(--t14, 14px); }
+.cd-concepto .rp-pildora { align-self: center; justify-self: start; white-space: nowrap; }
+.cd-concepto .cd-sin { flex-direction: row; align-items: center; gap: 6px; min-height: 44px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cd-concepto .cd-sin input { width: 18px; height: 18px; margin: 0; padding: 0; }
+.cd-concepto .cd-nota-sin, .cd-concepto .error-campo { grid-column: 1 / -1; margin: 0; }
+.cd-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--e12, 12px) var(--e16, 16px); align-items: end; }
+.cd-tres :is(input, select) { width: 100%; min-width: 0; min-height: 44px; }
+.cd-tres .cd-ancho { grid-column: 1 / -1; }
+.cd-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e12, 12px); }
+.cd-acciones .boton { min-height: 44px; }
+.cd-balance-dia { gap: 8px; }
+.cd-balance-dia h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cd-balance-dia h3 { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--c-linea, #e6dccb); font-size: var(--t14, 14px); }
+.cd-balance-dia dl { gap: 6px; font-size: var(--t14, 14px); }
+.cd-balance-dia dd { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cd-balance-dia :is(dt, dd) small { display: block; font-size: 12px; font-weight: 400; color: var(--c-suave, #6b5a4a); }
+.cd-balance-dia .falta dd { color: var(--aviso-texto, #5a4300); }
+.cd-balance-dia .cd-total { padding-top: 0; border-top: 0; }
+.cd-avance { width: 100%; height: 8px; accent-color: var(--verde); }
+.cd-tira { display: none; }
+.dialogo-confirmar.cd-movimientos { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.cd-mov .cd-mov-grupo th { padding-top: 10px; color: var(--c-titulo, #2b1d10); font-size: 13px; background: var(--c-cabecera, #f7fbf8); }
+.cd-mov td { overflow-wrap: anywhere; }
+@container (max-width: 695px) {
+  .cd-concepto { grid-template-columns: minmax(0, 1fr) 130px 118px; }
+  .cd-concepto .cd-nombre { grid-column: 1; }
+  .cd-concepto .rp-pildora { grid-column: 3; grid-row: 1; justify-self: end; }
+  .cd-concepto select { grid-column: 1 / 3; }
+  .cd-concepto .cd-sin { grid-column: 3; justify-self: end; }
+}
+@container (max-width: 480px) {
+  .cd-concepto { grid-template-columns: minmax(0, 1fr) 130px; }
+  .cd-concepto .cd-kg { grid-column: 2; grid-row: 1; }
+  .cd-concepto .rp-pildora { grid-column: 1; grid-row: 2; justify-self: start; }
+  .cd-concepto .cd-sin { grid-column: 2; grid-row: 2; }
+  .cd-concepto select { grid-column: 1 / -1; }
+}
+@media (max-width: 1180px) { .cd-captura { grid-template-columns: minmax(0, 1fr); } .cd-captura .cd-lateral { position: static; } }
+@media screen and (max-width: 1180px) {
+  /* Sin columna lateral a la vista, lo esencial del balance acompaña mientras se escribe. */
+  .cd-tira { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px var(--e16, 16px); padding: 8px var(--e12, 12px); border: 1px solid var(--c-linea-marca, #cfe3d6); border-radius: 8px; background: var(--c-palido, #e3f4e9); color: var(--c-texto, #2b1d10); font-size: 13px; }
+  .cd-tira strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+}
+@media screen and (max-width: 900px) { .cd-tira { top: 56px; } .cd-acciones .boton { flex: 1 1 160px; } }
 .cd-fila-dia { background: var(--c-cabecera, #f7fbf8); }
 .cd-fila-dia.por-aprobar { background: #fff8e6; }
 .tn-cierre-dia { margin-top: 8px; }
