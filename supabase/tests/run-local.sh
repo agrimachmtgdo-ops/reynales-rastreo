@@ -79,9 +79,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280529184500_f03_proforma_venta.sql ]] && continue
   [[ "$f" == *20280531183000_f04_seguimiento_comercial.sql ]] && continue
   [[ "$f" == *20280601183000_f05_tablero_atencion.sql ]] && continue
+  [[ "$f" == *20280602183000_f06_recuperacion.sql ]] && continue
   [[ "$f" == *20280530000100_calidad_rechazo_reproceso.sql ]] && continue
   [[ "$f" == *20280531000100_conteo_detallado.sql ]] && continue
-  [[ "$f" == *20280531210000_carga_local_disponible.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -92,6 +92,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
   [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
+  [[ "$f" == *20280531210000_carga_local_disponible.sql ]] && continue
   # Turnos · E1 de la prueba de punta a punta (existencias de harina y silos): después de E4, con su prueba.
   [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
   [[ "$f" == *20271222000100_turnos_e2_balance_harina.sql ]] && continue
@@ -3333,7 +3334,7 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/recepcion-antes
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/recepcion-antes.sql - || { echo "FALLÓ: la reversión de los controles de recepción no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280520000100_recepcion_controles.sql
 # Orden de aplicación: 515, 517, 518, 519, 521, 522, 523, 525, 526, 527, 528 y 529 (cada una redefine funciones de la anterior).
-for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance" "20280521000100_his_ext_por_registro 594_his_ext_por_registro" "20280522000100_inventario_al_corte 595_inventario_al_corte" "20280523000100_his_ext_provisional 596_his_ext_provisional" "20280525000100_lote_vuelve_a_analisis 599_lote_vuelve_a_analisis" "20280526000100_origen_horas_produccion 602_origen_horas_produccion" "20280527000100_f01_salidas_reales 603_f01_salidas_reales" "20280528000100_silos_harina_conteo_reparto 604_silos_harina_conteo_reparto" "20280529000100_confiabilidad_planta 605_confiabilidad_planta" "20280529153000_f01b_porteria_logistica 605b_f01b_porteria_logistica" "20280529184500_f03_proforma_venta 605c_f03_proforma_venta" "20280530000100_calidad_rechazo_reproceso 606_calidad_rechazo_reproceso" "20280531000100_conteo_detallado 607_conteo_detallado" "20280531183000_f04_seguimiento_comercial 607b_f04_seguimiento_comercial" "20280601183000_f05_tablero_atencion 608b_f05_tablero_atencion" "20280531210000_carga_local_disponible 608_carga_local_disponible"; do
+for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcional_turno" "20280517000100_dispositivos_en_servicio 591_dispositivos_en_servicio" "20280518000100_extrusion_continua 592_extrusion_continua" "20280519000100_soya_leche_balance 593_soya_leche_balance" "20280521000100_his_ext_por_registro 594_his_ext_por_registro" "20280522000100_inventario_al_corte 595_inventario_al_corte" "20280523000100_his_ext_provisional 596_his_ext_provisional" "20280525000100_lote_vuelve_a_analisis 599_lote_vuelve_a_analisis" "20280526000100_origen_horas_produccion 602_origen_horas_produccion" "20280527000100_f01_salidas_reales 603_f01_salidas_reales" "20280528000100_silos_harina_conteo_reparto 604_silos_harina_conteo_reparto" "20280529000100_confiabilidad_planta 605_confiabilidad_planta" "20280529153000_f01b_porteria_logistica 605b_f01b_porteria_logistica" "20280529184500_f03_proforma_venta 605c_f03_proforma_venta" "20280530000100_calidad_rechazo_reproceso 606_calidad_rechazo_reproceso" "20280531000100_conteo_detallado 607_conteo_detallado" "20280531183000_f04_seguimiento_comercial 607b_f04_seguimiento_comercial" "20280601183000_f05_tablero_atencion 608b_f05_tablero_atencion" "20280602183000_f06_recuperacion 609b_f06_recuperacion"; do
   read -r mig prueba <<< "$par"
   echo "→ $mig (la reversión deja la estructura igual)"
   pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/extrusion-antes.sql
@@ -3351,6 +3352,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+# Carga local con varios lotes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280531210000_carga_local_disponible (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/carga-local-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280531210000_carga_local_disponible.sql
+"${PSQL[@]}" -d "$DB" -f tests/608_carga_local_disponible.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280531210000_carga_local_disponible.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/carga-local-antes.sql - || { echo "FALLÓ: la reversión de la carga local no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280531210000_carga_local_disponible.sql
 # Estibaje de ventas locales: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
 echo "→ estibaje de ventas locales (con reversión)"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/estibaje-antes.sql
