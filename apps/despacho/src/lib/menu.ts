@@ -113,6 +113,7 @@ const DEFINICION: DefGrupo[] = [
       sub: [
         { href: '/produccion/silos', texto: 'Conteo', ver: (p) => p.veBalance },
         { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
+        { href: '/produccion/silos/capacidad', texto: 'Capacidad medida', claves: 'ensayo densidad volumen altura calibracion dimensiones', ver: (p) => p.veBalance },
       ] },
     { href: '/produccion/confiabilidad', modulo: 'planta', texto: 'Confiabilidad', icono: 'balance', claves: 'inventario fisico teorico conteo corte controles diferencias capacidad', ver: (p) => p.veBalance,
       sub: [
