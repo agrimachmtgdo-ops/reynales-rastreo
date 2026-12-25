@@ -91,6 +91,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
   [[ "$f" == *20280722000100_envasado_horarios.sql ]] && continue
+  # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
+  [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3386,6 +3388,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/envasado-horari
 "${PSQL[@]}" -d "$DB" -f revertir/20280722000100_envasado_horarios.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/envasado-horarios-antes.sql - || { echo "FALLÓ: la reversión del envasado con horario no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280722000100_envasado_horarios.sql
+# Llenado de los silos por rebalse, en simulación (solo lectura): aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280721000100_silos_rebalse_simulacion (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/rebalse-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280721000100_silos_rebalse_simulacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/615_silos_rebalse_simulacion.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280721000100_silos_rebalse_simulacion.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/rebalse-antes.sql - || { echo "FALLÓ: la reversión de la simulación del rebalse no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280721000100_silos_rebalse_simulacion.sql
 # Calidad al dar salida a una venta local: aplica, prueba, revierte (la función vuelve a ser la misma) y vuelve a aplicar.
 echo "→ 20280531230000_salida_local_calidad (con reversión)"
 antes=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.exi__trg_salida'::regproc))")
