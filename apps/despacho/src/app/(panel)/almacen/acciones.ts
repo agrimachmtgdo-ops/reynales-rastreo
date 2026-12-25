@@ -3,6 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
 import { mensajeError } from '@/lib/errores';
+import { leerEstibaje } from '@/lib/estibaLocal';
+import { leerMonto } from '@/lib/erp';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -544,4 +546,45 @@ export async function regularizarCamion(asignacionId: string, _: Resultado | nul
   revalidatePath('/almacen', 'layout');
   revalidatePath('/misiones', 'layout');
   return { ok: true, mensaje: 'Camión en regularización: registre ahora la llegada, los lotes, la balanza, la cuadrilla y el cierre.' };
+}
+
+// Trabajos de estiba sin camión: ventas locales y trabajos internos. Las reglas viven en la base (20280603120000).
+async function rpcEstiba(rpc: string, args: Record<string, unknown>, ok: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc(rpc, args);
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/erp', 'layout');
+  return { ok: true, mensaje: ok };
+}
+
+/** ALMACÉN (el mismo día) O ADMINISTRACIÓN Y GERENCIA (días anteriores): quién cargó una venta local o qué trabajo se hizo después. */
+export async function identificarEstibaje(nota: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const e = leerEstibaje(texto(f, 'estibaje'));
+  if (!e.ok) return { ok: false, mensaje: e.error };
+  return rpcEstiba('estiba_nota_registrar', { p_nota: nota, p: e.datos }, 'Estibaje registrado.');
+}
+
+/** ALMACÉN: trabajo adicional que no es de una venta ni de un camión (traslado, apilado, reclasificación…). */
+export async function registrarTrabajoInterno(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const cantidad = leerMonto(texto(f, 'cantidad'));
+  const efectiva = texto(f, 'efectiva');
+  if (cantidad !== null && (!Number.isInteger(cantidad) || cantidad < 1)) return { ok: false, mensaje: 'Escriba los sacos en número entero.', campo: 'cantidad', errorCampo: 'Número entero.' };
+  if (efectiva && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(efectiva)) return { ok: false, mensaje: 'La fecha y hora no es válida.', campo: 'efectiva', errorCampo: 'Fecha y hora.' };
+  return rpcEstiba('estiba_trabajo_interno', { p: {
+    trabajo_id: texto(f, 'trabajo'), cuadrilla_id: texto(f, 'cuadrilla'), cantidad, referencia: texto(f, 'referencia'), observaciones: texto(f, 'observaciones'),
+    efectiva: efectiva ? `${efectiva}:00-04:00` : null,
+  } }, 'Trabajo registrado.');
+}
+
+/** ALMACÉN O ADMINISTRACIÓN: propone la cantidad correcta (0 si no hubo trabajo). La aprueba otra persona. */
+export async function proponerCorreccionEstiba(labor: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const cantidad = leerMonto(texto(f, 'cantidad'));
+  if (cantidad === null || cantidad < 0 || !Number.isInteger(cantidad)) return { ok: false, mensaje: 'Escriba la cantidad correcta: 0 si no hubo trabajo.', campo: 'cantidad', errorCampo: 'Número entero.' };
+  return rpcEstiba('estiba_correccion_proponer', { p_labor: labor, p_cantidad: cantidad, p_motivo: texto(f, 'motivo') }, 'Corrección propuesta: espera la aprobación de otra persona.');
+}
+
+/** JEFE ADMINISTRATIVO FINANCIERO O GERENTE GENERAL: decide una corrección. */
+export async function decidirCorreccionEstiba(id: string, aprobar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
+  return rpcEstiba('estiba_correccion_decidir', { p_id: id, p_aprobar: aprobar, p_motivo: texto(f, 'motivo') }, aprobar ? 'Corrección aprobada.' : 'Corrección rechazada.');
 }

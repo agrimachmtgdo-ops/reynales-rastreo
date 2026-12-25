@@ -23,8 +23,10 @@ export type UnidadTrabajo = 'saco' | 'camion';
 export const TEXTO_UNIDAD_TRABAJO: Record<UnidadTrabajo, string> = { saco: 'por saco', camion: 'por camión' };
 export interface TrabajoHecho { nombre: string; unidad: UnidadTrabajo; cantidad: number; monto?: number | null }
 
+/** Un trabajo de la semana: un camión de misión o, con «origen», una venta local o un trabajo interno (sin camión de misión). */
 export interface CamionEstiba {
-  asignacion_id: string; mision_id: string; mision: string; placa: string | null; fin_carga: string;
+  asignacion_id: string | null; mision_id: string | null; mision: string; placa: string | null; fin_carga: string;
+  origen?: 'camion' | 'venta_local' | 'interno'; origen_id?: string | null; nota_id?: string | null;
   unidades: Unidades; monto?: number | null;
   /** P1b: trabajos adicionales de esta cuadrilla en el camión y los montos por separado (solo quien ve costos). */
   trabajos?: TrabajoHecho[]; base?: number | null; monto_trabajos?: number | null;
@@ -88,7 +90,7 @@ export const PASOS_ESTADO: EstadoEstiba[] = ['abierta', 'cerrada', 'aprobada', '
 /** P2: cambio hecho después de cerrar una semana, que se paga (o descuenta) en la siguiente. */
 export interface DiferenciaEstiba { semana_origen: string; placa: string | null; mision: string | null; monto: number; motivo: string | null }
 export interface CuadrillaLiquidacion {
-  cuadrilla_id: string; nombre: string; jefe: string; tipo?: TipoCuadrilla; camiones: number; unidades: Unidades; sin_tarifa: boolean;
+  cuadrilla_id: string; nombre: string; jefe: string; tipo?: TipoCuadrilla; camiones: number; /** Ventas locales y trabajos internos de la semana. */ locales?: number; unidades: Unidades; sin_tarifa: boolean;
   detalle: CamionEstiba[]; monto?: number | null; monto_trabajos?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
   pagada_en?: string | null; pagada_por?: string | null;
   /** P2: estado y quién cerró/aprobó; con la semana cerrada el detalle viene congelado. */
@@ -143,7 +145,7 @@ export function pasosSemana(estado: EstadoEstiba, terminada: boolean): PasoEstib
 
 /** C1: lo que quedó de semanas anteriores (pendientes_estiba). Sin el permiso de dinero solo llegan los camiones sin cuadrilla. */
 export interface CamionPendiente { asignacion_id: string; placa: string | null; mision: string | null; fin_carga: string }
-export interface CuadrillaPendiente { cuadrilla_id: string; nombre: string; monto: number | null; camiones?: number; puede_aprobar?: boolean }
+export interface CuadrillaPendiente { cuadrilla_id: string; nombre: string; monto: number | null; camiones?: number; locales?: number; puede_aprobar?: boolean }
 export interface SemanaPendiente {
   semana: string; sin_cuadrilla: CamionPendiente[]; por_cerrar: CuadrillaPendiente[]; por_aprobar: CuadrillaPendiente[]; por_pagar: CuadrillaPendiente[];
 }
@@ -342,8 +344,11 @@ export const montoCuadrilla = (u: Unidades, t: Tarifas, tipo: TipoCuadrilla | nu
  */
 export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: CamionEstiba[], tarifas: Tarifas) {
   const ids = new Set<string>();
-  for (const c of cuadrillas) for (const d of c.detalle) ids.add(d.asignacion_id);
-  for (const d of sinCuadrilla) ids.add(d.asignacion_id);
+  const locales = new Set<string>();
+  for (const d of [...cuadrillas.flatMap((c) => c.detalle), ...sinCuadrilla]) {
+    if (d.asignacion_id) ids.add(d.asignacion_id);
+    else if (d.origen_id) locales.add(d.origen_id);
+  }
   // Unidades por camión, sin duplicar el relevo: se suman las partes de cada cuadrilla más los sin cuadrilla.
   const unidades = sumarUnidades([...cuadrillas.map((c) => c.unidades), ...sinCuadrilla.map((c) => c.unidades)]);
   const externas = cuadrillas.filter((c) => c.tipo !== 'planta');
@@ -351,6 +356,7 @@ export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: 
   const unidadesSin = sumarUnidades(sinCuadrilla.map((c) => c.unidades));
   return {
     camiones: ids.size,
+    locales: locales.size,
     unidades,
     externas: externas.length,
     pagadas: pagadas.length,
@@ -368,6 +374,17 @@ export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: 
         : montoEstiba(unidadesSin, tarifas),
   };
 }
+
+/** «3 camiones · 2 ventas locales o trabajos»: lo que hizo una cuadrilla en la semana. */
+export function textoHechos(camiones: number, locales = 0): string {
+  const c = `${camiones} ${camiones === 1 ? 'camión' : 'camiones'}`;
+  if (!locales) return c;
+  const l = `${locales} ${locales === 1 ? 'trabajo local' : 'trabajos locales'}`;
+  return camiones ? `${c} · ${l}` : l;
+}
+/** Cómo se nombra un trabajo de la semana: la placa del camión o «Venta local NV-…». */
+export const nombreTrabajo = (d: Pick<CamionEstiba, 'origen' | 'placa' | 'mision'>) =>
+  (d.origen === 'venta_local' ? `Venta local ${d.mision}` : d.origen === 'interno' ? 'Trabajo interno' : d.placa ?? 'Camión');
 
 /** «Etiquetado 600 sacos · Paletizado». */
 export function textoTrabajos(t: TrabajoHecho[] | null | undefined): string {

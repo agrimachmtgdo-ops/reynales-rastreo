@@ -9,6 +9,7 @@ import { esFuncionFaltante, mensajeError } from '@/lib/errores';
 import type { FilaLeida, ResultadoCarga } from '@/lib/apertura';
 import { partesReparto } from '@/lib/recorridoCompras';
 import { leerCuotas } from '@/lib/prevision';
+import { leerPendiente } from '@/lib/estibaLocal';
 
 /**
  * ERP · Fase 1 · acciones. Las reglas (quién registra, aprueba y paga; el libro de deudas) viven en la base:
@@ -273,9 +274,7 @@ export async function liquidarFletes(f: FormData) {
 }
 
 export async function liquidarEstiba(f: FormData) {
-  const cargas = f.getAll('carga').map((v) => String(v).split('|'))
-    .map(([a, c]) => ({ asignacion_id: uuid(a ?? null), cuadrilla_id: uuid(c ?? null) }))
-    .filter((x) => x.asignacion_id && x.cuadrilla_id);
+  const cargas = f.getAll('carga').map((v) => leerPendiente(String(v))).filter((x) => x !== null);
   await llamar(f, 'erp_estiba_liquidar', { p_modalidad: texto(f, 'modalidad'), p_cargas: cargas, p_nota: texto(f, 'nota') },
     'Liquidación de estiba registrada. Espera su aprobación.');
 }
