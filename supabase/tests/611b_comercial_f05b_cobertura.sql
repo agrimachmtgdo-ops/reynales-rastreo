@@ -77,6 +77,20 @@ select pg_temp.verificar((select disponible_kg=1250 and faltante_kg=750 and por_
   from public.exi_compromisos() where id=:'pa'), 'base primero, presentación compatible y análisis separado');
 select pg_temp.verificar((select disponible_kg=0 and por_liberar_kg=0 and por_producir_kg=1500
   from public.exi_compromisos() where id=:'pb'), 'la variante no reutiliza los lotes');
+savepoint silos;
+insert into public.lineas_planta (codigo,nombre,orden,base_seca,producto_id,capacidad_kg_h,registro_produccion,factor_capacidad)
+values ('harina_fb','Harina FB',6118,true,:'hi',1000,'estimado',1.00) returning id as lin \gset
+insert into public.silos (codigo,nombre,capacidad_kg,producto_id,linea_id)
+values ('FB-6118-S','Harina FB',10000,:'hi',:'lin') returning id as sil \gset
+insert into public.lotes_producidos (producto_id,codigo,fecha_produccion,presentacion,estado,origen,clase,kg_producidos,silo_id)
+values (:'hi','FB-6118-G',current_date,'granel','liberado','produccion','terminado',400,:'sil') returning id as gr \gset
+insert into public.movimientos_lote (lote_id,tipo,kg) values (:'gr','produccion',400);
+select pg_temp.verificar((select disponible_kg=1250 and faltante_kg=350 and por_liberar_kg=300 and por_producir_kg=50
+ from public.exi_compromisos() where id=:'pa'), 'granel ya producido, no disponible como sacos');
+update public.lotes_producidos set estado='en_produccion' where id=:'gr';
+select pg_temp.verificar((select disponible_kg=1250 and faltante_kg=750 and por_liberar_kg=700 and por_producir_kg=50
+ from public.exi_compromisos() where id=:'pa'), 'extrusión pendiente de Calidad tampoco se vuelve a fabricar');
+rollback to silos;
 update public.pedidos set entrega_hasta=public.erp__hoy()+2 where id=:'pb';
 select pg_temp.verificar((select disponible_kg=1000 and por_liberar_kg=300 from public.exi_compromisos() where id=:'pb')
   and (select disponible_kg=250 and por_liberar_kg=0 from public.exi_compromisos() where id=:'pa'), 'variante primero, conserva saldo exclusivo');
