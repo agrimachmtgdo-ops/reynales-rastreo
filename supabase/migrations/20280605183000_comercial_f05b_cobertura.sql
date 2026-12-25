@@ -1,7 +1,7 @@
 -- F05-B. Simulación global por lote. Sin escrituras ni reservas implícitas.
 create function public.f05b__cobertura()
-returns table (origen text, documento uuid, renglon uuid, libre numeric, espera numeric, ajena numeric)
-language plpgsql stable security definer set search_path = public as $$
+returns table (origen text, documento uuid, renglon uuid, libre numeric, espera numeric, ajena numeric, envasar numeric)
+language plpgsql stable security definer set search_path = public as $
 declare
   v record;
   l record;
@@ -12,6 +12,7 @@ declare
 begin
   -- exi__lotes ya descuenta reservas y cargas. No restarlas otra vez.
   select jsonb_agg(jsonb_build_object('clave',e.lote_id,'prod',e.producto_id,'base',p.producto_base_id,
+      'silo',case when e.presentacion='granel' and lp.silo_id is not null then public.es_silo_harina(lp.silo_id) else false end,
       'pres',e.presentacion,'vence',lp.vence,'disp',e.disponible_kg,'res',e.reservado_kg,
       'ret',case when lp.estado='rechazado' or lp.vence<public.erp__hoy() then 0
                  else greatest(e.retenido_kg-e.sin_respaldo_kg,0) end))
@@ -25,7 +26,7 @@ begin
              c.venta,c.linea,c.tipo,c.id
   loop
     origen:=v.tipo; documento:=v.id; renglon:=v.linea;
-    libre:=0; espera:=0; ajena:=0;
+    libre:=0; espera:=0; ajena:=0; envasar:=0;
     -- Primero aptos, después pendientes de liberación. FEFO y desempate estable.
     for l in select j.* from jsonb_to_recordset(lotes) as j(clave text,prod uuid,base uuid,
         pres text,vence date,disp numeric,res numeric,ret numeric)
@@ -41,24 +42,41 @@ begin
       ajena:=ajena+l.res;
     end loop;
     ajena:=least(v.por_reservar_kg-libre,greatest(ajena-v.reservado_kg,0));
-    if libre<v.por_reservar_kg then
+    -- Harina extruida en silo. Reduce fabricación, nunca la cantidad por reservar en sacos.
+    -- Se consume el mismo saldo virtual que en una venta directa a granel.
+    if v.presentacion like 'saco_%' and libre<v.por_reservar_kg then
       for l in select j.* from jsonb_to_recordset(lotes) as j(clave text,prod uuid,base uuid,
-          pres text,vence date,ret numeric)
-        where j.ret>0 and (j.prod=v.producto_id or j.base=v.producto_id)
-          and (v.presentacion is null or j.pres=v.presentacion)
+          silo boolean,vence date,disp numeric)
+        where j.silo and j.disp>0 and (j.prod=v.producto_id or j.base=v.producto_id)
         order by j.vence,j.clave
       loop
-        kg:=least(v.por_reservar_kg-libre-espera,l.ret-coalesce((pendientes->>l.clave)::numeric,0));
+        kg:=least(v.por_reservar_kg-libre-envasar,l.disp-coalesce((usados->>l.clave)::numeric,0));
+        if kg>0 then
+          envasar:=envasar+kg;
+          usados:=jsonb_set(usados,array[l.clave],to_jsonb(coalesce((usados->>l.clave)::numeric,0)+kg));
+        end if;
+        exit when libre+envasar>=v.por_reservar_kg;
+      end loop;
+    end if;
+    ajena:=least(ajena,v.por_reservar_kg-libre-envasar);
+    if libre+envasar<v.por_reservar_kg then
+      for l in select j.* from jsonb_to_recordset(lotes) as j(clave text,prod uuid,base uuid,
+          pres text,vence date,ret numeric,silo boolean)
+        where j.ret>0 and (j.prod=v.producto_id or j.base=v.producto_id)
+          and (v.presentacion is null or j.pres=v.presentacion or (j.silo and v.presentacion like 'saco_%'))
+        order by j.vence,j.clave
+      loop
+        kg:=least(v.por_reservar_kg-libre-envasar-espera,l.ret-coalesce((pendientes->>l.clave)::numeric,0));
         if kg>0 then
           espera:=espera+kg;
           pendientes:=jsonb_set(pendientes,array[l.clave],to_jsonb(coalesce((pendientes->>l.clave)::numeric,0)+kg));
         end if;
-        exit when libre+espera>=v.por_reservar_kg;
+        exit when libre+envasar+espera>=v.por_reservar_kg;
       end loop;
     end if;
     return next;
   end loop;
-end $$;
+end $;
 revoke all on function public.f05b__cobertura() from public, anon, authenticated;
 do $cambio$
 declare
@@ -67,8 +85,8 @@ declare
   nuevo text := replace($nuevo$
   select a.tipo,a.id,a.linea,a.venta,a.cliente,a.producto_id,a.producto,a.presentacion,a.fecha,a.prioridad,
          a.tope_kg,a.cargado_kg,a.reservado_kg,a.por_reservar_kg,
-         b.libre,a.por_reservar_kg-b.libre,b.espera,public.exi_puede_reservar(a.cliente_id),
-         b.espera,a.por_reservar_kg-b.libre-b.espera,b.ajena
+         b.libre,a.por_reservar_kg-b.libre-b.envasar,b.espera,public.exi_puede_reservar(a.cliente_id),
+         b.espera,a.por_reservar_kg-b.libre-b.envasar-b.espera,b.ajena
     from public.f05a__compromisos() a
     join public.f05b__cobertura() b on b.origen=a.tipo and b.documento=a.id and b.renglon is not distinct from a.linea
    where public.es_personal() and (not public.solo_clientes_propios() or (a.cliente_id is not null and public.cliente_propio(a.cliente_id)))
