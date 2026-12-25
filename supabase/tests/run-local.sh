@@ -90,6 +90,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
   [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
+  [[ "$f" == *20280531210000_carga_local_disponible.sql ]] && continue
   # Turnos · E1 de la prueba de punta a punta (existencias de harina y silos): después de E4, con su prueba.
   [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
   [[ "$f" == *20271222000100_turnos_e2_balance_harina.sql ]] && continue
@@ -3349,6 +3350,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+# Carga local con varios lotes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280531210000_carga_local_disponible (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/carga-local-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280531210000_carga_local_disponible.sql
+"${PSQL[@]}" -d "$DB" -f tests/608_carga_local_disponible.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280531210000_carga_local_disponible.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/carga-local-antes.sql - || { echo "FALLÓ: la reversión de la carga local no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280531210000_carga_local_disponible.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
