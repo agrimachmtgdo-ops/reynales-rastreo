@@ -158,8 +158,10 @@ export function pideMasDeLoLibre(l: LibresProducto | undefined, kg: number, hast
   if (!l || l.libresKg == null || !(kg > 0)) return false;
   if (kg > l.libresKg + 0.5) return true;
   if (!hasta) return false;
-  const { fecha, motivos } = evaluarFecha(l, kg);
-  return !fecha || fecha > hasta || motivos.length > 0;
+  // El aviso de volumen o plazo solo se activa por esos motivos. Las demás
+  // verificaciones se explican en el texto sin atribuirles un faltante físico.
+  const { fecha } = evaluarFecha(l, kg);
+  return !fecha || fecha > hasta;
 }
 
 /** «Capacidad cargada 2.500 kg/h · medida 2.286 kg/h (10 turnos)» o, en líneas estimadas, «… (corte 1–15 dic)». */
