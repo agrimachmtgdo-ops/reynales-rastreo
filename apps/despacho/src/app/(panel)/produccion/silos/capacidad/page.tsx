@@ -36,12 +36,12 @@ export default async function PaginaCapacidad() {
   const rige = new Map([...((cap ?? []) as { silo_id: string; desde: string }[])].reverse().map((c) => [c.silo_id, c.desde]));
   const fallo = error ?? errEns;
   return (<><AvisoLectura />
-    <section className="rp-pagina mz cs-pagina">
+    <section className="rp-pagina mz cpm-pagina">
       <div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/silos">Silos</Link> › <span>Capacidad medida</span></p><h1>Capacidad medida de los silos</h1>
         <p className="rp-bajada">Registre dimensiones, altura y densidad para saber cuánto cabe de verdad. Un ensayo no cambia la capacidad configurada: eso lo decide Gerencia.</p></div>
       {fallo ? <div className="mensaje-error" role="alert"><strong>No se pudieron leer los ensayos.</strong> {/silos_ensayos/.test(fallo.message) ? 'Esta función todavía no está habilitada: avise al administrador del sistema.' : detalleError(fallo)}</div> : (<>
         <div className="mz-tarjeta"><h2>Configurada y medida</h2>
-          <div className="mz-tabla"><table className="cs-tabla"><thead><tr><th>Silo</th><th className="num">Configurada</th><th className="num">Medida</th><th className="num">Diferencia</th><th>Ensayos</th></tr></thead>
+          <div className="mz-tabla"><table className="cpm-tabla"><thead><tr><th>Silo</th><th className="num">Configurada</th><th className="num">Medida</th><th className="num">Diferencia</th><th>Ensayos</th></tr></thead>
             <tbody>{silos.map((s) => {
               const r = resumenEnsayos(ensayos.filter((e) => e.silo_id === s.id)), c = s.capacidad_kg == null ? null : Number(s.capacidad_kg);
               return <tr key={s.id}><td data-etiqueta="Silo"><strong>{s.codigo}</strong></td><td className="num" data-etiqueta="Configurada">{c == null ? 'Sin cargar' : kilos(c)}<small>{rige.has(s.id) ? `desde ${fechaHoraBo(rige.get(s.id))}` : 'provisional'}</small></td>
@@ -49,8 +49,8 @@ export default async function PaginaCapacidad() {
                 <td className="num" data-etiqueta="Diferencia">{r && c != null ? `${r.kg >= c ? '+' : '−'}${kilos(Math.abs(r.kg - c))}` : ''}</td>
                 <td data-etiqueta="Ensayos">{r ? (r.suficiente ? `${r.cantidad}, suficientes para proponer un cambio a Gerencia` : `${r.cantidad} de ${ENSAYOS_MINIMOS} como mínimo`) : `0 de ${ENSAYOS_MINIMOS}`}</td></tr>;
             })}</tbody></table></div></div>
-        {puede && <details className="mz-tarjeta cs-nuevo"><summary><h2>Registrar un ensayo</h2></summary>
-          <FormularioAccion key={ensayos[0]?.id ?? 'primero'} accion={registrarEnsayo.bind(null, randomUUID())} boton="Registrar ensayo" clase="cs-form">
+        {puede && <details className="mz-tarjeta cpm-nuevo"><summary><h2>Registrar un ensayo</h2></summary>
+          <FormularioAccion key={ensayos[0]?.id ?? 'primero'} accion={registrarEnsayo.bind(null, randomUUID())} boton="Registrar ensayo" clase="cpm-form">
             <label>Silo <Req /><select name="silo_id" required defaultValue=""><option value="" disabled>Elija</option>{silos.map((s) => <option key={s.id} value={s.id}>{s.codigo}</option>)}</select></label>
             <label>Fecha y hora <Req /><input type="datetime-local" name="ensayado_en" required /></label>
             <label>Responsable <Req /><input name="responsable" required maxLength={80} autoComplete="off" /></label>
@@ -68,7 +68,7 @@ export default async function PaginaCapacidad() {
             <label>Nota<input name="nota" maxLength={300} autoComplete="off" /></label>
           </FormularioAccion></details>}
         <div className="mz-tarjeta"><h2>Ensayos registrados</h2>
-          {ensayos.length === 0 ? <p>Todavía no hay ensayos.</p> : <ul className="cs-ensayos">{ensayos.map((e) => <li key={e.id} className={e.anulado_en ? 'cs-anulado' : undefined}>
+          {ensayos.length === 0 ? <p>Todavía no hay ensayos.</p> : <ul className="cpm-ensayos">{ensayos.map((e) => <li key={e.id} className={e.anulado_en ? 'cpm-anulado' : undefined}>
             <div><strong>{codigo.get(e.silo_id) ?? 'Silo'} · {kilos(kilosEnsayo(e))}</strong><span>{fechaHoraBo(e.ensayado_en)} · {e.responsable}</span></div>
             <span>Volumen del silo {n2(e.volumen_geometrico_m3)} m³, útil {n2(e.volumen_util_m3)} m³ hasta {n2(e.altura_util_m)} m. Densidad {n2(e.densidad_kg_m3)} kg/m³{e.humedad_pct != null ? `, humedad ${n2(e.humedad_pct)} %` : ''}.</span>
             {e.peso_referencia_kg != null && <span>Pesado: {kilos(e.peso_referencia_kg)} con {n2(e.altura_referencia_m!)} m de harina.</span>}
