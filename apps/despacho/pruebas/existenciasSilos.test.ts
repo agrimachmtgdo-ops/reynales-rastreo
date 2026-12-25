@@ -17,13 +17,14 @@ function silo(codigo: string, saldo: number | null, mas: Partial<SiloExistencia>
     lotes: kg > 0 ? [lote(kg)] : [], ultimo_ingreso: null, ultimo_envasado: null, detalle: [], ...mas,
   };
 }
-const conteo = (fisico_kg: number, libros_kg: number, mas = {}) => ({ en: '2027-03-09T15:00:00-04:00', tipo: 'conteo' as const, fisico_kg, libros_kg, posteriores: 0, tolerancia_pct: 5, ...mas });
-const vaciado = { en: '2027-03-09T15:00:00-04:00', tipo: 'cierre' as const, fisico_kg: 0, libros_kg: 0, posteriores: 0, tolerancia_pct: 5 };
+const conteo = (fisico_kg: number, libros_kg: number, mas = {}) => ({ en: '2027-03-09T15:00:00-04:00', tipo: 'conteo' as const, comprobado: true, fisico_kg, libros_kg, posteriores: 0, tolerancia_pct: 5, ...mas });
+const vaciado = { en: '2027-03-09T15:00:00-04:00', tipo: 'cierre' as const, comprobado: true, fisico_kg: 0, libros_kg: 0, posteriores: 0, tolerancia_pct: 5 };
 const est = (s: SiloExistencia, otros: SiloExistencia[] = []) => estadoSilo(s, [s, ...otros], AHORA);
 
 test('sin lotes con saldo no es «vacío»: solo lo es con un control físico y sin movimientos después', () => {
   assert.equal(est(silo('A', 0)).existencia, 'sin_saldo');
   assert.equal(est(silo('A', 0, { control: vaciado })).existencia, 'vacio_comprobado');
+  assert.deepEqual([est(silo('A', 0, { control: { ...vaciado, comprobado: false } })).existencia, est(silo('A', 0, { control: { ...vaciado, comprobado: false } })).confianza.nivel], ['sin_saldo', 'Baja'], 'declarar vacío no es comprobarlo');
   assert.equal(est(silo('A', 0, { control: { ...vaciado, posteriores: 2 } })).existencia, 'sin_saldo');
   assert.equal(est(silo('A', 0, { control: vaciado }), [silo('B', 30000)]).existencia, 'sin_saldo', 'si otro silo pasa su capacidad, la harina puede estar en este');
 });
