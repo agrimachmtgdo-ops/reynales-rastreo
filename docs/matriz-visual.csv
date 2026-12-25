@@ -98,7 +98,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/ventas-locales;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas-locales/[id]/imprimir;Comercial y Ventas;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /erp/ventas-locales/caja;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
-/erp/ventas-locales/carga;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
+/erp/ventas-locales/carga;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;Formulario de lotes rehecho el 24/12/2026. Medido ese día en el navegador de Gerencia a los cuatro anchos, dentro de la vista del PR 553: sin desplazamiento de lado ni partes cortadas
 /erp/ventas-locales/precios;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo/[id];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
@@ -174,6 +174,8 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /produccion/centro-control/extrusora/[n];Monitoreo industrial;Sí;Sí;Sí;Sí;Sí;;
 /produccion/centro-control/tendencias;Monitoreo industrial;Sí;Sí;Sí;Sí;Sí;;
 /produccion/centro-control/turno;Monitoreo industrial;Sí;Sí;Sí;Sí;Sí;;
+/produccion/confiabilidad;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/confiabilidad/conteo;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/controles;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/cumplimiento;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/envasado;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;

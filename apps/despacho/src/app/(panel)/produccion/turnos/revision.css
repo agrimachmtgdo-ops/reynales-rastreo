@@ -66,6 +66,9 @@
 .rv-tarjeta { display: flex; flex-direction: column; gap: 8px; padding: var(--e14, 14px) var(--e16, 16px); background: #fff; border: 1px solid var(--borde); border-radius: 12px; }
 .rv-tarjeta h3 { margin: 0; font-size: var(--t15, 15px); line-height: 20px; }
 .rv-tarjeta-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.rv-sello { padding: 2px 8px; border: 1px solid var(--borde); border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--gris); }
+.rv-sello.verde { background: var(--verde-suave); border-color: var(--verde-borde); color: var(--verde-oscuro); }
+.rv-sello.oro { background: var(--ambar-suave); border-color: var(--ambar-borde); color: var(--aviso-texto); }
 .rv-nota { margin: 0; font-size: 12px; line-height: 16px; color: var(--gris); }
 .rv-vacio { margin: 0; color: var(--gris); font-style: italic; }
 .rv-insignia { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eceff0; color: #4a4a4a; }

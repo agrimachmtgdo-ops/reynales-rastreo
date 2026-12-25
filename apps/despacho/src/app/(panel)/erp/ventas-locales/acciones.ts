@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMonto } from '@/lib/erp';
+import { cargasDeFormulario } from '@/lib/cargaLocal';
 import { lineasDeFormulario, numeroFactura } from '@/lib/ventaLocal';
 import { mensajeError } from '@/lib/errores';
 
@@ -142,22 +143,11 @@ export async function cerrarCaja(f: FormData) {
   }, 'Caja del día cerrada.');
 }
 
-/** Carga en almacén: por cada producto, hasta dos lotes con sus sacos contados (lote_<línea>_<n>, sacos_<línea>_<n>). */
+/** Carga en almacén: por cada producto, los lotes que hagan falta con lo contado o pesado de cada uno. */
 export async function cargarNota(f: FormData) {
-  const cargas: { linea_id: string; lote_id: string; sacos: number }[] = [];
-  for (const linea of f.getAll('linea').map(String)) {
-    if (!uuid(linea)) continue;
-    for (const k of [0, 1]) {
-      const lote = uuid(texto(f, `lote_${linea}_${k}`));
-      const sacos = leerMonto(texto(f, `sacos_${linea}_${k}`));
-      if (!lote && sacos === null) continue;
-      if (!lote) volver(f, false, 'Elija el lote de cada producto.');
-      if (sacos === null || sacos <= 0 || !Number.isInteger(sacos)) volver(f, false, 'Escriba los sacos contados de cada lote (número entero).');
-      cargas.push({ linea_id: linea, lote_id: lote!, sacos: sacos! });
-    }
-  }
-  if (cargas.length === 0) volver(f, false, 'Indique el lote y los sacos de cada producto.');
-  await llamar(f, 'vl_cargar', { p_nota: uuid(texto(f, 'id')), p_cargas: cargas },
+  const r = cargasDeFormulario(f.getAll('linea').map(String), (campo) => f.getAll(campo).map(String));
+  if (!r.ok) volver(f, false, r.error);
+  await llamar(f, 'vl_cargar', { p_nota: uuid(texto(f, 'id')), p_cargas: r.ok ? r.cargas : [] },
     `${texto(f, 'codigo') ?? 'La nota'} cargada: portería ya puede dejarla salir.`);
 }
 

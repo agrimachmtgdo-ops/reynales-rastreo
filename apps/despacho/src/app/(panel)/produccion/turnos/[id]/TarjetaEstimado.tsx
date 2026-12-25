@@ -62,6 +62,11 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
                 <input name={`horas_${x.id}`} inputMode="decimal" autoComplete="off" maxLength={6}
                   defaultValue={x.horas_efectivas != null ? String(x.horas_efectivas).replace('.', ',') : ''}
                   placeholder="Ej. 11,5" required />
+                <span className="he-reloj">
+                  <input name={`arranque_${x.id}`} type="time" aria-label={`${x.nombre}: hora de arranque`} />
+                  <input name={`parada_${x.id}`} type="time" aria-label={`${x.nombre}: hora de parada`} />
+                </span>
+                <input name={`motivo_${x.id}`} maxLength={300} aria-label={`${x.nombre}: por qué no se conocen el arranque y la parada`} placeholder="Si no conoce arranque y parada, ¿por qué?" />
               </label>
             ))}
           </FormularioAccion>
