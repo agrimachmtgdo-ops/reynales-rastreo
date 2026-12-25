@@ -15,7 +15,7 @@ function Tarjetas({ silos, elegido, omitir }: { silos: SiloSoya[]; elegido?: str
         const e = estadoSilo(s);
         return (
           <label key={s.id} className={`os-silo${e.elegible ? '' : ' no'}`}>
-            <span className="os-silo-cabeza"><input type="radio" name="silo" value={s.id} required disabled={!e.elegible} defaultChecked={e.elegible && s.id === elegido} /><strong>{s.codigo}</strong><em className={`rv-insignia ${e.clase}`}>{e.texto}</em></span>
+            <span className="os-silo-cabeza"><input type="radio" name="silo" value={s.id} required={e.elegible} disabled={!e.elegible} defaultChecked={e.elegible && s.id === elegido} /><strong>{s.codigo}</strong><em className={`rv-insignia ${e.clase}`}>{e.texto}</em></span>
             <span>{s.producto ?? 'Sin producto'}</span>
             <b>{kgTexto(Number(s.disponible_kg))}</b>
             <small>{s.lotes.length === 1 ? '1 lote' : `${s.lotes.length} lotes`} · {calidadSilo(s)}{s.tope_kg != null ? ` · tope ${kgTexto(Number(s.tope_kg))}` : ''}</small>

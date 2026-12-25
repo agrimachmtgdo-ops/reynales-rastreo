@@ -74,7 +74,7 @@ export function textoAviso(a: NonNullable<OrigenSoya['aviso']>, abierto: boolean
   const p = a.propuesta.map((x) => `${x.silo}, ${kgTexto(Number(x.kg))}`).join('; ');
   return {
     titulo: !abierto ? `${a.silo} no alcanzó para el turno.` : a.queda_kg > 0 ? `${a.silo} alcanza para ${h} horas más.` : `${a.silo} ya no tiene saldo en libros.`,
-    detalle: `Faltan ${kgTexto(Number(a.necesita_kg))}${abierto ? ' hasta terminar el turno' : ''}.${p ? ` Reparto posible: ${p}.` : ''}${Number(a.sin_cubrir_kg) > 0 ? ` Quedarían ${kgTexto(Number(a.sin_cubrir_kg))} sin cubrir.` : ''} Solo cuenta si de verdad cambió de silo y lo confirma.`,
+    detalle: `${abierto ? `Para terminar el turno hacen falta cerca de ${kgTexto(Number(a.necesita_kg))}` : `Faltan ${kgTexto(Number(a.necesita_kg))}`}.${p ? ` Reparto posible: ${p}.` : ''}${Number(a.sin_cubrir_kg) > 0 ? ` Quedarían ${kgTexto(Number(a.sin_cubrir_kg))} sin cubrir.` : ''} Solo cuenta si de verdad cambió de silo y lo confirma.`,
   };
 }
 /** Kilos por clase. Lo pendiente se suma aparte: nunca pasa a cero ni a un silo. */
