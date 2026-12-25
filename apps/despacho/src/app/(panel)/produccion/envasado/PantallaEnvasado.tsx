@@ -84,7 +84,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, abierto
         <div>
           <Link href={volver.href} className="ev-volver">‹ {volver.texto}</Link>
           <h1>{titulo}</h1>
-          <p className="ev-bajada">Para harina guardada en silo: se envasa cuando se necesita, sin turno abierto. Sale primero el lote más antiguo y los sacos llevan su fecha de producción.</p>
+          <p className="ev-bajada">Para harina guardada en silo: se envasa cuando se necesita, sin turno abierto. Se envasa de un silo a la vez; cada saco lleva la fecha de producción de su lote.</p>
         </div>
         {envasados.length > 0 && <a href="#ev-recientes" className="boton secundario ev-boton-chico">Últimos envasados</a>}
       </header>
