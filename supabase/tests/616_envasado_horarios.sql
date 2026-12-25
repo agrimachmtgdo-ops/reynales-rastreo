@@ -166,6 +166,8 @@ select pg_temp.verificar((select factor_capacidad = :f0 from public.lineas_plant
 -- 5 · Anulado: libera la hora y devuelve los kilos (caso 24).
 select public.anular_envasado_silo((:'r2'::jsonb ->> 'id')::uuid, 'Se contó dos veces') \g /dev/null
 select pg_temp.verificar(pg_temp.saldos('A') = '0/10000/4000/0' and pg_temp.err(pg_temp.d(3, 5, now() - interval '58 minutes', now() - interval '45 minutes')) is null and pg_temp.saldos('A') = '0/10000/3750/0', 'caso 24: el envasado anulado devuelve los kilos y ya no ocupa ese horario');
+update public.lotes_producidos set estado = 'retenido' where silo_id = pg_temp.silo('A', 3);
+select public.confirmar_envasado_silo(pg_temp.d(3, 5, now() - interval '44 minutes', now() - interval '41 minutes')) ->> 'estado' as er \gset
 -- 6 · Producto sin análisis: envasar no libera nada (caso 26).
-select pg_temp.verificar((select bool_and(l.estado = 'en_analisis') from public.lotes_producidos l join public.movimientos_lote m on m.lote_id = l.id join public.envasados_silo v on v.id = m.envasado_silo_id where v.linea_id = (select lin from l616) and l.presentacion = 'saco_50'), 'caso 26: lo envasado queda en análisis, no hereda ninguna liberación');
+select pg_temp.verificar(:'er' = 'ok' and (select bool_and(l.estado in ('en_analisis', 'retenido')) and bool_or(l.estado = 'retenido') from public.lotes_producidos l join public.movimientos_lote m on m.lote_id = l.id join public.envasados_silo v on v.id = m.envasado_silo_id where v.linea_id = (select lin from l616) and l.presentacion = 'saco_50'), 'caso 26: lo envasado queda en análisis, y retenido si sale de un lote retenido; nunca liberado');
 rollback;
