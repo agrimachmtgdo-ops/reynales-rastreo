@@ -42,6 +42,8 @@ import {
 } from '@/lib/revisionTurno';
 import { avisoPrincipal, balanceHise, diferenciaFisica, existenciasHise, filasEquipos, motivosOeeProvisional, observaciones as observacionesHise, pendienteHis, TEXTO_BALANCE, textoDevolucion, type RevisionHise } from '@/lib/revisionHise';
 import type { SiloComprobado } from '@/lib/origenProduccion';
+import AbastecimientoHise from './hise/AbastecimientoHise';
+import type { Abastecimiento, OrigenSoya } from '@/lib/origenSoya';
 import { BalanceMasaHise, ConsumosHise, EncabezadoHise, ExistenciasHise, ExtrusorasHise, HisExtHise, ObservacionesHise } from './hise/BloquesHise';
 import '../revision.css';
 
@@ -149,7 +151,12 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     ? await Promise.all([supabase.rpc('turno_revision_ver', { p_turno: t.id }), supabase.rpc('produccion_calculada_comprobada')])
     : [{ data: null }, { data: null }];
   const hise = (rh as RevisionHise | null)?.aplica ? (rh as RevisionHise) : null;
-  const provisional = !!hise && pendienteHis(hise) > 0;
+  // Origen de la soya por silo y lote. Sin la migración, no se muestra el bloque.
+  const [{ data: osoya }, { data: abast }] = hise
+    ? await Promise.all([supabase.rpc('turno_origen_soya_ver', { p_turno: t.id }), supabase.rpc('turno_abastecimiento_ver', { p_turno: t.id })])
+    : [{ data: null }, { data: null }];
+  const origenSoya = (osoya as OrigenSoya | null)?.aplica ? (osoya as OrigenSoya) : null;
+  const provisional = !!hise && (pendienteHis(hise) > 0 || (!!origenSoya?.activo && Number(origenSoya.reparto?.sin_silo_kg ?? 0) > 0));
   // Fase B: los controles del cierre (equipo, paradas del sensor, borrador de mermas) también se piden para aprobar.
   const { data: ctrl } = t.estado === 'cerrado' ? await supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : { data: null };
   const faltanDatos = unirFaltantes(textoFaltantes(falt as Faltantes | null), textoControles(ctrl));
@@ -524,6 +531,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
               <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} />
               {oee && <TarjetaOee o={oee} horario={horario} alSilo provisional={motivosOeeProvisional(hise, equiposHise, comprobada)} />}
               <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
+              {origenSoya && <AbastecimientoHise turnoId={t.id} v={origenSoya} ab={abast as Abastecimiento | null} pendienteHisKg={pendienteHis(hise)} produccionKg={producido.kg}
+                comprobadaKg={comprobada && fisica ? producido.kg : null} rendimiento={masa.rendimientoPct} balance={{ texto: TEXTO_BALANCE[masa.estado].sello, clase: TEXTO_BALANCE[masa.estado].clase }} />}
               <HisExtHise v={hise} turnoId={t.id} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
               <ExistenciasHise v={hise} turnoId={t.id} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
               <BalanceMasaHise b={masa} estimado={estimado} tolerancia={tolPct} mermas={mermasHise} />
