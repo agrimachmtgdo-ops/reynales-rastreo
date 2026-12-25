@@ -12,6 +12,7 @@
 import { veAcopio, veCuentasAcopio, veLiquidacionAcopio, type Modulo, type Perfil, type Permisos } from './perfiles.ts';
 import * as anterior from './menuAnterior.ts';
 import { apruebaErp, coincide, despachoErp, registraTercerosCliente, tiene, todo, veFinanzasErp, veVentaLocal, type Enlace, type Grupo, type SubEnlace } from './menuAnterior.ts';
+import { veSimulacionSilos } from './rebalse.ts';
 
 export type { Enlace, Grupo, NombreIcono, Resultado, SubEnlace } from './menuAnterior.ts';
 export { agregarReciente, buscarEnlaces, esNuevo, mismoEnlace, normalizar, registraTercerosCliente, veFinanzasErp, veVentaLocal } from './menuAnterior.ts';
@@ -113,6 +114,7 @@ const DEFINICION: DefGrupo[] = [
       sub: [
         { href: '/produccion/silos', texto: 'Conteo', ver: (p) => p.veBalance },
         { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
+        { href: '/produccion/silos/simulacion', texto: 'Simulación de llenado', claves: 'rebalse extrusoras transportador reparto harina gerencia', ver: veSimulacionSilos },
       ] },
     { href: '/produccion/confiabilidad', modulo: 'planta', texto: 'Confiabilidad', icono: 'balance', claves: 'inventario fisico teorico conteo corte controles diferencias capacidad', ver: (p) => p.veBalance,
       sub: [
