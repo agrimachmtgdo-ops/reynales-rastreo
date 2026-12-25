@@ -40,7 +40,7 @@
 .rv-alerta.ambar { background: #fff8e6; border-color: #f0d98a; color: #5c3d00; }
 .rv-alerta.verde { background: var(--c-palido, #eef8f1); border-color: var(--c-linea-marca, #bfe3cb); color: var(--c-oscuro, #0f4d27); }
 .rv-alerta.neutro { background: #f6f7f6; border-color: var(--borde); color: var(--tinta); }
-.rv-alerta a { font-weight: 700; color: inherit; }
+.rv-alerta a:not(.boton) { font-weight: 700; color: inherit; }
 .rv-avisos { padding: 8px var(--e14, 14px); border: 1px solid var(--borde); border-radius: 10px; background: #fff; font-size: 13px; }
 .rv-avisos > summary { cursor: pointer; font-weight: 600; color: #5c3d00; }
 .rv-avisos ul { margin: 6px 0 0; padding-left: var(--e18, 18px); color: var(--gris); }
