@@ -476,7 +476,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       {puedeCorregir && cerrado && !correccion && sp.corregir === '1' && (
         <div className="rv-tarjeta rv-corregir no-imprimir" id="corregir">
           <h3>Devolver al jefe para corregir</h3>
-          <p className="rv-nota">{permisos.reabreTurnos
+          <p className="rv-nota">{t.estado === 'cerrado'
+            ? 'El turno sigue cerrado, con su firma. El jefe tiene 12 horas para corregirlo, sin parar la línea.'
+            : permisos.reabreTurnos
             ? 'El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar» al terminar la corrección.'
             : `Producción puede corregirlo hasta ${plazoTurnoH(t)} horas después del fin del turno (${venc.fin != null ? horaConDia(new Date(venc.fin + plazoTurnoH(t) * 3_600_000).toISOString(), t.fecha) : ''}). El turno sigue cerrado y acepta registros 2 horas, sin parar la línea.`}</p>
           {t.estado === 'cerrado' ? (
