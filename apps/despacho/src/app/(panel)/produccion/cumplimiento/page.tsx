@@ -40,7 +40,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
           <p className="rp-migas no-imprimir"><Link href="/produccion">Plan de producción</Link> › <span>Cumplimiento</span></p>
           <h1>Cumplimiento del plan</h1>
           <p className="rp-bajada">
-            Plan aprobado frente a lo producido (lotes terminados) del {fechaCorta(desde)} al {fechaCorta(hasta)}.
+            Plan aprobado y producción original por turno y día del {fechaCorta(desde)} al {fechaCorta(hasta)}.
             Hoy cuenta hasta ahora: el día de planta empieza a las 03:00.
           </p>
         </div>
@@ -65,7 +65,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
               <h2>Por día y línea</h2>
               <p>
                 Plan {t(r.totalPlanKg)} · producido {t(r.totalRealKg)} · cumplimiento {pctTexto(r.totalPct)} (días cerrados, sin hoy).
-                Verde 95 % o más, amarillo 80 a 95 %, rojo menos de 80 %.
+                La producción incluye días sin plan. El porcentaje solo considera días y líneas con meta positiva. Verde 95 % o más, amarillo 80 a 95 %, rojo menos de 80 %.
               </p>
             </div>
           </div>
@@ -98,7 +98,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
           </div>
           {r.semanas.length > 1 && (
             <p className="nota-parametros">
-              Por semana: {r.semanas.map((s) => `del ${fechaCorta(s.desde)}, ${t(s.realKg)} de ${t(s.planKg)} (${pctTexto(s.pct)})`).join(' · ')}.
+              Por semana: {r.semanas.map((s) => `del ${fechaCorta(s.desde)}, producido ${t(s.realKg)}, plan ${t(s.planKg)} (${pctTexto(s.pct)})`).join(' · ')}.
             </p>
           )}
         </div>
