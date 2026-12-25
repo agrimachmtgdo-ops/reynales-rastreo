@@ -1,0 +1,17 @@
+/* Conciliación de los turnos que comparten el saldo de HIS-EXT. */
+.ch { display: flex; flex-direction: column; gap: var(--e10, 10px); font-size: 13px; line-height: 18px; }
+.ch p, .ch dl, .ch dd, .ch h4 { margin: 0; }
+.ch h4 { font-size: 13px; font-weight: 700; }
+.ch small, .ch .ch-nota { display: block; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--gris); }
+.ch-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.ch-cifras > div { padding: 8px var(--e10, 10px); border-radius: 8px; background: var(--superficie-suave); }
+.ch-cifras dt { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--gris); }
+.ch-cifras dd:nth-of-type(1) { font-size: var(--t16, 16px); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+.ch-cifras .ch-falta { color: var(--rojo); }
+.ch-turnos, .ch-hechas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ch-turnos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--e16, 16px); padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.ch-turnos li:last-child { border-bottom: 0; }
+.ch-turnos li.actual { padding-inline: 8px; border-radius: 8px; background: var(--superficie-suave); }
+.ch-kg { text-align: right; font-variant-numeric: tabular-nums; }
+.ch-hechas li { padding: 6px 0; }
+@media (max-width: 480px) { .ch-kg { text-align: left; } }

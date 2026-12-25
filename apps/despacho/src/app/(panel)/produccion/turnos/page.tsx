@@ -29,13 +29,16 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   const f = leerFiltros(sp);
   const hoy = hoyBolivia();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, lista, { data: conteoData }, { data: lineasAbrir }] = await Promise.all([
+  const [{ data: permisos }, lista, { data: conteoData }, { data: lineasAbrir }, { data: porDeclararData }] = await Promise.all([
     consultarPermisos(supabase),
     cargarTurnos(f),
     // T3a: conteo semanal de silos. Mientras falten conteos de la semana, el Balance oficial queda frenado.
     supabase.rpc('conteo_silos', {}),
     supabase.from('turnos_planta').select('linea_id').eq('estado', 'abierto'),
+    // Harina: con HIS-EXT por declarar la materia prima está incompleta y el rendimiento no se muestra.
+    supabase.rpc('his_ext_por_declarar'),
   ]);
+  const porDeclarar = new Set((Array.isArray(porDeclararData) ? porDeclararData as { turno_id: string }[] : []).map((x) => x.turno_id));
   const conteo = conteoData as ConteoSemana | null;
   const silosSinContar = conteo ? conteo.silos.filter((s) => ['sin_contar', 'recontar'].includes(estadoSilo(s))) : [];
   const balanceFrenado = silosSinContar.length > 0;
@@ -136,8 +139,9 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   // Encargo B (obs. 30): lo producido (al silo en harina, envasado en soya) y el rendimiento de cada línea sobre lo suyo.
   const esEstimada = (lid: string) => lineaDe(lid)?.registro_produccion === 'estimado';
   const producidoKg = lista.filas.reduce((s, x) => s + producidoTurno(x.r, esEstimada(x.t.linea_id)).kg, 0);
-  const rendLineas = rendimientoPorLinea(lista.filas.map((x) => ({ lineaId: x.t.linea_id, nombre: lineaDe(x.t.linea_id)?.nombre ?? x.t.linea?.nombre ?? '',
+  const rendLineas = rendimientoPorLinea(lista.filas.filter((x) => !porDeclarar.has(x.t.id)).map((x) => ({ lineaId: x.t.linea_id, nombre: lineaDe(x.t.linea_id)?.nombre ?? x.t.linea?.nombre ?? '',
     estimado: esEstimada(x.t.linea_id), entraKg: materiaPrimaKg(x.r), producidoKg: producidoTurno(x.r, esEstimada(x.t.linea_id)).kg })));
+  const provisionales = lista.filas.filter((x) => porDeclarar.has(x.t.id)).length;
   const mpPorLinea = lista.opciones.lineas.map((l) => ({ l, kg: conMp.filter((x) => x.t.linea_id === l.id).reduce((s, x) => s + materiaPrimaKg(x.r), 0) })).filter((x) => x.kg > 0);
   const pct1 = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('es-BO')} %`);
 
@@ -156,7 +160,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           <small>Producido</small><strong>{toneladas(producidoKg)}</strong>
           <span title="Rendimiento de cada línea sobre lo que produce: al silo en harina, envasado en soya">{rendLineas.length
             ? rendLineas.map((x) => `${x.nombre} ${pct1(x.pct)} ${x.estimado ? 'al silo' : 'envasado'}`).join(' · ')
-            : [unidadesTexto(tot), `${lista.total} turno${lista.total === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+            : [unidadesTexto(tot), `${lista.total} turno${lista.total === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}{provisionales ? ` · sin ${provisionales === 1 ? '1 turno provisional' : `${provisionales} turnos provisionales`}` : ''}</span>
         </div>
         <div className="t4-indicador">
           <small>Merma</small><strong>{pct1(tot.mermaPct)}</strong>
@@ -216,7 +220,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                     <div key={lid} role="presentation" className="t4-grupo" style={{ ['--t4-linea' as string]: color }}>
                       {porDia && ln && <FilaCierreDia linea={ln} fecha={d.fecha} permisos={permisos} cierre={cierre}
                         abiertos={filasLinea.some((x) => x.estado === 'abierto' || x.estado === 'vencido')} />}
-                      {filasLinea.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} linea={ln} horometroRojo={horometroRojo.has(x.t.id)}
+                      {filasLinea.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} linea={ln} horometroRojo={horometroRojo.has(x.t.id)} porDeclarar={porDeclarar.has(x.t.id)}
                         cierreDia={porDia ? (cierre?.estado ?? 'falta') : null} />)}
                     </div>
                   );
@@ -300,7 +304,7 @@ type Estado = { texto: string; clase: 'verde' | 'oro' | 'rojo' | 'gris' };
 const Pildora = ({ e }: { e: Estado }) => <span className={`t4-estado-pildora ${e.clase}`}><i aria-hidden="true" />{e.texto}</span>;
 
 /** Una fila de la lista (diseño «Turnos v4.1 - lista»): toda la fila abre la ficha; el botón aparece solo si hay algo que hacer. */
-function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false }: { x: FilaTurno; permisos: Permisos; tol: string; cierreDia: CierreDia['estado'] | 'falta' | null; linea: LineaCierre | undefined; horometroRojo?: boolean }) {
+function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false, porDeclarar = false }: { x: FilaTurno; permisos: Permisos; tol: string; cierreDia: CierreDia['estado'] | 'falta' | null; linea: LineaCierre | undefined; horometroRojo?: boolean; porDeclarar?: boolean }) {
   const t = x.t;
   const abierto = x.estado === 'abierto' || x.estado === 'vencido';
   const destino = x.estado === 'abierto' && permisos.operaPlanta ? `/planta/${t.id}` : `/produccion/turnos/${t.id}`;
@@ -331,7 +335,7 @@ function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false }: { x
       </span>
       <span role="cell" data-etiqueta="Materia prima" className="num">
         {cierreDia === 'falta' ? <><span className="t4-nada">—</span><small>al cierre del día</small></>
-          : mp > 0 ? <><span>{estimado ? '≈ ' : ''}{kgTexto(mp)}</span>{cierreDia ? <small className="oro">repartido</small> : estimado ? <small>por receta</small> : null}</>
+          : mp > 0 ? <><span>{estimado ? '≈ ' : ''}{kgTexto(mp)}</span>{cierreDia ? <small className="oro">repartido</small> : porDeclarar ? <small className="oro">falta HIS-EXT</small> : estimado ? <small>por receta</small> : null}</>
             : <><span className="t4-nada">—</span>{abierto && <small>al cerrar</small>}</>}
       </span>
       <span role="cell" data-etiqueta="Producido" className="num">
@@ -345,7 +349,8 @@ function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false }: { x
       <span role="cell" data-etiqueta="Paradas" className={`num${x.paradaAlta ? ' oro' : ''}`}>{minutosTexto(x.r.paradaMin)}</span>
       <span role="cell" data-etiqueta="Control">
         {cierreDia ? (cierreDia === 'falta' ? <span className="t4-control">Al cierre del día</span> : <span className="t4-control oro" title="Salida y mermas del Cierre del día, repartidas según lo envasado">Repartido del día</span>)
-          : estimado ? <span className="t4-control" title="Horas de extrusora × capacidad; materia prima por receta">Estimado por horas</span>
+          : porDeclarar && !abierto ? <span className="t4-control oro" title="Hay consumos por declarar: el balance no es definitivo">Balance provisional</span>
+            : estimado ? <span className="t4-control" title="Horas de extrusora × capacidad; materia prima por receta">Estimado por horas</span>
             : abierto ? <span className="t4-control">Al cerrar</span>
               : <span className={`t4-control ${x.fuera ? 'rojo' : 'verde'}`} title={x.fuera ? `Fuera de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %` : `Dentro de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %`}>{x.sinDatos ? 'Sin datos' : `${pctSigno(x.diferenciaPct)} diferencia`}</span>}
       </span>
