@@ -39,3 +39,4 @@
 @media (max-width: 767px) {
   .os .os-cambiar > summary.boton { display: flex; justify-content: center; width: 100%; }
 }
+.os .pt-alerta.verde { background: var(--verde-suave); border: 1px solid var(--verde-borde); color: var(--verde-oscuro); }
