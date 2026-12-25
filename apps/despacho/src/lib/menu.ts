@@ -116,6 +116,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/produccion/silos/existencias', texto: 'Existencias de harina', claves: 'saldo ocupacion capacidad libre envasado gerencia', ver: (p) => p.veExistenciasSilos },
         { href: '/produccion/silos/conciliacion', texto: 'Conciliación', claves: 'diferencia fisico teorico', ver: (p) => p.veBalance },
         { href: '/produccion/silos/simulacion', texto: 'Simulación de llenado', claves: 'rebalse extrusoras transportador reparto harina gerencia', ver: veSimulacionSilos },
+        { href: '/produccion/silos/capacidad', texto: 'Capacidad medida', claves: 'ensayo densidad volumen altura calibracion dimensiones', ver: (p) => p.veBalance },
       ] },
     { href: '/produccion/confiabilidad', modulo: 'planta', texto: 'Confiabilidad', icono: 'balance', claves: 'inventario fisico teorico conteo corte controles diferencias capacidad', ver: (p) => p.veBalance,
       sub: [
