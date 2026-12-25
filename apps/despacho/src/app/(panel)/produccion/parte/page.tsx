@@ -1,5 +1,6 @@
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -93,7 +94,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
 
   return (
     <>
-    <AvisoLectura />
+    <AvisoLectura /><AvisoSaldoProvisional />
     <section className="rp-pagina pd-pagina">
       {cabecera(estado)}
       <p className="rp-dias no-imprimir">

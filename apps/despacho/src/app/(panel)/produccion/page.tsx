@@ -259,13 +259,13 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
       {libres && (
         <div className="libres-plan">
           <div className="cifra-libres-plan">
-            <span>Libres 30 d</span>
+            <span>Libres 30 d · estimación</span>
             <strong>{libres.libresKg == null ? '—' : t(libres.libresKg)}</strong>
             {libres.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}
           </div>
           <div className="detalle-libres-plan">
             <small>
-              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · 1 t ${textoEntrega(libres, 1000)}`}
+              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · Para 1 t · ${textoEntrega(libres, 1000)}`}
               {libres.limitaMateriaPrima ? ' · limitado por la materia prima que hay y la que llega' : ''}
               {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad; lo libre es para después de ponerse al día'
                 : libres.faltaDesde ? ` · aun a capacidad baja del stock de seguridad desde el ${fechaCorta(libres.faltaDesde)}` : ''}

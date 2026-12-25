@@ -26,5 +26,5 @@ export function pendientesHisExt(l: TurnoPorDeclarar[]): Pendiente[] {
 export function textoProvisional(l: TurnoPorDeclarar[]): { silos: string; hasta: string; turnos: number } | null {
   const c = cerradosPorDeclarar(l);
   if (!c.length) return null;
-  return { silos: [...silosProvisionales(l)].join(' y '), hasta: kg(Math.max(...c.map((t) => Number(t.pendiente_kg)))), turnos: c.length };
+  return { silos: [...silosProvisionales(l)].join(' y '), hasta: kg(c.reduce((s, t) => s + Number(t.pendiente_kg), 0)), turnos: c.length };
 }

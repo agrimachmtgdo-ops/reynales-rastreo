@@ -8,7 +8,8 @@ const kg = (n: number | null | undefined) => `${Math.round(Number(n ?? 0)).toLoc
  * Si algún factor pasa de 100 % el OEE no se muestra: queda como alerta roja. La fórmula nombra lo que de verdad usa
  * (al silo en harina, envasado en soya).
  */
-export default function TarjetaOee({ o, horario, alSilo = false }: { o: Oee & { imposible?: boolean }; horario: string; alSilo?: boolean }) {
+export default function TarjetaOee({ o, horario, alSilo = false, provisional = [] }: { o: Oee & { imposible?: boolean }; horario: string; alSilo?: boolean; /** Por qué todavía no es definitivo. */ provisional?: string[] }) {
+  const prov = provisional.length > 0 && !oeeImposible(o) && o.oee != null;
   const imposible = oeeImposible(o);
   const salida = alSilo ? 'kg al silo' : 'kg envasados';
   const factores = [
@@ -20,11 +21,12 @@ export default function TarjetaOee({ o, horario, alSilo = false }: { o: Oee & { 
     <div className="rv-tarjeta rv-oee">
       <div className="rv-tarjeta-cabeza">
         <h3>OEE del turno</h3>
-        <span className={`rv-insignia ${imposible ? 'rojo' : o.oee == null ? 'gris' : claseOee(o.oee) || 'gris'}`}>
-          {imposible ? 'No se calcula' : o.oee == null ? 'Sin desempeño' : pctOee(o.oee)}
+        <span className={`rv-insignia ${imposible ? 'rojo' : o.oee == null || prov ? 'gris' : claseOee(o.oee) || 'gris'}`}>
+          {prov ? 'Provisional · ' : ''}{imposible ? 'No se calcula' : o.oee == null ? 'Sin desempeño' : pctOee(o.oee)}
         </span>
       </div>
       <p className="rv-nota">Turno {horario} · {duracionTexto(o.real_min)}{o.parada_abierta || o.en_curso ? ' · calculado hasta ahora' : ''}</p>
+      {prov && <p className="rv-alerta-linea ambar">OEE provisional: {provisional.join(', ')}.</p>}
       <div className="rv-oee-factores">
         {factores.map((f) => (
           <div key={f.nombre} className={f.v != null && Number(f.v) > 100.05 ? 'rojo' : undefined}>

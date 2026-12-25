@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { METODOS_HIS, estadoHisExt, type HisExtTurno } from '@/lib/hisExt';
+import { estadoHisExt, type HisExtTurno } from '@/lib/hisExt';
 import { horaLaPaz } from '@/lib/turnoPlanta';
 import { kgTexto } from '@/lib/turnos';
-import { anularConstanciaHisExt, confirmarHisExt, registrarHisExt } from './accionesHisExt';
+import { anularConstanciaHisExt } from './accionesHisExt';
+import DeclaracionHisExt from './DeclaracionHisExt';
 
 /** HIS-EXT del turno: el cierre ya no lo descuenta solo. Se registra lo usado o se deja constancia de que no se usó. */
 export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: HisExtTurno }) {
@@ -19,22 +20,7 @@ export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: His
       ))}
       {v.confirmacion?.nota && <p className="ayuda">Constancia de las {horaLaPaz(v.confirmacion.registrado_en)}: {v.confirmacion.nota}</p>}
       {abierto && (
-        <div className="hx-opciones">
-          {Number(v.saldo_kg ?? 0) > 0 && <FormularioAccion accion={registrarHisExt.bind(null, turnoId)} boton="Registrar HIS-EXT" clase="hx-form">
-            <input type="hidden" name="uid" value={randomUUID()} />
-            <div className="hx-campos">
-              <label>Kilos usados<input name="kg" inputMode="decimal" autoComplete="off" maxLength={9} placeholder="Ej. 2.700" required /></label>
-              <label>¿Cómo se conoce la cantidad?
-                <select name="metodo" defaultValue="big_bags">{METODOS_HIS.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
-              <label>De dónde sale<input name="nota" autoComplete="off" maxLength={200} placeholder="Ej. 3 big bags de 900 kg" /></label>
-            </div>
-            <label className="hx-total"><input type="checkbox" name="es_total" value="1" /> Es todo el HIS-EXT del turno</label>
-          </FormularioAccion>}
-          <FormularioAccion accion={confirmarHisExt.bind(null, turnoId)} boton={registrado > 0 ? 'Confirmar que no se usó más' : 'Confirmar que no se usó'} claseBoton="boton secundario" clase="hx-form">
-            <label>{registrado > 0 ? 'Observación (opcional)' : '¿Cómo se comprobó que no se usó?'}
-              <input name="nota" autoComplete="off" maxLength={200} placeholder="Ej. big bags contados, sin movimiento" required={registrado <= 0} /></label>
-          </FormularioAccion>
-        </div>
+        <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
       )}
       {v.puede && v.confirmacion && (
         <details className="hx-corregir"><summary>Corregir la constancia</summary>

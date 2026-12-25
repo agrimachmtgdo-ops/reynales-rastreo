@@ -6,9 +6,6 @@ export interface HisExtTurno {
   registros?: { id: string; kg: number; estimada: boolean; nota: string | null; registrado_en: string }[];
   confirmacion?: { nota: string | null; registrado_en: string; registrado_kg: number } | null;
 }
-export const METODOS_HIS = [
-  { id: 'big_bags', nombre: 'Por big bags' }, { id: 'pesado', nombre: 'Pesada' }, { id: 'estimado', nombre: 'Estimada' },
-] as const;
 
 /** Estado en una línea: qué salió y qué falta decidir. Nunca presenta lo no declarado como cero. */
 export function estadoHisExt(v: HisExtTurno): { tono: 'oro' | 'verde'; texto: string } {
