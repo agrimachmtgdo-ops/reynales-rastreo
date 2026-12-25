@@ -60,8 +60,9 @@ $empresa$;
 -- 2 · Módulos de una planta.
 -- Fase 1 · A: el acopio viene apagado en toda base (20271201000100); en la Planta Monteagudo se prende a mano con
 -- select public.cambiar_modulo('acopio', true);
+-- GD-01: la gestión documental también viene apagada en toda base (20280601000100).
 select pg_temp.verificar((select string_agg(modulo, ',' order by modulo) from public.configuracion_modulos where not activo)
-  = 'acopio,inteligencia_mercado,whatsapp', 'inteligencia de mercado, WhatsApp y acopio apagados');
+  = 'acopio,gestion_documental,inteligencia_mercado,whatsapp', 'inteligencia de mercado, WhatsApp, acopio y gestión documental apagados');
 select pg_temp.verificar((select bool_and(activo) from public.configuracion_modulos where modulo in ('despacho', 'planta', 'alarmas')),
   'despacho, planta y alarmas siguen activos');
 select pg_temp.verificar((select count(*) from cron.job where jobname ~ '^(wa-|mercado-)') = 0,

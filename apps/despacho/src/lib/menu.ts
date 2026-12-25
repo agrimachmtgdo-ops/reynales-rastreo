@@ -32,6 +32,9 @@ type DefGrupo = { titulo: string; icono: Enlace['icono']; aparte?: boolean; enla
 const comercial: Ver = (p) => p.vePrecios;
 const operaDespacho: Ver = (p) => todo(p) || tiene(p, 'logistica');
 const siempre: Ver = () => true;
+/** Gestión documental: quien vende, quien lleva la contabilidad y la Gerencia. Almacén tiene su propia entrada, sin facturas. */
+const todosLosExpedientes: Ver = (p) => p.esAdmin || ['gerente_general', 'jefe_adm_financiero', 'contadora'].includes(p.cargoErp ?? '');
+const expedientes: Ver = (p) => todosLosExpedientes(p) || tiene(p, 'comercial');
 
 export const FINANZAS = 'Finanzas';
 
@@ -60,6 +63,14 @@ const DEFINICION: DefGrupo[] = [
         { href: '/erp/ventas-locales', texto: 'Notas de venta', ver: veVentaLocal },
         // El vendedor registra a su cliente antes de la nota; quien lleva las finanzas lo hace en Configuración financiera.
         { href: '/erp/terceros', texto: 'Registrar clientes', modulo: 'erp', claves: 'clientes terceros nit ci cliente nuevo', ver: (p) => registraTercerosCliente(p) && !veFinanzasErp(p) },
+      ] },
+    { href: '/expedientes', modulo: 'gestion_documental', texto: 'Expedientes', icono: 'parte', claves: 'documentos factura cuf dex certificado origen fitosanitario exportacion nacional', ver: expedientes,
+      sub: [
+        { href: '/expedientes', modulo: 'gestion_documental', texto: 'Bandeja', ver: expedientes },
+        { href: '/expedientes/corporativos', modulo: 'gestion_documental', texto: 'Certificados de la empresa', claves: 'vigencia vencimiento origen fitosanitario', ver: expedientes },
+        { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos físicos', claves: 'carga salida camion', ver: todosLosExpedientes },
+        { href: '/expedientes/ventas', modulo: 'gestion_documental', texto: 'Ventas facturadas', claves: 'nacional exportacion utilizacion caipj facturado kilos', ver: todosLosExpedientes },
+        { href: '/expedientes/panel', modulo: 'gestion_documental', texto: 'Panel de control', claves: 'gerencia faltantes responsables requisitos', ver: todosLosExpedientes },
       ] },
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', claves: 'lista de precios', ver: comercial,
       sub: [
@@ -127,6 +138,7 @@ const DEFINICION: DefGrupo[] = [
       ] },
     { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', corto: 'Expedientes', icono: 'parte', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
     { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Carga local', icono: 'envasado', claves: 'ventas locales nota de venta sacos lote retiro mostrador', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
   ] },
   { titulo: 'Logística, Despacho y Rastreo', icono: 'misiones', enlaces: [

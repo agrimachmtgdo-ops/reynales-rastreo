@@ -118,18 +118,18 @@ export interface Permisos {
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
-export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas' | 'erp' | 'plan_produccion' | 'sensores';
+export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas' | 'erp' | 'plan_produccion' | 'sensores' | 'gestion_documental';
 /**
  * F1: «erp», «plan_produccion» y «sensores» diferencian el menú por planta. Sin su fila cuentan como prendidos; «erp»
  * además se apaga solo cuando la base no tiene las funciones del ERP (consultarPermisosYModulos).
  */
-export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas', 'erp', 'plan_produccion', 'sensores'];
+export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas', 'erp', 'plan_produccion', 'sensores', 'gestion_documental'];
 
 /**
  * Módulos que cuentan como apagados salvo que su fila diga activo = true (igual que acopio_activo() en la base).
  * Así, si el panel se publica antes de aplicar la migración del acopio (o la tabla no se puede leer), no se muestra.
  */
-export const MODULOS_CERRADOS: Modulo[] = ['acopio'];
+export const MODULOS_CERRADOS: Modulo[] = ['acopio', 'gestion_documental'];
 
 /**
  * Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran).

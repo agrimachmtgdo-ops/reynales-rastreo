@@ -111,6 +111,18 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /existencias/regularizar;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/reservas;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/vinculos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/expedientes;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/[id];Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/caipj;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/caipj/catalogo;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/caipj/existencias;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/corporativos;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/movimientos;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/nuevo;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/panel;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/ventas;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/ventas/parametros;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
+/expedientes/ventas/sin;Gestión documental;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar a cada ancho en el ambiente de pruebas
 /f/[token];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
 /finanzas;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/compras;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
