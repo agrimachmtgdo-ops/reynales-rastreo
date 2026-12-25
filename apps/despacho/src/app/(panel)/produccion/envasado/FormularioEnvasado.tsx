@@ -10,6 +10,8 @@ import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo'
 /** Lote con harina en el silo, sin su saldo: el conteo es a ciegas y el saldo no llega al navegador. */
 export interface LoteAbierto { codigo: string; fecha_produccion: string }
 export interface SiloHarina { id: string; codigo: string; nombre: string | null; linea_id: string; linea: string; lotes: LoteAbierto[] }
+/** Envasado empezado y sin registrar: borrador que no movió existencias. */
+export interface EnvasadoAbierto { id: string; silo_id: string; producto_id: string; presentacion: string; iniciado_en: string; terminado_en: string | null; unidades: number | null; quien: string | null }
 export interface ProductoHarina { id: string; nombre: string; linea_id: string }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
@@ -17,31 +19,37 @@ const fechaCorta = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
 const PRES = PRESENTACIONES.filter((p) => p.id !== 'granel');
 
 /** «yyyy-mm-ddThh:mm» de ahora en La Paz (UTC−4) para el campo de fecha y hora. */
-function ahoraLaPaz(): string {
-  return new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 16);
-}
+const enLaPaz = (ms: number) => new Date(ms - 4 * 3_600_000).toISOString().slice(0, 16);
+const ahoraLaPaz = () => enLaPaz(Date.now());
+const hora = (local: string) => local.slice(11);
+const duracion = (a: string, b: string) => { const m = Math.round((Date.parse(b) - Date.parse(a)) / 60000); return m > 0 ? `${m >= 60 ? `${Math.floor(m / 60)} h ` : ''}${m % 60 ? `${m % 60} min` : ''}`.trim() : ''; };
 
 /**
  * Obs. 44, 48, 49 y 57 · Envasado desde silo (diseño Subframe «Envasar desde silo»): silo, presentación y cantidad,
  * destino con nave; a la derecha el resumen y la firma. No recibe saldos: el conteo es a ciegas.
  * En el celular, una columna y el botón principal fijo abajo.
  */
-export default function FormularioEnvasado({ silos, lecturaFallida = false, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt }: {
+export default function FormularioEnvasado({ silos, lecturaFallida = false, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt, abierto = null, enCurso = null }: {
   silos: SiloHarina[]; lecturaFallida?: boolean; productos: ProductoHarina[]; jefes: { id: string; nombre: string }[]; naves: string[];
   siloInicial?: string; codigoPtActivo: boolean; codigosPt: string[];
+  /** El envasado empezado que se está registrando; su silo y su horario ya vienen dados. */
+  abierto?: EnvasadoAbierto | null; enCurso?: EnvasadoAbierto | null;
 }) {
   const [estado, accion, pendiente] = useActionState<Resultado | null, FormData>(envasarDesdeSilo, null);
   const [uid, setUid] = useState(nuevoUid);
   const conLotes = silos.filter((s) => s.lotes.length);
-  const [siloId, setSiloId] = useState(siloInicial ?? (conLotes.length === 1 ? conLotes[0]!.id : ''));
+  const [siloId, setSiloId] = useState(abierto?.silo_id ?? siloInicial ?? (conLotes.length === 1 ? conLotes[0]!.id : ''));
   const silo = silos.find((s) => s.id === siloId);
   const deLinea = productos.filter((p) => p.linea_id === silo?.linea_id);
-  const [productoId, setProductoId] = useState('');
+  const [productoId, setProductoId] = useState(abierto?.producto_id ?? '');
+  const [modo, setModo] = useState<'registrar' | 'empezar'>('registrar');
+  const empezar = modo === 'empezar';
   const producto = deLinea.find((p) => p.id === productoId) ?? (deLinea.length === 1 ? deLinea[0] : undefined);
-  const [pres, setPres] = useState<string>('saco_50');
+  const [pres, setPres] = useState<string>(abierto?.presentacion ?? 'saco_50');
   const [unidades, setUnidades] = useState('');
   const [balanza, setBalanza] = useState('');
-  const [fecha, setFecha] = useState(ahoraLaPaz);
+  const [inicio, setInicio] = useState(abierto ? enLaPaz(Date.parse(abierto.iniciado_en)) : '');
+  const [fecha, setFecha] = useState(() => (abierto?.terminado_en ? enLaPaz(Date.parse(abierto.terminado_en)) : ahoraLaPaz()));
   const [vacio, setVacio] = useState(false);
   // Conteo a ciegas: el número se confirma (y queda fijo); si se vuelve a contar, también es sin ver el saldo.
   const [confirmado, setConfirmado] = useState(false);
@@ -55,13 +63,14 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
   const origen = silo?.lotes[0];
   const codigoNuevo = codigoPtActivo && origen ? codigoPt(origen.codigo, codigosPt) : null;
   const unidadTxt = p.unidad === 'big bags' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos';
-  const listo = Boolean(silo && producto && contado);
-  const textoBoton = pendiente ? 'Registrando…' : kg > 0 && !confirmado ? 'Confirme el conteo primero' : kg > 0 ? `Registrar envasado · ${n0(kg)} kg` : 'Registrar envasado';
+  const horarioMal = Boolean(inicio && fecha && fecha <= inicio);
+  const listo = empezar ? Boolean(silo && producto && !enCurso) : Boolean(silo && producto && contado && inicio && fecha && !horarioMal);
+  const textoBoton = pendiente ? 'Registrando…' : empezar ? `Empezar a envasar${silo ? ` de ${silo.codigo}` : ''}` : horarioMal ? 'Revise el horario' : kg > 0 && confirmado && !inicio ? 'Falta la hora de inicio' : kg > 0 && !confirmado ? 'Confirme el conteo primero' : kg > 0 ? `Registrar envasado · ${n0(kg)} kg` : 'Registrar envasado';
 
   // Registrado: nuevo identificador y cantidad en blanco para el siguiente envasado.
   useEffect(() => {
     if (estado?.ok) {
-      setUid(nuevoUid()); setUnidades(''); setBalanza(''); setFecha(ahoraLaPaz()); setVacio(false);
+      setUid(nuevoUid()); setUnidades(''); setBalanza(''); setInicio(''); setFecha(ahoraLaPaz()); setVacio(false); setModo('registrar');
       setConfirmado(false); setPrimerConteo(null); setRecuentos(0);
     }
   }, [estado]);
@@ -76,7 +85,16 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
       <input type="hidden" name="primer_conteo" value={primerConteo ?? ''} />
       <input type="hidden" name="recuentos" value={recuentos} />
 
+      <input type="hidden" name="modo" value={modo} />
+      <input type="hidden" name="abierto_id" value={abierto?.id ?? ''} />
+
       <div className="ev-columna">
+        {!abierto && (
+          <div className="ev-alternar" role="group" aria-label="Qué va a hacer">
+            <button type="button" className={empezar ? undefined : 'activo'} aria-pressed={!empezar} onClick={() => setModo('registrar')}>Registrar uno terminado</button>
+            <button type="button" className={empezar ? 'activo' : undefined} aria-pressed={empezar} onClick={() => setModo('empezar')}>Empezar ahora</button>
+          </div>
+        )}
         <section className="ev-tarjeta" aria-labelledby="ev-t1">
           <h2 id="ev-t1" className="ev-titulo"><span className="ev-num">1</span>¿De qué silo sale?</h2>
           {lecturaFallida && (
@@ -87,7 +105,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
               const primero = s.lotes[0];
               return (
                 <button key={s.id} type="button" className={`ev-silo${siloId === s.id ? ' activo' : ''}`} aria-pressed={siloId === s.id}
-                  disabled={!s.lotes.length} onClick={() => { setSiloId(s.id); setProductoId(''); }}>
+                  disabled={abierto ? s.id !== abierto.silo_id : !s.lotes.length} onClick={() => { setSiloId(s.id); setProductoId(''); }}>
                   <span className="ev-silo-cod">{s.codigo}</span>
                   <strong>{lecturaFallida ? 'Sin información' : s.lotes.length ? 'Con saldo registrado' : 'Sin saldo registrado'}</strong>
                   <span className="ev-silo-lote">{primero ? `${primero.codigo} · ${fechaCorta(primero.fecha_produccion)}${s.lotes.length > 1 ? ` +${s.lotes.length - 1}` : ''}` : lecturaFallida ? 'No se pudo leer' : 'Sin lote con saldo'}</span>
@@ -100,7 +118,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
             <p className="ev-ayuda">«Sin saldo registrado» no quiere decir vacío. Si ese silo tiene harina, avise a Producción: falta cargar un turno o conciliar.</p>
           )}
           {silo && silo.lotes.length > 1 && (
-            <p className="ev-ayuda">Sale primero el lote más antiguo: {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)})`).join(' · ')}</p>
+            <p className="ev-ayuda">El sistema descuenta primero el lote más antiguo. En el silo la harina se mezcla: los sacos pueden llevar de {silo.lotes.map((l) => `${l.codigo} (${fechaCorta(l.fecha_produccion)})`).join(' · ')}</p>
           )}
           {deLinea.length > 1 && (
             <div className="ev-grupo">
@@ -116,13 +134,15 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
         </section>
 
         <section className="ev-tarjeta" aria-labelledby="ev-t2">
-          <h2 id="ev-t2" className="ev-titulo"><span className="ev-num">2</span>Presentación y cantidad</h2>
+          <h2 id="ev-t2" className="ev-titulo"><span className="ev-num">2</span>{empezar ? 'Presentación' : 'Presentación, cantidad y horario'}</h2>
           <div className="ev-alternar" role="group" aria-label="Presentación">
             {PRES.map((x) => (
               <button key={x.id} type="button" className={pres === x.id ? 'activo' : undefined} aria-pressed={pres === x.id}
                 disabled={confirmado} onClick={() => setPres(x.id)}>{x.texto}</button>
             ))}
           </div>
+          {empezar && <p className="ev-ayuda">{enCurso ? 'Ya hay un envasado en curso. Termínelo antes de empezar otro: se envasa de un silo a la vez.' : 'Anota el silo y la hora de inicio. No descuenta nada: al terminar se cuenta, se firma y se registra.'}</p>}
+          {!empezar && (<>
           <div className="ev-campos3">
             <label>{p.unidad === 'big bags' ? 'Big bags' : 'Sacos'}
               <input name="unidades" inputMode="numeric" required value={unidades} onChange={(e) => setUnidades(e.target.value)} placeholder="Lo contado"
@@ -136,10 +156,15 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
             ) : (
               <label>Peso por saco<input value={`${p.kg} kg`} readOnly tabIndex={-1} className="ev-solo-lectura" /></label>
             )}
-            <label>¿Cuándo se envasó?
-              <input type="datetime-local" name="envasado_en" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
-              <span className="ev-ayuda">La hora real, no la de este registro.</span>
+          </div>
+          <div className="ev-campos3 ev-horario">
+            <label>Empezó
+              <input type="datetime-local" name="iniciado_en" required value={inicio} onChange={(e) => setInicio(e.target.value)} />
             </label>
+            <label>Terminó
+              <input type="datetime-local" name="envasado_en" required value={fecha} onChange={(e) => setFecha(e.target.value)} aria-invalid={horarioMal || undefined} />
+            </label>
+            <span className={`ev-ayuda${horarioMal ? ' rojo' : ''}`}>{horarioMal ? 'Terminó antes de empezar: revise las horas.' : 'Las horas reales, no la de este registro.'}</span>
           </div>
           {silo && (
             <div className="ev-conteo">
@@ -159,12 +184,26 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
           {silo && (
             <label className="ev-vacio">
               <input type="checkbox" name="silo_vacio" value="1" checked={vacio} onChange={(e) => setVacio(e.target.checked)} />
-              <span><strong>¿El silo quedó vacío?</strong> Márquelo solo si no queda harina en {silo.codigo}: el lote del silo se cierra con lo contado y sale el kg/h real de las extrusoras.</span>
+              <span><strong>¿El silo quedó vacío?</strong> Márquelo solo si lo comprobó y no queda harina en {silo.codigo}. El lote del silo se cierra con lo contado.</span>
             </label>
           )}
+          {silo && vacio && (
+            <div className="ev-campos3 ev-comprobacion">
+              <label>¿Cuándo se comprobó?<input type="datetime-local" name="vacio_en" required defaultValue={fecha > ahoraLaPaz() ? fecha : ahoraLaPaz()} /></label>
+              <label>¿Cómo?
+                <select name="vacio_metodo" required defaultValue="">
+                  <option value="" disabled>Elija</option><option value="visual">Se miró por dentro</option><option value="golpe">Se golpeó y sonó hueco</option><option value="descarga">Se abrió la descarga y no salió harina</option>
+                </select></label>
+              <label>¿Entraba harina en ese momento?
+                <select name="vacio_flujo" required defaultValue=""><option value="" disabled>Elija</option><option value="sin_ingreso">No</option><option value="entrando">Sí</option></select></label>
+              <label className="ev-ancho">Observación<input name="vacio_nota" maxLength={300} placeholder="Opcional" /></label>
+              <p className="ev-ayuda ev-ancho">Responde por la comprobación el encargado que firma. Si entraba harina, el silo no se puede dar por vacío.</p>
+            </div>
+          )}
+          </>)}
         </section>
 
-        <section className="ev-tarjeta" aria-labelledby="ev-t3">
+        {!empezar && <section className="ev-tarjeta" aria-labelledby="ev-t3">
           <h2 id="ev-t3" className="ev-titulo"><span className="ev-num">3</span>Destino</h2>
           <div className="ev-campos3">
             <label>Nave o ubicación
@@ -180,26 +219,28 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
               <span>Lote de sacos que se creará:</span>{' '}
               <strong className="ev-codigo">{codigoNuevo ?? 'código del día'}</strong>
               {' · '}sale del lote de silo <span className="ev-codigo">{origen.codigo}</span>
-              {' · '}fecha de producción {fechaCorta(origen.fecha_produccion)}
+              {' · '}fecha de producción {fechaCorta(origen.fecha_produccion)}. Queda en análisis.
             </p>
           )}
-        </section>
+        </section>}
       </div>
 
       <aside className="ev-lateral">
         <section className="ev-tarjeta ev-resumen" aria-labelledby="ev-res">
           <h2 id="ev-res" className="ev-sobretitulo">Resumen</h2>
-          <div className="ev-sale">
-            <span>Sale del silo</span>
+          {empezar ? <p className="ev-ayuda">{silo ? `Va a envasar de ${silo.codigo}, ${p.texto}.` : 'Elija el silo.'}</p> : <div className="ev-sale">
+            <span>Sale {silo ? `de ${silo.codigo}` : 'del silo'}</span>
             <strong>{n0(kg)} kg</strong>
             <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg`}` : 'Escriba la cantidad'}</span>
-          </div>
-          {silo && contado && <p className="ev-ayuda">Al registrar se compara con el sistema. Si no coincide, gerencia recibe un aviso.</p>}
+            {inicio && fecha && !horarioMal && <span className="ev-ayuda">De {hora(inicio)} a {hora(fecha)} · {duracion(inicio, fecha)}</span>}
+            {vacio && <span className="ev-ayuda">El silo queda cerrado como vacío.</span>}
+          </div>}
+          {silo && contado && !empezar && <p className="ev-ayuda">Al registrar se compara con el sistema. Si no coincide, gerencia recibe un aviso.</p>}
         </section>
 
         <section className="ev-tarjeta ev-firmar" aria-labelledby="ev-firma">
-          <h2 id="ev-firma" className="ev-sobretitulo">Firmar</h2>
-          <CamposFirma jefes={jefes} />
+          <h2 id="ev-firma" className="ev-sobretitulo">{empezar ? 'Empezar' : 'Firmar'}</h2>
+          {!empezar && <CamposFirma jefes={jefes} />}
           {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
           <div className="ev-accion">
             <button type="submit" className="boton ev-boton" disabled={pendiente || !listo}>{textoBoton}</button>

@@ -72,6 +72,22 @@
   .ev-form { grid-template-columns: minmax(0, 1fr) 320px; }
 }
 
+/* Envasados empezados, horario y comprobación del vacío. */
+.ev-abiertos ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ev-abiertos li { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.ev-abiertos li > div:first-child { display: grid; gap: 2px; flex: 1 1 260px; }
+.ev-pasos { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.ev-pasos form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 0; }
+.ev-pasos label { margin: 0; font-size: 13px; }
+.ev-pasos :is(input, .boton) { min-height: 44px; margin: 0; }
+.ev-pasos input { max-width: 180px; }
+.ev-abiertos .ev-anular summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; }
+.ev-horario { align-items: end; }
+.ev-horario > span { padding-bottom: 12px; }
+.ev-comprobacion { padding: 12px; border: 1px solid var(--ambar-borde); border-radius: 8px; }
+.ev-campos3 select { width: 100%; min-height: 44px; margin: 0; font: inherit; font-weight: 400; }
+.ev-ancho { grid-column: 1 / -1; }
+
 /* Celular: una columna, tarjetas y el botón principal fijo abajo (sobre la barra inferior del panel). */
 @media (max-width: 767px) {
   .ev-cabecera { flex-direction: column; gap: 8px; }
@@ -82,6 +98,8 @@
   .ev-lateral { position: static; }
   .ev-silos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ev-campos3 { grid-template-columns: 1fr; }
+  .ev-pasos, .ev-pasos form { width: 100%; }
+  .ev-pasos label { flex: 1 1 120px; }
   .ev-campos3 input, .ev-firmar .pl-firma select, .ev-firmar .pl-firma input { min-height: 44px; font-size: 16px; }
   .ev-firmar .pl-firma { grid-template-columns: 1fr 120px; }
   .ev-accion { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100;
