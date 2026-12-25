@@ -194,6 +194,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
   # Auditoría de turnos · Fase B (renombra abrir_turno y registrar_evento_turno, controles al aprobar): al final.
   [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
+  # INDREY IoT · auditoría del 21-dic (parada abierta al cerrar el turno, lecturas sin tensión): al final, después de 20280411.
+  [[ "$f" == *20280424000100_iot_paradas_abiertas_medidor.sql ]] && continue
   # Plan Maestro · F0-B (seguimiento de camiones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
   [[ "$f" == *20280425000100_seguimiento_camiones.sql ]] && continue
   # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
@@ -3199,6 +3201,14 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280423000100_turnos_auditoria_fase_b.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.abrir_turno_base(uuid,uuid,date,uuid,text,jsonb,boolean,text)') is null and to_regprocedure('public.registrar_evento_turno_base(uuid,jsonb)') is null and to_regprocedure('public.controles_pendientes_turno(uuid)') is null and position('exigir_controles_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and position('exigir_controles_turno' in pg_get_functiondef('public.turnos_planta_aprobar_con_datos()'::regprocedure)) = 0 and not exists (select 1 from public.configuracion where clave = 'turnos_fase_b_desde')" | grep -qx t || { echo "FALLÓ: la reversión de la Fase B de turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
+# INDREY IoT · auditoría del 21-dic: parada abierta al cerrar el turno y lecturas del analizador sin tensión.
+echo "→ INDREY IoT · paradas abiertas y lecturas sin tensión"
+"${PSQL[@]}" -d "$DB" -f migrations/20280424000100_iot_paradas_abiertas_medidor.sql
+"${PSQL[@]}" -d "$DB" -f tests/564_iot_paradas_abiertas_medidor.sql
+echo "→ ida y vuelta de la reversión (paradas abiertas y lecturas sin tensión)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280424000100_iot_paradas_abiertas_medidor.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_marcar_lecturas_sin_tension()') is null and position('Auditoría 21-dic' in pg_get_functiondef('public.iot_detectar_paradas(uuid,timestamptz)'::regprocedure)) = 0 and exists (select 1 from public.iot_telemetry_raw where motor_voltage_v = 2.1 and not quality ? 'medidor')" | grep -qx t || { echo "FALLÓ: la reversión de paradas abiertas y lecturas sin tensión no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280424000100_iot_paradas_abiertas_medidor.sql
 # Plan Maestro · F0-B: camiones sin aplicación o sin primera posición, contacto humano, responsable y escalamiento.
 echo "→ F0-B · seguimiento de camiones"
 "${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" > "/tmp/$DB.alarmas_antes"
