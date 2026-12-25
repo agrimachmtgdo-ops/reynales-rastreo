@@ -27,7 +27,7 @@ export default async function PaginaCapacidad() {
   if (!permisos.veBalance) redirect('/produccion');
   const puede = permisos.esAdmin || permisos.perfiles.includes('produccion');
   const [{ data: sil, error }, { data: ens, error: errEns }, { data: cap }] = await Promise.all([
-    supabase.from('silos').select('id, codigo, capacidad_kg, linea:lineas_planta(registro_produccion)').eq('activo', true).order('codigo'),
+    supabase.from('silos').select('id, codigo, capacidad_kg, linea:lineas_planta!silos_linea_id_fkey(registro_produccion)').eq('activo', true).order('codigo'),
     supabase.from('silos_ensayos').select('id, silo_id, ensayado_en, responsable, volumen_geometrico_m3, volumen_util_m3, altura_util_m, densidad_kg_m3, humedad_pct, altura_referencia_m, peso_referencia_kg, evidencia, nota, anulado_en, motivo_anulacion').order('ensayado_en', { ascending: false }).limit(200),
     supabase.from('silos_capacidades').select('silo_id, capacidad_kg, desde').not('desde', 'is', null).order('desde', { ascending: false }).limit(100),
   ]);
