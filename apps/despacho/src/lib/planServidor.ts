@@ -41,7 +41,7 @@ export type FilaProducto = { id: string; nombre: string; producto_base_id: strin
   capacidad_kg_dia: number | null; dias_liberacion: number; stock_seguridad_kg: number;
   plan_nivelado?: boolean; lote_minimo_kg?: number | null };
 export type FilaExistencia = { producto_id: string; estado: string; fecha_produccion: string | null; kg: number };
-export type FilaDemanda = { producto_id: string; fecha: string | null; hasta: string | null; origen: 'envio' | 'pedido'; kg: number };
+export type FilaDemanda = { producto_id: string; fecha: string | null; hasta: string | null; origen: 'envio' | 'pedido' | 'local'; kg: number };
 
 export interface DatosCrudos {
   hoy?: string;
