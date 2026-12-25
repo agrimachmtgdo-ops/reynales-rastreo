@@ -225,6 +225,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280512000100_f7_prevision_prestamos.sql ]] && continue
   # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
   [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql || "$f" == *_caipj_*.sql || "$f" == *_perfil_comercio_exterior.sql ]] && continue
+  [[ "$f" == *_revision_turno_hise.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3520,6 +3521,19 @@ echo "→ ida y vuelta de la reversión (CAIPJ-03)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280715000100_caipj_formularios.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj3_antes" - || { echo "FALLÓ: la reversión de CAIPJ-03 no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280715000100_caipj_formularios.sql
+# Revisión y aprobación de turnos de harina: balance provisional, HIS-EXT con vista previa y método de cada consumo. No cambia existencias.
+echo "→ revisión de turnos de harina · los 15 escenarios"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.hise_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280716000100_revision_turno_hise.sql
+"${PSQL[@]}" -d "$DB" -f tests/613_revision_turno_hise.sql
+bash tests/613_his_ext_simultaneo.sh "$DB"
+for t in 588_aprobacion_excepcional_turno 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (revisión de turnos de harina)"
+SALIDA=$({ echo "begin; set local session_replication_role = replica; insert into public.turno_revision_avances (id, turno_id, clave, estado, datos) values (gen_random_uuid(), gen_random_uuid(), 'his_ext', 'borrador', '{}');"; cat revertir/20280716000100_revision_turno_hise.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"la reversión los perdería"* ]] || { echo "FALLÓ: la reversión no se detuvo con avances anotados: $SALIDA"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280716000100_revision_turno_hise.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.hise_antes" - || { echo "FALLÓ: la reversión de la revisión de turnos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280716000100_revision_turno_hise.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da

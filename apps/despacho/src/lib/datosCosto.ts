@@ -40,7 +40,7 @@ const num = (n: number | null | undefined) => (n == null ? '' : String(Number(n)
  * Filas del CSV en el orden de la hoja «Lote» de la plantilla de costo: soya ingresada, harina liberada,
  * energía, bolsas y horas; después el detalle (consumo por silo, mermas, envasado y paradas).
  */
-export function csvDatosCosto(d: DatosCosto, titulo: string): string {
+export function csvDatosCosto(d: DatosCosto, titulo: string, porDeclarar = 0): string {
   const filas: (string | number | null)[][] = [
     ['Datos para el costo', titulo, '', ''],
     ['Turnos', d.turnos.map((t) => `${t.fecha} ${t.linea} ${t.turno ?? ''} (${t.estado})`).join(' | '), '', ''],
@@ -59,7 +59,8 @@ export function csvDatosCosto(d: DatosCosto, titulo: string): string {
     ...(d.salida_kg != null ? [['Salida del turno', num(d.salida_kg), 'kg', 'Al silo en harina; envasado en las demás líneas']] : []),
     ['Mermas (sin reproceso)', num(d.merma_kg), 'kg', ''],
     ['Kg por hora efectiva', num(d.kg_h_efectivo), 'kg/h', d.salida_kg != null ? 'Salida ÷ horas efectivas' : 'Envasado ÷ horas efectivas'],
-    ['Rendimiento', num(d.rendimiento_pct), '%', d.salida_kg != null ? 'Salida ÷ consumo' : 'Envasado ÷ consumo'],
+    ...(porDeclarar > 0 ? [['HIS-EXT por declarar', num(porDeclarar), 'kg', 'Consumo pendiente: el costo de materia prima es provisional']] : []),
+    porDeclarar > 0 ? ['Rendimiento', '', '%', 'Provisional: faltan consumos por declarar'] : ['Rendimiento', num(d.rendimiento_pct), '%', d.salida_kg != null ? 'Salida ÷ consumo' : 'Envasado ÷ consumo'],
     [],
     ['Consumo por silo', '', '', ''],
     ...d.consumo.map((c) => [`${c.silo ?? 'Sin silo'} · ${c.material}`, num(c.kg), 'kg', c.clase ?? '']),
