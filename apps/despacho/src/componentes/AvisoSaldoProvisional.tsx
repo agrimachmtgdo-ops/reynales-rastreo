@@ -11,8 +11,9 @@ export default async function AvisoSaldoProvisional() {
   if (!a) return null;
   return (
     <div className="mensaje-aviso" role="status">
-      <strong>Saldos provisionales en {a.silos}.</strong> Falta declarar hasta {a.hasta} de HIS-EXT{a.turnos > 1 ? ` por turno en ${a.turnos} turnos` : ''}. No tome estos saldos como existencia física confirmada.{' '}
+      <strong>Saldos provisionales en {a.silos}.</strong> Falta declarar de dónde salieron {a.hasta} de grano{a.turnos > 1 ? ` en ${a.turnos} turnos` : ''}. No tome estos saldos como existencia física confirmada ni el rendimiento de harina de esas fechas como definitivo.{' '}
       {cerradosPorDeclarar(lista).slice(0, 3).map((t) => <Link key={t.turno_id} href={`/planta/${t.turno_id}`}>Declarar {t.fecha.split('-').reverse().slice(0, 2).join('/')}{t.turno ? ` · ${t.turno}` : ''}{' '}</Link>)}
+      <Link href="/produccion/silos/conciliacion#his-ext">Ver conciliación</Link>
     </div>
   );
 }
