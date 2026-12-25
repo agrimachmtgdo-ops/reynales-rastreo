@@ -214,6 +214,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
   [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
   [[ "$f" == *20280514000100_regularizacion_pedidos.sql ]] && continue
+  # Venta local a crédito por aprobar: redefine funciones de la 20280519000100; va al final.
+  [[ "$f" == *20280524000100_venta_credito_por_aprobar.sql ]] && continue
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
@@ -3371,6 +3373,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+echo "→ venta local a crédito por aprobar (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/credito-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280524000100_venta_credito_por_aprobar.sql
+"${PSQL[@]}" -d "$DB" -f tests/597_venta_credito_por_aprobar.sql
+bash tests/598_reintento_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280524000100_venta_credito_por_aprobar.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/credito-antes.sql - || { echo "FALLÓ: la reversión del crédito por aprobar no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280524000100_venta_credito_por_aprobar.sql
 # Carga local con varios lotes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
 echo "→ 20280531210000_carga_local_disponible (con reversión)"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/carga-local-antes.sql

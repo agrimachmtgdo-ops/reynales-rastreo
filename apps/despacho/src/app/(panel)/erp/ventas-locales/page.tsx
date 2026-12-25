@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { fechaHoraBo } from '@/lib/fechas';
@@ -6,7 +7,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
 import { hoyLaPaz, num } from '@/lib/erp';
 import { conLateralVerde } from '@/lib/menuLateral';
-import { bs, clavePresentacion, esFiltroEstado, ESTADOS_NOTA, PERIODOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, textoPago, tonoNota, unidadVenta } from '@/lib/ventaLocal';
+import { bs, clavePresentacion, condicionPago, esFiltroEstado, ESTADOS_NOTA, leerCreditos, PERIODOS_NOTA, numeroFactura, pasosNota, textoFactura, type YoVl, leerYoVl, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, RAZONES, sacosNota, tonoNota, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, Decidir, Menu } from '../Controles';
 import Confirmar from '../Confirmar';
@@ -14,9 +15,9 @@ import CampoFecha from '../CampoFecha';
 import CamposIdentidad from '../CamposIdentidad';
 import BotonEnviar from '../Envio';
 import Condicional from '../Condicional';
-import { BotonesResumen, PaginaFormulario, Seccion } from '../Formulario';
-import { LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
-import { ClienteNota, Tarjetas, type ClienteVl, type CreditoVl } from './ClienteNota';
+import { PaginaFormulario, Seccion } from '../Formulario';
+import { AvisoCredito, BotonNota, LineasNota, ResumenNota, type PrecioPlanta } from './LineasNota';
+import { ClienteNota, Tarjetas, type ClienteVl } from './ClienteNota';
 import { ICONOS_VL } from './iconos';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { anularNota, registrarDevolucion, registrarNota, vincularFactura } from './acciones';
@@ -44,7 +45,7 @@ type Detalle = {
   devoluciones: { id: string; sacos: number; monto: number; motivo: string; estado: string; registrado_en: string }[];
   cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string; numero: string | number } | null;
   saldo: number | null; vence: string | null;
-  credito: { limite: number | null; deuda: number; vencido: number; libre: number | null } | null;
+  credito: { limite: number | null; deuda: number; vencido: number; vencido_usd?: number; libre: number | null } | null;
 };
 
 const ABIERTAS = ['por_aprobar', 'por_cobrar', 'lista', 'cargada'];
@@ -79,8 +80,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
     const [tercerosR, preciosR, creditoR] = await Promise.all([
       supabase.rpc('erp_terceros', { p_buscar: null }),
       planta ? supabase.rpc('vl_precios_lista', { p_unidad: planta.unidad_id, p_fecha: null }) : Promise.resolve({ data: [] }),
-      // Límite y plazo de crédito (lo ve quien tiene acceso al ERP; si no, la ficha muestra solo los datos del cliente).
-      supabase.from('erp_credito').select('tercero_id, moneda, limite, plazo_dias'),
+      // Límite, deuda y disponible de cada cliente, para avisar antes de guardar.
+      supabase.rpc('vl_credito_clientes'),
     ]);
     const precios: Record<string, PrecioPlanta[]> = {};
     if (planta) {
@@ -104,10 +105,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
         }
       }
     }
-    const creditos: Record<string, CreditoVl> = {};
-    for (const c of (creditoR.data ?? []) as { tercero_id: string; moneda: string; limite: number; plazo_dias: number }[]) {
-      creditos[c.tercero_id] = { moneda: c.moneda, limite: num(c.limite), plazo_dias: c.plazo_dias };
-    }
+    const datosNota = { precios, descuentoMax: yo.descuento_max, creditos: creditoR.error ? null : leerCreditos(creditoR.data) };
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
     return (
       <>
@@ -116,11 +114,15 @@ export default async function PaginaVentasLocales({ searchParams }: {
         <PaginaFormulario volver={RUTA} origen="Ventas locales" titulo="Nueva nota de venta" action={registrarNota} clase="vl-form"
           ayuda="Planta Yacuiba · precios en Bs por saco, sin IVA."
           resumen={<>
-            <ResumenNota precios={precios} descuentoMax={yo.descuento_max} numero={planta?.proximo ?? '—'} fecha={fechaCorta(hoy)} />
-            <BotonesResumen texto="Registrar nota de venta" volver={RUTA} />
+            <ResumenNota {...datosNota} numero={planta?.proximo ?? '—'} fecha={fechaCorta(hoy)} />
+            {error ? <p className="erp-aviso error"><strong>La nota no se registró.</strong> {error} Lo que escribió sigue en el formulario.</p> : null}
+            <div className="erp-resumen-botones"><BotonNota {...datosNota} /><Link href={RUTA} className="erp-cancelar">Cancelar</Link></div>
             <p className="ayuda">La nota no suma IVA. Si el cliente pide factura, se emite en el otro sistema y se anota su número.</p>
           </>}>
           <input type="hidden" name="volver" value={RUTA} />
+          {/* De texto y no «hidden»: el borrador la recupera tras un error, y un reintento no crea otra nota. */}
+          <input type="text" name="clave" defaultValue={randomUUID()} readOnly tabIndex={-1} aria-hidden="true" style={{ display: 'none' }} />
+          {error ? <p className="erp-aviso error vl-no-registrada"><strong>La nota no se registró.</strong> {error} Lo que escribió sigue en el formulario: corrija y vuelva a enviar.</p> : null}
           {planta ? <input type="hidden" name="unidad" value={planta.unidad_id} /> : null}
           <Seccion n={1} titulo="Cliente" nota="Registrado en Terceros u ocasional con NIT o CI">
             {planta ? (
@@ -130,7 +132,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
                 <span>Nota N°</span><b>{planta.proximo}</b>
               </div>
             ) : <p className="erp-nota-firma">La planta de Yacuiba no está habilitada para venta local. Configúrela en «Precios y plantas».</p>}
-            <ClienteNota clientes={(tercerosR.data ?? []) as ClienteVl[]} creditos={creditos} />
+            <ClienteNota clientes={(tercerosR.data ?? []) as ClienteVl[]} creditos={datosNota.creditos} />
           </Seccion>
           <Seccion n={2} titulo="Productos y precio" nota="Bs por saco (el descarte de soya, por kg) · sin IVA · deje el precio vacío para vender a precio de lista">
             <LineasNota precios={precios} descuentoMax={yo.descuento_max} disponibles={disponibles} />
@@ -153,8 +155,9 @@ export default async function PaginaVentasLocales({ searchParams }: {
           <Seccion n={4} titulo="Pago y factura">
             <Tarjetas nombre="forma_pago" etiqueta="Forma de pago" opciones={[
               { valor: 'contado', titulo: 'Contado', texto: 'La contadora cobra en Caja del día antes de cargar.', icono: ICONOS_VL.billete },
-              { valor: 'credito', titulo: 'Crédito · 15 o 30 días', texto: 'Dentro del límite libre del cliente; si no, aprueba gerencia.', icono: ICONOS_VL.reloj },
+              { valor: 'credito', titulo: 'Crédito · 15 o 30 días', texto: 'Dentro del crédito disponible sigue directo; si no, lo autoriza gerencia.', icono: ICONOS_VL.reloj },
             ]} />
+            <AvisoCredito {...datosNota} />
             <div className="erp-rejilla">
               <Condicional campo="forma_pago" valores={['credito']}>
                 <label className="erp-campo">Plazo<select name="plazo_dias" defaultValue="30"><option value="15">15 días</option><option value="30">30 días</option></select></label>
@@ -217,13 +220,13 @@ export default async function PaginaVentasLocales({ searchParams }: {
               <div><dt>Cliente</dt><dd>{n.cliente}{n.documento ? ` · ${(n.tipo_documento ?? 'doc').toUpperCase()} ${n.documento}` : ''}{n.ocasional ? ' · ocasional' : ''}</dd></div>
               <div><dt>Entrega</dt><dd>{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.fecha_entrega ? ` · ${fechaCorta(n.fecha_entrega)}` : ''}</dd></div>
               <div><dt>Camión</dt><dd>{[n.placa, n.conductor].filter(Boolean).join(' · ') || '—'}</dd></div>
-              <div><dt>Pago</dt><dd>{textoPago(n.forma_pago, n.plazo_dias)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
+              <div><dt>Pago</dt><dd>{condicionPago(n)}{n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}</dd></div>
               <div><dt>Factura</dt><dd>{textoFactura(n.factura_numero)}{n.factura_fecha ? ` · emitida el ${fechaCorta(n.factura_fecha)}` : ''}</dd></div>
               <div><dt>Vendedor</dt><dd>{n.vendedor ?? '—'}</dd></div>
               {n.cobro && <div><dt>Cobro</dt><dd>{MEDIOS_COBRO[n.cobro.medio] ?? n.cobro.medio}{n.cobro.cuenta ? ` · ${n.cobro.cuenta}` : ''}{n.cobro.referencia ? ` · op. ${n.cobro.referencia}` : ''} · {fechaCorta(n.cobro.fecha)}</dd></div>}
               {n.saldo !== null && n.forma_pago === 'credito' && <div><dt>Saldo por cobrar</dt><dd>{bs(num(n.saldo))}</dd></div>}
               {n.credito && n.estado === 'por_aprobar' && (
-                <div><dt>Crédito del cliente</dt><dd>Límite {n.credito.limite === null ? 'sin fijar' : bs(num(n.credito.limite))} · debe {bs(num(n.credito.deuda))}{num(n.credito.vencido) > 0 ? ` (vencido ${bs(num(n.credito.vencido))})` : ''}</dd></div>
+                <div><dt>Crédito del cliente</dt><dd>Límite {n.credito.limite === null ? 'sin fijar' : bs(num(n.credito.limite))} · debe {bs(num(n.credito.deuda))}{num(n.credito.vencido) > 0 ? ` (vencido ${bs(num(n.credito.vencido))})` : ''}{num(n.credito.vencido_usd ?? 0) > 0 ? ` · vencido USD ${num(n.credito.vencido_usd ?? 0).toLocaleString('es-BO')}` : ''}</dd></div>
               )}
               {n.nota && <div><dt>Nota</dt><dd>{n.nota}</dd></div>}
             </dl>
@@ -382,7 +385,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
                   <tr key={n.id}>
                     <td><Link href={`${RUTA}?id=${n.id}`}><strong>{n.codigo}</strong></Link><span className="erp-secundario">{n.planta} · {fechaCorta(n.fecha)}</span></td>
                     <td>{n.cliente}<span className="erp-secundario">{n.documento ?? 'Sin NIT o CI'}{n.ocasional ? ' · ocasional' : ''}</span></td>
-                    <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{textoPago(n.forma_pago, n.plazo_dias)}{numeroFactura(n.factura_numero) ? ` · factura ${numeroFactura(n.factura_numero)}` : ''}</span></td>
+                    <td>{MODALIDADES[n.modalidad] ?? n.modalidad}<span className="erp-secundario">{condicionPago(n)}{numeroFactura(n.factura_numero) ? ` · factura ${numeroFactura(n.factura_numero)}` : ''}</span></td>
                     <td className="num">{sacosNota(num(n.sacos))}</td>
                     <td className="num"><strong>{bs(num(n.total))}</strong>{num(n.descuento_max_pct) > 0 ? <span className="erp-secundario">desc. hasta {num(n.descuento_max_pct).toLocaleString('es-BO')} %</span> : null}</td>
                     <td><Chip tono={tonoNota(n.estado)}>{ESTADOS_NOTA[n.estado] ?? n.estado}</Chip>{n.vendedor ? <span className="erp-secundario">{n.vendedor}</span> : null}</td>

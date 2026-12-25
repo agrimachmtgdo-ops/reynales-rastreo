@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { BarraFiltros, Buscador, EncabezadoListado, Etiqueta, Indicadores, MenuFila, Selector, TarjetaListado } from '@/componentes/listado/Listado';
 import { fechaCorta } from '@/lib/tesoreria';
 import {
-  bs, estadoCobro, estadoComercial, estadoSalida, filtrarNotas, FILTROS_ESTADO, indicadoresNotas, MODALIDADES, notaVigente, numeroFactura, PERIODOS_NOTA, sacosNota, textoPago,
+  bs, estadoCobro, estadoComercial, estadoSalida, filtrarNotas, FILTROS_ESTADO, indicadoresNotas, MODALIDADES, notaVigente, numeroFactura, PERIODOS_NOTA, sacosNota, condicionPago,
   type EstadoSeparado, type FiltroNotas, type NotaLista, type YoVl,
 } from '@/lib/ventaLocal';
 import Ayuda from '../Ayuda';
@@ -91,7 +91,7 @@ export default function ListadoNotas({ notas, plantas, yo, hoy, inicial, error }
                     <tr key={n.id} className={notaVigente(n.estado) ? undefined : 'ls-sin-efecto'}>
                       <td className="ls-orden-1"><Link className="ls-codigo" href={`${RUTA}?id=${n.id}`}>{n.codigo}</Link><small>{f.unidad ? '' : `${n.planta} · `}{fechaCorta(n.fecha)}</small></td>
                       <td className="ls-orden-2">{n.cliente}<small><span className="ls-junto">{n.documento ?? 'Sin NIT o CI'}</span>{n.ocasional ? ' · ocasional' : ''}</small></td>
-                      <td className="ls-orden-4">{MODALIDADES[n.modalidad] ?? n.modalidad}<small>{textoPago(n.forma_pago, n.plazo_dias)}{factura ? <> · <span className="ls-junto">factura {factura}</span></> : null}</small></td>
+                      <td className="ls-orden-4">{MODALIDADES[n.modalidad] ?? n.modalidad}<small>{condicionPago(n)}{factura ? <> · <span className="ls-junto">factura {factura}</span></> : null}</small></td>
                       <td className="num ls-orden-5"><Rotulo>Sacos</Rotulo>{sacosNota(Number(n.sacos))}</td>
                       <td className="num ls-total ls-orden-3"><strong>{bs(Number(n.total))}</strong>{Number(n.descuento_max_pct) > 0 ? <small>desc. hasta {Number(n.descuento_max_pct).toLocaleString('es-BO')} %</small> : null}</td>
                       <td className="ls-orden-6"><Rotulo>Venta</Rotulo><Estado e={estadoComercial(n)} />{n.vendedor ? <small>{n.vendedor}</small> : null}</td>
