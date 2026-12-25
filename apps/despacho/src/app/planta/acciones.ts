@@ -17,6 +17,7 @@ import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 import { horaLocalAIso } from '@/lib/borradorMermas';
+import { netoPesaje, pesoCierre, type ResumenCierre } from '@/lib/cierreCaptura';
 import { mensajeError } from '@/lib/errores';
 import { resumenPersonal, type FilaPersonal } from '@/lib/personalTurno';
 
@@ -550,6 +551,97 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   const reparto = r.reparto_por === 'borrador' ? ' Mermas repartidas por el borrador de cada jefe.' : r.reparto_por === 'envasado' ? ' Algún turno no dejó borrador: las mermas se repartieron por lo envasado.' : '';
   const misma = r.misma_persona_pesaje ? ' Pesó y registró la misma persona: lo aprueba gerencia o el administrador.' : '';
   return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${reparto}${misma}${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
+}
+
+// ── Cierre del día con pesajes individuales (Yacuiba) ────────────────────────────────────────────────────────────
+/** Cierre del día: agrega (version nula) o corrige un pesaje. No mueve inventario. `id` lo pone la pantalla: repetir el envío no lo duplica. */
+export async function guardarPesaje(lineaId: string, fecha: string, motivoId: string, id: string, version: number | null, f: FormData): Promise<Resultado> {
+  const n = netoPesaje({ bruto: texto(f, 'bruto') ?? '', tara: texto(f, 'tara') ?? '', neto: texto(f, 'neto') ?? '' });
+  if (n.problema) return { ok: false, mensaje: n.problema.mensaje, campo: n.problema.campo };
+  const hora = horaLocalAIso(texto(f, 'pesado_en'));
+  if (!hora) return { ok: false, mensaje: 'Anote la fecha y la hora del pesaje.', campo: 'pesado_en' };
+  const quien = texto(f, 'pesado_por');
+  if (!quien) return { ok: false, mensaje: 'Elija quién pesó.', campo: 'pesado_por' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cierre_pesaje_guardar', { p_linea: lineaId, p_fecha: fecha, p_motivo: motivoId, p_id: id, p_version: version,
+    p_datos: { bruto: n.bruto, tara: n.tara, neto: n.neto, recipiente: texto(f, 'recipiente')?.slice(0, 60) ?? null, pesado_en: hora, pesado_por: quien } });
+  if (error) return errorBase(error);
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: version == null ? 'Pesaje agregado.' : 'Pesaje corregido.' };
+}
+
+/** Cierre del día: elimina un pesaje que todavía no se registró. Queda en el historial. */
+export async function eliminarPesaje(lineaId: string, fecha: string, id: string, version: number): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cierre_pesaje_eliminar', { p_id: id, p_version: version });
+  if (error) return errorBase(error);
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: 'Pesaje eliminado. Queda en el historial.' };
+}
+
+/** Cierre del día: cero confirmado, dato sin respaldo o ninguno (retira lo declarado), el punto de proceso del concepto y si va en lote aparte. */
+export async function declararConcepto(lineaId: string, fecha: string, motivoId: string, d: { estado: 'cero' | 'sin_respaldo' | null; nota?: string | null; etapa_id: string | null; aparte: boolean }): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cierre_concepto_declarar', { p_linea: lineaId, p_fecha: fecha, p_motivo: motivoId, p_estado: d.estado, p_nota: d.nota ?? null, p_etapa: d.etapa_id, p_lote_aparte: d.aparte });
+  if (error) return errorBase(error);
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: 'Guardado.' };
+}
+
+/** Datos comunes del resumen y del registro. Las cantidades no viajan: la base usa los pesajes guardados. */
+function datosCierre(lineaId: string, fecha: string, f: FormData) {
+  const silo = texto(f, 'silo_id');
+  if (!silo) return { error: { ok: false, mensaje: 'Elija el silo de soya del que salió la materia prima.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' } as Resultado };
+  const medidoTexto = texto(f, 'consumo_kg');
+  const medido = medidoTexto ? pesoCierre(medidoTexto) : null;
+  if (medidoTexto && !(medido != null && medido > 0)) return { error: { ok: false, mensaje: 'Revise los kg de soya medidos.', campo: 'consumo_kg', errorCampo: 'Escriba kg con un decimal como máximo, por ejemplo 36.100,5.' } as Resultado };
+  // Solo si el día no tiene ningún pesaje (todo en cero): quién lo comprobó y cuándo.
+  const pesadoPor = texto(f, 'pesado_por');
+  const pesadoEn = horaLocalAIso(texto(f, 'pesado_en'));
+  if (f.has('pesado_por') && !pesadoPor) return { error: { ok: false, mensaje: 'Elija quién comprobó los ceros.', campo: 'pesado_por', errorCampo: 'Dato obligatorio.' } as Resultado };
+  if (f.has('pesado_en') && !pesadoEn) return { error: { ok: false, mensaje: 'Anote cuándo se comprobó.', campo: 'pesado_en', errorCampo: 'Dato obligatorio.' } as Resultado };
+  const fir = firma(f);
+  if ('ok' in fir) return { error: { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'jefe de día') } as Resultado };
+  const uid = texto(f, 'uid');
+  if (!uid) return { error: { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' } as Resultado };
+  return { datos: {
+    p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
+    p_consumo: medido != null ? { kg: medido, fuente: texto(f, 'consumo_fuente') ?? 'tolva', nota: (texto(f, 'consumo_nota') ?? '').slice(0, 300) || null } : null,
+    p_pesaje: pesadoPor ? { pesado_por: pesadoPor, pesado_en: pesadoEn } : null,
+  } };
+}
+type RespuestaCierre = { estado: string } & Partial<ResumenCierre>;
+const pinCierre = (r: RespuestaCierre): Resultado | null => {
+  const p = r as unknown as RespuestaPin;
+  const m = r.estado === 'repetido' ? null : mensajePin(p);
+  return m ? { ok: false, mensaje: m, campo: p.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: p.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' } : null;
+};
+const YA_REGISTRADO = 'Este cierre ya estaba registrado: no se duplicó ningún movimiento.';
+
+/** JEFE DE DÍA: los movimientos que haría el cierre. No registra nada (un PIN errado sí cuenta como intento). */
+export async function previsualizarCierreDia(lineaId: string, fecha: string, f: FormData): Promise<Resultado & { resumen?: ResumenCierre }> {
+  const supabase = await crearClienteServidor();
+  const d = datosCierre(lineaId, fecha, f);
+  if (d.error) return d.error;
+  const { data, error } = await supabase.rpc('cierre_dia_previsualizar', d.datos);
+  if (error) return errorBase(error);
+  const r = data as RespuestaCierre;
+  if (r.estado === 'repetido') { rutasCierre(lineaId, fecha); return { ok: false, mensaje: YA_REGISTRADO }; }
+  return pinCierre(r) ?? { ok: true, mensaje: '', resumen: r as ResumenCierre };
+}
+
+/** JEFE DE DÍA: registra el cierre que confirmó. `huella` es la del resumen: si algo cambió después, la base no registra. */
+export async function registrarCierreDeclarado(lineaId: string, fecha: string, huella: string, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const d = datosCierre(lineaId, fecha, f);
+  if (d.error) return d.error;
+  const { data, error } = await supabase.rpc('cierre_dia_registrar', { ...d.datos, p_huella: huella });
+  if (error) return errorBase(error);
+  const r = data as RespuestaCierre;
+  const pin = pinCierre(r);
+  if (pin) return pin;
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: r.estado === 'repetido' ? YA_REGISTRADO : `Cierre del día registrado: salida de soya ${Number(r.consumo_kg ?? 0).toLocaleString('es-BO')} kg.` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */
