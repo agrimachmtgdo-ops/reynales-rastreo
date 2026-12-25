@@ -13,18 +13,25 @@ export interface BalanceSilo {
 export type ClaseMovimiento = 'inicial' | 'produccion' | 'transferencia_recibida' | 'envasado' | 'transferencia_realizada' | 'ajuste';
 export interface MovimientoSilo { en: string; registrado_en: string; clase: ClaseMovimiento; kg: number; turno_id: string | null; envasado_id: string | null }
 export interface SiloExistencia {
-  id: string; codigo: string; nombre: string | null; capacidad_kg: number | null; saldo_kg: number | null; movimientos: number;
+  id: string; codigo: string; nombre: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada'; saldo_kg: number | null; movimientos: number;
   control: { en: string; tipo: 'cierre' | 'conteo'; fisico_kg: number; libros_kg: number | null; posteriores: number; tolerancia_pct: number } | null;
   conteo_por_aprobar: { en: string; contado_kg: number; sistema_kg: number } | null;
-  balance: BalanceSilo; turno_pendiente: { abierto: boolean; texto: string } | null; lotes: LoteSilo[];
+  balance: BalanceSilo; turno_pendiente: { abierto: boolean; texto: string } | null;
+  /** null al consultar una fecha pasada: la Calidad de entonces no se puede afirmar. */
+  lotes: LoteSilo[] | null;
   ultimo_ingreso: { en: string; registrado_en: string; kg: number; turno_id: string | null } | null;
   ultimo_envasado: { en: string; registrado_en: string; kg: number; unidades: number; presentacion: string } | null;
   detalle: MovimientoSilo[];
 }
 /** Con un conteo físico abierto, quien puede contar recibe `silos: null`. */
-export interface ExistenciasSilos { calculado_en: string; conteo_abierto: string | null; silos: SiloExistencia[] | null }
+export interface ExistenciasSilos {
+  calculado_en: string; corte: string | null; conteo_abierto: string | null; silos: SiloExistencia[] | null;
+  /** Turno en marcha y el primer silo con lugar, en el orden del rebalse. */
+  produccion_en_curso: { turno_id: string; desde: string; silo_id: string | null } | null;
+}
 
-export const KG_SACO = 50;
+/** Presentaciones del catálogo, para la equivalencia teórica. */
+export const PRESENTACIONES_KG: [string, number][] = [['sacos de 50 kg', 50], ['sacos de 40 kg', 40], ['big bags de 1.200 kg', 1200]];
 /** Desde qué ocupación se avisa que el silo está por llenarse. */
 export const PCT_PROXIMO = 90;
 /** Días que vale un conteo físico (el mismo criterio del panel de Confiabilidad). */
@@ -33,19 +40,28 @@ const MARGEN_KG = 0.5;
 
 export type Existencia = 'sin_informacion' | 'sin_saldo' | 'vacio_comprobado' | 'estimada' | 'comprobada';
 export type Capacidad = 'proximo' | 'alcanzada' | 'exceso';
-type Clase = '' | 'verde' | 'oro' | 'rojo';
-export interface Sello { texto: string; clase: Clase }
+type Clase = '' | 'verde' | 'oro' | 'naranja' | 'rojo' | 'azul';
+export type Icono = 'duda' | 'nada' | 'bien' | 'aprox' | 'alto' | 'alerta' | 'balanza' | 'entra' | 'sale';
+/** El color nunca va solo: lleva texto e ícono. */
+export interface Sello { texto: string; clase: Clase; icono: Icono }
 export const EXISTENCIA: Record<Existencia, Sello> = {
-  sin_informacion: { texto: 'Sin información disponible', clase: '' },
-  sin_saldo: { texto: 'Sin saldo registrado', clase: '' },
-  vacio_comprobado: { texto: 'Vacío comprobado físicamente', clase: 'verde' },
-  estimada: { texto: 'Existencia estimada', clase: 'oro' },
-  comprobada: { texto: 'Existencia comprobada', clase: 'verde' },
+  sin_informacion: { texto: 'Sin información disponible', clase: '', icono: 'duda' },
+  sin_saldo: { texto: 'Sin saldo registrado', clase: '', icono: 'nada' },
+  vacio_comprobado: { texto: 'Vacío comprobado físicamente', clase: 'verde', icono: 'bien' },
+  estimada: { texto: 'Existencia estimada', clase: 'oro', icono: 'aprox' },
+  comprobada: { texto: 'Existencia comprobada', clase: 'verde', icono: 'bien' },
 };
 export const CAPACIDAD: Record<Capacidad, Sello> = {
-  proximo: { texto: 'Próximo a su capacidad', clase: 'oro' },
-  alcanzada: { texto: 'Capacidad alcanzada', clase: 'oro' },
-  exceso: { texto: 'Exceso sobre su capacidad', clase: 'rojo' },
+  proximo: { texto: 'Próximo a su capacidad', clase: 'oro', icono: 'alto' },
+  alcanzada: { texto: 'Capacidad provisional alcanzada', clase: 'oro', icono: 'alto' },
+  exceso: { texto: 'Exceso sobre su capacidad', clase: 'rojo', icono: 'alerta' },
+};
+
+/** Cuánto se puede confiar en el saldo, y por qué. */
+export interface Confianza { nivel: 'Alta' | 'Media' | 'Baja' | 'Sin dato'; motivo: string }
+export type Operacion = 'llenado' | 'envasado' | 'ambos';
+export const OPERACION: Record<Operacion, Sello> = {
+  llenado: { texto: 'En llenado, estimado', clase: 'azul', icono: 'entra' }, envasado: { texto: 'En envasado', clase: 'azul', icono: 'sale' }, ambos: { texto: 'En llenado y envasado', clase: 'azul', icono: 'entra' },
 };
 
 export interface EstadoSilo {
@@ -55,7 +71,8 @@ export interface EstadoSilo {
   /** Kilos en libros que no caben. */
   exceso_kg: number;
   /** Kilos que faltan para llenarlo, según libros. Sin capacidad o sin saldo, null. */
-  libre_kg: number | null; ocupacion_pct: number | null; sacos: number | null;
+  libre_kg: number | null; ocupacion_pct: number | null;
+  confianza: Confianza;
 }
 
 const num = (n: unknown): number | null => (n == null || n === '' || !Number.isFinite(Number(n)) ? null : Number(n));
@@ -79,7 +96,7 @@ export function diferenciaBalance(s: Pick<SiloExistencia, 'balance' | 'saldo_kg'
 export function estadoSilo(s: SiloExistencia, todos: SiloExistencia[], ahora: string): EstadoSilo {
   const saldo = num(s.saldo_kg), cap = num(s.capacidad_kg);
   if (saldo == null || (Number(s.movimientos) === 0 && saldo === 0 && !s.control)) {
-    return { existencia: 'sin_informacion', capacidad: null, conciliar: [], exceso_kg: 0, libre_kg: null, ocupacion_pct: null, sacos: null };
+    return { existencia: 'sin_informacion', capacidad: null, conciliar: [], exceso_kg: 0, libre_kg: null, ocupacion_pct: null, confianza: { nivel: 'Sin dato', motivo: 'No hay registros de este silo.' } };
   }
   const exceso = excesoKg(s), c = s.control, conciliar: string[] = [];
   if (exceso > 0) conciliar.push(`En libros hay ${kg(exceso)} más de los que caben.`);
@@ -102,42 +119,51 @@ export function estadoSilo(s: SiloExistencia, todos: SiloExistencia[], ahora: st
   const conCap = cap != null && cap > 0;
   const pct = conCap ? (saldo / cap) * 100 : null;
   const capacidad: Capacidad | null = !conCap ? null : exceso > 0 ? 'exceso' : saldo >= cap - MARGEN_KG ? 'alcanzada' : pct! >= PCT_PROXIMO ? 'proximo' : null;
-  return { existencia, capacidad, conciliar, exceso_kg: exceso, libre_kg: conCap ? Math.max(cap - saldo, 0) : null, ocupacion_pct: pct, sacos: Math.floor(saldo / KG_SACO + 1e-6) };
+  const confianza: Confianza = conciliar.length ? { nivel: 'Baja', motivo: 'Tiene diferencias por conciliar.' }
+    : existencia === 'comprobada' || existencia === 'vacio_comprobado' ? { nivel: 'Alta', motivo: 'Coincide con el último control físico.' }
+      : c && reciente ? { nivel: 'Media', motivo: 'Calculado desde un control físico de los últimos 7 días.' }
+        : { nivel: 'Baja', motivo: c ? 'El último control físico tiene más de 7 días.' : 'Nunca se contó.' };
+  return { existencia, capacidad, conciliar, exceso_kg: exceso, libre_kg: conCap ? Math.max(cap - saldo, 0) : null, ocupacion_pct: pct, confianza };
 }
 
-export function sellos(e: EstadoSilo): Sello[] {
-  return [EXISTENCIA[e.existencia], ...(e.capacidad ? [CAPACIDAD[e.capacidad]] : []), ...(e.conciliar.length ? [{ texto: 'Pendiente de conciliación', clase: 'rojo' as const }] : [])];
+/** Unidades enteras que daría el saldo. Es una cuenta, no un conteo. */
+export const unidadesTeoricas = (saldoKg: number, kgUnidad: number) => Math.floor(saldoKg / kgUnidad + 1e-6);
+
+export function sellos(e: EstadoSilo, operacion: Operacion | null = null): Sello[] {
+  return [...(operacion ? [OPERACION[operacion]] : []), EXISTENCIA[e.existencia], ...(e.capacidad ? [CAPACIDAD[e.capacidad]] : []), ...(e.conciliar.length ? [{ texto: 'Pendiente de conciliación', clase: 'naranja' as const, icono: 'balanza' as const }] : [])];
 }
 
 export type GrupoCalidad = 'liberada' | 'analisis' | 'retenida';
 const RETENIDOS = ['retenido', 'rechazado', 'en_reproceso'];
 export const grupoCalidad = (estado: string): GrupoCalidad => (estado === 'liberado' ? 'liberada' : RETENIDOS.includes(estado) ? 'retenida' : 'analisis');
 export const TEXTO_CALIDAD: Record<GrupoCalidad, Sello> = {
-  liberada: { texto: 'Liberada', clase: 'verde' }, analisis: { texto: 'En análisis', clase: 'oro' }, retenida: { texto: 'Retenida', clase: 'rojo' },
+  liberada: { texto: 'Liberada', clase: 'verde', icono: 'bien' }, analisis: { texto: 'En análisis', clase: 'oro', icono: 'aprox' }, retenida: { texto: 'Retenida', clase: 'rojo', icono: 'alerta' },
 };
 export const nombreEstado = (e: string) => ESTADOS_LOTE.find((x) => x.id === e)?.nombre ?? e;
 
 /** Kilos por estado de Calidad, y cuántos de los liberados entraron después del análisis. */
-export function calidadSilo(lotes: LoteSilo[]): { liberada: number; analisis: number; retenida: number; sin_control: number } {
+export function calidadSilo(lotes: LoteSilo[] | null): { liberada: number; analisis: number; retenida: number; sin_control: number } {
   const r = { liberada: 0, analisis: 0, retenida: 0, sin_control: 0 };
-  for (const l of lotes) { r[grupoCalidad(l.estado)] += Number(l.saldo_kg); r.sin_control += Number(l.sin_control_kg ?? 0); }
+  for (const l of lotes ?? []) { r[grupoCalidad(l.estado)] += Number(l.saldo_kg); r.sin_control += Number(l.sin_control_kg ?? 0); }
   return r;
 }
 
 export interface ResumenSilos {
-  capacidad_kg: number; sin_capacidad: string[]; registrada_kg: number; por_comprobar_kg: number; liberada_kg: number; sin_control_kg: number; analisis_kg: number; retenida_kg: number;
+  capacidad_kg: number; sin_capacidad: string[]; registrada_kg: number; por_ubicar_kg: number; libre_estimada_kg: number; por_comprobar_kg: number; liberada_kg: number; sin_control_kg: number; analisis_kg: number; retenida_kg: number;
   inconsistencias: { kg: number; silos: string[] }; libre_confiable: { kg: number; silos: string[] }; sin_informacion: string[];
 }
 
 /** Resumen de la línea. El exceso de un silo no se compensa con el lugar de otro: solo suma lugar un silo comprobado. */
 export function resumenSilos(silos: SiloExistencia[], ahora: string): ResumenSilos {
-  const r: ResumenSilos = { capacidad_kg: 0, sin_capacidad: [], registrada_kg: 0, por_comprobar_kg: 0, liberada_kg: 0, sin_control_kg: 0, analisis_kg: 0, retenida_kg: 0,
+  const r: ResumenSilos = { capacidad_kg: 0, sin_capacidad: [], registrada_kg: 0, por_ubicar_kg: 0, libre_estimada_kg: 0, por_comprobar_kg: 0, liberada_kg: 0, sin_control_kg: 0, analisis_kg: 0, retenida_kg: 0,
     inconsistencias: { kg: 0, silos: [] }, libre_confiable: { kg: 0, silos: [] }, sin_informacion: [] };
   for (const s of silos) {
     const e = estadoSilo(s, silos, ahora), saldo = num(s.saldo_kg) ?? 0;
     if (num(s.capacidad_kg)) r.capacidad_kg += Number(s.capacidad_kg); else r.sin_capacidad.push(s.codigo);
     if (e.existencia === 'sin_informacion') { r.sin_informacion.push(s.codigo); continue; }
-    r.registrada_kg += saldo;
+    r.registrada_kg += saldo; r.libre_estimada_kg += e.libre_kg ?? 0;
+    // Lo que pasa la capacidad de un silo no puede estar ahí: es producción sin ubicación conocida. Ya está dentro de lo registrado.
+    r.por_ubicar_kg += e.exceso_kg;
     if (e.existencia !== 'comprobada') r.por_comprobar_kg += saldo;
     const c = calidadSilo(s.lotes);
     r.liberada_kg += c.liberada; r.analisis_kg += c.analisis; r.retenida_kg += c.retenida; r.sin_control_kg += c.sin_control;

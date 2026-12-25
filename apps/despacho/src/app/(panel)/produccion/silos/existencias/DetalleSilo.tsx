@@ -6,7 +6,7 @@ import { kilos } from './TarjetaSilo';
 const signo = (n: number) => (Math.round(n) === 0 ? '0 kg' : `${n > 0 ? '+' : '−'}${kilos(Math.abs(n))}`);
 
 /** Balance del silo desde su último control físico, sus lotes y sus movimientos vigentes, cada uno a la hora en que ocurrió. */
-export default function DetalleSilo({ silo: s, estado: e }: { silo: SiloExistencia; estado: EstadoSilo }) {
+export default function DetalleSilo({ silo: s, estado: e, cerrar }: { silo: SiloExistencia; estado: EstadoSilo; cerrar: string }) {
   const b = s.balance, dif = diferenciaBalance(s);
   const filas: [string, string][] = [
     ['Saldo inicial', kilos(Number(b.inicial_kg))], ['Producción ingresada', signo(Number(b.produccion_kg))], ['Transferencias recibidas', signo(Number(b.recibidas_kg))],
@@ -14,7 +14,7 @@ export default function DetalleSilo({ silo: s, estado: e }: { silo: SiloExistenc
   ];
   return (
     <section className="mz-tarjeta" id="movimientos" aria-labelledby="ex-mov">
-      <div className="mz-cabeza"><h2 id="ex-mov">Movimientos de {s.codigo}</h2><Link href="/produccion/silos/existencias">Cerrar detalle</Link></div>
+      <div className="mz-cabeza"><h2 id="ex-mov">Movimientos de {s.codigo}</h2><Link href={cerrar}>Cerrar detalle</Link></div>
       <div className="ex-detalle">
         <div>
           <h3>Balance</h3>
@@ -26,7 +26,7 @@ export default function DetalleSilo({ silo: s, estado: e }: { silo: SiloExistenc
         </div>
         <div>
           <h3>Lotes con saldo</h3>
-          {s.lotes.length === 0 ? <p className="mz-gris">{e.existencia === 'vacio_comprobado' ? 'Ninguno: el silo se comprobó vacío.' : 'Ninguno en libros. Eso no prueba que el silo esté vacío.'}</p> : (
+          {!s.lotes ? <p className="mz-gris">Se muestran solo con los datos actuales.</p> : s.lotes.length === 0 ? <p className="mz-gris">{e.existencia === 'vacio_comprobado' ? 'Ninguno: el silo se comprobó vacío.' : 'Ninguno en libros. Eso no prueba que el silo esté vacío.'}</p> : (
             <ul className="ex-lotes">{s.lotes.map((l) => (
               <li key={l.id}><Link href={`/lotes/${l.id}`}>{l.codigo}</Link><strong>{kilos(Number(l.saldo_kg))}</strong>
                 <span className={`mz-sello ${TEXTO_CALIDAD[grupoCalidad(l.estado)].clase}`}>{nombreEstado(l.estado)}</span>

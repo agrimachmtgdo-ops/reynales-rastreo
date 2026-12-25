@@ -115,8 +115,8 @@ end $$;
 select pg_temp.verificar(count(*) = 6 and bool_and(pg_temp.denegado(a.id)), 'producción, planta, comercial, almacén, logística y tesorería no reciben existencias')
   from auth.users a where a.email ~ '^(pro|planta|comercial|almacen|logistica|tesoreria)614@';
 select set_config('request.jwt.claims', '{"role":"anon"}', false) \gset
-select pg_temp.verificar(pg_temp.error_de('select public.existencias_silos_harina()') is not null and not has_function_privilege('anon', 'public.existencias_silos_harina()', 'execute')
-                     and not has_function_privilege('authenticated', 'public.existencias_silo__movimientos(uuid)', 'execute') and has_function_privilege('authenticated', 'public.existencias_silos_harina()', 'execute'),
+select pg_temp.verificar(pg_temp.error_de('select public.existencias_silos_harina()') is not null and not has_function_privilege('anon', 'public.existencias_silos_harina(timestamptz)', 'execute')
+                     and not has_function_privilege('authenticated', 'public.existencias_silo__movimientos(uuid, timestamptz)', 'execute') and has_function_privilege('authenticated', 'public.existencias_silos_harina(timestamptz)', 'execute'),
   'sin sesión no se consulta y la función interna no se llama desde la aplicación');
 select pg_temp.soy(:'adm') \gset
 select pg_temp.verificar(public.ve_existencias_silos() and (select count(*) = 4 from jsonb_array_elements(public.existencias_silos_harina() -> 'silos') x where x ->> 'codigo' like 'ZA-614-%'), 'el administrador ve los cuatro silos');
@@ -152,10 +152,28 @@ select public.registrar_conteo_silo(pg_temp.silo('A', 2), jsonb_build_object('kg
 select pg_temp.verificar(:'e2' = 'por_aprobar' and (pg_temp.ex(2) -> 'conteo_por_aprobar' ->> 'contado_kg')::numeric = 5000 and pg_temp.ex(2) -> 'control' = 'null' and (pg_temp.ex(2) ->> 'saldo_kg')::numeric = 10000,
   'un conteo con diferencia queda por aprobar: no cambia el saldo ni cuenta como comprobado');
 
+-- 5b · El conteo semanal no entrega el saldo a quien puede contar; lo muestra después de registrar.
+create function pg_temp.fila(p_n int) returns jsonb language sql as $$ select x from jsonb_array_elements(public.conteo_silos() -> 'silos') x where (x ->> 'id')::uuid = pg_temp.silo('A', p_n) $$;
+select pg_temp.verificar((pg_temp.fila(4) ->> 'a_ciegas')::boolean and pg_temp.fila(4) -> 'saldo_kg' = 'null' and pg_temp.fila(4) -> 'desde_cierre' = 'null'
+                     and not (pg_temp.fila(2) ->> 'a_ciegas')::boolean and (pg_temp.fila(2) ->> 'saldo_kg')::numeric = 10000, 'conteo semanal: sin saldo antes de contar (tampoco el administrador) y con saldo después');
+select pg_temp.soy(:'pro') \gset
+select pg_temp.verificar((pg_temp.fila(4) ->> 'a_ciegas')::boolean and pg_temp.fila(4) -> 'saldo_kg' = 'null' and pg_temp.fila(4)::text !~ '"saldo_kg": [0-9]', 'conteo semanal: producción tampoco lo recibe en los lotes');
+select pg_temp.soy(:'ger') \gset
+select pg_temp.verificar(not (pg_temp.fila(4) ->> 'a_ciegas')::boolean and pg_temp.fila(4) -> 'saldo_kg' <> 'null', 'conteo semanal: gerencia, que no cuenta, supervisa con saldos');
+select pg_temp.soy(:'adm') \gset
+
 -- 6 · Exceso sobre la capacidad: queda en su silo, sin repartirse ni ocultarse.
 select pg_temp.cargar('A', 1, 1), pg_temp.cargar('A', 1, 2) \g /dev/null
 select pg_temp.cargar('A', 2, 1) \g /dev/null
 select pg_temp.verificar((select max((x ->> 'saldo_kg')::numeric) > 10000 and count(*) = 4 from jsonb_array_elements(public.existencias_silos_harina() -> 'silos') x where x ->> 'codigo' like 'ZA-614-%') and pg_temp.cuadra(), 'un silo pasa su capacidad en libros y el balance de los cuatro cuadra');
+
+-- 6b · Saldos a una fecha y hora: cada hecho a su hora, un turno a medias por partes, y el balance también cuadra.
+create function pg_temp.al(p_en timestamptz) returns boolean language sql as $$
+  select count(*) = 4 and bool_and(abs((x ->> 'saldo_kg')::numeric - public.saldo_silo_a_la_hora((x ->> 'id')::uuid, p_en)) < 0.1 and abs((b ->> 'suma_kg')::numeric - (x ->> 'saldo_kg')::numeric) < 0.3
+           and abs((b ->> 'inicial_kg')::numeric + (b ->> 'produccion_kg')::numeric - (b ->> 'envasados_kg')::numeric + (b ->> 'ajustes_kg')::numeric - (x ->> 'saldo_kg')::numeric) < 0.4 and x -> 'lotes' = 'null')
+    from (select x, x -> 'balance' as b from jsonb_array_elements(public.existencias_silos_harina(p_en) -> 'silos') x where x ->> 'codigo' like 'ZA-614-%') q $$;
+select pg_temp.verificar(pg_temp.al(pg_temp.ts(0, '09:00')) and pg_temp.al(pg_temp.ts(0, '20:00')) and pg_temp.al(pg_temp.ts(1, '02:00')) and pg_temp.al(pg_temp.ts(1, '16:59')) and pg_temp.al(pg_temp.ts(1, '17:00')) and pg_temp.al(pg_temp.ts(2, '08:00')), 'a una hora dada: saldo y balance coinciden en seis cortes');
+select pg_temp.verificar(pg_temp.error_de('select public.existencias_silos_harina(now() + interval ''1 day'')') like '%no puede ser futura%', 'no se consulta el futuro');
 
 -- 7 · Calidad: la harina que entró después de liberar el lote no figura como controlada.
 select id as lote, saldo_kg as kl from public.lotes_producidos where silo_id = pg_temp.silo('A', 4) and saldo_kg > 0 order by fecha_produccion limit 1 \gset
@@ -179,7 +197,7 @@ select pg_temp.verificar(pg_temp.cuadra(), 'terminado el conteo, el administrado
 -- 9 · Solo lectura.
 select pg_temp.huella() as antes \gset
 select public.existencias_silos_harina() \g /dev/null
-select pg_temp.verificar(pg_temp.huella() = :'antes' and (select bool_and(provolatile = 's') from pg_proc where proname in ('existencias_silos_harina', 've_existencias_silos', 'existencias_silo__movimientos')),
+select pg_temp.verificar(pg_temp.huella() = :'antes' and (select bool_and(provolatile = 's') from pg_proc where proname in ('existencias_silos_harina', 've_existencias_silos', 'existencias_silo__movimientos', 'conteo_silo_a_ciegas')),
   'consultar no cambia lotes, movimientos, turnos, envasados ni controles');
 rollback;
 \echo ''

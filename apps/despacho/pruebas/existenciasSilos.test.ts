@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { atrasoHoras, calidadSilo, diferenciaBalance, estadoSilo, grupoCalidad, resumenSilos, sellos, type SiloExistencia } from '../src/lib/existenciasSilos.ts';
+import { atrasoHoras, calidadSilo, diferenciaBalance, estadoSilo, grupoCalidad, resumenSilos, sellos, unidadesTeoricas, type SiloExistencia } from '../src/lib/existenciasSilos.ts';
 import { permisosDe } from '../src/lib/perfiles.ts';
 import { pantallasPara } from '../src/lib/menu.ts';
 import { puedeAbrir } from '../src/lib/accesoPantallas.ts';
@@ -12,7 +12,7 @@ const lote = (saldo_kg: number, estado = 'liberado', sin_control_kg = 0) => ({ i
 function silo(codigo: string, saldo: number | null, mas: Partial<SiloExistencia> = {}): SiloExistencia {
   const kg = saldo ?? 0;
   return {
-    id: codigo, codigo, nombre: 'Silo de ejemplo', capacidad_kg: 20000, saldo_kg: saldo, movimientos: 3, control: null, conteo_por_aprobar: null, turno_pendiente: null,
+    id: codigo, codigo, nombre: 'Silo de ejemplo', capacidad_kg: 20000, capacidad_tipo: 'provisional', saldo_kg: saldo, movimientos: 3, control: null, conteo_por_aprobar: null, turno_pendiente: null,
     balance: { desde: null, inicial_kg: 0, produccion_kg: kg, recibidas_kg: 0, envasados_kg: 0, realizadas_kg: 0, ajustes_kg: 0, suma_kg: kg },
     lotes: kg > 0 ? [lote(kg)] : [], ultimo_ingreso: null, ultimo_envasado: null, detalle: [], ...mas,
   };
@@ -32,7 +32,7 @@ test('sin dato nunca es cero ni vacío', () => {
   const nuevo = est(silo('A', 0, { movimientos: 0 })), roto = est(silo('A', null));
   for (const e of [nuevo, roto]) {
     assert.equal(e.existencia, 'sin_informacion');
-    assert.deepEqual([e.libre_kg, e.ocupacion_pct, e.sacos], [null, null, null]);
+    assert.deepEqual([e.libre_kg, e.ocupacion_pct, e.confianza.nivel], [null, null, 'Sin dato']);
   }
   assert.equal(est(silo('A', 5000, { capacidad_kg: null })).libre_kg, null, 'sin capacidad cargada no hay lugar libre');
 });
@@ -51,8 +51,10 @@ test('existencia comprobada: conteo reciente, que coincide y sin movimientos des
 test('capacidad: próximo, alcanzada y exceso', () => {
   assert.deepEqual([17999, 18000, 20000, 20001].map((k) => est(silo('A', k)).capacidad), [null, 'proximo', 'alcanzada', 'exceso']);
   const e = est(silo('A', 40000));
-  assert.deepEqual([e.exceso_kg, e.libre_kg, e.ocupacion_pct, e.sacos], [20000, 0, 200, 800]);
+  assert.deepEqual([e.exceso_kg, e.libre_kg, e.ocupacion_pct, unidadesTeoricas(40000, 50), unidadesTeoricas(40000, 1200)], [20000, 0, 200, 800, 33]);
   assert.deepEqual(sellos(e).map((x) => x.texto), ['Existencia estimada', 'Exceso sobre su capacidad', 'Pendiente de conciliación']);
+  assert.ok(sellos(e, 'llenado').every((x) => x.icono && x.texto), 'el color va siempre con texto e ícono');
+  assert.deepEqual([e.confianza.nivel, est(silo('A', 10000)).confianza.nivel, est(silo('A', 10000, { control: conteo(10000, 10000, { posteriores: 1 }) })).confianza.nivel, est(silo('A', 10000, { control: conteo(10000, 10000) })).confianza.nivel], ['Baja', 'Baja', 'Media', 'Alta']);
 });
 
 test('balance: inicial + producción + recibidas − envasados − realizadas ± ajustes = saldo', () => {
@@ -73,6 +75,7 @@ test('resumen: el exceso de un silo no se compensa con el lugar de otro', () => 
   assert.deepEqual(r.inconsistencias, { kg: 44000, silos: ['A', 'B', 'D'] }, 'el lleno sin exceso no puede tener la harina que sobra');
   assert.equal(r.liberada_kg + r.analisis_kg + r.retenida_kg, r.registrada_kg);
   assert.equal(r.sin_control_kg, 20000);
+  assert.deepEqual([r.por_ubicar_kg, r.libre_estimada_kg], [23000, 39000], 'lo que no cabe se informa aparte y ya está dentro de lo registrado');
 });
 
 test('resumen: solo suma lugar libre un silo comprobado, y lo que falta leer se nombra', () => {
@@ -85,6 +88,14 @@ test('resumen: solo suma lugar libre un silo comprobado, y lo que falta leer se 
 test('Calidad: liberada, en análisis y retenida son cosas distintas', () => {
   assert.deepEqual(['liberado', 'en_analisis', 'en_produccion', 'retenido', 'rechazado', 'en_reproceso'].map(grupoCalidad), ['liberada', 'analisis', 'analisis', 'retenida', 'retenida', 'retenida']);
   assert.deepEqual(calidadSilo([lote(100), lote(50, 'retenido'), lote(30, 'en_analisis')]), { liberada: 100, analisis: 30, retenida: 50, sin_control: 0 });
+});
+
+test('el conteo semanal no pide ni muestra el saldo de la harina antes de contar', () => {
+  const ruta = '../src/app/(panel)/produccion/silos/';
+  const [pagina, tabla] = ['page.tsx', 'TablaConteo.tsx'].map((f) => readFileSync(new URL(ruta + f, import.meta.url), 'utf8'));
+  assert.match(pagina!, /filter\(\(id\) => !aCiegas\.has\(id\)\)/, 'el estimado acumulado tampoco se pide');
+  assert.match(tabla!, /ciego \? <small>Se muestra después de contar/);
+  assert.match(tabla!, /s\.a_ciegas \? null : semaforoConteo/, 'el semáforo delataría el saldo');
 });
 
 test('movimiento cargado tarde', () => {
@@ -102,6 +113,6 @@ test('permisos: consulta gerencia y el administrador; quien envasa o cuenta no l
 test('la pantalla decide en el servidor y ante un error no muestra saldo', () => {
   const pagina = readFileSync(new URL('../src/app/(panel)/produccion/silos/existencias/page.tsx', import.meta.url), 'utf8');
   assert.ok(!/^'use client'/.test(pagina));
-  assert.ok(pagina.indexOf('veExistenciasSilos) redirect') < pagina.indexOf("rpc('existencias_silos_harina')"), 'primero el permiso, después la lectura');
+  assert.ok(pagina.indexOf('veExistenciasSilos) redirect') < pagina.indexOf("rpc('existencias_silos_harina'"), 'primero el permiso, después la lectura');
   assert.ok(pagina.indexOf('if (error || !v)') < pagina.indexOf('resumenSilos(silos'), 'con error no se llega a las tarjetas');
 });
