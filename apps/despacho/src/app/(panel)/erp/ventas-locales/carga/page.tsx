@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { num } from '@/lib/erp';
 import type { LineaCarga, LoteCarga } from '@/lib/cargaLocal';
+import { textoLabores, type EstibaNota, type OpcionesEstiba } from '@/lib/estibaLocal';
 import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
@@ -63,6 +64,13 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   // Lo disponible de cada lote para cada nota, sin lo retenido ni lo reservado para otra venta.
   const { data: lData, error: eLotes } = listas > 0 && yo.carga ? await supabase.rpc('vl_carga_lotes', { p_unidad: planta.unidad_id }) : { data: [], error: null };
   const lotes = (lData ?? []) as LoteCarga[];
+  // Estibaje: cuadrillas y trabajos para anotar quién carga, y quién cargó lo ya registrado. Sin montos para almacén.
+  const [{ data: oData, error: eOpciones }, { data: enData }] = await Promise.all([
+    listas > 0 && yo.carga ? supabase.rpc('estiba_opciones') : Promise.resolve({ data: null, error: null }),
+    notas.some((n) => n.cargas.length > 0) ? supabase.rpc('vl_estiba_notas', { p_unidad: planta.unidad_id }) : Promise.resolve({ data: [] }),
+  ]);
+  const opciones = oData as OpcionesEstiba | null;
+  const estibajes = new Map(((enData ?? []) as EstibaNota[]).map((x) => [x.nota_id, x]));
   const volver = `${RUTA}?planta=${planta.unidad_id}`;
 
   return (
@@ -75,6 +83,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
         <p>Solo se carga una nota cobrada (o a crédito aprobado). Almacén elige los lotes de cada producto con «Agregar lote» y escribe los sacos contados: la suma debe ser exactamente la de la nota. El descarte de soya se vende a granel: se escriben los kilos de la balanza.</p>
         <p>«Sugerir distribución» propone primero los lotes que vencen antes. Es una propuesta: Almacén corrige lo que haga falta y confirma que coincide con lo que contó en el camión.</p>
         <p>No se carga un lote sin liberar, retenido, rechazado, en reproceso o vencido, ni lo reservado para otra venta. Al registrar, el sistema vuelve a revisar la existencia y recién entonces descuenta cada lote.</p>
+        <p>En «Estibaje de la carga» se anota quién cargó: cuadrilla externa, personal de planta, personal del comprador, máquina o varios. Solo la cuadrilla externa genera pago, por saco, con la tarifa de siempre. No cambia la nota ni la deuda del cliente.</p>
         <p>Después, portería registra la salida con la placa y el conductor. Esta pantalla no muestra montos.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
@@ -104,8 +113,10 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
               {n.salida_en ? ` · salió ${new Date(n.salida_en).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
             {n.estado === 'lista' && yo.carga && eLotes ? (
               <div className="mensaje-error">{mensajeLectura('la existencia disponible de los lotes', eLotes)} Sin ella no se registra la carga.</div>
+            ) : n.estado === 'lista' && yo.carga && (eOpciones || !opciones) ? (
+              <div className="mensaje-error">{mensajeLectura('las cuadrillas y los trabajos de estiba', eOpciones)} Sin ellas no se registra la carga.</div>
             ) : n.estado === 'lista' && yo.carga ? (
-              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes.filter((x) => x.nota_id === n.id)} />
+              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes.filter((x) => x.nota_id === n.id)} opciones={opciones!} />
             ) : (
               <ul className="erp-lista-simple">
                 {(n.lineas ?? []).map((l) => {
@@ -117,6 +128,12 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
                     </li>
                   );
                 })}
+                {n.cargas.length > 0 && estibajes.has(n.id) ? (
+                  <li>
+                    <span>Estibaje{estibajes.get(n.id)!.labores ? `: ${textoLabores(estibajes.get(n.id)!.labores)}` : ''}</span>
+                    {estibajes.get(n.id)!.faltan ? <Link href="/almacen/estiba?vista=trabajos#por-identificar">Falta identificar quién cargó</Link> : null}
+                  </li>
+                ) : null}
               </ul>
             )}
           </section>

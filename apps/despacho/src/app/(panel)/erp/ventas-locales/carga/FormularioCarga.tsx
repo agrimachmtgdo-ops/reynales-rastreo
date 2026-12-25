@@ -6,7 +6,9 @@ import { leerMonto } from '@/lib/erp';
 import {
   cuantos, cupoLote, enKilos, existenciaDeLinea, lotesDeLinea, motivoCupo, revisarCarga, sugerirFefo, type FilaCarga, type LineaCarga, type LoteCarga,
 } from '@/lib/cargaLocal';
+import { estibajeNuevo, gruposDeCarga, revisarEstibaje, type Estibaje, type OpcionesEstiba } from '@/lib/estibaLocal';
 import { PRESENTACIONES } from '@/lib/ventaLocal';
+import EstibajeCarga from '@/componentes/EstibajeCarga';
 import BotonEnviar from '../../Envio';
 import { cargarNota } from '../acciones';
 import { ICONOS_VL } from '../iconos';
@@ -17,14 +19,16 @@ const conClave = (f: FilaCarga[]): Fila[] => (f.length ? f : [{ lote: '', cantid
 /**
  * Lotes y cantidades de una nota: una fila por lote, las que hagan falta. Solo se registra cuando cada producto suma lo de
  * la nota. El reparto sugerido (FEFO) no vale hasta que Almacén confirma que es lo que contó en el camión.
+ * Después de los lotes va el estibaje: quién cargó. Se pide por producto y se guarda junto con la carga.
  */
-export default function FormularioCarga({ id, codigo, volver, lineas, lotes }: {
-  id: string; codigo: string; volver: string; lineas: LineaCarga[]; lotes: LoteCarga[];
+export default function FormularioCarga({ id, codigo, volver, lineas, lotes, opciones }: {
+  id: string; codigo: string; volver: string; lineas: LineaCarga[]; lotes: LoteCarga[]; opciones: OpcionesEstiba;
 }) {
   const base = useId();
   const [filas, setFilas] = useState<Record<string, Fila[]>>(() => Object.fromEntries(lineas.map((l) => [l.linea_id, conClave([])])));
   const [sugerida, setSugerida] = useState(false);
   const [confirmada, setConfirmada] = useState(false);
+  const [estibaje, setEstibaje] = useState<Estibaje>(estibajeNuevo);
   // Cualquier cambio pide confirmar de nuevo.
   const poner = (linea: string, f: (v: Fila[]) => Fila[]) => { setFilas((v) => ({ ...v, [linea]: f(v[linea] ?? []) })); setConfirmada(false); };
   const cambiar = (linea: string, clave: number, c: Partial<FilaCarga>) => poner(linea, (v) => v.map((f) => (f.clave === clave ? { ...f, ...c } : f)));
@@ -37,6 +41,8 @@ export default function FormularioCarga({ id, codigo, volver, lineas, lotes }: {
     setConfirmada(false);
   };
   const r = revisarCarga(lineas, filas, lotes);
+  const grupos = gruposDeCarga(lineas);
+  const re = revisarEstibaje(estibaje, grupos, opciones);
   const hayDisponible = lineas.some((l) => existenciaDeLinea(l, lineas, lotes).disponible > 0);
 
   return (
@@ -116,10 +122,13 @@ export default function FormularioCarga({ id, codigo, volver, lineas, lotes }: {
           <span>Conté la carga en el camión y coincide, lote por lote, con estas cantidades.</span>
         </label>
       ) : null}
+      <EstibajeCarga valor={estibaje} poner={setEstibaje} revision={re} grupos={grupos} opciones={opciones} />
+      <input type="hidden" name="estibaje" value={JSON.stringify(re.datos)} />
       <div className="vl-carga-pie">
         {!r.completa ? <span className="ayuda">Se registra cuando cada producto suma lo de la nota.</span>
-          : sugerida && !confirmada ? <span className="ayuda">Falta confirmar lo contado.</span> : null}
-        <BotonEnviar texto="Registrar carga" disabled={!r.completa || (sugerida && !confirmada)} />
+          : sugerida && !confirmada ? <span className="ayuda">Falta confirmar lo contado.</span>
+            : re.error ? <span className="ayuda">{re.error}</span> : null}
+        <BotonEnviar texto="Registrar carga" disabled={!r.completa || (sugerida && !confirmada) || re.error !== null} />
       </div>
     </form>
   );
