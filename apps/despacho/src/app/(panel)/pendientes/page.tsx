@@ -43,6 +43,7 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
   if (!MENU_ANTERIOR && ((!v && !area) || !permisos.vePendientes)) {
     if (permisos.soloPlanta) redirect('/planta');
     if (permisos.soloPorteria) redirect('/porteria');
+    if (permisos.soloComex) redirect('/expedientes');
     return <Trabajo supabase={supabase} permisos={permisos} filtros={{ f, m, p, q }} />;
   }
   if (!permisos.vePendientes) redirect('/');

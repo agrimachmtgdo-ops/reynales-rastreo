@@ -63,14 +63,17 @@
 .vl-agregar { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 1px dashed var(--e-borde-fuerte); border-radius: 10px; background: #fff; color: var(--vl-verde-o); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
 .vl-agregar:hover { background: var(--e-marca-50); border-color: var(--vl-verde); }
 .vl-agregar small { color: var(--e-suave); font-weight: 400; }
+/* La tabla mide su propia tarjeta: con el resumen al costado, el importe y «quitar» quedaban debajo del resumen. */
+.vl-form .vl-lineas { container-type: inline-size; }
+@container (max-width: 810px) { .vl-form .vl-fila { grid-template-columns: minmax(150px, 1fr) 80px 66px 96px 60px 88px 28px; gap: 8px; } .vl-form .vl-quitar { width: 28px; } }
+@container (max-width: 610px) {
+  .vl-form .vl-fila-cabeza { display: none; }
+  .vl-form .vl-fila { grid-template-columns: 1fr 1fr 32px; }
+  .vl-form .vl-celda-producto { grid-column: 1 / -1; }
+  .vl-form .vl-lista::before { content: 'Lista '; } .vl-form .vl-importe::before { content: 'Importe '; font-weight: 400; color: var(--e-suave); }
+}
 .vl-aviso-oro { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--vl-oro-50); color: var(--vl-cafe); font-size: 12.5px; line-height: 1.45; }
 .vl-aviso-oro svg { color: #9a7200; flex: none; margin-top: 1px; }
-@media (max-width: 900px) {
-  .vl-fila-cabeza { display: none; }
-  .vl-fila { grid-template-columns: 1fr 1fr 32px; }
-  .vl-celda-producto { grid-column: 1 / -1; }
-  .vl-lista::before { content: 'Lista '; } .vl-importe::before { content: 'Importe '; font-weight: 400; color: var(--e-suave); }
-}
 
 /* Opciones en tarjetas (entrega, pago) */
 .vl-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
@@ -96,16 +99,22 @@
 .vl-form .vl-resumen .erp-total { font-size: 32px; color: var(--vl-cafe); line-height: 1.15; }
 .vl-resumen-total small { color: var(--e-suave); font-size: 12px; }
 .vl-menos { color: var(--e-rojo-700); }
+.vl-credito { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; flex: 1 1 100%; margin: 0; padding-top: 10px; border-top: 1px solid var(--e-borde); }
+.vl-credito dt { color: var(--e-suave); font-size: 12px; }
+.vl-credito dd { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vl-credito .vl-falta dd { color: var(--e-rojo-700); }
+.vl-aviso-credito:empty { display: none; }
+.vl-no-registrada { padding: 12px 16px; font-size: 14px; }
 .vl-estado { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; }
 .vl-estado svg { flex: none; margin-top: 1px; }
 .vl-estado b { display: block; font-size: 13px; }
 .vl-estado.ok { background: var(--e-marca-50); color: var(--e-marca-700); }
 .vl-estado.espera { background: var(--e-ambar-50); color: var(--e-ambar-700); }
-.vl-pasos { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
-.vl-pasos b { color: var(--vl-cafe); }
-.vl-pasos ol { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: 6px; }
-.vl-pasos li { counter-increment: paso; display: flex; gap: 8px; align-items: center; color: var(--e-suave); }
-.vl-pasos li::before { content: counter(paso); width: 20px; height: 20px; flex: none; border-radius: 999px; background: var(--e-tenue); color: var(--vl-cafe); font-weight: 700; font-size: 11px; display: grid; place-items: center; }
+.vl-form .vl-pasos { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.vl-form .vl-pasos b { color: var(--vl-cafe); }
+.vl-form .vl-pasos ol { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: 6px; }
+.vl-form .vl-pasos li { counter-increment: paso; display: flex; gap: 8px; align-items: center; color: var(--e-suave); }
+.vl-form .vl-pasos li::before { content: counter(paso); width: 20px; height: 20px; flex: none; border-radius: 999px; background: var(--e-tenue); color: var(--vl-cafe); font-weight: 700; font-size: 11px; display: grid; place-items: center; }
 .vl-form .erp-resumen-botones { display: flex; flex-direction: column; gap: 6px; }
 .vl-form .erp-resumen-botones .boton { min-height: 44px; font-size: 15px; }
 @media (max-width: 1100px) {
@@ -224,4 +233,8 @@
   .vl-cliente-buscar { grid-template-columns: 1fr; }
   .vl-planta { flex-wrap: wrap; }
   .vl-planta strong { flex: 1 1 100%; }
+}
+/* La barra con el total y el botón queda encima de la barra inferior del celular, no detrás. */
+@media (max-width: 900px) {
+  .vl-form .erp-resumen { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }

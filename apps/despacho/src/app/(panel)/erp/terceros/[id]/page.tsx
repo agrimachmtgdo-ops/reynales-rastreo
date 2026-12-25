@@ -79,7 +79,7 @@ export default async function PaginaTercero({ params, searchParams }: {
 }
 
 function Resumen({ f, ruta }: { f: Ficha; ruta: string }) {
-  const grupos = [['Nos debe', ['por_cobrar']], ['Le debemos', ['por_pagar', 'productores']], ['Anticipos sin aplicar', ['anticipos_clientes', 'anticipos_proveedores', 'anticipos_productores']], ['Cheques por acreditar', ['cheques']]] as const;
+  const grupos = [['Nos debe', ['por_cobrar']], ['Le debemos', ['por_pagar', 'productores', 'prestamos']], ['Anticipos sin aplicar', ['anticipos_clientes', 'anticipos_proveedores', 'anticipos_productores']], ['Cheques por acreditar', ['cheques']]] as const;
   const hay = f.saldos.length > 0;
   return (
     <>

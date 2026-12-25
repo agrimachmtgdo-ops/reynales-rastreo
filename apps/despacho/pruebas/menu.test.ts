@@ -10,7 +10,7 @@ const CARGOS = [null, 'gerente_general', 'jefe_adm_financiero', 'auxiliar_adm', 
 const casos = PERFILES.flatMap((p) => CARGOS.map((c) => ({ nombre: `${p} · ${c ?? 'sin cargo'}`, permisos: permisosDe([p], [], c) })));
 const rutas = (g: { enlaces: { href: string }[] }[]) => [...new Set(g.flatMap((x) => x.enlaces.map((e) => e.href)))].sort();
 /** Pantallas nuevas de F1 (el resto de las rutas ya existía). */
-const NUEVAS = ['/erp/cobros/por-facturar', '/erp/cobros/anticipos', '/erp/cobros/credito', '/erp/tesoreria/cobros', '/erp/informes', '/erp/cargos', '/erp/consolidado', '/erp/apertura', '/erp/documento'];
+const NUEVAS = ['/erp/cobros/por-facturar', '/erp/cobros/anticipos', '/erp/cobros/credito', '/erp/tesoreria/cobros', '/erp/informes', '/erp/cargos', '/erp/consolidado', '/erp/apertura', '/erp/documento', '/erp/prevision', '/erp/prestamos', '/erp/cuadre'];
 
 test('nueve módulos, en el orden aprobado', () => {
   assert.deepEqual(modulosPara(permisosDe(['administrador'], [], 'gerente_general')).map((g) => g.titulo), ['Inicio', 'Comercial y Ventas', 'Planificación', 'Compras y Acopio',
@@ -34,10 +34,10 @@ test('Finanzas por perfil: cada entrada que falta responde a un permiso', () => 
     assert.deepEqual(NUEVE.filter((e) => !tiene.includes(e)), [...faltan], `${perfil} · ${cargo}`);
   }
 });
-test('F2: con plantas asignadas quedan solo el consolidado, los terceros y la apertura', () => {
+test('F2 y F7: con plantas asignadas quedan solo las pantallas que filtran por planta', () => {
   const p = permisosDe(['tesoreria'], [], null, true);
   const erp = pantallasPara(p).flatMap((g) => g.enlaces.map((e) => e.href)).filter((h) => /^\/(erp|cobranzas|tesoreria|acopio\/cuentas|precios|catalogos\/cuentas)/.test(h));
-  assert.deepEqual([...new Set(erp)].sort(), ['/erp/apertura', '/erp/consolidado', '/erp/terceros']);
+  assert.deepEqual([...new Set(erp)].sort(), ['/erp/apertura', '/erp/consolidado', '/erp/cuadre', '/erp/prestamos', '/erp/prevision', '/erp/terceros']);
   const g = modulosPara(permisosDe(['administrador'], [], 'gerente_general'));
   for (const [r, e] of [['/erp/apertura', 'Configuración financiera'], ['/erp/documento', 'Configuración financiera'], ['/erp/consolidado', 'Resumen financiero']] as const) assert.equal(ubicacionDe(r, g)?.entrada.texto, e, r);
 });
@@ -82,6 +82,15 @@ test('planta sin ERP: Finanzas muestra solo las cuentas de productores', () => {
 test('la tableta de planta y Portería conservan su menú propio', () => {
   assert.deepEqual(rutas(gruposPara(permisosDe(['planta'], [], null))), ['/planta', '/planta/envasar-silo']);
   assert.deepEqual(rutas(gruposPara(permisosDe(['porteria'], [], null))), ['/porteria']);
+});
+test('Comercio Exterior solo ve Expedientes, aunque el módulo esté apagado o le den un cargo', () => {
+  for (const p of [permisosDe(['comercio_exterior'], [], null), permisosDe(['comercio_exterior'], ['gestion_documental'], null), permisosDe(['comercio_exterior'], [], 'contadora')]) {
+    for (const g of [gruposPara(p), pantallasPara(p)]) assert.deepEqual([...new Set(rutas(g))], ['/expedientes', '/expedientes/corporativos']);
+    assert.deepEqual(barraPara(p).map((e) => e.href), ['/expedientes', '/expedientes/corporativos']);
+  }
+  const p = permisosDe(['comercio_exterior']); const claves = Object.entries(p).filter(([, v]) => v === true).map(([k]) => k);
+  assert.deepEqual(claves, ['soloComex'], 'no enciende ningún otro permiso del panel');
+  assert.equal(permisosDe(['comercio_exterior', 'comercial']).soloComex, false);
 });
 test('celular: hasta cuatro accesos, sin repetir y siempre visibles para ese usuario', () => {
   for (const { nombre, permisos } of casos) {

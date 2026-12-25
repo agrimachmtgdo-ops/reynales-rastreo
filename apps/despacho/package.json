@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copiar-lectura.mjs && next dev",
+    "build": "node scripts/copiar-lectura.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test pruebas/*.test.ts"
@@ -14,15 +14,18 @@
     "@reynales/shared": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "@tesseract.js-data/spa": "1.0.0",
     "@vis.gl/react-google-maps": "1.10.2",
     "jsqr": "1.4.0",
     "leaflet": "^1.9.4",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-leaflet": "^5.0.0",
-    "read-excel-file": "9.3.20"
+    "read-excel-file": "9.3.20",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.23",
@@ -30,6 +33,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.0",
+    "pdfkit": "0.21.0",
     "typescript": "~5.9.3"
   }
 }

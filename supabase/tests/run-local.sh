@@ -89,6 +89,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
   [[ "$f" == *20271208000100_cierre_dia_soya.sql ]] && continue
+  [[ "$f" == *20280531230000_salida_local_calidad.sql ]] && continue
   # Turnos · E2 (medida por altura y cierre de lote): redefine conteo_silos de T3a; se aplica al final, con su prueba.
   [[ "$f" == *20271209000100_silos_altura_cierre_lote.sql ]] && continue
   # Turnos · E3a (harina estimada por horas de extrusora): se aplica al final, con su prueba.
@@ -197,6 +198,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280422000100_conteo_silos_harina.sql ]] && continue
   # Auditoría de turnos · Fase B (renombra abrir_turno y registrar_evento_turno, controles al aprobar): al final.
   [[ "$f" == *20280423000100_turnos_auditoria_fase_b.sql ]] && continue
+  # INDREY IoT · auditoría del 21-dic (parada abierta al cerrar el turno, lecturas sin tensión): al final, después de 20280411.
+  [[ "$f" == *20280424000100_iot_paradas_abiertas_medidor.sql ]] && continue
   # Plan Maestro · F0-B (seguimiento de camiones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
   [[ "$f" == *20280425000100_seguimiento_camiones.sql ]] && continue
   # Plan Maestro · F0-D (integridad de operaciones): ajusta alarmas_fuentes de la 20280422; va al final, con su prueba.
@@ -214,7 +217,12 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280508000100_f5_existencias_reservas.sql ]] && continue
   [[ "$f" == *20280509000100_f6_liquidacion_unica.sql ]] && continue
   [[ "$f" == *20280514000100_regularizacion_pedidos.sql ]] && continue
+  # Venta local a crédito por aprobar: redefine funciones de la 20280519000100; va al final.
+  [[ "$f" == *20280524000100_venta_credito_por_aprobar.sql ]] && continue
   [[ "$f" == *20280510000100_f6_salida_con_controles.sql ]] && continue
+  [[ "$f" == *20280512000100_f7_prevision_prestamos.sql ]] && continue
+  # Gestión documental GD-01: usa los módulos de la base nueva y la planta de F2; va al final, con su prueba.
+  [[ "$f" == *_gd_base.sql || "$f" == *_gd_deposito.sql || "$f" == *_gd_expediente.sql || "$f" == *_gd_facturas_lineas.sql || "$f" == *_gd_correcciones.sql || "$f" == *_caipj_*.sql || "$f" == *_perfil_comercio_exterior.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -3202,6 +3210,14 @@ echo "→ ida y vuelta de la reversión (auditoría de turnos · Fase B)"
 "${PSQL[@]}" -d "$DB" -f revertir/20280423000100_turnos_auditoria_fase_b.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.abrir_turno_base(uuid,uuid,date,uuid,text,jsonb,boolean,text)') is null and to_regprocedure('public.registrar_evento_turno_base(uuid,jsonb)') is null and to_regprocedure('public.controles_pendientes_turno(uuid)') is null and position('exigir_controles_turno' in pg_get_functiondef('public.terminar_correccion(uuid)'::regprocedure)) = 0 and position('exigir_controles_turno' in pg_get_functiondef('public.turnos_planta_aprobar_con_datos()'::regprocedure)) = 0 and not exists (select 1 from public.configuracion where clave = 'turnos_fase_b_desde')" | grep -qx t || { echo "FALLÓ: la reversión de la Fase B de turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280423000100_turnos_auditoria_fase_b.sql
+# INDREY IoT · auditoría del 21-dic: parada abierta al cerrar el turno y lecturas del analizador sin tensión.
+echo "→ INDREY IoT · paradas abiertas y lecturas sin tensión"
+"${PSQL[@]}" -d "$DB" -f migrations/20280424000100_iot_paradas_abiertas_medidor.sql
+"${PSQL[@]}" -d "$DB" -f tests/564_iot_paradas_abiertas_medidor.sql
+echo "→ ida y vuelta de la reversión (paradas abiertas y lecturas sin tensión)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280424000100_iot_paradas_abiertas_medidor.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.iot_marcar_lecturas_sin_tension()') is null and position('Auditoría 21-dic' in pg_get_functiondef('public.iot_detectar_paradas(uuid,timestamptz)'::regprocedure)) = 0 and exists (select 1 from public.iot_telemetry_raw where motor_voltage_v = 2.1 and not quality ? 'medidor')" | grep -qx t || { echo "FALLÓ: la reversión de paradas abiertas y lecturas sin tensión no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280424000100_iot_paradas_abiertas_medidor.sql
 # Plan Maestro · F0-B: camiones sin aplicación o sin primera posición, contacto humano, responsable y escalamiento.
 echo "→ F0-B · seguimiento de camiones"
 "${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(replace(pg_get_functiondef(o), chr(13), ''), '')) from unnest(array['public.alarmas_fuentes(boolean)', 'public.porteria_camiones(text)', 'public.porteria_marcar_salida(uuid, text)']::regprocedure[]) o" > "/tmp/$DB.alarmas_antes"
@@ -3347,6 +3363,14 @@ for par in "20280515000100_aprobacion_excepcional_turno 588_aprobacion_excepcion
   pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/extrusion-antes.sql - || { echo "FALLÓ: la reversión de $mig no dejó la base como estaba"; exit 1; }
   "${PSQL[@]}" -d "$DB" -f "migrations/$mig.sql"
 done
+# Calidad al dar salida a una venta local: aplica, prueba, revierte (la función vuelve a ser la misma) y vuelve a aplicar.
+echo "→ 20280531230000_salida_local_calidad (con reversión)"
+antes=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.exi__trg_salida'::regproc))")
+"${PSQL[@]}" -d "$DB" -f migrations/20280531230000_salida_local_calidad.sql
+"${PSQL[@]}" -d "$DB" -f tests/609_calidad_salida_venta_local.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280531230000_salida_local_calidad.sql
+[[ "$antes" == "$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.exi__trg_salida'::regproc))")" ]] || { echo "FALLÓ: la reversión de la salida local no dejó la función como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280531230000_salida_local_calidad.sql
 # Regularización histórica de pedidos: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
 echo "→ regularización histórica de pedidos (con reversión)"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-antes.sql
@@ -3355,6 +3379,22 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+echo "→ venta local a crédito por aprobar (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/credito-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280524000100_venta_credito_por_aprobar.sql
+"${PSQL[@]}" -d "$DB" -f tests/597_venta_credito_por_aprobar.sql
+bash tests/598_reintento_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280524000100_venta_credito_por_aprobar.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/credito-antes.sql - || { echo "FALLÓ: la reversión del crédito por aprobar no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280524000100_venta_credito_por_aprobar.sql
+echo "→ F7: previsión, préstamos y cuadre (la reversión deja la estructura igual)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/f7-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280512000100_f7_prevision_prestamos.sql
+"${PSQL[@]}" -d "$DB" -f tests/583_f7_prevision_prestamos.sql
+bash tests/584_cuota_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280512000100_f7_prevision_prestamos.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/f7-antes.sql - || { echo "FALLÓ: la reversión de F7 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280512000100_f7_prevision_prestamos.sql
 # Carga local con varios lotes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
 echo "→ 20280531210000_carga_local_disponible (con reversión)"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/carga-local-antes.sql
@@ -3380,8 +3420,104 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/cierre-captura-
 "${PSQL[@]}" -d "$DB" -f revertir/20280607000100_cierre_dia_captura.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/cierre-captura-antes.sql - || { echo "FALLÓ: la reversión del cierre del día no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280607000100_cierre_dia_captura.sql
+# Gestión documental · GD-01: base privada y depósito. La reversión debe dejar la base como estaba.
+echo "→ GD-01 · gestión documental"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd_antes"
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(x::text, '|' order by x::text)) from (select to_jsonb(m) from public.configuracion_modulos m union all select to_jsonb(c) from public.configuracion c) x" > "/tmp/$DB.gd_config"
+"${PSQL[@]}" -d "$DB" -f migrations/20280601000100_gd_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280602000100_gd_deposito.sql
+"${PSQL[@]}" -d "$DB" -f tests/600_gd_base.sql
+echo "→ GD-01 · cargas simultáneas"
+bash tests/601_gd_concurrencia.sh "$DB"
+echo "→ ida y vuelta de la reversión (GD-01)"
+# Con datos, la reversión se detiene.
+{ echo "begin;"; echo "insert into public.gd_documentos (corporativo, tipo) values (true, 'otro');"; cat revertir/20280602000100_gd_deposito.sql revertir/20280601000100_gd_base.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" >/dev/null 2>&1 && { echo "FALLÓ: la reversión de GD-01 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280602000100_gd_deposito.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280601000100_gd_base.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd_antes" - || { echo "FALLÓ: la reversión de GD-01 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select md5(string_agg(x::text, '|' order by x::text)) from (select to_jsonb(m) from public.configuracion_modulos m union all select to_jsonb(c) from public.configuracion c) x" | cmp -s - "/tmp/$DB.gd_config" || { echo "FALLÓ: la reversión de GD-01 no dejó la configuración como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280601000100_gd_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280602000100_gd_deposito.sql
+# Gestión documental · GD-02: expediente. GD-01 debe seguir pasando igual con GD-02 aplicada.
+echo "→ GD-02 · expediente"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd2_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280605000100_gd_expediente.sql
+"${PSQL[@]}" -d "$DB" -f tests/602_gd_expediente.sql
+"${PSQL[@]}" -d "$DB" -f tests/600_gd_base.sql > /dev/null
+echo "→ ida y vuelta de la reversión (GD-02)"
+{ echo "begin;"; echo "insert into public.gd_expedientes (codigo, titulo, unidad_id, mercado, pais) select 'EXP-X', 'Con datos', id, 'nacional', 'BO' from public.unidades_negocio limit 1;"; cat revertir/20280605000100_gd_expediente.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" >/dev/null 2>&1 && { echo "FALLÓ: la reversión de GD-02 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280605000100_gd_expediente.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd2_antes" - || { echo "FALLÓ: la reversión de GD-02 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280605000100_gd_expediente.sql
+# Usuarios · perfil «Comercio Exterior» (PR aparte). GD-01 y GD-02 deben pasar igual con el perfil en lugar de la lista.
+echo "→ Usuarios · perfil Comercio Exterior"
+pg_dump -s -O -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cx_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280610000100_perfil_comercio_exterior.sql
+for t in 603_perfil_comercio_exterior 602_gd_expediente 600_gd_base; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+{ echo "begin;"; echo "insert into auth.users (email) values ('x603@reynales.test'); update public.usuarios set perfiles = '{comercio_exterior}' where id = (select id from auth.users where email = 'x603@reynales.test');"; cat revertir/20280610000100_perfil_comercio_exterior.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" >/dev/null 2>&1 && { echo "FALLÓ: la reversión del perfil no se detuvo con usuarios"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280610000100_perfil_comercio_exterior.sql
+pg_dump -s -O -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cx_antes" - || { echo "FALLÓ: la reversión del perfil no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280610000100_perfil_comercio_exterior.sql
+# Gestión documental · GD-03: lectura de facturas, detalle y ventas facturadas. GD-01 y GD-02 deben seguir pasando igual.
+echo "→ GD-03 · facturas del SIN"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd3_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280620000100_gd_facturas_lineas.sql
+"${PSQL[@]}" -d "$DB" -f tests/604_gd_facturas_lineas.sql
+for t in 600_gd_base 602_gd_expediente; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (GD-03)"
+SALIDA=$({ echo "begin;"; echo "alter table public.gd_factura_lineas disable trigger all; alter table public.gd_factura_lineas drop constraint if exists gd_factura_lineas_factura_id_fkey; insert into public.gd_factura_lineas (factura_id, juego, renglon, clase, descripcion, cantidad, precio, descuento, importe) values (gen_random_uuid(), 1, 1, 'servicio', 'Con datos', 1, 1, 0, 1);"; cat revertir/20280620000100_gd_facturas_lineas.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"Hay facturas leídas"* ]] || { echo "FALLÓ: la reversión de GD-03 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280620000100_gd_facturas_lineas.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd3_antes" - || { echo "FALLÓ: la reversión de GD-03 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280620000100_gd_facturas_lineas.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
+# Gestión documental · GD-03 Rev. 8: correcciones operativas, unidades, clases y alertas. Lo anterior debe seguir pasando igual.
+echo "→ GD-03 Rev. 8 · correcciones operativas y unidades"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.gd8_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280625000100_gd_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/606_gd_correcciones.sql
+for t in 600_gd_base 602_gd_expediente 604_gd_facturas_lineas; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (GD-03 Rev. 8)"
+SALIDA=$({ echo "begin;"; echo "insert into public.gd_parametros (tipo, valor, desde, respaldo) values ('diferencia', 1, current_date, 'Prueba ficticia');"; grep -v '^begin;$\|^commit;$' revertir/20280625000100_gd_correcciones.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"Hay correcciones o parámetros"* ]] || { echo "FALLÓ: la reversión de GD-03 Rev. 8 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280625000100_gd_correcciones.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.gd8_antes" - || { echo "FALLÓ: la reversión de GD-03 Rev. 8 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280625000100_gd_correcciones.sql
+# Gestión documental · CAIPJ-01: catálogo de productos y precios de referencia.
+echo "→ CAIPJ-01 · catálogo y precios de referencia"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj1_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
+"${PSQL[@]}" -d "$DB" -f tests/607_caipj_catalogo.sql
+for t in 604_gd_facturas_lineas 606_gd_correcciones; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+echo "→ ida y vuelta de la reversión (CAIPJ-01)"
+SALIDA=$({ echo "begin;"; echo "insert into public.caipj_precios (codigo, gestion, desde, hasta, moneda, valor, respaldo) values ('CAIPJ-HIS', 2026, '2026-06-01', '2026-06-30', 'USD', 1, 'Prueba ficticia');"; grep -v '^begin;$\|^commit;$' revertir/20280705000100_caipj_catalogo.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"Hay precios de referencia"* ]] || { echo "FALLÓ: la reversión de CAIPJ-01 no se detuvo con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20280705000100_caipj_catalogo.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj1_antes" - || { echo "FALLÓ: la reversión de CAIPJ-01 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280705000100_caipj_catalogo.sql
+# Gestión documental · CAIPJ-02: clasificación de ventas nacionales y exportaciones. Solo consultas.
+echo "→ CAIPJ-02 · clasificación de ventas"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj2_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280710000100_caipj_clasificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/608_caipj_clasificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/607_caipj_catalogo.sql > /dev/null
+echo "→ ida y vuelta de la reversión (CAIPJ-02)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280710000100_caipj_clasificacion.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj2_antes" - || { echo "FALLÓ: la reversión de CAIPJ-02 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280710000100_caipj_clasificacion.sql
+# Gestión documental · CAIPJ-03: estados del precio de referencia, qué precio se declara y existencias. No cambia el kardex ni las facturas.
+echo "→ CAIPJ-03 · precio de referencia y existencias"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.caipj3_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280715000100_caipj_formularios.sql
+"${PSQL[@]}" -d "$DB" -f tests/609_caipj_formularios.sql
+echo "→ la reversión de CAIPJ-03 se detiene si hay existencias cargadas"
+SALIDA=$({ echo "begin;"; echo "insert into public.caipj_existencias (codigo, unidad_id, gestion, declarada_tm, declarada_fecha, declarada_respaldo, estado) select 'GRANO', id, 2026, 1, '2025-11-30', 'Prueba ficticia', 'declarada' from public.unidades_negocio limit 1;"; grep -v '^\(begin\|commit\);$' revertir/20280715000100_caipj_formularios.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)
+[[ "$SALIDA" == *"la reversión los perdería"* ]] || { echo "FALLÓ: la reversión de CAIPJ-03 no se detuvo con datos: $SALIDA"; exit 1; }
+echo "→ ida y vuelta de la reversión (CAIPJ-03)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280715000100_caipj_formularios.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.caipj3_antes" - || { echo "FALLÓ: la reversión de CAIPJ-03 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280715000100_caipj_formularios.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
