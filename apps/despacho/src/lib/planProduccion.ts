@@ -38,7 +38,7 @@ export interface ParametrosProducto {
 export interface DemandaPlan {
   producto_id: string; kg: number; fecha: string | null; hasta?: string | null;
   /** envio = envío del Programa; pedido = toneladas del pedido todavía sin programar en envíos. */
-  origen?: 'envio' | 'pedido';
+  origen?: 'envio' | 'pedido' | 'local';
 }
 
 export interface ExistenciasPlan {
