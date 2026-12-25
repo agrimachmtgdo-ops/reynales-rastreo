@@ -27,6 +27,7 @@ A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 # La revisión de turnos de harina redefine una función de HIS-EXT: en la base A va después de todas las anteriores.
 TRAS_IA1+=" 20280716000100_revision_turno_hise.sql"
+TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {
