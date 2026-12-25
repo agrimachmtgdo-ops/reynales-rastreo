@@ -40,6 +40,9 @@ import {
   producidoTurno, rendimientoPct, separarAlertas, type AlertaTurno, type DuracionBase, type Semaforo,
   compararSensor, horasTexto, textoControles, textoFaltantes, unirFaltantes, type Faltantes, type SensorTurno,
 } from '@/lib/revisionTurno';
+import { avisoPrincipal, balanceHise, diferenciaFisica, existenciasHise, filasEquipos, motivosOeeProvisional, observaciones as observacionesHise, pendienteHis, TEXTO_BALANCE, textoDevolucion, type RevisionHise } from '@/lib/revisionHise';
+import type { SiloComprobado } from '@/lib/origenProduccion';
+import { BalanceMasaHise, ConsumosHise, EncabezadoHise, ExistenciasHise, ExtrusorasHise, HisExtHise, ObservacionesHise } from './hise/BloquesHise';
 import '../revision.css';
 
 export const dynamic = 'force-dynamic';
@@ -141,13 +144,19 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const linea = (bl as BalanceExtrusion | null)?.activo ? (bl as BalanceExtrusion) : null;
   const traza = linea ? ((await supabase.rpc('turno_trazabilidad_mezcla', { p_turno: t.id })).data as TrazaMezcla | null) : null;
   const excepcion = (exc as ExcepcionTurno | null)?.susceptible ? (exc as ExcepcionTurno) : null;
+  // Harina integral (HISE): consumos con su método, HIS-EXT, silos, lotes y avances. Sin la migración, sigue la pantalla anterior.
+  const [{ data: rh }, { data: comp }] = estimado && !linea
+    ? await Promise.all([supabase.rpc('turno_revision_ver', { p_turno: t.id }), supabase.rpc('produccion_calculada_comprobada')])
+    : [{ data: null }, { data: null }];
+  const hise = (rh as RevisionHise | null)?.aplica ? (rh as RevisionHise) : null;
+  const provisional = !!hise && pendienteHis(hise) > 0;
   // Fase B: los controles del cierre (equipo, paradas del sensor, borrador de mermas) también se piden para aprobar.
   const { data: ctrl } = t.estado === 'cerrado' ? await supabase.rpc('controles_pendientes_turno', { p_turno: t.id }) : { data: null };
   const faltanDatos = unirFaltantes(textoFaltantes(falt as Faltantes | null), textoControles(ctrl));
   const sensor = new Map(((sens as SensorTurno[] | null) ?? []).map((x) => [x.equipo_id, x]));
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const cerrado = t.estado !== 'abierto';
-  const rendRevisar = cerrado && !!rendimiento?.pide_motivo;
+  const rendRevisar = cerrado && !provisional && !!rendimiento?.pide_motivo;
   const admite = turnoAdmiteEventos(t);
 
   // Una sola duración (obs. 31): de la apertura (o «la línea corrió desde») al cierre.
@@ -240,6 +249,23 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   );
 
   // Balance del turno (obs. 32): entró = salida + merma + diferencia, con semáforo de la tolerancia de la línea.
+  // Harina integral: una sola lista de observaciones y un balance que no se da por definitivo con consumos por declarar.
+  const jefe = t.jefe_cierre?.nombre ?? t.jefe_apertura?.nombre ?? null;
+  const comprobados = Array.isArray(comp) ? (comp as SiloComprobado[]) : [];
+  const conControl = !!origen?.silos?.length && origen.silos.every((x) => x.control);
+  const fisica = hise && conControl ? diferenciaFisica(hise, comprobados) : null;
+  // Comprobada: el silo tiene control antes y después, y lo contado confirma lo calculado.
+  const comprobada = conControl && fisica != null && Math.abs(fisica.pct) <= tolPct;
+  const equiposHise = hise ? filasEquipos(hise, estimado, energia, origen, (eid) => eventos.filter((e) => e.tipo === 'parada' && !e.anulado_en && e.equipo_id === eid).reduce((s, e) => s + minutosParadaEnTurno(e, periodo), 0)) : [];
+  // Aprobado el turno, solo queda el registro de lo resuelto.
+  const obsHise = (hise ? observacionesHise({ v: hise, alertas: cerrado ? alertas?.alertas ?? [] : [], faltanDatos: cerrado ? faltanDatos : null, jefe, equipos: equiposHise, fisica, toleranciaPct: tolPct }) : [])
+    .filter((o) => t.estado !== 'aprobado' || o.estado === 'resuelto');
+  const masa = hise ? balanceHise({ v: hise, estimado, produccionKg: producido.kg, mermaKg: mermaTotal, toleranciaPct: tolPct, comprobada, abierto: !cerrado }) : null;
+  const pideDevolver = puedeCorregir && cerrado && !correccion;
+  const hrefDevolver = `/produccion/turnos/${t.id}?corregir=1#corregir`;
+  const avisoHise = hise && cerrado && t.estado !== 'aprobado' ? avisoPrincipal({ v: hise, obs: obsHise, puedeDevolver: pideDevolver, jefe }) : null;
+  const mermasHise = eventos.filter((e) => e.tipo === 'merma' && !e.anulado_en).map((e) => `${e.motivo?.nombre ?? 'Merma'} ${kgTexto(Number(e.kg ?? 0))}`).join(' · ');
+
   const tarjetaBalance = (
     <div className="rv-tarjeta">
       <div className="rv-tarjeta-cabeza">
@@ -349,7 +375,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const cifrasImpresas: { etiqueta: string; valor: string; detalle: string; clase?: string }[] = lineaEstimada ? [
     { etiqueta: 'Al silo', valor: kgN(producido.kg), detalle: siloLlenado ? `Silo ${siloLlenado} · por horas` : 'Por horas de extrusora', clase: horometroRojo ? 'rojo' : 'verde' },
     { etiqueta: 'Materia prima', valor: `≈ ${kgN(entraKg)}`, detalle: silosEntrada.length ? `Por receta · ${silosEntrada.length} silo${silosEntrada.length === 1 ? '' : 's'}` : 'Por receta' },
-    { etiqueta: 'Rendimiento', valor: pct1(rendimientoSilo), detalle: 'Al silo ÷ materia prima' },
+    provisional ? { etiqueta: 'Rendimiento', valor: 'Provisional', detalle: 'Falta declarar HIS-EXT', clase: 'ambar' } : { etiqueta: 'Rendimiento', valor: pct1(rendimientoSilo), detalle: 'Al silo ÷ materia prima' },
     { etiqueta: 'Merma', valor: kgN(r.descarteKg), detalle: merma != null ? `${pct1(merma)} de la materia prima` : 'Descarte', clase: mermaAlta ? 'rojo' : undefined },
     { etiqueta: 'Paradas', valor: `${paradas.minutos} min`, detalle: paradas.cantidad === 0 ? 'Sin paradas' : `${paradas.cantidad} parada${paradas.cantidad === 1 ? '' : 's'}`, clase: paradas.minutos >= limites.paradaAmbarMin ? 'ambar' : undefined },
   ] : [
@@ -359,8 +385,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     { etiqueta: 'HIS-EXT', valor: kgN(r.hisExtKg), detalle: 'Aprovechable, no es pérdida' },
     { etiqueta: 'Paradas', valor: `${paradas.minutos} min`, detalle: paradas.cantidad === 0 ? 'Sin paradas' : `${paradas.cantidad} parada${paradas.cantidad === 1 ? '' : 's'}`, clase: paradas.minutos >= limites.paradaAmbarMin ? 'ambar' : undefined },
   ];
-  const seccionesImpresas = seccionesEntroSalio({ eventos, r, abierto: t.estado === 'abierto', porDia, estimado: lineaEstimada, linea: !!linea });
-  const difImpresa = diferenciaEs(r, lineaEstimada, t.estado === 'abierto', porDia, bal2.diferenciaKg, bal2.diferenciaPct, !!linea);
+  const seccionesImpresas = seccionesEntroSalio({ eventos, r, abierto: t.estado === 'abierto', porDia, estimado: lineaEstimada, linea: !!linea,
+    nombres: hise ? new Map(hise.consumos.flatMap((c) => (c.producto ? [[c.id, c.producto] as const] : []))) : undefined });
+  const difImpresa = { ...diferenciaEs(r, lineaEstimada, t.estado === 'abierto', porDia, bal2.diferenciaKg, bal2.diferenciaPct, !!linea),
+    ...(provisional ? { valor: 'Provisional: faltan consumos por declarar' } : {}) };
   const observaciones: { etiqueta: string; texto: string; clase?: string }[] = [
     ...rojas.map((a) => ({ etiqueta: 'En rojo', texto: `${a.texto}${a.bloquea ? '' : ' (pide motivo)'}`, clase: 'rojo' })),
     ...avisos.map((a) => ({ etiqueta: 'Aviso', texto: a.texto, clase: 'ambar' })),
@@ -387,14 +415,16 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     turno: nombreTurno, horario: `${horario} (${duracion})`, jefe: t.jefe_apertura?.nombre ?? '—',
     cifras: cifrasImpresas,
     balance: porDia || linea ? null : {
-      sello: cerrado ? { texto: `${SEMAFORO_TEXTO[bal2.semaforo]}${bal2.diferenciaPct != null ? ` · ${pctSigno(bal2.diferenciaPct)}` : ''}`, clase: bal2.semaforo } : null,
+      sello: masa ? { texto: TEXTO_BALANCE[masa.estado].sello, clase: TEXTO_BALANCE[masa.estado].clase } : cerrado ? { texto: `${SEMAFORO_TEXTO[bal2.semaforo]}${bal2.diferenciaPct != null ? ` · ${pctSigno(bal2.diferenciaPct)}` : ''}`, clase: bal2.semaforo } : null,
       partes: [
         { etiqueta: 'Entró', valor: n0(entraKg), detalle: 'Materia prima' },
         { etiqueta: producido.alSilo ? 'Al silo' : 'Envasado', valor: n0(producido.kg + r.transferidoKg),
           detalle: producido.alSilo ? siloLlenado ?? 'Silo de producto' : r.transferidoKg ? 'con lo pasado a silo' : 'Producto' },
         { etiqueta: r.hisExtKg > 0 ? 'Merma y HIS-EXT' : 'Merma', valor: n0(mermaTotal), detalle: r.hisExtKg > 0 ? `HIS-EXT ${n0(r.hisExtKg)}` : 'Descarte' },
+        ...(masa?.diferenciaKg != null ? [{ etiqueta: 'Pérdida prevista', valor: n0(masa.perdidaPrevistaKg), detalle: 'No medida' }] : []),
       ],
-      diferencia: t.estado === 'abierto' ? { etiqueta: 'Diferencia', valor: '—', detalle: 'Al cerrar', clase: 'gris' }
+      diferencia: t.estado === 'abierto' || provisional ? { etiqueta: 'Diferencia', valor: '—', detalle: provisional ? 'Balance provisional' : 'Al cerrar', clase: 'gris' }
+        : masa ? { etiqueta: 'Diferencia', valor: n0(masa.diferenciaKg ?? 0), detalle: pct1(masa.diferenciaPct), clase: masa.semaforo }
         : { etiqueta: 'Diferencia', valor: n0(bal2.diferenciaKg), detalle: pct1(bal2.diferenciaPct), clase: bal2.semaforo },
       nota: `Verde hasta ±${tol} % (tolerancia de la línea), ámbar hasta ±${bal2.rojoDesdePct.toLocaleString('es-BO')} %, rojo por encima.${lineaEstimada ? ' En harina la salida del turno es el silo; el envasado se mide en su propia pantalla.' : ''}`,
     },
@@ -408,12 +438,13 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       const kwh = energiaDe(x.id);
       return {
         id: x.id, nombre: x.nombre, horasRojo: horometroRojo && horasRojas.has(x.nombre),
-        horas: x.horometro_h != null ? `${Number(x.horometro_h).toLocaleString('es-BO', { maximumFractionDigits: 1 })} h` : '—',
+        horas: x.horometro_h != null ? `${Number(x.horometro_h).toLocaleString('es-BO', { maximumFractionDigits: 1 })} h`
+          : hise && x.horas_efectivas != null ? `${Number(x.horas_efectivas).toLocaleString('es-BO', { maximumFractionDigits: 2 })} h decl.` : '—',
         paradas: p.registrados ? `${p.dentro} min` : '—', kg: n0(Number(x.kg)),
         kwh: kwh != null ? Number(kwh).toLocaleString('es-BO', { maximumFractionDigits: 0 }) : '—',
       };
     }),
-    oee: oee ? { oee: oeeImposible(oee) ? 'No se calcula' : pctOee(oee.oee), disponibilidad: pctOee(oee.disponibilidad_pct), desempeno: pctOee(oee.desempeno_pct), calidad: pctOee(oee.calidad_pct) } : null,
+    oee: oee ? { oee: oeeImposible(oee) ? 'No se calcula' : `${pctOee(oee.oee)}${hise && motivosOeeProvisional(hise, equiposHise, comprobada).length ? ' (prov.)' : ''}`, disponibilidad: pctOee(oee.disponibilidad_pct), desempeno: pctOee(oee.desempeno_pct), calidad: pctOee(oee.calidad_pct) } : null,
     observaciones, firmas: firmasImpresas,
     pie: `Impreso el ${ahora}${imprime ? ` por ${imprime}` : ''} · ${empresa.nombre_corto}`,
   };
@@ -426,7 +457,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div>
           <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>{nombreLinea} {t.fecha.slice(8, 10)}/{t.fecha.slice(5, 7)}</span></p>
           <h1>Revisar turno · {nombreLinea} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span></h1>
-          <p className="rv-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {nombreTurno} · {horario} ({duracion}){t.jefe_apertura ? ` · Jefe ${t.jefe_apertura.nombre}` : ''}{t.cerrado_en ? ` · Cerrado ${horaBolivia(t.cerrado_en)}` : ''}</p>
+          {!hise && <p className="rv-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {nombreTurno} · {horario} ({duracion}){t.jefe_apertura ? ` · Jefe ${t.jefe_apertura.nombre}` : ''}{t.cerrado_en ? ` · Cerrado ${horaBolivia(t.cerrado_en)}` : ''}</p>}
         </div>
         <div className="rv-acciones no-imprimir">
           <BotonImprimir texto="Imprimir parte" />
@@ -436,6 +467,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
       </header>
       {sp.imprimir === '1' && <AutoImprimir />}
+      {hise && <EncabezadoHise aviso={avisoHise} pendientes={obsHise.filter((o) => o.estado !== 'resuelto').length} datos={[
+        { etiqueta: 'Fecha', valor: `${fechaCorta} · ${nombreTurno}` }, { etiqueta: 'Línea', valor: nombreLinea }, { etiqueta: 'Responsable', valor: jefe ?? 'Sin asignar' },
+        { etiqueta: 'Apertura y cierre', valor: `${horaConDia(t.abierto_en, t.fecha)} a ${t.cerrado_en ? horaConDia(t.cerrado_en, t.fecha) : 'abierto'}` }, { etiqueta: 'Duración', valor: duracion }, { etiqueta: 'Aprobación', valor: est.texto },
+      ]} enlace={avisoHise?.tono !== 'rojo' ? null : provisional && hise.opera && !hise.rechaza ? { href: '#his-ext', texto: 'Declarar HIS-EXT' } : pideDevolver ? { href: hrefDevolver, texto: 'Devolver al jefe' } : null} />}
 
       {puedeCorregir && cerrado && !correccion && sp.corregir === '1' && (
         <div className="rv-tarjeta rv-corregir no-imprimir" id="corregir">
@@ -446,7 +481,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           {t.estado === 'cerrado' ? (
             /* J2c: el supervisor no cambia datos; devuelve con la observación y el jefe corrige en 12 h. */
             <FormularioAccion accion={devolverTurno.bind(null, t.id)} boton="Devolver al jefe (12 h para corregir)" claseBoton="boton secundario">
-              <label>Observación para el jefe <Req /><textarea name="observacion" required minLength={10} rows={2} maxLength={500} placeholder="Ej.: falta registrar la salida de Carlos a las 17:00" /></label>
+              <label>Observación para el jefe <Req /><textarea name="observacion" required minLength={10} rows={2} maxLength={500} defaultValue={hise ? textoDevolucion(hise, obsHise) : undefined} placeholder="Ej.: falta registrar una salida" /></label>
             </FormularioAccion>
           ) : (
             <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Corregir (reabrir)" claseBoton="boton secundario">
@@ -463,7 +498,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </nav>
 
       <div className={oculta('resumen')}>
-        {rojas.length > 0 && (
+        {!hise && rojas.length > 0 && (
           <div role="alert" className="rv-alerta rojo">
             <strong>{bloquean.length ? `No se puede aprobar: ${bloquean.length === 1 ? '1 punto en rojo' : `${bloquean.length} puntos en rojo`}` : `${rojas.length === 1 ? '1 alerta en rojo' : `${rojas.length} alertas en rojo`}: se aprueba con motivo`}</strong>
             <ul>{rojas.map((a) => <li key={a.clave}>{a.texto}{a.bloquea ? '' : ' (pide motivo)'}</li>)}</ul>
@@ -471,24 +506,36 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         )}
         {aviso}
         {rendRevisar && <div role="status" className="rv-alerta ambar"><strong>Rendimiento de {rendimiento?.rendimiento_pct == null ? '—' : pct1(Number(rendimiento.rendimiento_pct))}</strong>: revise consumo y mermas antes de aprobar{rendimiento?.sin_merma ? ' (el turno no tiene mermas registradas)' : ''}.</div>}
-        {avisos.length > 0 && (
+        {!hise && avisos.length > 0 && (
           <details className="rv-avisos">
             <summary>{avisos.length === 1 ? '1 aviso' : `${avisos.length} avisos`}{alertas?.pide_motivo && rojas.length === 0 ? ' · se aprueba con motivo' : ''}</summary>
             <ul>{avisos.map((a) => <li key={a.clave}>{a.texto}</li>)}</ul>
           </details>
         )}
 
-        {cifras}
+        {!hise && cifras}
 
         <div className="rv-dos">
           <div className="rv-col">
+            {hise && masa ? (<>
+              <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} />
+              {oee && <TarjetaOee o={oee} horario={horario} alSilo provisional={motivosOeeProvisional(hise, equiposHise, comprobada)} />}
+              <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
+              <HisExtHise v={hise} turnoId={t.id} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
+              <ExistenciasHise v={hise} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
+              <BalanceMasaHise b={masa} estimado={estimado} tolerancia={tolPct} mermas={mermasHise} />
+              <ObservacionesHise obs={obsHise} turnoId={t.id} avanza={hise.avanza} historial={hise.avances} />
+              {estimado && <details className="rv-plegable"><summary>Más detalle: cálculo por horas, controles del silo y cierres rechazados</summary>
+                <div className="rv-detalle-calculo"><TarjetaEstimado e={estimado} turnoId={t.id} opera={permisos.operaPlanta} />{origen && <TarjetaOrigen o={origen} />}{silosProducto && <TarjetaSilosProducto silos={silosProducto} />}</div></details>}
+            </>) : (<>
             {linea ? <><TarjetaBalanceLinea b={linea} /><TarjetaPeriodos b={linea} />{traza && <TarjetaTrazaMezcla z={traza} />}</> : tarjetaBalance}
             <EntroSalio eventos={eventos} r={r} abierto={t.estado === 'abierto'} porDia={porDia} estimado={lineaEstimada} linea={!!linea}
               diferencia={bal2.diferenciaKg} diferenciaPct={bal2.diferenciaPct} />
             {tablaExtrusoras}
             {origen && <TarjetaOrigen o={origen} />}
             {oee && <TarjetaOee o={oee} horario={horario} alSilo={lineaEstimada} />}
-            {balance && cerrado && !porDia && !linea && (
+            </>)}
+            {balance && cerrado && !porDia && !linea && !provisional && (
               <details className="rv-plegable">
                 <summary>Balance por punto de control</summary>
                 <TarjetaBalance b={balance} referencia="El balance oficial es el del día." eventos={r.eventos} soloTabla
@@ -570,8 +617,9 @@ type FilaEs = { clave: string; titulo: string; detalle: string; kg: number; n: n
 interface SeccionEs { titulo: string; kg: number; clase?: string; filas: FilaEs[]; vacio?: string }
 
 /** Secciones de «Qué entró y qué salió» (sin anulados): las usan la pantalla y el parte impreso. */
-function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea }: {
+function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea, nombres }: {
   eventos: EventoTurno[]; r: ReturnType<typeof resumenEventos>; abierto: boolean; porDia: boolean; estimado: boolean; linea: boolean;
+  /** Nombre real de cada ingrediente (harina integral). */ nombres?: Map<string, string>;
 }): SeccionEs[] {
   const vivos = eventos.filter((e) => !e.anulado_en);
   type Fila = FilaEs;
@@ -587,7 +635,7 @@ function seccionesEntroSalio({ eventos, r, abierto, porDia, estimado, linea }: {
   const lotes = (e: EventoTurno) => (e.detalle ?? []).map((d) => d.codigo).filter(Boolean).join(' y ');
   const consumos = agrupar(vivos.filter((e) => e.tipo === 'consumo'),
     (e) => `${e.clase}|${e.silo?.codigo}|${lotes(e)}`,
-    (e) => (e.clase === 'aditivo' ? 'Aditivo' : e.clase === 'subproducto' ? 'Materia prima' : 'Soya'),
+    (e) => nombres?.get(e.id) ?? (e.clase === 'aditivo' ? 'Aditivo' : e.clase === 'subproducto' ? 'Materia prima' : 'Soya'),
     (e) => [e.silo?.codigo ? `Silo ${e.silo.codigo}` : null, lotes(e) ? `lote ${lotes(e)}` : null, e.asiento_estimado ? (linea ? 'estimada' : 'por receta') : null].filter(Boolean).join(' · '));
   const envasados = agrupar(vivos.filter((e) => e.tipo === 'envasado'),
     (e) => `${e.detalle?.[0]?.producto}|${e.detalle?.[0]?.codigo}|${e.presentacion}`,
