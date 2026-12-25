@@ -249,7 +249,7 @@ select pg_temp.verificar((:'q'::jsonb ->> 'turno_kg')::numeric = 9350 and (:'q':
 select pg_temp.verificar(pg_temp.pend(:'t') = 4900 and pg_temp.pend(:'t2') = 4900, '8 · los dos turnos esperan el mismo saldo de HIS-EXT…');
 select pg_temp.usar(:'tab') \gset
 set role authenticated;
-select pg_temp.verificar(jsonb_array_length(public.turno_revision_ver(:'t') -> 'otros_pendientes') = 1 and public.turno_revision_ver(:'t') -> 'otros_pendientes' -> 0 ->> 'turno_id' = :'t2', '8 · …y el formulario lo advierte para no contarlo dos veces');
+select pg_temp.verificar(jsonb_array_length(public.turno_revision_ver(:'t') -> 'conciliacion' -> 'turnos') = 2 and (public.turno_revision_ver(:'t') -> 'conciliacion' ->> 'his_max_kg')::numeric = 4900, '8 · …y el formulario los concilia juntos para no contarlo dos veces');
 reset role;
 -- Envasado: sale del silo a un lote en sacos. No es otra producción.
 create function pg_temp.envasar(silo uuid, lin uuid, prod uuid, sacos int, est text) returns uuid language plpgsql security definer as $$
@@ -364,6 +364,73 @@ select public.his_ext_declaracion_previa(:'t', '{"metodo":"no_usado","fundamento
 select pg_temp.verificar((:'p'::jsonb -> 'despues' ->> 'faltante_kg')::numeric > 0, '15 · la vista previa avisa si no hay soya suficiente en el silo');
 reset role;
 rollback to savepoint s15b;
+
+-- ═════ 16. Dos mañanas seguidas pendientes sobre un solo saldo de HIS-EXT ═════
+savepoint s18;
+reset role;
+select pg_temp.turno(1, 'cerrado', :'lin', :'pl2', :'jefe', :'tab', :'eqa', :'eqb') as t2 \gset
+select pg_temp.usar(:'tab') \gset
+set role authenticated;
+select public.registrar_evento_turno(:'t2', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'consumo', 'clase', 'aditivo', 'silo_id', :'g3', 'kg', 1300)) \gset
+reset role;
+-- La prueba corre en una sola transacción: el cierre va un minuto antes para que las declaraciones sean posteriores.
+select set_config('session_replication_role', 'replica', true) \gset
+update public.turnos_planta set cerrado_en = now() - interval '1 minute' where id in (:'t', :'t2');
+select set_config('session_replication_role', 'origin', true) \gset
+select pg_temp.saldo('Q-S1') as ss \gset
+select pg_temp.foto() as f18 \gset
+create function pg_temp.con() returns jsonb language sql as $$ select public.his_ext_conciliacion() $$;
+create function pg_temp.fila(t uuid) returns jsonb language sql as $$ select x from jsonb_array_elements(public.his_ext_conciliacion() -> 'turnos') x where x ->> 'turno_id' = t::text $$;
+create function pg_temp.declarar(t uuid, d jsonb) returns text language plpgsql as $$ begin return public.declarar_his_ext_turno(t, gen_random_uuid(), d, public.his_ext_declaracion_previa(t, d) ->> 'huella') ->> 'estado'; exception when others then return sqlerrm; end $$;
+grant execute on function pg_temp.con(), pg_temp.fila(uuid), pg_temp.declarar(uuid, jsonb) to authenticated;
+set role authenticated;
+select pg_temp.con() as c \gset
+select pg_temp.verificar((:'c'::jsonb -> 'his' ->> 'saldo_kg')::numeric = 4900 and (:'c'::jsonb ->> 'total_kg')::numeric = 9800 and (:'c'::jsonb ->> 'his_max_kg')::numeric = 4900 and (:'c'::jsonb -> 'soya' ->> 'saldo_kg')::numeric = :ss, '16 · lo que falta asignar (9.800 kg) se muestra aparte del saldo de HIS-EXT (4.900 kg)');
+select pg_temp.verificar(:'c'::jsonb -> 'turnos' -> 0 ->> 'turno_id' = :'t' and :'c'::jsonb -> 'turnos' -> 1 ->> 'turno_id' = :'t2' and (select bool_and((x ->> 'pendiente_kg')::numeric = 4900) from jsonb_array_elements(:'c'::jsonb -> 'turnos') x), '16 · los dos turnos en orden, cada uno con lo suyo');
+select pg_temp.verificar((:'c'::jsonb -> 'proyeccion' ->> 'his_min')::numeric = 0 and (:'c'::jsonb -> 'proyeccion' ->> 'soya_max')::numeric = :ss - 4900 and (:'c'::jsonb -> 'proyeccion' ->> 'soya_min')::numeric = :ss - 9800 and (:'c'::jsonb -> 'proyeccion' ->> 'suma')::numeric = :ss + 4900 - 9800, '16 · saldos proyectados de los dos silos y su suma, que no depende de quién lo usó');
+reset role;
+select pg_temp.verificar(pg_temp.foto() = :'f18' and pg_temp.soya(:'t2') = pg_temp.soya(:'t') - 206.2, '16 · conciliar no reserva ni descuenta, y lo desconocido no pasó a soya');
+set role authenticated;
+-- El primero usa todo: el segundo sigue pendiente y ya no tiene de dónde declarar HIS-EXT.
+savepoint s18a;
+select pg_temp.verificar(pg_temp.declarar(:'t', '{"metodo":"pesado","kg":4900,"es_total":true}') = 'ok', '16 · el primer turno declara los 4.900 kg');
+select pg_temp.verificar(pg_temp.pend(:'t2') = 4900 and (pg_temp.fila(:'t2') ->> 'his_max_kg')::numeric = 0 and (pg_temp.con() ->> 'total_kg')::numeric = 4900, '16 · el segundo conserva sus 4.900 kg por asignar y ve que no queda HIS-EXT');
+select pg_temp.verificar(pg_temp.rojas(:'t2') -> 0 ->> 'texto' like '%4.900,0 kg de consumo por asignar; quedan 0,0 kg de HIS-EXT%', '16 · no se aprueba ni desaparece el pendiente al agotarse el saldo');
+select pg_temp.verificar(pg_temp.declarar(:'t2', '{"metodo":"pesado","kg":100}') like 'Quedan 0,0 kg de HIS-EXT para este turno%', '16 · no puede declarar lo que ya usó el otro');
+select pg_temp.verificar(pg_temp.soya(:'t2') = 3605.2 - 206.2, '16 · y nada pasó a soya sin que alguien lo confirme');
+select pg_temp.verificar(pg_temp.declarar(:'t2', '{"metodo":"no_usado","fundamento":"El saldo salió completo en el turno anterior"}') = 'ok', '16 · el segundo confirma que no usó HIS-EXT');
+select pg_temp.verificar(pg_temp.saldo('Q-S1') = :ss - 4900 and pg_temp.saldo('Q-H1') = 0 and pg_temp.con() -> 'turnos' = '[]', '16 · confirmado, el resto sale de soya y los silos quedan en lo proyectado');
+select pg_temp.verificar((select count(*) = 2 and min((r -> 'datos' -> 'antes' ->> 'his_kg')::numeric) = 0 and max((r -> 'datos' -> 'antes' ->> 'his_kg')::numeric) = 4900 and bool_or((r -> 'datos' -> 'antes' ->> 'soya_kg')::numeric = :ss and (r -> 'datos' -> 'despues' ->> 'soya_kg')::numeric = :ss - 4900) from jsonb_array_elements(pg_temp.con() -> 'regularizados') r), '16 · cada declaración guarda los saldos de antes y después');
+rollback to savepoint s18a;
+-- El primero usa una parte; anular devuelve la disponibilidad.
+savepoint s18b;
+select pg_temp.verificar(pg_temp.declarar(:'t', '{"metodo":"big_bags","unidades":3,"peso_unidad_kg":1000,"fundamento":"Pesados al llenarse","es_total":true}') = 'ok', '16 · el primero declara tres big bags');
+select pg_temp.verificar(pg_temp.pend(:'t2') = 4900 and (pg_temp.fila(:'t2') ->> 'his_max_kg')::numeric = 1900, '16 · con 3.000 kg declarados, al segundo le quedan 1.900 de HIS-EXT para sus 4.900 kg');
+select pg_temp.verificar(pg_temp.saldo('Q-S1') = :ss - 1900 and (pg_temp.con() -> 'proyeccion' ->> 'suma')::numeric = :ss + 4900 - 9800, '16 · la suma proyectada no cambia');
+select e.id as ev from public.eventos_turno e where e.turno_id = :'t' and e.tipo = 'consumo' and e.clase = 'subproducto' and e.anulado_en is null \gset
+select public.anular_evento_turno(:'ev', 'Cantidad mal anotada') \gset
+select pg_temp.verificar((pg_temp.fila(:'t2') ->> 'his_max_kg')::numeric = 4900 and pg_temp.pend(:'t2') = 4900, '16 · al anularla, la disponibilidad vuelve');
+rollback to savepoint s18b;
+-- Fechas: vale el HIS-EXT producido hasta ese día aunque se registre después; el de otro día, no.
+savepoint s18c;
+reset role;
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, clase, kg_producidos, silo_id, creado_en) values
+  (:'his', 'QP-613-8', current_date - 3, 'granel', 'liberado', 'produccion', 'subproducto', 700, :'h1', now() + interval '1 minute'), (:'his', 'QP-613-9', current_date + 1, 'granel', 'liberado', 'produccion', 'subproducto', 800, :'h1', now() + interval '1 minute');
+insert into public.movimientos_lote (lote_id, tipo, kg) select id, 'produccion', kg_producidos from public.lotes_producidos where codigo in ('QP-613-8', 'QP-613-9') and saldo_kg = 0;
+select pg_temp.verificar(public.his_ext__saldo_turno(:'t') = 5600 and pg_temp.pend(:'t') = 4900, '16 · suma el lote de días anteriores registrado tarde y no el de un día posterior');
+rollback to savepoint s18c;
+-- Un ajuste de conteo posterior al cierre no borra lo pendiente.
+savepoint s18d;
+reset role;
+insert into public.movimientos_lote (lote_id, tipo, motivo_tipo, motivo, kg, creado_en) select id, 'ajuste', 'conteo', 'Conteo de prueba', -4900, now() + interval '1 minute' from public.lotes_producidos where codigo = 'QP-613-1';
+select pg_temp.verificar(pg_temp.saldo('Q-H1') = 0 and pg_temp.pend(:'t') = 4900 and pg_temp.pend(:'t2') = 4900, '16 · un ajuste por conteo no convierte lo pendiente en cero ni en soya');
+rollback to savepoint s18d;
+select pg_temp.usar(:'com') \gset
+set role authenticated;
+select pg_temp.verificar(public.his_ext_conciliacion() is null, '16 · Portería no ve la conciliación');
+reset role;
+select pg_temp.verificar(not has_function_privilege('anon', 'public.his_ext_conciliacion()', 'execute') and not has_function_privilege('authenticated', 'public.his_ext__saldo_turno(uuid)', 'execute'), '16 · sin acceso anónimo ni a la función interna');
+rollback to savepoint s18;
 
 -- ═════ Con el turno todavía abierto: el cálculo avanza con las horas y la declaración vale igual ═════
 savepoint s17;

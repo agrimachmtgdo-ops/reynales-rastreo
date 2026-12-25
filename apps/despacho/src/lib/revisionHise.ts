@@ -3,6 +3,7 @@
  * balance es provisional y no se muestran rendimientos ni diferencias. La base aplica las mismas reglas al aprobar
  * (alertas_rojas_turno_interna, migración 20280716000100).
  */
+import type { ConciliacionHisExt } from './conciliacionHis.ts';
 import type { HisExtTurno } from './hisExt.ts';
 import type { EnergiaTurno, EstimadoTurno } from './estimado.ts';
 import type { CategoriaHoras, OrigenTurno, SiloComprobado } from './origenProduccion.ts';
@@ -22,13 +23,13 @@ export interface LoteRevision {
   lote_id: string; codigo: string; estado: string; silo: string | null; turno_kg: number; saldo_kg: number; total_kg: number; turnos: number; envasado_kg: number;
   envasados: { lote_id: string; codigo: string; estado: string; kg: number; saldo_kg: number; retenido_kg: number | null; disponible_kg: number | null; impedimento: string | null }[];
 }
-export interface AvanceRevision { id: string; clave: string; estado: 'borrador' | 'en_gestion' | 'sin_respaldo' | 'justificado'; responsable: string | null; nota: string | null; datos: Record<string, string> | null; por: string | null; en: string }
+export interface AvanceRevision { id: string; clave: string; estado: 'borrador' | 'en_gestion' | 'sin_respaldo' | 'justificado' | 'declarado'; responsable: string | null; nota: string | null; datos: Record<string, string> | null; por: string | null; en: string }
 export interface ConstanciaHis { nota: string | null; registrado_kg: number; por: string | null; en: string; anulado_en: string | null; anulado_por: string | null; motivo: string | null }
 /** turno_revision_ver en la base: todo lo que necesita la pantalla, en una lectura. */
 export interface RevisionHise {
   aplica: boolean; his_ext_por_registro: boolean; his_ext: HisExtTurno | null; rechaza: string | null; opera: boolean; avanza: boolean; aprobado: boolean; justifica: boolean;
   proceso: { inicial_kg: number | null; final_kg: number | null }; faltante_kg: number | null;
-  otros_pendientes: { turno_id: string; fecha: string; turno: string | null; pendiente_kg: number }[];
+  conciliacion: ConciliacionHisExt | null;
   equipos: { id: string; nombre: string; oficial: boolean; en_pruebas: boolean; lectura: boolean }[];
   consumos: ConsumoRevision[]; silos: SiloRevision[]; lotes: LoteRevision[]; avances: AvanceRevision[]; constancias: ConstanciaHis[];
 }

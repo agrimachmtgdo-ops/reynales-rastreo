@@ -3516,6 +3516,7 @@ echo "→ revisión de turnos de harina · los 15 escenarios"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.hise_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280716000100_revision_turno_hise.sql
 "${PSQL[@]}" -d "$DB" -f tests/613_revision_turno_hise.sql
+bash tests/613_his_ext_simultaneo.sh "$DB"
 for t in 588_aprobacion_excepcional_turno 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 echo "→ ida y vuelta de la reversión (revisión de turnos de harina)"
 SALIDA=$({ echo "begin; set local session_replication_role = replica; insert into public.turno_revision_avances (id, turno_id, clave, estado, datos) values (gen_random_uuid(), gen_random_uuid(), 'his_ext', 'borrador', '{}');"; cat revertir/20280716000100_revision_turno_hise.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" 2>&1 || true)

@@ -9,7 +9,7 @@ import type { EstimadoTurno } from '../src/lib/estimado.ts';
 const consumo = (x: Partial<ConsumoRevision>): ConsumoRevision => ({ id: x.producto ?? 'c', clase: 'aditivo', kg: 100, silo: 'G-1', estimada: false, calculada: false, nota: null, registrado_en: '2027-01-02T12:00:00Z', registrado_por: 'Persona ficticia', producto: 'X', lotes: [], metodo: null, ...x });
 const base = (x: Partial<RevisionHise> = {}): RevisionHise => ({
   aplica: true, his_ext_por_registro: true, his_ext: { aplica: true, silo: 'H-1', saldo_kg: 4900, registrado_kg: 0, pendiente_kg: 4900, puede: true }, rechaza: null, opera: true, avanza: true, aprobado: false, justifica: true,
-  proceso: { inicial_kg: null, final_kg: null }, faltante_kg: 0, otros_pendientes: [],
+  proceso: { inicial_kg: null, final_kg: null }, faltante_kg: 0, conciliacion: null,
   equipos: [{ id: 'a', nombre: 'Extrusora A', oficial: false, en_pruebas: true, lectura: false }, { id: 'b', nombre: 'Extrusora B', oficial: false, en_pruebas: false, lectura: false }],
   consumos: [consumo({ producto: 'Soya industrial', clase: 'materia_prima', kg: 3605.2, calculada: true }), consumo({ producto: 'Sésamo', kg: 150 }), consumo({ producto: 'Poroto mungo', kg: 250 }), consumo({ producto: 'Expeller', kg: 700 })],
   silos: [{ silo: 'E-1', capacidad_kg: 21700, antes_kg: 0, turno_kg: 9350, otros_turnos_kg: 0, envasado_kg: 0, ajustes_kg: 0, saldo_kg: 9350, turnos: [] }],

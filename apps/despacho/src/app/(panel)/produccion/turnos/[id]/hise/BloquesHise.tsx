@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
+import ConciliacionHis from '@/componentes/ConciliacionHis';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import DeclaracionHisExt from '@/app/planta/DeclaracionHisExt';
 import { guardarAvance } from '@/app/planta/accionesRevision';
@@ -127,16 +128,15 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
   const h = v.his_ext;
   if (!v.his_ext_por_registro || !h) return null;
   const pend = pendienteHis(v), registrado = Number(h.registrado_kg ?? 0), silo = h.silo ?? 'HIS-EXT';
+  const compartido = pend > 0 && ((v.conciliacion?.turnos.length ?? 0) > 1 || Number(h.saldo_kg ?? 0) < pend);
   const vigente = v.constancias.find((c) => !c.anulado_en) ?? null, anuladas = v.constancias.filter((c) => c.anulado_en);
   const edita = v.opera && !v.rechaza, sin = v.avances.find((a) => a.clave === 'his_ext' && a.estado === 'sin_respaldo');
   const estado = pend > 0 ? { texto: hisSinRespaldo(v) ? 'Sin respaldo' : 'Por declarar', clase: 'rojo' } : vigente ? { texto: 'Declarado', clase: 'verde' } : registrado > 0 ? { texto: 'Declarado', clase: 'verde' } : { texto: 'Sin saldo por declarar', clase: 'gris' };
   return (
     <section className={`rv-tarjeta hs-his${pend > 0 ? ' pendiente' : ''}`} id="his-ext" aria-labelledby="hs-d">
       <div className="rv-tarjeta-cabeza"><h3 id="hs-d">Declaración de HIS-EXT</h3><span className={`rv-insignia ${estado.clase}`}>{estado.texto}</span></div>
-      {pend > 0 && <p>Para producir lo estimado faltan <strong>{kg1(pend)}</strong> de grano que pudieron salir de {silo}. No se tomó como cero ni se descontó.</p>}
-      {v.otros_pendientes.length > 0 && pend > 0 && (
-        <p className="mensaje-aviso">{v.otros_pendientes.map((o) => `${o.turno ?? 'Otro turno'} del ${dia(o.fecha)}`).join(' y ')} también {v.otros_pendientes.length === 1 ? 'espera' : 'esperan'} declaración sobre el mismo saldo. Entre todos no pueden pasar de {kg1(Number(h.saldo_kg ?? 0))}.</p>
-      )}
+      {pend > 0 && <p>Para producir lo estimado faltan <strong>{kg1(pend)}</strong> de grano que pudieron salir de {silo}, donde quedan {kg1(Number(h.saldo_kg ?? 0))}. No se tomó como cero, ni como soya, ni se descontó.</p>}
+      {compartido && v.conciliacion && <ConciliacionHis c={v.conciliacion} turnoId={turnoId} />}
       {hisSinRespaldo(v) && sin && <p className="rv-alerta-linea rojo">Sin respaldo, según {sin.por ?? 'quien revisó'}: «{sin.nota}». Se resuelve al aparecer el dato o al estimarlo con fundamento.</p>}
       {vigente && <p>{Number(vigente.registrado_kg) > 0 ? <>Se usaron <strong>{kg1(vigente.registrado_kg)}</strong>.</> : <strong>No se usó HIS-EXT en este turno.</strong>} {vigente.nota ? `«${vigente.nota}». ` : ''}<span className="hs-suave">{vigente.por ?? 'Planta'}, {fechaHoraBo(vigente.en)}</span></p>}
       {!vigente && registrado > 0 && <p>Declarado hasta ahora: <strong>{kg1(registrado)}</strong>.</p>}
@@ -255,7 +255,7 @@ export function ObservacionesHise({ obs, turnoId, avanza, historial }: { obs: Ob
           <li key={o.clave}>
             <div className="hs-obs-cabeza"><strong>{o.ancla ? <a href={`#${o.ancla}`}>{o.observacion}</a> : o.observacion}</strong><span className={`rv-insignia ${ESTADO_OBSERVACION[o.estado].clase}`}>{ESTADO_OBSERVACION[o.estado].texto}</span></div>
             <dl><div><dt>Motivo</dt><dd>{o.motivo}</dd></div><div><dt>Responsable</dt><dd>{o.responsable}</dd></div><div><dt>Acción</dt><dd>{o.accion}</dd></div></dl>
-            {o.avance && o.avance.estado !== 'justificado' && <p className="rv-nota">Último avance, {o.avance.por ?? 'planta'} el {fechaHoraBo(o.avance.en)}: «{o.avance.nota}»</p>}
+            {o.avance && !['justificado', 'declarado'].includes(o.avance.estado) && <p className="rv-nota">Último avance, {o.avance.por ?? 'planta'} el {fechaHoraBo(o.avance.en)}: «{o.avance.nota}»</p>}
             {avanza && o.estado !== 'resuelto' && (
               <details className="rv-ayuda no-imprimir"><summary>Anotar avance</summary>
                 <FormularioAccion accion={guardarAvance.bind(null, turnoId, o.clave, 'en_gestion')} boton="Guardar avance" claseBoton="boton secundario boton-chico" clase="hs-form">
@@ -269,7 +269,7 @@ export function ObservacionesHise({ obs, turnoId, avanza, historial }: { obs: Ob
       </ul>
       {verNotas && (
         <details className="rv-ayuda"><summary>Historial de avances ({notas.length})</summary>
-          <ul className="hs-lista">{notas.map((a) => <li key={a.id}>{fechaHoraBo(a.en)} · {a.por ?? 'Planta'}{a.estado === 'sin_respaldo' ? ' · sin respaldo' : a.estado === 'justificado' ? ` · justificó ${a.clave.replace('silo:', '')} con ${kg1(Number(a.datos?.saldo_kg ?? 0))}` : ''}{a.responsable ? ` · a cargo de ${a.responsable}` : ''}: «{a.nota}»</li>)}</ul></details>
+          <ul className="hs-lista">{notas.map((a) => <li key={a.id}>{fechaHoraBo(a.en)} · {a.por ?? 'Planta'}{a.estado === 'sin_respaldo' ? ' · sin respaldo' : a.estado === 'declarado' ? ` · declaró HIS-EXT: ${Number(a.datos?.kg ?? 0) > 0 ? kg1(Number(a.datos?.kg)) : 'no se usó'}` : a.estado === 'justificado' ? ` · justificó ${a.clave.replace('silo:', '')} con ${kg1(Number(a.datos?.saldo_kg ?? 0))}` : ''}{a.responsable ? ` · a cargo de ${a.responsable}` : ''}{a.nota ? `: «${a.nota}»` : ''}</li>)}</ul></details>
       )}
       <p className="rv-nota">Una observación pasa a «Resuelta» cuando aparece el dato que faltaba; un silo sobre su capacidad, con su justificación escrita. Las devoluciones, correcciones y aprobaciones están en <Link href={`/produccion/turnos/${turnoId}?pestana=registrado#historial`}>Cambios y aprobaciones</Link>.</p>
     </section>
