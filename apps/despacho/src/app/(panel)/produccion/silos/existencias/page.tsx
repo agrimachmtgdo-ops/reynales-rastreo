@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
 import { detalleError } from '@/lib/errores';
-import { estadoSilo, excesoKg, resumenSilos, type ExistenciasSilos } from '@/lib/existenciasSilos';
+import { estadoSilo, excesoKg, operacionEn, resumenSilos, type ExistenciasSilos } from '@/lib/existenciasSilos';
 import TarjetaSilo, { kilos } from './TarjetaSilo';
 import DetalleSilo from './DetalleSilo';
 import '../../mezcla/mezcla.css';
@@ -28,7 +28,9 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   if (!permisos.veExistenciasSilos) redirect('/produccion');
   // Fecha y hora escritas en hora de La Paz (UTC−4). Una hora mal escrita se ignora: muestra lo actual y lo dice.
   const corte = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sp.corte ?? '') ? sp.corte! : null;
-  const { data, error } = await supabase.rpc('existencias_silos_harina', corte ? { p_corte: `${corte}:00-04:00` } : {});
+  const [{ data, error }, { data: abi }] = await Promise.all([supabase.rpc('existencias_silos_harina', corte ? { p_corte: `${corte}:00-04:00` } : {}),
+    corte ? Promise.resolve({ data: null }) : supabase.from('envasados_abiertos').select('silo_id').is('terminado_en', null).is('envasado_id', null).is('descartado_en', null)]);
+  const envasando = new Set(((abi ?? []) as { silo_id: string }[]).map((x) => x.silo_id));
   const v = data as ExistenciasSilos | null;
   const cabecera = (
     <div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/silos">Silos</Link> › <span>Existencias de harina</span></p><h1>Existencias de harina en silos</h1>
@@ -69,7 +71,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
         </dl>
         <p className="mz-gris">El exceso de un silo no se descuenta del lugar libre de otro. {actual ? 'Liberada, en análisis y retenida son la misma harina registrada, vista por su Calidad.' : 'La Calidad por lote se muestra solo con los datos actuales.'}</p>
         <div className="ex-silos">{silos.map((s) => <TarjetaSilo key={s.id} silo={s} estado={estadoSilo(s, silos, v.calculado_en)} elegido={s.id === elegido?.id}
-          operacion={v.produccion_en_curso?.silo_id === s.id ? 'llenado' : null} enlace={`${con(s.id)}#movimientos`} />)}</div>
+          operacion={operacionEn(v.produccion_en_curso?.silo_id === s.id, envasando.has(s.id))} enlace={`${con(s.id)}#movimientos`} />)}</div>
         {elegido && <DetalleSilo silo={elegido} estado={estadoSilo(elegido, silos, v.calculado_en)} cerrar={con()} />}
       </>)}
     </section></>);

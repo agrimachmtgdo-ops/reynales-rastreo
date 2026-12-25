@@ -64,6 +64,8 @@ export const OPERACION: Record<Operacion, Sello> = {
   llenado: { texto: 'En llenado, estimado', clase: 'azul', icono: 'entra' }, envasado: { texto: 'En envasado', clase: 'azul', icono: 'sale' }, ambos: { texto: 'En llenado y envasado', clase: 'azul', icono: 'entra' },
 };
 
+export const operacionEn = (llenando: boolean, envasando: boolean): Operacion | null => (llenando && envasando ? 'ambos' : llenando ? 'llenado' : envasando ? 'envasado' : null);
+
 export interface EstadoSilo {
   existencia: Existencia; capacidad: Capacidad | null;
   /** Por qué falta conciliar; vacío si no hay nada que revisar. */
