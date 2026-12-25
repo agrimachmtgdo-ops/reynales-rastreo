@@ -82,6 +82,8 @@
 .ev-pasos :is(input, .boton) { min-height: 44px; margin: 0; }
 .ev-pasos input { max-width: 180px; }
 .ev-abiertos .ev-anular summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; }
+.ev-recuento { display: grid; gap: 4px; margin: 0; max-width: 420px; font-weight: 600; }
+.ev-recuento input { min-height: 44px; margin: 0; font-weight: 400; }
 .ev-horario { align-items: end; }
 .ev-horario > span { padding-bottom: 12px; }
 .ev-comprobacion { padding: 12px; border: 1px solid var(--ambar-borde); border-radius: 8px; }

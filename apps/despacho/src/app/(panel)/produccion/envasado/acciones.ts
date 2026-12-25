@@ -92,7 +92,9 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     return { ok: false, mensaje: 'Confirme el conteo de sacos antes de registrar.', campo: 'unidades', errorCampo: 'Falta confirmar el conteo.' };
   }
   const notaUsuario = texto(f, 'nota');
-  const nota = [conteo.nota, notaUsuario].filter(Boolean).join(' · ').slice(0, 500) || null;
+  const motivoRecuento = (texto(f, 'motivo_recuento') ?? '').slice(0, 120);
+  if (conteo.nota && motivoRecuento.length < 5) return { ok: false, mensaje: 'Escriba por qué se volvió a contar.', campo: 'motivo_recuento', errorCampo: 'Al menos 5 letras.' };
+  const nota = [conteo.nota, motivoRecuento && conteo.nota ? `Motivo: ${motivoRecuento}` : null, notaUsuario].filter(Boolean).join(' · ').slice(0, 500) || null;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('confirmar_envasado_silo', { p_datos: {
     uid, abierto_id: texto(f, 'abierto_id'), silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, iniciado_en: iniciadoEn, envasado_en: envasadoEn,

@@ -181,6 +181,10 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
               )}
             </div>
           )}
+          {recuentos > 0 && (
+            <label className="ev-recuento">¿Por qué se volvió a contar?
+              <input name="motivo_recuento" required maxLength={120} autoComplete="off" placeholder="Ej. Se contó una fila dos veces" /></label>
+          )}
           {silo && (
             <label className="ev-vacio">
               <input type="checkbox" name="silo_vacio" value="1" checked={vacio} onChange={(e) => setVacio(e.target.checked)} />
