@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claseSalida, totalJornadas, type Jornada } from '../src/lib/balanceMasa.ts';
+import { aprovechamientoTotal, claseSalida, totalJornadas, type Jornada } from '../src/lib/balanceMasa.ts';
 
 const j = (x: Partial<Jornada>): Jornada => ({
   fecha: '2026-01-01', turnos: 1, turnos_por_aprobar: 0, turnos_abiertos: 0, cierre_id: 'x', situacion: 'aprobado', producto_kg: 0, consumo_kg: 0,
@@ -27,4 +27,13 @@ test('totales: la jornada sin cierre no entra en los rendimientos', () => {
 
 test('sin jornadas cerradas no hay porcentajes', () => {
   assert.equal(totalJornadas([]).comercial, null);
+});
+
+test('producto en proceso: los porcentajes van sobre la soya procesada y el aprovechamiento total incluye los descartes', () => {
+  const x = j({ producto_kg: 7000, consumo_kg: 10500, procesada_kg: 10000, subproducto_kg: 2700, descarte_kg: 250, merma_real_kg: 50 });
+  assert.equal(totalJornadas([x]).comercial, 70); assert.equal(totalJornadas([x]).consumo, 10500);
+  assert.equal(aprovechamientoTotal(x), 99.5);
+  assert.equal(aprovechamientoTotal({ ...x, procesada_kg: undefined, consumo_kg: 10000 }), 99.5);
+  assert.equal(aprovechamientoTotal(j({ producto_kg: 9999, consumo_kg: 10000 })), 99.9, 'no redondea a 100 si algo se perdió');
+  assert.equal(aprovechamientoTotal(j({ consumo_kg: null })), null);
 });
