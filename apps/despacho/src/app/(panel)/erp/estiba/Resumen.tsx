@@ -29,7 +29,7 @@ export default function Resumen({ cuenta }: { cuenta: ResumenCuadrilla }) {
     <ul ref={ref} className="erp-lista-simple" aria-label="Resumen de la cuadrilla" aria-live="polite" style={{ padding: '4px 14px 8px' }}>
       {linea('Saldo anterior', cuenta.saldo_anterior, 'Liquidaciones aprobadas que faltan pagar')}
       {SECCIONES_LIQUIDACION.map((s) => linea(s.nombre, marcado[s.id] ?? 0))}
-      {linea('Anticipos pendientes de descontar', -cuenta.anticipos)}
+      {linea('Anticipos pendientes de descontar', cuenta.anticipos > 0 ? -cuenta.anticipos : 0)}
       {cuenta.pagado > 0 ? linea('Pagos anteriores', cuenta.pagado, 'Ya restados del saldo anterior') : null}
       {cuenta.por_aprobar > 0 ? linea('En liquidaciones por aprobar', cuenta.por_aprobar, 'No entra en el neto hasta que se apruebe') : null}
       {linea('Total neto', netoCuadrilla(cuenta, marcado), 'Con lo que marque abajo', true)}
