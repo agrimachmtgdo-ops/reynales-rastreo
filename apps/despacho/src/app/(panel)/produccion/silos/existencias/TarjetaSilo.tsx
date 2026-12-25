@@ -30,7 +30,7 @@ export default function TarjetaSilo({ silo: s, estado: e, elegido, operacion, en
   const tono = e.exceso_kg > 0 ? 'rojo' : e.conciliar.length ? 'naranja' : e.existencia === 'estimada' ? 'oro' : 'verde';
   return (
     <article className={`mz-tarjeta ex-silo ex-${tono}`} aria-labelledby={`ex-${s.id}`}>
-      <header><h2 id={`ex-${s.id}`}>{s.codigo}</h2>{s.nombre && s.nombre !== s.codigo && <p className="mz-gris">{s.nombre}</p>}</header>
+      <header><h2 id={`ex-${s.id}`}>{s.codigo}</h2><p className="mz-gris">{s.producto ?? s.nombre ?? 'Sin producto asignado'}</p></header>
       <Sellos lista={sellos(e, operacion)} />
       <div className="ex-saldo">{sin ? <strong>Sin dato</strong> : <><strong>{kilos(saldo)}</strong><span>{toneladas(saldo)} en libros</span></>}</div>
       {pct != null && <div className="ex-ocupacion"><Barra pct={pct} /><span>{Math.round(pct)} % de su capacidad{e.exceso_kg > 0 && <strong> · sobran {kilos(e.exceso_kg)}</strong>}</span></div>}

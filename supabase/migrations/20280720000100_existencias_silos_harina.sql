@@ -78,7 +78,7 @@ begin
     return jsonb_build_object('calculado_en', now(), 'conteo_abierto', v_conteo, 'silos', null);
   end if;
 
-  for s in select x.id, x.codigo, x.nombre, x.capacidad_kg from public.silos x where x.activo and public.es_silo_harina(x.id) order by x.codigo loop
+  for s in select x.id, x.codigo, x.nombre, x.capacidad_kg, (select p.nombre from public.productos p where p.id = x.producto_id) as producto from public.silos x where x.activo and public.es_silo_harina(x.id) order by x.codigo loop
     v_saldo := round(case when p_corte is null then public.saldo_silo(s.id) else public.saldo_silo_a_la_hora(s.id, p_corte) end, 1);
     select f.momento, f.tipo, f.fisico_kg into c from public.controles_fisicos_silo(s.id) f where f.momento <= v_en order by f.momento desc limit 1;
     -- Un silo «declarado vacío» al envasar no es un vacío comprobado: solo lo es con su comprobación física.
@@ -108,7 +108,7 @@ begin
     select jsonb_build_object('abierto', x ->> 'abierto' = 'true', 'texto', x ->> 'texto') into v_prox from public.turno_pendiente_silo(s.id, v_en) x where x is not null;
 
     v_silos := v_silos || jsonb_build_object(
-      'id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'capacidad_kg', s.capacidad_kg, 'capacidad_tipo', 'provisional', 'saldo_kg', v_saldo, 'movimientos', b.movimientos,
+      'id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'producto', s.producto, 'capacidad_kg', s.capacidad_kg, 'capacidad_tipo', 'provisional', 'saldo_kg', v_saldo, 'movimientos', b.movimientos,
       'control', case when c.momento is not null then jsonb_build_object('en', c.momento, 'tipo', c.tipo, 'comprobado', v_comprobado, 'fisico_kg', round(c.fisico_kg, 1), 'libros_kg', v_libros,
                                                                          'posteriores', b.posteriores, 'tolerancia_pct', public.tolerancia_conteo_silo(s.id)) end,
       'conteo_por_aprobar', (select jsonb_build_object('en', coalesce(q.medido_en, q.contado_en), 'contado_kg', q.kg_contado, 'sistema_kg', q.kg_sistema)

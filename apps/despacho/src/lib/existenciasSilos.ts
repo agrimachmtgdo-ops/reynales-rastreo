@@ -13,7 +13,7 @@ export interface BalanceSilo {
 export type ClaseMovimiento = 'inicial' | 'produccion' | 'transferencia_recibida' | 'envasado' | 'transferencia_realizada' | 'ajuste';
 export interface MovimientoSilo { en: string; registrado_en: string; clase: ClaseMovimiento; kg: number; turno_id: string | null; envasado_id: string | null }
 export interface SiloExistencia {
-  id: string; codigo: string; nombre: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada'; saldo_kg: number | null; movimientos: number;
+  id: string; codigo: string; nombre: string | null; producto: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada'; saldo_kg: number | null; movimientos: number;
   control: { en: string; tipo: 'cierre' | 'conteo'; comprobado: boolean; fisico_kg: number; libros_kg: number | null; posteriores: number; tolerancia_pct: number } | null;
   conteo_por_aprobar: { en: string; contado_kg: number; sistema_kg: number } | null;
   balance: BalanceSilo; turno_pendiente: { abierto: boolean; texto: string } | null;
