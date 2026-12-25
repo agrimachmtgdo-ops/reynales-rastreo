@@ -39,13 +39,15 @@ export default function TarjetaSilo({ silo: s, estado: e, elegido, operacion, en
         <div><dt>Capacidad {s.capacidad_tipo === 'comprobada' ? 'comprobada' : 'provisional'}</dt><dd>{s.capacidad_kg ? kilos(Number(s.capacidad_kg)) : 'Sin cargar'}</dd></div>
         <div><dt>Capacidad libre estimada</dt><dd>{e.libre_kg == null ? 'Sin dato' : e.exceso_kg > 0 ? 'Ninguna' : `${kilos(e.libre_kg)}${e.conciliar.length ? ', por comprobar' : ''}`}</dd></div>
         <div><dt>Confianza del saldo</dt><dd>{e.confianza.nivel}<small>{e.confianza.motivo}</small></dd></div>
-        <div><dt>Equivale, en teoría, a</dt><dd>{sin ? 'Sin dato' : PRESENTACIONES_KG.map(([n, k], i) => <span key={n} className={i ? 'ex-linea ex-menor' : 'ex-linea'}>{unidadesTeoricas(saldo, k).toLocaleString('es-BO')} {n}</span>)}</dd></div>
         {s.lotes && <div><dt>Calidad{sin ? '' : ` · ${s.lotes.length} ${s.lotes.length === 1 ? 'lote' : 'lotes'}`}</dt><dd>{calidad.length === 0 ? 'Sin lotes con saldo' : calidad.map((g) => <span key={g} className="ex-linea">{TEXTO_CALIDAD[g].texto}: {kilos(c[g])}</span>)}
           {c.sin_control > 0 && <span className="ex-linea ex-alerta">{kilos(c.sin_control)} entraron después del análisis</span>}</dd></div>}
+      </dl>
+      <details className="ex-mas"><summary>Equivalencia y últimos movimientos</summary><dl className="ex-datos">
+        <div><dt>Equivale, en teoría, a</dt><dd>{sin ? 'Sin dato' : PRESENTACIONES_KG.map(([n, k], i) => <span key={n} className={i ? 'ex-linea ex-menor' : 'ex-linea'}>{unidadesTeoricas(saldo, k).toLocaleString('es-BO')} {n}</span>)}</dd></div>
         <div><dt>Último ingreso de producción</dt><dd>{s.ultimo_ingreso ? `${kilos(Number(s.ultimo_ingreso.kg))} · ${fechaHoraBo(s.ultimo_ingreso.en)}` : 'Ninguno'}</dd></div>
         <div><dt>Último envasado</dt><dd>{s.ultimo_envasado ? `${Number(s.ultimo_envasado.unidades).toLocaleString('es-BO')} × ${presentacionTexto(s.ultimo_envasado.presentacion as Presentacion)} · ${fechaHoraBo(s.ultimo_envasado.en)}` : 'Ninguno'}</dd></div>
         <div><dt>Último control físico</dt><dd>{control(s)}</dd></div>
-      </dl>
+      </dl></details>
       <Link className="boton secundario" href={enlace} aria-current={elegido || undefined}>Ver movimientos<span className="solo-lector"> de {s.codigo}</span></Link>
     </article>
   );

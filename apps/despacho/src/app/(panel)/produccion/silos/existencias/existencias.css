@@ -30,6 +30,7 @@
 .ex-datos > div { padding-top: 8px; border-top: 1px solid var(--c-linea, var(--borde)); }
 .ex-datos dt { color: var(--c-suave, var(--gris)); font-size: 13px; }
 .ex-datos dd { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ex-mas summary { display: flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .ex-linea, .ex-datos small { display: block; }
 .ex-menor, .ex-datos small { color: var(--c-suave, var(--gris)); font-size: 13px; font-weight: 500; }
 .ex .ex-alerta { color: var(--aviso-texto); }
