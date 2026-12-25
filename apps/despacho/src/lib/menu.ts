@@ -32,6 +32,9 @@ type DefGrupo = { titulo: string; icono: Enlace['icono']; aparte?: boolean; enla
 const comercial: Ver = (p) => p.vePrecios;
 const operaDespacho: Ver = (p) => todo(p) || tiene(p, 'logistica');
 const siempre: Ver = () => true;
+/** Gestión documental: quien vende, quien lleva la contabilidad y la Gerencia. Almacén tiene su propia entrada, sin facturas. */
+const todosLosExpedientes: Ver = (p) => p.esAdmin || ['gerente_general', 'jefe_adm_financiero', 'contadora'].includes(p.cargoErp ?? '');
+const expedientes: Ver = (p) => todosLosExpedientes(p) || tiene(p, 'comercial');
 
 export const FINANZAS = 'Finanzas';
 
@@ -60,6 +63,14 @@ const DEFINICION: DefGrupo[] = [
         { href: '/erp/ventas-locales', texto: 'Notas de venta', ver: veVentaLocal },
         // El vendedor registra a su cliente antes de la nota; quien lleva las finanzas lo hace en Configuración financiera.
         { href: '/erp/terceros', texto: 'Registrar clientes', modulo: 'erp', claves: 'clientes terceros nit ci cliente nuevo', ver: (p) => registraTercerosCliente(p) && !veFinanzasErp(p) },
+      ] },
+    { href: '/expedientes', modulo: 'gestion_documental', texto: 'Expedientes', icono: 'parte', claves: 'documentos factura cuf dex certificado origen fitosanitario exportacion nacional', ver: expedientes,
+      sub: [
+        { href: '/expedientes', modulo: 'gestion_documental', texto: 'Bandeja', ver: expedientes },
+        { href: '/expedientes/corporativos', modulo: 'gestion_documental', texto: 'Certificados de la empresa', claves: 'vigencia vencimiento origen fitosanitario', ver: expedientes },
+        { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos físicos', claves: 'carga salida camion', ver: todosLosExpedientes },
+        { href: '/expedientes/ventas', modulo: 'gestion_documental', texto: 'Ventas facturadas', claves: 'nacional exportacion utilizacion caipj facturado kilos', ver: todosLosExpedientes },
+        { href: '/expedientes/panel', modulo: 'gestion_documental', texto: 'Panel de control', claves: 'gerencia faltantes responsables requisitos', ver: todosLosExpedientes },
       ] },
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', claves: 'lista de precios', ver: comercial,
       sub: [
@@ -127,6 +138,7 @@ const DEFINICION: DefGrupo[] = [
       ] },
     { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', corto: 'Expedientes', icono: 'parte', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
     { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Carga local', icono: 'envasado', claves: 'ventas locales nota de venta sacos lote retiro mostrador', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
   ] },
   { titulo: 'Logística, Despacho y Rastreo', icono: 'misiones', enlaces: [
@@ -166,12 +178,15 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/cuentas', modulo: 'erp', texto: 'Tesorería', icono: 'cuentas', claves: 'caja bancos', ver: veFinanzasErp, subEnLateral: true,
       sub: [
         { href: '/erp/cuentas', modulo: 'erp', texto: 'Cuentas y cajas', claves: 'bancos movimientos saldos iniciales traspaso', ver: veFinanzasErp },
+        { href: '/erp/prevision', modulo: 'erp', texto: 'Previsión de efectivo', claves: 'flujo de caja programacion 13 semanas compromisos saldo minimo', ver: veFinanzasPlanta },
         { href: '/erp/tesoreria/cobros', modulo: 'erp', texto: 'Cobros', claves: 'registrar cobro abono anticipo de cliente cheques', ver: veFinanzasErp },
         { href: '/erp/pagos', modulo: 'erp', texto: 'Pagos y anticipos', claves: 'registrar pago transferencias pagar proveedor', ver: veFinanzasErp },
         { href: '/erp/propuestas', modulo: 'erp', texto: 'Propuesta de pagos', claves: 'dia de pago', ver: veFinanzasErp },
         { href: '/erp/ventas-locales/caja', modulo: 'erp', texto: 'Caja de ventas locales', claves: 'cobrar nota contado efectivo qr arqueo cierre del dia', ver: veFinanzasErp },
         { href: '/erp/caja-chica', modulo: 'erp', texto: 'Caja chica', claves: 'gastos rendicion arqueo reposicion', ver: veFinanzasErp },
         { href: '/erp/conciliacion', modulo: 'erp', texto: 'Conciliación bancaria', claves: 'extracto', ver: veFinanzasErp },
+        { href: '/erp/prestamos', modulo: 'erp', texto: 'Préstamos', claves: 'credito banco cuotas capital interes desembolso', ver: veFinanzasPlanta },
+        { href: '/erp/cuadre', modulo: 'erp', texto: 'Cuadre de cuentas', claves: 'saldo inicial final evidencia extracto arqueo', ver: veFinanzasPlanta },
       ] },
     { href: '/erp/cierre', modulo: 'erp', texto: 'Contabilidad', icono: 'parte', claves: 'cierre mensual mes paquete firmas', ver: veFinanzasErp },
     { href: '/precios/costo-cierre', modulo: 'erp', texto: 'Costos y presupuestos', corto: 'Costos', icono: 'balance', claves: 'costo de cierre parcial', ver: (p) => p.veCostoPlanta },
@@ -229,10 +244,14 @@ function entradaPara(d: Def, p: Permisos): Enlace | null {
 const PORTERIA: Grupo[] = [{ titulo: 'Logística, Despacho y Rastreo', enlaces: [{ href: '/porteria', texto: 'Portería', icono: 'almacen' }] }];
 const TABLETA: Grupo[] = [{ titulo: 'Planta y Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'envasado' }] }];
 
+/** Comercio Exterior: solo Expedientes. Con el módulo apagado queda la entrada, y su pantalla lo explica. */
+const COMEX: Grupo[] = [{ titulo: 'Comercio Exterior', enlaces: [{ href: '/expedientes', texto: 'Expedientes', icono: 'parte' }, { href: '/expedientes/corporativos', texto: 'Certificados de la empresa', corto: 'Certificados', icono: 'parte' }] }];
+
 /** Módulos y entradas que ve el usuario en su planta. */
 export function modulosPara(p: Permisos): Grupo[] {
   if (p.soloPlanta) return TABLETA;
   if (p.soloPorteria) return PORTERIA;
+  if (p.soloComex) return COMEX;
   return DEFINICION
     .map(({ titulo, icono, aparte, enlaces }) => ({ titulo, icono, aparte, enlaces: enlaces.map((e) => entradaPara(e, p)).filter((e): e is Enlace => !!e) }))
     .filter((g) => g.enlaces.length > 0)
@@ -243,7 +262,7 @@ const soloHistorico = (p: Permisos, g: Grupo) => !tiene(p, 'tesoreria') && g.enl
 
 /** Grupos para el buscador Ctrl K: cada pantalla, también las secciones de cada entrada. */
 export function pantallasPara(p: Permisos): Grupo[] {
-  if (p.soloPlanta || p.soloPorteria) return modulosPara(p);
+  if (p.soloPlanta || p.soloPorteria || p.soloComex) return modulosPara(p);
   return DEFINICION
     .map((g) => ({
       titulo: g.titulo,
@@ -301,7 +320,7 @@ const RELEVO = ['/pendientes', '/acopio/cuentas', '/acopio/liquidaciones', '/ped
 
 function barraErp(p: Permisos): Enlace[] {
   const todos = pantallasPara(p).flatMap((g) => g.enlaces);
-  if (p.soloPlanta || p.soloPorteria) return todos;
+  if (p.soloPlanta || p.soloPorteria || p.soloComex) return todos;
   const deseadas = (p.cargoErp && BARRA_CARGO[p.cargoErp]) || BARRA_PERFIL.find(([x]) => p.perfiles.includes(x))?.[1] || ['/pendientes', '/reportes'];
   const hallar = (h: string) => todos.find((e) => e.href === h);
   const fijos = deseadas.map(hallar).filter((e): e is Enlace => !!e);

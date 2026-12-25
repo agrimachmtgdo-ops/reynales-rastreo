@@ -8,7 +8,7 @@ import { permisosDe, type Perfil } from '../src/lib/perfiles.ts';
 
 const ID = '00000000-0000-4000-8000-000000000000';
 const PERFILES: Perfil[] = ['administrador', 'gerencia', 'tesoreria', 'comercial', 'logistica', 'almacen', 'produccion'];
-const TODOS = [...PERFILES, 'planta', 'porteria'] as Perfil[];
+const TODOS = [...PERFILES, 'planta', 'porteria', 'comercio_exterior'] as Perfil[];
 const abren = (ruta: string) => TODOS.filter((p) => puedeAbrir(ruta, permisosDe([p]))).join(' ');
 
 test('pantallas de prioridad alta y media: quién las abre', () => {
@@ -58,6 +58,7 @@ test('la tableta y portería no descargan reportes; el comercial no descarga mis
   for (const r of ['/reportes/exportar', '/cumplimiento/exportar', '/lotes/exportar', '/produccion/exportar', '/tipo-cambio/exportar']) {
     assert.equal(puedeAbrir(r, permisosDe(['planta' as Perfil])), false, r);
     assert.equal(puedeAbrir(r, permisosDe(['porteria' as Perfil])), false, r);
+    assert.equal(puedeAbrir(r, permisosDe(['comercio_exterior'])), false, r);
   }
   assert.equal(abren('/misiones/exportar'), 'administrador gerencia logistica');
   assert.equal(abren('/lotes/resumen/pdf'), 'administrador gerencia almacen produccion');

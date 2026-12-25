@@ -3,7 +3,7 @@ import type { Empresa } from '@/lib/empresaDatos';
 import { montoEnLetras } from '@/lib/estiba';
 import { num } from '@/lib/erp';
 import { fechaCorta } from '@/lib/tesoreria';
-import { bs, facturaDeNota, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, textoPago, unidadVenta } from '@/lib/ventaLocal';
+import { bs, facturaDeNota, MEDIOS_COBRO, MODALIDADES, PRESENTACIONES, condicionPago, unidadVenta } from '@/lib/ventaLocal';
 
 export type LineaImpresa = { id: string; producto: string; presentacion: string; sacos: number; precio_lista: number; precio: number; descuento_pct: number; importe: number };
 export type NotaParaImprimir = {
@@ -65,7 +65,7 @@ export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empr
               <small>{n.documento ? `${(n.tipo_documento ?? 'NIT/CI').toUpperCase()} ${n.documento}` : 'Sin NIT o CI'}{n.telefono ? ` · Tel. ${n.telefono}` : ''}</small></div>
             <div><span>Entrega</span><strong>{MODALIDADES[n.modalidad] ?? n.modalidad}</strong>
               <small>{entrega || 'Placa y conductor se anotan al cargar'}</small></div>
-            <div><span>Pago</span><strong>{textoPago(n.forma_pago, n.plazo_dias)}</strong><small>Vendedor: {n.vendedor ?? '—'}</small></div>
+            <div><span>Pago</span><strong>{condicionPago(n)}</strong><small>Vendedor: {n.vendedor ?? '—'}</small></div>
           </div>
 
           <table className="vl-tabla">

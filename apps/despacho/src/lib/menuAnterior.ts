@@ -175,6 +175,7 @@ export function gruposPara(p: Permisos): Grupo[] {
     return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }, { href: '/planta/envasar-silo', texto: 'Envasado', icono: 'envasado' }] }];
   }
   if (p.soloPorteria) return [{ titulo: 'Báscula y almacén', enlaces: [ENLACE_PORTERIA] }];
+  if (p.soloComex) return [{ titulo: 'Comercio Exterior', enlaces: [{ href: '/expedientes', texto: 'Expedientes', icono: 'parte' }] }];
   return DEFINICION
     .map((g) => ({ titulo: g.titulo, enlaces: g.titulo === 'Finanzas' ? [...enlaceErp(p), ...visibles(g.enlaces, p)] : visibles(g.enlaces, p) }))
     .filter((g) => g.enlaces.length > 0);
@@ -246,7 +247,7 @@ const BARRA: Partial<Record<Perfil, string[]>> = {
  */
 export function barraPara(p: Permisos): Enlace[] {
   const todos = gruposBuscador(p).flatMap((g) => g.enlaces);
-  if (p.soloPlanta || p.soloPorteria) return todos;
+  if (p.soloPlanta || p.soloPorteria || p.soloComex) return todos;
   const principal = ORDEN.find((x) => p.perfiles.includes(x));
   const rutas = (principal && BARRA[principal]) || ['/', '/reportes'];
   return rutas.map((h) => todos.find((e) => e.href === h)).filter((e): e is Enlace => !!e);

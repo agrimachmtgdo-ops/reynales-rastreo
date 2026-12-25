@@ -306,3 +306,54 @@ test('variador en simulación: la consigna queda en 0–50 Hz y a 0,1 Hz', () =>
   assert.equal(consignaSimulada(32.47), 32.5);
   assert.equal(consignaSimulada(Number.NaN), 0);
 });
+
+import { conLecturaValida, estadoMedidor } from '../src/lib/centroControl.ts';
+import { medicionesMotor } from '../src/lib/maquina.ts';
+
+test('analizador: sin tensión (medidor sin conectar) no muestra 0 A como real; sin lectura no inventa nada', () => {
+  const base = { equipo_id: 'e', nombre: 'Extrusora - 1', potencia_kw: 110, capacidad_kg_h: 1000, dispositivo: 'EXT-001', firmware: '1.6.0',
+    ultimo_contacto: null, captured_at: '2026-12-21T16:00:00Z', received_at: null, state: 'RUNNING' as const, estado_desde: null, edad_s: 5,
+    horas_total: 100, horas_hoy: 1, temperatura_c: null, variador_hz: null };
+  const sin = conLecturaValida({ ...base, corriente_a: 0, tension_v: 2.1, potencia_actual_kw: 0, fp: 1 });
+  assert.equal(sin.medidor, 'sin-tension');
+  assert.equal(sin.corriente_a, null);
+  assert.equal(sin.potencia_actual_kw, null);
+  assert.equal(estadoMedidor({ corriente_a: null, tension_v: null, potencia_actual_kw: null, fp: null }), 'sin-dato');
+  const ok = conLecturaValida({ ...base, corriente_a: 14.08, tension_v: 392.2, potencia_actual_kw: 2.08, fp: 0.217 });
+  assert.equal(ok.medidor, 'ok');
+  assert.equal(ok.corriente_a, 14.08);
+
+  const m = medicionesMotor(ok, 'real', '2026-12-21T16:00:00Z',
+    { analizador: { captured_at: null, estado: 'ok', frecuencia_hz: 49.95, fases_a: [12.4, 15.3, 14.5] }, corrienteNominalA: 216 });
+  const v = Object.fromEntries(m.map((x) => [x.nombre.replace(/ \(.*\)$/, ''), x.valor]));
+  assert.equal(v['Corriente promedio'], '14,1 A');
+  assert.equal(v['Tensión entre fases'], '392 V');
+  assert.equal(v['Potencia activa'], '2,1 kW');
+  assert.equal(v['Factor de potencia'], '0,22');
+  assert.equal(v['Frecuencia'], '49,95 Hz');
+  assert.equal(v['Uso de la corriente de placa'], '7 %');
+  assert.match(m[0]!.nota ?? '', /12,4 \/ 15,3 \/ 14,5 A/);
+  assert.ok(m.every((x) => x.estado === 'real'));
+
+  const s = medicionesMotor(sin, 'real', null);
+  assert.equal(s.length, 1);
+  assert.equal(s[0]!.estado, 'error');
+  assert.equal(s[0]!.valor, '— medidor sin tensión');
+  const nada = medicionesMotor({ corriente_a: null, tension_v: null, potencia_actual_kw: null, fp: null, medidor: 'sin-dato' }, 'real', null,
+    { analizador: { captured_at: null, estado: 'sin_respuesta', frecuencia_hz: null, fases_a: null } });
+  assert.equal(nada[0]!.valor, '— sin lectura del analizador (sin respuesta)');
+  assert.equal(nada[0]!.estado, 'no-disponible');
+
+  const motor = puntosMaquina({ ...ok, marchaHoyS: 60 }, null, { corrienteNominalA: 216 }).find((x) => x.clave === 'motor')!;
+  assert.equal(motor.resumen, 'En marcha · 14 A · 2,1 kW');
+  assert.equal(puntosMaquina(sin, null).find((x) => x.clave === 'motor')!.resumen, 'En marcha');
+});
+
+test('línea de tiempo: un hueco corto justo después de medianoche no es «sin señal»', () => {
+  const d = Date.parse('2026-12-21T04:00:00Z');
+  const m = (min: number) => ({ minuto: new Date(d + min * 60_000).toISOString(), muestras: 12, muestras_marcha: 12 });
+  const t = tramosDelDia([m(1), m(2)], d, d + 3 * 60_000);
+  assert.deepEqual(t.map((x) => [x.tipo, (x.finMs - x.inicioMs) / 60_000]), [['marcha', 3]]);
+  const largo = tramosDelDia([m(5)], d, d + 6 * 60_000);
+  assert.deepEqual(largo.map((x) => x.tipo), ['sin-senal', 'marcha']);
+});

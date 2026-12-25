@@ -128,6 +128,7 @@ export default async function PaginaCuentas({ searchParams }: {
         <Seccion n={2} titulo="Monto">
           <div className="erp-rejilla">
             <label className="erp-campo">Monto (en la moneda de la cuenta que sale)<input name="monto" required inputMode="decimal" placeholder="0,00" /></label>
+            <label className="erp-campo">Comisión del banco <span className="erp-obligatorio">opcional</span><input name="comision" inputMode="decimal" placeholder="0,00" /><small>Solo en traspasos de la misma moneda. Sale de la cuenta de origen.</small></label>
             <label className="erp-campo">Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
             <label className="erp-campo">Si es cambio, dónde<select name="lugar" defaultValue=""><option value="">No es cambio</option>
               <option value="banco">En el banco</option><option value="casa_cambio">En casa de cambio</option></select></label>

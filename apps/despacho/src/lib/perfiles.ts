@@ -3,7 +3,7 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria' | 'porteria';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria' | 'porteria' | 'comercio_exterior';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
@@ -15,6 +15,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'planta', nombre: 'Jefe de turno (planta)', descripcion: 'Jefe de turno de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular, y firma con su PIN. Va sola, sin otros perfiles. Enlácela a su ficha en Catálogos → Personal.' },
   { id: 'tesoreria', nombre: 'Tesorería', descripcion: 'Cobranzas: cuentas bancarias, abonos de clientes y confirmación en el banco. Ve el resto sin editar.' },
   { id: 'porteria', nombre: 'Portería (guardia)', descripcion: 'Cuenta del guardia de la puerta: solo marca la entrada y la salida de los camiones y ve si pueden salir. Va sola, sin otros perfiles.' },
+  { id: 'comercio_exterior', nombre: 'Comercio Exterior', descripcion: 'Entra solo a Expedientes: abre exportaciones, carga sus documentos y ve únicamente las que abrió o que se le asignaron. No ve el resto del ERP. Va solo, sin otros perfiles.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -57,6 +58,8 @@ export interface Permisos {
   usaPorteria: boolean;
   /** La cuenta del guardia: solo ve Portería. */
   soloPorteria: boolean;
+  /** Comercio Exterior: solo ve Expedientes, y ahí solo sus exportaciones. */
+  soloComex: boolean;
   /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
   registraLotes: boolean;
   /** Aprueba ajustes y correcciones de lotes sobre el límite (L1): administrador o gerencia. */
@@ -118,18 +121,18 @@ export interface Permisos {
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
-export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas' | 'erp' | 'plan_produccion' | 'sensores';
+export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas' | 'erp' | 'plan_produccion' | 'sensores' | 'gestion_documental';
 /**
  * F1: «erp», «plan_produccion» y «sensores» diferencian el menú por planta. Sin su fila cuentan como prendidos; «erp»
  * además se apaga solo cuando la base no tiene las funciones del ERP (consultarPermisosYModulos).
  */
-export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas', 'erp', 'plan_produccion', 'sensores'];
+export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas', 'erp', 'plan_produccion', 'sensores', 'gestion_documental'];
 
 /**
  * Módulos que cuentan como apagados salvo que su fila diga activo = true (igual que acopio_activo() en la base).
  * Así, si el panel se publica antes de aplicar la migración del acopio (o la tabla no se puede leer), no se muestra.
  */
-export const MODULOS_CERRADOS: Modulo[] = ['acopio'];
+export const MODULOS_CERRADOS: Modulo[] = ['acopio', 'gestion_documental'];
 
 /**
  * Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran).
@@ -212,6 +215,7 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = [], cargo
     marcaLlegada: editaOperacion || tiene('almacen') || tiene('produccion') || tiene('porteria'),
     usaPorteria: editaOperacion || tiene('almacen') || tiene('produccion') || tiene('gerencia') || tiene('porteria'),
     soloPorteria: perfiles.length === 1 && tiene('porteria'),
+    soloComex: perfiles.length === 1 && tiene('comercio_exterior'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
     veCostoPlanta: esAdmin || tiene('gerencia'),

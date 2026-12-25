@@ -29,7 +29,8 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
   if (!x) notFound();
   const f = x.fila;
   const vista = await leerVistaMaquina(x.equipo_id);
-  const puntos = puntosMaquina(f, vista.produccion);
+  const puntos = puntosMaquina(f, vista.produccion, { analizador: vista.analizador, corrienteNominalA: PLACAS[x.n]?.corrienteNominalA ?? null });
+  const sinTension = f?.medidor === 'sin-tension';
   const kgh = kgPorHora(vista.produccion);
   const prod = vista.produccion;
   const sinTurno = !!f && vistaEstado(f).clave === 'operando' && !vista.turnoAbierto;
@@ -90,7 +91,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
       <div className="iot-rejilla4">
         <section className="iot-p"><Dato titulo="Temperatura de salida" e="E3" valor={f?.temperatura_c} unidad="°C" decimales={1} sub="banda 135–150 °C · alarma <130 o >160" /></section>
         <section className="iot-p"><Dato titulo="Potencia del motor" e="E2" valor={f?.potencia_actual_kw} unidad="kW" sub={x.potencia_kw != null ? `motor de ${numero(x.potencia_kw)} kW` : undefined} /></section>
-        <section className="iot-p"><Dato titulo="Corriente promedio" e="E2" valor={f?.corriente_a} unidad="A" sub={placa ? `de ${placa.corrienteNominalA} A nominales` : undefined} /></section>
+        <section className="iot-p"><Dato titulo="Corriente promedio" e="E2" valor={f?.corriente_a} unidad="A" sub={sinTension ? 'medidor sin tensión: lectura no usada' : placa ? `de ${placa.corrienteNominalA} A nominales` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Tensión entre fases" e="E2" valor={f?.tension_v} unidad="V" sub={placa ? `red ${placa.tensionV} V 50 Hz` : undefined} /></section>
         <section className="iot-p"><Dato titulo="Energía hoy" e="E2" valor={null} unidad="kWh" /></section>
         <section className="iot-p">

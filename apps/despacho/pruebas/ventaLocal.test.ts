@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularLinea, clavePresentacion, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, numeroFactura, pasosNota, textoFactura, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
+import { calcularLinea, condicionPago, leerCreditos, RAZONES, razonesCredito, SIN_CREDITO, type CreditoCliente, clavePresentacion, facturaDeNota, leerYoVl, lineasDeFormulario, resumenNota, numeroFactura, pasosNota, textoFactura, textoPago, tonoNota } from '../src/lib/ventaLocal.ts';
 
 const P = '11111111-1111-1111-1111-111111111111';
 
@@ -87,4 +87,27 @@ test('clavePresentacion: «Sacos de 50 kg» del catálogo cruza con saco_50 de l
   assert.equal(clavePresentacion('p', 'Sacos de 40 kg'), 'p|saco_40');
   assert.equal(clavePresentacion('p', 'Big bag de 1.200 kg'), 'p|big_bag_1200');
   assert.notEqual(clavePresentacion('p', 'Sacos de 50 kg'), clavePresentacion('p', 'saco_40'));
+});
+
+const cr = (x: Partial<CreditoCliente>): CreditoCliente => ({ ...SIN_CREDITO, ...x });
+test('crédito: cuándo lo autoriza gerencia (mismas reglas que la base)', () => {
+  assert.deepEqual(razonesCredito(SIN_CREDITO, 7130), ['credito_sin_limite'], 'sin límite fijado');
+  assert.deepEqual(razonesCredito(cr({ limite: 10000, libre: 3100, deuda: 6900 }), 3100), [], 'justo lo disponible');
+  assert.deepEqual(razonesCredito(cr({ limite: 10000, libre: 3100, deuda: 6900 }), 3100.01), ['credito'], 'un centavo más');
+  assert.deepEqual(razonesCredito(cr({ limite: 0, libre: 0 }), 1), ['credito'], 'límite en cero no es «sin fijar»');
+  assert.deepEqual(razonesCredito(cr({ limite: 50000, libre: 49000, deuda: 1000, vencido: 1000 }), 10), ['credito_vencido']);
+  assert.deepEqual(razonesCredito(cr({ limite: 50000, libre: 50000, vencido_usd: 100 }), 10), ['credito_vencido'], 'vencido en dólares');
+  assert.deepEqual(razonesCredito(cr({ vencido: 5 }), 10), ['credito_sin_limite', 'credito_vencido']);
+  for (const r of ['descuento', 'credito', 'credito_sin_limite', 'credito_vencido']) assert.ok(RAZONES[r], r);
+});
+test('crédito: lee los números de la base y distingue «sin límite» de cero', () => {
+  assert.deepEqual(leerCreditos([{ tercero_id: 'a', limite: null, deuda: '10.50', vencido: 0, vencido_usd: null, libre: null, en_espera: '5' }]).a, { limite: null, deuda: 10.5, vencido: 0, vencido_usd: 0, libre: null, en_espera: 5 });
+  assert.equal(leerCreditos([{ tercero_id: 'a', limite: 0 }]).a!.limite, 0);
+  assert.deepEqual(leerCreditos(null), {});
+});
+test('la condición de pago separa contado, crédito y crédito por autorizar', () => {
+  const p = (forma_pago: string, plazo_dias: number, estado: string) => condicionPago({ forma_pago, plazo_dias, estado });
+  assert.equal(p('contado', 0, 'por_aprobar'), 'Contado');
+  assert.equal(p('credito', 30, 'lista'), 'Crédito 30 días');
+  assert.equal(p('credito', 30, 'por_aprobar'), 'Crédito 30 días · por autorizar');
 });

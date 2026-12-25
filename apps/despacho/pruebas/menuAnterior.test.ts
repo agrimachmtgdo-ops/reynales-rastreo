@@ -102,6 +102,11 @@ test('la cuenta del guardia solo ve Portería; comercial no la ve', () => {
   assert.ok(hrefs('almacen').includes('/porteria'));
 });
 
+test('Comercio Exterior solo ve Expedientes en el menú anterior', () => {
+  assert.deepEqual(hrefs('comercio_exterior'), ['/expedientes']);
+  assert.deepEqual(barraPara(de('comercio_exterior')).map((e) => e.href), ['/expedientes']);
+});
+
 test('la cuenta planta solo ve Turnos y Envasado', () => {
   assert.deepEqual(hrefs('planta'), ['/planta', '/planta/envasar-silo']);
   assert.equal(activoDe('/planta/turno/3', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta');
@@ -261,12 +266,12 @@ test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', (
 });
 
 test('lista de módulos apagados desde configuracion_modulos', () => {
-  // Sin la tabla (o sin poder leerla): los módulos de siempre cuentan prendidos; el acopio, apagado.
-  assert.deepEqual(modulosApagadosDe(null), ['acopio']);
-  assert.deepEqual(modulosApagadosDe([]), ['acopio']);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), ['acopio']);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['acopio', 'whatsapp']);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'acopio', activo: true }]), []);
+  // Sin la tabla (o sin poder leerla): los módulos de siempre cuentan prendidos; el acopio y la gestión documental, apagados.
+  assert.deepEqual(modulosApagadosDe(null), ['acopio', 'gestion_documental']);
+  assert.deepEqual(modulosApagadosDe([]), ['acopio', 'gestion_documental']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), ['acopio', 'gestion_documental']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['acopio', 'whatsapp', 'gestion_documental']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'acopio', activo: true }]), ['gestion_documental']);
   assert.equal(moduloActivo(permisosDe(['administrador'], ['alarmas']), 'alarmas'), false);
   assert.equal(moduloActivo(permisosDe(['administrador']), 'alarmas'), true);
 });

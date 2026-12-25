@@ -146,3 +146,10 @@ jobs:
         run: bash scripts/aplicar-migraciones.cli-real.test.sh
         env:
           PRUEBA_PG_BASE: postgresql://postgres:postgres@127.0.0.1:5432
+
+  firmware-pd666:
+    name: Firmware · módulo CHINT PD666 (pruebas en PC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash firmware/indrey-iot/probar.sh
