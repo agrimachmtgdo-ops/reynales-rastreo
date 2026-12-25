@@ -32,8 +32,8 @@ begin
   if replace(cuerpo,chr(13),'') <> replace($antes$
   select a.tipo,a.id,a.linea,a.venta,a.cliente,a.producto_id,a.producto,a.presentacion,a.fecha,a.prioridad,
          a.tope_kg,a.cargado_kg,a.reservado_kg,a.por_reservar_kg,
-         b.libre,a.por_reservar_kg-b.libre,b.espera,public.exi_puede_reservar(a.cliente_id),
-         b.espera,a.por_reservar_kg-b.libre-b.espera,b.ajena
+         b.libre,a.por_reservar_kg-b.libre-b.envasar,b.espera,public.exi_puede_reservar(a.cliente_id),
+         b.espera,a.por_reservar_kg-b.libre-b.envasar-b.espera,b.ajena
     from public.f05a__compromisos() a
     join public.f05b__cobertura() b on b.origen=a.tipo and b.documento=a.id and b.renglon is not distinct from a.linea
    where public.es_personal() and (not public.solo_clientes_propios() or (a.cliente_id is not null and public.cliente_propio(a.cliente_id)))
