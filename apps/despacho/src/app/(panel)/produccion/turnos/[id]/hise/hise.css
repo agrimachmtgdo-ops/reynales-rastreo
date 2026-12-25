@@ -47,6 +47,9 @@
 .hs-pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .hs-pasos > div { padding: 8px var(--e10, 10px); border-radius: 8px; background: var(--superficie-suave); }
 .hs-pasos dd:nth-of-type(1) { font-size: var(--t16, 16px); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+.hs-exceso { display: flex; flex-direction: column; gap: 8px; }
+.hs-exceso > p { margin: 0; }
+.hs-exceso .hs-form { margin-top: 0; }
 .hs-pasos .verde { color: var(--verde-oscuro); }
 .hs-pasos .oro { color: var(--aviso-texto); }
 .rv-ayuda .hs-libro { max-width: 560px; margin-top: 6px; }

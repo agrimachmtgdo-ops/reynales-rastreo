@@ -392,6 +392,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const observaciones: { etiqueta: string; texto: string; clase?: string }[] = [
     ...rojas.map((a) => ({ etiqueta: 'En rojo', texto: `${a.texto}${a.bloquea ? '' : ' (pide motivo)'}`, clase: 'rojo' })),
     ...avisos.map((a) => ({ etiqueta: 'Aviso', texto: a.texto, clase: 'ambar' })),
+    ...(hise?.avances ?? []).filter((a) => a.estado === 'justificado').map((a) => ({ etiqueta: 'Silo', texto: `${a.clave.replace('silo:', '')} sobre su capacidad, justificado por ${a.por ?? 'Producción'}: «${a.nota}»` })),
     ...(rendRevisar ? [{ etiqueta: 'Rendimiento', texto: `Rendimiento de ${rendimiento?.rendimiento_pct == null ? '—' : pct1(Number(rendimiento.rendimiento_pct))}: revisar consumo y mermas${rendimiento?.sin_merma ? ' (sin mermas registradas)' : ''}.`, clase: 'ambar' }] : []),
     ...(vencido && venc.fin != null ? [{ etiqueta: 'Estado', texto: `Sin cerrar: terminó a las ${finTexto(venc.fin, t.fecha)}.`, clase: 'rojo' }] : []),
     ...(correccion ? [{ etiqueta: 'Estado', texto: `En corrección hasta las ${horaBolivia(t.correccion_hasta)}${t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}.`, clase: 'ambar' }] : []),
@@ -522,7 +523,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
               {oee && <TarjetaOee o={oee} horario={horario} alSilo provisional={motivosOeeProvisional(hise, equiposHise, comprobada)} />}
               <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
               <HisExtHise v={hise} turnoId={t.id} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
-              <ExistenciasHise v={hise} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
+              <ExistenciasHise v={hise} turnoId={t.id} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
               <BalanceMasaHise b={masa} estimado={estimado} tolerancia={tolPct} mermas={mermasHise} />
               <ObservacionesHise obs={obsHise} turnoId={t.id} avanza={hise.avanza} historial={hise.avances} />
               {estimado && <details className="rv-plegable"><summary>Más detalle: cálculo por horas, controles del silo y cierres rechazados</summary>

@@ -22,11 +22,11 @@ export interface LoteRevision {
   lote_id: string; codigo: string; estado: string; silo: string | null; turno_kg: number; saldo_kg: number; total_kg: number; turnos: number; envasado_kg: number;
   envasados: { lote_id: string; codigo: string; estado: string; kg: number; saldo_kg: number; retenido_kg: number | null; disponible_kg: number | null; impedimento: string | null }[];
 }
-export interface AvanceRevision { id: string; clave: string; estado: 'borrador' | 'en_gestion' | 'sin_respaldo'; responsable: string | null; nota: string | null; datos: Record<string, string> | null; por: string | null; en: string }
+export interface AvanceRevision { id: string; clave: string; estado: 'borrador' | 'en_gestion' | 'sin_respaldo' | 'justificado'; responsable: string | null; nota: string | null; datos: Record<string, string> | null; por: string | null; en: string }
 export interface ConstanciaHis { nota: string | null; registrado_kg: number; por: string | null; en: string; anulado_en: string | null; anulado_por: string | null; motivo: string | null }
 /** turno_revision_ver en la base: todo lo que necesita la pantalla, en una lectura. */
 export interface RevisionHise {
-  aplica: boolean; his_ext_por_registro: boolean; his_ext: HisExtTurno | null; rechaza: string | null; opera: boolean; avanza: boolean;
+  aplica: boolean; his_ext_por_registro: boolean; his_ext: HisExtTurno | null; rechaza: string | null; opera: boolean; avanza: boolean; aprobado: boolean; justifica: boolean;
   proceso: { inicial_kg: number | null; final_kg: number | null }; faltante_kg: number | null;
   otros_pendientes: { turno_id: string; fecha: string; turno: string | null; pendiente_kg: number }[];
   equipos: { id: string; nombre: string; oficial: boolean; en_pruebas: boolean; lectura: boolean }[];
@@ -192,6 +192,11 @@ export function diferenciaFisica(v: RevisionHise, comprobados: SiloComprobado[])
   return c.length && calculadaKg > 0 ? { kg: r1(comprobadaKg - calculadaKg), pct: r1(((comprobadaKg - calculadaKg) / calculadaKg) * 100), calculadaKg, comprobadaKg, silos: c.map((x) => x.silo).join(', ') } : null;
 }
 export const silosSobreCapacidad = (v: RevisionHise) => v.silos.filter((s) => Number(s.capacidad_kg ?? 0) > 0 && Number(s.saldo_kg) > Number(s.capacidad_kg));
+/** La justificación escrita de un silo sobre su capacidad. Deja de valer si el exceso creció después: la misma regla de la base. */
+export function justificacionSilo(v: RevisionHise, s: Pick<SiloRevision, 'silo' | 'saldo_kg'>): AvanceRevision | null {
+  const a = v.avances.find((x) => x.clave === `silo:${s.silo}` && x.estado === 'justificado');
+  return a && Number(a.datos?.saldo_kg ?? 0) >= Number(s.saldo_kg) ? a : null;
+}
 
 // ───────────── G · Observaciones ─────────────
 export type EstadoObservacion = 'bloquea' | 'pide_motivo' | 'por_revisar' | 'resuelto';
@@ -219,7 +224,7 @@ export function observaciones({ v, alertas, faltanDatos, jefe, equipos, fisica =
   const sin = v.consumos.filter((c) => c.metodo?.metodo === 'sin_respaldo');
   for (const c of sin) lista.push({ clave: `consumo:${c.id}`, observacion: `${c.producto ?? 'Ingrediente'}: ${kg1(c.kg)} sin respaldo`, motivo: c.metodo!.fundamento ?? 'No hay constancia de la cantidad', responsable: quien, accion: 'Pesar, contar o estimar con su fundamento', estado: 'bloquea', ancla: 'consumos' });
   for (const a of alertas) {
-    if (a.clave === 'his_ext_por_declarar' || a.clave === 'consumo_sin_respaldo') continue;
+    if (['his_ext_por_declarar', 'consumo_sin_respaldo', 'silo_sobre_capacidad'].includes(a.clave)) continue;
     const t = ACCION_ALERTA[a.clave];
     lista.push({ clave: a.clave, observacion: a.texto, motivo: t?.motivo ?? (a.nivel === 'rojo' ? 'Dato fuera de lo permitido' : 'Aviso del cierre'), responsable: a.nivel === 'rojo' ? quien : 'Producción', accion: t?.accion ?? 'Revisar antes de aprobar',
       estado: a.bloquea ? 'bloquea' : a.nivel === 'rojo' ? 'pide_motivo' : 'por_revisar' });
@@ -229,7 +234,11 @@ export function observaciones({ v, alertas, faltanDatos, jefe, equipos, fisica =
   if (sinMetodo.length) lista.push({ clave: 'metodo_consumos', observacion: `Sin método: ${sinMetodo.map((c) => c.producto ?? 'ingrediente').join(', ')}`, motivo: 'No consta si se pesó, se contó o se estimó', responsable: quien, accion: 'Indicar cómo se conoce cada cantidad', estado: 'por_revisar', ancla: 'consumos' });
   const est = equipos.filter((q) => q.categoria === 'estimada' && Number(q.efectivasH ?? 0) > 0);
   if (est.length) lista.push({ clave: 'horas_estimadas', observacion: `Horas estimadas: ${est.map((q) => q.nombre).join(', ')}`, motivo: 'Falta el arranque y la parada', responsable: quien, accion: 'Anotar el arranque y la parada', estado: 'por_revisar', ancla: 'extrusoras' });
-  for (const s of silosSobreCapacidad(v)) lista.push({ clave: `silo:${s.silo}`, observacion: `${s.silo} figura con ${kg1(s.saldo_kg)} y caben ${kg1(Number(s.capacidad_kg))}`, motivo: 'Falta registrar envasado o contar el silo', responsable: 'Producción', accion: 'Registrar el envasado que falte y contar el silo', estado: 'por_revisar', ancla: 'existencias' });
+  for (const s of silosSobreCapacidad(v)) {
+    const j = justificacionSilo(v, s), texto = `${s.silo} figura con ${kg1(s.saldo_kg)} y caben ${kg1(Number(s.capacidad_kg))}`;
+    lista.push(j ? { clave: `silo:${s.silo}`, observacion: `${texto}: justificado`, motivo: j.nota ?? 'Justificación escrita', responsable: j.por ?? 'Producción', accion: 'Seguir con el conteo o el envasado que falte', estado: 'resuelto', ancla: 'existencias' }
+      : { clave: `silo:${s.silo}`, observacion: texto, motivo: 'Puede faltar envasado por registrar o un conteo del silo', responsable: 'Producción', accion: v.aprobado ? 'Registrar el envasado que falte o contar el silo' : 'Revisar el silo y escribir la justificación', estado: v.aprobado ? 'por_revisar' : 'bloquea', ancla: 'existencias' });
+  }
   if (fisica && Math.abs(fisica.pct) > toleranciaPct) {
     lista.push({ clave: 'control_fisico', observacion: `El control de ${fisica.silos} dio ${kg1(Math.abs(fisica.kg))} ${fisica.kg < 0 ? 'menos' : 'más'} que lo calculado`, motivo: `Comprobado ${kg1(fisica.comprobadaKg)}, calculado ${kg1(fisica.calculadaKg)} entre los dos controles`, responsable: 'Producción',
       accion: 'Revisar horas y factor; no ajustar el turno para que cuadre', estado: 'por_revisar', ancla: 'existencias' });
@@ -258,7 +267,7 @@ export function avisoPrincipal({ v, obs, puedeDevolver, jefe }: { v: RevisionHis
 /** El dato exacto que falta, listo para devolver el turno a su responsable. */
 export function textoDevolucion(v: RevisionHise, obs: Observacion[]): string {
   const pend = pendienteHis(v);
-  const partes = obs.filter((o) => o.estado === 'bloquea' && o.clave !== 'his_ext').map((o) => `${o.observacion}. ${o.accion}.`);
+  const partes = obs.filter((o) => o.estado === 'bloquea' && o.clave !== 'his_ext' && !o.clave.startsWith('silo:')).map((o) => `${o.observacion}. ${o.accion}.`);
   if (pend > 0) partes.unshift(`Declare cuánto HIS-EXT se usó en la mezcla (${v.his_ext?.silo ?? 'HIS-EXT'}, hasta ${kg1(pend)}): kilos pesados, número de big bags con su peso, o confirme que no se usó.`);
   const metodo = v.consumos.filter(faltaMetodo).map((c) => c.producto).filter(Boolean);
   if (partes.length && metodo.length) partes.push(`Indique si se pesó, se contó o se estimó: ${metodo.join(', ')}.`);

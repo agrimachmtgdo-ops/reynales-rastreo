@@ -282,6 +282,62 @@ select pg_temp.turno(1, 'cerrado', :'lin', :'pl', :'jefe', :'tab', :'eqa', :'eqb
 select pg_temp.asentar(:'t2') \gset
 select pg_temp.asentar(:'t3') \gset
 select pg_temp.verificar((public.revision__silos(:'t') -> 0 ->> 'saldo_kg')::numeric = 28050 and (public.revision__silos(:'t') -> 0 ->> 'capacidad_kg')::numeric = 21700, '10 · silo sobre su capacidad: 28.050 kg calculados en 21.700');
+-- Aprobar exige la revisión escrita; registrar y cerrar no.
+create function pg_temp.exceso(t uuid) returns boolean language sql security definer as $$ select coalesce(bool_or(a ->> 'clave' = 'silo_sobre_capacidad' and (a ->> 'bloquea')::boolean), false) from jsonb_array_elements(public.alertas_rojas_turno_interna(t)) a $$;
+create function pg_temp.justificar(t uuid, nota text) returns text language plpgsql as $$ begin perform public.guardar_avance_revision(t, gen_random_uuid(), jsonb_build_object('clave', 'silo:Q-E1', 'estado', 'justificado', 'nota', nota)); return ''; exception when others then return sqlerrm; end $$;
+grant execute on function pg_temp.exceso(uuid), pg_temp.justificar(uuid, text) to authenticated;
+select pg_temp.foto() as fx \gset
+select pg_temp.verificar((select count(*) = 1 and bool_and(silo = 'Q-E1' and saldo_kg = 28050 and capacidad_kg = 21700 and not justificado) from public.revision__silos_excedidos(:'t')), '10 · el exceso se detecta en el silo que llenó el turno');
+select pg_temp.usar(:'tab') \gset
+set role authenticated;
+select pg_temp.verificar(pg_temp.exceso(:'t') and pg_temp.exceso(:'t2') and not (public.turno_revision_ver(:'t') ->> 'justifica')::boolean and pg_temp.justificar(:'t', 'Contado: faltan sacos por registrar') like 'Solo producción, gerencia%', '10 · el exceso impide aprobar y la tableta de planta no lo justifica');
+select public.his_ext_declaracion_previa(:'t', '{"metodo":"no_usado","fundamento":"Big bags contados, sin movimiento"}') as p \gset
+savepoint s10a;
+select public.declarar_his_ext_turno(:'t', gen_random_uuid(), '{"metodo":"no_usado","fundamento":"Big bags contados, sin movimiento"}', :'p'::jsonb ->> 'huella') \gset
+select pg_temp.verificar(pg_temp.pend(:'t') = 0, '10 · con el silo excedido se sigue registrando en el turno');
+select pg_temp.usar(:'pro') \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.aprobar_turno(%L, %L)', :'t', 'Con motivo')) like 'No se puede aprobar: Q-E1 figura con 28.050,0 kg y caben 21.700,0 kg%', '10 · ni con motivo se aprueba sin la justificación, y dice cuánto figura y cuánto cabe');
+select pg_temp.verificar(pg_temp.justificar(:'t', 'muy corta') like 'Escriba qué se revisó%' and pg_temp.error_de(format('select public.guardar_avance_revision(%L, gen_random_uuid(), %L)', :'t', '{"clave":"silo:Q-S1","estado":"justificado","nota":"Silo que no está excedido"}')) like 'Ese silo ya no supera%', '10 · la justificación lleva explicación y es del silo excedido');
+select pg_temp.verificar(pg_temp.justificar(:'t', 'Contado: faltan 130 sacos por registrar') = '' and not pg_temp.exceso(:'t') and pg_temp.exceso(:'t2'), '10 · con la justificación deja de impedir, solo en ese turno');
+select pg_temp.verificar((select a -> 'datos' ->> 'saldo_kg' = '28050.0' and a -> 'datos' ->> 'capacidad_kg' = '21700.0' and a ->> 'por' is not null and a ->> 'en' is not null from jsonb_array_elements(public.turno_revision_ver(:'t') -> 'avances') a where a ->> 'estado' = 'justificado'), '10 · queda con autor, fecha y los kilos que figuraban');
+select pg_temp.verificar(pg_temp.saldo('Q-E1') = 28050, '10 · justificar no ajusta el silo');
+select public.aprobar_turno(:'t', 'Revisado con el conteo del silo') \gset
+reset role;
+select pg_temp.verificar((select estado = 'aprobado' from public.turnos_planta where id = :'t') and pg_temp.saldo('Q-E1') = 28050, '10 · justificado, el turno se aprueba y las existencias quedan igual');
+rollback to savepoint s10a;
+-- El exceso crece después de justificar: se revisa de nuevo. Si el silo baja de su capacidad, ya no hace falta.
+reset role;
+select pg_temp.usar(:'ger') \gset
+set role authenticated;
+select pg_temp.verificar(pg_temp.justificar(:'t', 'Contado: faltan 130 sacos por registrar') = '' and not pg_temp.exceso(:'t'), '10 · Gerencia también justifica');
+reset role;
+select pg_temp.verificar(pg_temp.foto() = :'fx', '10 · la justificación no mueve inventario');
+insert into public.movimientos_lote (lote_id, tipo, motivo_tipo, motivo, kg) select id, 'ajuste', 'conteo', 'Conteo de prueba', 500 from public.lotes_producidos where silo_id = :'e1' and saldo_kg > 0 order by creado_en limit 1;
+select pg_temp.verificar(pg_temp.exceso(:'t'), '10 · si el exceso crece, la justificación anterior ya no alcanza');
+insert into public.movimientos_lote (lote_id, tipo, motivo_tipo, motivo, kg) select id, 'ajuste', 'conteo', 'Conteo de prueba', -7000 from public.lotes_producidos where silo_id = :'e1' and saldo_kg > 7000 order by creado_en limit 1;
+select pg_temp.verificar(not pg_temp.exceso(:'t') and not pg_temp.exceso(:'t2'), '10 · con el silo dentro de su capacidad no se pide nada');
+rollback to savepoint s10;
+-- Cerrar un turno con el silo excedido, y regularizar uno anterior a la declaración de HIS-EXT.
+savepoint s10;
+reset role;
+select pg_temp.turno(1, 'cerrado', :'lin', :'pl', :'jefe', :'tab', :'eqa', :'eqb') as t2 \gset
+select pg_temp.turno(1, 'cerrado', :'lin', :'pl', :'jefe', :'tab', :'eqa', :'eqb') as t3 \gset
+select pg_temp.asentar(:'t2') \gset
+select pg_temp.asentar(:'t3') \gset
+select pg_temp.turno(3, 'abierto', :'lin', :'pl2', :'jefe', :'tab', :'eqa', :'eqb') as ta \gset
+update public.turnos_planta set estado = 'cerrado', cerrado_en = now(), jefe_cierre_id = :'jefe' where id = :'ta';
+select pg_temp.asentar(:'ta') \gset
+select pg_temp.verificar((select estado = 'cerrado' from public.turnos_planta where id = :'ta') and exists (select 1 from public.eventos_turno where turno_id = :'ta' and tipo = 'llenado' and anulado_en is null), '10 · con el silo excedido el turno se cierra y asienta su producción');
+select set_config('session_replication_role', 'replica', true) \gset
+update public.lineas_planta set his_ext_registro_desde = now() + interval '1 day' where id = :'lin';
+select set_config('session_replication_role', 'origin', true) \gset
+create function pg_temp.exceso(t uuid) returns boolean language sql security definer as $$ select coalesce(bool_or(a ->> 'clave' = 'silo_sobre_capacidad' and (a ->> 'bloquea')::boolean), false) from jsonb_array_elements(public.alertas_rojas_turno_interna(t)) a $$;
+select pg_temp.verificar(not public.his_ext_por_registro(:'lin', now()) and pg_temp.exceso(:'t'), '10 · un turno anterior a la regla de HIS-EXT también pide la justificación');
+select pg_temp.usar(:'ger') \gset
+set role authenticated;
+select public.guardar_avance_revision(:'t', gen_random_uuid(), '{"clave":"silo:Q-E1","estado":"justificado","nota":"Turno histórico: el silo se contó después y se envasó"}') \gset
+reset role;
+select pg_temp.verificar(not exists (select 1 from jsonb_array_elements(public.alertas_rojas_turno_interna(:'t')) a where a ->> 'clave' = 'silo_sobre_capacidad'), '10 · y con ella se puede regularizar');
 rollback to savepoint s10;
 
 -- ═════ 15. Balance completo con desviación real ═════

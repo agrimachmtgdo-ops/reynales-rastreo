@@ -8,7 +8,7 @@ import type { EstimadoTurno } from '../src/lib/estimado.ts';
 
 const consumo = (x: Partial<ConsumoRevision>): ConsumoRevision => ({ id: x.producto ?? 'c', clase: 'aditivo', kg: 100, silo: 'G-1', estimada: false, calculada: false, nota: null, registrado_en: '2027-01-02T12:00:00Z', registrado_por: 'Persona ficticia', producto: 'X', lotes: [], metodo: null, ...x });
 const base = (x: Partial<RevisionHise> = {}): RevisionHise => ({
-  aplica: true, his_ext_por_registro: true, his_ext: { aplica: true, silo: 'H-1', saldo_kg: 4900, registrado_kg: 0, pendiente_kg: 4900, puede: true }, rechaza: null, opera: true, avanza: true,
+  aplica: true, his_ext_por_registro: true, his_ext: { aplica: true, silo: 'H-1', saldo_kg: 4900, registrado_kg: 0, pendiente_kg: 4900, puede: true }, rechaza: null, opera: true, avanza: true, aprobado: false, justifica: true,
   proceso: { inicial_kg: null, final_kg: null }, faltante_kg: 0, otros_pendientes: [],
   equipos: [{ id: 'a', nombre: 'Extrusora A', oficial: false, en_pruebas: true, lectura: false }, { id: 'b', nombre: 'Extrusora B', oficial: false, en_pruebas: false, lectura: false }],
   consumos: [consumo({ producto: 'Soya industrial', clase: 'materia_prima', kg: 3605.2, calculada: true }), consumo({ producto: 'Sésamo', kg: 150 }), consumo({ producto: 'Poroto mungo', kg: 250 }), consumo({ producto: 'Expeller', kg: 700 })],
@@ -83,10 +83,16 @@ test('14 · el control físico se compara con lo calculado y no se ajusta el tur
   assert.equal(observaciones({ v: base(), alertas: [], jefe: null, equipos: [], fisica: diferenciaFisica(base(), silo(9340)) }).some((x) => x.clave === 'control_fisico'), false);
   assert.equal(diferenciaFisica(base(), []), null);
 });
-test('10 · silo sobre su capacidad: avisa y no impide aprobar', () => {
+test('10 · silo sobre su capacidad: se aprueba con justificación escrita, que caduca si el exceso crece', () => {
   const v = base({ silos: [{ silo: 'E-1', capacidad_kg: 21700, antes_kg: 0, turno_kg: 9350, otros_turnos_kg: 18700, envasado_kg: 0, ajustes_kg: 0, saldo_kg: 28050, turnos: [] }] });
   assert.equal(silosSobreCapacidad(v).length, 1);
-  assert.equal(observaciones({ v, alertas: [], jefe: null, equipos: [] }).find((o) => o.clave === 'silo:E-1')!.estado, 'por_revisar');
+  const silo = (x: RevisionHise) => observaciones({ v: x, alertas: [{ clave: 'silo_sobre_capacidad', texto: 'x', nivel: 'rojo', bloquea: true }], jefe: 'Jefe ficticio', equipos: [] }).filter((o) => /silo/.test(o.clave));
+  assert.deepEqual(silo(v).map((o) => [o.clave, o.estado]), [['silo:E-1', 'bloquea']]);
+  assert.doesNotMatch(textoDevolucion(v, observaciones({ v, alertas: [], jefe: null, equipos: [] })), /E-1 figura/);
+  const con = (saldo_kg: string) => ({ ...v, avances: [{ id: '2', clave: 'silo:E-1', estado: 'en_gestion' as const, responsable: null, nota: 'Se avisó', datos: null, por: 'P', en: '' }, { id: '1', clave: 'silo:E-1', estado: 'justificado' as const, responsable: null, nota: 'Contado: faltan 130 sacos por registrar', datos: { saldo_kg }, por: 'Persona ficticia', en: '' }] });
+  assert.deepEqual(silo(con('28050')).map((o) => [o.estado, o.motivo, o.responsable]), [['resuelto', 'Contado: faltan 130 sacos por registrar', 'Persona ficticia']]);
+  assert.equal(silo(con('25000'))[0]!.estado, 'bloquea');
+  assert.equal(silo({ ...v, aprobado: true })[0]!.estado, 'por_revisar');
 });
 test('observaciones: qué, por qué, quién y cómo; lo que bloquea va primero y nada se resuelve con un avance', () => {
   const v = base({ avances: [{ id: '1', clave: 'his_ext', estado: 'sin_respaldo', responsable: 'Otra persona', nota: 'No hay planilla', datos: null, por: 'P', en: '' }] });

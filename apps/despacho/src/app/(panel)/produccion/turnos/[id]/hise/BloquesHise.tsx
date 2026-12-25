@@ -7,7 +7,7 @@ import { anularConstanciaHisExt } from '@/app/planta/accionesHisExt';
 import { fechaHoraBo } from '@/lib/fechas';
 import { minutosTexto, type EstimadoTurno } from '@/lib/estimado';
 import {
-  borradorHis, detalleMatematico, ESTADO_OBSERVACION, faltaMetodo, hisSinRespaldo, kg1, metodoConsumo, participacion, pendienteHis, silosSobreCapacidad, TEXTO_BALANCE,
+  borradorHis, detalleMatematico, ESTADO_OBSERVACION, faltaMetodo, hisSinRespaldo, justificacionSilo, kg1, metodoConsumo, participacion, pendienteHis, silosSobreCapacidad, TEXTO_BALANCE,
   type BalanceHise, type FilaEquipo, type Observacion, type PasoExistencia, type RevisionHise,
 } from '@/lib/revisionHise';
 import { horaConDia } from '@/lib/turnos';
@@ -172,15 +172,29 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
 }
 
 /** E · De la extrusora al despacho. El envasado es una transferencia: no suma producción. */
-export function ExistenciasHise({ v, pasos, puedeEnvasar }: { v: RevisionHise; pasos: PasoExistencia[]; puedeEnvasar: boolean }) {
+export function ExistenciasHise({ v, turnoId, pasos, puedeEnvasar }: { v: RevisionHise; turnoId: string; pasos: PasoExistencia[]; puedeEnvasar: boolean }) {
   const exceso = silosSobreCapacidad(v);
   return (
     <section className="rv-tarjeta hs-contenedor" id="existencias" aria-labelledby="hs-e">
       <div className="rv-tarjeta-cabeza"><h3 id="hs-e">Producción y existencias</h3><span className="rv-nota">Envasar traslada la harina; no es otra producción</span></div>
       <dl className="hs-pasos">{pasos.map((p) => <div key={p.clave}><dt>{p.etiqueta}</dt><dd className={p.clase}>{p.kg == null ? 'Sin comprobar' : kg1(p.kg)}</dd><dd className="hs-suave">{p.detalle}</dd></div>)}</dl>
-      {exceso.map((s) => (
-        <p key={s.silo} className="mensaje-aviso"><strong>{s.silo} figura con más harina de la que cabe:</strong> {kg1(s.saldo_kg)} en libros y {kg1(Number(s.capacidad_kg))} de capacidad. Falta registrar envasado o contar el silo.{puedeEnvasar && <> <Link href="/planta/envasar-silo">Registrar envasado</Link></>}</p>
-      ))}
+      {exceso.map((s) => {
+        const j = justificacionSilo(v, s), previa = v.avances.find((a) => a.clave === `silo:${s.silo}` && a.estado === 'justificado');
+        return (
+          <div key={s.silo} className={`${j || v.aprobado ? 'mensaje-aviso' : 'rv-alerta-linea rojo'} hs-exceso`}>
+            <p><strong>{s.silo} figura con más harina de la que cabe:</strong> {kg1(s.saldo_kg)} en libros y {kg1(Number(s.capacidad_kg))} de capacidad. {j ? 'El saldo no se ajustó.' : 'Revise si falta registrar envasado o contar el silo.'}{puedeEnvasar && <> <Link href="/planta/envasar-silo">Registrar envasado</Link></>}</p>
+            {j && <p>Justificado por {j.por ?? 'Producción'} el {fechaHoraBo(j.en)}: «{j.nota}»</p>}
+            {!j && !v.aprobado && previa && <p>La justificación de {previa.por ?? 'Producción'} fue con {kg1(Number(previa.datos?.saldo_kg ?? 0))}; el exceso creció y se revisa de nuevo.</p>}
+            {!j && !v.aprobado && (v.justifica ? (
+              <FormularioAccion accion={guardarAvance.bind(null, turnoId, `silo:${s.silo}`, 'justificado')} boton="Guardar justificación" claseBoton="boton secundario" clase="hs-form no-imprimir">
+                <input type="hidden" name="uid" value={randomUUID()} />
+                <label>Qué se revisó y por qué figura más de lo que cabe *<textarea name="nota" rows={2} required minLength={20} maxLength={500} /></label>
+                <p className="rv-nota">Queda con su nombre y permite aprobar. No cambia existencias.</p>
+              </FormularioAccion>
+            ) : <p>Para aprobar el turno, producción o gerencia escriben aquí la justificación al revisarlo.</p>)}
+          </div>
+        );
+      })}
       {v.silos.map((s) => (
         <details key={s.silo} className="rv-ayuda"><summary>Movimientos de {s.silo} desde este turno{s.turnos.length > 1 ? ` · compartido por ${s.turnos.length} turnos` : ''}</summary>
           <table className="hs-libro"><tbody>
@@ -231,6 +245,7 @@ export function BalanceMasaHise({ b, estimado, tolerancia, mermas }: { b: Balanc
 export function ObservacionesHise({ obs, turnoId, avanza, historial }: { obs: Observacion[]; turnoId: string; avanza: boolean; historial: RevisionHise['avances'] }) {
   const pendientes = obs.filter((o) => o.estado !== 'resuelto').length;
   const notas = historial.filter((a) => a.estado !== 'borrador');
+  const verNotas = notas.length > 1 || notas.some((a) => !obs.some((o) => o.avance?.id === a.id));
   return (
     <section className="rv-tarjeta" id="observaciones" aria-labelledby="hs-g">
       <div className="rv-tarjeta-cabeza"><h3 id="hs-g">Observaciones</h3><span className={`rv-insignia ${pendientes ? 'ambar' : 'verde'}`}>{pendientes === 0 ? 'Ninguna pendiente' : `${pendientes} pendiente${pendientes === 1 ? '' : 's'}`}</span></div>
@@ -240,7 +255,7 @@ export function ObservacionesHise({ obs, turnoId, avanza, historial }: { obs: Ob
           <li key={o.clave}>
             <div className="hs-obs-cabeza"><strong>{o.ancla ? <a href={`#${o.ancla}`}>{o.observacion}</a> : o.observacion}</strong><span className={`rv-insignia ${ESTADO_OBSERVACION[o.estado].clase}`}>{ESTADO_OBSERVACION[o.estado].texto}</span></div>
             <dl><div><dt>Motivo</dt><dd>{o.motivo}</dd></div><div><dt>Responsable</dt><dd>{o.responsable}</dd></div><div><dt>Acción</dt><dd>{o.accion}</dd></div></dl>
-            {o.avance && <p className="rv-nota">Último avance, {o.avance.por ?? 'planta'} el {fechaHoraBo(o.avance.en)}: «{o.avance.nota}»</p>}
+            {o.avance && o.avance.estado !== 'justificado' && <p className="rv-nota">Último avance, {o.avance.por ?? 'planta'} el {fechaHoraBo(o.avance.en)}: «{o.avance.nota}»</p>}
             {avanza && o.estado !== 'resuelto' && (
               <details className="rv-ayuda no-imprimir"><summary>Anotar avance</summary>
                 <FormularioAccion accion={guardarAvance.bind(null, turnoId, o.clave, 'en_gestion')} boton="Guardar avance" claseBoton="boton secundario boton-chico" clase="hs-form">
@@ -252,11 +267,11 @@ export function ObservacionesHise({ obs, turnoId, avanza, historial }: { obs: Ob
           </li>
         ))}
       </ul>
-      {notas.length > 1 && (
+      {verNotas && (
         <details className="rv-ayuda"><summary>Historial de avances ({notas.length})</summary>
-          <ul className="hs-lista">{notas.map((a) => <li key={a.id}>{fechaHoraBo(a.en)} · {a.por ?? 'Planta'}{a.estado === 'sin_respaldo' ? ' · sin respaldo' : ''}{a.responsable ? ` · a cargo de ${a.responsable}` : ''}: «{a.nota}»</li>)}</ul></details>
+          <ul className="hs-lista">{notas.map((a) => <li key={a.id}>{fechaHoraBo(a.en)} · {a.por ?? 'Planta'}{a.estado === 'sin_respaldo' ? ' · sin respaldo' : a.estado === 'justificado' ? ` · justificó ${a.clave.replace('silo:', '')} con ${kg1(Number(a.datos?.saldo_kg ?? 0))}` : ''}{a.responsable ? ` · a cargo de ${a.responsable}` : ''}: «{a.nota}»</li>)}</ul></details>
       )}
-      <p className="rv-nota">Una observación pasa a «Resuelta» cuando aparece el dato que faltaba. Las devoluciones, correcciones y aprobaciones están en <Link href={`/produccion/turnos/${turnoId}?pestana=registrado#historial`}>Cambios y aprobaciones</Link>.</p>
+      <p className="rv-nota">Una observación pasa a «Resuelta» cuando aparece el dato que faltaba; un silo sobre su capacidad, con su justificación escrita. Las devoluciones, correcciones y aprobaciones están en <Link href={`/produccion/turnos/${turnoId}?pestana=registrado#historial`}>Cambios y aprobaciones</Link>.</p>
     </section>
   );
 }

@@ -87,5 +87,5 @@ begin
 end $function$;
 drop function public.turno_revision_ver(uuid), public.revision__lotes(uuid), public.revision__silos(uuid), public.declarar_his_ext_turno(uuid, uuid, jsonb, text),
   public.his_ext_declaracion_previa(uuid, jsonb), public.his_ext__declarar(uuid, uuid, jsonb), public.his_ext__foto(uuid), public.indicar_metodo_consumo(uuid, jsonb),
-  public.consumo__guardar_metodo(uuid, numeric, jsonb), public.guardar_avance_revision(uuid, uuid, jsonb), public.consumo__metodo(uuid), public.revision__estado(uuid, text);
+  public.consumo__guardar_metodo(uuid, numeric, jsonb), public.guardar_avance_revision(uuid, uuid, jsonb), public.revision__silos_excedidos(uuid), public.revision__justifica(), public.consumo__metodo(uuid), public.revision__estado(uuid, text);
 drop table public.turno_revision_avances, public.consumo_determinaciones;

@@ -65,15 +65,16 @@ export async function guardarBorradorHis(turnoId: string, d: DatosHis): Promise<
   return { ok: true, mensaje: 'Avance guardado. No movió inventario.' };
 }
 
-/** Seguimiento de una observación (quién la resuelve y qué se hizo) o constancia de que un dato no tiene respaldo. */
-export async function guardarAvance(turnoId: string, clave: string, estado: 'en_gestion' | 'sin_respaldo', _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+/** Seguimiento de una observación, constancia de un dato sin respaldo o justificación de un silo sobre su capacidad. No mueve inventario. */
+export async function guardarAvance(turnoId: string, clave: string, estado: 'en_gestion' | 'sin_respaldo' | 'justificado', _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
   const nota = texto(d, 'nota');
-  if (nota.length < (estado === 'sin_respaldo' ? 10 : 3)) return { ok: false, mensaje: estado === 'sin_respaldo' ? 'Escriba qué se buscó y por qué no hay respaldo (al menos 10 letras).' : 'Escriba el avance.', campo: 'nota' };
+  const [minimo, pide] = { sin_respaldo: [10, 'Escriba qué se buscó y por qué no hay respaldo (al menos 10 letras).'] as const, justificado: [20, 'Escriba qué se revisó y por qué el silo figura con más de lo que cabe (al menos 20 letras).'] as const, en_gestion: [3, 'Escriba el avance.'] as const }[estado];
+  if (nota.length < minimo) return { ok: false, mensaje: pide, campo: 'nota' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_avance_revision', { p_turno: turnoId, p_id: texto(d, 'uid') || randomUUID(), p_datos: { clave, estado, nota, responsable: texto(d, 'responsable') } });
   if (error) return fallo(error);
   refrescar(turnoId);
-  return { ok: true, mensaje: estado === 'sin_respaldo' ? 'Quedó anotado sin respaldo. El turno sigue sin poder aprobarse.' : 'Avance guardado.' };
+  return { ok: true, mensaje: estado === 'sin_respaldo' ? 'Quedó anotado sin respaldo. El turno sigue sin poder aprobarse.' : estado === 'justificado' ? 'Justificación guardada. Las existencias no cambiaron.' : 'Avance guardado.' };
 }
 
 /** Cómo se conoce la cantidad de un consumo ya registrado. No cambia los kilos. */

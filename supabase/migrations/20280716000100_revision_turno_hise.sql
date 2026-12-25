@@ -8,12 +8,15 @@
 --   3. his_ext_declaracion_previa y declarar_his_ext_turno: ver el recálculo y los movimientos exactos, y después declararlos.
 --      Usan el mismo registro y la misma constancia de siempre, con los mismos permisos y plazos.
 --   4. turno_revision_ver: lectura de todo lo que muestra el formulario.
+--   5. revision__silos_excedidos: silos que llenó el turno y que en libros superan su capacidad.
 --
 -- Qué cambia: alertas_rojas_turno_interna, solo en turnos donde HIS-EXT se declara (his_ext_por_registro).
 --   · Con HIS-EXT por declarar, las demás alertas (horómetro, OEE) también se muestran; antes quedaban ocultas.
 --   · Un consumo marcado «sin respaldo» impide aprobar.
 --   · El balance descuenta la pérdida que ya prevé el rendimiento teórico: antes la contaba como diferencia.
---   Los turnos anteriores y las otras líneas conservan su regla.
+--   Los turnos anteriores y las otras líneas conservan esas reglas.
+--   · En toda línea de harina con producción estimada, un silo sobre su capacidad exige una justificación escrita para
+--     aprobar. No impide registrar ni cerrar, no ajusta existencias y vale igual para regularizar turnos anteriores.
 --
 -- Qué NO cambia: permisos, plazos, capacidades, rendimientos, horómetros, reparto por hora, extrusión continua, turnos,
 -- lotes ni saldos existentes.
@@ -41,14 +44,14 @@ create table public.turno_revision_avances (
   id uuid primary key,
   turno_id uuid not null references public.turnos_planta (id),
   clave text not null check (length(clave) between 2 and 80),
-  estado text not null check (estado in ('borrador', 'en_gestion', 'sin_respaldo')),
+  estado text not null check (estado in ('borrador', 'en_gestion', 'sin_respaldo', 'justificado')),
   responsable text check (length(btrim(responsable)) between 2 and 80),
   nota text check (length(btrim(nota)) between 3 and 500),
   datos jsonb check (jsonb_typeof(datos) = 'object' and length(datos::text) <= 2000),
   registrado_por uuid default auth.uid() references public.usuarios (id) on delete set null,
   registrado_en timestamptz not null default clock_timestamp(),
   constraint turno_revision_avances_contenido check ((estado = 'borrador' and datos is not null) or (estado = 'en_gestion' and nota is not null)
-    or (estado = 'sin_respaldo' and length(btrim(coalesce(nota, ''))) >= 10))
+    or (estado = 'sin_respaldo' and length(btrim(coalesce(nota, ''))) >= 10) or (estado = 'justificado' and length(btrim(coalesce(nota, ''))) >= 20 and datos is not null))
 );
 create index turno_revision_avances_turno on public.turno_revision_avances (turno_id, clave, registrado_en desc);
 create index turno_revision_avances_por on public.turno_revision_avances (registrado_por);
@@ -72,6 +75,23 @@ language sql stable security definer set search_path to 'public' as $$
   select metodo from public.consumo_determinaciones where evento_id = p_evento order by id desc limit 1
 $$;
 
+-- Silos que llenó el turno y que en libros tienen más de lo que cabe. La justificación vale mientras el saldo no pase del
+-- que tenía al escribirla: si el exceso crece, se revisa de nuevo.
+create function public.revision__silos_excedidos(p_turno uuid) returns table (silo text, saldo_kg numeric, capacidad_kg numeric, justificado boolean)
+language sql stable security definer set search_path to 'public' as $$
+  select s.codigo, q.saldo, s.capacidad_kg,
+         coalesce((select (a.datos ->> 'saldo_kg')::numeric from public.turno_revision_avances a
+                    where a.turno_id = p_turno and a.clave = 'silo:' || s.codigo and a.estado = 'justificado' order by a.registrado_en desc limit 1) >= q.saldo, false)
+    from public.silos s cross join lateral (select public.saldo_silo(s.id) as saldo) q
+   where s.id in (select e.silo_id from public.eventos_turno e where e.turno_id = p_turno and e.tipo = 'llenado' and e.anulado_en is null)
+     and s.capacidad_kg > 0 and q.saldo > s.capacidad_kg
+$$;
+-- Justifica quien ya puede devolver o aprobar un turno.
+create function public.revision__justifica() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select public.es_administrador() or public.tiene_perfil('administrador') or public.tiene_perfil('produccion') or public.tiene_perfil('gerencia')
+$$;
+
 create function public.guardar_avance_revision(p_turno uuid, p_id uuid, p_datos jsonb) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
 declare
@@ -79,6 +99,7 @@ declare
   v_clave text := btrim(coalesce(p_datos ->> 'clave', ''));
   v_estado text := p_datos ->> 'estado';
   v_nota text := nullif(btrim(coalesce(p_datos ->> 'nota', '')), '');
+  v_datos jsonb;
 begin
   if not (public.opera_planta() or public.tiene_perfil('gerencia')) then
     raise exception 'Solo planta, producción, gerencia o el administrador guardan avances de la revisión.' using errcode = '42501';
@@ -88,15 +109,22 @@ begin
   if t.id is null then raise exception 'El turno no existe.'; end if;
   if exists (select 1 from public.turno_revision_avances where id = p_id) then return jsonb_build_object('estado', 'repetido'); end if;
   if t.estado = 'aprobado' then raise exception 'El turno ya está aprobado: no admite más avances.'; end if;
-  if v_estado is null or v_estado not in ('borrador', 'en_gestion', 'sin_respaldo') then raise exception 'Indique qué avance guarda.'; end if;
+  if v_estado is null or v_estado not in ('borrador', 'en_gestion', 'sin_respaldo', 'justificado') then raise exception 'Indique qué avance guarda.'; end if;
   if length(v_clave) not between 2 and 80 then raise exception 'Falta la observación a la que corresponde el avance.'; end if;
   if v_estado = 'sin_respaldo' and v_clave <> 'his_ext' then raise exception 'Solo la cantidad de HIS-EXT se marca aquí como dato sin respaldo.'; end if;
   if v_estado = 'sin_respaldo' and coalesce(length(v_nota), 0) < 10 then raise exception 'Escriba qué se buscó y por qué no hay respaldo (al menos 10 letras).'; end if;
   if v_estado = 'en_gestion' and coalesce(length(v_nota), 0) < 3 then raise exception 'Escriba el avance.'; end if;
   if length(v_nota) > 500 then raise exception 'La nota va hasta 500 letras.'; end if;
+  if v_estado = 'borrador' then v_datos := coalesce(p_datos -> 'datos', '{}'); end if;
+  if v_estado = 'justificado' then
+    if not public.revision__justifica() then raise exception 'Solo producción, gerencia o el administrador justifican un silo sobre su capacidad.' using errcode = '42501'; end if;
+    if t.estado <> 'cerrado' then raise exception 'El turno sigue abierto: la justificación se escribe al revisarlo.'; end if;
+    select jsonb_build_object('saldo_kg', x.saldo_kg, 'capacidad_kg', x.capacidad_kg) into v_datos from public.revision__silos_excedidos(t.id) x where 'silo:' || x.silo = v_clave;
+    if v_datos is null then raise exception 'Ese silo ya no supera su capacidad: no hace falta justificarlo. Recargue la página.'; end if;
+    if coalesce(length(v_nota), 0) < 20 then raise exception 'Escriba qué se revisó y por qué el silo figura con más de lo que cabe (al menos 20 letras).'; end if;
+  end if;
   insert into public.turno_revision_avances (id, turno_id, clave, estado, responsable, nota, datos)
-  values (p_id, t.id, v_clave, v_estado, nullif(left(btrim(coalesce(p_datos ->> 'responsable', '')), 80), ''), v_nota,
-          case when v_estado = 'borrador' then coalesce(p_datos -> 'datos', '{}') end);
+  values (p_id, t.id, v_clave, v_estado, nullif(left(btrim(coalesce(p_datos ->> 'responsable', '')), 80), ''), v_nota, v_datos);
   return jsonb_build_object('estado', 'ok');
 end $$;
 
@@ -283,6 +311,7 @@ declare
   v_pend numeric := 0;
   v_registro boolean;
   v_sin text;
+  v_silos text;
   v_teo numeric; v_adit numeric; v_merma numeric; v_ini numeric; v_fin numeric;
   v_entra numeric; v_sale numeric; v_dif numeric; v_tol numeric;
 begin
@@ -310,6 +339,16 @@ begin
     if v_sin is not null then
       v := v || jsonb_build_object('clave', 'consumo_sin_respaldo', 'nivel', 'rojo', 'bloquea', true,
         'texto', 'Cantidad sin respaldo: ' || v_sin || '. Pésela, cuéntela o estímela con su fundamento');
+    end if;
+  end if;
+
+  -- Un silo de harina con más de lo que cabe: se aprueba con su revisión escrita. No frena registrar ni cerrar.
+  if ln.registro_produccion = 'estimado' and not public.linea_usa_ingredientes(t.linea_id, t.abierto_en) then
+    select string_agg(x.silo || ' figura con ' || public.num_es(x.saldo_kg, 'FM999G990.0') || ' kg y caben ' || public.num_es(x.capacidad_kg, 'FM999G990.0') || ' kg', '; ' order by x.silo)
+      into v_silos from public.revision__silos_excedidos(t.id) x where not x.justificado;
+    if v_silos is not null then
+      v := v || jsonb_build_object('clave', 'silo_sobre_capacidad', 'nivel', 'rojo', 'bloquea', true,
+        'texto', v_silos || '. Revise el silo y escriba la justificación en Producción y existencias');
     end if;
   end if;
 
@@ -442,6 +481,8 @@ begin
     'his_ext', public.turno_his_ext_ver(t.id),
     'rechaza', public.turno_rechaza_eventos(t),
     'opera', public.opera_planta(),
+    'aprobado', t.estado = 'aprobado',
+    'justifica', t.estado = 'cerrado' and public.revision__justifica(),
     'avanza', t.estado <> 'aprobado' and (public.opera_planta() or public.tiene_perfil('gerencia')),
     'proceso', jsonb_build_object('inicial_kg', public.en_proceso_kg(t.id, 'apertura'), 'final_kg', public.en_proceso_kg(t.id, 'cierre')),
     'faltante_kg', (public.his_ext__foto(t.id) ->> 'faltante_kg')::numeric,
@@ -473,7 +514,7 @@ begin
 end $$;
 
 revoke all on function public.revision__estado(uuid, text), public.consumo__metodo(uuid), public.consumo__guardar_metodo(uuid, numeric, jsonb), public.his_ext__foto(uuid),
-  public.his_ext__declarar(uuid, uuid, jsonb), public.revision__silos(uuid), public.revision__lotes(uuid) from public, anon, authenticated;
+  public.his_ext__declarar(uuid, uuid, jsonb), public.revision__silos_excedidos(uuid), public.revision__justifica(), public.revision__silos(uuid), public.revision__lotes(uuid) from public, anon, authenticated;
 revoke all on function public.guardar_avance_revision(uuid, uuid, jsonb), public.indicar_metodo_consumo(uuid, jsonb), public.his_ext_declaracion_previa(uuid, jsonb),
   public.declarar_his_ext_turno(uuid, uuid, jsonb, text), public.turno_revision_ver(uuid) from public, anon;
 grant execute on function public.guardar_avance_revision(uuid, uuid, jsonb), public.indicar_metodo_consumo(uuid, jsonb), public.his_ext_declaracion_previa(uuid, jsonb),
