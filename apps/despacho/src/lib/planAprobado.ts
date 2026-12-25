@@ -110,28 +110,32 @@ type CeldaCumplimiento = { plan_kg: number | null; real_kg: number; pct: number 
 export function resumenCumplimiento(c: Cumplimiento, hoy: string) {
   const pct = (real: number, plan: number | null) => (plan != null && plan > 0 ? (real / plan) * 100 : null);
   const fechas = [...new Set(c.dias.map((d) => d.fecha))].sort();
-  const porLinea = new Map<string, { linea_id: string; linea: string; dias: Record<string, CeldaCumplimiento>; planKg: number; realKg: number }>();
-  const semanas = new Map<string, { planKg: number; realKg: number }>();
-  let totalPlanKg = 0, totalRealKg = 0;
+  type Acumulado = { planKg: number; realKg: number; conMetaKg: number };
+  const porLinea = new Map<string, Acumulado & { linea_id: string; linea: string; dias: Record<string, CeldaCumplimiento> }>();
+  const semanas = new Map<string, Acumulado>();
+  let totalPlanKg = 0, totalRealKg = 0, totalConMetaKg = 0;
   for (const d of c.dias) {
     const plan = d.plan_kg == null ? null : Number(d.plan_kg);
     const real = Number(d.real_kg) || 0;
-    const l = porLinea.get(d.linea_id) ?? { linea_id: d.linea_id, linea: d.linea, dias: {}, planKg: 0, realKg: 0 };
+    const l = porLinea.get(d.linea_id) ?? { linea_id: d.linea_id, linea: d.linea, dias: {}, planKg: 0, realKg: 0, conMetaKg: 0 };
     l.dias[d.fecha] = { plan_kg: plan, real_kg: real, pct: pct(real, plan) };
-    if (d.fecha < hoy && plan != null) {
-      l.planKg += plan; l.realKg += real; totalPlanKg += plan; totalRealKg += real;
+    if (d.fecha < hoy) {
+      // El volumen incluye días sin plan. El porcentaje solo compara entradas con meta positiva.
+      const comparable = plan != null && plan > 0 ? real : 0;
+      l.planKg += plan ?? 0; l.realKg += real; l.conMetaKg += comparable;
+      totalPlanKg += plan ?? 0; totalRealKg += real; totalConMetaKg += comparable;
       // Semana que empieza el lunes.
       const dia = new Date(`${d.fecha}T12:00:00Z`);
       const lunes = new Date(dia.getTime() - ((dia.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
-      const s = semanas.get(lunes) ?? { planKg: 0, realKg: 0 };
-      s.planKg += plan; s.realKg += real; semanas.set(lunes, s);
+      const s = semanas.get(lunes) ?? { planKg: 0, realKg: 0, conMetaKg: 0 };
+      s.planKg += plan ?? 0; s.realKg += real; s.conMetaKg += comparable; semanas.set(lunes, s);
     }
     porLinea.set(d.linea_id, l);
   }
   return {
     fechas,
-    lineas: [...porLinea.values()].map((l) => ({ ...l, pct: pct(l.realKg, l.planKg || null) })),
-    semanas: [...semanas.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([desde, s]) => ({ desde, ...s, pct: pct(s.realKg, s.planKg || null) })),
-    totalPlanKg, totalRealKg, totalPct: pct(totalRealKg, totalPlanKg || null),
+    lineas: [...porLinea.values()].map((l) => ({ ...l, pct: pct(l.conMetaKg, l.planKg || null) })),
+    semanas: [...semanas.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([desde, s]) => ({ desde, ...s, pct: pct(s.conMetaKg, s.planKg || null) })),
+    totalPlanKg, totalRealKg, totalPct: pct(totalConMetaKg, totalPlanKg || null),
   };
 }
