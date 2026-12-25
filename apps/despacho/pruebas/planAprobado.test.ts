@@ -70,7 +70,11 @@ test('resumenCumplimiento: % por día, totales solo con días cerrados y por sem
   assert.equal(r.lineas.find((l) => l.linea_id === 'b')!.pct, null, 'producción sin plan no tiene %');
   assert.equal(r.semanas.length, 1);
   assert.equal(r.semanas[0]!.desde, '2027-01-04');
+  assert.equal(r.totalRealKg, 61_000);
+  assert.equal(r.semanas[0]!.realKg, 61_000);
+  assert.equal(r.lineas.find((l) => l.linea_id === 'b')!.realKg, 4_000);
   assert.equal(Math.round(r.totalPct!), 95);
+  assert.equal(Math.round(r.semanas[0]!.pct!), 95);
 });
 
 test('repartirPorLinea: una línea parada ese día no recibe kg; la otra lleva todo', () => {
@@ -82,4 +86,15 @@ test('repartirPorLinea: una línea parada ese día no recibe kg; la otra lleva t
   });
   assert.deepEqual(r.dias.filter((d) => d.fecha === '2027-01-03').map((d) => d.kg), [0, 15_000]);
   assert.deepEqual(r.dias.filter((d) => d.fecha === '2027-01-04').map((d) => Math.round(d.kg)), [13_333, 6_667], 'media jornada de B: A lleva 2/3');
+});
+
+test('sin meta hay producción y no hay porcentaje; el día abierto queda fuera', () => {
+  const r = resumenCumplimiento({ dias: [
+    { fecha: '2027-01-03', linea_id: 'a', linea: 'Harina', plan_kg: null, real_kg: 900 },
+    { fecha: '2027-01-04', linea_id: 'a', linea: 'Harina', plan_kg: 0, real_kg: 500 },
+    { fecha: '2027-01-05', linea_id: 'a', linea: 'Harina', plan_kg: null, real_kg: 250 },
+  ], turnos: [], cambios: [] }, '2027-01-05');
+  assert.equal(r.totalRealKg, 1400);
+  assert.equal(r.totalPct, null);
+  assert.deepEqual(r.semanas.map((s) => [s.realKg, s.pct]), [[900, null], [500, null]]);
 });
