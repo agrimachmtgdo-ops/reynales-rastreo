@@ -235,6 +235,9 @@ select pg_temp.verificar(pg_temp.t(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simul
 -- Conteo físico: se compara con la simulación; y con el conteo abierto quien puede contar no ve saldos.
 select public.registrar_conteo_silo(pg_temp.silo('A', 1), jsonb_build_object('kg', 21000, 'jefe_id', :'jefe', 'pin', '6151', 'medido_en', now())) ->> 'estado' as e \gset
 select pg_temp.verificar((select count(*) = 1 and bool_and((x ->> 'medido_kg')::numeric = 21000 and (x ->> 'simulado_kg')::numeric = 21700) from jsonb_array_elements(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simulacion' -> 'controles') x), 'un conteo se compara con lo simulado sin corregirlo');
+select public.cierre_lote_silo_interno(pg_temp.silo('A', 2), 'Vaciado 615') \g /dev/null
+select pg_temp.verificar((select count(*) = 1 and bool_and(x ->> 'aplica' = 'false' and x ->> 'comprobado' = 'false' and (x ->> 'medido_kg')::numeric = 0 and (x ->> 'simulado_kg')::numeric > 0) from jsonb_array_elements(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simulacion' -> 'controles') x where x ->> 'silo' = 'ZA-615-2'),
+  'un cierre de lote sin comprobación física se compara, pero no vacía el silo en la simulación');
 insert into public.conteos_corte (corte, creado_por) values (now(), :'adm');
 select pg_temp.verificar(pg_temp.sis(pg_temp.ts(0, '02:00')) -> 'simulacion' = 'null', 'caso 27: con el conteo físico abierto, el administrador (que puede contar) no recibe saldos');
 select pg_temp.soy(:'ger') \gset

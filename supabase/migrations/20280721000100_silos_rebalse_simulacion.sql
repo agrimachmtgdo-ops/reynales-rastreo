@@ -289,12 +289,14 @@ begin
     'ajustes', coalesce((select jsonb_agg(jsonb_build_object('silo', l.silo_id, 'en', m.creado_en, 'kg', m.kg)) from public.movimientos_lote m join public.lotes_producidos l on l.id = m.lote_id
                 where l.silo_id = any (v_ids) and m.creado_en > p_desde and m.creado_en <= p_hasta
                   and m.evento_turno_id is null and m.envasado_silo_id is null and m.cierre_lote_id is null and m.conteo_silo_id is null), '[]'),
-    -- Cada conteo y vaciado se compara con lo simulado, para saber cuánto acierta. Solo un conteo aprobado la corrige.
+    -- Cada conteo y vaciado se compara con lo simulado, para saber cuánto acierta. Solo la corrigen un conteo
+    -- aprobado que se midió de verdad (no el que crea el cierre de lote) o un vacío con su comprobación física.
     'controles', coalesce((select jsonb_agg(z) from (
-        select jsonb_build_object('silo', k.silo_id, 'en', public.hora_cierre_silo(k), 'kg', 0, 'aplica', false, 'comprobado', false) as z from public.cierres_lote_silo k
+        select jsonb_build_object('silo', k.silo_id, 'en', public.hora_cierre_silo(k), 'kg', 0, 'aplica', to_jsonb(k) ->> 'comprobacion' is not null, 'comprobado', to_jsonb(k) ->> 'comprobacion' is not null) as z from public.cierres_lote_silo k
          where k.silo_id = any (v_ids) and k.anulado_en is null and public.hora_cierre_silo(k) > p_desde and public.hora_cierre_silo(k) <= p_hasta
         union all select jsonb_build_object('silo', c.silo_id, 'en', coalesce(c.medido_en, c.contado_en), 'kg', c.kg_contado, 'aplica', c.estado = 'aprobado', 'comprobado', true) from public.conteos_silo c
-         where c.silo_id = any (v_ids) and coalesce(c.medido_en, c.contado_en) > p_desde and coalesce(c.medido_en, c.contado_en) <= p_hasta) y), '[]'));
+         where c.silo_id = any (v_ids) and coalesce(c.medido_en, c.contado_en) > p_desde and coalesce(c.medido_en, c.contado_en) <= p_hasta
+           and not exists (select 1 from public.cierres_lote_silo k where k.conteo_silo_id = c.id and k.anulado_en is null)) y), '[]'));
   v_res := public.simular_rebalse(v_caso);
   return jsonb_build_object('conteo_abierto', v_conteo, 'calculado_en', now(), 'avisos', v_aviso, 'turnos', v_turnos, 'simulacion', v_res,
     'sistema', (select jsonb_object_agg(s.codigo, round(public.saldo_silo_a_la_hora(s.id, p_hasta), 1)) from public.silos s where s.id = any (v_ids)));
