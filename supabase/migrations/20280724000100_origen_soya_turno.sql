@@ -651,7 +651,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['turno_usa_origen_soya(uuid)', 'soya_silos_turno(uuid)', 'soya_tramos_turno(uuid)', 'soya_reparto_turno(uuid, numeric)', 'soya_origen_al_dia(uuid)', 'soya_asentar_origen(uuid, numeric)',
+  foreach f in array array['turno_usa_origen_soya(uuid)', 'soya_silos_turno(uuid)', 'soya_tramos_turno(uuid)', 'soya_peso_turno(uuid, timestamptz, timestamptz)', 'soya_entrada(date, timestamptz)', 'soya_reparto_turno(uuid, numeric)', 'soya_origen_al_dia(uuid)', 'soya_asentar_origen(uuid, numeric)',
     'soya_reasentar(uuid)', 'soya_origen_alertas(uuid)', 'soya_huella(uuid)', 'soya_turno_abierto(uuid)', 'soya_silo_admite(uuid, uuid)', 'soya_excepcion_impacto(uuid, numeric)',
     'soya_silo_registrar(uuid, uuid, uuid, text, text, text, text)', 'soya_silo_corregir(uuid, uuid, uuid, uuid, text, text)', 'soya_excepcion_pedir(uuid, uuid, uuid, numeric, text)',
     'soya_excepcion_decidir(uuid, boolean, numeric, integer, text)', 'linea_origen_soya_fijar(uuid, boolean, uuid[], text)', 'turno_origen_soya_autorizar(uuid, boolean, text, text)',
