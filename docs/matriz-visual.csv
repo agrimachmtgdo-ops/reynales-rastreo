@@ -133,6 +133,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /finanzas/terceros;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/terceros/[id];Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /finanzas/ventas;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
+/inicio;Inicio;Sí;Sin revisar;Sin revisar;Sin revisar;Sin revisar;;Revisar los cuatro anchos en un navegador antes de prenderla.
 /instalar;Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
 /login;Páginas externas;No;Sí;Sí;Sí;Sí;Página previa al ingreso: aún no se sabe la planta. Conserva la marca original.;
 /lotes;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;

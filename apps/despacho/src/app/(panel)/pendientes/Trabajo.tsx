@@ -1,24 +1,25 @@
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { conFiltros } from '@/lib/carteras';
-import { diaFechaBo } from '@/lib/fechas';
+import { diaFechaBo, fechaHoraBo } from '@/lib/fechas';
 import type { Permisos } from '@/lib/perfiles';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
-import { MODULOS_TRABAJO, PRIORIDADES, contar, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
+import { MODULOS_TRABAJO, PRIORIDADES, asuntos, contar, contarPlazos, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
 import { leerTrabajo } from '@/lib/trabajoServidor';
 import './trabajo.css';
 
 /** Inicio del ERP (F1): los pendientes de todos los módulos que ve el usuario, en una tabla. Cada fila abre dónde se resuelve. */
-export default async function Trabajo({ supabase, permisos, filtros }: {
-  supabase: Awaited<ReturnType<typeof crearClienteServidor>>; permisos: Permisos; filtros: FiltroTrabajo;
+/** Dentro del panel gerencial (`base`) es la misma bandeja, con sus enlaces en /inicio, más filtros y sin escribir nada al abrir. */
+export default async function Trabajo({ supabase, permisos, filtros, base, fijos }: {
+  supabase: Awaited<ReturnType<typeof crearClienteServidor>>; permisos: Permisos; filtros: FiltroTrabajo; base?: string; fijos?: Record<string, string>;
 }) {
-  const hoy = diaLaPaz(Date.now());
-  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy);
+  const hoy = diaLaPaz(Date.now()), enPanel = !!base, ruta = base ?? '/pendientes';
+  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy, enPanel ? { refrescar: false, dias: 90 } : undefined);
   const n = contar(lista, hoy);
   const filas = filtrarTrabajo(lista, filtros, hoy);
   const fecha = diaFechaBo(new Date().toISOString());
-  const ir = (x: FiltroTrabajo) => conFiltros('/pendientes', { ...filtros, ...x });
+  const ir = (x: FiltroTrabajo) => conFiltros(ruta, { ...fijos, ...filtros, ...x });
   const cifra = (f: string, valor: number, texto: string, tono = '') => (
     <Link href={ir({ f: filtros.f === f ? undefined : f })} aria-current={filtros.f === f ? 'true' : undefined} className={valor > 0 ? tono : undefined}>
       <strong>{valor}</strong> {texto}
@@ -26,34 +27,48 @@ export default async function Trabajo({ supabase, permisos, filtros }: {
   );
   const modulos = MODULOS_TRABAJO.filter((m) => lista.some((p) => p.modulo === m));
   const conFiltro = Object.values(filtros).some(Boolean);
+  const z = contarPlazos(lista, hoy), distintos = asuntos(lista);
+  const responsables = [...new Set(lista.map((p) => p.responsable))].sort((a, b) => a.localeCompare(b, 'es'));
   return (
     <>
-      <AvisoLectura />
+      {!enPanel && <AvisoLectura />}
       <div className="tra-pagina">
         <header className="tra-cabecera">
           <div>
-            <h1>{permisos.vePendientes ? 'Pendientes de la planta' : 'Mi trabajo de hoy'}</h1>
-            <p>{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</p>
+            {enPanel ? <h2>Bandeja de la planta</h2> : <h1>{permisos.vePendientes ? 'Pendientes de la planta' : 'Mi trabajo de hoy'}</h1>}
+            <p>{enPanel ? `Leída el ${fechaHoraBo(new Date().toISOString())}` : fecha.charAt(0).toUpperCase() + fecha.slice(1)}</p>
           </div>
-          <form action="/pendientes" role="search">
-            {Object.entries({ f: filtros.f, m: filtros.m, p: filtros.p }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+          <form action={ruta} role="search">
+            {Object.entries({ ...fijos, f: filtros.f, m: filtros.m, p: filtros.p, r: filtros.r, g: filtros.g, t: filtros.t }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
             <input type="search" name="q" defaultValue={filtros.q ?? ''} placeholder="Buscar documento, tercero o camión" aria-label="Buscar documento, tercero o camión" />
             <button className="boton secundario">Buscar</button>
           </form>
         </header>
         {sinLeer.length > 0 && <p className="aviso-alerta" role="alert">No se pudo leer {sinLeer.join(' ni ')}. La lista está incompleta: actualice la página en un momento.</p>}
-        <nav className="tra-cifras" aria-label="Resumen">
+        <nav className={enPanel ? 'tra-cifras tra-cinco' : 'tra-cifras'} aria-label="Resumen">
           {cifra('vencidos', n.vencidos, 'Fuera de plazo', 'rojo')}
           {cifra('hoy', n.hoy, 'Vencen hoy')}
           {cifra('semana', n.semana, 'Próximos 7 días')}
-          {cifra('sin', n.sinResponsable, 'Sin responsable designado', 'ambar')}
+          {enPanel ? <>{cifra('despues', z.despues, 'Más adelante')}{cifra('sinplazo', z.sinPlazo, 'Sin plazo fijado')}</> : cifra('sin', n.sinResponsable, 'Sin responsable designado', 'ambar')}
         </nav>
+        {enPanel && <p className="tra-pie">Los cinco grupos suman {lista.length} y no se repiten. {distintos < lista.length ? `Son ${distintos} asuntos distintos: hay documentos con más de un aviso. ` : ''}«Fuera de plazo» son avisos que su área no atendió a tiempo, aunque no tengan un día límite. «Sin plazo fijado» son avisos a los que nadie puso fecha.</p>}
         <div className="tra-filtros">
-          <nav className="segmento-estado" aria-label="De quién">
+          {enPanel && (
+            <form className="tra-combinar" action={ruta}>
+              {Object.entries({ ...fijos, f: filtros.f, q: filtros.q, t: filtros.t }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+              <label>Asignación<select name="g" defaultValue={filtros.g ?? ''}><option value="">Todas ({lista.length})</option><option value="gerencia">Por decidir en Gerencia ({lista.filter((p) => p.paraGerencia).length})</option><option value="mio">Tomados por mí ({lista.filter((p) => p.mio).length})</option><option value="sin">Sin responsable designado ({n.sinResponsable})</option></select></label>
+              <label>Módulo<select name="m" defaultValue={filtros.m ?? ''}><option value="">Todos</option>{modulos.map((m) => <option key={m}>{m}</option>)}</select></label>
+              <label>Responsable<select name="r" defaultValue={filtros.r ?? ''}><option value="">Todos</option>{responsables.map((r) => <option key={r}>{r}</option>)}</select></label>
+              <label>Prioridad<select name="p" defaultValue={filtros.p ?? ''}><option value="">Todas</option>{Object.entries(PRIORIDADES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <button className="boton secundario">Aplicar</button>
+              {conFiltro && <Link className="boton secundario" href={conFiltros(ruta, fijos ?? {})}>Quitar filtros</Link>}
+            </form>
+          )}
+          {!enPanel && <nav className="segmento-estado" aria-label="De quién">
             <Link href={ir({ f: undefined })} aria-current={!filtros.f || filtros.f === 'todo' ? 'page' : undefined}>{permisos.vePendientes ? 'Toda la planta' : 'Todo'} {lista.length}</Link>
             <Link href={ir({ f: 'mio' })} aria-current={filtros.f === 'mio' ? 'page' : undefined}>Asignados a mí {lista.filter((p) => p.mio).length}</Link>
-          </nav>
-          {modulos.length > 1 && (
+          </nav>}
+          {!enPanel && modulos.length > 1 && (
             <nav className="tra-modulos" aria-label="Módulo">
               <Link href={ir({ m: undefined })} aria-current={!filtros.m ? 'page' : undefined}>Todos los módulos</Link>
               {modulos.map((m) => <Link key={m} href={ir({ m })} aria-current={filtros.m === m ? 'page' : undefined}>{m} {lista.filter((p) => p.modulo === m).length}</Link>)}

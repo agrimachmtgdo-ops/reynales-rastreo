@@ -15,14 +15,15 @@ import { deAlarma, diaLaPaz, ordenarTrabajo, responsable, sumarDias, type Pendie
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
 /** Lee los pendientes que la base deja ver a este usuario. Cada fuente que falla se nombra en «sinLeer»; las demás se muestran. */
-export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string): Promise<{ lista: Pendiente[]; sinLeer: string[] }> {
+/** `refrescar: false` lee sin escribir nada (las alarmas igual se revisan solas cada minuto); `dias` es hasta dónde mira los vencimientos. */
+export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string, { refrescar = true, dias = 7 }: { refrescar?: boolean; dias?: number } = {}): Promise<{ lista: Pendiente[]; sinLeer: string[] }> {
   const sinLeer: string[] = [];
   const { data: sesion } = await supabase.auth.getUser();
   const yo = sesion.user?.id ?? null;
   const finanzas = veFinanzasErp(p) && !p.modulosApagados.includes('erp');
   const comercial = p.perfiles.includes('comercial');
   // Las alarmas nacen y se cierran solas; al abrir se refrescan igual que en el centro de alarmas.
-  if (p.vePendientes) await supabase.rpc('alarmas_refrescar');
+  if (p.vePendientes && refrescar) await supabase.rpc('alarmas_refrescar');
 
   const alarmas = async (): Promise<Pendiente[]> => {
     const { data, error } = await supabase.from('alarmas').select(CAMPOS_ALARMA).in('estado', ['abierta', 'en_atencion']).order('desde').order('id').limit(500);
@@ -32,7 +33,7 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string): 
   const tareas = async (): Promise<Pendiente[]> => {
     if (!comercial || !yo) return [];
     const { data, error } = await supabase.from('tareas_comerciales').select(COLUMNAS_TAREA).eq('responsable_id', yo).eq('estado', 'pendiente')
-      .lt('vence_en', `${sumarDias(hoy, 8)}T04:00:00Z`).order('vence_en').limit(100);
+      .lt('vence_en', `${sumarDias(hoy, dias + 1)}T04:00:00Z`).order('vence_en').limit(100);
     if (error) sinLeer.push('las tareas');
     return ((data ?? []) as Tarea[]).map((t) => {
       const plazo = diaLaPaz(t.vence_en);
@@ -47,7 +48,7 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string): 
       clave: `firma-${a.clase}-${a.id}`, titulo: `${CLASES_FIRMA[a.clase] ?? a.clase}${a.numero ? ` ${a.numero}` : ''} espera firma`,
       detalle: [a.tercero, num(a.monto) > 0 ? monto(num(a.monto), a.moneda) : null].filter(Boolean).join(' · '), modulo: 'Finanzas',
       responsable: a.puedo_aprobar ? 'Usted' : a.nivel, porDesignar: false, plazo: null, vencido: false, prioridad: a.puedo_aprobar ? 'alta' : 'media',
-      accion: a.puedo_aprobar ? 'Revisar y firmar' : 'Ver', enlace: a.puedo_aprobar ? '/erp/firmas' : enlaceAprobacion(a), mio: a.puedo_aprobar,
+      accion: a.puedo_aprobar ? 'Revisar y firmar' : 'Ver', enlace: a.puedo_aprobar ? '/erp/firmas' : enlaceAprobacion(a), mio: a.puedo_aprobar, paraGerencia: a.puedo_aprobar || /gerencia/i.test(a.nivel ?? ''),
     }));
   };
   /** Facturas y compras que vencieron o vencen en 7 días, y lo que falta para que la deuda exista. */
@@ -57,7 +58,7 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string): 
       supabase.rpc('erp_facturas_lista', { p_tercero: null, p_abiertas: true }), supabase.rpc('erp_camiones_por_facturar'), leerCarteraProveedores(supabase, hoy),
     ]);
     if (facturas.error) sinLeer.push('las facturas por cobrar');
-    const limite = sumarDias(hoy, 7);
+    const limite = sumarDias(hoy, dias);
     const cobrar: Pendiente[] = ((facturas.data ?? []) as (FacturaAbierta & { id: string; numero: string })[])
       .filter((f) => num(f.saldo) > 0 && f.vence && f.vence <= limite && f.estado !== 'anulada').map((f) => ({
         clave: `cobrar-${f.id}`, titulo: `Factura ${f.numero} por cobrar`, detalle: `${f.cliente} · ${monto(num(f.saldo), f.moneda)}`, modulo: 'Finanzas',
