@@ -15,7 +15,7 @@ import { paradasEnTurno, periodoTurno, usaDuracionUnica } from '@/lib/revisionTu
 
 export type Rango = 'hoy' | '7' | '30' | 'personalizado';
 export interface FiltrosTurnos {
-  estado: EstadoLista | 'todos' | 'atender'; fuera: boolean; rango: Rango; desde: string; hasta: string;
+  estado: EstadoLista | 'todos' | 'atender' | 'cancelado'; fuera: boolean; rango: Rango; desde: string; hasta: string;
   linea: string; producto: string; plantilla: string; jefe: string; q: string; pagina: number;
 }
 
@@ -43,7 +43,7 @@ export function leerFiltros(sp: Record<string, string | undefined>): FiltrosTurn
   }
   const pagina = Math.max(1, Math.min(1000, Number.parseInt(sp.pagina ?? '1', 10) || 1));
   return {
-    estado: esEstadoLista(sp.estado) || sp.estado === 'atender' ? sp.estado : 'todos', fuera: sp.fuera === '1', rango, desde, hasta,
+    estado: esEstadoLista(sp.estado) || sp.estado === 'atender' || sp.estado === 'cancelado' ? sp.estado : 'todos', fuera: sp.fuera === '1', rango, desde, hasta,
     linea: esId(sp.lin) ? sp.lin : '', producto: esId(sp.producto) ? sp.producto : '', plantilla: esId(sp.turno) ? sp.turno : '',
     jefe: esId(sp.jefe) ? sp.jefe : '', q: (sp.q ?? '').trim().slice(0, 60), pagina,
   };
@@ -174,7 +174,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
   const porEstado = { ...vacio };
   for (const x of base) porEstado[x.estado] += 1;
   // Turnos v4: «Por atender» = todo lo que no está aprobado (abierto, vencido, por aprobar, en corrección).
-  const delEstado = f.estado === 'todos' ? filas : f.estado === 'atender' ? filas.filter((x) => x.estado !== 'aprobado') : filas.filter((x) => x.estado === f.estado);
+  const delEstado = f.estado === 'todos' ? filas : f.estado === 'atender' ? filas.filter((x) => x.estado !== 'aprobado') : f.estado === 'cancelado' ? [] : filas.filter((x) => x.estado === f.estado);
   const fueraTotal = delEstado.filter((x) => x.fuera).length;
   const final = f.fuera ? delEstado.filter((x) => x.fuera) : delEstado;
   const inicio = (f.pagina - 1) * POR_PAGINA;

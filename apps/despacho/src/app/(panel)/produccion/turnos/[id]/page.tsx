@@ -34,6 +34,8 @@ import type { ExcepcionTurno } from '@/lib/excepcionTurno';
 import { ORIGEN_HORAS } from '@/lib/dispositivos';
 import TarjetaSilosProducto from './TarjetaSilosProducto';
 import RegistrosTurno from './RegistrosTurno';
+import TarjetaCancelar, { cargarCancelar } from '@/app/planta/TarjetaCancelar';
+import { ofreceCancelar, type QuienRegistro } from '@/lib/turnoCancelar';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
 import {
   balanceSimple, decisionAprobar, oeeImposible, duracionCorta, horarioReal, horometroImposible, minutosParadaEnTurno, paradasEnTurno, periodoTurno,
@@ -69,11 +71,11 @@ const pct1 = (n: number | null | undefined) => (n == null ? '—' : `${n.toLocal
  * (apertura a cierre). Con un punto en rojo que bloquea, nadie aprueba; la decisión está en la columna derecha (en el celular,
  * abajo, fija) y no tapa contenido.
  */
-export default async function PaginaFichaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ imprimir?: string; corregir?: string; pestana?: string }> }) {
+export default async function PaginaFichaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ imprimir?: string; corregir?: string; cancelar?: string; pestana?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: porSup }, { data: rend }, { data: alr }, { data: ene }, { data: dur }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: porSup }, { data: rend }, { data: alr }, { data: ene }, { data: dur }, { data: quien }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
@@ -91,6 +93,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('energia_turno', { p_turno: id }),
     // La duración que calcula la base (turnos anteriores a la duración única conservan su plantilla).
     supabase.rpc('duracion_turno', { p_turno: id }),
+    supabase.rpc('turno_quien_registro', { p_turnos: [id] }),
   ]);
   if (!data) notFound();
   const rendimiento = rend as Rendimiento | null;
@@ -107,6 +110,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const balance = bal as Balance | null;
   const oee = (bal as { oee?: (Oee & { imposible?: boolean }) | null } | null)?.oee ?? null;
   const t = data as unknown as TurnoPlanta & { motivo_aprobacion?: string | null; aprobado_fuera_tolerancia?: boolean | null; marcha_desde?: string | null };
+  const cancelar = await cargarCancelar(supabase, id, t.estado, permisos);
   const plazoConf = (conf as { clave: string; valor: unknown }[] | null)?.find((c) => c.clave === CLAVE_PLAZO_REGISTRO)?.valor;
   t.plazo_h = plazoTurnoH({ plazo_h: typeof plazoConf === 'number' ? plazoConf : null });
   const venc = vencimientoTurno(t);
@@ -471,6 +475,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           <BotonImprimir texto="Imprimir parte" />
           {correccion && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar corrección</Link>}
           {correccion && <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>}
+          {ofreceCancelar(t.estado, cancelar) && sp.cancelar !== '1' && <Link href={`/produccion/turnos/${t.id}?cancelar=1#cancelar`} className="boton secundario">Cancelar turno</Link>}
           {t.estado === 'abierto' && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar</Link>}
         </div>
       </header>
@@ -480,6 +485,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         { etiqueta: 'Apertura y cierre', valor: `${horaConDia(t.abierto_en, t.fecha)} a ${t.cerrado_en ? horaConDia(t.cerrado_en, t.fecha) : 'abierto'}` }, { etiqueta: 'Duración', valor: duracion }, { etiqueta: 'Aprobación', valor: est.texto },
       ]} enlace={avisoHise?.tono !== 'rojo' ? null : provisional && hise.opera && !hise.rechaza ? { href: '#his-ext', texto: 'Declarar HIS-EXT' } : pideDevolver ? { href: hrefDevolver, texto: 'Devolver al jefe' } : null} />}
 
+      {ofreceCancelar(t.estado, cancelar) && sp.cancelar === '1' && <TarjetaCancelar turnoId={t.id} nombre={`${nombreLinea} · ${nombreTurno}`} fecha={t.fecha} v={cancelar} volver={`/produccion/turnos/${t.id}`} registrado={urlPestana('registrado')} abierto={t.estado === 'abierto'} />}
       {puedeCorregir && cerrado && !correccion && sp.corregir === '1' && (
         <div className="rv-tarjeta rv-corregir no-imprimir" id="corregir">
           <h3>Devolver al jefe para corregir</h3>
@@ -598,7 +604,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           <div className="rv-col">
             <div className="rv-tarjeta">
               <div className="rv-tarjeta-cabeza"><h3>Lo registrado</h3><span className="rv-nota">{r.eventos} registro{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</span></div>
-              <RegistrosTurno eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} fecha={t.fecha} jefesAnula={jefesAnula} />
+              <RegistrosTurno eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} fecha={t.fecha} jefesAnula={jefesAnula} quien={(quien ?? []) as QuienRegistro[]} />
             </div>
           </div>
           <aside className="rv-lado">

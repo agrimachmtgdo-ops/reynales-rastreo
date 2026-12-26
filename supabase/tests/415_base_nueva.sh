@@ -35,6 +35,8 @@ TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
 TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 TRAS_IA1+=" 20280731000100_silos_espacio_planificacion.sql"
 TRAS_IA1+=" 20280801000100_respaldo_ajustes_vaciado_corte.sql"
+# Cancelar un turno ajusta funciones de varias de las anteriores: va al final.
+TRAS_IA1+=" 20280803000100_cancelar_turno.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {

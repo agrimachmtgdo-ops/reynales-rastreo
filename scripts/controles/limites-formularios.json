@@ -8,6 +8,7 @@
     { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/Cobros.tsx", "campo": "cheque_numero", "tabla": "erp_cobros", "columna": "cheque_numero" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/Cobros.tsx", "campo": "cheque_banco", "tabla": "erp_cobros", "columna": "cheque_banco" },
     { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "documento", "tabla": "erp_cxc_iniciales", "columna": "documento" },
-    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "nota", "tabla": "erp_cxc_iniciales", "columna": "nota" }
+    { "archivo": "apps/despacho/src/app/(panel)/erp/cobros/page.tsx", "campo": "nota", "tabla": "erp_cxc_iniciales", "columna": "nota" },
+    { "archivo": "apps/despacho/src/app/planta/TarjetaCancelar.tsx", "campo": "motivo", "tabla": "turnos_planta", "columna": "motivo_cancelacion" }
   ]
 }
