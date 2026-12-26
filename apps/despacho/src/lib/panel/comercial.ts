@@ -22,12 +22,16 @@ export interface DatosComercial {
   plan?: PlanPanel | null; existencias?: Map<string, Existe> | null;
   /** Camiones con una factura vigente registrada en el ERP. null: no se pudo leer. */
   facturados?: Set<string> | null;
+  /** Archivos cargados como factura en los viajes del período. null: no se pudieron leer. */
+  adjuntos?: FacturaAdjunta[] | null;
   /** Kilos reservados por venta sobre lotes que Calidad detuvo después. null: no se pudo leer. */
   sinRespaldo?: Map<string, number> | null;
   porFacturar: PorFacturar | null; ciclos: Ciclo[] | null | undefined;
   oculto: { falta: Falta; nota: string } | null; hoy: string;
 }
 
+/** Archivo cargado en un viaje; sin camión, vale para todo el viaje. */
+export interface FacturaAdjunta { mision_id: string; asignacion_id: string | null; numero: string | null; nombre_original: string | null }
 /** Camiones de la lista «Por facturar»: salieron y nadie registró su factura. */
 export interface PorFacturar { camiones: number; kg: number; ids: string[] }
 export interface VentaNeta { BOB: number; USD: number; documentos: number; porRegularizar: number }
@@ -62,31 +66,34 @@ export function indicadorDespachos(d: Pick<DatosComercial, 'despachos' | 'despac
 }
 
 /** Pedidos con su cobertura; null si no se puede mostrar. */
-const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy' | 'sinRespaldo'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy, d.sinRespaldo ?? undefined, !!d.plan));
+const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy' | 'sinRespaldo' | 'existencias'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy, d.sinRespaldo ?? undefined, !!d.plan, d.existencias ?? undefined));
 const SIN_PLAN: PlanPanel = { aprobado: null, diasLiberacion: new Map(), producidoHoy: new Map(), bases: new Map(), demanda: [] };
 
+const sinDefinir = (n: number) => `Provisional: ${n === 1 ? 'un pedido no tiene' : `${n} pedidos no tienen`} presentación definida.`;
 /** Parte de lo que falta cargar que ya está en sacos y asignada (F05). Lo demás no es todo por producir: la nota lo reparte. */
-export function indicadorCobertura(d: Pick<DatosComercial, 'compromisos' | 'oculto'> & Partial<Pick<DatosComercial, 'plan' | 'hoy' | 'sinRespaldo'>>): Indicador {
+export function indicadorCobertura(d: Pick<DatosComercial, 'compromisos' | 'oculto'> & Partial<Pick<DatosComercial, 'plan' | 'hoy' | 'sinRespaldo' | 'existencias'>>): Indicador {
   const base = { id: 'cobertura-comercial', nombre: 'Pedidos con producto en sacos', unidad: '%' as const, certeza: 'libros' as const, alcance: 'De lo que falta cargar en pedidos y notas', fuente: 'Compromisos (F05)', corte: 'Situación actual', enlace: '/existencias/compromisos' };
   if (d.oculto) return sinCifra(base, d.oculto.falta, d.oculto.nota);
   if (!d.compromisos) return sinCifra(base, 'lectura', 'No se pudieron leer los compromisos.');
-  const t = totalCobertura(coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy ?? '', d.sinRespaldo ?? undefined));
+  const t = totalCobertura(coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy ?? '', d.sinRespaldo ?? undefined, true, d.existencias ?? undefined));
   if (!t.pide) return sinCifra(base, 'registro', 'No hay ventas con producto por cargar.');
   const v = Math.min(100, (t.sacos / t.pide) * 100), resto = [t.envasar > 0 && `${cifra(t.envasar, 'kg')} por envasar`, t.liberar > 0 && `${cifra(t.liberar, 'kg')} por liberar`, t.plan + t.sinPlan > 0 && `${cifra(t.plan + t.sinPlan, 'kg')} por producir`].filter(Boolean);
-  return { ...base, valor: v, meta: `${cifra(t.sacos, 'kg')} de ${cifra(t.pide, 'kg')}`, nota: resto.length ? `Falta: ${resto.join(', ')}.` : undefined, tono: v >= 99.5 ? 'bien' : v >= 80 ? 'atencion' : 'alerta' };
+  return { ...base, valor: v, meta: `${cifra(t.sacos, 'kg')} de ${cifra(t.pide, 'kg')}`, falta: t.sinPresentacion ? 'validacion' : undefined, nota: [resto.length ? `Falta: ${resto.join(', ')}.` : '', t.sinPresentacion ? sinDefinir(t.sinPresentacion) : ''].filter(Boolean).join(' ') || undefined, tono: v >= 99.5 ? 'bien' : v >= 80 ? 'atencion' : 'alerta' };
 }
-/** Las cuatro lecturas que no se deben confundir: con lo que hay, con lo que está planificado, lo que nadie planificó y los pedidos en riesgo. */
+/** Las cuatro situaciones que no se deben confundir: disponible inmediatamente, requiere envasado, pendiente de Calidad y producción futura (con y sin plan). */
 function indicadoresCobertura(d: DatosComercial): Indicador[] {
   const base = (id: string, nombre: string, alcance: string) => ({ id, nombre, unidad: 'kg' as const, certeza: 'libros' as const, alcance, fuente: 'Compromisos (F05) y plan aprobado', corte: 'Situación actual', enlace: '/existencias/compromisos' });
   const xs = cubiertos(d);
   if (!xs) return [];
   const t = totalCobertura(xs), sinPlan = !d.plan?.aprobado;
   return [
-    { ...base('cubre-hoy', 'Cubierto con lo que hay', 'En sacos, más lo que falta envasar y liberar'), valor: t.sacos + t.envasar + t.liberar, meta: `De ${cifra(t.pide, 'kg')} por cargar`, tono: 'neutro' },
-    d.plan === null ? sinCifra(base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), 'lectura', 'No se pudo leer el plan.')
-      : sinPlan ? sinCifra(base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), 'registro', 'No hay plan aprobado.') : { ...base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), certeza: 'calculado', valor: t.plan, falta: 'validacion', nota: 'Vale si el plan se cumple y Calidad libera a tiempo.', tono: 'neutro' },
-    d.plan === null && t.sinPlan > 0 ? sinCifra(base('sin-plan', 'Sin producción programada', 'Por producir y fuera del plan aprobado'), 'lectura', `${cifra(t.sinPlan, 'kg')} por producir: no se pudo leer si están en el plan.`)
-      : { ...base('sin-plan', 'Sin producción programada', 'Por producir y fuera del plan aprobado'), certeza: 'calculado', valor: t.sinPlan, tono: t.sinPlan > 0 ? 'alerta' : 'bien' },
+    { ...base('cubre-hoy', 'Disponible inmediatamente', 'Liberado y envasado, asignado a pedidos'), valor: t.sacos, meta: `De ${cifra(t.pide, 'kg')} por cargar`, falta: t.sinPresentacion ? 'validacion' : undefined, nota: t.sinPresentacion ? sinDefinir(t.sinPresentacion) : undefined, tono: 'neutro' },
+    { ...base('cubre-envasando', 'Requiere envasado', 'Liberado, a granel y con pedido'), valor: t.envasar, falta: t.sinPresentacion ? 'validacion' : undefined, tono: 'neutro' },
+    { ...base('cubre-liberando', 'Pendiente de Calidad', 'Producido y con pedido; no se carga hasta liberarlo'), valor: t.liberar, tono: t.liberar > 0 ? 'atencion' : 'neutro' },
+    d.plan === null ? sinCifra(base('cubre-plan', 'Producción futura, en el plan', 'Proyección con el plan aprobado'), 'lectura', 'No se pudo leer el plan.')
+      : sinPlan ? sinCifra(base('cubre-plan', 'Producción futura, en el plan', 'Proyección con el plan aprobado'), 'registro', 'No hay plan aprobado.') : { ...base('cubre-plan', 'Producción futura, en el plan', 'Proyección con el plan aprobado'), certeza: 'calculado', valor: t.plan, falta: 'validacion', nota: 'Vale si el plan se cumple y Calidad libera a tiempo.', tono: 'neutro' },
+    d.plan === null && t.sinPlan > 0 ? sinCifra(base('sin-plan', 'Producción futura, sin plan', 'Por producir y fuera del plan aprobado'), 'lectura', `${cifra(t.sinPlan, 'kg')} por producir: no se pudo leer si están en el plan.`)
+      : { ...base('sin-plan', 'Producción futura, sin plan', 'Por producir y fuera del plan aprobado'), certeza: 'calculado', valor: t.sinPlan, tono: t.sinPlan > 0 ? 'alerta' : 'bien' },
     { ...base('en-riesgo', 'Pedidos en riesgo', 'Vencidos, sin plan o que llegan tarde'), unidad: 'casos', certeza: 'calculado', valor: t.alto, meta: `De ${t.pedidos} por cargar`, tono: t.alto > 0 ? 'alerta' : 'bien' },
   ];
 }
@@ -123,21 +130,43 @@ export function graficoVentas(d: Pick<DatosComercial, 'facturas'>): Grafico | nu
   return { id: 'ventas-dia', titulo: 'Ventas netas por día', nota: `Solo documentos registrados, en bolivianos.${[...dias.values()].some((xs) => { const v = ventasNetas(xs); return v.USD > 0 && !v.BOB; }) ? ' Un día en cero tuvo ventas solo en dólares.' : ''}${dias.size > 31 ? ' Se muestran los últimos 31 días con ventas.' : ''}`, unidad: 'BOB', real: 'Venta neta', meta: null, puntos: [...dias].sort(([a], [b]) => a.localeCompare(b)).slice(-31).map(([f, xs]) => { const v = ventasNetas(xs); return { etiqueta: fechaBo(f), real: v.documentos ? v.BOB : null, meta: null }; }) };
 }
 
-export type EstadoFactura = 'registrada' | 'externa' | 'pendiente' | 'verificar';
+export type EstadoFactura = 'registrada' | 'adjunta' | 'anotada' | 'verificar' | 'pendiente';
 export const ESTADO_FACTURA: Record<EstadoFactura, { t: string; que: string }> = {
-  registrada: { t: 'Emitida y registrada', que: 'La factura vigente está en el ERP, con su monto' },
-  externa: { t: 'Emitida afuera, pendiente de registro', que: 'El viaje tiene un número anotado; falta cargar la factura y su monto' },
+  registrada: { t: 'Documento tributario registrado', que: 'La factura vigente está en el ERP, con su número y su monto' },
+  adjunta: { t: 'Archivo adjunto, sin verificar', que: 'El camión tiene un archivo cargado como factura. Nadie comprobó que sea la suya ni registró su monto' },
+  anotada: { t: 'Solo número anotado', que: 'El viaje tiene un número escrito, sin archivo de ese camión. No es un documento tributario' },
+  verificar: { t: 'Estado por verificar', que: 'Salió y no hay número ni archivo. No prueba que no se emitió: hay que preguntar' },
   pendiente: { t: 'Pendiente de emisión', que: 'Todavía no salió de planta y no tiene número' },
-  verificar: { t: 'Estado por verificar', que: 'Salió y no hay número anotado. No prueba que no se emitió: hay que preguntar' },
 };
 /** Un número anotado de verdad: «0», «s/n» o «sin factura» no son un número. */
 const conNumero = (n: string | null | undefined) => /[1-9]/.test(n ?? '') && !/sin\s+fact|s\/n/i.test(n ?? '');
-/** La falta de registro nunca se toma como prueba de que no se facturó. */
-export const estadoFactura = (x: { id: string; factura: string | null; salida: string | null }, facturados: Set<string>): EstadoFactura => (facturados.has(x.id) ? 'registrada' : conNumero(x.factura) ? 'externa' : x.salida ? 'verificar' : 'pendiente');
-export function tablaFacturas(filas: FilaDespacho[], facturados: Set<string>): Tabla {
+type CamionFactura = { id: string; mision_id?: string; factura: string | null; salida: string | null };
+const suyos = (x: CamionFactura, adjuntos: FacturaAdjunta[]) => adjuntos.filter((a) => (a.asignacion_id ? a.asignacion_id === x.id : a.mision_id === x.mision_id));
+/** La falta de registro nunca se toma como prueba de que no se facturó, ni un número escrito como prueba de que sí. */
+export const estadoFactura = (x: CamionFactura, facturados: Set<string>, adjuntos: FacturaAdjunta[] = []): EstadoFactura => (facturados.has(x.id) ? 'registrada' : suyos(x, adjuntos).length ? 'adjunta' : conNumero(x.factura) ? 'anotada' : x.salida ? 'verificar' : 'pendiente');
+export function tablaFacturas(filas: FilaDespacho[], facturados: Set<string>, adjuntos: FacturaAdjunta[] | null = []): Tabla {
   return {
-    id: 'facturas-camion', titulo: 'Camiones según su factura', nota: 'Son los camiones que salieron en el período. Un viaje de varios camiones puede llevar un solo número de factura.', columnas: [{ t: 'Estado' }, { t: 'Camiones', der: true }, { t: 'Kilos', der: true }, { t: 'Qué significa' }],
-    filas: (Object.keys(ESTADO_FACTURA) as EstadoFactura[]).map((k) => { const g = filas.filter((x) => estadoFactura(x, facturados) === k); return [{ t: ESTADO_FACTURA[k].t }, { t: cifra(g.length, 'camiones'), v: g.length, tono: g.length && (k === 'verificar' || k === 'externa') ? 'atencion' as const : undefined }, kgCelda(suma(g.map((x) => x.toneladas)) * 1000), { t: ESTADO_FACTURA[k].que }]; }),
+    id: 'facturas-camion', titulo: 'Camiones según su factura', nota: `Son los camiones que salieron en el período. Un viaje de varios camiones puede llevar un solo número de factura.${adjuntos ? '' : ' No se pudieron leer los archivos adjuntos: esos camiones figuran como solo número anotado.'}`, columnas: [{ t: 'Estado' }, { t: 'Camiones', der: true }, { t: 'Kilos', der: true }, { t: 'Qué significa' }],
+    filas: (Object.keys(ESTADO_FACTURA) as EstadoFactura[]).map((k) => { const g = filas.filter((x) => estadoFactura(x, facturados, adjuntos ?? []) === k); return [{ t: ESTADO_FACTURA[k].t }, { t: cifra(g.length, 'camiones'), v: g.length, tono: g.length && k !== 'registrada' && k !== 'pendiente' ? 'atencion' as const : undefined }, kgCelda(suma(g.map((x) => x.toneladas)) * 1000), { t: ESTADO_FACTURA[k].que }]; }),
+    vacio: 'Ningún camión registró su salida en el período.', enlace: { t: 'Abrir camiones por facturar', href: '/erp/cobros/por-facturar' },
+  };
+}
+/** Números escritos en un viaje: «69-72» nombra dos. Un número de nota de venta o «0» no cuenta. */
+export const numerosFactura = (t: string | null | undefined): string[] => (conNumero(t) ? [...new Set((t!.match(/\d+(?:\/\d+)?/g) ?? []).filter((x) => /[1-9]/.test(x)))] : []);
+/** Número que dice el nombre del archivo: «FACTURA COMERCIAL 69.pdf», «FACT.73.pdf», «Boleta_228_F.74.pdf». */
+export const numeroArchivo = (n: string | null | undefined): string | null => /(?:^|[^a-z])f(?:act(?:ura)?)?\.?\s*(?:comercial)?\s*[-.]?\s*(\d+)/i.exec(n ?? '')?.[1] ?? null;
+/** Camión por camión, con lo que hay que revisar: un número usado con dos clientes o un archivo de otra factura. Solo señala: no corrige nada. */
+export function tablaListadoFacturas(filas: FilaDespacho[], facturados: Set<string>, adjuntos: FacturaAdjunta[]): Tabla {
+  const clientes = new Map<string, Set<string>>();
+  for (const x of filas) for (const n of numerosFactura(x.factura)) clientes.set(n, (clientes.get(n) ?? new Set()).add(x.cliente));
+  const revisar = (x: FilaDespacho) => {
+    const ns = numerosFactura(x.factura), archivos = [...new Set(suyos(x, adjuntos).map((a) => numeroArchivo(a.nombre_original)).filter((n): n is string => !!n && ns.length > 0 && !ns.includes(n)))];
+    return [...ns.filter((n) => clientes.get(n)!.size > 1).map((n) => `La ${n} figura con ${clientes.get(n)!.size} clientes`), ...archivos.map((n) => `El archivo dice ser la ${n}`)].join('. ');
+  };
+  return {
+    id: 'facturas-listado', titulo: 'Camiones y su factura, uno por uno', plegada: true, nota: 'El número anotado en el viaje y el archivo adjunto no son una factura verificada. La comprobación es de Finanzas, contra el documento emitido.',
+    columnas: [{ t: 'Salida' }, { t: 'Camión' }, { t: 'Cliente' }, { t: 'Viaje' }, { t: 'Kilos', der: true }, { t: 'Número anotado' }, { t: 'Estado' }, { t: 'Revisar' }],
+    filas: [...filas].sort((a, b) => a.salida.localeCompare(b.salida)).map((x) => { const e = estadoFactura(x, facturados, adjuntos), r = revisar(x); return [{ t: fechaBo(diaLaPaz(x.salida)) }, { t: x.placa ?? 'Sin placa' }, { t: x.cliente }, { t: x.mision, enlace: `/misiones/${x.mision_id}` }, kgCelda(x.toneladas * 1000), conNumero(x.factura) ? { t: x.factura! } : { t: 'Ninguno' }, { t: ESTADO_FACTURA[e].t, tono: e === 'verificar' ? 'atencion' as const : undefined }, { t: r || '—', tono: r ? 'atencion' as const : undefined }]; }),
     vacio: 'Ningún camión registró su salida en el período.', enlace: { t: 'Abrir camiones por facturar', href: '/erp/cobros/por-facturar' },
   };
 }
@@ -168,7 +197,7 @@ export function indicadorPorFacturar(d: Pick<DatosComercial, 'porFacturar' | 'fa
 export function seccionesComercial(d: DatosComercial, p: Periodo, pendientes: Pendiente[]): Seccion[] {
   const xs = cubiertos(d);
   return [
-    { titulo: 'Ventas y despachos', indicadores: [indicadorVentas(d, p), indicadorDespachos(d, p), indicadorPorFacturar(d)], graficos: [graficoVentas(d)].filter((g): g is Grafico => !!g), tablas: [...(d.facturas ? [tablaMercado(d)] : []), ...(d.despachos && d.facturados ? [tablaFacturas(d.despachos.filas, d.facturados)] : []), ...(d.despachos ? [tablaDespachos(d.despachos)] : [])] },
+    { titulo: 'Ventas y despachos', indicadores: [indicadorVentas(d, p), indicadorDespachos(d, p), indicadorPorFacturar(d)], graficos: [graficoVentas(d)].filter((g): g is Grafico => !!g), tablas: [...(d.facturas ? [tablaMercado(d)] : []), ...(d.despachos && d.facturados ? [tablaFacturas(d.despachos.filas, d.facturados, d.adjuntos), ...(d.adjuntos ? [tablaListadoFacturas(d.despachos.filas, d.facturados, d.adjuntos)] : [])] : []), ...(d.despachos ? [tablaDespachos(d.despachos)] : [])] },
     { titulo: 'Pedidos y producto', nota: d.oculto?.nota, indicadores: [indicadorCobertura(d), ...indicadoresCobertura(d)], tablas: [...(d.compromisos ? [tablaPedidos(xs ?? coberturaPedidos(d.compromisos, SIN_PLAN, d.hoy), !!d.oculto)] : []), ...(d.compromisos && d.plan?.plazos ? [tablaPlazos(xs ?? coberturaPedidos(d.compromisos, { ...SIN_PLAN, plazos: d.plan.plazos }, d.hoy), d.plan.plazos)] : []),
       ...(!d.oculto && d.plan && d.existencias ? [tablaFaltantes(faltantePorFecha(d.plan, d.existencias, d.hoy), d.plan)] : []), ...(d.ciclos ? [tablaCiclo(d.ciclos)] : [])] },
     { titulo: 'Transporte, contratos, estiba y consultas', tablas: [tablaAvisos('avisos-comercial', 'Avisos comerciales y logísticos', pendientes, ['Comercial y Ventas', 'Logística y Rastreo'])] },

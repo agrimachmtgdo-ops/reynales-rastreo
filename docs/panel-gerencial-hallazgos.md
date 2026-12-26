@@ -2,7 +2,7 @@
 
 Una segunda lectura del código, hecha sin conocer las conclusiones de quien lo escribió, dejó 33 hallazgos el 26/12/2026: 6 graves, 16 medios y 11 menores. Aquí están todos, con su estado después de la tercera revisión.
 
-**Estado:** 30 corregidos, 1 corregido en parte por decisión de diseño (m10) y 2 con un límite declarado en pantalla (M5 y m11).
+**Estado:** 32 corregidos y 1 corregido en parte por decisión de diseño (m10). M5 y m11 se resolvieron juntos en la lectura del panel; las reglas de F05 no se tocaron.
 
 La prueba es el nombre del caso en `apps/despacho/pruebas/panelGerencial.test.ts`. «Lectura» quiere decir que se comprobó leyendo el código o abriendo la pantalla, sin un caso automático propio.
 
@@ -25,7 +25,7 @@ La prueba es el nombre del caso en `apps/despacho/pruebas/panelGerencial.test.ts
 | M2 | El plan aprobado se contaba entero aunque hubiera una parada | Cobertura optimista | Se cuenta lo posible ese día | Lectura | Corregido |
 | M3 | El faltante por fecha omitía productos sin planificar y juntaba lo lejano en un día | Faltantes invisibles o con fecha equivocada | Los lista en la nota y usa la fecha de cada entrega parcial | «faltante por fecha…» y «plazos…» | Corregido |
 | M4 | El granel pedido a granel figuraba sin pedido | Se ofrecía producto ya comprometido | Se descuenta | «granel: lo vendido a granel no queda libre…» | Corregido |
-| M5 | Un pedido sin presentación se descuenta siempre de los sacos | Lo disponible en sacos puede quedar por debajo de lo real | La base no informa de dónde lo tomó: se marca «sin presentación definida» y el disponible queda provisional | Lectura | Límite declarado |
+| M5 | Un pedido sin presentación se descuenta siempre de los sacos | Lo disponible en sacos puede quedar por debajo de lo real | Lo disponible queda provisional mientras un pedido no tenga presentación; si hay granel sin asignar, esa parte figura «requiere envasado» | «pedidos sin presentación y en big bags: solo es inmediato lo que con seguridad está envasado» | Corregido |
 | M6 | «Podría sumarse al liberar» incluía lo rechazado y lo vencido | Expectativa de venta falsa | Solo cuenta lo que Calidad puede liberar | «granel: … lo rechazado no se suma al liberar» | Corregido |
 | M7 | «Por liberar» incluía lotes que Calidad ya detuvo, con otro criterio en otra tabla | Dos tablas se contradecían | Un solo criterio, el de F05, y el texto dice «Espera a Calidad»; el lote detenido se ve en el desglose | «inventario: el desglose y los lotes suman la existencia…» | Corregido |
 | M8 | El balance dejaba afuera transferencias y producto en proceso | Diferencia inflada | Entran los dos | «balance: el total del período es la suma…» | Corregido |
@@ -52,7 +52,7 @@ La prueba es el nombre del caso en `apps/despacho/pruebas/panelGerencial.test.ts
 | m8 | La etiqueta de las tarjetas tapaba su contenido al lector de pantalla | No se oía «provisional» | Se quitó | Lectura | Corregido |
 | m9 | La raya dorada del plan y el foco tenían poco contraste | Difícil de ver | Raya en color de texto y foco institucional | Lectura | Corregido en la tercera revisión |
 | m10 | Título de 24 px, un color suelto y pestañas propias | Diferencias con el estándar visual | Título y color corregidos. Las pestañas quedan: Gerencia aprobó ese diseño y en el celular son un selector | Lectura | Corregido en parte, por decisión de diseño |
-| m11 | F05 no asigna granel de silo a pedidos en big bags | Figuran «por producir» aunque haya harina | Es el criterio de F05; la tabla ahora lo avisa | «avisos: … los big bags dicen que no toman harina de silo» | Límite declarado |
+| m11 | F05 no asigna granel de silo a pedidos en big bags | Figuran «por producir» aunque haya harina | El panel les asigna el granel que F05 no dio a nadie, una sola vez y por orden de fecha; F05 sigue igual | La misma prueba | Corregido |
 
 ## Además, en la tercera revisión
 

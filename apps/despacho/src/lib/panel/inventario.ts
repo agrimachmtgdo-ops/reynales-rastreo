@@ -8,6 +8,7 @@ import { textoCobertura } from '../confiabilidad.ts';
 import type { Compromiso, Existencia } from '../existencias.ts';
 import { estadoSilo, resumenSilos, type ExistenciasSilos, type SiloExistencia } from '../existenciasSilos.ts';
 import { nombrePresentacion } from '../lotes.ts';
+import { esBigBag, sinPresentacion } from './cobertura.ts';
 import type { CoberturaMP } from '../planMateriaPrima.ts';
 import { cifra, kgCelda, num, sinCifra, suma, type CeldaTabla, type Falta, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 
@@ -44,10 +45,10 @@ export function escalera(ex: Existencia[], co: Compromiso[], bases: Map<string, 
   const envasar = suma(co.map(porEnvasar)), liberar = suma(co.map((c) => Number(c.por_liberar_kg))), granelLiberado = suma(ds.map((d) => d.granel));
   return { total: de(todo, 'fisico_kg'), granel: de(esGranel, 'fisico_kg'), envasado: de((e) => !esGranel(e), 'fisico_kg'), retenido, analisis, produccion, otros: sinLiberar - retenido - analisis - produccion, carga: de(todo, 'en_carga_kg'), reservado: de(todo, 'reservado_kg'), sinReserva: de(todo, 'disponible_kg'),
     granelLiberado, sacosLiberados: suma(ds.map((d) => d.liberado)), asignado: suma(ds.map((d) => Math.min(d.liberado, d.comprometido))), libre: suma(ds.map((d) => d.libre)), envasar, liberar,
-    granelLibre: suma(ds.map((d) => Math.max(0, d.granel - d.envasar - d.granelPedido))), liberarLibre: Math.max(0, analisis + produccion - liberar) };
+    granelLibre: suma(ds.map((d) => Math.max(0, d.granel - d.envasar - d.granelPedido - d.granelBig))), liberarLibre: Math.max(0, analisis + produccion - liberar) };
 }
 
-export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number; /** Del granel, lo que espera una venta en sacos. */ envasar: number; /** Del granel, lo vendido a granel. */ granelPedido: number }
+export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number; /** Del granel, lo que espera una venta en sacos. */ envasar: number; /** Del granel, lo vendido a granel. */ granelPedido: number; /** Lo que F05 da por producir en big bags: si hay granel, sale de ahí. */ granelBig: number }
 /**
  * Disponible para vender por producto: lo liberado y en sacos, sin reservas ni cargas en curso, menos lo que ya tiene asignado cada
  * compromiso. La base reparte cada lote una sola vez entre las ventas, así que nada se descuenta dos veces. El granel va aparte: hay que envasarlo.
@@ -57,13 +58,14 @@ export function disponibles(ex: Existencia[], co: Compromiso[], bases: Map<strin
   const de = (id: string, nombre: string) => {
     const base = bases.get(id) ?? id;
     let x = m.get(base);
-    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0, envasar: 0, granelPedido: 0 });
+    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0, envasar: 0, granelPedido: 0, granelBig: 0 });
     return x;
   };
   for (const e of ex) { const x = de(e.producto_id, e.producto); if (esGranel(e)) x.granel += Number(e.disponible_kg) || 0; else x.liberado += Number(e.disponible_kg) || 0; }
   for (const c of co) if (c.producto_id && c.presentacion !== 'granel') de(c.producto_id, c.producto).comprometido += Number(c.disponible_kg) || 0;
   for (const c of co) if (c.producto_id && c.presentacion === 'granel') de(c.producto_id, c.producto).granelPedido += Number(c.disponible_kg) || 0;
   for (const c of co) if (c.producto_id && porEnvasar(c) > 0) de(c.producto_id, c.producto).envasar += porEnvasar(c);
+  for (const c of co) if (c.producto_id && esBigBag(c)) de(c.producto_id, c.producto).granelBig += Number(c.por_producir_kg) || 0;
   return [...m.values()].map((x) => ({ ...x, libre: Math.max(0, x.liberado - x.comprometido) })).sort((a, b) => b.libre - a.libre || a.producto.localeCompare(b.producto, 'es'));
 }
 
@@ -74,10 +76,10 @@ export function indicadorDisponible(d: DatosInventario): Indicador {
   if (!d.existencias || !d.compromisos) return sinCifra(base, 'lectura', 'No se pudieron leer las existencias o los compromisos.');
   if (!d.existencias.length) return sinCifra(base, 'registro', 'No hay lotes con saldo en libros.');
   const x = escalera(d.existencias, d.compromisos, d.bases, d.nombres);
-  // Un pedido sin presentación puede haber tomado granel o sacos: la base no lo dice y aquí se descuenta de los sacos.
-  const ambiguo = x.granelLiberado > 0 && d.compromisos.some((c) => !c.presentacion && Number(c.disponible_kg) > 0 && d.existencias!.some((e) => esGranel(e) && Number(e.disponible_kg) > 0 && (d.bases.get(e.producto_id) ?? e.producto_id) === (d.bases.get(c.producto_id ?? '') ?? c.producto_id)));
-  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', ambiguo ? 'Hay un pedido sin presentación definida: puede tomar granel o sacos.' : ''].filter(Boolean).join(' ');
-  return { ...base, valor: x.libre, falta: verificado(d) && !ambiguo ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
+  // Un pedido sin presentación puede tomar sacos o granel: aquí se descuenta de los sacos y la cifra queda provisional hasta que alguien la defina.
+  const sinPres = d.compromisos.filter(sinPresentacion).length;
+  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', sinPres ? `Provisional: ${sinPres === 1 ? 'hay un pedido' : `hay ${sinPres} pedidos`} sin presentación definida.` : ''].filter(Boolean).join(' ');
+  return { ...base, valor: x.libre, falta: verificado(d) && !sinPres ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
 }
 const verificado = (d: DatosInventario) => !!d.confiabilidad && Number(d.confiabilidad.cobertura.pendientes) === 0 && Number(d.confiabilidad.cobertura.verificado_kg) >= Number(d.confiabilidad.cobertura.teorico_kg);
 

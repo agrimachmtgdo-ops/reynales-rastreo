@@ -22,7 +22,7 @@ export function ficticio(hoy: string) {
   const turnos = [turno(1, 0, 'H', 0, 'abierto'), turno(2, 1, 'H', 16000), turno(3, 1, 'L', 6000), turno(4, 2, 'H', 14000, 'cerrado'), turno(5, 2, 'L', 6000), turno(6, 3, 'H', 10000)];
   // Registros de los turnos: la harina recibe soya, aditivos y HIS-EXT; la leche cierra su balance.
   const ev = (n: number, tipo: string, kg: number, x: object = {}) => ({ turno_id: id(100 + n), tipo, clase: null, destino: null, kg, estimada: false, peso_origen: tipo === 'envasado' ? 'nominal' : null, ...x });
-  const consumo = (n: number, soya: number, aditivo: number, his: number) => [ev(n, 'consumo', soya, { clase: 'materia_prima', estimada: true }), ev(n, 'consumo', aditivo, { clase: 'aditivo' }), ...(his ? [ev(n, 'consumo', his, { clase: 'subproducto', estimada: true })] : [])];
+  const consumo = (n: number, soya: number, aditivo: number, his: number) => [ev(n, 'consumo', soya, { clase: 'materia_prima', estimada: true, asiento_estimado: true }), ev(n, 'consumo', aditivo, { clase: 'aditivo' }), ...(his ? [ev(n, 'consumo', his, { clase: 'subproducto', estimada: true, asiento_estimado: true })] : [])];
   const eventos = [...consumo(2, 12000, 3200, 1600), ev(2, 'llenado', 16000, { estimada: true }), ...consumo(4, 10500, 2800, 1400), ev(4, 'llenado', 14000, { estimada: true }), ...consumo(6, 7500, 2000, 1000), ev(6, 'llenado', 10000, { estimada: true }),
     ...[3, 5].flatMap((n) => [ev(n, 'consumo', 8000, { clase: 'materia_prima' }), ev(n, 'envasado', 6000), ev(n, 'merma', 1550, { destino: 'his_ext' }), ev(n, 'merma', 450, { destino: 'descarte' })])];
   const cumplimiento = {

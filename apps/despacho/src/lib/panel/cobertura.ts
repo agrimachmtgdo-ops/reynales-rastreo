@@ -1,6 +1,9 @@
 /**
  * Panel gerencial · con qué se cubre cada pedido. Junta los compromisos (F05), que ya reparten cada lote una sola vez por orden de fecha,
- * con el plan de producción aprobado. «Sin producto en sacos» no es lo mismo que «por producir»: una parte está a granel y otra espera a Calidad.
+ * con el plan de producción aprobado. Son cuatro situaciones distintas: disponible inmediatamente (liberado y en su presentación), requiere envasado
+ * (liberado a granel), pendiente de Calidad y producción futura.
+ * F05 deja dos casos sin resolver y aquí se leen juntos, sin tocar pedidos ni reservas: un pedido sin presentación toma lo que haya, sacos o granel, y uno en
+ * big bags no mira la harina de los silos. En los dos se elige la lectura prudente: solo es inmediato lo que con seguridad está envasado.
  * Lo que sale del plan es una proyección: vale si el plan se cumple y Calidad libera a tiempo.
  */
 import { fechaBo } from '../fechas.ts';
@@ -30,6 +33,7 @@ export const NIVEL: Record<Nivel, string> = { alto: 'Alto', medio: 'Medio', bajo
 export interface Cubierto {
   c: Compromiso; pide: number;
   /** Reservado sobre un lote que Calidad detuvo después: no está listo. */ sinRespaldo: number;
+  /** Nadie dijo en qué presentación va: lo asignado es provisional. */ sinPresentacion: boolean;
   /** En sacos, reservado o asignado. */ sacos: number; /** Liberado a granel: falta envasar. */ envasar: number; /** Producido, sin decisión de Calidad. */ liberar: number;
   /** Por producir que el plan aprobado llega a cubrir. */ plan: number; /** Primer día en que lo planificado para este pedido está completo y liberado. */ planListo: string | null;
   /** Por producir que ningún día aprobado cubre. */ sinPlan: number;
@@ -38,6 +42,18 @@ export interface Cubierto {
   nivel: Nivel; motivo: string;
 }
 const k = (v: unknown) => Math.max(0, Number(v) || 0);
+
+export const sinPresentacion = (c: Pick<Compromiso, 'presentacion' | 'reservado_kg' | 'por_reservar_kg'>) => !c.presentacion && k(c.por_reservar_kg) > 0;
+export const esBigBag = (c: Pick<Compromiso, 'presentacion'>) => !!c.presentacion?.startsWith('big_bag');
+/** Por envasar según F05: lo pedido menos lo asignado en su presentación, lo que espera a Calidad y lo que falta producir. */
+const envasarF05 = (c: Compromiso) => Math.max(0, k(c.por_reservar_kg) - k(c.disponible_kg) - k(c.por_liberar_kg) - k(c.por_producir_kg));
+/** Granel que F05 no le asignó a nadie, por producto base: primero lo toman las ventas a granel y en sacos, después los pedidos sin presentación. */
+function granelSuelto(cs: Compromiso[], ex: Map<string, Existe> | undefined, base: (c: Compromiso) => string) {
+  const m = new Map([...(ex ?? [])].map(([b, x]) => [b, { listo: x.granelListo ?? 0, espera: x.granelEspera ?? 0 }]));
+  for (const c of cs) { const x = m.get(base(c)); if (!x) continue; if (c.presentacion) x.listo -= c.presentacion === 'granel' ? k(c.disponible_kg) : envasarF05(c); x.espera -= k(c.por_liberar_kg); }
+  for (const x of m.values()) { x.listo = Math.max(0, x.listo); x.espera = Math.max(0, x.espera); }
+  return m;
+}
 
 /** Kilos aprobados de cada producto desde hoy, con el día en que quedan liberados. Lo ya producido hoy está en existencias: se resta. */
 export function planLiberado(plan: PlanPanel, hoy: string): Map<string, { listo: string; kg: number }[]> {
@@ -52,16 +68,18 @@ export function planLiberado(plan: PlanPanel, hoy: string): Map<string, { listo:
 }
 
 const PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1 };
-export function coberturaPedidos(cs: Compromiso[], plan: PlanPanel, hoy: string, sinRespaldo: Map<string, number> = new Map(), planLeido = true): Cubierto[] {
-  const libre = planLiberado(plan, hoy), detenido = new Map(sinRespaldo);
+export function coberturaPedidos(cs: Compromiso[], plan: PlanPanel, hoy: string, sinRespaldo: Map<string, number> = new Map(), planLeido = true, existencias?: Map<string, Existe>): Cubierto[] {
+  const baseDe = (c: Compromiso) => (c.producto_id ? plan.bases.get(c.producto_id) ?? c.producto_id : ''), libre = planLiberado(plan, hoy), detenido = new Map(sinRespaldo), granel = granelSuelto(cs, existencias, baseDe);
   return cs.filter((c) => k(c.reservado_kg) + k(c.por_reservar_kg) > 0).sort((a, b) => a.fecha.localeCompare(b.fecha) || (PRIORIDAD[a.prioridad] ?? 2) - (PRIORIDAD[b.prioridad] ?? 2)).map((c): Cubierto => {
-    const pide = k(c.reservado_kg) + k(c.por_reservar_kg), malas = Math.min(k(c.reservado_kg), detenido.get(c.id) ?? 0), sacos = Math.min(pide, k(c.reservado_kg) - malas + k(c.disponible_kg)), liberar = k(c.por_liberar_kg) + malas, producir = k(c.por_producir_kg);
-    const envasar = Math.max(0, pide - sacos - liberar - producir), base = c.producto_id ? plan.bases.get(c.producto_id) ?? c.producto_id : '';
+    const pide = k(c.reservado_kg) + k(c.por_reservar_kg), malas = Math.min(k(c.reservado_kg), detenido.get(c.id) ?? 0), asignado = Math.min(pide, k(c.reservado_kg) - malas + k(c.disponible_kg)), base = baseDe(c), suelto = granel.get(base), tomar = (cual: 'listo' | 'espera', kg: number) => { const usa = Math.min(kg, suelto?.[cual] ?? 0); if (suelto) suelto[cual] -= usa; return usa; };
+    // Sin presentación, F05 puede haber asignado granel: esa parte no está lista. En big bags, F05 no cuenta el granel que sí hay.
+    const dudoso = sinPresentacion(c) ? tomar('listo', k(c.disponible_kg)) : 0, sacos = asignado - dudoso, big = esBigBag(c), deSilo = big ? tomar('listo', k(c.por_producir_kg)) : 0, enEspera = big ? tomar('espera', k(c.por_producir_kg) - deSilo) : 0;
+    const liberar = k(c.por_liberar_kg) + malas + enEspera, producir = k(c.por_producir_kg) - deSilo - enEspera, envasar = Math.max(0, pide - sacos - liberar - producir);
     detenido.set(c.id, (detenido.get(c.id) ?? 0) - malas);
     let falta = producir, planListo: string | null = null;
     for (const d of libre.get(base) ?? []) { if (falta <= 0) break; const usa = Math.min(falta, d.kg); if (usa > 0) { d.kg -= usa; falta -= usa; planListo = d.listo; } }
     const z = c.tipo === 'pedido' ? plan.plazos?.get(c.id) : undefined;
-    const cub = { c, pide, sinRespaldo: malas, sacos, envasar, liberar, plan: producir - falta, planListo, sinPlan: falta, planLeido, entregas: z && entregas(z, pide, hoy) };
+    const cub = { c, pide, sinPresentacion: sinPresentacion(c), sinRespaldo: malas, sacos, envasar, liberar, plan: producir - falta, planListo, sinPlan: falta, planLeido, entregas: z && entregas(z, pide, hoy) };
     return { ...cub, ...riesgo(cub, hoy) };
   });
 }
@@ -80,21 +98,20 @@ function riesgo(x: Omit<Cubierto, 'nivel' | 'motivo'>, hoy: string): { nivel: Ni
   if (x.envasar + x.liberar > 0) return { nivel: pronto ? 'medio' : 'bajo', motivo: x.liberar > 0 ? 'Espera a Calidad' : 'Falta envasar' };
   return { nivel: 'bajo', motivo: 'Producto listo en sacos' };
 }
-export interface TotalCobertura { pide: number; sacos: number; envasar: number; liberar: number; plan: number; sinPlan: number; alto: number; pedidos: number }
-export const totalCobertura = (xs: Cubierto[]): TotalCobertura => ({ pide: suma(xs.map((x) => x.pide)), sacos: suma(xs.map((x) => x.sacos)), envasar: suma(xs.map((x) => x.envasar)), liberar: suma(xs.map((x) => x.liberar)), plan: suma(xs.map((x) => x.plan)), sinPlan: suma(xs.map((x) => x.sinPlan)), alto: xs.filter((x) => x.nivel === 'alto').length, pedidos: xs.length });
+export interface TotalCobertura { pide: number; sacos: number; envasar: number; liberar: number; plan: number; sinPlan: number; alto: number; pedidos: number; /** Pedidos sin presentación definida. */ sinPresentacion: number }
+export const totalCobertura = (xs: Cubierto[]): TotalCobertura => ({ pide: suma(xs.map((x) => x.pide)), sacos: suma(xs.map((x) => x.sacos)), envasar: suma(xs.map((x) => x.envasar)), liberar: suma(xs.map((x) => x.liberar)), plan: suma(xs.map((x) => x.plan)), sinPlan: suma(xs.map((x) => x.sinPlan)), alto: xs.filter((x) => x.nivel === 'alto').length, pedidos: xs.length, sinPresentacion: xs.filter((x) => x.sinPresentacion).length });
 
 const presentacion = (p: string | null) => (p ? PRESENTACIONES.find((x) => x.id === p)?.nombre ?? p : 'sin presentación definida');
 const TONO = { alto: 'alerta', medio: 'atencion', bajo: 'bien' } as const;
 /** Con el conteo a ciegas solo se muestra lo que se pidió: cualquier otra columna revela saldos. */
 export function tablaPedidos(xs: Cubierto[], oculto: boolean): Tabla {
-  // F05 solo asigna granel de silo a pedidos en sacos: en big bags la harina puede estar y el pedido figurar «por producir».
-  const big = !oculto && xs.some((x) => x.c.presentacion?.startsWith('big_bag') && x.plan + x.sinPlan > 0);
+  const big = !oculto && xs.some((x) => esBigBag(x.c)), sinPres = xs.filter((x) => x.sinPresentacion).length;
   return {
-    id: 'compromisos', titulo: 'Pedidos por cargar: con qué se cubren', nota: oculto ? 'La parte de existencias está oculta mientras dure el conteo.' : 'Cada lote está asignado una sola vez, por orden de fecha. «En el plan» es una proyección: vale si el plan aprobado se cumple.' + (big ? ' Los pedidos en big bags no toman harina de silo: revise si hay granel antes de darlos por faltantes.' : ''),
-    columnas: [{ t: 'Pedido' }, { t: 'Cliente' }, { t: 'Producto y presentación' }, { t: 'Próxima entrega' }, { t: 'Por cargar', der: true }, ...(oculto ? [] : [{ t: 'En sacos', der: true }, { t: 'Por envasar', der: true }, { t: 'Por liberar', der: true }, { t: 'En el plan', der: true }, { t: 'Sin plan', der: true }, { t: 'Riesgo' }])],
+    id: 'compromisos', titulo: 'Pedidos por cargar: con qué se cubren', nota: oculto ? 'La parte de existencias está oculta mientras dure el conteo.' : 'Cada lote está asignado una sola vez, por orden de fecha. La producción futura es una proyección: vale si el plan aprobado se cumple.' + (big ? ' En los pedidos en big bags, la harina de silo sin pedido figura como «requiere envasado»: Compromisos (F05) la muestra por producir.' : '') + (sinPres ? ` ${sinPres === 1 ? 'Un pedido no tiene' : `${sinPres} pedidos no tienen`} presentación definida: lo que figura disponible para ${sinPres === 1 ? 'él' : 'ellos'} es provisional.` : ''),
+    columnas: [{ t: 'Pedido' }, { t: 'Cliente' }, { t: 'Producto y presentación' }, { t: 'Próxima entrega' }, { t: 'Por cargar', der: true }, ...(oculto ? [] : [{ t: 'Disponible inmediatamente', der: true }, { t: 'Requiere envasado', der: true }, { t: 'Pendiente de Calidad', der: true }, { t: 'Producción futura, en el plan', der: true }, { t: 'Producción futura, sin plan', der: true }, { t: 'Riesgo' }])],
     filas: xs.map((x): CeldaTabla[] => [
-      { t: x.c.venta, enlace: x.c.tipo === 'pedido' ? `/pedidos/${x.c.id}` : undefined }, { t: x.c.cliente ?? 'Sin cliente' }, { t: `${x.c.producto}, ${presentacion(x.c.presentacion).toLowerCase()}` }, { t: fechaBo(x.entregas?.proxima ?? x.entregas?.final ?? x.c.fecha) }, kgCelda(x.pide),
-      ...(oculto ? [] : [kgCelda(x.sacos), kgCelda(x.envasar), kgCelda(x.liberar), ...(x.planLeido === false && x.sinPlan > 0 ? [kgCelda(null, 'lectura'), kgCelda(null, 'lectura')] : [kgCelda(x.plan), { ...kgCelda(x.sinPlan), tono: x.sinPlan > 0 ? 'alerta' as const : undefined }]), { t: `${NIVEL[x.nivel]}. ${x.motivo}`, tono: TONO[x.nivel] }]),
+      { t: x.c.venta, enlace: x.c.tipo === 'pedido' ? `/pedidos/${x.c.id}` : undefined }, { t: x.c.cliente ?? 'Sin cliente' }, { t: `${x.c.producto}, ${presentacion(x.c.presentacion).toLowerCase()}`, tono: x.sinPresentacion ? 'atencion' as const : undefined }, { t: fechaBo(x.entregas?.proxima ?? x.entregas?.final ?? x.c.fecha) }, kgCelda(x.pide),
+      ...(oculto ? [] : [{ ...kgCelda(x.sacos), t: `${kgCelda(x.sacos).t}${x.sinPresentacion && x.sacos > 0 ? ', provisional' : ''}` }, kgCelda(x.envasar), kgCelda(x.liberar), ...(x.planLeido === false && x.sinPlan > 0 ? [kgCelda(null, 'lectura'), kgCelda(null, 'lectura')] : [kgCelda(x.plan), { ...kgCelda(x.sinPlan), tono: x.sinPlan > 0 ? 'alerta' as const : undefined }]), { t: `${NIVEL[x.nivel]}. ${x.motivo}`, tono: TONO[x.nivel] }]),
     ]), vacio: 'No hay ventas con producto por cargar.', enlace: { t: 'Abrir compromisos', href: '/existencias/compromisos' },
   };
 }
@@ -110,7 +127,7 @@ export function tablaPlazos(xs: Cubierto[], plazos: Map<string, PlazoPedido>): T
 }
 
 /** Existencia de un producto separada por lo que le falta para cargarse. */
-export interface Existe { sacos: number; granel: number; espera: number }
+export interface Existe { sacos: number; granel: number; espera: number; /** Granel liberado y sin reserva. */ granelListo?: number; /** Granel que espera a Calidad. */ granelEspera?: number }
 /** Faltante en cada escenario: cada uno supone cumplido lo del anterior. */
 export interface Corte { fecha: string; base: string; producto: string; pide: number; existencias: number; plan: number; hoySacos: number; siEnvasa: number; siLibera: number; falta: number; /** Primer día en que existencias y plan alcanzan para lo pedido; null si no alcanzan. */ cubre: string | null }
 /** Lo que se pide acumulado hasta cada fecha contra lo que habrá: existencias (sacos, granel y por liberar) y plan aprobado ya liberado ese día. */

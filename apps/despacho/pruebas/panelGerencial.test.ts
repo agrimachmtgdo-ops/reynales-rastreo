@@ -5,12 +5,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Alarma } from '../src/lib/alarmas.ts';
 import { totales } from '../src/lib/despachos.ts';
-import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, HORIZONTE_PENDIENTES, ordenarTrabajo, type Pendiente } from '../src/lib/trabajo.ts';
+import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, HORIZONTE_PENDIENTES, SIN_LIMITE, ordenarTrabajo, type Pendiente } from '../src/lib/trabajo.ts';
 import { mensajeWhatsApp, responder } from '../src/lib/panel/asistente.ts';
-import { indicadorCobertura as cobVentas, indicadorDespachos, estadoFactura, graficoVentas, indicadorVentas, tablaFacturas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
+import { indicadorCobertura as cobVentas, indicadorDespachos, estadoFactura, graficoVentas, indicadorVentas, numeroArchivo, numerosFactura, tablaFacturas, tablaListadoFacturas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
 import { decisiones } from '../src/lib/panel/decisiones.ts';
 import { causa, seccionesDesempeno } from '../src/lib/panel/desempeno.ts';
-import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, liquidez, margen, tablaSoya, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
+import { indicadorCaja, indicadorCobrar, indicadorHistorico, indicadorMargen, indicadorPagar, indicadorSinPrecio, liquidez, margen, tablaSoya, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
 import { capitulos, capitulosDe, hojas } from '../src/lib/panel/informe.ts';
 import { disponibles, escalera, indicadorCobertura, indicadorDisponible, saldosOcultos, seccionesInventario, tablaDesglose, tablaLotes, type DatosInventario } from '../src/lib/panel/inventario.ts';
 import { etiqueta, textoPartes, textoValor, type Indicador, type Seccion } from '../src/lib/panel/modelo.ts';
@@ -278,7 +278,7 @@ test('pedidos: con el conteo a ciegas solo se ve lo pedido', () => {
 test('soya comprada: recibida, existente y por pagar son cosas distintas; sin precio la deuda se desconoce', () => {
   const t = tablaSoya(finanzas, { ...inventario, materias: [{ nombre: 'Soya de ejemplo', liberadoKg: 5000, enAnalisisKg: 1000 }] } as unknown as DatosInventario);
   assert.deepEqual(t.filas[0]!.map((c) => c.v ?? null), [null, 2, 19000, 6000, 19000, null, null]);
-  assert.match(t.filas[0]![6]!.t, /Se desconoce/);
+  assert.match(t.filas[0]![6]!.t, /Pendiente de valorización/);
   assert.equal(tablaSoya(finanzas, conteo).filas[0]![3]!.t, 'Oculto por el conteo físico');
 });
 test('resumen: los bloques van en el orden de Gerencia y las ocho tarjetas dicen unidad, estado, comparación y detalle', () => {
@@ -392,12 +392,12 @@ test('WhatsApp: a un grupo no van montos ni nombres, y no hay código que envíe
 });
 
 test('el panel solo lee: ninguna escritura, ningún envío y ningún servicio externo en su código', () => {
-  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts', 'lib/panel/piloto.ts']) {
+  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/Historial.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts', 'lib/panel/piloto.ts']) {
     const t = leer(r);
     assert.doesNotMatch(t, /\.(insert|update|upsert|delete)\(|alarmas_refrescar|fetch\(|'use server'|functions\.invoke/, r);
   }
-  assert.match(leer('lib/panel/panelServidor.ts'), /refrescar: false/);
-  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /refrescar: !enPanel/);
+  assert.match(leer('lib/panel/panelServidor.ts'), /\{ panel: true \}/);
+  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /panel: enPanel/);
 });
 test('enlaces: cada «Ver detalle» del panel abre una pantalla que existe', () => {
   const dir = new URL('../src/lib/panel/', import.meta.url), rutas = new Set(readdirSync(dir).flatMap((a) => [...readFileSync(new URL(a, dir), 'utf8').matchAll(/['`](\/[a-z][a-z/-]*[a-z])(?=['?`])/g)].map((m) => m[1]!)));
@@ -448,7 +448,7 @@ test('balance: la composición separa entradas por método y salidas por camino,
   assert.equal(v(/^Entra /).reduce<number>((a, b) => a + (b ?? 0), 0), v(/^Total que entró/)[0]);
   assert.equal(v(/^(Sale|Pasa) /).reduce<number>((a, b) => a + (b ?? 0), 0), v(/^Total que salió/)[0]);
   assert.deepEqual([v(/^Total que salió/)[0], v(/^Diferencia/)[0], v(/envasado desde silo/)[0]], [40000, 2000, 6000]);
-  assert.match(t.filas.find((x) => x[0]!.t === 'Rendimiento aparente')![3]!.t, /no mide el rendimiento de la planta/);
+  assert.match(t.filas.find((x) => x[0]!.t === 'Rendimiento aparente')![3]!.t, /Repite el supuesto[\s\S]*No es un rendimiento industrial comprobado ni sirve para evaluar al personal/);
   assert.doesNotMatch(JSON.stringify(t), /merma real/);
   const l = produccion.lineas[1]!, tabla = tablasBalance(l, produccion.turnos, f.eventos as never, [])[1]!;
   assert.deepEqual([tabla.filas[0]![2]!.v, tabla.filas[0]![2]!.t], [null, 'Nada anotado'], 'un insumo que nadie anotó no es un cero comprobado');
@@ -470,11 +470,81 @@ test('plazos: el atraso es solo lo que ya debía estar cargado; el contrato venc
   const sinEnvio = coberturaPedidos([{ ...c, por_reservar_kg: 1000 }] as never[], plan([], { plazos: new Map([[c.id, { contratoKg: 1000, final: mas(HOY, -9), envios: [] }]]) }), HOY)[0]!;
   assert.match(sinEnvio.motivo, /sin ningún envío programado. Confirme si ya se entregó por otra vía/);
 });
-test('facturas: que falte el registro no prueba que no se emitió', () => {
-  const c = (id: string, factura: string | null, salida: string | null = 'x') => ({ id, factura, salida, toneladas: 10 }), reg = new Set(['a']);
-  assert.deepEqual([c('a', null), c('b', '73'), c('c', null), c('d', '0'), c('e', 'SIN FACTURA'), c('f', null, null)].map((x) => estadoFactura(x, reg)), ['registrada', 'externa', 'verificar', 'verificar', 'verificar', 'pendiente']);
-  const t = tablaFacturas([c('a', null), c('b', '73'), c('c', null)] as never, reg);
-  assert.deepEqual(t.filas.map((r) => r[1]!.v), [1, 1, 0, 1]);
+test('facturas: un número anotado o un archivo adjunto no son un documento tributario, y que falten no prueba que no se emitió', () => {
+  const c = (id: string, factura: string | null, x: object = {}) => ({ id, mision_id: `v-${id}`, mision: `V-${id}`, cliente: 'Cliente 1', placa: id, factura, salida: '2027-03-10T12:00:00Z', toneladas: 10, ...x }), reg = new Set(['a']);
+  const adj = [{ mision_id: 'v-b', asignacion_id: 'b', numero: '73', nombre_original: 'FACTURA COMERCIAL 73.pdf' }, { mision_id: 'v-h', asignacion_id: null, numero: null, nombre_original: 'FACT.69.pdf' }];
+  assert.deepEqual([c('a', null), c('b', '73'), c('g', '73'), c('c', null), c('d', '0'), c('e', 'SIN FACTURA'), c('f', null, { salida: null }), c('h', null)].map((x) => estadoFactura(x, reg, adj)), ['registrada', 'adjunta', 'anotada', 'verificar', 'verificar', 'verificar', 'pendiente', 'adjunta'], 'un archivo sin camión vale para todo su viaje');
+  const filas = [c('a', null), c('b', '73'), c('g', '74'), c('c', null)] as never;
+  assert.deepEqual(tablaFacturas(filas, reg, adj).filas.map((r) => r[1]!.v), [1, 1, 1, 1, 0]);
+  assert.match(tablaFacturas(filas, reg, null).nota!, /No se pudieron leer los archivos/);
+  assert.deepEqual([numerosFactura('69-72'), numerosFactura('136/26'), numerosFactura('0'), numerosFactura('s/n')], [['69', '72'], ['136/26'], [], []]);
+  assert.deepEqual(['FACTURA COMERCIAL 69.pdf', 'FACT.73.pdf', 'Boleta_228_F.74.pdf', 'FACTURA 48 - ENVIO 028.pdf', 'carta.pdf'].map(numeroArchivo), ['69', '73', '74', '48', null]);
+  const l = tablaListadoFacturas([c('p', '69'), c('q', '69-72', { cliente: 'Cliente 2' }), c('b', '71')] as never, new Set(), adj).filas;
+  assert.deepEqual(l.map((r) => r[7]!.t), ['La 69 figura con 2 clientes', 'La 69 figura con 2 clientes', 'El archivo dice ser la 73']);
+});
+test('pedidos sin presentación y en big bags: solo es inmediato lo que con seguridad está envasado, y nada se cuenta dos veces', () => {
+  const v = (n: number, x: object) => ({ ...f.compromisos[0]!, id: `p${n}`, venta: `P-${n}`, fecha: mas(HOY, n), reservado_kg: 0, disponible_kg: 0, faltante_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, ...x });
+  // F05: el pedido sin presentación tomó 9.000 kg de sacos o granel; el de sacos espera 2.000 kg de granel; el de big bags figura entero por producir.
+  const cs = [v(1, { presentacion: null, por_reservar_kg: 9000, disponible_kg: 9000 }), v(2, { por_reservar_kg: 5000, disponible_kg: 3000, faltante_kg: 0 }), v(3, { presentacion: 'big_bag_1200', por_reservar_kg: 12000, faltante_kg: 12000, por_producir_kg: 12000 })] as never[];
+  const ex = new Map([[f.ids.P1, { sacos: 8000, granel: 12000, espera: 3000, granelListo: 12000, granelEspera: 3000 }]]), xs = coberturaPedidos(cs, plan([{ fecha: HOY, kg: 1000 }]), HOY, undefined, true, ex), t = totalCobertura(xs);
+  assert.deepEqual(xs.map((x) => [x.sacos, x.envasar, x.liberar, x.plan, x.sinPlan]), [[0, 9000, 0, 0, 0], [3000, 2000, 0, 0, 0], [0, 1000, 3000, 1000, 7000]]);
+  assert.equal(t.pide, t.sacos + t.envasar + t.liberar + t.plan + t.sinPlan);
+  assert.ok(xs.reduce((s, x) => s + x.envasar, 0) <= 12000, 'no se reparte más granel del que hay');
+  assert.deepEqual([t.sinPresentacion, xs[0]!.sinPresentacion], [1, true]);
+  const sinGranel = coberturaPedidos([cs[0]!], plan([]), HOY, undefined, true, new Map([[f.ids.P1, { sacos: 9000, granel: 0, espera: 0, granelListo: 0, granelEspera: 0 }]]))[0]!;
+  assert.deepEqual([sinGranel.sacos, sinGranel.envasar], [9000, 0], 'sin granel, lo asignado está en sacos');
+  const i = cobVentas({ ...comercial, compromisos: cs, existencias: ex });
+  assert.deepEqual([i.falta, /sin presentación|no tiene presentación/.test(i.nota!)], ['validacion', true]);
+  const nombres = secciones('comercial', { ...panel, comercial: { ...comercial, plan: plan([]), existencias: ex } }).flatMap((s) => s.indicadores ?? []).map((x) => x.nombre);
+  for (const n of ['Disponible inmediatamente', 'Requiere envasado', 'Pendiente de Calidad', 'Producción futura, en el plan', 'Producción futura, sin plan']) assert.ok(nombres.includes(n), n);
+});
+test('disponible: con un pedido sin presentación queda provisional aunque no haya granel, y el granel de un pedido en big bags no figura libre', () => {
+  const sin = { ...inventario.compromisos![0]!, presentacion: null, producto_id: f.ids.P2 }, limpio = { ...inventario, confiabilidad: { ...f.confiabilidad, cobertura: { ...f.confiabilidad.cobertura, pendientes: 0, verificado_kg: 50000 } } } as unknown as DatosInventario;
+  assert.deepEqual([indicadorDisponible(limpio).falta, indicadorDisponible({ ...limpio, compromisos: [...f.compromisos, sin] as never }).falta], [undefined, 'validacion']);
+  const big = { ...f.compromisos[0]!, presentacion: 'big_bag_1200', reservado_kg: 0, por_reservar_kg: 4000, disponible_kg: 0, faltante_kg: 4000, por_producir_kg: 4000 };
+  const e = (co: unknown[]) => escalera(inventario.existencias!, co as never, inventario.bases, inventario.nombres).granelLibre;
+  assert.equal(e(f.compromisos) - e([...f.compromisos, big]), 4000);
+});
+test('rendimiento: si el consumo salió de lo producido, es aparente, queda por validar y nunca evalúa al personal', () => {
+  const h = produccion.lineas[0]!, l = produccion.lineas[1]!, i = indicadorRendimiento(h, p, produccion);
+  assert.deepEqual([i.nombre, i.certeza, i.falta, Math.round(i.valor!)], ['Rendimiento aparente, harina integral', 'estimado', 'validacion', 95]);
+  assert.match(i.nota!, /No es un rendimiento industrial comprobado ni sirve para evaluar al personal/);
+  assert.equal(indicadorRendimiento(l, p, produccion).nombre, 'Rendimiento de soya para leche', 'con consumo anotado aparte no es aparente');
+  const igualado = { ...produccion, eventos: (f.eventos as { turno_id: string; tipo: string }[]).map((e) => (e.tipo === 'consumo' ? { ...e, estimada: false, asiento_estimado: false, cierre_dia_id: 'c', cierre: { consumo_medido_kg: null, consumo_fuente: null } } : e)) } as unknown as DatosProduccion;
+  assert.deepEqual([indicadorRendimiento(l, p, igualado).nombre, indicadorRendimiento(l, p, igualado).falta], ['Rendimiento aparente, soya para leche', 'validacion']);
+  assert.match(JSON.stringify(seccionesDesempeno({ tiempos: null, turnos: [] } as never, p)), /el rendimiento es aparente y no evalúa a nadie/);
+  assert.doesNotMatch(leer('lib/panel/desempeno.ts').replace(/nota: '[^']*'/g, ''), /rendimiento_pct|indicadorRendimiento/);
+  const libro = JSON.stringify(hojas(capitulos(['produccion'], panel, []), ['T']));
+  assert.match(libro, /Rendimiento aparente, harina integral/);
+  assert.doesNotMatch(libro, /"Rendimiento de harina/);
+  const ciego = seccionesProduccion({ ...produccion, oculto: saldosOcultos(conteo) }, p, HOY).flatMap((s) => s.indicadores ?? []);
+  assert.ok(!ciego.some((x) => /^rendimiento/.test(x.id)), 'con la producción a la vista, el rendimiento revela el consumo');
+});
+test('obligaciones: una compra sin precio nunca vale cero, y la cartera del módulo histórico se muestra aparte sin sumarse', () => {
+  const s = indicadorSinPrecio(finanzas), g = indicadorPagar(finanzas);
+  assert.deepEqual([s.nombre, s.valor], ['Obligaciones pendientes de valorización', 30000]);
+  assert.equal(g.valor, null); assert.match(g.nota!, /pendiente de valorización, no una deuda de cero/);
+  const viejo = { USD: { saldo: 1500, vencido: 900, porFacturar: 4000 }, BOB: { saldo: 0, vencido: 0, porFacturar: 0 } }, con = { ...finanzas, porFacturar: 0, historico: viejo }, c = indicadorCobrar(con), h = indicadorHistorico(con)!;
+  assert.deepEqual([c.valor, c.falta], [9400, 'validacion']); assert.match(c.nota!, /módulo histórico de Cobranzas registra USD 1\.500,00/);
+  assert.deepEqual([h.valor, h.falta], [1500, 'validacion']); assert.match(h.nota!, /No se suma/);
+  assert.equal(indicadorHistorico(finanzas), null, 'sin acceso no se nombra');
+  assert.equal(indicadorHistorico({ ...finanzas, historico: null })!.falta, 'lectura');
+  assert.equal(indicadorHistorico({ ...con, acceso: false }), null);
+});
+test('pendientes: se puede mirar todo, sin límite de fecha, y los avisos cerrados tienen su historial', () => {
+  const pag = leer('app/(panel)/inicio/page.tsx'), hist = leer('app/(panel)/inicio/Historial.tsx');
+  assert.match(pag, /HORIZONTES = \[HORIZONTE_PENDIENTES, 30, 90, SIN_LIMITE\]/);
+  assert.ok(SIN_LIMITE > 365 * 50);
+  assert.match(hist, /\.in\('estado', \['resuelta', 'pospuesta'\]\)/); assert.match(hist, /count: 'exact'/); assert.doesNotMatch(hist, /\.gte\(|\.lte\(/, 'desde el primero, sin recortar por fecha');
+  assert.doesNotMatch(hist, /\.(insert|update|upsert|delete|rpc)\(/);
+});
+test('panel apagado: la bandeja de siempre no cambia de texto, de plazos ni de lectura', () => {
+  const t = [{ turno_id: 'a', fecha: mas(HOY, -3), linea: 'Harina', turno: null, estado: 'cerrado' as const, responsable: null, cerrado_en: null, pendiente_kg: 10, silo_his: null, silo_soya: null }];
+  assert.equal(pendientesHisExt(t)[0]!.vencido, false, 'sin el panel, como antes');
+  const s = leer('lib/trabajoServidor.ts');
+  assert.match(s, /\$\{panel \? 'sin factura registrada' : 'sin factura'\}/); assert.match(s, /pendientesHisExt\(\(data \?\? \[\]\) as TurnoPorDeclarar\[\], panel \? hoy : undefined\)/); assert.match(s, /abiertas\(\)\.limit\(500\)/); assert.match(s, /if \(p\.vePendientes && !panel\) await supabase\.rpc\('alarmas_refrescar'\)/);
+  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /maximo = enPanel \? 1000 : 200/);
+  assert.doesNotMatch(leer('app/(panel)/pendientes/page.tsx'), /<Trabajo[^>]*\s(base|horizonte|sinDetalle)=/);
 });
 test('piloto: hace falta estar en la lista; vacía, mal escrita o sin usuario no entra nadie', () => {
   const a = '00000000-0000-4000-8000-00000000000a', b = '00000000-0000-4000-8000-00000000000b';
@@ -501,7 +571,7 @@ test('lecturas: la misma consulta se pide una vez por página, y cada persona ti
 test('pendientes: el panel mira los mismos días que la bandeja y contener no es resolver', () => {
   assert.equal(HORIZONTE_PENDIENTES, 7);
   assert.match(leer('lib/trabajoServidor.ts'), /dias = HORIZONTE_PENDIENTES/);
-  assert.match(leer('lib/panel/panelServidor.ts'), /leerTrabajo\(supabase, permisos, hoy, \{ refrescar: false \}\)/);
+  assert.match(leer('lib/panel/panelServidor.ts'), /leerTrabajo\(supabase, permisos, hoy, \{ panel: true \}\)/);
   const una = (tipo: string) => decisiones([{ ...lista[0]!, tipo, clave: tipo }])[0]!;
   assert.match(una('liberado_sin_inspeccion').contener!, /no dejarlo salir/);
   assert.equal(una('mercado_por_revisar').contener, undefined);
@@ -516,7 +586,8 @@ test('períodos largos: los tramos cubren todo el año, sin repetir ni saltar un
   assert.equal(tramos({ desde: HOY, hasta: HOY }).length, 1);
 });
 test('conteo a ciegas: la bandeja del panel no dibuja el detalle de los avisos, donde puede haber un saldo', () => {
-  assert.match(leer('app/(panel)/inicio/page.tsx'), /ciegas = await conteoACiegas\(supabase, permisos\);[\s\S]{0,120}sinDetalle=\{ciegas\}/);
+  assert.match(leer('app/(panel)/inicio/page.tsx'), /ciegas = await conteoACiegas\(supabase, permisos\);[\s\S]*<Historial[^>]*sinDetalle=\{ciegas\}[\s\S]*<Trabajo[^>]*sinDetalle=\{ciegas\}/);
+  assert.match(leer('app/(panel)/inicio/Historial.tsx'), /a\.detalle && !sinDetalle/);
   assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /p\.detalle && !sinDetalle/);
   assert.match(leer('lib/panel/panelServidor.ts'), /silos: error \? null/, 'sin respuesta de la base se supone que cuenta a ciegas');
 });
@@ -530,11 +601,11 @@ test('HIS-EXT: el turno de un día anterior está fuera de plazo, no «sin plazo
   assert.deepEqual([z.vencidos, z.hoy, z.sinPlazo], [1, 1, 0]);
 });
 
-test('avisos: un día con ventas solo en dólares no es falta de registro, y los big bags dicen que no toman harina de silo', () => {
+test('avisos: un día con ventas solo en dólares no es falta de registro, y los big bags dicen de dónde sale su granel', () => {
   const v = { ...f.facturas[0]!, estado: 'vigente' } as never as Record<string, unknown>, g = graficoVentas({ facturas: [{ ...v, moneda: 'USD' }] as never })!;
   assert.equal(g.puntos[0]!.real, 0); assert.match(g.nota!, /solo en dólares/);
   const c = { ...f.compromisos[0]!, presentacion: 'big_bag_1200', reservado_kg: 0, por_reservar_kg: 1000, disponible_kg: 0, faltante_kg: 1000, por_liberar_kg: 0, por_producir_kg: 1000 }, xs = coberturaPedidos([c] as never[], plan([]), HOY);
-  assert.match(tablaPedidos(xs, false).nota!, /big bags no toman harina de silo/); assert.doesNotMatch(tablaPedidos(xs, true).nota!, /big bags/);
+  assert.match(tablaPedidos(xs, false).nota!, /big bags, la harina de silo sin pedido figura como «requiere envasado»/); assert.doesNotMatch(tablaPedidos(xs, true).nota!, /big bags/);
 });
 
 test('PDF: el pie se mide desde arriba; anclado abajo, algunos largos de página hacían fallar el archivo entero', () => {

@@ -2,6 +2,8 @@ import 'server-only';
 import { calcularTiempos, type FilaTiempo } from '@/lib/alarmasTiempos';
 import { leerCarteraClientes, leerCarteraProveedores } from '@/lib/carterasServidor';
 import type { Ciclo } from '@/lib/ciclo';
+import { cartera, totalesCartera } from '@/lib/cobranzas';
+import { leerCuotas } from '@/lib/cobranzasServidor';
 import type { Confiabilidad } from '@/lib/confiabilidad';
 import { leerFiltros } from '@/lib/despachos';
 import { leerDespachos } from '@/lib/despachosServidor';
@@ -20,7 +22,7 @@ import type { Prevision } from '@/lib/prevision';
 import type { ResumenLinea } from '@/lib/resumenProduccion';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { leerTrabajo } from '@/lib/trabajoServidor';
-import { ultimaSalida, ultimaVenta, type DatosComercial, type PorFacturar } from './comercial';
+import { ultimaSalida, ultimaVenta, type DatosComercial, type FacturaAdjunta, type PorFacturar } from './comercial';
 import type { DatosDesempeno, TurnoRegistro } from './desempeno';
 import type { DatosFinanzas, LoteSoya } from './finanzas';
 import { saldosOcultos, type DatosInventario } from './inventario';
@@ -71,12 +73,13 @@ function planPanel(x: DatosPlan, plazos: Map<string, PlazoPedido> | undefined): 
 }
 /** Existencia por producto base con el mismo criterio de los compromisos (F05): cuenta lo que Calidad puede liberar y deja fuera lo vencido o rechazado. */
 function existenciasPorBase(ex: Existencia[], x: DatosPlan): Map<string, Existe> {
-  const bases = new Map(x.catalogo.map((p) => [p.id, p.base])), m = new Map<string, Existe>();
+  const bases = new Map(x.catalogo.map((p) => [p.id, p.base])), m = new Map<string, Required<Existe>>();
   for (const e of ex) {
     const base = bases.get(e.producto_id) ?? e.producto_id, espera = e.impedimento !== 'Vencido' && e.impedimento !== 'Rechazado';
-    const v = m.get(base) ?? { sacos: 0, granel: 0, espera: 0 };
+    const v = m.get(base) ?? { sacos: 0, granel: 0, espera: 0, granelListo: 0, granelEspera: 0 };
     v[e.presentacion === 'granel' ? 'granel' : 'sacos'] += Number(e.disponible_kg) + Number(e.reservado_kg);
     if (espera) v.espera += Number(e.retenido_kg);
+    if (e.presentacion === 'granel') { v.granelListo += Number(e.disponible_kg); if (espera) v.granelEspera += Number(e.retenido_kg); }
     m.set(base, v);
   }
   return m;
@@ -155,28 +158,35 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
       finanzas ? supabase.rpc('erp_camiones_por_facturar') : null, finanzas && con('pedidos') ? supabase.rpc('erp_ciclo_lista') : null, supabase.rpc('exi_reservas_lista', { p_estado: 'activa' }),
       finanzas && con('pedidos') ? completas((x, y) => supabase.from('erp_factura_camiones').select('id, asignacion_id').eq('activa', true).order('id').range(x, y)) : null,
     ]);
+    // El archivo adjunto respalda un número, pero nadie lo comprobó: no es lo mismo que una factura registrada.
+    const viajes = finanzas && con('pedidos') && !d.error ? [...new Set(d.filas.map((x) => x.mision_id))] : [], bloques = Array.from({ length: Math.ceil(viajes.length / 150) }, (_, i) => viajes.slice(i * 150, i * 150 + 150));
+    const adj = await Promise.all(bloques.map((b) => completas((x, y) => supabase.from('documentos').select('id, mision_id, asignacion_id, numero, nombre_original').eq('tipo', 'factura').is('reemplazado_por', null).in('mision_id', b).order('id').range(x, y))));
     const malas = new Map<string, number>();
     for (const x of (rs.data ?? []) as Reserva[]) { const id = x.pedido_id ?? x.nota_id; if (x.sin_respaldo && id) malas.set(id, (malas.get(id) ?? 0) + Number(x.pendiente_kg)); }
     return { sinRespaldo: rs.error ? null : malas, facturas: !f ? undefined : f.error ? null : ((f.data ?? []) as FilaFactura[]), facturasPrevias: !fa ? undefined : fa.error ? null : ((fa.data ?? []) as FilaFactura[]),
       despachos: d.error ? null : d, despachosPrevios: da && !da.error ? da : null, porFacturar: !pf || pf.error ? null : resumenPorFacturar((pf.data ?? []) as FilaPorFacturar[]), ciclos: !ci ? undefined : ci.error ? null : ((ci.data ?? []) as Ciclo[]),
+      adjuntos: adj.some((x) => x.error) ? null : adj.flatMap((x) => (x.data ?? []) as unknown as FacturaAdjunta[]),
       facturados: !fc || fc.error ? null : new Set(((fc.data ?? []) as unknown as { asignacion_id: string }[]).map((x) => x.asignacion_id)) };
   };
   const dinero = async (): Promise<DatosFinanzas | null> => {
     if (!con('finanzas')) return null;
     const vacio: DatosFinanzas = { acceso: finanzas, totales: null, tc: null, cobertura: null, cobrar: null, pagar: null, soyaSinPrecio: null, porFacturar: null, prevision: null, costosAprobados: null, leido: fechaHoraBo(leido) };
     if (!finanzas) return vacio;
-    const [pos, ctas, concil, cobrar, prov, pf, prev, costos, soya] = await Promise.all([
+    const [pos, ctas, concil, cobrar, prov, pf, prev, costos, soya, cuotas] = await Promise.all([
       supabase.rpc('erp_posicion', { p_dias: 7 }), supabase.rpc('erp_cuentas_propias'), supabase.rpc('erp_conciliaciones_lista'), leerCarteraClientes(supabase, hoy, true).catch(() => null), leerCarteraProveedores(supabase, hoy, true).catch(() => null),
       supabase.rpc('erp_camiones_por_facturar'), supabase.rpc('tes_prevision', { p_unidad: null, p_dias: 30 }), supabase.from('costos_cierre').select('id', { count: 'exact', head: true }).eq('estado', 'aprobado'), supabase.rpc('erp_soya_lotes'),
+      // Cobranzas, el módulo anterior: todavía guarda facturas que Cuentas por cobrar no tiene. Se muestra aparte, sin sumar.
+      permisos.veCobranzas ? supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: null }) : null,
     ]);
     const x = pos.data as { totales: { BOB: number; USD: number }; tc: number | null; soya: { lotes: number; kg: number } } | null;
+    const viejas = cuotas && !cuotas.error ? cartera(leerCuotas(cuotas.data), hoy) : null, deMoneda = (m: 'BOB' | 'USD') => { const t = totalesCartera(viejas!, m); return { saldo: t.saldo, vencido: t.vencido, porFacturar: t.porFacturar }; };
     const cerradas = concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((c) => c.cerrada_en).map((c) => c.cuenta_id));
-    return { ...vacio, totales: pos.error || !x ? null : { BOB: Number(x.totales.BOB), USD: Number(x.totales.USD) }, tc: x?.tc ?? null, cobrar, pagar: prov?.filas ?? null,
+    return { ...vacio, totales: pos.error || !x ? null : { BOB: Number(x.totales.BOB), USD: Number(x.totales.USD) }, tc: x?.tc ?? null, historico: !cuotas ? undefined : viejas ? { BOB: deMoneda('BOB'), USD: deMoneda('USD') } : null, cobrar, pagar: prov?.filas ?? null,
       cobertura: ctas.error ? 'No se pudo comprobar si las cuentas tienen su saldo inicial aprobado.' : avisoCobertura((ctas.data ?? []) as CuentaPropia[], cerradas),
       soyaSinPrecio: x?.soya ? { lotes: Number(x.soya.lotes), kg: Number(x.soya.kg) } : null, porFacturar: pf.error ? null : ((pf.data ?? []) as unknown[]).length,
       prevision: prev.error ? null : (prev.data as Prevision | null), costosAprobados: costos.error ? null : (costos.count ?? 0), soya: soya.error ? null : ((soya.data ?? []) as LoteSoya[]).map((x) => ({ numero: x.numero, producto: x.producto, camiones: Number(x.camiones), kilos: Number(x.kilos), precio_t: num(x.precio_t), monto: num(x.monto), moneda: x.moneda, pagado: Number(x.pagado) || 0 })) };
   };
-  const pendientes = async () => (con('pendientes') ? leerTrabajo(supabase, permisos, hoy, { refrescar: false }) : null);
+  const pendientes = async () => (con('pendientes') ? leerTrabajo(supabase, permisos, hoy, { panel: true }) : null);
   const desempeno = async (): Promise<DatosDesempeno | null> => {
     if (!con('desempeno')) return null;
     const [t, r] = await Promise.all([

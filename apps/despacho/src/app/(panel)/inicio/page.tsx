@@ -11,9 +11,10 @@ import { APOYOS, MAX_DECISIONES, PARTES, VISTAS, decisionesDe, esVista, leerVist
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { HORIZONTE_PENDIENTES } from '@/lib/trabajo';
+import { HORIZONTE_PENDIENTES, SIN_LIMITE } from '@/lib/trabajo';
 import Trabajo from '../pendientes/Trabajo';
 import FiltroPeriodo from './FiltroPeriodo';
+import Historial from './Historial';
 import Vistas from './Vistas';
 import { Decisiones, EstadoInformacion, SeccionPanel, TarjetaPrincipal } from './Piezas';
 import './inicio.css';
@@ -23,8 +24,8 @@ export const dynamic = 'force-dynamic';
 type Parametros = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 
-/** Hasta dónde mira los vencimientos la bandeja: por defecto, lo mismo que Pendientes. */
-const HORIZONTES = [HORIZONTE_PENDIENTES, 30, 90];
+/** Hasta dónde mira los vencimientos la bandeja: por defecto, lo mismo que Pendientes. Lo vencido entra siempre. */
+const HORIZONTES = [HORIZONTE_PENDIENTES, 30, 90, SIN_LIMITE];
 
 /** Inicio gerencial: ocho vistas dentro de una sola pantalla. Solo lee; todo se resuelve en la pantalla de cada módulo. */
 export default async function PaginaInicio({ searchParams }: { searchParams: Promise<Parametros> }) {
@@ -56,7 +57,10 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta }: { sp: 
   const { permisos } = acceso, fijos = parametros(p), deVista = esVista(vista);
   if (vista === 'pendientes') {
     const pedidos = Number(uno(sp.dias)), dias = HORIZONTES.includes(pedidos) ? pedidos : HORIZONTE_PENDIENTES, ciegas = await conteoACiegas(supabase, permisos);
-    return <><AvisoLectura /><Trabajo supabase={supabase} permisos={permisos} sinDetalle={ciegas} base="/inicio" horizonte={{ dias, opciones: HORIZONTES }} fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} /></>;
+    const historial = uno(sp.h) === '1', ir = (h?: string) => conFiltros('/inicio', { vista: 'pendientes', ...fijos, h });
+    const pestanas = <nav className="segmento-estado" aria-label="Qué pendientes"><Link href={ir()} className={historial ? undefined : 'activo'} aria-current={historial ? undefined : 'page'}>Abiertos</Link><Link href={ir('1')} className={historial ? 'activo' : undefined} aria-current={historial ? 'page' : undefined}>Historial</Link></nav>;
+    if (historial) return <><AvisoLectura />{pestanas}<Historial supabase={supabase} sinDetalle={ciegas} fijos={{ vista: 'pendientes', ...fijos, h: '1' }} q={uno(sp.q)} pagina={Number(uno(sp.pag))} /></>;
+    return <><AvisoLectura />{pestanas}<Trabajo supabase={supabase} permisos={permisos} sinDetalle={ciegas} base="/inicio" horizonte={{ dias, opciones: HORIZONTES }} fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} /></>;
   }
   const d = await leerPanel(supabase, acceso, p, hoy, deVista ? PARTES[vista] : PARTES.resumen);
   const decisiones = decisionesDe(d), ss = deVista ? secciones(vista, d) : [], lista = d.pendientes?.lista ?? [];

@@ -58,6 +58,8 @@ const LP = 4 * 3_600_000;
 export const diaLaPaz = (iso: string | number | Date) => new Date(new Date(iso).getTime() - LP).toISOString().slice(0, 10);
 /** Días hacia adelante que mira la bandeja para los vencimientos, en Pendientes y en el panel. */
 export const HORIZONTE_PENDIENTES = 7;
+/** Horizonte «Todos»: ningún vencimiento queda afuera. Lo vencido siempre entra, sea del día que sea. */
+export const SIN_LIMITE = 36_500;
 export const sumarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Una alarma viva como pendiente. Escalada = su equipo no la atendió dentro del plazo de «Alarmas». */
