@@ -14,8 +14,9 @@ const SEGURIDAD = [
 ];
 
 const config: NextConfig = {
+  // Rama de prueba visual: la única persona del piloto es la inventada.
   transpilePackages: ['@reynales/shared'],
-  env: { NEXT_PUBLIC_VERSION_APP: versionApp },
+  env: { NEXT_PUBLIC_VERSION_APP: versionApp, PANEL_GERENCIAL_PILOTO: '00000000-0000-4000-8000-000000000999' },
   async headers() {
     return [
       // 1) Todas las rutas: nadie puede mostrar el panel dentro de un marco (evita «clickjacking»).
