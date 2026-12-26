@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, useTransition, type FormEvent } 
 import type { ResultadoFormulario } from '@/componentes/errorCampo';
 import { declararConcepto, eliminarPesaje, guardarPesaje } from '@/app/planta/acciones';
 import { CLASES_SALIDA, type ClaseSalida } from '@/lib/balanceMasa';
-import { TEXTO_ESTADO, kgTexto as kg, netoPesaje, type BalanceCaptura, type CambioPesaje, type FilaCierre, type Pesaje } from '@/lib/cierreCaptura';
+import { TEXTO_ESTADO, kgTexto as kg, netoPesaje, porcentajeDe, type BalanceCaptura, type CambioPesaje, type FilaCierre, type Pesaje } from '@/lib/cierreCaptura';
 
 interface Edicion { lineaId: string; fecha: string; etapas: { id: string; nombre: string }[]; personal: { id: string; nombre: string; puesto: string | null }[] }
 interface Props { titulo: string; filas: FilaCierre[]; b: BalanceCaptura; hoy: string; edita?: Edicion; falta?: string | null }
@@ -67,7 +67,7 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
               <tr className="cd-grupo">
                 <th scope="rowgroup" colSpan={2}>{g.titulo}{silos.length > 0 && <small>Subtotal {silos.join(' y ')}</small>}</th>
                 <td className="num cd-peso">{total.faltan < total.total || total.kg > 0 ? kg(total.kg) : 'Pendiente'}</td>
-                <td className="num cd-pct">{g.id === 'reproceso' ? '—' : pc(total.faltan < total.total || total.kg > 0 ? b.porcentaje(total.kg) : null)}</td>
+                <td className="num cd-pct">{g.id === 'reproceso' ? '—' : pc(total.faltan < total.total || total.kg > 0 ? porcentajeDe(b, total.kg) : null)}</td>
                 <td className="cd-destino" colSpan={edita ? 2 : 1}>{total.faltan > 0 ? `${total.faltan} por confirmar` : g.id === 'merma_real' ? 'Sin ingreso a inventario' : g.id === 'reproceso' ? 'No suma al consumo' : ''}</td>
               </tr>
               {lista.map((x) => {
@@ -85,7 +85,7 @@ export default function TablaCierre({ titulo, filas, b, hoy, edita, falta }: Pro
                         ) : `${n} pesajes`}
                       </td>
                       <td className="num cd-peso">{x.kg == null ? 'Pendiente' : kg(x.kg)}</td>
-                      <td className="num cd-pct">{x.clase === 'reproceso' ? '—' : pc(b.porcentaje(x.kg))}</td>
+                      <td className="num cd-pct">{x.clase === 'reproceso' ? '—' : pc(porcentajeDe(b, x.kg))}</td>
                       <td className="cd-destino">{destino(x.clase, x.silo, x.aparte)}</td>
                       {edita && (
                         <td className="cd-accion">

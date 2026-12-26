@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
-import { llenado, textoLlenado, textoRitmo, type Capacidad } from '@/lib/panel/capacidad';
+import { llenado, textoCurso, textoLlenado, textoRitmo, type Capacidad } from '@/lib/panel/capacidad';
 import { cifra } from '@/lib/panel/modelo';
 
 export function Ventana({ titulo, abrir, clase, etiqueta, children }: { titulo: string; abrir: ReactNode; clase: string; etiqueta?: string; children: ReactNode }) {
@@ -19,7 +19,7 @@ export function Ventana({ titulo, abrir, clase, etiqueta, children }: { titulo: 
 const Renglon = ({ t, children }: { t: string; children: ReactNode }) => <div className="rg-renglon"><dt>{t}</dt><dd>{children}</dd></div>;
 
 /** Cuánto falta para llenar los silos si entra y sale tanta harina. Solo calcula en la pantalla: no guarda ni manda nada a planta. */
-function Simulacion({ libre, ritmo, nominal }: { libre: number; ritmo: number; nominal: number | null }) {
+function Simulacion({ libre, estimado, ritmo, nominal }: { libre: number; estimado: boolean; ritmo: number; nominal: number | null }) {
   const [entra, setEntra] = useState(String(ritmo)), [sale, setSale] = useState('0'), n = (t: string) => (t.trim() === '' ? NaN : Number(t));
   return (
     <>
@@ -29,19 +29,19 @@ function Simulacion({ libre, ritmo, nominal }: { libre: number; ritmo: number; n
       </div>
       <p className="rg-grande" aria-live="polite">{textoLlenado(llenado(libre, n(entra), n(sale)))}</p>
       <p className="pg-nota">Empieza en {cifra(ritmo, 'kg')} por hora, {textoRitmo(ritmo, nominal)}: el ritmo con que el ERP estima cada turno. No es una medición.</p>
-      <p className="pg-nota">Es una suposición con {cifra(libre, 'kg')} de espacio en libros. No confirma a qué silo se puede descargar ni autoriza a llenar.</p>
+      <p className="pg-nota">Es una suposición con {cifra(libre, 'kg')} de espacio {estimado ? 'proyectado: ya descuenta lo que se estima que hizo el turno abierto' : 'en libros'}. No confirma a qué silo se puede descargar ni autoriza a llenar.</p>
     </>
   );
 }
 
-export default function CapacidadHarina({ c, ingrediente }: { c: Capacidad; ingrediente: string }) {
-  const horas = c.ritmo ? textoLlenado(llenado(c.libre, c.ritmo, 0)) : null, provisional = c.silos.some((x) => x.provisional);
+export default function CapacidadHarina({ c, ingrediente, destino = '/inicio?vista=inventario' }: { c: Capacidad; ingrediente: string; destino?: string }) {
+  const horas = c.ritmo ? textoLlenado(llenado(c.proyectado, c.ritmo, 0)) : null, provisional = c.silos.some((x) => x.provisional);
   return (
     <section className="rg-oscuro" aria-labelledby="rg-capacidad">
       <header><h2 id="rg-capacidad">Capacidad de harina</h2><span className="rg-sello">{c.sinMedir === c.silos.length ? 'Sin conteo físico' : c.sinMedir ? `${c.sinMedir} de ${c.silos.length} sin medir` : 'Calculado de libros'}</span></header>
       <div className="rg-libre">
-        <p><strong className="rg-grande">{cifra(c.libre, 'kg')}</strong><span>de espacio teórico</span></p>
-        {c.ritmo && <Ventana titulo="Simular el tiempo que queda" clase="rg-boton-oscuro" etiqueta={`${horas} hasta llenar. Cambiar los supuestos`} abrir={<><strong>{/\d/.test(horas!) ? `≈ ${horas}` : horas}</strong><span>Cambiar supuestos</span></>}><Simulacion libre={c.libre} ritmo={c.ritmo} nominal={c.nominal} /></Ventana>}
+        <p><strong className="rg-grande">{cifra(c.proyectado, 'kg')}</strong><span>{c.curso?.kg ? `de espacio proyectado; en libros, ${cifra(c.libre, 'kg')}` : 'de espacio teórico'}</span></p>
+        {c.ritmo && <Ventana titulo="Simular el tiempo que queda" clase="rg-boton-oscuro" etiqueta={`${horas} hasta llenar. Cambiar los supuestos`} abrir={<><strong>{/\d/.test(horas!) ? `≈ ${horas}` : horas}</strong><span>Cambiar supuestos</span></>}><Simulacion libre={c.proyectado} estimado={!!c.curso?.kg} ritmo={c.ritmo} nominal={c.nominal} /></Ventana>}
       </div>
       <ul className="rg-silos">{c.silos.map((x) => (
         <li key={x.codigo}>
@@ -60,8 +60,9 @@ export default function CapacidadHarina({ c, ingrediente }: { c: Capacidad; ingr
           </Ventana>
         </li>
       ))}</ul>
+      {!!c.curso?.kg && <p className="rg-curso">{textoCurso(c.curso)}{c.curso.kg > c.libre ? ` En libros, ${cifra(c.curso.kg - c.libre, 'kg')} no tendrían lugar: verifique en planta dónde está descargando.` : ''}</p>}
       {c.exceso > 0 && <p className="rg-alerta">{cifra(c.exceso, 'kg')} pasan la capacidad de su silo: están en alguna parte y no se restan del espacio.</p>}
-      <p className="rg-pie">{cifra(c.registrada, 'kg')} de {cifra(c.capacidad, 'kg')} en libros.{c.ritmo ? ` Supuesto: entran ${cifra(c.ritmo, 'kg')} por hora, ${textoRitmo(c.ritmo, c.nominal)}, sin envasar.` : ' Falta la capacidad de la línea para calcular horas.'}{provisional ? ' Capacidad provisional.' : ''} <Link href="/inicio?vista=inventario">{ingrediente}</Link></p>
+      <p className="rg-pie">{cifra(c.registrada, 'kg')} de {cifra(c.capacidad, 'kg')} en libros.{c.ritmo ? ` Supuesto: entran ${cifra(c.ritmo, 'kg')} por hora, ${textoRitmo(c.ritmo, c.nominal)}, sin envasar.` : ' Falta la capacidad de la línea para calcular horas.'}{provisional ? ' Capacidad provisional.' : ''} <Link href={destino}>{ingrediente}</Link></p>
     </section>
   );
 }
