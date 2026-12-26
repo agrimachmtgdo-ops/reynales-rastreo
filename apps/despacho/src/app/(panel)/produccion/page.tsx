@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
+import AvisoEspacioSilos from '@/componentes/AvisoEspacioSilos';
 import AvisoSiloSobreCapacidad from '@/componentes/AvisoSiloSobreCapacidad';
 import Link from 'next/link';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -79,6 +80,8 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
       </div>
 
       {error && <p className="mensaje-error" role="alert">No se pudo leer todo el plan: {error}</p>}
+
+      <AvisoEspacioSilos datos={datos} ve={permisos.veBalance} />
 
       {urgentes.length > 0 && (
         <div className="aviso-plan" role="status">

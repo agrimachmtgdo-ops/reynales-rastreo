@@ -36,9 +36,6 @@ export default function TarjetaSilo({ silo: s, estado: e, elegido, operacion, en
       {pct != null && <div className="ex-ocupacion"><Barra pct={pct} /><span>{Math.round(pct)} % de su capacidad{e.exceso_kg > 0 && <strong> · sobran {kilos(e.exceso_kg)}</strong>}</span></div>}
       {e.conciliar.length > 0 && <ul className="ex-motivos">{e.conciliar.map((m) => <li key={m}>{m}</li>)}</ul>}
       <dl className="ex-datos">
-        <div><dt>Capacidad {s.capacidad_tipo === 'comprobada' ? 'comprobada' : 'provisional'}</dt><dd>{s.capacidad_kg ? kilos(Number(s.capacidad_kg)) : 'Sin cargar'}</dd></div>
-        <div><dt>Capacidad libre estimada</dt><dd>{e.libre_kg == null ? 'Sin dato' : e.exceso_kg > 0 ? 'Ninguna' : `${kilos(e.libre_kg)}${e.conciliar.length ? ', por comprobar' : ''}`}</dd></div>
-        <div><dt>Confianza del saldo</dt><dd>{e.confianza.nivel}<small>{e.confianza.motivo}</small></dd></div>
         {s.lotes && <div><dt>Calidad{sin ? '' : ` · ${s.lotes.length} ${s.lotes.length === 1 ? 'lote' : 'lotes'}`}</dt><dd>{calidad.length === 0 ? 'Sin lotes con saldo' : calidad.map((g) => <span key={g} className="ex-linea">{TEXTO_CALIDAD[g].texto}: {kilos(c[g])}</span>)}
           {c.sin_control > 0 && <span className="ex-linea ex-alerta">{kilos(c.sin_control)} entraron después del análisis</span>}</dd></div>}
       </dl>
