@@ -53,6 +53,10 @@ export function partesConsumo(eventos: EventoBalance[], turnos: Set<string>, cla
   return (Object.keys(FORMAS) as Forma[]).map((forma) => ({ forma, ...FORMAS[forma], valor: suma(es.filter((e) => formaConsumo(e) === forma).map((e) => Number(e.kg))) })).filter((x) => x.valor > 0);
 }
 
+/** Kilos que entraron «calculados» a partir de lo que salió: con la receta o igualados en el cierre. Con ellos, dividir salida por entrada devuelve el mismo supuesto. */
+export const consumoCircular = (eventos: EventoBalance[], turnos: Set<string>): number => suma(partesConsumo(eventos, turnos).filter((x) => x.forma === 'receta' || x.forma === 'repartido').map((x) => x.valor));
+export const NO_PRUEBA = 'No es un rendimiento industrial comprobado ni sirve para evaluar al personal.';
+
 const kgDe = (es: EventoBalance[], f: (e: EventoBalance) => boolean) => suma(es.filter(f).map((e) => Number(e.kg)));
 /** Balance de un grupo de turnos de una sola línea. `estimado`: el producto se cuenta por llenado de silo, no por sacos. */
 export function balanceDe(turnos: Pick<TurnoPanel, 'id'>[], eventos: EventoBalance[], estimado: boolean, enProceso: EnProceso[] = []): Balance {
@@ -119,8 +123,8 @@ export function tablaComposicion(l: ResumenLinea, turnos: TurnoPanel[], eventos:
   if (b.entra > 0) {
     filas.push([{ t: 'Diferencia aparente' }, kgExacto(b.entra + b.proceso - b.sale), que('calculado'), { t: 'Entró menos salió. No es merma comprobada' }]);
     if (b.sinEntradas > 0) filas.push([{ t: 'De ella, producido en días sin entrada anotada' }, kgExacto(-b.sinEntradas), que('declarado', 'atencion'), { t: 'Falta el cierre o el consumo de esos días' }], [{ t: 'Resto, en los días que sí la tienen' }, kgExacto(b.diferencia ?? 0), que('calculado'), { t: 'La diferencia que se puede comparar' }]);
-    const receta = total.filter((x) => x.certeza === 'estimado').reduce((s, x) => s + x.valor, 0);
-    if (!b.sinEntradas) filas.push([{ t: 'Rendimiento aparente' }, { t: `${((b.sale / b.entra) * 100).toLocaleString('es-BO', { maximumFractionDigits: 2 })} %`, v: Math.round((b.sale / b.entra) * 10000) / 100 }, que('calculado', receta > b.entra / 2 ? 'atencion' : undefined), { t: receta > b.entra / 2 ? 'Repite el supuesto de la fórmula: no mide el rendimiento de la planta' : 'Salió sobre lo que entró' }]);
+    const estimado = total.filter((x) => x.certeza === 'estimado').reduce((s, x) => s + x.valor, 0), circular = consumoCircular(eventos, ids) > 0;
+    if (!b.sinEntradas) filas.push([{ t: estimado > 0 ? 'Rendimiento aparente' : 'Rendimiento del período' }, { t: `${((b.sale / b.entra) * 100).toLocaleString('es-BO', { maximumFractionDigits: 2 })} %`, v: Math.round((b.sale / b.entra) * 10000) / 100 }, que('calculado', estimado > 0 ? 'atencion' : undefined), { t: circular ? `Repite el supuesto con que se estimó el consumo. ${NO_PRUEBA}` : estimado > 0 ? `Parte del consumo es aproximado. ${NO_PRUEBA}` : 'Salió sobre lo que entró' }]);
   }
   const deSilo = kgDe(eventos.filter((e) => ids.has(e.turno_id)), (e) => e.tipo === 'envasado' && !!e.silo_id), fuera = l.estimado ? num(l.harina?.envasado_silo_kg) ?? deSilo : 0;
   if (fuera > 0) filas.push([{ t: 'Aparte: envasado desde silo' }, kgExacto(fuera), que('declarado'), { t: 'Es un traslado de silo a saco: no se suma como otra salida' }]);

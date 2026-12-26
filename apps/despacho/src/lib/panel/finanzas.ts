@@ -17,6 +17,11 @@ export interface DatosFinanzas {
   acceso: boolean;
   totales: { BOB: number; USD: number } | null; tc: number | null; cobertura: string | null;
   cobrar: FilaCartera[] | null; pagar: FilaCartera[] | null; /** kg null: oculto por el conteo a ciegas. */ soyaSinPrecio: { lotes: number; kg: number | null } | null; porFacturar: number | null;
+  /**
+   * Lo que dice Cobranzas, el módulo anterior, que sigue vivo y no alimenta a Cuentas por cobrar. No se suma: son dos registros sin conciliar.
+   * null: no se pudo leer; undefined: sin acceso.
+   */
+  historico?: Record<'BOB' | 'USD', { saldo: number; vencido: number; porFacturar: number }> | null;
   /** Lotes de compra de soya; null: no se pudieron leer. */
   soya?: LoteSoya[] | null;
   prevision: Prevision | null; costosAprobados: number | null; leido: string;
@@ -35,17 +40,27 @@ export function indicadorCobrar(d: DatosFinanzas): Indicador {
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.cobrar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const v = total(d.cobrar, 'BOB', 'vencido'), u = total(d.cobrar, 'USD', 'saldo'), bs = total(d.cobrar, 'BOB', 'saldo');
-  if (!bs && !u && d.porFacturar) return sinCifra(base, 'registro', `${cifra(d.porFacturar, 'camiones')} ${d.porFacturar === 1 ? 'salió' : 'salieron'} sin factura registrada: esa deuda todavía no figura.`);
+  const h = d.historico, otra = h ? [h.USD.saldo > 0 && cifra(h.USD.saldo, 'USD'), h.BOB.saldo > 0 && cifra(h.BOB.saldo, 'BOB')].filter(Boolean).join(' y ') : '', aparte = h === null ? 'No se pudo leer el módulo histórico de Cobranzas.' : otra ? `Aparte, el módulo histórico de Cobranzas registra ${otra}: no está en esta cifra y falta conciliarlo.` : '';
+  if (!bs && !u && d.porFacturar) return sinCifra(base, 'registro', `${cifra(d.porFacturar, 'camiones')} ${d.porFacturar === 1 ? 'salió' : 'salieron'} sin factura registrada: esa deuda todavía no figura.${aparte ? ` ${aparte}` : ''}`);
   if (!bs && !u && d.porFacturar === null) return sinCifra(base, 'lectura', 'No se pudo comprobar qué falta facturar.');
-  return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: d.porFacturar === null || d.porFacturar > 0 ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, tono: v > 0 ? 'atencion' : 'neutro',
-    nota: d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura registrada.` : undefined };
+  return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: d.porFacturar === null || d.porFacturar > 0 || aparte ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, tono: v > 0 ? 'atencion' : 'neutro',
+    nota: [d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura registrada.` : '', aparte].filter(Boolean).join(' ') || undefined };
+}
+/** La cartera del módulo anterior, a la vista y sin sumarla. Que no tenga cobros anotados no prueba que se deba: pudo cobrarse sin registrarlo ahí. */
+export function indicadorHistorico(d: DatosFinanzas): Indicador | null {
+  const base = { id: 'cobrar-historico', nombre: 'Por cobrar en Cobranzas, módulo histórico', unidad: 'USD' as const, certeza: 'documentos' as const, alcance: 'Facturas y anticipos exigibles en ese módulo', fuente: 'Cobranzas, histórico', corte: `Saldo al ${d.leido}`, enlace: '/cobranzas' };
+  if (!d.acceso || d.historico === undefined) return null;
+  if (!d.historico) return sinCifra(base, 'lectura', 'No se pudo leer Cobranzas.');
+  const { USD: u, BOB: b } = d.historico, sin = [u.porFacturar > 0 && cifra(u.porFacturar, 'USD'), b.porFacturar > 0 && cifra(b.porFacturar, 'BOB')].filter(Boolean).join(' y ');
+  if (!u.saldo && !b.saldo && !sin) return null;
+  return { ...base, valor: u.saldo, ademas: b.saldo ? `y ${cifra(b.saldo, 'BOB')}` : undefined, falta: 'validacion', meta: [`Vencido ${cifra(u.vencido, 'USD')}${b.vencido ? ` y ${cifra(b.vencido, 'BOB')}` : ''}`, sin && `Pedidos por facturar ${sin}`].filter(Boolean).join('. '), nota: 'No se suma a Cuentas por cobrar. Finanzas debe confirmar si ya se cobró y en cuál de los dos registros queda.', tono: 'atencion' };
 }
 export function indicadorPagar(d: DatosFinanzas): Indicador {
   const base = { id: 'pagar', nombre: 'Cuentas por pagar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Proveedores, productores, fletes y estiba', fuente: 'Cuentas por pagar', corte: `Saldo al ${d.leido}`, enlace: '/erp' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.pagar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const s = d.soyaSinPrecio, bs = total(d.pagar, 'BOB', 'saldo'), u = total(d.pagar, 'USD', 'saldo'), v = total(d.pagar, 'BOB', 'vencido');
-  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}: esa deuda todavía no figura.` : null, sinLeer = s ? null : 'No se pudo comprobar si hay soya sin precio.';
+  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}: es una obligación pendiente de valorización, no una deuda de cero.` : null, sinLeer = s ? null : 'No se pudo comprobar si hay soya sin precio.';
   // Con todo el saldo en cero y compras sin precio, el cero no es un dato: es lo que falta registrar.
   if (falta && !bs && !u) return sinCifra(base, 'registro', falta);
   if (sinLeer && !bs && !u) return sinCifra(base, 'lectura', sinLeer);
@@ -85,11 +100,11 @@ export function tablaSoya(d: DatosFinanzas, inv: DatosInventario | null): Tabla 
     return m ? { t: kgCelda(m.liberadoKg + m.enAnalisisKg).t, v: Math.round(m.liberadoKg + m.enAnalisisKg) } : { t: 'Sin dato', v: null };
   };
   return {
-    id: 'soya-comprada', titulo: 'Soya: recibida, existente y por pagar', nota: 'Recibida es todo lo que entró en el lote de compra. La existencia de hoy es lo que queda después de usarla. Sin precio aprobado no se puede calcular la deuda.',
+    id: 'soya-comprada', titulo: 'Soya: recibida, existente y por pagar', nota: 'Recibida es todo lo que entró en el lote de compra. La existencia de hoy es lo que queda después de usarla. Sin precio, la obligación existe y queda pendiente de valorización: no es costo cero ni deuda inexistente.',
     columnas: [{ t: 'Lote de compra' }, { t: 'Camiones', der: true }, { t: 'Recibida', der: true }, { t: 'Existencia de hoy', der: true }, { t: 'Sin precio', der: true }, { t: 'Pagado', der: true }, { t: 'Por pagar', der: true }],
     filas: (d.soya ?? []).map((x) => { const sin = x.monto === null || !x.moneda, m = x.moneda ?? 'BOB'; return [
       { t: `Lote ${x.numero}, ${x.producto.toLowerCase()}` }, { t: String(x.camiones), v: x.camiones }, kilos(x.kilos), hoy(x.producto), sin ? { ...kilos(x.kilos), tono: 'atencion' as const } : kgCelda(0),
-      x.pagado > 0 ? { t: cifra(x.pagado, m), v: x.pagado } : { t: 'Ningún pago registrado', v: null }, sin ? { t: 'Se desconoce: falta el precio', v: null, tono: 'alerta' as const } : { t: cifra(x.monto! - x.pagado, m), v: x.monto! - x.pagado }]; }),
+      x.pagado > 0 ? { t: cifra(x.pagado, m), v: x.pagado } : { t: 'Ningún pago registrado', v: null }, sin ? { t: 'Pendiente de valorización: falta el precio', v: null, tono: 'alerta' as const } : { t: cifra(x.monto! - x.pagado, m), v: x.monto! - x.pagado }]; }),
     vacio: 'No hay lotes de compra de soya.', enlace: { t: 'Abrir soya por lote', href: '/erp/soya' },
   };
 }
@@ -112,16 +127,16 @@ export function indicadoresLiquidez(d: DatosFinanzas): Indicador[] {
     const base = { id: `liquidez-${dias}`, nombre: `Liquidez a ${dias} días`, unidad: 'BOB' as const, certeza: 'calculado' as const, alcance: 'Saldo de hoy, más cobros y menos egresos con fecha', fuente: 'Previsión de efectivo', corte: `Saldo al ${d.leido}`, enlace: '/erp/prevision' };
     if (!d.prevision) return sinCifra(base, 'lectura', 'No se pudo leer la previsión.');
     const h = liquidez(d.prevision, 'BOB', [dias])[0]!, falta = !d.soyaSinPrecio || d.soyaSinPrecio.lotes > 0;
-    return { ...base, valor: h.final, falta: d.prevision.sin_apertura > 0 || falta ? 'validacion' : undefined, meta: `Entran ${cifra(h.cobros, 'BOB')}, salen ${cifra(h.egresos, 'BOB')}`, nota: !d.soyaSinPrecio ? 'No se pudo comprobar si hay soya sin precio.' : falta ? 'No incluye la soya sin precio.' : undefined, tono: h.final < 0 ? 'alerta' : 'neutro' };
+    return { ...base, valor: h.final, falta: d.prevision.sin_apertura > 0 || falta ? 'validacion' : undefined, meta: `Entran ${cifra(h.cobros, 'BOB')}, salen ${cifra(h.egresos, 'BOB')}`, nota: !d.soyaSinPrecio ? 'No se pudo comprobar si hay soya sin precio.' : falta ? 'No incluye las obligaciones pendientes de valorización.' : undefined, tono: h.final < 0 ? 'alerta' : 'neutro' };
   });
 }
 /** Kilos comprados sin precio: una obligación que existe y todavía no se puede calcular. */
 export function indicadorSinPrecio(d: DatosFinanzas): Indicador {
-  const base = { id: 'sin-precio', nombre: 'Soya recibida sin precio', unidad: 'kg' as const, certeza: 'documentos' as const, alcance: 'Acumulado recibido, no es la existencia de hoy', fuente: 'Soya por lote', corte: `Al ${d.leido}`, enlace: '/erp/soya' };
+  const base = { id: 'sin-precio', nombre: 'Obligaciones pendientes de valorización', unidad: 'kg' as const, certeza: 'documentos' as const, alcance: 'Soya recibida sin precio, acumulado; no es la existencia de hoy', fuente: 'Soya por lote', corte: `Al ${d.leido}`, enlace: '/erp/soya' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.soyaSinPrecio) return sinCifra(base, 'lectura', 'No se pudieron leer los lotes.');
   if (d.soyaSinPrecio.kg === null) return sinCifra(base, 'conteo', 'Con lo recibido y lo consumido se deduce cuánta soya hay: vuelve al cerrar el conteo.');
-  return { ...base, valor: d.soyaSinPrecio.kg, meta: `${d.soyaSinPrecio.lotes} ${d.soyaSinPrecio.lotes === 1 ? 'lote' : 'lotes'}`, nota: d.soyaSinPrecio.lotes ? 'Hay una deuda que no se puede calcular.' : undefined, tono: d.soyaSinPrecio.lotes ? 'alerta' : 'bien' };
+  return { ...base, valor: d.soyaSinPrecio.kg, meta: `${d.soyaSinPrecio.lotes} ${d.soyaSinPrecio.lotes === 1 ? 'lote' : 'lotes'}`, nota: d.soyaSinPrecio.lotes ? 'La deuda existe y falta el precio para calcularla.' : undefined, tono: d.soyaSinPrecio.lotes ? 'alerta' : 'bien' };
 }
 
 export function tablaLiquidez(d: DatosFinanzas): Tabla {
@@ -151,7 +166,7 @@ function tablaRentabilidad(d: DatosFinanzas): Tabla {
 export function seccionesFinanzas(d: DatosFinanzas, p: Periodo, inv: DatosInventario | null = null): Seccion[] {
   if (!d.acceso) return [{ titulo: 'Finanzas y rentabilidad', nota: SIN_ACCESO }];
   return [
-    { titulo: 'Posición', nota: 'Bolivianos y dólares por separado.', indicadores: [indicadorCaja(d), indicadorCobrar(d), indicadorPagar(d), indicadorMargen(d, p)] },
+    { titulo: 'Posición', nota: 'Bolivianos y dólares por separado.', indicadores: [indicadorCaja(d), indicadorCobrar(d), indicadorHistorico(d), indicadorPagar(d), indicadorSinPrecio(d), indicadorMargen(d, p)].filter((i): i is Indicador => !!i) },
     { titulo: 'Liquidez', tablas: d.prevision ? [tablaLiquidez(d)] : [], nota: d.prevision ? undefined : 'No se pudo leer la previsión de efectivo.' },
     ...(d.soya ? [{ titulo: 'Compras de soya', tablas: [tablaSoya(d, inv)] }] : []),
     { titulo: 'Rentabilidad', tablas: [tablaRentabilidad(d)] },

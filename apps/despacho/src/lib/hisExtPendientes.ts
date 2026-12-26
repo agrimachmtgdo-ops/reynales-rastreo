@@ -14,7 +14,7 @@ export const cerradosPorDeclarar = (l: TurnoPorDeclarar[]) => l.filter((t) => t.
 export const silosProvisionales = (l: TurnoPorDeclarar[]) =>
   new Set(cerradosPorDeclarar(l).flatMap((t) => [...(t.silo_his?.split(', ') ?? []), ...(t.silo_soya ? [t.silo_soya] : [])]));
 
-/** Se declara el mismo día del turno: el de un día anterior ya está fuera de plazo. */
+/** Con `hoy` (Panel gerencial), el de un día anterior figura fuera de plazo. Sin él, la bandeja de siempre: solo muestra su día. */
 export function pendientesHisExt(l: TurnoPorDeclarar[], hoy?: string): Pendiente[] {
   return l.map((t) => ({
     clave: `his-ext-${t.turno_id}`, titulo: `Declarar HIS-EXT · ${t.linea} · ${dia(t.fecha)}`,

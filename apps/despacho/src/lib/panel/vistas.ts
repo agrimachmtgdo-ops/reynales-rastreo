@@ -8,7 +8,7 @@ import type { Pendiente } from '../trabajo.ts';
 import { graficoVentas, indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorPorFacturar, indicadorVentas, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
 import { decisiones, seccionRiesgos } from './decisiones.ts';
 import { seccionesDesempeno, type DatosDesempeno } from './desempeno.ts';
-import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, indicadorSinPrecio, indicadoresLiquidez, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
+import { indicadorCaja, indicadorCobrar, indicadorHistorico, indicadorMargen, indicadorPagar, indicadorSinPrecio, indicadoresLiquidez, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
 import { indicadorAutonomia, indicadorCobertura, indicadorDisponible, seccionesInventario, type DatosInventario } from './inventario.ts';
 import { DESTINO, cifra, sinCifra, type Decision, type Fuente, type Grafico, type Indicador, type Seccion } from './modelo.ts';
 import { textoTramo, type Periodo } from './periodo.ts';
@@ -90,7 +90,7 @@ function resumen(d: DatosPanel): Seccion[] {
     { titulo: 'Situación de la planta', indicadores: tarjetas(d) },
     { titulo: 'Ventas y producción', graficos: [...(com ? [graficoVentas(com)].filter((g): g is Grafico => !!g) : []), ...(pr ? graficosPlan(pr.cumplimiento, pr.lineas) : [])] },
     { titulo: 'Inventarios y autonomía', enlace: { t: 'Abrir Inventario y Calidad', href: '/inicio?vista=inventario' }, indicadores: [...(com ? [coberturaVentas(com)] : []), ...(inv ? [...elegir(seccionesInventario(inv), ['granel', 'libre']), indicadorAutonomia(inv)] : [])] },
-    { titulo: 'Liquidez y obligaciones', enlace: { t: 'Abrir Finanzas', href: '/inicio?vista=finanzas' }, indicadores: fin?.acceso ? [...indicadoresLiquidez(fin), indicadorSinPrecio(fin), ...(com ? [indicadorPorFacturar(com)] : [])] : [], nota: fin && !fin.acceso ? 'Su cargo no ve las finanzas.' : undefined },
+    { titulo: 'Liquidez y obligaciones', enlace: { t: 'Abrir Finanzas', href: '/inicio?vista=finanzas' }, indicadores: fin?.acceso ? [...indicadoresLiquidez(fin), indicadorSinPrecio(fin), ...[indicadorHistorico(fin)].filter((i): i is Indicador => !!i), ...(com ? [indicadorPorFacturar(com)] : [])] : [], nota: fin && !fin.acceso ? 'Su cargo no ve las finanzas.' : undefined },
     { titulo: 'Confiabilidad de los datos', indicadores: [...(inv ? [indicadorCobertura(inv)] : []), porAprobar === null ? sinCifra(base, 'lectura', 'No se pudieron leer los turnos.') : { ...base, valor: porAprobar, tono: porAprobar > 0 ? 'atencion' : 'bien' },
       integridad === null ? sinCifra(baseI, 'lectura', 'No se pudieron leer los avisos.') : { ...baseI, valor: integridad, tono: integridad > 0 ? 'atencion' : 'bien' }] },
     { titulo: 'Desempeño operativo', enlace: { t: 'Abrir Desempeño', href: '/inicio?vista=desempeno' }, indicadores: [indicadorPlan(pr?.cumplimiento ?? null, d.hoy, p), ...(d.desempeno ? elegir(seccionesDesempeno(d.desempeno, p), ['a-tiempo', 'tardios', 'corregidos']) : [])] },

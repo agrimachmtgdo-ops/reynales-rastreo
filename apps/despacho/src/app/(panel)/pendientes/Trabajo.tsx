@@ -5,7 +5,7 @@ import { diaFechaBo, fechaHoraBo } from '@/lib/fechas';
 import type { Permisos } from '@/lib/perfiles';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
-import { HORIZONTE_PENDIENTES, MODULOS_TRABAJO, PRIORIDADES, asuntos, contar, contarPlazos, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
+import { HORIZONTE_PENDIENTES, MODULOS_TRABAJO, PRIORIDADES, SIN_LIMITE, asuntos, contar, contarPlazos, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
 import { leerTrabajo } from '@/lib/trabajoServidor';
 import './trabajo.css';
 
@@ -19,9 +19,9 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
   supabase: Awaited<ReturnType<typeof crearClienteServidor>>; permisos: Permisos; filtros: FiltroTrabajo; base?: string; fijos?: Record<string, string>;
 }) {
   const hoy = diaLaPaz(Date.now()), enPanel = !!base, ruta = base ?? '/pendientes';
-  const dias = horizonte?.dias ?? HORIZONTE_PENDIENTES, amplio = dias !== HORIZONTE_PENDIENTES;
+  const dias = horizonte?.dias ?? HORIZONTE_PENDIENTES, amplio = dias !== HORIZONTE_PENDIENTES, maximo = enPanel ? 1000 : 200;
   if (amplio) fijos = { ...fijos, dias: String(dias) };
-  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy, { refrescar: !enPanel, dias });
+  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy, { panel: enPanel, dias });
   const n = contar(lista, hoy);
   const filas = filtrarTrabajo(lista, filtros, hoy);
   const fecha = diaFechaBo(new Date().toISOString());
@@ -57,7 +57,7 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
           {cifra('semana', n.semana, 'Próximos 7 días')}
           {enPanel ? <>{cifra('despues', z.despues, 'Más adelante')}{cifra('sinplazo', z.sinPlazo, 'Sin plazo fijado')}</> : cifra('sin', n.sinResponsable, 'Sin responsable designado', 'ambar')}
         </nav>
-        {enPanel && <p className="tra-pie"><strong>{amplio ? `Horizonte ampliado: vencimientos de los próximos ${dias} días.` : `Mira los vencimientos de los próximos ${dias} días, igual que Pendientes.`}</strong></p>}
+        {enPanel && <p className="tra-pie"><strong>{dias === SIN_LIMITE ? 'Todos los pendientes abiertos, sin límite de fecha.' : amplio ? `Horizonte ampliado: vencimientos de los próximos ${dias} días.` : `Mira los vencimientos de los próximos ${dias} días, igual que Pendientes.`}</strong></p>}
         {enPanel && <details className="pg-ayuda"><summary>Cómo leer estos grupos</summary><p className="tra-pie">Los cinco grupos suman {lista.length} y no se repiten. {distintos < lista.length ? `Son ${distintos} asuntos distintos: hay documentos con más de un aviso. ` : ''}«Fuera de plazo» son avisos que su área no atendió a tiempo, aunque no tengan un día límite. «Sin plazo fijado» son avisos a los que nadie puso fecha.</p></details>}
         <div className="tra-filtros">
           {enPanel && (
@@ -67,7 +67,7 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
               <label>Módulo<select name="m" defaultValue={filtros.m ?? ''}><option value="">Todos</option>{modulos.map((m) => <option key={m}>{m}</option>)}</select></label>
               <label>Responsable<select name="r" defaultValue={filtros.r ?? ''}><option value="">Todos</option>{responsables.map((r) => <option key={r}>{r}</option>)}</select></label>
               <label>Prioridad<select name="p" defaultValue={filtros.p ?? ''}><option value="">Todas</option>{Object.entries(PRIORIDADES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-              {horizonte && <label>Vencimientos hasta<select name="dias" defaultValue={dias}>{horizonte.opciones.map((x) => <option key={x} value={x}>{x} días{x === HORIZONTE_PENDIENTES ? ', igual que Pendientes' : ', ampliado'}</option>)}</select></label>}
+              {horizonte && <label>Vencimientos hasta<select name="dias" defaultValue={dias}>{horizonte.opciones.map((x) => <option key={x} value={x}>{x === SIN_LIMITE ? 'Todos, sin límite' : `${x} días${x === HORIZONTE_PENDIENTES ? ', igual que Pendientes' : ', ampliado'}`}</option>)}</select></label>}
               <button className="boton secundario">Aplicar</button>
               {(conFiltro || amplio) && <Link className="boton secundario" href={conFiltros(ruta, { ...fijos, dias: undefined })}>Quitar filtros</Link>}
             </form>
@@ -91,7 +91,7 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
               <table className="tra-tabla">
                 <thead><tr><th>Prioridad</th><th>Pendiente</th><th>Módulo</th><th>Responsable</th><th>Plazo</th><th>Acción</th></tr></thead>
                 <tbody>
-                  {filas.slice(0, 200).map((p) => (
+                  {filas.slice(0, maximo).map((p) => (
                     <tr key={p.clave}>
                       <td data-t="Prioridad"><span className={`tra-prioridad ${p.prioridad}`}>{PRIORIDADES[p.prioridad]}</span></td>
                       <td data-t="Pendiente"><strong>{p.titulo}</strong>{p.detalle && !sinDetalle ? <span className="tra-detalle">{p.detalle}</span> : null}</td>
@@ -107,7 +107,7 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
           )}
         </section>
         <p className="tra-pie">
-          {filas.length > 200 ? `Se muestran 200 de ${filas.length}. ` : `${filas.length} ${filas.length === 1 ? 'pendiente' : 'pendientes'}. `}
+          {filas.length > maximo ? `Se muestran ${maximo} de ${filas.length}. ` : `${filas.length} ${filas.length === 1 ? 'pendiente' : 'pendientes'}. `}
           {permisos.vePendientes && <Link href="/pendientes?v=abiertas">Abrir el centro de alarmas</Link>}
         </p>
       </div>

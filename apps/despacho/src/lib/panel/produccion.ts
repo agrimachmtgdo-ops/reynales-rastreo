@@ -6,7 +6,7 @@ import { fechaBo } from '../fechas.ts';
 import { resumenCumplimiento, type Cumplimiento } from '../planAprobado.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
 import type { TurnoManoObra } from '../manoObra.ts';
-import { balancePeriodo, faltantes, partesConsumo, tablaDosCifras, tablaRespaldo, tablasBalance, type EnProceso, type EventoBalance } from './balance.ts';
+import { NO_PRUEBA, balancePeriodo, consumoCircular, faltantes, partesConsumo, tablaDosCifras, tablaRespaldo, tablasBalance, type EnProceso, type EventoBalance } from './balance.ts';
 import { FALTA, certezaDe, cifra, kgCelda, num, sinCifra, suma, type CeldaTabla, type Falta, type Grafico, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 import { cambio, textoTramo, type Periodo } from './periodo.ts';
 
@@ -41,8 +41,17 @@ export function indicadorProduccion(l: ResumenLinea, previa: ResumenLinea | unde
   };
 }
 
-/** Rendimiento: solo se muestra con el balance cerrado. Un balance provisional no da un rendimiento definitivo. */
-export function indicadorRendimiento(l: ResumenLinea, p: Periodo): Indicador {
+/**
+ * Rendimiento: solo se muestra con el balance cerrado. Un balance provisional no da un rendimiento definitivo. Y si el consumo se calculó a partir de lo
+ * producido, la división devuelve ese mismo supuesto: es un rendimiento aparente, siempre por validar, y nunca una medida de la planta ni de su gente.
+ */
+export function indicadorRendimiento(l: ResumenLinea, p: Periodo, d?: Pick<DatosProduccion, 'eventos' | 'turnos' | 'proceso'>): Indicador {
+  const ts = d?.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto') ?? [], circular = !!d?.eventos && consumoCircular(d.eventos, new Set(ts.map((t) => t.id))) > 0;
+  if (conRegistro(l) && circular) {
+    const b = balancePeriodo(ts, d!.eventos!, l.estimado, d!.proceso ?? []), aparente = { id: `rendimiento-${l.codigo ?? l.linea_id}`, nombre: `Rendimiento aparente, ${rotulo(l)}`, unidad: '%' as const, certeza: 'estimado' as const, alcance: 'Todo lo que salió sobre todo lo que entró', fuente: FUENTE, corte: textoTramo(p), enlace: '/produccion/balance' };
+    if (!b.entra || b.sinEntradas > 0) return sinCifra(aparente, 'insuficiente', `Hay días producidos sin entrada anotada. ${NO_PRUEBA}`);
+    return { ...aparente, valor: (b.sale / b.entra) * 100, falta: 'validacion', nota: `${NO_PRUEBA} El consumo se estimó a partir de lo producido: el resultado repite ese supuesto.`, tono: 'neutro' };
+  }
   const base = { id: `rendimiento-${l.codigo ?? l.linea_id}`, nombre: `Rendimiento de ${rotulo(l)}`, unidad: '%' as const, certeza: 'calculado' as const, alcance: 'Producto terminado sobre soya consumida', fuente: 'Cierre del día', corte: textoTramo(p), enlace: '/produccion/balance' };
   if (!conRegistro(l)) return sinCifra(base, 'registro', 'No hay turnos en el período.');
   if (l.estimado) return sinCifra(base, 'insuficiente', 'La producción de esta línea es estimada: el sistema calcula el rendimiento, no lo mide.');
@@ -142,7 +151,7 @@ export function tablaTurnos(d: DatosProduccion): Tabla {
 }
 
 /** Con esto y la producción se puede sacar cuánto queda en un silo o cuánta soya hay. */
-const REVELA = /^(entradas|soya|diferencia|envasado|his|descarte|merma)/;
+const REVELA = /^(entradas|soya|diferencia|rendimiento|envasado|his|descarte|merma)/;
 export function seccionesProduccion(d: DatosProduccion, p: Periodo, hoy: string): Seccion[] {
   const previa = (l: ResumenLinea) => d.previas?.find((x) => x.linea_id === l.linea_id);
   const horas = (l: ResumenLinea): Indicador => {
@@ -160,7 +169,7 @@ export function seccionesProduccion(d: DatosProduccion, p: Periodo, hoy: string)
     ...d.lineas.map((l): Seccion => ({
       titulo: l.linea, nota: d.oculto ? `${d.oculto.nota} Tampoco se muestran consumos ni envasado, porque con ellos se deduce un saldo.` : l.estimado ? 'Producción estimada por horas. Envasar es trasladar de silo a saco: no es otra producción.' : 'Producción declarada en sacos.',
       indicadores: ver([
-        indicadorEntradas(l, d, p), indicadorSoya(l, d, p), ...(d.eventos !== undefined ? [indicadorDiferencia(l, d, p)] : []), indicadorRendimiento(l, p), horas(l),
+        indicadorEntradas(l, d, p), indicadorSoya(l, d, p), ...(d.eventos !== undefined ? [indicadorDiferencia(l, d, p)] : []), indicadorRendimiento(l, p, d), horas(l),
         ...(l.estimado && l.harina ? [((): Indicador => {
           const v = num(l.harina.envasado_silo_kg), base = { id: 'envasado', nombre: 'Harina envasada desde silo', unidad: 'kg' as const, certeza: 'declarado' as const, alcance: 'Traslado a sacos o big bags; no suma a la producción', fuente: 'Envasado', corte: textoTramo(p), enlace: '/produccion/envasado' };
           return v ? { ...base, valor: v, tono: 'neutro' } : sinCifra(base, 'registro', 'No hay envasados registrados en el período.');

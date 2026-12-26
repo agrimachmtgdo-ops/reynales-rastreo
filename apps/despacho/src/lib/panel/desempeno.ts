@@ -40,7 +40,7 @@ export function seccionesDesempeno(d: DatosDesempeno, p: Periodo): Seccion[] {
   const jefes = new Map<string, TurnoRegistro[]>();
   for (const x of cerrados) { const k = x.jefe ?? 'Sin jefe anotado'; jefes.set(k, [...(jefes.get(k) ?? []), x]); }
   const personas: Tabla = {
-    id: 'jefes', titulo: 'Registro de turnos por jefe', nota: 'Son hechos para conversar, no una calificación. Un registro tardío no dice por qué ocurrió.', columnas: [{ t: 'Jefe de turno' }, { t: 'Turnos cerrados', der: true }, { t: 'Registrados a tiempo', der: true }, { t: 'Registrados tarde', der: true }, { t: 'Devueltos o reabiertos', der: true }],
+    id: 'jefes', titulo: 'Registro de turnos por jefe', nota: 'Son hechos para conversar, no una calificación. Un registro tardío no dice por qué ocurrió. Aquí no entra ningún rendimiento: mientras el consumo se estime a partir de lo producido, el rendimiento es aparente y no evalúa a nadie.', columnas: [{ t: 'Jefe de turno' }, { t: 'Turnos cerrados', der: true }, { t: 'Registrados a tiempo', der: true }, { t: 'Registrados tarde', der: true }, { t: 'Devueltos o reabiertos', der: true }],
     filas: [...jefes.entries()].sort(([a], [b]) => a.localeCompare(b, 'es')).map(([j, xs]) => { const v = xs.filter((x) => x.registro_tardio || x.cierre_tardio).length, c = xs.filter((x) => x.devuelto || x.reabierto).length; return [{ t: j }, { t: String(xs.length), v: xs.length }, { t: String(xs.length - v), v: xs.length - v }, { t: String(v), v }, { t: String(c), v: c }]; }),
     vacio: 'No hay turnos cerrados en el período.', enlace: { t: 'Abrir turnos', href: '/produccion/turnos' },
   };
