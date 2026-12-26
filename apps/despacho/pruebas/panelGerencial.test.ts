@@ -290,6 +290,9 @@ test('finanzas: nada es definitivo con saldos, facturas o precios pendientes', (
   const pagar = indicadorPagar(finanzas);
   assert.deepEqual([pagar.valor, textoValor(pagar)], [null, 'Pendiente de registro'], 'cero con soya sin precio no es cero');
   assert.equal(indicadorPagar({ ...finanzas, soyaSinPrecio: { lotes: 0, kg: 0 } }).valor, 0, 'cero comprobado sí es cero');
+  const caida = indicadorPagar({ ...finanzas, soyaSinPrecio: null });
+  assert.deepEqual([caida.valor, caida.falta], [null, 'lectura'], 'si no se pudo leer la soya sin precio, el cero no está comprobado');
+  assert.deepEqual([indicadorPagar({ ...finanzas, pagar: cartera(500, 0), soyaSinPrecio: null }).falta, indicadorCobrar({ ...finanzas, cobrar: [], porFacturar: null }).falta], ['validacion', 'lectura']);
   assert.equal(textoValor(indicadorMargen(finanzas, p)), 'Información insuficiente');
 });
 test('finanzas: sin permiso no hay ningún monto en tarjetas, vistas ni informe', () => {
@@ -406,4 +409,11 @@ test('menú: el panel se agrega solo prendido y solo a Gerencia; «Mi trabajo de
   { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, NEXT_PUBLIC_PANEL_GERENCIAL: prendido ? '1' : '' }, encoding: 'utf8' }).stdout);
   for (const x of ['administrador', 'gerencia']) { assert.deepEqual(inicio(true, x), ['/inicio', '/pendientes']); assert.deepEqual(inicio(false, x), ['/pendientes']); }
   assert.deepEqual(inicio(true, 'comercial'), ['/pendientes']);
+});
+
+test('si el plan no se pudo leer, no se afirma que algo está fuera del plan', () => {
+  const xs = coberturaPedidos(f.compromisos as never, { aprobado: null, diasLiberacion: new Map(), producidoHoy: new Map(), bases: new Map(), demanda: [] }, HOY, undefined, false);
+  assert.match(xs.find((x) => x.sinPlan > 0)!.motivo, /no se pudo leer el plan/);
+  const fila = tablaPedidos(xs, false).filas.find((x) => x[0]!.t === 'PED-2')!;
+  assert.deepEqual([fila[8]!.v, fila[9]!.v], [null, null]);
 });

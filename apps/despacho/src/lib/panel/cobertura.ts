@@ -20,6 +20,7 @@ export interface Cubierto {
   /** En sacos, reservado o asignado. */ sacos: number; /** Liberado a granel: falta envasar. */ envasar: number; /** Producido, sin decisión de Calidad. */ liberar: number;
   /** Por producir que el plan aprobado llega a cubrir. */ plan: number; /** Primer día en que lo planificado para este pedido está completo y liberado. */ planListo: string | null;
   /** Por producir que ningún día aprobado cubre. */ sinPlan: number;
+  /** false: el plan no se pudo leer. */ planLeido?: boolean;
   nivel: Nivel; motivo: string;
 }
 const k = (v: unknown) => Math.max(0, Number(v) || 0);
@@ -37,7 +38,7 @@ export function planLiberado(plan: PlanPanel, hoy: string): Map<string, { listo:
 }
 
 const PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1 };
-export function coberturaPedidos(cs: Compromiso[], plan: PlanPanel, hoy: string, sinRespaldo: Map<string, number> = new Map()): Cubierto[] {
+export function coberturaPedidos(cs: Compromiso[], plan: PlanPanel, hoy: string, sinRespaldo: Map<string, number> = new Map(), planLeido = true): Cubierto[] {
   const libre = planLiberado(plan, hoy), detenido = new Map(sinRespaldo);
   return cs.filter((c) => k(c.reservado_kg) + k(c.por_reservar_kg) > 0).sort((a, b) => a.fecha.localeCompare(b.fecha) || (PRIORIDAD[a.prioridad] ?? 2) - (PRIORIDAD[b.prioridad] ?? 2)).map((c): Cubierto => {
     const pide = k(c.reservado_kg) + k(c.por_reservar_kg), malas = Math.min(k(c.reservado_kg), detenido.get(c.id) ?? 0), sacos = Math.min(pide, k(c.reservado_kg) - malas + k(c.disponible_kg)), liberar = k(c.por_liberar_kg) + malas, producir = k(c.por_producir_kg);
@@ -45,7 +46,7 @@ export function coberturaPedidos(cs: Compromiso[], plan: PlanPanel, hoy: string,
     detenido.set(c.id, (detenido.get(c.id) ?? 0) - malas);
     let falta = producir, planListo: string | null = null;
     for (const d of libre.get(base) ?? []) { if (falta <= 0) break; const usa = Math.min(falta, d.kg); if (usa > 0) { d.kg -= usa; falta -= usa; planListo = d.listo; } }
-    const cub = { c, pide, sinRespaldo: malas, sacos, envasar, liberar, plan: producir - falta, planListo, sinPlan: falta };
+    const cub = { c, pide, sinRespaldo: malas, sacos, envasar, liberar, plan: producir - falta, planListo, sinPlan: falta, planLeido };
     return { ...cub, ...riesgo(cub, hoy) };
   });
 }
@@ -54,6 +55,7 @@ function riesgo(x: Omit<Cubierto, 'nivel' | 'motivo'>, hoy: string): { nivel: Ni
   const f = x.c.fecha, pronto = f <= sumarDias(hoy, 7);
   if (f < hoy) return { nivel: 'alto', motivo: x.sacos >= x.pide ? 'Venció con el producto listo en sacos' : `Venció y faltan ${cifra(x.pide - x.sacos, 'kg')} en sacos` };
   if (x.sinRespaldo > 0) return { nivel: 'alto', motivo: `${cifra(x.sinRespaldo, 'kg')} reservados están detenidos por Calidad` };
+  if (x.sinPlan > 0 && x.planLeido === false) return { nivel: 'alto', motivo: `${cifra(x.sinPlan, 'kg')} por producir y no se pudo leer el plan` };
   if (x.sinPlan > 0) return { nivel: 'alto', motivo: `${cifra(x.sinPlan, 'kg')} no están en el plan aprobado` };
   if (x.planListo && x.planListo >= f) return { nivel: 'alto', motivo: `Cumpliendo el plan, estaría liberado recién el ${fechaBo(x.planListo)}` };
   if (x.envasar + x.liberar > 0 && f <= sumarDias(hoy, 2)) return { nivel: 'alto', motivo: `Entrega inmediata y faltan ${cifra(x.envasar + x.liberar, 'kg')} por liberar o envasar` };
@@ -73,7 +75,7 @@ export function tablaPedidos(xs: Cubierto[], oculto: boolean): Tabla {
     columnas: [{ t: 'Pedido' }, { t: 'Cliente' }, { t: 'Producto y presentación' }, { t: 'Entrega' }, { t: 'Por cargar', der: true }, ...(oculto ? [] : [{ t: 'En sacos', der: true }, { t: 'Por envasar', der: true }, { t: 'Por liberar', der: true }, { t: 'En el plan', der: true }, { t: 'Sin plan', der: true }, { t: 'Riesgo' }])],
     filas: xs.map((x): CeldaTabla[] => [
       { t: x.c.venta, enlace: x.c.tipo === 'pedido' ? `/pedidos/${x.c.id}` : undefined }, { t: x.c.cliente ?? 'Sin cliente' }, { t: `${x.c.producto}, ${presentacion(x.c.presentacion).toLowerCase()}` }, { t: fechaBo(x.c.fecha) }, kgCelda(x.pide),
-      ...(oculto ? [] : [kgCelda(x.sacos), kgCelda(x.envasar), kgCelda(x.liberar), kgCelda(x.plan), { ...kgCelda(x.sinPlan), tono: x.sinPlan > 0 ? 'alerta' as const : undefined }, { t: `${NIVEL[x.nivel]}. ${x.motivo}`, tono: TONO[x.nivel] }]),
+      ...(oculto ? [] : [kgCelda(x.sacos), kgCelda(x.envasar), kgCelda(x.liberar), ...(x.planLeido === false && x.sinPlan > 0 ? [kgCelda(null, 'lectura'), kgCelda(null, 'lectura')] : [kgCelda(x.plan), { ...kgCelda(x.sinPlan), tono: x.sinPlan > 0 ? 'alerta' as const : undefined }]), { t: `${NIVEL[x.nivel]}. ${x.motivo}`, tono: TONO[x.nivel] }]),
     ]), vacio: 'No hay ventas con producto por cargar.', enlace: { t: 'Abrir compromisos', href: '/existencias/compromisos' },
   };
 }

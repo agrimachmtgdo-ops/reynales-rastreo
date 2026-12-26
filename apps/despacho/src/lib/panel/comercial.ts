@@ -60,7 +60,7 @@ export function indicadorDespachos(d: Pick<DatosComercial, 'despachos' | 'despac
 }
 
 /** Pedidos con su cobertura; null si no se puede mostrar. */
-const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy' | 'sinRespaldo'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy, d.sinRespaldo ?? undefined));
+const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy' | 'sinRespaldo'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy, d.sinRespaldo ?? undefined, !!d.plan));
 const SIN_PLAN: PlanPanel = { aprobado: null, diasLiberacion: new Map(), producidoHoy: new Map(), bases: new Map(), demanda: [] };
 
 /** Parte de lo que falta cargar que ya está en sacos y asignada (F05). Lo demás no es todo por producir: la nota lo reparte. */
@@ -83,7 +83,8 @@ function indicadoresCobertura(d: DatosComercial): Indicador[] {
     { ...base('cubre-hoy', 'Cubierto con lo que hay', 'En sacos, más lo que falta envasar y liberar'), valor: t.sacos + t.envasar + t.liberar, meta: `De ${cifra(t.pide, 'kg')} por cargar`, tono: 'neutro' },
     d.plan === null ? sinCifra(base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), 'lectura', 'No se pudo leer el plan.')
       : sinPlan ? sinCifra(base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), 'registro', 'No hay plan aprobado.') : { ...base('cubre-plan', 'Cubierto con producción programada', 'Proyección con el plan aprobado'), certeza: 'calculado', valor: t.plan, falta: 'validacion', nota: 'Vale si el plan se cumple y Calidad libera a tiempo.', tono: 'neutro' },
-    { ...base('sin-plan', 'Sin producción programada', 'Por producir y fuera del plan aprobado'), certeza: 'calculado', valor: t.sinPlan, tono: t.sinPlan > 0 ? 'alerta' : 'bien' },
+    d.plan === null && t.sinPlan > 0 ? sinCifra(base('sin-plan', 'Sin producción programada', 'Por producir y fuera del plan aprobado'), 'lectura', `${cifra(t.sinPlan, 'kg')} por producir: no se pudo leer si están en el plan.`)
+      : { ...base('sin-plan', 'Sin producción programada', 'Por producir y fuera del plan aprobado'), certeza: 'calculado', valor: t.sinPlan, tono: t.sinPlan > 0 ? 'alerta' : 'bien' },
     { ...base('en-riesgo', 'Pedidos en riesgo', 'Vencidos, sin plan o que llegan tarde'), unidad: 'casos', certeza: 'calculado', valor: t.alto, meta: `De ${t.pedidos} por cargar`, tono: t.alto > 0 ? 'alerta' : 'bien' },
   ];
 }

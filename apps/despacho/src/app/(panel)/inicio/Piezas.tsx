@@ -107,7 +107,7 @@ export function TablaPanel({ t }: { t: Tabla }) {
       {t.filas.length > MAX_FILAS && <p className="pg-nota">Se muestran {MAX_FILAS} de {t.filas.length}. El Excel lleva todas.</p>}
     </>
   );
-  if (t.plegada) return <details className="pg-bloque pg-plegada"><summary><strong>{t.titulo}</strong><span>{t.filas.length} {t.filas.length === 1 ? 'renglón' : 'renglones'}</span></summary>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}{cuerpo}</details>;
+  if (t.plegada) return <details className="pg-bloque pg-plegada"><summary><strong>{t.titulo}</strong><span>{t.filas.length === 0 ? t.vacio : `${t.filas.length} ${t.filas.length === 1 ? 'renglón' : 'renglones'}`}</span></summary>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}{cuerpo}</details>;
   return (
     <section className="pg-bloque" aria-labelledby={`pg-${t.id}`}>
       <header><h3 id={`pg-${t.id}`}>{t.titulo}</h3>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}</header>
