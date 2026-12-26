@@ -48,7 +48,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   return (
     <div className="pg">
       <header className="pg-cabeza">
-        <div className={resumen ? 'rg-cabeza' : undefined}><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1>{resumen ? <div className="rg-corte"><Planta planta={planta} /><span>{ahora}, hora de Bolivia</span></div> : <p>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</p>}</div>
+        {resumen ? <div className="rg-cabeza"><div><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1><p className="rg-corte">{ahora}, hora de Bolivia</p></div><Planta planta={planta} /></div> : <div><h1>{nombreVista(vista)}</h1><p>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</p></div>}
         {conPeriodo && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} />}
         <div className="pg-accesos">{!monitor && APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir(a.id)} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}
           {resumen && <><Link className={`boton secundario rg-monitor${monitor ? '' : ' rg-grande-solo'}`} href={conFiltros('/inicio', { ...fijos, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : 'Vista para monitor'}</Link><PantallaCompleta /></>}</div>
@@ -73,7 +73,7 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta, monitor 
   }
   if (monitor) {
     const m = await leerPanel(supabase, acceso, p, hoy, PARTES_MONITOR);
-    return <><AvisoLectura /><p className="pg-nota">Vista para un monitor compartido: sin montos, saldos, nombres ni evaluaciones. La sesión sigue siendo la suya: no deje el teclado al alcance de otros.</p><Lineas xs={m.planta ? lineasHoy(m.produccion?.lineas ?? [], m.planta) : []} monitor /><DecisionesMonitor lista={decisionesDe(m).slice(0, MAX_DECISIONES)} /><div className="rg-fuentes"><Frescura leido={m.leido} hora={fechaHoraBo(m.leido).slice(11)} /></div></>;
+    return <><AvisoLectura /><p className="pg-nota">Vista para un monitor compartido: sin montos, saldos, nombres ni evaluaciones. La sesión sigue siendo la suya: no deje el teclado al alcance de otros.</p><Lineas xs={m.planta ? lineasHoy(m.produccion?.lineas ?? [], m.planta) : []} monitor /><DecisionesMonitor lista={decisionesDe(m).slice(0, MAX_DECISIONES)} /><div className="rg-fuentes"><Frescura leido={m.leido} /></div></>;
   }
   const d = await leerPanel(supabase, acceso, p, hoy, deVista ? PARTES[vista] : PARTES.resumen);
   const decisiones = decisionesDe(d), ss = deVista ? secciones(vista, d) : [];
@@ -98,7 +98,7 @@ function Resumido({ d, p, hoy, fijos, ss, decisiones }: { d: Awaited<ReturnType<
   const de = (t: string) => ss.find((s) => s.titulo === t)?.indicadores ?? [], plegadas = ss.filter((s) => !['Operación y compromisos', 'Líneas hoy'].includes(s.titulo)).map((s) => (s.titulo === 'Desempeño operativo' ? { ...s, indicadores: s.indicadores?.filter((i) => i.id === 'plan') } : s));
   return (
     <>
-      <Fuentes fuentes={d.fuentes} hoy={fechaBo(hoy)}><Frescura leido={d.leido} hora={fechaHoraBo(d.leido).slice(11)} /><a className="rg-datos" href="#confianza">{flojas ? `${flojas} de ${ocho.length} cifras provisionales` : 'Datos completos'}<span aria-hidden="true"> ↓</span></a></Fuentes>
+      <Fuentes fuentes={d.fuentes} hoy={fechaBo(hoy)}><Frescura leido={d.leido} /><a className="rg-datos" href="#confianza">{flojas ? `${flojas} de ${ocho.length} cifras provisionales` : 'Datos completos'}<span aria-hidden="true"> ↓</span></a></Fuentes>
       <Lineas xs={d.planta ? lineasHoy(d.produccion?.lineas ?? [], d.planta) : []} />
       <div className="rg-dos">
         <DecisionesHoy lista={decisiones.slice(0, MAX_DECISIONES)} total={lista.length} asuntos={decisiones.length} conError={!d.pendientes || d.pendientes.sinLeer.length > 0} bandeja={pendientes()}

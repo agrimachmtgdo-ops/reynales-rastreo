@@ -26,9 +26,9 @@ export function PantallaCompleta() {
   return <button type="button" className="boton secundario rg-grande-solo" onClick={pulsar}>{modo === 'no' ? 'Pantalla completa' : modo === 'completa' ? 'Salir de pantalla completa' : 'Salir de vista ampliada'}</button>;
 }
 
-/** Cuánto hace que se leyeron los datos. Pasados 15 minutos avisa y ofrece volver a leer. */
-export function Frescura({ leido, hora }: { leido: string; hora: string }) {
+/** El encabezado ya dice el corte. Si la pantalla quedó abierta más de 15 minutos, avisa y ofrece volver a leer. */
+export function Frescura({ leido }: { leido: string }) {
   const [min, setMin] = useState(0), { refresh } = useRouter();
   useEffect(() => { const c = () => setMin(Math.max(0, Math.floor((Date.now() - Date.parse(leido)) / MIN))); c(); const t = setInterval(c, MIN / 2); return () => clearInterval(t); }, [leido]);
-  return min < 15 ? <span>Leído a las {hora}</span> : <span className="rg-vencido" role="status">Datos de hace {min < 120 ? `${min} minutos` : `${Math.floor(min / 60)} horas`} <button type="button" className="boton secundario" onClick={refresh}>Actualizar</button></span>;
+  return min < 15 ? null : <span className="rg-vencido" role="status">Datos de hace {min < 120 ? `${min} minutos` : `${Math.floor(min / 60)} horas`} <button type="button" className="boton secundario" onClick={refresh}>Actualizar</button></span>;
 }
