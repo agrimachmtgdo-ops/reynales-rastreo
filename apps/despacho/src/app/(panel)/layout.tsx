@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { moduloActivo } from '@/lib/perfiles';
+import { enPiloto } from '@/lib/panel/piloto';
 import '@/componentes/avisosCabecera.css';
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
@@ -37,7 +38,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   const conWhatsApp = permisos.vePrecios && moduloActivo(permisos, 'whatsapp');
   const conTareas = permisos.vePrecios && moduloActivo(permisos, 'comercial');
   return (
-    <MarcoPanel nombre={nombre} permisos={permisos} planta={(empresa as { ciudad: string | null } | null)?.ciudad?.trim() || null}
+    <MarcoPanel nombre={nombre} permisos={{ ...permisos, panelPiloto: enPiloto(user.sub, process.env.PANEL_GERENCIAL_PILOTO) }} planta={(empresa as { ciudad: string | null } | null)?.ciudad?.trim() || null}
       // Avisos 15/45 de WhatsApp y de tareas vencidas para quien atiende (administración, gerencia, comercial).
       // Campana del centro de alarmas (E1) para gerencia y administración.
       // Revisión 12-dic-2026: los tres avisos son botones compactos en la cabecera de todas las páginas (antes, franjas apiladas).

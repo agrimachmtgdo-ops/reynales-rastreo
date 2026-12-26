@@ -78,7 +78,8 @@ export default function PaginaLogin() {
       return;
     }
     // El botón sigue en «Ingresando…» hasta que el tablero termine de abrir.
-    router.replace('/');
+    // Con el Panel gerencial prendido, Gerencia entra a su Inicio; quien no tiene acceso pasa a la pantalla de siempre.
+    router.replace(process.env.NEXT_PUBLIC_PANEL_GERENCIAL === '1' ? '/inicio' : '/');
     router.refresh();
   }
 

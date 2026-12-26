@@ -176,10 +176,15 @@ export async function opcionesDespacho(supabase: Cliente): Promise<OpcionesDespa
 }
 
 /** Todo lo que usan la pantalla, el Excel y el PDF, con los mismos filtros. */
-export async function cargarReporteDespachos(supabase: Cliente, f: FiltrosDespacho) {
-  const [d, p, opciones] = await Promise.all([cargarDespachos(supabase, f.desde, f.hasta), cargarProgramado(supabase, f.desde, f.hasta), opcionesDespacho(supabase)]);
+/** Filas y totales, sin las listas de los filtros. */
+export async function leerDespachos(supabase: Cliente, f: FiltrosDespacho) {
+  const [d, p] = await Promise.all([cargarDespachos(supabase, f.desde, f.hasta), cargarProgramado(supabase, f.desde, f.hasta)]);
   const filas = aplicarFiltros(d.camiones, f);
-  return { filas, t: totales(filas), programado: toneladasProgramadas(p.envios, f), opciones, error: d.error ?? p.error };
+  return { filas, t: totales(filas), programado: toneladasProgramadas(p.envios, f), error: d.error ?? p.error };
+}
+export async function cargarReporteDespachos(supabase: Cliente, f: FiltrosDespacho) {
+  const [r, opciones] = await Promise.all([leerDespachos(supabase, f), opcionesDespacho(supabase)]);
+  return { ...r, opciones };
 }
 
 /** Nombre de quien genera el reporte (para el PDF, el Excel y la impresión). */
