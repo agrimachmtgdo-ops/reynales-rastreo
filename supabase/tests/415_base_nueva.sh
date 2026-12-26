@@ -22,11 +22,13 @@ HORARIO=20271005000100_mercado_sunat_horario.sql
 # Revisor del cierre de turno (IA1): agrega una tarea (apagada) a la lista. En la base A se aplica al final.
 IA1=20280420000100_revisor_turno_ia1.sql
 # Producción (23-dic-2026): redefinen funciones que crea o cambia IA1; en la base A van después de ella.
-TRAS_IA1="20280515000100_aprobacion_excepcional_turno.sql 20280517000100_dispositivos_en_servicio.sql 20280518000100_extrusion_continua.sql 20280519000100_soya_leche_balance.sql 20280521000100_his_ext_por_registro.sql 20280522000100_inventario_al_corte.sql 20280523000100_his_ext_provisional.sql 20280526000100_origen_horas_produccion.sql 20280529000100_confiabilidad_planta.sql 20280530000100_calidad_rechazo_reproceso.sql 20280531000100_conteo_detallado.sql 20280607000100_cierre_dia_captura.sql"
+TRAS_IA1="20280515000100_aprobacion_excepcional_turno.sql 20280517000100_dispositivos_en_servicio.sql 20280518000100_extrusion_continua.sql 20280519000100_soya_leche_balance.sql 20280521000100_his_ext_por_registro.sql 20280522000100_inventario_al_corte.sql 20280523000100_his_ext_provisional.sql 20280526000100_origen_horas_produccion.sql 20280528000100_silos_harina_conteo_reparto.sql 20280529000100_confiabilidad_planta.sql 20280530000100_calidad_rechazo_reproceso.sql 20280531000100_conteo_detallado.sql 20280607000100_cierre_dia_captura.sql"
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 # La revisión de turnos de harina redefine una función de HIS-EXT: en la base A va después de todas las anteriores.
 TRAS_IA1+=" 20280716000100_revision_turno_hise.sql"
+# Las de silos de harina van después, en su orden: usan el reparto por hora, que redefine la misma función que las anteriores.
+TRAS_IA1+=" 20280720000100_existencias_silos_harina.sql 20280721000100_silos_rebalse_simulacion.sql 20280722000100_envasado_horarios.sql 20280723000100_silos_capacidad_medida.sql"
 TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
