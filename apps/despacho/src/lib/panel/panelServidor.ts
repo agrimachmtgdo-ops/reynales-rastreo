@@ -28,6 +28,7 @@ import { ultimaSalida, ultimaVenta, type DatosComercial, type FacturaAdjunta, ty
 import type { DatosDesempeno, TurnoRegistro } from './desempeno';
 import type { DatosFinanzas, LoteSoya } from './finanzas';
 import { saldosOcultos, type DatosInventario } from './inventario';
+import { leerAlmacen } from './inventariosServidor';
 import { conLecturaUnica } from './lecturaUnica';
 import { num, type Fuente } from './modelo';
 import { tramos, type Periodo } from './periodo';
@@ -64,10 +65,12 @@ export async function accesoPanel(supabase: Cliente, permisos: Permisos): Promis
   return enPiloto(data.user?.id, process.env.PANEL_GERENCIAL_PILOTO) ? ({ permisos } as Acceso) : null;
 }
 
+/** Quien puede anotar en un conteo: el que opera planta y también el que registra lotes. Es la misma regla de la base para anotar. */
+const puedeContar = (p: Permisos) => p.operaPlanta || p.registraLotes;
 /** ¿Esta persona tiene que contar a ciegas ahora? Sin respuesta de la base, se supone que sí. */
 export async function conteoACiegas(supabase: Cliente, permisos: Permisos): Promise<boolean> {
   const { data, error } = await supabase.rpc('existencias_silos_harina');
-  return !!saldosOcultos({ silos: error ? null : (data as ExistenciasSilos | null), cuenta: permisos.operaPlanta });
+  return !!saldosOcultos({ silos: error ? null : (data as ExistenciasSilos | null), cuenta: puedeContar(permisos) });
 }
 
 /** Lo que el panel necesita del plan: lo aprobado, los días de liberación y la demanda por fecha. No vuelve a planificar. */
@@ -140,10 +143,10 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   /** El día de planta en curso. Es siempre el de ahora, aunque se mire otro período. La señal de un horómetro en prueba no se lee. */
   const planta = async (): Promise<DatosHoy | null | undefined> => {
     if (!con('hoy')) return undefined;
-    const dia = diaPlanta(leido), deHoy = { p_desde: dia, p_hasta: dia }, desde = sumarDias(dia, -7);
+    const dia = diaPlanta(leido), deHoy = { p_desde: dia, p_hasta: dia }, desde = sumarDias(dia, -7), turnosDesde = con('conteo') ? sumarDias(dia, -29) : desde;
     const [r, t, e, c, dis, par] = await Promise.all([
       supabase.rpc('resumen_produccion', deHoy),
-      supabase.from('turnos_planta').select('id, linea_id, fecha, estado, hora_inicio, hora_fin, abierto_en, cerrado_en, devuelto_en, registro_tardio, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre, hora_inicio, hora_fin), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', desde).order('fecha', { ascending: false }).order('id').limit(200),
+      supabase.from('turnos_planta').select('id, linea_id, fecha, estado, hora_inicio, hora_fin, abierto_en, cerrado_en, devuelto_en, registro_tardio, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre, hora_inicio, hora_fin), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', turnosDesde).order('fecha', { ascending: false }).order('id').limit(400),
       supabase.from('eventos_turno').select('registrado_en, turno_id, tipo, kg, turno:turnos_planta!inner(linea_id)').is('anulado_en', null).gte('registrado_en', `${desde}T00:00:00Z`).order('registrado_en', { ascending: false }).order('id').limit(1000),
       supabase.rpc('cumplimiento_plan', deHoy), supabase.from('iot_devices').select('equipo_id, estado, equipo:equipos_planta(linea_id)').eq('activo', true),
       supabase.rpc('paradas_produccion', { p_desde: sumarDias(dia, -1), p_hasta: dia, p_linea: null }),
@@ -297,8 +300,11 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
     return m;
   };
 
-  const [pr, si, co, re, ve, di, pe, de, pl, ce, rm] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta(), centro(), reservasMalas()]);
-  const cuenta = permisos.operaPlanta, oculto = saldosOcultos({ silos: si, cuenta });
+  /** Lotes por ubicación, Calidad y conteo. Primero se comprueba el conteo a ciegas: si lo hay, no se consulta nada de esto. */
+  const almacen = async (): Promise<DatosPanel['almacen']> => (!con('almacen') ? undefined : saldosOcultos({ silos: await silos(), cuenta: puedeContar(permisos) }) ? null : leerAlmacen(supabase, con, leido, finanzas && permisos.veCostoPlanta));
+
+  const [pr, si, co, re, ve, di, pe, de, pl, ce, rm, al] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta(), centro(), reservasMalas(), almacen()]);
+  const cuenta = puedeContar(permisos), oculto = saldosOcultos({ silos: si, cuenta });
   if (pr) pr.oculto = oculto;
   if (di?.soyaSinPrecio && oculto) di.soyaSinPrecio = { ...di.soyaSinPrecio, kg: null };
   const inventario: DatosInventario | null = re && con('inventario') ? { silos: si, confiabilidad: re.conf, existencias: re.ex, compromisos: co, materias: re.plan.error ? null : re.plan.materiaPrima.materias,
@@ -318,5 +324,5 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   if (pe) fuentes.push(pe.sinLeer.length ? { nombre: 'Pendientes', dato: `Incompletos: faltan ${pe.sinLeer.join(' y ')}`, estado: 'error' } : { nombre: 'Pendientes', dato: `Al ${hora}`, estado: 'leida' });
   if (de) fuentes.push({ nombre: 'Desempeño', dato: de.tiempos && de.turnos ? `Al ${hora}` : 'No se pudo leer', estado: de.tiempos && de.turnos ? 'leida' : 'error' });
   if (oculto && !inventario) fuentes.push(oculto.falta === 'conteo' ? { nombre: 'Existencias', dato: 'Conteo físico abierto', estado: 'conteo' } : { nombre: 'Existencias', dato: 'No se pudo comprobar si hay un conteo', estado: 'error' });
-  return { hoy, periodo: p, leido, planta: pl, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes, ...(con('centro') ? { centro: ce, saldoSilos: { silos: si, cuenta } } : {}), cobertura };
+  return { hoy, periodo: p, leido, planta: pl, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes, ...(con('centro') ? { centro: ce, saldoSilos: { silos: si, cuenta } } : {}), cobertura, ...(con('almacen') ? { almacen: al } : {}) };
 }

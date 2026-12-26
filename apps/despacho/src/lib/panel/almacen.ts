@@ -1,0 +1,138 @@
+/**
+ * Panel gerencial · Inventarios y Calidad (01.03): qué hay en cada ubicación, lote por lote. Reúne lo que ya llevan los módulos de lotes, silos, Calidad y conteo; no guarda, no
+ * ajusta y no libera nada. Un kilo está en una sola ubicación y en un solo estado. Con un conteo a ciegas el servidor no lee nada de esto para quien cuenta.
+ */
+import { fechaBo, fechaHoraBo } from '../fechas.ts';
+import type { Retencion } from '../existencias.ts';
+import { nombrePresentacion } from '../lotes.ts';
+import type { CierreRegistrado } from './cierres.ts';
+import type { EnCurso } from './enCurso.ts';
+import { disponibles, type DatosInventario } from './inventario.ts';
+import { cifra, kgCelda, num, suma, type CeldaTabla, type Tabla, type Tono } from './modelo.ts';
+
+export interface LoteStock { id: string; codigo: string; producto_id: string; producto: string; clase: string; estado: string; origen: string; presentacion: string; kg: number; unidades: number | null; silo_id: string | null; nave: string | null; fecha: string; vence: string | null; creado: string; turno: boolean; deLote: boolean }
+export interface Sitio { id: string; codigo: string; nombre: string | null; tipo: string; capacidad: number | null; producto_id: string | null; producto: string | null; /** Es de la línea de harina. */ harina: boolean; /** Recibe HIS-EXT de los turnos: junta lo que está en big bags por la planta, no es un lugar físico. */ virtual: boolean }
+export interface Consumo { producto_id: string; fecha: string; kg: number }
+export interface AnalisisLote { n: number; ultimo: string | null; fuera: number }
+export interface CambioCalidad { lote_id: string; de: string; a: string; en: string; automatico: boolean }
+export interface DatosCalidad {
+  analisis: Map<string, AnalisisLote>; certificados: Map<string, { numero: string; emitido: string | null }>; cambios: CambioCalidad[]; retenciones: Retencion[] | null;
+  /** ¿El ERP impide cargar lo que Calidad no liberó? null: no se pudo leer. */ bloquea: boolean | null; /** Materia prima en espera de laboratorio al recibirla. */ cuarentena: boolean | null;
+  /** Análisis de los últimos 30 días, por semana. */ semanas: { desde: string; n: number; fuera: number }[]; /** Kilos que entraron a un lote después de su última liberación. */ tardias: { lote_id: string; en: string; kg: number }[];
+}
+export interface DatosConteo { general: { id: string; corte: string; estado: string }[] | null; semanal: { silo_id: string; semana: string; estado: string; en: string | null; dif_pct: number | null }[] | null; ajustes: number | null; respaldo: boolean | null; cierres: CierreRegistrado[] | null; cierreDesde: Map<string, string | null>; /** Camiones con lote asignado que no salieron, y los que van en camino. */ cargas: { situacion: string; mision: string; kg: number }[] | null }
+export interface CostoLote { lote_id: string; precio_t: number; moneda: string; de: string }
+export interface DatosValor { /** null: su cargo no ve costos o no se pudo leer. */ lotes: CostoLote[] | null; productos: { producto_id: string; usd_t: number; mes: string }[] | null }
+export interface DatosAlmacen { /** null: no se pudo leer. */ lotes: LoteStock[] | null; sitios: Sitio[]; consumos?: Consumo[] | null; calidad?: DatosCalidad | null; conteo?: DatosConteo | null; valor?: DatosValor | null }
+
+export type Familia = 'materia_prima' | 'aditivo' | 'terminado' | 'subproducto' | 'en_proceso';
+export const FAMILIA: Record<Familia, string> = { materia_prima: 'Materia prima', aditivo: 'Ingredientes', terminado: 'Producto terminado', subproducto: 'Subproductos y descarte', en_proceso: 'Producto en proceso' };
+export const familia = (l: Pick<LoteStock, 'clase'>): Familia => (l.clase in FAMILIA ? (l.clase as Familia) : 'en_proceso');
+/** Lo que decide Calidad. «Sin análisis» no es un estado del lote: es que nadie cargó ninguno. El ERP no tiene una liberación condicionada. */
+export type EstadoCalidad = 'sin-analisis' | 'en-analisis' | 'liberado' | 'retenido' | 'rechazado' | 'reproceso';
+export const ESTADO_CALIDAD: Record<EstadoCalidad, string> = { 'sin-analisis': 'Sin análisis', 'en-analisis': 'En análisis', liberado: 'Liberado', retenido: 'Retenido', rechazado: 'Rechazado', reproceso: 'En reproceso' };
+export function estadoCalidad(l: Pick<LoteStock, 'id' | 'estado'>, analisis?: Map<string, AnalisisLote>): EstadoCalidad {
+  switch (l.estado) { case 'liberado': return 'liberado'; case 'retenido': return 'retenido'; case 'rechazado': return 'rechazado'; case 'en_reproceso': return 'reproceso'; default: return analisis && !analisis.get(l.id)?.n ? 'sin-analisis' : 'en-analisis'; }
+}
+const TONO_CALIDAD: Record<EstadoCalidad, Tono> = { 'sin-analisis': 'atencion', 'en-analisis': 'atencion', liberado: 'bien', retenido: 'alerta', rechazado: 'alerta', reproceso: 'alerta' };
+export const celdaCalidad = (e: EstadoCalidad): CeldaTabla => ({ t: ESTADO_CALIDAD[e], tono: TONO_CALIDAD[e] });
+
+export type Sector = 'harina' | 'materia' | 'ingredientes' | 'naves' | 'otros';
+export const SECTOR: Record<Sector, string> = { harina: 'Silos de harina', materia: 'Silos de soya', ingredientes: 'Galpones de ingredientes', naves: 'Naves, producto en sacos', otros: 'Subproductos y otros depósitos' };
+export interface Ubicacion {
+  id: string; codigo: string; nombre: string; sector: Sector; virtual: boolean; capacidad: number | null; kg: number; pct: number | null; libre: number | null; exceso: number; lotes: LoteStock[]; productos: string[]; estados: { estado: EstadoCalidad; kg: number }[];
+  /** Último control físico: cuándo, cuánto y hace cuántos días. null: nunca se contó. */ fisico: { en: string; kg: number; dias: number; que: string } | null;
+}
+const DIA = 86_400_000;
+/** Cada ubicación con lo suyo. Lo que está en sacos se agrupa por nave; sin nave anotada queda «Sin ubicación», no se le inventa una. */
+export function ubicaciones(a: DatosAlmacen, inv: Pick<DatosInventario, 'confiabilidad' | 'leido'>): Ubicacion[] {
+  const lotes = (a.lotes ?? []).filter((l) => l.kg > 0.05), control = new Map((inv.confiabilidad?.silos ?? []).map((s) => [s.silo_id, s])), ahora = Date.parse(inv.leido);
+  const armar = (id: string, codigo: string, nombre: string, sector: Sector, ls: LoteStock[], x: { capacidad?: number | null; virtual?: boolean } = {}): Ubicacion => {
+    const kg = suma(ls.map((l) => l.kg)), cap = x.capacidad ?? null, m = new Map<EstadoCalidad, number>(), c = control.get(id);
+    for (const l of ls) { const e = estadoCalidad(l, a.calidad?.analisis); m.set(e, (m.get(e) ?? 0) + l.kg); }
+    return { id, codigo, nombre, sector, virtual: !!x.virtual, capacidad: cap, kg, pct: cap ? (kg / cap) * 100 : null, libre: cap === null ? null : Math.max(0, cap - kg), exceso: cap === null ? 0 : Math.max(0, kg - cap), lotes: [...ls].sort((p, q) => p.fecha.localeCompare(q.fecha) || p.codigo.localeCompare(q.codigo)), productos: [...new Set(ls.map((l) => l.producto))].sort((p, q) => p.localeCompare(q, 'es')), estados: [...m].map(([estado, v]) => ({ estado, kg: v })),
+      fisico: c?.contado_en && num(c.fisico_kg) !== null ? { en: c.contado_en, kg: Number(c.fisico_kg), dias: Math.max(0, Math.floor((ahora - Date.parse(c.contado_en)) / DIA)), que: c.control === 'cierre' ? 'Declarado vacío' : 'Conteo' } : null };
+  };
+  const sectorDe = (s: Sitio, ls: LoteStock[]): Sector => (s.harina ? 'harina' : s.virtual ? 'otros' : ls.some((l) => l.clase === 'aditivo') ? 'ingredientes' : ls.some((l) => l.clase === 'subproducto') || /descarte/i.test(s.producto ?? '') ? 'otros' : s.tipo === 'almacen' ? 'ingredientes' : 'materia');
+  const enSitio = a.sitios.map((s) => { const ls = lotes.filter((l) => l.silo_id === s.id); return armar(s.id, s.codigo, s.nombre ?? s.codigo, sectorDe(s, ls), ls, { capacidad: s.capacidad, virtual: s.virtual }); });
+  const conocidos = new Set(a.sitios.map((s) => s.id)), sueltos = lotes.filter((l) => !l.silo_id || !conocidos.has(l.silo_id)), naves = [...new Set(sueltos.map((l) => l.nave ?? ''))].sort((p, q) => (p ? 0 : 1) - (q ? 0 : 1) || p.localeCompare(q, 'es', { numeric: true }));
+  return [...enSitio, ...naves.map((n) => armar(`nave-${n || 'sin'}`, n || 'Sin ubicación', n ? 'Producto en sacos' : 'Lotes sin nave anotada', 'naves', sueltos.filter((l) => (l.nave ?? '') === n)))];
+}
+export const totalKg = (us: Ubicacion[]) => suma(us.map((u) => u.kg));
+const medido = (u: Ubicacion): CeldaTabla => (u.fisico ? { t: `${u.fisico.que}, ${cifra(u.fisico.kg, 'kg')}, hace ${cifra(u.fisico.dias, 'días')}`, v: Math.round(u.fisico.kg), tono: u.fisico.dias > 7 ? 'atencion' : undefined } : { t: 'Nunca se contó', v: null, tono: 'atencion' });
+export function tablaUbicaciones(us: Ubicacion[]): Tabla {
+  return {
+    id: 'ubicaciones', titulo: 'Qué hay en cada ubicación', nota: 'Un esquema por sectores: el ERP no tiene coordenadas. Una ubicación virtual junta lo que está en big bags por la planta: se cuenta una sola vez, donde esté la bolsa. Un almacén con capacidad cargada en cientos de toneladas es un tope del catálogo, no una medición.',
+    columnas: [{ t: 'Ubicación' }, { t: 'Sector' }, { t: 'Producto' }, { t: 'Lotes', der: true }, { t: 'En libros', der: true }, { t: 'Último control físico', der: true }, { t: 'Capacidad nominal', der: true }, { t: 'Espacio en libros', der: true }, { t: 'Sobre su capacidad', der: true }, { t: 'Calidad' }], vacio: 'No se pudieron leer las ubicaciones.', enlace: { t: 'Abrir silos', href: '/produccion/silos' },
+    filas: us.map((u) => [{ t: u.codigo }, { t: `${SECTOR[u.sector]}${u.virtual ? ', virtual' : ''}` }, { t: u.productos.join(', ') || 'Sin saldo' }, { t: String(u.lotes.length), v: u.lotes.length }, kgCelda(u.kg), medido(u), u.capacidad === null ? { t: 'Sin cargar', v: null } : kgCelda(u.capacidad), u.libre === null ? { t: 'Sin base', v: null } : kgCelda(u.libre), { ...kgCelda(u.exceso), tono: u.exceso > 0 ? 'alerta' : undefined },
+      { t: u.estados.map((e) => `${ESTADO_CALIDAD[e.estado]} ${cifra(e.kg, 'kg')}`).join('. ') || '—', tono: u.estados.some((e) => e.estado !== 'liberado') ? 'atencion' : undefined }]),
+  };
+}
+
+/** Los seis saldos que pidió separar Gerencia (26/12). Cada columna es otra pregunta: no se suman ni se reemplazan. */
+export interface Saldos { grupo: string; contable: number; fisico: { kg: number; de: string; completo: boolean } | null; estimado: number | null; reservado: number | null; calidad: number; detenido: number; disponible: number | null; que: string }
+export function saldos(a: DatosAlmacen, inv: DatosInventario, curso: EnCurso | null): Saldos[] {
+  const us = ubicaciones(a, inv), r: Saldos[] = [], contar = (xs: Ubicacion[]): Saldos['fisico'] => { const con = xs.filter((u) => u.fisico), viejo = con.map((u) => u.fisico!.en).sort()[0]; return con.length ? { kg: suma(con.map((u) => u.fisico!.kg)), completo: con.length === xs.filter((u) => u.kg > 0).length, de: `${con.length} de ${xs.length} ${xs.length === 1 ? 'ubicación' : 'ubicaciones'}, desde el ${fechaBo(viejo)}` } : null; };
+  const espera = (ls: LoteStock[]) => suma(ls.filter((l) => l.estado === 'en_produccion' || l.estado === 'en_analisis').map((l) => l.kg)), parado = (ls: LoteStock[]) => suma(ls.filter((l) => ['retenido', 'rechazado', 'en_reproceso'].includes(l.estado)).map((l) => l.kg)), libre = (ls: LoteStock[]) => suma(ls.filter((l) => l.estado === 'liberado').map((l) => l.kg));
+  const lotes = (a.lotes ?? []).filter((l) => l.kg > 0.05), granel = lotes.filter((l) => l.clase === 'terminado' && l.presentacion === 'granel'), harina = us.filter((u) => u.sector === 'harina');
+  if (granel.length || harina.length) { const kg = suma(granel.map((l) => l.kg)), ex = (inv.existencias ?? []).filter((e) => e.presentacion === 'granel'); r.push({ grupo: 'Producto terminado a granel', contable: kg, fisico: contar(harina), estimado: curso ? kg + curso.kg : null, reservado: inv.existencias && suma(ex.map((e) => Number(e.reservado_kg))), calidad: espera(granel), detenido: parado(granel), disponible: null, que: `${cifra(libre(granel), 'kg')} liberados que primero hay que envasar` }); }
+  if (inv.existencias && inv.compromisos) for (const d of disponibles(inv.existencias, inv.compromisos, inv.bases, inv.nombres)) {
+    const ex = inv.existencias.filter((e) => (inv.bases.get(e.producto_id) ?? e.producto_id) === d.base && e.presentacion !== 'granel'), en = (f: (e: (typeof ex)[number]) => boolean) => suma(ex.filter(f).map((e) => Number(e.retenido_kg))), esp = (e: (typeof ex)[number]) => e.impedimento === 'En análisis' || e.impedimento === 'En producción';
+    if (ex.length) r.push({ grupo: `${d.producto} en sacos`, contable: suma(ex.map((e) => Number(e.fisico_kg))), fisico: null, estimado: null, reservado: suma(ex.map((e) => Number(e.reservado_kg))), calidad: en(esp), detenido: en((e) => !esp(e)), disponible: d.libre, que: 'Libre para ventas nuevas' });
+  }
+  for (const [f, sector] of [['materia_prima', 'materia'], ['aditivo', 'ingredientes'], ['subproducto', 'otros']] as const) { const ls = lotes.filter((l) => l.clase === f); if (ls.length) r.push({ grupo: FAMILIA[f], contable: suma(ls.map((l) => l.kg)), fisico: contar(us.filter((u) => u.sector === sector && u.lotes.length)), estimado: null, reservado: null, calidad: espera(ls), detenido: parado(ls), disponible: libre(ls), que: f === 'subproducto' ? 'Liberado' : 'Liberado para la planta' }); }
+  return r;
+}
+export function tablaSaldos(xs: Saldos[], curso: EnCurso | null): Tabla {
+  const nada: CeldaTabla = { t: 'No aplica', v: null };
+  return {
+    id: 'saldos', titulo: 'Seis saldos distintos', nota: `Contable es lo que dicen los libros. Físico, lo último que alguien contó, con su fecha. Estimado, los libros más lo que hizo el turno abierto y nadie anotó${curso ? ` desde las ${fechaHoraBo(curso.desde).slice(11)}` : ''}. Reservado tiene un lote apartado. Pendiente de Calidad espera un dictamen. Disponible se puede usar hoy. No se suman entre sí.`,
+    columnas: [{ t: 'Grupo' }, { t: 'Contable', der: true }, { t: 'Físico contado', der: true }, { t: 'Estimado', der: true }, { t: 'Reservado', der: true }, { t: 'Pendiente de Calidad', der: true }, { t: 'Detenido por Calidad', der: true }, { t: 'Disponible', der: true }, { t: 'Qué es lo disponible' }], vacio: 'No se pudieron leer los saldos.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+    filas: xs.map((x) => [{ t: x.grupo }, kgCelda(x.contable), x.fisico ? { t: `${kgCelda(x.fisico.kg).t}, ${x.fisico.de}`, v: Math.round(x.fisico.kg), tono: x.fisico.completo ? undefined : 'atencion' } : { t: 'Sin conteo', v: null, tono: 'atencion' }, x.estimado === null ? nada : kgCelda(x.estimado), x.reservado === null ? nada : kgCelda(x.reservado), kgCelda(x.calidad), { ...kgCelda(x.detenido), tono: x.detenido > 0 ? 'alerta' : undefined }, x.disponible === null ? nada : kgCelda(x.disponible), { t: x.que }]),
+  };
+}
+
+const edad = (f: string, hoy: string) => Math.max(0, Math.round((Date.parse(hoy) - Date.parse(f)) / DIA));
+export const FILTROS_PT = [{ id: 'todo', texto: 'Todo' }, { id: 'granel', texto: 'Granel' }, { id: 'sacos', texto: 'En sacos' }, { id: 'pendiente', texto: 'Sin liberar' }, { id: 'disponible', texto: 'Con saldo sin reserva' }] as const;
+export type FiltroPT = (typeof FILTROS_PT)[number]['id'];
+export const leerFiltroPT = (v: string | undefined): FiltroPT => (FILTROS_PT.some((x) => x.id === v) ? (v as FiltroPT) : 'todo');
+/** Producto terminado, lote por lote, con su edad y su vencimiento. Los totales de arriba son siempre los del filtro. */
+export function tablaTerminados(a: DatosAlmacen, inv: DatosInventario, hoy: string, filtro: FiltroPT = 'todo', lugar?: string): Tabla {
+  const sitio = new Map(a.sitios.map((s) => [s.id, s.codigo])), ex = new Map((inv.existencias ?? []).map((e) => [e.lote_id, e])), donde = (l: LoteStock) => (l.silo_id && sitio.get(l.silo_id)) || l.nave || 'Sin ubicación';
+  const todos = (a.lotes ?? []).filter((l) => l.clase === 'terminado' && l.kg > 0.05), ls = todos.filter((l) => (filtro === 'granel' ? l.presentacion === 'granel' : filtro === 'sacos' ? l.presentacion !== 'granel' : filtro === 'pendiente' ? l.estado !== 'liberado' : filtro === 'disponible' ? Number(ex.get(l.id)?.disponible_kg) > 0 : true) && (!lugar || donde(l) === lugar));
+  const orden = [...ls].sort((p, q) => (p.vence ?? '9').localeCompare(q.vence ?? '9') || p.fecha.localeCompare(q.fecha) || p.codigo.localeCompare(q.codigo));
+  return {
+    id: 'terminados', titulo: `Producto terminado: ${ls.length} de ${todos.length} lotes, ${cifra(suma(ls.map((l) => l.kg)), 'kg')}`, nota: 'Primero lo que vence antes. Sin reserva no quiere decir libre: puede tener un pedido asignado; vea Compromisos. Si el lote no tiene fecha de vencimiento, no se supone.',
+    columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Presentación' }, { t: 'Ubicación' }, { t: 'Sacos', der: true }, { t: 'Kilos', der: true }, { t: 'Calidad' }, { t: 'Sin reserva', der: true }, { t: 'Edad', der: true }, { t: 'Vence' }], vacio: a.lotes ? 'Ningún lote con ese filtro.' : 'No se pudieron leer los lotes.', enlace: { t: 'Abrir lotes', href: '/lotes' },
+    filas: orden.map((l) => { const d = edad(l.fecha, hoy), v = l.vence ? Math.round((Date.parse(l.vence) - Date.parse(hoy)) / DIA) : null, e = ex.get(l.id); return [{ t: l.codigo, enlace: `/lotes/${l.id}` }, { t: l.producto }, { t: nombrePresentacion(l.presentacion) }, { t: donde(l), tono: donde(l) === 'Sin ubicación' ? 'atencion' as const : undefined }, l.presentacion === 'granel' || !l.unidades ? { t: '—', v: null } : { t: l.unidades.toLocaleString('es-BO'), v: l.unidades }, kgCelda(l.kg), celdaCalidad(estadoCalidad(l, a.calidad?.analisis)), e ? kgCelda(e.disponible_kg) : { t: 'Sin dato', v: null }, { t: cifra(d, 'días'), v: d }, l.vence ? { t: `${fechaBo(l.vence)}${v! < 0 ? ', vencido' : v! <= 30 ? `, en ${cifra(v!, 'días')}` : ''}`, tono: v! < 0 ? 'alerta' as const : v! <= 30 ? 'atencion' as const : undefined } : { t: 'Sin fecha' }]; }),
+  };
+}
+
+/** Consumo por día con lo registrado en los últimos `n` días. Si el registro empezó hace menos, divide por los días que hay: nunca por días sin registro. */
+export function ritmoConsumo(cs: Consumo[], producto_id: string, hoy: string, n: number): { diario: number; dias: number } | null {
+  const suyos = cs.filter((c) => c.producto_id === producto_id && c.fecha <= hoy); if (!suyos.length) return null;
+  const primero = cs.map((c) => c.fecha).sort()[0]!, desde = new Date(Date.parse(hoy) - (n - 1) * DIA).toISOString().slice(0, 10), ini = primero > desde ? primero : desde, dias = Math.round((Date.parse(hoy) - Date.parse(ini)) / DIA) + 1;
+  return { diario: Math.max(0, suma(suyos.filter((c) => c.fecha >= ini).map((c) => c.kg)) / dias), dias };
+}
+/** Pedido de compra: lo que se gasta mientras llega, más el resguardo, menos lo que ya hay y lo que viene en camino. */
+export const reposicion = (x: { diario: number; plazo: number; seguridad: number; disponible: number; enCamino: number }): { punto: number; pedir: number } | null => (![x.diario, x.plazo, x.seguridad, x.disponible, x.enCamino].every((v) => Number.isFinite(v) && v >= 0) ? null : { punto: x.diario * x.plazo + x.seguridad, pedir: Math.max(0, x.diario * x.plazo + x.seguridad - x.disponible - x.enCamino) });
+export interface Material { producto_id: string; producto: string; familia: Familia; liberado: number; espera: number; detenido: number; sitios: string[]; ritmos: { n: number; r: { diario: number; dias: number } | null }[]; alcanza: number | null; arribos: number }
+export function materiales(a: DatosAlmacen, inv: DatosInventario, hoy: string): Material[] {
+  const cs = a.consumos ?? [], usados = new Set(cs.map((c) => c.producto_id)), ls = (a.lotes ?? []).filter((l) => (l.clase === 'materia_prima' || l.clase === 'aditivo' || (l.clase === 'subproducto' && usados.has(l.producto_id))) && l.kg > 0.05), nombres = new Map([...inv.nombres, ...ls.map((l) => [l.producto_id, l.producto] as const)]), sitio = new Map(a.sitios.map((s) => [s.id, s.codigo]));
+  return [...new Set([...ls.map((l) => l.producto_id), ...cs.map((c) => c.producto_id)])].map((id): Material => {
+    const suyos = ls.filter((l) => l.producto_id === id), de = (f: (e: string) => boolean) => suma(suyos.filter((l) => f(l.estado)).map((l) => l.kg)), liberado = de((e) => e === 'liberado'), ritmos = [7, 15, 30].map((n) => ({ n, r: ritmoConsumo(cs, id, hoy, n) })), d = ritmos[0]!.r?.diario || ritmos[1]!.r?.diario || 0;
+    return { producto_id: id, producto: nombres.get(id) ?? 'Sin nombre', familia: suyos[0] ? familia(suyos[0]) : 'materia_prima', liberado, espera: de((e) => e === 'en_analisis' || e === 'en_produccion'), detenido: de((e) => ['retenido', 'rechazado', 'en_reproceso'].includes(e)), sitios: [...new Set(suyos.map((l) => (l.silo_id && sitio.get(l.silo_id)) || 'Sin ubicación'))].sort(), ritmos, alcanza: d > 0 ? liberado / d : null, arribos: suma((inv.materias?.find((m) => m.productoId === id)?.arribos ?? []).map((x) => Number(x.kg))) };
+  }).sort((p, q) => (p.familia === q.familia ? 0 : p.familia === 'materia_prima' ? -1 : 1) || (p.alcanza ?? 1e9) - (q.alcanza ?? 1e9));
+}
+export function tablaMateriales(ms: Material[], leidos: boolean): Tabla {
+  const r = (x: Material['ritmos'][number]): CeldaTabla => (!x.r ? { t: 'Sin consumo', v: null } : { t: `${cifra(x.r.diario, 'kg')}${x.r.dias < x.n ? `, con ${x.r.dias} días de registro` : ''}`, v: Math.round(x.r.diario) });
+  return {
+    id: 'materiales', titulo: 'Cuánto alcanza cada material', nota: 'Con el consumo de los últimos 7 días y solo lo liberado: lo retenido y lo que espera a Calidad no se cuenta. Un material no reemplaza a otro. El consumo de la harina se calcula con la receta en parte: la autonomía es una estimación.',
+    columnas: [{ t: 'Material' }, { t: 'Dónde está' }, { t: 'Liberado', der: true }, { t: 'Espera a Calidad', der: true }, { t: 'Detenido', der: true }, { t: 'Por día, 7 días', der: true }, { t: 'Por día, 15 días', der: true }, { t: 'Por día, 30 días', der: true }, { t: 'Alcanza', der: true }, { t: 'Arribos programados', der: true }], vacio: leidos ? 'No hay materiales con saldo.' : 'No se pudieron leer los materiales.', enlace: { t: 'Abrir materia prima', href: '/produccion/materia-prima' },
+    filas: ms.map((m) => [{ t: m.producto }, { t: m.sitios.join(', ') || 'Sin saldo' }, kgCelda(m.liberado), kgCelda(m.espera), { ...kgCelda(m.detenido), tono: m.detenido > 0 ? 'atencion' : undefined }, ...m.ritmos.map(r), m.alcanza === null ? { t: 'Sin base', v: null } : { t: m.alcanza > 90 ? 'Más de 90 días' : cifra(Math.floor(m.alcanza), 'días'), v: Math.floor(m.alcanza), tono: m.alcanza < 7 ? 'alerta' : m.alcanza < 14 ? 'atencion' : undefined }, m.arribos ? kgCelda(m.arribos) : { t: 'Ninguno', v: null }]),
+  };
+}
+/** Lo que el diseño pide y el ERP todavía no lleva. Se dice, no se muestra un cero. */
+export const tablaSinRegistro = (): Tabla => ({ id: 'sin-registro', titulo: 'Materiales que el ERP no lleva por saldo', columnas: [{ t: 'Qué' }, { t: 'Hoy' }, { t: 'Qué haría falta' }], vacio: '', filas: [
+  [{ t: 'Envases vacíos' }, { t: 'Sin registro' }, { t: 'Entradas y salidas de sacos y big bags, en unidades' }], [{ t: 'Repuestos e insumos de mantenimiento' }, { t: 'Sin registro' }, { t: 'Un catálogo con su unidad: no se suman con los kilos' }], [{ t: 'Producto en limpieza, molienda y tolvas' }, { t: 'Solo si el turno lo anota' }, { t: 'Anotarlo al abrir y al cerrar cada turno' }], [{ t: 'Plazo de compra y stock de seguridad por material' }, { t: 'Sin cargar' }, { t: 'Que Compras los fije: sin ellos no se calcula cuándo pedir' }],
+] });
