@@ -5,11 +5,17 @@
  * Regla de Gerencia (26-dic-2026): lo que no se conoce nunca se reemplaza por cero. Un indicador sin cifra dice por qué.
  */
 
-/** De dónde sale una cifra. Se escribe siempre junto a ella; el color nunca va solo. */
-export type Certeza = 'medido' | 'declarado' | 'estimado' | 'libros' | 'documentos' | 'calculado';
+/**
+ * Cómo se obtuvo una cifra. Se escribe siempre junto a ella; el color nunca va solo.
+ * Comprobado: se pesó o se contó. Declarado: alguien lo anotó, o está en los libros o en un documento. Estimado: sale de una fórmula.
+ * Mixto: se juntan varias formas, y entonces `partes` dice cuánto hay de cada una. «Pendiente de validación» se agrega aparte (Falta).
+ */
+export type Certeza = 'medido' | 'declarado' | 'estimado' | 'mixto' | 'libros' | 'documentos' | 'calculado';
 export const CERTEZA: Record<Certeza, string> = {
-  medido: 'Medido', declarado: 'Declarado', estimado: 'Estimado', libros: 'En libros, sin comprobar', documentos: 'Según documentos', calculado: 'Calculado',
+  medido: 'Comprobado', declarado: 'Declarado', estimado: 'Estimado', mixto: 'Mixto', libros: 'Declarado en libros', documentos: 'Declarado en documentos', calculado: 'Calculado',
 };
+/** Una porción de la cifra y la forma en que se obtuvo. */
+export interface ParteCifra { certeza: Certeza; valor: number; como: string }
 
 /** Por qué falta la cifra o por qué todavía no es definitiva. */
 export type Falta = 'registro' | 'validacion' | 'insuficiente' | 'respaldo' | 'conteo' | 'acceso' | 'lectura';
@@ -26,6 +32,8 @@ export interface Indicador {
   /** null: no se conoce. Entonces `falta` dice el motivo. */
   valor: number | null; unidad: Unidad;
   certeza: Certeza;
+  /** Cuánto se obtuvo de cada forma. Suma el valor. */
+  partes?: ParteCifra[];
   /** Con valor, la cifra es provisional; sin valor, es lo que se muestra en su lugar. */
   falta?: Falta;
   /** Una segunda cifra que no se suma con la primera (p. ej. dólares junto a bolivianos). */
@@ -55,7 +63,7 @@ export type Naturaleza = 'gerencia' | 'operativa';
 export type Destino = 'usted' | 'gerencia' | 'area';
 export const DESTINO: Record<Destino, string> = { usted: 'Asignado a usted', gerencia: 'Dirigido a Gerencia', area: 'Tarea del área' };
 export interface Decision {
-  id: string; titulo: string; naturaleza: Naturaleza; destino: Destino; area: string; responsable: string; plazo: string; vencido: boolean; consecuencia: string; enlace: string; accion: string;
+  id: string; titulo: string; naturaleza: Naturaleza; destino: Destino; area: string; responsable: string; plazo: string; vencido: boolean; consecuencia: string; /** Medida inmediata, distinta de la solución. */ contener?: string; enlace: string; accion: string;
   /** Orden: riesgo de Calidad, impacto, urgencia y fecha. Menor va primero. */
   orden: [calidad: number, impacto: number, urgencia: number, fecha: string];
 }
@@ -85,6 +93,13 @@ export const etiqueta = (i: Pick<Indicador, 'valor' | 'certeza' | 'falta'>) => (
 export const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 export const suma = (xs: (number | null | undefined)[]) => xs.reduce<number>((a, x) => a + (Number(x) || 0), 0);
 export const kgCelda = (v: number | null | undefined, falta: Falta = 'registro'): CeldaTabla => (v == null ? { t: FALTA[falta], v: null, tono: 'neutro' } : { t: `${(Math.round(v) || 0).toLocaleString('es-BO')} kg`, v: Math.round(v) || 0 });
+
+/** Kilos con un decimal cuando lo tienen: para una cuenta que debe cerrar a la vista. */
+export const kgExacto = (v: number): CeldaTabla => { const x = Math.round(v * 10) / 10 || 0; return { t: `${x.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`, v: x }; };
+/** Una sola forma de obtener la cifra, o «mixto» si se juntan varias. */
+export const certezaDe = (partes: ParteCifra[]): Certeza => { const c = new Set(partes.filter((x) => x.valor > 0).map((x) => x.certeza)); return c.size === 1 ? [...c][0]! : c.size ? 'mixto' : 'declarado'; };
+/** «Estimado 300 kg, con la receta; declarado 40 kg, anotado en el turno». Vacío si hay una sola forma que explicar y ya la dice la etiqueta. */
+export const textoPartes = (i: Pick<Indicador, 'partes' | 'unidad'>): string => (i.partes ?? []).filter((x) => x.valor > 0).map((x) => `${CERTEZA[x.certeza]} ${i.unidad === 'kg' ? kgCelda(x.valor).t : cifra(x.valor, i.unidad)}, ${x.como}`).join('; ');
 
 /** Lo que falta, sin cifra: para una fuente que no se pudo leer, sin permiso o cerrada por el conteo. */
 export const sinCifra = (base: Omit<Indicador, 'valor' | 'falta' | 'nota'>, falta: Falta, nota: string): Indicador => ({ ...base, valor: null, falta, nota, tono: 'neutro' });

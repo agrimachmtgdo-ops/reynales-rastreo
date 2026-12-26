@@ -47,7 +47,7 @@ const veFinanzasPlanta = (p: Permisos) => veFinanzasErp(p) || p.finRestringido;
 
 const DEFINICION: DefGrupo[] = [
   { titulo: 'Inicio', icono: 'pendientes', enlaces: [
-    ...(PANEL_GERENCIAL ? [{ href: '/inicio', texto: 'Panel gerencial', corto: 'Panel', icono: 'reportes', claves: 'centro de control resumen ejecutivo gerencia indicadores', ver: (p) => p.vePendientes } satisfies Def] : []),
+    ...(PANEL_GERENCIAL ? [{ href: '/inicio', texto: 'Panel gerencial', corto: 'Panel', icono: 'reportes', claves: 'centro de control resumen ejecutivo gerencia indicadores', ver: (p) => p.vePendientes && p.panelPiloto === true } satisfies Def] : []),
     { href: '/pendientes', texto: 'Mi trabajo de hoy', corto: 'Mi trabajo', icono: 'pendientes', claves: 'pendientes alarmas avisos inicio', ver: siempre },
   ] },
   { titulo: 'Comercial y Ventas', icono: 'precios', enlaces: [

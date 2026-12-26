@@ -14,11 +14,12 @@ export const cerradosPorDeclarar = (l: TurnoPorDeclarar[]) => l.filter((t) => t.
 export const silosProvisionales = (l: TurnoPorDeclarar[]) =>
   new Set(cerradosPorDeclarar(l).flatMap((t) => [...(t.silo_his?.split(', ') ?? []), ...(t.silo_soya ? [t.silo_soya] : [])]));
 
-export function pendientesHisExt(l: TurnoPorDeclarar[]): Pendiente[] {
+/** Se declara el mismo día del turno: el de un día anterior ya está fuera de plazo. */
+export function pendientesHisExt(l: TurnoPorDeclarar[], hoy?: string): Pendiente[] {
   return l.map((t) => ({
     clave: `his-ext-${t.turno_id}`, titulo: `Declarar HIS-EXT · ${t.linea} · ${dia(t.fecha)}`,
     detalle: `${t.turno ? `${t.turno} · ` : ''}${t.estado === 'abierto' ? 'turno en curso, ' : ''}hasta ${kg(Number(t.pendiente_kg))} por declarar`, modulo: 'Planta y Producción',
-    responsable: t.responsable ?? 'Jefe de turno', porDesignar: false, plazo: t.fecha, vencido: false,
+    responsable: t.responsable ?? 'Jefe de turno', porDesignar: false, plazo: t.fecha, vencido: !!hoy && t.fecha < hoy,
     prioridad: t.estado === 'cerrado' ? 'alta' : 'media', accion: 'Declarar', enlace: `/planta/${t.turno_id}`, mio: false,
   }));
 }

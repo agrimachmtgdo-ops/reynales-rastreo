@@ -7,12 +7,12 @@ import type { Pendiente } from '../trabajo.ts';
 import type { Decision, Seccion, Tabla } from './modelo.ts';
 
 /** Peso: calidad 0 (sí) o 1; impacto 0 (corta ventas, producción o dinero) a 3 (orden interno). */
-type Regla = { calidad?: true; impacto: 0 | 1 | 2 | 3; varios: string; consecuencia: string };
+type Regla = { calidad?: true; impacto: 0 | 1 | 2 | 3; varios: string; consecuencia: string; /** Lo que se hace ya para que el daño no siga, antes de investigar. No es la solución ni tiene el mismo plazo. */ contener?: string };
 const REGLAS: Record<string, Regla> = {
-  lote_sin_liberar: { calidad: true, impacto: 0, varios: 'lotes sin liberar', consecuencia: 'Ese producto no se puede vender ni cargar.' },
-  recepcion_fuera_norma: { calidad: true, impacto: 0, varios: 'recepciones de soya fuera de norma', consecuencia: 'La soya entra al proceso sin una decisión de Calidad.' },
+  lote_sin_liberar: { calidad: true, impacto: 0, varios: 'lotes sin liberar', consecuencia: 'Ese producto no se puede vender ni cargar.', contener: 'No cargar ni vender esos lotes hasta la decisión de Calidad.' },
+  recepcion_fuera_norma: { calidad: true, impacto: 0, varios: 'recepciones de soya fuera de norma', consecuencia: 'La soya entra al proceso sin una decisión de Calidad.', contener: 'Separar esa soya y no usarla hasta la decisión de Calidad.' },
   recepcion_rechazada: { calidad: true, impacto: 1, varios: 'recepciones rechazadas', consecuencia: 'El camión y su carga esperan una respuesta.' },
-  liberado_sin_inspeccion: { calidad: true, impacto: 1, varios: 'camiones liberados sin inspección', consecuencia: 'La carga viaja sin respaldo de inspección.' },
+  liberado_sin_inspeccion: { calidad: true, impacto: 1, varios: 'camiones liberados sin inspección', consecuencia: 'La carga viaja sin respaldo de inspección.', contener: 'Si el camión sigue en planta, no dejarlo salir. Si ya salió, ubicar la carga y avisar a Calidad.' },
   emergencia_chofer: { impacto: 0, varios: 'emergencias de choferes', consecuencia: 'Hay una persona que pidió ayuda.' },
   silo_harina_sin_contar: { impacto: 0, varios: 'silos sin contar', consecuencia: 'No se sabe cuánta harina hay ni si se puede seguir llenando.' },
   pedido_en_riesgo: { impacto: 0, varios: 'pedidos en riesgo de incumplir', consecuencia: 'La entrega puede no llegar en la fecha acordada.' },
@@ -49,7 +49,7 @@ export function decisiones(lista: Pendiente[]): Decision[] {
     const gerencia = ps.some((p) => p.paraGerencia || p.porDesignar);
     return {
       id: k, titulo: uno || !r.varios ? ps[0]!.titulo : `${ps.length} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', destino: ps.some((p) => p.mio) ? 'usted' : gerencia ? 'gerencia' : 'area', area: ps[0]!.modulo,
-      responsable: quienes.length === 1 ? quienes[0]! : `${quienes[0]} y ${quienes.length - 1} más`,
+      contener: r.contener, responsable: quienes.length === 1 ? quienes[0]! : `${quienes[0]} y ${quienes.length - 1} más`,
       plazo: vencidos ? (vencidos === ps.length ? 'Fuera de plazo' : `${vencidos} fuera de plazo`) : plazo ? fechaBo(plazo) : 'Sin plazo fijado', vencido: vencidos > 0,
       consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${encodeURIComponent(k)}`, accion: enlaces.size === 1 ? ps[0]!.accion : 'Ver los casos',
       orden: [r.calidad ? 0 : 1, r.impacto, vencidos ? 0 : 1 + Math.min(...ps.map((p) => PESO[p.prioridad])), plazo ?? '9999-12-31'],

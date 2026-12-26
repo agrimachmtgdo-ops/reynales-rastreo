@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { tablaDeGrafico, type Capitulo } from '@/lib/panel/informe';
-import { etiqueta, textoValor, type Indicador, type Tabla } from '@/lib/panel/modelo';
+import { etiqueta, textoPartes, textoValor, type Indicador, type Tabla } from '@/lib/panel/modelo';
 import { marcaPdf } from './marca';
 
 /** PDF carta horizontal del panel gerencial: las secciones de la pantalla, sin volver a calcular. */
@@ -20,7 +20,8 @@ const s = StyleSheet.create({
   tarjeta: { width: 180, borderWidth: 1, borderColor: C.borde, borderRadius: 3, padding: 6 },
   rotulo: { fontSize: 7.5, color: C.gris, fontFamily: 'Helvetica-Bold' },
   valor: { fontSize: 12, fontFamily: 'Helvetica-Bold', marginVertical: 2, lineHeight: 1.15 },
-  pie: { position: 'absolute', left: 28, right: 28, bottom: 18, flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4, borderTopWidth: 1, borderTopColor: C.borde, fontSize: 7, color: C.gris },
+  // Medido desde arriba, como en el contrato: con `bottom` y el número de hoja, algunos largos de página hacían fallar el PDF entero.
+  pie: { position: 'absolute', left: 28, right: 28, top: 578, flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4, borderTopWidth: 1, borderTopColor: C.borde, fontSize: 7, color: C.gris },
   tabla: { borderWidth: 1, borderColor: C.borde, marginBottom: 4 },
   cab: { flexDirection: 'row', backgroundColor: C.claro },
   fila: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde },
@@ -35,7 +36,7 @@ const pdf = (t: string) => t.replace(/−/g, '-').replace(/[▲▼] /g, '');
 const Cifra = ({ i }: { i: Indicador }) => (
   <View style={s.tarjeta} wrap={false}>
     <Text style={s.rotulo}>{i.nombre}</Text><Text style={i.valor === null ? [s.valor, { fontSize: 9.5 }] : s.valor}>{pdf(textoValor(i))}</Text>
-    {[i.ademas, etiqueta(i), i.meta, i.comparacion, i.nota, [i.alcance, i.fuente, i.corte].filter(Boolean).join(' · ')].filter(Boolean).map((t, k) => <Text key={k} style={s.linea}>{pdf(t!)}</Text>)}
+    {[i.ademas, etiqueta(i), textoPartes(i), i.meta, i.comparacion, i.nota, [i.alcance, i.fuente, i.corte].filter(Boolean).join(' · ')].filter(Boolean).map((t, k) => <Text key={k} style={s.linea}>{pdf(t!)}</Text>)}
   </View>
 );
 const Cuadro = ({ t }: { t: Tabla }) => (

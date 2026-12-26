@@ -24,11 +24,11 @@ Pedido por Gerencia el 26/12/2026. Reúne en `/inicio` lo que ya calculan los m�
 - `lib/panel/periodo.ts`: día, semana desde el lunes, quincena calendario, mes, año y rango; tramo anterior de los mismos días.
 - `produccion.ts`, `balance.ts`, `inventario.ts`, `cobertura.ts`, `comercial.ts`, `finanzas.ts`, `decisiones.ts`, `riesgos.ts`, `desempeno.ts`, `asistente.ts`: un archivo por área, sin base de datos.
 - `panelServidor.ts`: lee solo las partes que la vista necesita. No refresca alarmas ni guarda nada.
-- La bandeja es la misma de `/pendientes` (`Trabajo.tsx`), con filtros por responsable, prioridad, módulo y asignación. `/pendientes` no cambia.
+- La bandeja es la misma de `/pendientes` (`Trabajo.tsx`), con filtros por responsable, prioridad, módulo y asignación. `/pendientes` conserva su forma; dos detalles sí cambian allí: un HIS-EXT de días anteriores cuenta como fuera de plazo y el aviso dice «sin factura registrada».
 
 ## Permisos
 
-Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendientes`). Los montos exigen además `veFinanzasErp`, y cada función de la base mantiene su propio control. Sin permiso, `/inicio` lleva a la pantalla de siempre y las descargas responden 403.
+Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendientes`) y además está en la lista del piloto. Los montos exigen además `veFinanzasErp`, y cada función de la base mantiene su propio control. Sin permiso, `/inicio` lleva a la pantalla de siempre y las descargas responden 403.
 
 **Conteo físico.** Con un conteo abierto, quien puede contar (incluido el administrador) no ve saldos en ninguna vista, tabla, informe ni respuesta. Tampoco ve lo que permite deducirlos: consumos, entradas, envasado, HIS-EXT, balance, soya recibida ni el detalle de los avisos. Si no se puede saber si hay un conteo abierto, tampoco. El mensaje para un grupo nunca lleva existencias. **Fuera del panel**, el Tablero, `/existencias` y `/pendientes` siguen como hoy.
 
@@ -41,8 +41,8 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 | Producción de soya para leche | Sacos declarados × peso nominal | `resumen_produccion` | Declarado | Producción |
 | Harina envasada | Kilos pasados de silo a saco. **No suma** a la producción | `resumen_produccion` | Declarado | Producción |
 | Rendimiento | Terminado ÷ soya consumida. Oculto si la línea es estimada, falta un cierre o hay turnos sin aprobar | `resumen_produccion` | Calculado | Producción |
-| Todo lo que entró | Soya + aditivos + HIS-EXT que vuelve. Si el total falta, no se lo reemplaza por la soya sola | `resumen_produccion` | Declarado | Producción |
-| Soya consumida | Solo la soya: es una parte de lo que entra y no se compara con la producción | `resumen_produccion` | Declarado | Producción |
+| Todo lo que entró | Soya + aditivos + HIS-EXT que vuelve. Si el total falta, no se lo reemplaza por la soya sola | `resumen_produccion`, `eventos_turno` | Declarado, estimado o mixto | Producción |
+| Soya consumida | Solo la soya: es una parte de lo que entra y no se compara con la producción | `resumen_produccion`, `eventos_turno` | Declarado, estimado o mixto | Producción |
 | Diferencia del balance | Entra − sale, con el producto que quedó en la línea donde se anotó, y solo días con entradas. Provisional mientras falte algo; nunca se llama consumo faltante | `eventos_turno`, `en_proceso_turno` | Calculado | Producción |
 | Merma y otros destinos | Pérdidas, grano partido y lo que pasa a harina, sin HIS-EXT ni descarte | `resumen_produccion` | Declarado | Producción |
 | Cumplimiento del plan | Producido ÷ plan, solo días cerrados con plan aprobado | `cumplimiento_plan` | Calculado | Producción |
@@ -88,6 +88,32 @@ Las ocho vistas se abrieron en Chrome a 1366, 1024, 768 y 390 px con datos inven
 
 Para esto último se hizo fallar cada lectura, una por una, y se buscaron ceros nuevos en las vistas que la usan.
 
+## Tercera revisión (26/12/2026)
+
+**Cómo se obtuvo cada cantidad.** `formaConsumo` clasifica cada consumo: pesado, anotado por el turno, calculado con la receta, aproximado, o igualado a la salida en el cierre del día. Si una cifra junta varias formas dice «Mixto» y cuánto hay de cada una, igual en pantalla, Excel, PDF y asistente. Un insumo que nadie anotó dice «Nada anotado», no cero.
+
+| Etiqueta | Quiere decir |
+| --- | --- |
+| Comprobado | Pesado o contado |
+| Declarado | Lo anotó una persona |
+| Estimado | Lo calculó el sistema con una receta, horas o una resta |
+| Mixto | Tiene partes de distinto origen, que se detallan |
+| … · pendiente de validación | Falta aprobar, cerrar o registrar algo |
+
+**Un balance que cuadra exacto no comprueba nada** si el consumo salió de la receta o se igualó a la salida. El panel lo dice y no llama merma a la diferencia.
+
+**Plazos de los pedidos.** Se separan el plazo final del pedido, la próxima entrega parcial y lo atrasado, que es solo lo que ya debía estar cargado. «Faltante por fecha» tiene cuatro columnas: con los sacos liberados, si además se envasa el granel, si además libera Calidad y si además se cumple el plan.
+
+**Facturas.** Cuatro estados: emitida y registrada; emitida afuera, pendiente de registro; pendiente de emisión; por verificar. Que falte el registro no prueba que no se emitió.
+
+**Piloto por persona.** Hacen falta tres llaves: el panel prendido, el permiso que ya existía y estar en `PANEL_GERENCIAL_PILOTO`. La lista la lee solo el servidor, con la identidad que confirma el servidor de sesiones. Vacía o mal escrita, no entra nadie. `leerPanel` exige el resultado de esa comprobación, así que pantalla, Excel, PDF, informes, asistente y enlaces directos pasan por la misma puerta. No cambia ningún permiso.
+
+**Pendientes.** El panel y la bandeja miran los mismos 7 días. En el panel se puede ampliar a 30 o 90, y queda rotulado. Los asuntos de producto llevan aparte qué contener ahora y el plazo para resolver.
+
+**Lecturas.** Cada vista pide solo lo que muestra y una misma consulta se hace una vez por página (`lecturaUnica`, por persona y por página: nada se guarda ni se comparte). El resumen bajó de 73 a 56 consultas. La cabecera sale enseguida y las cifras llegan cuando responde la base; la más lenta es `confiabilidad_planta`.
+
+**Hallazgos de la revisión independiente:** [matriz completa](panel-gerencial-hallazgos.md).
+
 ## Indicadores que piden una fuente nueva
 
 1. **Margen por producto, cliente, pedido y mercado:** costos por mes aprobados y el producto de cada documento de venta en `erp_facturacion`.
@@ -99,5 +125,5 @@ Para esto último se hizo fallar cada lectura, una por una, y se buscaron ceros 
 ## Activar y revertir
 
 1. Fusionar no cambia nada: el panel queda apagado.
-2. Activar: en Netlify, solo en el sitio de Yacuiba, `NEXT_PUBLIC_PANEL_GERENCIAL=1` y volver a publicar.
-3. Revertir: quitar la variable y volver a publicar. No hay datos ni migraciones que deshacer.
+2. Activar: en Netlify, solo en el sitio de Yacuiba, `NEXT_PUBLIC_PANEL_GERENCIAL=1` y `PANEL_GERENCIAL_PILOTO` con el identificador de cada persona del piloto, separados por comas. Las dos van en la configuración del sitio, no en `netlify.toml`: lo que está en ese archivo no llega al servidor que atiende las páginas. Después, volver a publicar.
+3. Revertir: quitar la primera variable y volver a publicar. No hay datos ni migraciones que deshacer.

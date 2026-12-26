@@ -7,6 +7,7 @@ import type { Confiabilidad } from '../confiabilidad.ts';
 import { textoCobertura } from '../confiabilidad.ts';
 import type { Compromiso, Existencia } from '../existencias.ts';
 import { estadoSilo, resumenSilos, type ExistenciasSilos, type SiloExistencia } from '../existenciasSilos.ts';
+import { nombrePresentacion } from '../lotes.ts';
 import type { CoberturaMP } from '../planMateriaPrima.ts';
 import { cifra, kgCelda, num, sinCifra, suma, type CeldaTabla, type Falta, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 
@@ -144,12 +145,35 @@ export function tablaCalculo(d: DatosInventario): Tabla {
   };
 }
 
-export function tablaDisponible(d: DatosInventario): Tabla {
-  const x = disponibles(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres);
+/** «Soya en grano C-1» sobre el producto «Soya en grano» es la clase C-1. */
+const clase = (nombre: string, base: string) => (nombre !== base && nombre.startsWith(base) ? nombre.slice(base.length).trim() : nombre === base ? 'Sin clase' : nombre);
+const enEspera = (e: Existencia) => e.impedimento === 'En análisis' || e.impedimento === 'En producción';
+/**
+ * La existencia abierta por producto, clase y presentación, con el total de cada producto. El compromiso y lo libre se calculan por producto:
+ * un pedido puede tomar cualquiera de sus clases, así que repartirlos por fila sería inventar el lote que va a salir.
+ */
+export function tablaDesglose(d: DatosInventario): Tabla {
+  const ex = d.existencias ?? [], ds = disponibles(ex, d.compromisos ?? [], d.bases, d.nombres), base = (e: Existencia) => d.bases.get(e.producto_id) ?? e.producto_id;
+  const de = (es: Existencia[]) => { const s = (f: (e: Existencia) => number) => suma(es.map(f)); return [kgCelda(s((e) => Number(e.fisico_kg))), kgCelda(s((e) => (enEspera(e) ? Number(e.retenido_kg) : 0))), kgCelda(s((e) => (enEspera(e) ? 0 : Number(e.retenido_kg)))), kgCelda(s((e) => Number(e.disponible_kg) + Number(e.reservado_kg))), kgCelda(s((e) => Number(e.reservado_kg)))]; };
+  const filas = ds.filter((x) => ex.some((e) => base(e) === x.base)).sort((a, b) => a.producto.localeCompare(b.producto, 'es')).flatMap((x): CeldaTabla[][] => {
+    const es = ex.filter((e) => base(e) === x.base), claves = [...new Set(es.map((e) => `${e.producto}|${e.presentacion}`))].sort((a, b) => a.localeCompare(b, 'es')), envasar = Math.min(x.granel, x.envasar + x.granelPedido);
+    return [...claves.map((k) => { const g = es.filter((e) => `${e.producto}|${e.presentacion}` === k); return [{ t: x.producto }, { t: clase(g[0]!.producto, x.producto) }, { t: nombrePresentacion(g[0]!.presentacion) }, { t: String(g.length), v: g.length }, ...de(g), { t: 'Ver total', v: null }, { t: 'Ver total', v: null }]; }),
+      [{ t: `Total ${x.producto}` }, { t: 'Todas' }, { t: 'Todas' }, { t: String(es.length), v: es.length }, ...de(es), kgCelda(Math.min(x.liberado, x.comprometido) + envasar), { ...kgCelda(x.libre), tono: undefined }]];
+  });
   return {
-    id: 'disponible', titulo: 'Disponible por producto', nota: 'Liberado, en sacos y sin reserva, menos lo que los pedidos y notas ya tienen asignado.',
-    columnas: [{ t: 'Producto' }, { t: 'Liberado sin reserva', der: true }, { t: 'Comprometido', der: true }, { t: 'Disponible', der: true }, { t: 'A granel, por envasar', der: true }, { t: 'Del granel, con pedido', der: true }],
-    filas: x.map((y) => [{ t: y.producto }, kgCelda(y.liberado), kgCelda(y.comprometido), kgCelda(y.libre), kgCelda(y.granel), kgCelda(Math.min(y.granel, y.envasar + y.granelPedido))]), vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+    id: 'desglose', titulo: 'Existencia por producto, clase y presentación', nota: 'Pendiente de Calidad es lo producido o en análisis. Liberado incluye lo reservado. Comprometido es lo que los pedidos ya tienen asignado, sin contar otra vez lo reservado. Lo libre para ventas nuevas es solo lo que está en sacos.',
+    columnas: [{ t: 'Producto' }, { t: 'Clase' }, { t: 'Presentación' }, { t: 'Lotes', der: true }, { t: 'Existencia', der: true }, { t: 'Pendiente de Calidad', der: true }, { t: 'Retenido', der: true }, { t: 'Liberado', der: true }, { t: 'Reservado', der: true }, { t: 'Comprometido', der: true }, { t: 'Libre para ventas nuevas', der: true }],
+    filas, vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+  };
+}
+/** Lote por lote. Lo físico se reparte en estados que no se repiten: en espera o retenido, reservado, en carga y sin reserva. */
+export function tablaLotes(d: DatosInventario): Tabla {
+  const ex = [...(d.existencias ?? [])].sort((a, b) => a.producto.localeCompare(b.producto, 'es') || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+  return {
+    id: 'lotes', titulo: 'Existencia lote por lote', plegada: true, nota: 'En cada lote, la existencia es igual a lo no liberado, más lo reservado, más lo que está en carga, más lo que no tiene reserva. Que no tenga reserva no significa que esté libre: puede tener un pedido asignado.',
+    columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Presentación' }, { t: 'Calidad' }, { t: 'Existencia', der: true }, { t: 'No liberado', der: true }, { t: 'Reservado', der: true }, { t: 'En carga', der: true }, { t: 'Sin reserva', der: true }],
+    filas: ex.map((e) => [{ t: e.codigo }, { t: e.producto }, { t: nombrePresentacion(e.presentacion) }, { t: e.impedimento === 'En producción' ? 'Por liberar' : e.impedimento ?? (Number(e.retenido_kg) > 0 ? 'Retenido en parte' : 'Liberado'), tono: e.impedimento || Number(e.retenido_kg) > 0 ? 'atencion' as const : 'bien' as const }, kgCelda(e.fisico_kg), kgCelda(e.retenido_kg), kgCelda(e.reservado_kg), kgCelda(e.en_carga_kg), kgCelda(e.disponible_kg)]),
+    vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
   };
 }
 
@@ -215,7 +239,7 @@ export function seccionesInventario(d: DatosInventario): Seccion[] {
     { titulo: 'Producto terminado', indicadores: [
       indicadorDisponible(d), lotes('sacos', 'Producto en sacos y big bags', de((e) => (esGranel(e) ? 0 : Number(e.fisico_kg))), 'Saldo físico en libros'), lotes('granel', 'Producto a granel', de((e) => (esGranel(e) ? Number(e.fisico_kg) : 0)), 'Saldo físico en libros'),
       lotes('retenido', 'Sin liberar por Calidad', de((e) => Number(e.retenido_kg)), 'Retenido o en análisis: no se vende'), lotes('reservado', 'Reservado para ventas', de((e) => Number(e.reservado_kg)), 'Con lote asignado a un pedido o nota'), lotes('carga', 'En carga', de((e) => Number(e.en_carga_kg)), 'Ya cargado en camiones que no salieron'),
-    ], tablas: ex && d.compromisos ? [tablaConceptos(d), tablaCalculo(d), tablaDisponible(d)] : [] },
+    ], tablas: ex && d.compromisos ? [tablaCalculo(d), tablaDesglose(d), tablaLotes(d), { ...tablaConceptos(d), plegada: true }] : [] },
     ...(d.materias ? [{ titulo: 'Materia prima e insumos', tablas: [tablaMaterias(d.materias)] }] : []),
     controles,
   ];

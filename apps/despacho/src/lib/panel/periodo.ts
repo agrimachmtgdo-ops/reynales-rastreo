@@ -106,3 +106,11 @@ export function comparacionCorta(comparacion: string | undefined, p: Periodo, es
 export function parametros(p: Periodo): Record<string, string> {
   return { periodo: p.clave, ...(p.clave === 'rango' ? { desde: p.desde, hasta: p.hasta } : {}), ...(p.comparar === 'anterior' ? {} : { comparar: p.comparar }) };
 }
+
+/** Varias funciones de planta aceptan hasta 93 días por consulta: estos tramos cubren el período entero, sin repetir ni saltar un día. */
+const TRAMO = 90;
+export function tramos(p: Pick<Periodo, 'desde' | 'hasta'>): { p_desde: string; p_hasta: string }[] {
+  const partes: { p_desde: string; p_hasta: string }[] = [];
+  for (let d = p.desde; d <= p.hasta; d = mover(d, TRAMO)) { const h = mover(d, TRAMO - 1); partes.push({ p_desde: d, p_hasta: h < p.hasta ? h : p.hasta }); }
+  return partes;
+}

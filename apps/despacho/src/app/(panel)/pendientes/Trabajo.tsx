@@ -5,19 +5,23 @@ import { diaFechaBo, fechaHoraBo } from '@/lib/fechas';
 import type { Permisos } from '@/lib/perfiles';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
-import { MODULOS_TRABAJO, PRIORIDADES, asuntos, contar, contarPlazos, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
+import { HORIZONTE_PENDIENTES, MODULOS_TRABAJO, PRIORIDADES, asuntos, contar, contarPlazos, diaLaPaz, filtrarTrabajo, type FiltroTrabajo } from '@/lib/trabajo';
 import { leerTrabajo } from '@/lib/trabajoServidor';
 import './trabajo.css';
 
 /** Inicio del ERP (F1): los pendientes de todos los módulos que ve el usuario, en una tabla. Cada fila abre dónde se resuelve. */
 /** Dentro del panel gerencial (`base`) es la misma bandeja, con sus enlaces en /inicio, más filtros y sin escribir nada al abrir. */
-export default async function Trabajo({ supabase, permisos, filtros, base, fijos, sinDetalle }: {
+export default async function Trabajo({ supabase, permisos, filtros, base, fijos, sinDetalle, horizonte }: {
+  /** Días que miran los vencimientos y cuáles se pueden elegir. Sin él, el de siempre. */
+  horizonte?: { dias: number; opciones: number[] };
   /** Conteo a ciegas: el detalle de un aviso puede decir un saldo del sistema. */
   sinDetalle?: boolean;
   supabase: Awaited<ReturnType<typeof crearClienteServidor>>; permisos: Permisos; filtros: FiltroTrabajo; base?: string; fijos?: Record<string, string>;
 }) {
   const hoy = diaLaPaz(Date.now()), enPanel = !!base, ruta = base ?? '/pendientes';
-  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy, enPanel ? { refrescar: false, dias: 90 } : undefined);
+  const dias = horizonte?.dias ?? HORIZONTE_PENDIENTES, amplio = dias !== HORIZONTE_PENDIENTES;
+  if (amplio) fijos = { ...fijos, dias: String(dias) };
+  const { lista, sinLeer } = await leerTrabajo(supabase, permisos, hoy, { refrescar: !enPanel, dias });
   const n = contar(lista, hoy);
   const filas = filtrarTrabajo(lista, filtros, hoy);
   const fecha = diaFechaBo(new Date().toISOString());
@@ -53,17 +57,19 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
           {cifra('semana', n.semana, 'Próximos 7 días')}
           {enPanel ? <>{cifra('despues', z.despues, 'Más adelante')}{cifra('sinplazo', z.sinPlazo, 'Sin plazo fijado')}</> : cifra('sin', n.sinResponsable, 'Sin responsable designado', 'ambar')}
         </nav>
-        {enPanel && <p className="tra-pie">Los cinco grupos suman {lista.length} y no se repiten. {distintos < lista.length ? `Son ${distintos} asuntos distintos: hay documentos con más de un aviso. ` : ''}«Fuera de plazo» son avisos que su área no atendió a tiempo, aunque no tengan un día límite. «Sin plazo fijado» son avisos a los que nadie puso fecha.</p>}
+        {enPanel && <p className="tra-pie"><strong>{amplio ? `Horizonte ampliado: vencimientos de los próximos ${dias} días.` : `Mira los vencimientos de los próximos ${dias} días, igual que Pendientes.`}</strong></p>}
+        {enPanel && <details className="pg-ayuda"><summary>Cómo leer estos grupos</summary><p className="tra-pie">Los cinco grupos suman {lista.length} y no se repiten. {distintos < lista.length ? `Son ${distintos} asuntos distintos: hay documentos con más de un aviso. ` : ''}«Fuera de plazo» son avisos que su área no atendió a tiempo, aunque no tengan un día límite. «Sin plazo fijado» son avisos a los que nadie puso fecha.</p></details>}
         <div className="tra-filtros">
           {enPanel && (
             <form className="tra-combinar" action={ruta}>
-              {Object.entries({ ...fijos, f: filtros.f, q: filtros.q, t: filtros.t }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+              {Object.entries({ ...fijos, dias: undefined, f: filtros.f, q: filtros.q, t: filtros.t }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
               <label>Asignación<select name="g" defaultValue={filtros.g ?? ''}><option value="">Todas ({lista.length})</option><option value="gerencia">Por decidir en Gerencia ({lista.filter((p) => p.paraGerencia).length})</option><option value="mio">Tomados por mí ({lista.filter((p) => p.mio).length})</option><option value="sin">Sin responsable designado ({n.sinResponsable})</option></select></label>
               <label>Módulo<select name="m" defaultValue={filtros.m ?? ''}><option value="">Todos</option>{modulos.map((m) => <option key={m}>{m}</option>)}</select></label>
               <label>Responsable<select name="r" defaultValue={filtros.r ?? ''}><option value="">Todos</option>{responsables.map((r) => <option key={r}>{r}</option>)}</select></label>
               <label>Prioridad<select name="p" defaultValue={filtros.p ?? ''}><option value="">Todas</option>{Object.entries(PRIORIDADES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              {horizonte && <label>Vencimientos hasta<select name="dias" defaultValue={dias}>{horizonte.opciones.map((x) => <option key={x} value={x}>{x} días{x === HORIZONTE_PENDIENTES ? ', igual que Pendientes' : ', ampliado'}</option>)}</select></label>}
               <button className="boton secundario">Aplicar</button>
-              {conFiltro && <Link className="boton secundario" href={conFiltros(ruta, fijos ?? {})}>Quitar filtros</Link>}
+              {(conFiltro || amplio) && <Link className="boton secundario" href={conFiltros(ruta, { ...fijos, dias: undefined })}>Quitar filtros</Link>}
             </form>
           )}
           {!enPanel && <nav className="segmento-estado" aria-label="De quién">
