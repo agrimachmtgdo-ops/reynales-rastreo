@@ -268,6 +268,7 @@ test('faltante por fecha: acumula lo pedido y solo cuenta el plan ya liberado es
   const x = faltantePorFecha(plan([{ fecha: HOY, kg: 4000 }, { fecha: mas(HOY, 3), kg: 6000 }], { demanda: [d(-2, 5000), d(2, 6000), d(9, 10000)] }), new Map([[f.ids.P1, { sacos: 1000, granel: 500, espera: 1500 }]]), HOY);
   assert.deepEqual(x.map((y) => [y.fecha, y.pide, y.plan, y.falta]), [[HOY, 5000, 0, 2000], [mas(HOY, 2), 11000, 4000, 4000], [mas(HOY, 9), 21000, 10000, 8000]]);
   assert.deepEqual(x.map((y) => [y.hoySacos, y.siEnvasa, y.siLibera]), [[4000, 3500, 2000], [10000, 9500, 8000], [20000, 19500, 18000]], 'cada escenario supone cumplido el anterior');
+  assert.deepEqual(x.map((y) => y.cubre), [mas(HOY, 1), mas(HOY, 4), null], 'el primer día en que alcanza, o ninguno');
 });
 test('pedidos: con el conteo a ciegas solo se ve lo pedido', () => {
   const t = tablaPedidos(coberturaPedidos(f.compromisos as never, plan([]), HOY), true);

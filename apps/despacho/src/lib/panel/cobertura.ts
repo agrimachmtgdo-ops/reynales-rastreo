@@ -112,7 +112,7 @@ export function tablaPlazos(xs: Cubierto[], plazos: Map<string, PlazoPedido>): T
 /** Existencia de un producto separada por lo que le falta para cargarse. */
 export interface Existe { sacos: number; granel: number; espera: number }
 /** Faltante en cada escenario: cada uno supone cumplido lo del anterior. */
-export interface Corte { fecha: string; base: string; producto: string; pide: number; existencias: number; plan: number; hoySacos: number; siEnvasa: number; siLibera: number; falta: number }
+export interface Corte { fecha: string; base: string; producto: string; pide: number; existencias: number; plan: number; hoySacos: number; siEnvasa: number; siLibera: number; falta: number; /** Primer día en que existencias y plan alcanzan para lo pedido; null si no alcanzan. */ cubre: string | null }
 /** Lo que se pide acumulado hasta cada fecha contra lo que habrá: existencias (sacos, granel y por liberar) y plan aprobado ya liberado ese día. */
 export function faltantePorFecha(plan: PlanPanel, existencias: Map<string, Existe>, hoy: string): Corte[] {
   const libre = planLiberado(plan, hoy), bases = [...new Set(plan.demanda.map((d) => d.base))];
@@ -120,16 +120,17 @@ export function faltantePorFecha(plan: PlanPanel, existencias: Map<string, Exist
     const ds = plan.demanda.filter((d) => d.base === base), fechas = [...new Set(ds.map((d) => (d.fecha < hoy ? hoy : d.fecha)))].sort();
     return fechas.map((fecha) => {
       const pide = suma(ds.filter((d) => d.fecha <= fecha).map((d) => d.kg)), x = existencias.get(base) ?? { sacos: 0, granel: 0, espera: 0 }, ex = x.sacos + x.granel + x.espera, pl = suma((libre.get(base) ?? []).filter((d) => d.listo <= fecha).map((d) => d.kg));
-      return { fecha, base, producto: ds[0]!.producto, pide, existencias: ex, plan: pl, hoySacos: Math.max(0, pide - x.sacos), siEnvasa: Math.max(0, pide - x.sacos - x.granel), siLibera: Math.max(0, pide - ex), falta: Math.max(0, pide - ex - pl) };
+      let junto = ex; const cubre = ex >= pide ? hoy : (libre.get(base) ?? []).find((d) => (junto += d.kg) >= pide)?.listo ?? null;
+      return { cubre, fecha, base, producto: ds[0]!.producto, pide, existencias: ex, plan: pl, hoySacos: Math.max(0, pide - x.sacos), siEnvasa: Math.max(0, pide - x.sacos - x.granel), siLibera: Math.max(0, pide - ex), falta: Math.max(0, pide - ex - pl) };
     });
   }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.producto.localeCompare(b.producto, 'es'));
 }
 export function tablaFaltantes(cs: Corte[], plan: PlanPanel): Tabla {
   const fin = plan.aprobado?.dias.filter((d) => Number(d.kg) > 0).map((d) => d.fecha).sort().at(-1);
   return {
-    id: 'faltantes', titulo: 'Faltante por fecha, según lo que se cumpla', nota: `Acumulado: lo que se debe cargar hasta ese día. Cada columna supone cumplido lo anterior: primero solo los sacos liberados, después envasar el granel, después que Calidad libere y al final que se cumpla el plan. Lo atrasado se cuenta hoy. ${fin ? `El plan aprobado llega hasta el ${fechaBo(fin)}: después de esa fecha no hay producción comprometida.` : 'No hay plan aprobado.'}${plan.sinPlanificar?.length ? ` No incluye ${plan.sinPlanificar.map((x) => `${x.nombre} (${cifra(x.kg, 'kg')})`).join(', ')}: nadie los marcó para planificar.` : ''}`,
-    columnas: [{ t: 'Carga hasta' }, { t: 'Producto' }, { t: 'Pedido acumulado', der: true }, { t: 'Falta con lo que está en sacos', der: true }, { t: 'Falta si se envasa el granel', der: true }, { t: 'Falta si además libera Calidad', der: true }, { t: 'Falta si además se cumple el plan', der: true }],
-    filas: cs.map((x) => [{ t: x.fecha === plan.ultimo ? 'Más adelante o sin plazo' : fechaBo(x.fecha) }, { t: x.producto }, kgCelda(x.pide), kgCelda(x.hoySacos), kgCelda(x.siEnvasa), kgCelda(x.siLibera), { ...kgCelda(x.falta), tono: x.falta > 0 ? 'alerta' as const : 'bien' as const }]),
+    id: 'faltantes', titulo: 'Faltante por fecha, según lo que se cumpla', nota: `Acumulado: lo que se debe cargar hasta ese día. Cada columna supone cumplido lo anterior: primero solo los sacos liberados, después envasar el granel, después que Calidad libere y al final que se cumpla el plan. «Alcanza el» es el primer día en que habría para todo lo pedido hasta esa fecha. Lo atrasado se cuenta hoy. ${fin ? `El plan aprobado llega hasta el ${fechaBo(fin)}: después de esa fecha no hay producción comprometida.` : 'No hay plan aprobado.'}${plan.sinPlanificar?.length ? ` No incluye ${plan.sinPlanificar.map((x) => `${x.nombre} (${cifra(x.kg, 'kg')})`).join(', ')}: nadie los marcó para planificar.` : ''}`,
+    columnas: [{ t: 'Carga hasta' }, { t: 'Producto' }, { t: 'Pedido acumulado', der: true }, { t: 'Falta con lo que está en sacos', der: true }, { t: 'Falta si se envasa el granel', der: true }, { t: 'Falta si además libera Calidad', der: true }, { t: 'Falta si además se cumple el plan', der: true }, { t: 'Alcanza el' }],
+    filas: cs.map((x) => [{ t: x.fecha === plan.ultimo ? 'Más adelante o sin plazo' : fechaBo(x.fecha) }, { t: x.producto }, kgCelda(x.pide), kgCelda(x.hoySacos), kgCelda(x.siEnvasa), kgCelda(x.siLibera), { ...kgCelda(x.falta), tono: x.falta > 0 ? 'alerta' as const : 'bien' as const }, x.cubre ? { t: x.falta > 0 ? fechaBo(x.cubre) : 'A tiempo' } : { t: 'Ningún día del plan', tono: 'alerta' as const }]),
     vacio: 'No hay pedidos con fecha.', enlace: { t: 'Abrir plan de producción', href: '/produccion' },
   };
 }
