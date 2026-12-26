@@ -42,6 +42,7 @@ const PANTALLAS: [RegExp, Ver][] = [
 
 /** Descargas: el mismo permiso que su pantalla. */
 const DESCARGAS: [RegExp, Ver][] = [
+  [/^\/inicio\/(excel|pdf)$/, (p) => direccion(p) || p.vePendientes],
   [/^\/lotes\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf)|resumen\/(exportar|pdf))$/, planta],
   [/^\/misiones\/exportar$/, operacion],
   [/^\/pedidos\/cotizaciones\/[^/]+\/(contrato\/)?pdf$/, cotizaciones],

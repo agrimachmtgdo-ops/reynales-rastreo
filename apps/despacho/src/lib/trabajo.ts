@@ -17,6 +17,10 @@ export interface Pendiente {
   /** Ya pasó su plazo, aunque no tenga un día límite (p. ej. una alarma escalada). */
   vencido: boolean;
   prioridad: Prioridad; accion: string; enlace: string; mio: boolean;
+  /** Tipo de la alarma que lo originó, para agrupar en el panel gerencial. */
+  tipo?: string;
+  /** Espera una decisión de Gerencia: no es tarea de un área. */
+  paraGerencia?: boolean;
 }
 
 export const MODULOS_TRABAJO = [
@@ -52,6 +56,10 @@ const FUNCION_TIPO: Record<string, [modulo: string, funcion: string]> = {
 
 const LP = 4 * 3_600_000;
 export const diaLaPaz = (iso: string | number | Date) => new Date(new Date(iso).getTime() - LP).toISOString().slice(0, 10);
+/** Días hacia adelante que mira la bandeja para los vencimientos, en Pendientes y en el panel. */
+export const HORIZONTE_PENDIENTES = 7;
+/** Horizonte «Todos»: ningún vencimiento queda afuera. Lo vencido siempre entra, sea del día que sea. */
+export const SIN_LIMITE = 36_500;
 export const sumarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Una alarma viva como pendiente. Escalada = su equipo no la atendió dentro del plazo de «Alarmas». */
@@ -63,6 +71,7 @@ export function deAlarma(a: Alarma, yo: string | null): Pendiente {
     clave: `alarma-${a.id}`, titulo: a.titulo, detalle: a.detalle, modulo, ...quien, plazo: null, vencido,
     prioridad: a.nivel === 'urgente' || vencido ? 'alta' : a.nivel === 'decidir' ? 'media' : 'baja',
     accion: a.enlace ? 'Resolver' : 'Ver alarma', enlace: a.enlace ?? '/pendientes?v=abiertas', mio: !!yo && a.tomada_por === yo,
+    tipo: a.tipo, paraGerencia: a.nivel === 'decidir',
   };
 }
 
@@ -78,12 +87,29 @@ export function contar(lista: Pendiente[], hoy: string): Conteo {
   };
 }
 
-export interface FiltroTrabajo { f?: string; m?: string; p?: string; q?: string }
+/** Cinco grupos sin repetir: cada pendiente está en uno solo y juntos suman la lista completa. */
+export interface Plazos { vencidos: number; hoy: number; semana: number; despues: number; sinPlazo: number }
+const despues = (p: Pendiente, hoy: string) => !p.vencido && !!p.plazo && p.plazo > sumarDias(hoy, 7);
+const sinPlazo = (p: Pendiente, hoy: string) => !p.vencido && !venceHoy(p, hoy) && !enSemana(p, hoy) && !despues(p, hoy);
+export function contarPlazos(lista: Pendiente[], hoy: string): Plazos {
+  const c = contar(lista, hoy);
+  return { vencidos: c.vencidos, hoy: c.hoy, semana: c.semana, despues: lista.filter((p) => despues(p, hoy)).length, sinPlazo: lista.filter((p) => sinPlazo(p, hoy)).length };
+}
+/** Asuntos distintos: varios avisos que abren el mismo documento son un solo asunto. */
+export function asuntos(lista: Pendiente[]): number {
+  const documento = (p: Pendiente) => (/[0-9a-f]{8}-[0-9a-f-]{27}/i.exec(p.enlace)?.[0] ?? p.clave);
+  return new Set(lista.map(documento)).size;
+}
+
+/** `r` responsable, `g` asignación («gerencia», «sin» o «mio») y `t` tipo de aviso se combinan con los demás; los usa la bandeja del panel gerencial. */
+export interface FiltroTrabajo { f?: string; m?: string; p?: string; q?: string; r?: string; g?: string; t?: string }
 const limpiar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function filtrarTrabajo(lista: Pendiente[], x: FiltroTrabajo, hoy: string): Pendiente[] {
   const q = x.q ? limpiar(x.q.trim()) : '';
-  return lista.filter((p) => (x.f === 'mio' ? p.mio : x.f === 'sin' ? p.porDesignar : x.f === 'vencidos' ? p.vencido : x.f === 'hoy' ? venceHoy(p, hoy) : x.f === 'semana' ? enSemana(p, hoy) : true)
-    && (!x.m || p.modulo === x.m) && (!x.p || p.prioridad === x.p)
+  return lista.filter((p) => (x.f === 'mio' ? p.mio : x.f === 'sin' ? p.porDesignar : x.f === 'vencidos' ? p.vencido : x.f === 'hoy' ? venceHoy(p, hoy) : x.f === 'semana' ? enSemana(p, hoy)
+    : x.f === 'despues' ? despues(p, hoy) : x.f === 'sinplazo' ? sinPlazo(p, hoy) : true)
+    && (!x.m || p.modulo === x.m) && (!x.p || p.prioridad === x.p) && (!x.r || p.responsable === x.r) && (!x.t || (p.tipo ?? p.clave) === x.t)
+    && (x.g === 'gerencia' ? !!p.paraGerencia : x.g === 'sin' ? p.porDesignar : x.g === 'mio' ? p.mio : true)
     && (!q || limpiar(`${p.titulo} ${p.detalle ?? ''} ${p.responsable}`).includes(q)));
 }
 
