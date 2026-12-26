@@ -30,6 +30,7 @@ TRAS_IA1+=" 20280716000100_revision_turno_hise.sql"
 # Las de silos de harina van después, en su orden: usan el reparto por hora, que redefine la misma función que las anteriores.
 TRAS_IA1+=" 20280720000100_existencias_silos_harina.sql 20280721000100_silos_rebalse_simulacion.sql 20280722000100_envasado_horarios.sql 20280723000100_silos_capacidad_medida.sql"
 TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
+TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {

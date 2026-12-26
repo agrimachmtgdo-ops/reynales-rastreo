@@ -8,7 +8,7 @@ import { fechaHoraBo } from '@/lib/fechas';
 import { APTITUD, CONTENIDO, PRESENTACION, kgN, pctN, type Aptitud, type Contenido, type TipoPresentacion } from '@/lib/lineaContinua';
 import CamposFormula from './CamposFormula';
 import {
-  activarLinea, anularBolsa, apagarPresentacion, decidirRendimiento, decidirValoracion, evaluarBolsa, guardarAlergenos, guardarFormula, guardarPresentacion, guardarValoracion, proponerRendimiento,
+  activarLinea, activarOrigenSoya, anularBolsa, apagarPresentacion, decidirRendimiento, decidirValoracion, evaluarBolsa, guardarAlergenos, guardarFormula, guardarPresentacion, guardarValoracion, proponerRendimiento,
   registrarBolsa, registrarComposicion,
 } from './acciones';
 import './mezcla.css';
@@ -137,6 +137,8 @@ export default async function PaginaMezcla({ searchParams }: { searchParams: Pro
       supabase.from('linea_ingredientes_historial').select('activo, desde, motivo').eq('linea_id', linea.id).order('desde', { ascending: false }),
     ]);
     const R = (re ?? []) as Rend[], S = (si ?? []) as { id: string; codigo: string }[], H = (hi ?? []) as { activo: boolean; desde: string; motivo: string }[];
+    const { data: os } = await supabase.rpc('linea_origen_soya_ver', { p_linea: linea.id });
+    const O = os as { aplica: boolean; activo: boolean; desde: string | null; motivo: string | null; autoriza: boolean; silos: { id: string; codigo: string; fijo: boolean; elegido: boolean; misma_soya: boolean }[] } | null;
     const { data: mpSilos } = await supabase.from('lotes_producidos').select('silo_id').eq('producto_id', linea.materia_prima_id ?? '').gt('saldo_kg', 0).not('silo_id', 'is', null);
     const conSoya = new Set([...((mpSilos ?? []) as { silo_id: string }[]).map((x) => x.silo_id), ...(linea.silo_materia_prima_id ? [linea.silo_materia_prima_id] : [])]);
     cuerpo = (<>
@@ -146,6 +148,12 @@ export default async function PaginaMezcla({ searchParams }: { searchParams: Pro
           <fieldset className="mz-casillas"><legend>Silos de donde sale la soya industrial</legend>{S.filter((x) => conSoya.has(x.id)).map((x) => <label key={x.id}><input type="checkbox" name="silo" value={x.id} defaultChecked /> {x.codigo}</label>)}</fieldset>
           <label className="ancho">Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion>}
         {H.length > 0 && <ul className="mz-lista mz-gris">{H.map((x) => <li key={x.desde}>{fechaHoraBo(x.desde)}: {x.activo ? 'activado' : 'apagado'} · {x.motivo}</li>)}</ul>}</section>
+      {O?.aplica && !linea.ingredientes_desde && <section className="mz-tarjeta"><div className="mz-cabeza"><h2>Descuento por silo confirmado</h2><span className={`mz-sello ${O.activo ? 'verde' : ''}`}>{O.activo && O.desde ? `Activo desde ${fechaHoraBo(O.desde)}` : 'En simulación'}</span></div>
+        <p className="mz-gris">{O.activo ? 'La soya de cada turno sale en libros de los silos que confirma el operador.' : `La soya de cada turno sale en libros del silo fijo de la línea. El operador ya puede confirmar el silo y ver cómo se repartiría. Al activar rige desde el turno siguiente; los anteriores no se recalculan.`}</p>
+        {O.autoriza && <FormularioAccion accion={activarOrigenSoya.bind(null, linea.id, !O.activo)} boton={O.activo ? 'Apagar desde el próximo turno' : 'Activar desde el próximo turno'} claseBoton={O.activo ? 'boton secundario' : 'boton'} clase="mz-form"
+          confirmar={O.activo ? 'La soya vuelve a salir del silo fijo desde el próximo turno. ¿Apagar?' : 'Desde el próximo turno la soya sale solo de los silos que confirme el operador. ¿Activar?'}>
+          {!O.activo && <fieldset className="mz-casillas"><legend>Silos habilitados para esta línea</legend>{O.silos.map((x) => <label key={x.id}><input type="checkbox" name="silo" value={x.id} defaultChecked={x.elegido || x.misma_soya} /> {x.codigo}{x.misma_soya ? '' : ' (hoy guarda otra soya)'}</label>)}</fieldset>}
+          <label className="ancho">Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion>}</section>}
       <section className="mz-tarjeta"><h2>Rendimiento de la mezcla</h2><p className="mz-gris">Kilos de harina por cada 100 kg de mezcla. El sistema no propone un valor: lo escribe Producción con su respaldo y lo aprueba Gerencia. Cada turno usa el que estaba aprobado al abrirse.</p>
         {R.length > 0 && <div className="mz-tabla"><table><thead><tr><th>Versión</th><th className="num">Rendimiento</th><th className="num">Humedad mezcla / harina</th><th>Respaldo</th><th>Estado</th></tr></thead><tbody>{R.map((x) => (
           <tr key={x.id}><td>v{x.version}<small>{x.vigente_desde ? `desde ${fechaHoraBo(x.vigente_desde)}` : ''}</small></td><td className="num">{pctN(x.rendimiento_pct, 2)}</td><td className="num">{pctN(x.humedad_mezcla_pct, 2)} / {pctN(x.humedad_producto_pct, 2)}</td><td>{x.respaldo}{x.motivo_decision && <small>Decisión: {x.motivo_decision}</small>}</td>
