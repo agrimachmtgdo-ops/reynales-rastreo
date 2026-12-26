@@ -20,6 +20,8 @@ export interface DatosComercial {
   compromisos: Compromiso[] | null;
   /** Plan aprobado y demanda, para proyectar. null: no se pudo leer; undefined: esta vista no lo pide. */
   plan?: PlanPanel | null; existencias?: Map<string, number> | null;
+  /** Kilos reservados por venta sobre lotes que Calidad detuvo después. null: no se pudo leer. */
+  sinRespaldo?: Map<string, number> | null;
   porFacturar: PorFacturar | null; ciclos: Ciclo[] | null | undefined;
   oculto: { falta: Falta; nota: string } | null; hoy: string;
 }
@@ -42,7 +44,8 @@ export function indicadorVentas(d: Pick<DatosComercial, 'facturas' | 'facturasPr
   const v = ventasNetas(d.facturas), a = d.facturasPrevias?.length ? ventasNetas(d.facturasPrevias) : null, f = d.porFacturar, soloNotas = !d.facturas.some((x) => (x.clase === 'nacional' || x.clase === 'exportacion') && x.estado !== 'anulada');
   const nota = [soloNotas ? 'Solo notas de venta locales: no hay facturas nacionales ni de exportación registradas.' : `${v.documentos} ${v.documentos === 1 ? 'documento' : 'documentos'}.`,
     f && f.camiones > 0 ? `Faltan ${cifra(f.camiones, 'camiones')} sin factura.` : '', v.porRegularizar ? `${v.porRegularizar} ${v.porRegularizar === 1 ? 'factura no suma: falta comprobar su fecha' : 'facturas no suman: falta comprobar su fecha'}.` : ''].filter(Boolean).join(' ');
-  return { ...base, valor: v.BOB, falta: v.porRegularizar || (f && f.camiones > 0) || f === null ? 'validacion' : undefined, ademas: v.USD ? `y ${cifra(v.USD, 'USD')}` : undefined, tono: 'neutro', nota, comparacion: cambio(v.BOB, a ? a.BOB : null, p) };
+  if (!v.documentos) return sinCifra(base, 'validacion', nota);
+  return { ...base, valor: v.BOB, falta: v.porRegularizar || (f && f.camiones > 0) || f === null ? 'validacion' : undefined, ademas: v.USD ? `y ${cifra(v.USD, 'USD')}` : undefined, tono: 'neutro', nota, comparacion: d.facturasPrevias === null && p.previo ? 'No se pudo leer el tramo anterior' : cambio(v.BOB, a?.documentos ? a.BOB : null, p) };
 }
 
 export function indicadorDespachos(d: Pick<DatosComercial, 'despachos' | 'despachosPrevios'>, p: Periodo): Indicador {
@@ -53,19 +56,19 @@ export function indicadorDespachos(d: Pick<DatosComercial, 'despachos' | 'despac
   const a = d.despachosPrevios?.t.camiones ? d.despachosPrevios.t.toneladas * 1000 : null;
   return { ...base, valor: t.toneladas * 1000, certeza: t.sinTicket ? 'declarado' : 'medido', falta: t.sinTicket ? 'validacion' : undefined, alcance: `${cifra(t.camiones, 'camiones')} que salieron de planta`, tono: 'neutro',
     nota: t.sinTicket ? `${cifra(t.pesadas * 1000, 'kg')} pesados en balanza; ${cifra(t.previstas * 1000, 'kg')} sin ticket, según lo declarado.` : 'Todo pesado en balanza. Salir de planta no es entregar ni cobrar.',
-    meta: d.despachos.programado > 0 ? `Programado ${cifra(d.despachos.programado * 1000, 'kg')}` : undefined, comparacion: cambio(t.toneladas * 1000, a, p) };
+    meta: d.despachos.programado > 0 ? `Programado ${cifra(d.despachos.programado * 1000, 'kg')}` : undefined, comparacion: d.despachosPrevios === null && p.previo ? 'No se pudo leer el tramo anterior' : cambio(t.toneladas * 1000, a, p) };
 }
 
 /** Pedidos con su cobertura; null si no se puede mostrar. */
-const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy));
+const cubiertos = (d: Pick<DatosComercial, 'compromisos' | 'oculto' | 'plan' | 'hoy' | 'sinRespaldo'>): Cubierto[] | null => (d.oculto || !d.compromisos ? null : coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy, d.sinRespaldo ?? undefined));
 const SIN_PLAN: PlanPanel = { aprobado: null, diasLiberacion: new Map(), producidoHoy: new Map(), bases: new Map(), demanda: [] };
 
 /** Parte de lo que falta cargar que ya está en sacos y asignada (F05). Lo demás no es todo por producir: la nota lo reparte. */
-export function indicadorCobertura(d: Pick<DatosComercial, 'compromisos' | 'oculto'> & Partial<Pick<DatosComercial, 'plan' | 'hoy'>>): Indicador {
+export function indicadorCobertura(d: Pick<DatosComercial, 'compromisos' | 'oculto'> & Partial<Pick<DatosComercial, 'plan' | 'hoy' | 'sinRespaldo'>>): Indicador {
   const base = { id: 'cobertura-comercial', nombre: 'Pedidos con producto en sacos', unidad: '%' as const, certeza: 'libros' as const, alcance: 'De lo que falta cargar en pedidos y notas', fuente: 'Compromisos (F05)', corte: 'Situación actual', enlace: '/existencias/compromisos' };
   if (d.oculto) return sinCifra(base, d.oculto.falta, d.oculto.nota);
   if (!d.compromisos) return sinCifra(base, 'lectura', 'No se pudieron leer los compromisos.');
-  const t = totalCobertura(coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy ?? ''));
+  const t = totalCobertura(coberturaPedidos(d.compromisos, d.plan ?? SIN_PLAN, d.hoy ?? '', d.sinRespaldo ?? undefined));
   if (!t.pide) return sinCifra(base, 'registro', 'No hay ventas con producto por cargar.');
   const v = Math.min(100, (t.sacos / t.pide) * 100), resto = [t.envasar > 0 && `${cifra(t.envasar, 'kg')} por envasar`, t.liberar > 0 && `${cifra(t.liberar, 'kg')} por liberar`, t.plan + t.sinPlan > 0 && `${cifra(t.plan + t.sinPlan, 'kg')} por producir`].filter(Boolean);
   return { ...base, valor: v, meta: `${cifra(t.sacos, 'kg')} de ${cifra(t.pide, 'kg')}`, nota: resto.length ? `Falta: ${resto.join(', ')}.` : undefined, tono: v >= 99.5 ? 'bien' : v >= 80 ? 'atencion' : 'alerta' };
@@ -114,7 +117,7 @@ export function graficoVentas(d: Pick<DatosComercial, 'facturas'>): Grafico | nu
   if (!d.facturas?.length) return null;
   const dias = new Map<string, FilaFactura[]>();
   for (const f of d.facturas) dias.set(f.fecha_venta, [...(dias.get(f.fecha_venta) ?? []), f]);
-  return { id: 'ventas-dia', titulo: 'Ventas netas por día', nota: 'Solo documentos registrados, en bolivianos.', unidad: 'BOB', real: 'Venta neta', meta: null, puntos: [...dias].sort(([a], [b]) => a.localeCompare(b)).slice(-31).map(([f, xs]) => ({ etiqueta: fechaBo(f), real: ventasNetas(xs).BOB || null, meta: null })) };
+  return { id: 'ventas-dia', titulo: 'Ventas netas por día', nota: `Solo documentos registrados, en bolivianos.${dias.size > 31 ? ' Se muestran los últimos 31 días con ventas.' : ''}`, unidad: 'BOB', real: 'Venta neta', meta: null, puntos: [...dias].sort(([a], [b]) => a.localeCompare(b)).slice(-31).map(([f, xs]) => ({ etiqueta: fechaBo(f), real: ventasNetas(xs).BOB || null, meta: null })) };
 }
 
 function tablaDespachos(d: DatosDespachos): Tabla {

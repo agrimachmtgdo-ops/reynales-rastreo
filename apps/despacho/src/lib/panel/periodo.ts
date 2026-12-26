@@ -97,6 +97,7 @@ export function comparacionCorta(comparacion: string | undefined, p: Periodo, es
   if (esSaldo) return 'Saldo de hoy, no se compara';
   if (!p.previo) return 'Sin comparar';
   if (!comparacion) return 'Sin comparación posible';
+  if (comparacion.startsWith('No se pudo')) return comparacion;
   if (comparacion.startsWith('Sin base')) return 'Sin registros para comparar';
   return comparacion.replace('contra el tramo comparado', p.comparar === 'anio' ? 'contra el año anterior' : 'contra el tramo anterior');
 }

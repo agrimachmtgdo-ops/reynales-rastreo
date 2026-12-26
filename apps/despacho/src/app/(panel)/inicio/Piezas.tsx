@@ -15,13 +15,13 @@ const Signo = ({ t }: { t: Tono }) => (t === 'neutro' ? null : <span className={
 export function TarjetaPrincipal({ i, p }: { i: Indicador; p: Periodo }) {
   const t = i.tono ?? 'neutro', saldo = /^(Saldo|Al |Situación)/.test(i.corte);
   return (
-    <Link href={i.enlace ?? '/inicio'} className={`pg-kpi ${TONO[t]}`} aria-label={`${i.nombre}: ${textoValor(i)}. Ver detalle`}>
+    <Link href={i.enlace ?? '/inicio'} className={`pg-kpi ${TONO[t]}`}>
       <span className="pg-kpi-nombre">{i.nombre}<Signo t={t} /></span>
       <strong className={i.valor === null ? 'pg-valor pg-falta' : 'pg-valor'}>{textoValor(i)}</strong>
       {i.ademas && <span className="pg-ademas">{i.ademas}</span>}
       <span className={`pg-etiqueta${i.falta ? ' provisional' : ''}`}>{i.valor === null ? 'Sin cifra confiable' : i.falta ? `${CERTEZA[i.certeza].split(',')[0]}, provisional` : CERTEZA[i.certeza].split(',')[0]}</span>
       <span className="pg-comparacion">{i.valor === null ? 'Sin comparación' : comparacionCorta(i.comparacion, p, saldo)}</span>
-      <span className="pg-fuente">{i.corte}</span>
+      <span className="pg-fuente">{i.corte}<span className="solo-lector">. Ver detalle</span></span>
     </Link>
   );
 }
@@ -68,7 +68,7 @@ function Barras({ g }: { g: Grafico }) {
         <div className="pg-barras" aria-hidden="true">
           <span className="pg-tope">{cifra(max, g.unidad)}</span>
           {g.puntos.map((p, i) => (
-            <div key={p.etiqueta} className="pg-dia" title={`${p.etiqueta}: ${p.real === null ? 'pendiente de registro' : cifra(p.real, g.unidad)}${!g.meta ? '' : `; plan ${p.meta ? cifra(p.meta, g.unidad) : 'sin aprobar'}`}`}>
+            <div key={p.etiqueta} className="pg-dia" title={`${p.etiqueta}: ${p.real === null ? (g.meta ? 'pendiente de registro' : 'sin ventas en esta moneda') : cifra(p.real, g.unidad)}${!g.meta ? '' : `; plan ${p.meta ? cifra(p.meta, g.unidad) : 'sin aprobar'}`}`}>
               <div className="pg-columna">{p.real ? <span className={estimado ? 'pg-barra estimada' : 'pg-barra'} style={{ height: alto(p.real) }} /> : null}{p.meta ? <span className="pg-plan" style={{ bottom: alto(p.meta) }} /> : null}</div>
               <small>{g.puntos.length <= 10 || i % Math.ceil(g.puntos.length / 10) === 0 ? p.etiqueta.slice(0, 5) : ''}</small>
             </div>
@@ -78,7 +78,7 @@ function Barras({ g }: { g: Grafico }) {
       {g.puntos.length > 0 && (
         <details className="pg-cifras"><summary>Ver las cifras</summary>
           <div className="tabla-desplazable"><table className="pg-tabla"><thead><tr><th>Día</th><th className="der">{g.real}</th>{g.meta && <th className="der">{g.meta}</th>}</tr></thead>
-            <tbody>{g.puntos.map((p) => <tr key={p.etiqueta}><td>{p.etiqueta}</td><td className="der">{p.real ? cifra(p.real, g.unidad) : 'Pendiente de registro'}</td>{g.meta && <td className="der">{p.meta ? cifra(p.meta, g.unidad) : 'Sin plan'}</td>}</tr>)}</tbody></table></div>
+            <tbody>{g.puntos.map((p) => <tr key={p.etiqueta}><td>{p.etiqueta}</td><td className="der">{p.real ? cifra(p.real, g.unidad) : g.meta ? 'Pendiente de registro' : 'Sin ventas en esta moneda'}</td>{g.meta && <td className="der">{p.meta ? cifra(p.meta, g.unidad) : 'Sin plan'}</td>}</tr>)}</tbody></table></div>
         </details>
       )}
     </figure>

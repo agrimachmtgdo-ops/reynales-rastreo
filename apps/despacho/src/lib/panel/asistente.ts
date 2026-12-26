@@ -25,25 +25,25 @@ export const MAX_PREGUNTA = 200;
 const frase = (i: Indicador): string => (i.valor === null ? `${i.nombre}: ${textoValor(i).toLowerCase()}. ${i.nota ?? ''}`
   : `${i.nombre}: ${textoValor(i)}${i.ademas ? ` ${i.ademas}` : ''} (${etiqueta(i).toLowerCase()}). ${[i.alcance ? `${i.alcance}.` : '', i.meta ? `${i.meta}.` : '', i.nota ?? '', i.comparacion ? `${i.comparacion}.` : ''].filter(Boolean).join(' ')}`).trim();
 
-export function responder(pregunta: string, secciones: Seccion[], decisiones: Decision[]): Respuesta | null {
+export function responder(pregunta: string, secciones: Seccion[], decisiones: Decision[], completos = true): Respuesta | null {
   const q = llano(pregunta.slice(0, MAX_PREGUNTA)), tema = TEMAS.find((t) => t.claves.test(q));
   if (!tema) return null;
   if (tema.id === 'decidir') return {
-    titulo: tema.pregunta, frases: decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${d.titulo}. ${d.destino === 'area' ? `Lo resuelve ${d.responsable}` : DESTINO[d.destino]}. ${d.plazo}. ${d.consecuencia}`) : ['No hay pendientes abiertos.'],
-    fuentes: decisiones.slice(0, 5).map((d) => ({ t: d.titulo, corte: 'Situación actual', enlace: d.enlace })), supuestos: ['El orden es fijo: riesgo de Calidad, impacto, urgencia y fecha.'],
+    titulo: tema.pregunta, frases: decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${d.titulo}. ${d.destino === 'area' ? `Lo resuelve ${d.responsable}` : DESTINO[d.destino]}. ${d.plazo}. ${d.consecuencia}`) : [completos ? 'No hay pendientes abiertos.' : 'No se pudieron leer todos los pendientes.'],
+    fuentes: decisiones.slice(0, 5).map((d) => ({ t: d.titulo, corte: 'Situación actual', enlace: d.enlace })), supuestos: ['El orden es fijo: riesgo de Calidad, impacto, urgencia y fecha.', ...(completos ? [] : ['La lista puede estar incompleta: no se pudieron leer todos los pendientes.'])],
   };
   const is = secciones.flatMap((s) => s.indicadores ?? []).filter((i, n, xs) => tema.ids.test(i.id) && xs.findIndex((x) => x.id === i.id) === n);
   if (!is.length) return { titulo: tema.pregunta, frases: ['Información insuficiente: ese dato no está en este período o no se pudo leer.'], fuentes: [], supuestos: [] };
   return { titulo: tema.pregunta, frases: is.map(frase), fuentes: is.filter((i) => i.fuente).map((i) => ({ t: i.fuente, corte: i.corte, enlace: i.enlace })), supuestos: is.some((i) => i.falta || i.certeza === 'estimado') ? ['Hay cifras estimadas o pendientes de validación: no las use como definitivas.'] : [] };
 }
 
-/** Mensaje de WhatsApp en vista previa. No se envía ni se guarda. A un grupo nunca van montos ni nombres de personas. */
+/** Mensaje de WhatsApp en vista previa. No se envía ni se guarda. A un grupo nunca van montos, nombres de personas ni existencias: en el grupo hay quienes cuentan a ciegas. */
 export const CONTENIDOS = [{ id: 'operacion', texto: 'Producción y despachos' }, { id: 'decisiones', texto: 'Decisiones prioritarias' }, { id: 'finanzas', texto: 'Finanzas' }] as const;
 const FINANZAS = /^(ventas|caja|cobrar|pagar|margen)$/;
 export function mensajeWhatsApp({ planta, periodo, grupo, contenidos, indicadores, decisiones }: { planta: string; periodo: string; grupo: boolean; contenidos: string[]; indicadores: Indicador[]; decisiones: Decision[] }): string {
   const linea = (i: Indicador) => `• ${i.nombre}: ${textoValor(i)}${i.valor !== null ? ` (${etiqueta(i).toLowerCase()})` : ''}`;
   const partes = [`*Resumen de ${planta}*`, periodo];
-  if (contenidos.includes('operacion')) partes.push('', ...indicadores.filter((i) => !FINANZAS.test(i.id)).map(linea));
+  if (contenidos.includes('operacion')) partes.push('', ...indicadores.filter((i) => !FINANZAS.test(i.id) && !(grupo && i.id === 'disponible')).map(linea));
   if (contenidos.includes('finanzas') && !grupo) partes.push('', ...indicadores.filter((i) => FINANZAS.test(i.id)).map(linea));
   // El título de un aviso puede nombrar a un cliente o a una persona: al grupo solo va el módulo.
   if (contenidos.includes('decisiones')) partes.push('', '*Por decidir*', ...(decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${grupo ? `Un asunto de ${d.area}` : d.titulo} (${d.plazo.toLowerCase()})`) : ['Sin asuntos abiertos.']));

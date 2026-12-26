@@ -11,7 +11,9 @@ import './trabajo.css';
 
 /** Inicio del ERP (F1): los pendientes de todos los módulos que ve el usuario, en una tabla. Cada fila abre dónde se resuelve. */
 /** Dentro del panel gerencial (`base`) es la misma bandeja, con sus enlaces en /inicio, más filtros y sin escribir nada al abrir. */
-export default async function Trabajo({ supabase, permisos, filtros, base, fijos }: {
+export default async function Trabajo({ supabase, permisos, filtros, base, fijos, sinDetalle }: {
+  /** Conteo a ciegas: el detalle de un aviso puede decir un saldo del sistema. */
+  sinDetalle?: boolean;
   supabase: Awaited<ReturnType<typeof crearClienteServidor>>; permisos: Permisos; filtros: FiltroTrabajo; base?: string; fijos?: Record<string, string>;
 }) {
   const hoy = diaLaPaz(Date.now()), enPanel = !!base, ruta = base ?? '/pendientes';
@@ -86,7 +88,7 @@ export default async function Trabajo({ supabase, permisos, filtros, base, fijos
                   {filas.slice(0, 200).map((p) => (
                     <tr key={p.clave}>
                       <td data-t="Prioridad"><span className={`tra-prioridad ${p.prioridad}`}>{PRIORIDADES[p.prioridad]}</span></td>
-                      <td data-t="Pendiente"><strong>{p.titulo}</strong>{p.detalle ? <span className="tra-detalle">{p.detalle}</span> : null}</td>
+                      <td data-t="Pendiente"><strong>{p.titulo}</strong>{p.detalle && !sinDetalle ? <span className="tra-detalle">{p.detalle}</span> : null}</td>
                       <td data-t="Módulo">{p.modulo}</td>
                       <td data-t="Responsable" className={p.porDesignar ? 'tra-ambar' : undefined}>{p.responsable}</td>
                       <td data-t="Plazo" className={p.vencido ? 'tra-rojo' : undefined}>{p.plazo ? <>{p.plazo === hoy ? 'Hoy' : fechaCorta(p.plazo)}{p.vencido ? ', vencido' : ''}</> : p.vencido ? 'Fuera de plazo' : 'Sin plazo'}</td>

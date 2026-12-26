@@ -1,6 +1,6 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import type { Capitulo } from '@/lib/panel/informe';
+import { tablaDeGrafico, type Capitulo } from '@/lib/panel/informe';
 import { etiqueta, textoValor, type Indicador, type Tabla } from '@/lib/panel/modelo';
 import { marcaPdf } from './marca';
 
@@ -29,11 +29,13 @@ const s = StyleSheet.create({
   der: { textAlign: 'right' }, alerta: { color: C.rojo },
 });
 const MAX_FILAS = 40;
+/** Helvetica no tiene el signo menos ni las flechas: sin esto una resta sale sin signo. */
+const pdf = (t: string) => t.replace(/−/g, '-').replace(/[▲▼] /g, '');
 
 const Cifra = ({ i }: { i: Indicador }) => (
   <View style={s.tarjeta} wrap={false}>
-    <Text style={s.rotulo}>{i.nombre}</Text><Text style={i.valor === null ? [s.valor, { fontSize: 9.5 }] : s.valor}>{textoValor(i)}</Text>
-    {[i.ademas, etiqueta(i), i.meta, i.comparacion?.replace(/[▲▼] /, ''), i.nota, [i.alcance, i.fuente, i.corte].filter(Boolean).join(' · ')].filter(Boolean).map((t, k) => <Text key={k} style={s.linea}>{t}</Text>)}
+    <Text style={s.rotulo}>{i.nombre}</Text><Text style={i.valor === null ? [s.valor, { fontSize: 9.5 }] : s.valor}>{pdf(textoValor(i))}</Text>
+    {[i.ademas, etiqueta(i), i.meta, i.comparacion, i.nota, [i.alcance, i.fuente, i.corte].filter(Boolean).join(' · ')].filter(Boolean).map((t, k) => <Text key={k} style={s.linea}>{pdf(t!)}</Text>)}
   </View>
 );
 const Cuadro = ({ t }: { t: Tabla }) => (
@@ -42,7 +44,7 @@ const Cuadro = ({ t }: { t: Tabla }) => (
     {t.filas.length === 0 ? <Text style={s.linea}>{t.vacio}</Text> : (
       <View style={s.tabla}>
         <View style={s.cab} fixed>{t.columnas.map((c) => <Text key={c.t} style={c.der ? [s.th, s.der] : s.th}>{c.t}</Text>)}</View>
-        {t.filas.slice(0, MAX_FILAS).map((f, i) => <View key={i} style={s.fila} wrap={false}>{f.map((c, k) => <Text key={k} style={[s.td, ...(t.columnas[k]?.der ? [s.der] : []), ...(c.tono === 'alerta' ? [s.alerta] : [])]}>{c.t}</Text>)}</View>)}
+        {t.filas.slice(0, MAX_FILAS).map((f, i) => <View key={i} style={s.fila} wrap={false}>{f.map((c, k) => <Text key={k} style={[s.td, ...(t.columnas[k]?.der ? [s.der] : []), ...(c.tono === 'alerta' ? [s.alerta] : [])]}>{pdf(c.t)}</Text>)}</View>)}
       </View>
     )}
     {t.filas.length > MAX_FILAS ? <Text style={s.linea}>Se muestran {MAX_FILAS} de {t.filas.length}. El Excel lleva todas.</Text> : null}
@@ -66,7 +68,7 @@ export async function pdfPanel(d: { capitulos: Capitulo[]; cabecera: string[]; a
               <View key={x.titulo}>
                 {x.indicadores?.length ? <Text style={s.h2}>{x.titulo}</Text> : null}{x.nota ? <Text style={[s.linea, { marginBottom: 3 }]}>{x.nota}</Text> : null}
                 {x.indicadores?.length ? <View style={s.tarjetas}>{x.indicadores.map((i) => <Cifra key={i.id} i={i} />)}</View> : null}
-                {x.tablas?.map((t) => <Cuadro key={t.id} t={t} />)}
+                {x.graficos?.map((g) => <Cuadro key={g.id} t={tablaDeGrafico(g)} />)}{x.tablas?.map((t) => <Cuadro key={t.id} t={t} />)}
               </View>
             ))}
         <View style={s.pie} fixed><Text>Centro de control gerencial · {d.emitido} · {d.autor}</Text><Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} /></View>

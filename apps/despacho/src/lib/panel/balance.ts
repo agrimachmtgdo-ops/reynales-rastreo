@@ -9,10 +9,11 @@ import { fechaBo } from '../fechas.ts';
 import type { Cumplimiento } from '../planAprobado.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
 import { FALTA, cifra, kgCelda, num, suma, type CeldaTabla, type Tabla } from './modelo.ts';
+import type { Periodo } from './periodo.ts';
 import type { TurnoPanel } from './produccion.ts';
 
 /** Registro vivo (sin anular) de eventos_turno. */
-export interface EventoBalance { turno_id: string; tipo: string; clase: string | null; destino: string | null; kg: number | string | null; estimada: boolean | null; peso_origen?: string | null }
+export interface EventoBalance { turno_id: string; tipo: string; clase: string | null; destino: string | null; kg: number | string | null; estimada: boolean | null; peso_origen?: string | null; /** Silo del que salió lo envasado: si lo tiene, ya se contó al llenarlo. */ silo_id?: string | null }
 /** Producto dentro de la línea al abrir o cerrar un turno (en_proceso_turno). */
 export interface EnProceso { turno_id: string; momento: 'apertura' | 'cierre'; kg: number | string }
 
@@ -23,31 +24,32 @@ export interface Balance {
   producto: number;
   /** Envasado en un turno estimado que no anotó llenado de silo: salió de la línea sin pasar por el silo. */
   directo: number;
-  aprovechado: number; descarte: number; sale: number;
+  aprovechado: number; descarte: number; /** Lo que pasó a otra línea o depósito. */ transferido: number; sale: number;
+  /** Producto dentro de la línea: lo que había al abrir menos lo que quedó al cerrar, donde se anotó. */ proceso: number;
   diferencia: number | null;
 }
 
 const kgDe = (es: EventoBalance[], f: (e: EventoBalance) => boolean) => suma(es.filter(f).map((e) => Number(e.kg)));
 /** Balance de un grupo de turnos de una sola línea. `estimado`: el producto se cuenta por llenado de silo, no por sacos. */
-export function balanceDe(turnos: Pick<TurnoPanel, 'id'>[], eventos: EventoBalance[], estimado: boolean): Balance {
+export function balanceDe(turnos: Pick<TurnoPanel, 'id'>[], eventos: EventoBalance[], estimado: boolean, enProceso: EnProceso[] = []): Balance {
   const ids = new Set(turnos.map((t) => t.id)), es = eventos.filter((e) => ids.has(e.turno_id)), consumo = es.filter((e) => e.tipo === 'consumo');
   const soya = kgDe(consumo, (e) => e.clase === 'materia_prima'), aditivos = kgDe(consumo, (e) => e.clase === 'aditivo'), entra = kgDe(consumo, () => true);
-  const conLlenado = new Set(es.filter((e) => e.tipo === 'llenado' && Number(e.kg) > 0).map((e) => e.turno_id));
   const llenado = kgDe(es, (e) => e.tipo === 'llenado'), envasado = kgDe(es, (e) => e.tipo === 'envasado');
-  // En un turno que llenó silo, lo envasado ya está dentro del llenado: no se cuenta dos veces.
-  const directo = estimado ? kgDe(es, (e) => e.tipo === 'envasado' && !conLlenado.has(e.turno_id)) : 0, producto = estimado ? llenado : envasado;
+  // Lo envasado desde un silo ya se contó al llenarlo, aunque lo haya llenado otro turno. Solo cuenta lo que no pasó por ningún silo.
+  const directo = estimado ? kgDe(es, (e) => e.tipo === 'envasado' && !e.silo_id) : 0, producto = estimado ? llenado : envasado;
   const merma = es.filter((e) => e.tipo === 'merma'), aprovechado = kgDe(merma, (e) => ['his_ext', 'partido', 'harina'].includes(e.destino ?? '')), descarte = kgDe(merma, (e) => (e.destino ?? 'descarte') === 'descarte');
-  const sale = producto + directo + aprovechado + descarte;
-  return { soya, aditivos, hisExt: Math.max(0, entra - soya - aditivos), entra, entraEstimado: kgDe(consumo, (e) => !!e.estimada), producto, directo, aprovechado, descarte, sale, diferencia: entra > 0 ? entra - sale : null };
+  const transferido = kgDe(es, (e) => e.tipo === 'transferencia'), sale = producto + directo + aprovechado + descarte + transferido;
+  const proceso = suma(enProceso.filter((x) => ids.has(x.turno_id)).map((x) => (x.momento === 'apertura' ? 1 : -1) * Number(x.kg)));
+  return { soya, aditivos, hisExt: Math.max(0, entra - soya - aditivos), entra, entraEstimado: kgDe(consumo, (e) => !!e.estimada), producto, directo, aprovechado, descarte, transferido, sale, proceso, diferencia: entra > 0 ? entra + proceso - sale : null };
 }
 
 /**
  * Balance de varios días. La diferencia solo cuenta los días con entradas anotadas: un día producido sin consumo registrado
  * no es una diferencia negativa, es un registro que falta. `sinEntradas` dice cuánto quedó afuera.
  */
-export function balancePeriodo(turnos: Pick<TurnoPanel, 'id' | 'fecha'>[], eventos: EventoBalance[], estimado: boolean): Balance & { comparables: number; sinEntradas: number } {
-  const dias = [...new Set(turnos.map((t) => t.fecha))].map((f) => balanceDe(turnos.filter((t) => t.fecha === f), eventos, estimado)), con = dias.filter((b) => b.diferencia !== null);
-  return { ...balanceDe(turnos, eventos, estimado), diferencia: con.length ? suma(con.map((b) => b.diferencia)) : null, comparables: con.length, sinEntradas: suma(dias.filter((b) => b.diferencia === null).map((b) => b.sale)) };
+export function balancePeriodo(turnos: Pick<TurnoPanel, 'id' | 'fecha'>[], eventos: EventoBalance[], estimado: boolean, enProceso: EnProceso[] = []): Balance & { comparables: number; sinEntradas: number } {
+  const dias = [...new Set(turnos.map((t) => t.fecha))].map((f) => balanceDe(turnos.filter((t) => t.fecha === f), eventos, estimado, enProceso)), con = dias.filter((b) => b.diferencia !== null);
+  return { ...balanceDe(turnos, eventos, estimado, enProceso), diferencia: con.length ? suma(con.map((b) => b.diferencia)) : null, comparables: con.length, sinEntradas: suma(dias.filter((b) => b.diferencia === null).map((b) => b.sale)) };
 }
 
 /** Lo que falta para que el balance de una línea deje de ser provisional. Cada renglón dice qué registro lo resuelve. */
@@ -65,17 +67,17 @@ export function faltantes(l: ResumenLinea, turnos: TurnoPanel[], eventos: Evento
   if (!l.estimado && porDia.length >= 3 && porDia.every((x) => Math.abs(x) < 1)) r.push({ que: 'El balance cuadra exacto todos los días', cuanto: `${n(porDia.length, 'día', 'días')} sin ninguna diferencia`, resuelve: 'Confirmar que HIS-EXT y descarte se pesan y no salen por diferencia' });
   if (l.estimado) r.push({ que: 'Producción sin pesar', cuanto: `${cifra(total.producto, 'kg')} salen de horas por capacidad`, resuelve: 'Corte quincenal con conteo físico de los silos' });
   else { const nominal = kgDe(eventos.filter((e) => cerrados.some((t) => t.id === e.turno_id)), (e) => e.tipo === 'envasado' && e.peso_origen !== 'pesado'); if (nominal > 0) r.push({ que: 'Sacos a peso nominal', cuanto: cifra(nominal, 'kg'), resuelve: 'Pesar una muestra de sacos por turno' }); }
-  if (total.directo > 0) r.push({ que: 'Envasado directo sin llenado de silo', cuanto: `${cifra(total.directo, 'kg')} que el Tablero no cuenta como producción`, resuelve: 'Decidir cómo se registra lo que no pasa por el silo' });
+  if (total.directo > 0) r.push({ que: 'Envasado directo sin llenado de silo', cuanto: `${cifra(total.directo, 'kg')} que el Tablero no cuenta como producción`, resuelve: 'Decidir cómo se registra lo que no pasa por un silo' });
   if (Number(l.provisionales) > 0) r.push({ que: 'Turnos sin aprobar', cuanto: n(Number(l.provisionales), 'turno', 'turnos'), resuelve: 'Aprobar o devolver el turno' });
   return r;
 }
 
-const COLUMNAS = ['Soya', 'Aditivos', 'HIS-EXT que vuelve', 'Entra', 'Producto', 'HIS-EXT y descarte', 'Sale', 'Diferencia'];
+const COLUMNAS = ['Soya', 'Aditivos', 'HIS-EXT que vuelve', 'Entra', 'Producto', 'Otras salidas', 'Sale', 'Diferencia'];
 const celdas = (b: Balance): CeldaTabla[] => b.entra === 0 && b.sale === 0 ? COLUMNAS.map(() => ({ t: FALTA.registro, v: null })) : [
   ...(b.entra > 0 ? [kgCelda(b.soya), kgCelda(b.aditivos), kgCelda(b.hisExt), { ...kgCelda(b.entra), t: `${kgCelda(b.entra).t}${b.entraEstimado > 0 ? ', estimado' : ''}` }] : COLUMNAS.slice(0, 4).map(() => ({ t: FALTA.registro, v: null }))),
-  kgCelda(b.producto + b.directo), kgCelda(b.aprovechado + b.descarte), kgCelda(b.sale), b.diferencia === null ? { t: FALTA.insuficiente, v: null } : kgCelda(b.diferencia),
+  kgCelda(b.producto + b.directo), kgCelda(b.aprovechado + b.descarte + b.transferido), kgCelda(b.sale), b.diferencia === null ? { t: FALTA.insuficiente, v: null } : kgCelda(b.diferencia),
 ];
-const NOTA = 'Entra menos sale. La diferencia puede ser producto en proceso, humedad que se pierde o un registro que falta: no se toma como consumo faltante. Un día sin entradas anotadas no suma a la diferencia.';
+const NOTA = 'Entra menos sale, con el producto que quedó dentro de la línea donde se anotó. Otras salidas: HIS-EXT, partido, descarte y transferencias. La diferencia puede ser producto en proceso, humedad que se pierde o un registro que falta: no se toma como consumo faltante. Un día sin entradas anotadas no suma a la diferencia.';
 
 export function tablasBalance(l: ResumenLinea, turnos: TurnoPanel[], eventos: EventoBalance[] | null, proceso: EnProceso[] | null): Tabla[] {
   const cod = l.codigo ?? l.linea_id, nombre = l.linea.toLowerCase();
@@ -84,22 +86,22 @@ export function tablasBalance(l: ResumenLinea, turnos: TurnoPanel[], eventos: Ev
   const fs = faltantes(l, turnos, eventos, proceso);
   return [
     { id: `balance-${cod}`, titulo: `Balance ${fs.length ? 'provisional' : 'de masa'} por día, ${nombre}`, nota: NOTA, columnas: [{ t: 'Día' }, ...cab],
-      filas: ts.length ? [[{ t: 'Todo el período' }, ...celdas(balancePeriodo(ts, eventos, l.estimado))], ...dias.map((f) => [{ t: fechaBo(f) }, ...celdas(balanceDe(ts.filter((t) => t.fecha === f), eventos, l.estimado))])] : [],
+      filas: ts.length ? [[{ t: 'Todo el período' }, ...celdas(balancePeriodo(ts, eventos, l.estimado, proceso ?? []))], ...dias.map((f) => [{ t: fechaBo(f) }, ...celdas(balanceDe(ts.filter((t) => t.fecha === f), eventos, l.estimado, proceso ?? []))])] : [],
       vacio: 'No hay turnos cerrados en el período.', enlace: { t: 'Abrir balance', href: '/produccion/balance' } },
     { id: `balance-turnos-${cod}`, titulo: `Balance por turno, ${nombre}`, nota: l.registro_consumo === 'dia' ? 'El consumo de esta línea se cierra por día: para juzgarlo, mire la tabla por día.' : undefined, plegada: true, columnas: [{ t: 'Turno' }, ...cab],
-      filas: [...ts].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.turno ?? '').localeCompare(b.turno ?? '', 'es')).map((t) => [{ t: `${fechaBo(t.fecha)}, ${t.turno ?? 'sin turno'}` }, ...celdas(balanceDe([t], eventos, l.estimado))]), vacio: 'No hay turnos cerrados en el período.' },
+      filas: [...ts].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.turno ?? '').localeCompare(b.turno ?? '', 'es')).map((t) => [{ t: `${fechaBo(t.fecha)}, ${t.turno ?? 'sin turno'}` }, ...celdas(balanceDe([t], eventos, l.estimado, proceso ?? []))]), vacio: 'No hay turnos cerrados en el período.' },
     { id: `falta-${cod}`, titulo: `Qué falta para cerrar el balance, ${nombre}`, columnas: [{ t: 'Qué falta' }, { t: 'Cuánto' }, { t: 'Qué lo resuelve' }], filas: fs.map((f) => [{ t: f.que }, { t: f.cuanto }, { t: f.resuelve }]), vacio: 'Nada: el balance está completo.' },
   ];
 }
 
 /** Con qué respaldo cuenta cada kilo producido: estimado por horas, declarado a peso nominal, pesado o comprobado con un corte. */
-export function tablaRespaldo(lineas: ResumenLinea[], turnos: TurnoPanel[], eventos: EventoBalance[]): Tabla {
+export function tablaRespaldo(lineas: ResumenLinea[], turnos: TurnoPanel[], eventos: EventoBalance[], p: Pick<Periodo, 'desde' | 'hasta'>): Tabla {
   return {
-    id: 'respaldo', titulo: 'Producción estimada, pesada y comprobada', nota: 'Comprobada es la que cerró un corte con conteo físico y fue aprobada. Lo estimado no se vuelve comprobado por aprobar el turno.',
+    id: 'respaldo', titulo: 'Producción estimada, pesada y comprobada', nota: 'Comprobada es la que cerró, dentro del período, un corte con conteo físico aprobado. Lo estimado no se vuelve comprobado por aprobar el turno.',
     columnas: [{ t: 'Línea' }, { t: 'Estimada por horas', der: true }, { t: 'Declarada a peso nominal', der: true }, { t: 'Pesada', der: true }, { t: 'Comprobada con conteo', der: true }],
     filas: lineas.map((l) => {
       const ids = new Set(turnos.filter((t) => t.linea_id === l.linea_id).map((t) => t.id)), env = eventos.filter((e) => ids.has(e.turno_id) && e.tipo === 'envasado'), pesada = kgDe(env, (e) => e.peso_origen === 'pesado');
-      const cortes = (l.harina?.cortes ?? []).filter((c) => c.estado === 'aprobado' && num(c.real_kg) !== null), real = suma(cortes.map((c) => num(c.real_kg)));
+      const cortes = (l.harina?.cortes ?? []).filter((c) => c.estado === 'aprobado' && c.desde >= p.desde && c.hasta <= p.hasta && num(c.real_kg) !== null), real = suma(cortes.map((c) => num(c.real_kg)));
       return [{ t: l.linea }, l.estimado ? kgCelda(num(l.llenado_kg)) : { t: 'No se estima', v: null }, kgCelda(suma(env.map((e) => Number(e.kg))) - pesada), pesada > 0 ? kgCelda(pesada) : { t: 'Ninguna', v: null }, cortes.length ? kgCelda(real) : { t: FALTA.respaldo, v: null }];
     }), vacio: 'No hay líneas.', enlace: { t: 'Abrir cortes', href: '/produccion/balance/corte' },
   };

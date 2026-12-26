@@ -16,7 +16,7 @@ export interface DatosFinanzas {
   /** false: el usuario no ve finanzas. */
   acceso: boolean;
   totales: { BOB: number; USD: number } | null; tc: number | null; cobertura: string | null;
-  cobrar: FilaCartera[] | null; pagar: FilaCartera[] | null; soyaSinPrecio: { lotes: number; kg: number } | null; porFacturar: number | null;
+  cobrar: FilaCartera[] | null; pagar: FilaCartera[] | null; /** kg null: oculto por el conteo a ciegas. */ soyaSinPrecio: { lotes: number; kg: number | null } | null; porFacturar: number | null;
   /** Lotes de compra de soya; null: no se pudieron leer. */
   soya?: LoteSoya[] | null;
   prevision: Prevision | null; costosAprobados: number | null; leido: string;
@@ -44,7 +44,7 @@ export function indicadorPagar(d: DatosFinanzas): Indicador {
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.pagar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const s = d.soyaSinPrecio, bs = total(d.pagar, 'BOB', 'saldo'), u = total(d.pagar, 'USD', 'saldo'), v = total(d.pagar, 'BOB', 'vencido');
-  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya (${cifra(s.kg, 'kg')}): esa deuda todavía no figura.` : null;
+  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}: esa deuda todavía no figura.` : null;
   // Con todo el saldo en cero y compras sin precio, el cero no es un dato: es lo que falta registrar.
   if (falta && !bs && !u) return sinCifra(base, 'registro', falta);
   return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: falta ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, nota: falta ?? undefined, tono: v > 0 ? 'atencion' : 'neutro' };
@@ -74,16 +74,19 @@ export function margen(ventas: { neto: number; costo: number | null }[]): { marg
  * y una deuda que no se puede calcular no es una deuda de cero.
  */
 export function tablaSoya(d: DatosFinanzas, inv: DatosInventario | null): Tabla {
-  const oculto = inv ? saldosOcultos(inv) : null, hoy = (producto: string): { t: string; v: number | null } => {
+  const oculto = inv ? saldosOcultos(inv) : null, visto = new Set<string>(), kilos = (v: number) => (oculto ? { t: FALTA[oculto.falta], v: null } : kgCelda(v)), hoy = (producto: string): { t: string; v: number | null } => {
     if (oculto) return { t: FALTA[oculto.falta], v: null };
     const m = inv?.materias?.find((x) => x.nombre === producto);
+    // La existencia es del producto, no del lote de compra: se escribe una sola vez.
+    if (visto.has(producto)) return { t: 'Incluida arriba', v: null };
+    visto.add(producto);
     return m ? { t: kgCelda(m.liberadoKg + m.enAnalisisKg).t, v: Math.round(m.liberadoKg + m.enAnalisisKg) } : { t: 'Sin dato', v: null };
   };
   return {
     id: 'soya-comprada', titulo: 'Soya: recibida, existente y por pagar', nota: 'Recibida es todo lo que entró en el lote de compra. La existencia de hoy es lo que queda después de usarla. Sin precio aprobado no se puede calcular la deuda.',
     columnas: [{ t: 'Lote de compra' }, { t: 'Camiones', der: true }, { t: 'Recibida', der: true }, { t: 'Existencia de hoy', der: true }, { t: 'Sin precio', der: true }, { t: 'Pagado', der: true }, { t: 'Por pagar', der: true }],
     filas: (d.soya ?? []).map((x) => { const sin = x.monto === null || !x.moneda, m = x.moneda ?? 'BOB'; return [
-      { t: `Lote ${x.numero}, ${x.producto.toLowerCase()}` }, { t: String(x.camiones), v: x.camiones }, kgCelda(x.kilos), hoy(x.producto), sin ? { ...kgCelda(x.kilos), tono: 'atencion' as const } : kgCelda(0),
+      { t: `Lote ${x.numero}, ${x.producto.toLowerCase()}` }, { t: String(x.camiones), v: x.camiones }, kilos(x.kilos), hoy(x.producto), sin ? { ...kilos(x.kilos), tono: 'atencion' as const } : kgCelda(0),
       x.pagado > 0 ? { t: cifra(x.pagado, m), v: x.pagado } : { t: 'Ningún pago registrado', v: null }, sin ? { t: 'Se desconoce: falta el precio', v: null, tono: 'alerta' as const } : { t: cifra(x.monto! - x.pagado, m), v: x.monto! - x.pagado }]; }),
     vacio: 'No hay lotes de compra de soya.', enlace: { t: 'Abrir soya por lote', href: '/erp/soya' },
   };
@@ -115,6 +118,7 @@ export function indicadorSinPrecio(d: DatosFinanzas): Indicador {
   const base = { id: 'sin-precio', nombre: 'Soya recibida sin precio', unidad: 'kg' as const, certeza: 'documentos' as const, alcance: 'Acumulado recibido, no es la existencia de hoy', fuente: 'Soya por lote', corte: `Al ${d.leido}`, enlace: '/erp/soya' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.soyaSinPrecio) return sinCifra(base, 'lectura', 'No se pudieron leer los lotes.');
+  if (d.soyaSinPrecio.kg === null) return sinCifra(base, 'conteo', 'Con lo recibido y lo consumido se deduce cuánta soya hay: vuelve al cerrar el conteo.');
   return { ...base, valor: d.soyaSinPrecio.kg, meta: `${d.soyaSinPrecio.lotes} ${d.soyaSinPrecio.lotes === 1 ? 'lote' : 'lotes'}`, nota: d.soyaSinPrecio.lotes ? 'Hay una deuda que no se puede calcular.' : undefined, tono: d.soyaSinPrecio.lotes ? 'alerta' : 'bien' };
 }
 

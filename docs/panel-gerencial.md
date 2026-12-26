@@ -30,7 +30,7 @@ Pedido por Gerencia el 26/12/2026. Reúne en `/inicio` lo que ya calculan los m�
 
 Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendientes`). Los montos exigen además `veFinanzasErp`, y cada función de la base mantiene su propio control. Sin permiso, `/inicio` lleva a la pantalla de siempre y las descargas responden 403.
 
-**Conteo físico.** Con un conteo abierto, quien puede contar (incluido el administrador) no ve saldos en ninguna vista, tabla, informe ni respuesta. Si no se puede saber si hay un conteo abierto, tampoco.
+**Conteo físico.** Con un conteo abierto, quien puede contar (incluido el administrador) no ve saldos en ninguna vista, tabla, informe ni respuesta. Tampoco ve lo que permite deducirlos: consumos, entradas, envasado, HIS-EXT, balance, soya recibida ni el detalle de los avisos. Si no se puede saber si hay un conteo abierto, tampoco. El mensaje para un grupo nunca lleva existencias. **Fuera del panel**, el Tablero, `/existencias` y `/pendientes` siguen como hoy.
 
 ## Diccionario de indicadores
 
@@ -43,8 +43,8 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 | Rendimiento | Terminado ÷ soya consumida. Oculto si la línea es estimada, falta un cierre o hay turnos sin aprobar | `resumen_produccion` | Calculado | Producción |
 | Todo lo que entró | Soya + aditivos + HIS-EXT que vuelve. Si el total falta, no se lo reemplaza por la soya sola | `resumen_produccion` | Declarado | Producción |
 | Soya consumida | Solo la soya: es una parte de lo que entra y no se compara con la producción | `resumen_produccion` | Declarado | Producción |
-| Diferencia del balance | Entra − sale, solo días con entradas anotadas. Provisional mientras falte algo; nunca se llama consumo faltante | `eventos_turno`, `en_proceso_turno` | Calculado | Producción |
-| Merma | Lo declarado como pérdida, sin HIS-EXT ni descarte | `resumen_produccion` | Declarado | Producción |
+| Diferencia del balance | Entra − sale, con el producto que quedó en la línea donde se anotó, y solo días con entradas. Provisional mientras falte algo; nunca se llama consumo faltante | `eventos_turno`, `en_proceso_turno` | Calculado | Producción |
+| Merma y otros destinos | Pérdidas, grano partido y lo que pasa a harina, sin HIS-EXT ni descarte | `resumen_produccion` | Declarado | Producción |
 | Cumplimiento del plan | Producido ÷ plan, solo días cerrados con plan aprobado | `cumplimiento_plan` | Calculado | Producción |
 | Inventario disponible | Liberado en sacos sin reserva − lo asignado a compromisos, por producto base. El granel va aparte | `exi_existencias`, `exi_compromisos` | En libros | Almacén y Calidad |
 | Pedidos con producto en sacos | (Reservado + asignado en sacos) ÷ lo que falta cargar. El resto se reparte en por envasar, por liberar, en el plan y sin plan | `exi_compromisos` (F05) | En libros | Comercial |
@@ -72,6 +72,8 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 **Dos cifras de producción.** El Tablero suma turnos; Cumplimiento del plan suma lotes. Si no coinciden, Producción muestra las dos.
 
 **A quién le toca.** Cada pendiente dice «Asignado a usted», «Dirigido a Gerencia» o «Tarea del área».
+
+**Revisión independiente (26/12/2026).** Se corrigieron: envasado desde silo contado dos veces si lo llenó otro turno; reservas sobre lotes detenidos que figuraban listas; fugas indirectas durante el conteo; períodos de más de 93 días sin datos; lecturas fallidas mostradas como cero; producción de hoy descontada del plan de mañana; granel vendido a granel que figuraba libre; signo menos perdido en el PDF. **Límites conocidos:** F05 no asigna granel a pedidos en big bags, y un pedido sin presentación se descuenta de los sacos con aviso.
 
 Textos fijos cuando falta el dato: Pendiente de registro, Pendiente de validación, Información insuficiente, Sin respaldo. Nunca cero.
 

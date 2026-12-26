@@ -43,10 +43,10 @@ export function escalera(ex: Existencia[], co: Compromiso[], bases: Map<string, 
   const envasar = suma(co.map(porEnvasar)), liberar = suma(co.map((c) => Number(c.por_liberar_kg))), granelLiberado = suma(ds.map((d) => d.granel));
   return { total: de(todo, 'fisico_kg'), granel: de(esGranel, 'fisico_kg'), envasado: de((e) => !esGranel(e), 'fisico_kg'), retenido, analisis, produccion, otros: sinLiberar - retenido - analisis - produccion, carga: de(todo, 'en_carga_kg'), reservado: de(todo, 'reservado_kg'), sinReserva: de(todo, 'disponible_kg'),
     granelLiberado, sacosLiberados: suma(ds.map((d) => d.liberado)), asignado: suma(ds.map((d) => Math.min(d.liberado, d.comprometido))), libre: suma(ds.map((d) => d.libre)), envasar, liberar,
-    granelLibre: suma(ds.map((d) => Math.max(0, d.granel - d.envasar))), liberarLibre: Math.max(0, sinLiberar - liberar) };
+    granelLibre: suma(ds.map((d) => Math.max(0, d.granel - d.envasar - d.granelPedido))), liberarLibre: Math.max(0, analisis + produccion - liberar) };
 }
 
-export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number; /** Del granel, lo que ya espera una venta. */ envasar: number }
+export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number; /** Del granel, lo que espera una venta en sacos. */ envasar: number; /** Del granel, lo vendido a granel. */ granelPedido: number }
 /**
  * Disponible para vender por producto: lo liberado y en sacos, sin reservas ni cargas en curso, menos lo que ya tiene asignado cada
  * compromiso. La base reparte cada lote una sola vez entre las ventas, así que nada se descuenta dos veces. El granel va aparte: hay que envasarlo.
@@ -56,11 +56,12 @@ export function disponibles(ex: Existencia[], co: Compromiso[], bases: Map<strin
   const de = (id: string, nombre: string) => {
     const base = bases.get(id) ?? id;
     let x = m.get(base);
-    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0, envasar: 0 });
+    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0, envasar: 0, granelPedido: 0 });
     return x;
   };
   for (const e of ex) { const x = de(e.producto_id, e.producto); if (esGranel(e)) x.granel += Number(e.disponible_kg) || 0; else x.liberado += Number(e.disponible_kg) || 0; }
   for (const c of co) if (c.producto_id && c.presentacion !== 'granel') de(c.producto_id, c.producto).comprometido += Number(c.disponible_kg) || 0;
+  for (const c of co) if (c.producto_id && c.presentacion === 'granel') de(c.producto_id, c.producto).granelPedido += Number(c.disponible_kg) || 0;
   for (const c of co) if (c.producto_id && porEnvasar(c) > 0) de(c.producto_id, c.producto).envasar += porEnvasar(c);
   return [...m.values()].map((x) => ({ ...x, libre: Math.max(0, x.liberado - x.comprometido) })).sort((a, b) => b.libre - a.libre || a.producto.localeCompare(b.producto, 'es'));
 }
@@ -72,8 +73,10 @@ export function indicadorDisponible(d: DatosInventario): Indicador {
   if (!d.existencias || !d.compromisos) return sinCifra(base, 'lectura', 'No se pudieron leer las existencias o los compromisos.');
   if (!d.existencias.length) return sinCifra(base, 'registro', 'No hay lotes con saldo en libros.');
   const x = escalera(d.existencias, d.compromisos, d.bases, d.nombres);
-  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel por envasar (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : ''].filter(Boolean).join(' ');
-  return { ...base, valor: x.libre, falta: verificado(d) ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
+  // Un pedido sin presentación puede haber tomado granel o sacos: la base no lo dice y aquí se descuenta de los sacos.
+  const ambiguo = x.granelLiberado > 0 && d.compromisos.some((c) => !c.presentacion && Number(c.disponible_kg) > 0 && d.existencias!.some((e) => esGranel(e) && Number(e.disponible_kg) > 0 && (d.bases.get(e.producto_id) ?? e.producto_id) === (d.bases.get(c.producto_id ?? '') ?? c.producto_id)));
+  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', ambiguo ? 'Hay un pedido sin presentación definida: puede tomar granel o sacos.' : ''].filter(Boolean).join(' ');
+  return { ...base, valor: x.libre, falta: verificado(d) && !ambiguo ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
 }
 const verificado = (d: DatosInventario) => !!d.confiabilidad && Number(d.confiabilidad.cobertura.pendientes) === 0 && Number(d.confiabilidad.cobertura.verificado_kg) >= Number(d.confiabilidad.cobertura.teorico_kg);
 
@@ -121,7 +124,7 @@ export function tablaConceptos(d: DatosInventario): Tabla {
     filas: [
       f('Existencia total', kgCelda(x.total), 'Lo que dicen los libros'), f('Comprobada físicamente', comprobado === null ? { t: 'No se pudo leer', v: null } : { ...kgCelda(comprobado), tono: comprobado < x.total ? 'alerta' : 'bien' }, 'Contada en planta en los últimos 7 días'),
       f('A granel', kgCelda(x.granel), 'En silos, sin envasar'), f('Envasada', kgCelda(x.envasado), 'En sacos o big bags'),
-      f('Liberada', kgCelda(x.sinReserva + x.reservado), 'Calidad la aprobó'), f('En análisis', kgCelda(x.analisis), 'Espera un resultado de Calidad'), f('Por liberar', kgCelda(x.produccion), 'Producida, sin decisión de Calidad todavía'), f('Retenida', kgCelda(x.retenido), 'Calidad la detuvo'), ...(x.otros > 0.5 ? [f('Vencida o rechazada', kgCelda(x.otros), 'No se vende')] : []),
+      f('Liberada', kgCelda(x.sinReserva + x.reservado), 'Calidad la aprobó'), f('En análisis', kgCelda(x.analisis), 'Espera un resultado de Calidad'), f('Por liberar', kgCelda(x.produccion), 'Producida, sin decisión de Calidad todavía'), f('Retenida', kgCelda(x.retenido), 'Calidad la detuvo'), ...(x.otros > 0.5 ? [f('En reproceso, vencida o rechazada', kgCelda(x.otros), 'No se vende como está')] : []),
       f('Comprometida', kgCelda(x.reservado + x.asignado + x.envasar + x.liberar), 'Ya tiene un pedido o una nota, en sacos o por envasar y liberar'), f('En carga', kgCelda(x.carga), 'En camiones que no salieron'), f('Libre', { ...kgCelda(x.libre), tono: undefined }, 'Se puede vender hoy'),
     ], vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
   };
@@ -136,7 +139,7 @@ export function tablaCalculo(d: DatosInventario): Tabla {
       [{ t: 'Existencia total en libros' }, igual(x.total), { t: 'Producto terminado, a granel y envasado' }], [{ t: 'Sin liberar' }, resta(sinLiberar), { t: 'Falta la decisión de Calidad o está detenido' }], [{ t: 'En carga' }, resta(x.carga), { t: 'Ya está en un camión' }], [{ t: 'Reservado con lote' }, resta(x.reservado), { t: 'Una persona lo apartó para una venta' }],
       [{ t: 'Liberado y sin reserva' }, igual(x.sinReserva), { t: 'Subtotal' }], [{ t: 'A granel, por envasar' }, resta(x.granelLiberado), { t: 'No se vende hasta envasarlo' }], [{ t: 'En sacos, asignado a pedidos' }, resta(x.asignado), { t: 'El sistema lo reparte por orden de fecha' }],
       [{ t: 'Disponible para ventas nuevas' }, igual(x.libre), { t: 'Resultado' }],
-      [{ t: 'Podría sumarse al envasar' }, igual(x.granelLibre), { t: `De ${cifra(x.granelLiberado, 'kg')} a granel, ${cifra(Math.min(x.granelLiberado, x.envasar), 'kg')} ya tienen pedido` }], [{ t: 'Podría sumarse al liberar' }, igual(x.liberarLibre), { t: `De ${cifra(sinLiberar, 'kg')} sin liberar, ${cifra(Math.min(sinLiberar, x.liberar), 'kg')} ya tienen pedido` }],
+      [{ t: 'Podría sumarse al envasar' }, igual(x.granelLibre), { t: `De ${cifra(x.granelLiberado, 'kg')} a granel, ${cifra(x.granelLiberado - x.granelLibre, 'kg')} ya tienen pedido` }], [{ t: 'Podría sumarse al liberar' }, igual(x.liberarLibre), { t: `De ${cifra(x.analisis + x.produccion, 'kg')} que esperan a Calidad, ${cifra(x.analisis + x.produccion - x.liberarLibre, 'kg')} ya tienen pedido` }],
     ], vacio: 'No hay existencias en libros.',
   };
 }
@@ -146,7 +149,7 @@ export function tablaDisponible(d: DatosInventario): Tabla {
   return {
     id: 'disponible', titulo: 'Disponible por producto', nota: 'Liberado, en sacos y sin reserva, menos lo que los pedidos y notas ya tienen asignado.',
     columnas: [{ t: 'Producto' }, { t: 'Liberado sin reserva', der: true }, { t: 'Comprometido', der: true }, { t: 'Disponible', der: true }, { t: 'A granel, por envasar', der: true }, { t: 'Del granel, con pedido', der: true }],
-    filas: x.map((y) => [{ t: y.producto }, kgCelda(y.liberado), kgCelda(y.comprometido), kgCelda(y.libre), kgCelda(y.granel), kgCelda(Math.min(y.granel, y.envasar))]), vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+    filas: x.map((y) => [{ t: y.producto }, kgCelda(y.liberado), kgCelda(y.comprometido), kgCelda(y.libre), kgCelda(y.granel), kgCelda(Math.min(y.granel, y.envasar + y.granelPedido))]), vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
   };
 }
 

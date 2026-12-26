@@ -4,7 +4,7 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import { conFiltros } from '@/lib/carteras';
 import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/lib/panel/asistente';
 import type { Seccion } from '@/lib/panel/modelo';
-import { leerPanel, vePanel } from '@/lib/panel/panelServidor';
+import { conteoACiegas, leerPanel, vePanel } from '@/lib/panel/panelServidor';
 import { leerPeriodo, parametros, textoTramo } from '@/lib/panel/periodo';
 import { APOYOS, MAX_DECISIONES, PARTES, VISTAS, decisionesDe, esVista, leerVista, nombreVista, secciones, tarjetas } from '@/lib/panel/vistas';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
@@ -28,7 +28,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   if (!vePanel(permisos)) redirect('/');
   const hoy = hoyBolivia(), vista = leerVista(uno(sp.vista)), p = leerPeriodo({ periodo: uno(sp.periodo), desde: uno(sp.desde), hasta: uno(sp.hasta), comparar: uno(sp.comparar) }, hoy);
   const deVista = esVista(vista), partes = deVista ? PARTES[vista] : PARTES.resumen;
-  const [d, { data: empresa }] = await Promise.all([vista === 'pendientes' ? null : leerPanel(supabase, permisos, p, hoy, partes), supabase.from('empresa').select('ciudad').maybeSingle()]);
+  const [d, ciegas, { data: empresa }] = await Promise.all([vista === 'pendientes' ? null : leerPanel(supabase, permisos, p, hoy, partes), vista === 'pendientes' ? conteoACiegas(supabase, permisos) : false, supabase.from('empresa').select('ciudad').maybeSingle()]);
   const planta = (empresa as { ciudad: string | null } | null)?.ciudad?.split(',')[0]?.trim() || 'Planta';
   const fijos = parametros(p), ir = (x: Record<string, string | undefined>) => conFiltros('/inicio', { vista: vista === 'resumen' ? undefined : vista, ...fijos, ...x });
   const conPeriodo = vista !== 'pendientes';
@@ -49,7 +49,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
         {VISTAS.map((x) => <Link key={x.id} href={conFiltros('/inicio', { vista: x.id === 'resumen' ? undefined : x.id, ...fijos })} aria-current={vista === x.id ? 'page' : undefined}>{x.corto}</Link>)}
       </nav>
       {avisos.length > 0 && <p className="aviso-alerta" role="alert">{avisos.join(' ')}</p>}
-      {vista === 'pendientes' && <Trabajo supabase={supabase} permisos={permisos} base="/inicio" fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} />}
+      {vista === 'pendientes' && <Trabajo supabase={supabase} permisos={permisos} sinDetalle={ciegas} base="/inicio" fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} />}
       {d && vista === 'resumen' && (
         <>
           <section aria-label="Indicadores gerenciales" className="pg-kpis">{ss[0]!.indicadores!.map((i) => <TarjetaPrincipal key={i.id} i={i} p={p} />)}</section>
@@ -60,14 +60,14 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
       )}
       {(vista === 'resumen' ? ss.slice(1) : ss).map((s, i) => <SeccionPanel key={s.titulo} s={s} oculto={vista === 'riesgos' && i === 0} />)}
       {d && deVista && vista !== 'resumen' && ss.some((s) => s.indicadores?.length) && <EstadoInformacion indicadores={ss.flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />}
-      {d && vista === 'asistente' && <Asistente pregunta={uno(sp.pregunta)} fijos={fijos} contenido={secciones('resumen', d)} decisiones={decisiones} />}
+      {d && vista === 'asistente' && <Asistente pregunta={uno(sp.pregunta)} fijos={fijos} contenido={secciones('resumen', d)} decisiones={decisiones} completos={!!d.pendientes && !d.pendientes.sinLeer.length} />}
       {d && vista === 'informes' && <Informes sp={sp} fijos={fijos} planta={planta} periodo={textoTramo(p)} indicadores={tarjetas(d)} decisiones={decisiones} />}
     </div>
   );
 }
 
-function Asistente({ pregunta, fijos, contenido, decisiones }: { pregunta?: string; fijos: Record<string, string>; contenido: Seccion[]; decisiones: ReturnType<typeof decisionesDe> }) {
-  const r = pregunta ? responder(pregunta, contenido, decisiones) : null;
+function Asistente({ pregunta, fijos, contenido, decisiones, completos }: { completos: boolean; pregunta?: string; fijos: Record<string, string>; contenido: Seccion[]; decisiones: ReturnType<typeof decisionesDe> }) {
+  const r = pregunta ? responder(pregunta, contenido, decisiones, completos) : null;
   return (
     <section className="pg-seccion">
       <p className="pg-nota"><strong>Basado en reglas.</strong> Busca palabras en su pregunta y responde con los datos de este panel. No usa inteligencia artificial y nada sale del ERP.</p>
@@ -113,7 +113,7 @@ function Informes({ sp, fijos, planta, periodo, indicadores, decisiones }: { sp:
           <fieldset className="pg-casillas"><legend className="solo-lector">Contenido</legend>{CONTENIDOS.map((c) => <label key={c.id}><input type="checkbox" name="c" value={c.id} defaultChecked={elegidos.includes(c.id)} />{c.texto}</label>)}</fieldset>
           <button className="boton secundario">Ver mensaje</button>
         </form>
-        {grupo && <p className="pg-nota">A un grupo no van montos ni nombres de clientes o personas, aunque se elija Finanzas.</p>}
+        {grupo && <p className="pg-nota">A un grupo no van montos, existencias ni nombres de clientes o personas, aunque se elija Finanzas.</p>}
         <pre className="pg-mensaje">{mensajeWhatsApp({ planta, periodo, grupo, contenidos: elegidos, indicadores, decisiones })}</pre>
       </section>
     </>
