@@ -9,8 +9,8 @@ const SIGNO: Record<Tono, string> = { bien: '✓', atencion: '!', alerta: '▲',
 const Hecho = ({ t, v, tono }: { t: string; v: string; tono?: Tono }) => <div><dt>{t}</dt><dd className={tono === 'alerta' || tono === 'atencion' ? tono : undefined}>{v}</dd></div>;
 
 /** Los nueve accesos. En el celular se acomodan en tres columnas: ninguno queda escondido a un lado. */
-export function Accesos({ opciones, actual }: { opciones: { id: string; texto: string; href: string }[]; actual: string }) {
-  return <nav className="pc-accesos" aria-label="Accesos de Producción">{opciones.map((x) => <Link key={x.id} href={x.href} aria-current={actual === x.id ? 'page' : undefined}>{x.texto}</Link>)}</nav>;
+export function Accesos({ opciones, actual, de = 'Producción' }: { opciones: { id: string; texto: string; href: string }[]; actual: string; de?: string }) {
+  return <nav className="pc-accesos" aria-label={`Accesos de ${de}`}>{opciones.map((x) => <Link key={x.id} href={x.href} aria-current={actual === x.id ? 'page' : undefined}>{x.texto}</Link>)}</nav>;
 }
 /** Hasta tres alertas antes de cualquier cifra. */
 export function Alertas({ xs }: { xs: Caso[] }) {
@@ -34,10 +34,10 @@ export function TarjetasLinea({ xs, periodo, sup, ver }: { xs: TarjetaLinea[]; p
   );
 }
 /** Con cuánto respaldo cuenta lo que se ve. No hay una nota general. */
-export function Respaldo({ filas, href, alcance }: { filas: { t: string; v: string; tono?: Tono }[]; href: string; alcance: string }) {
+export function Respaldo({ filas, href, alcance, abrir = 'Abrir Confiabilidad' }: { abrir?: string; filas: { t: string; v: string; tono?: Tono }[]; href: string; alcance: string }) {
   return (
     <section className="rg-decidir pc-respaldo" aria-labelledby="pc-respaldo">
-      <header><h2 id="pc-respaldo">Qué respalda estas cifras</h2><Link className="pg-detalle" href={href}>Abrir Confiabilidad</Link></header>
+      <header><h2 id="pc-respaldo">Qué respalda estas cifras</h2><Link className="pg-detalle" href={href}>{abrir}</Link></header>
       <dl>{filas.map((x) => <div key={x.t} className="rg-renglon"><dt>{x.t}</dt><dd className={x.tono === 'atencion' || x.tono === 'alerta' ? x.tono : undefined}>{x.v}</dd></div>)}</dl>
       <p className="pg-nota">{alcance}</p>
     </section>
