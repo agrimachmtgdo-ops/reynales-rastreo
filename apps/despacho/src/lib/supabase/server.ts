@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { descargaControlada, puedeAbrir } from '@/lib/accesoPantallas';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
-import { fetchFicticio, usuarioFicticio } from './ficticio';
+import { FUERA, fetchFicticio, usuarioFicticio } from './ficticio';
 import { nuevasLecturas, vigilarLecturas, type Lecturas } from '@/lib/lecturas';
 
 /** Lecturas fallidas de la página que se está armando (una por petición). La lee componentes/AvisoLectura. */
@@ -61,8 +61,9 @@ export async function crearClienteServidor() {
       },
     },
   );
-  // Rama de prueba visual: sesión y base inventadas.
-  cliente.auth.getClaims = (async () => ({ data: usuarioFicticio, error: null })) as never;
-  cliente.auth.getUser = (async () => ({ data: { user: { id: usuarioFicticio.claims.sub, email: usuarioFicticio.claims.email } }, error: null })) as never;
+  // Rama de prueba visual: sesión y base inventadas. «fuera» es un usuario que no está en el piloto.
+  const yo = almacen.get('modo')?.value === 'fuera' ? FUERA : usuarioFicticio.claims.sub;
+  cliente.auth.getClaims = (async () => ({ data: { claims: { ...usuarioFicticio.claims, sub: yo } }, error: null })) as never;
+  cliente.auth.getUser = (async () => ({ data: { user: { id: yo, email: usuarioFicticio.claims.email } }, error: null })) as never;
   return cliente;
 }
