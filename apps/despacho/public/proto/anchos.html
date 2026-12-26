@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Anchos</title><body style="margin:0;display:flex;gap:8px;background:#ddd">
+<script>
+// n columnas del ancho pedido; cada una muestra el tramo siguiente de la misma pantalla. ?w=390&h=844&n=3&u=/produccion/turnos?...
+const q=new URLSearchParams(location.search),w=+q.get('w')||390,h=+q.get('h')||844,n=Math.min(8,+q.get('n')||1),y0=+q.get('y')||0,rol=q.get('rol')==='jefe'?'jefe.html':'pantalla.html';
+const u=q.get('u')||'';for(let k=0;k<n;k++){const f=document.createElement('iframe');f.style.cssText='flex:none;border:0;background:#fff;width:'+w+'px;height:'+h+'px';f.src=rol+'?'+new URLSearchParams({...(u.startsWith('/')?{u}:{}),...(q.get('m')?{m:q.get('m')}:{})});
+f.onload=()=>{const W=f.contentWindow,d=f.contentDocument;const t=setInterval(()=>{if(!d.documentElement.dataset.listo)return;clearInterval(t);setTimeout(()=>{const y=y0+k*h;for(const x of d.querySelectorAll('body *')){const p=W.getComputedStyle(x).position;if(p==='sticky'||(p==='fixed'&&!x.closest('.barra-lateral')))x.style.setProperty(...(p==='sticky'?['position',y?'static':'relative','important']:['display','none','important']))}
+d.documentElement.style.scrollbarWidth='none';const s=d.documentElement.scrollWidth,a=d.documentElement.scrollHeight;d.body.style.setProperty('padding-bottom',h+'px','important');W.scrollTo(0,y);document.title=w+' px, contenido '+s+' px, alto '+a},500)},100)};document.body.append(f)}
+</script>
