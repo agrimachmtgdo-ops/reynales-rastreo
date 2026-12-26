@@ -40,7 +40,7 @@ function abrir(estado: 'registrado' | 'aprobado', partido: number, merma: number
         { tabla: 'empresa', datos: { ciudad: 'Yacuiba, Tarija' } },
       ],
       funciones: {
-        perfiles_actuales: ['admin'], cierre_dia_pesajes: { pesajes: [], conceptos: [], historial: [] },
+        perfiles_actuales: ['administrador'], cierre_dia_pesajes: { pesajes: [], conceptos: [], historial: [] },
         cierre_dia_ficha: { jornada, materia_prima: [], lotes: [], movimientos: [], aprobar: null },
       },
     }),
@@ -55,6 +55,6 @@ for (const [caso, estado, partido, merma] of [
   test(`la ficha de un cierre registrado abre: ${caso}`, () => {
     const { errores, contenido } = abrir(estado, partido, merma);
     assert.deepEqual(errores, []);
-    for (const texto of ['Pesajes registrados', 'Grano partido', 'Polvo no recuperable', 'Firma', 'Resumen del día']) assert.ok(contenido.includes(texto), `Falta «${texto}»`);
+    for (const texto of ['Pesajes registrados', 'Grano partido', 'Polvo no recuperable', 'Firma', 'Resumen del día', 'Anular para corregir', ...(estado === 'registrado' ? ['¿Aprobar el día?'] : [])]) assert.ok(contenido.includes(texto), `Falta «${texto}»`);
   });
 }
