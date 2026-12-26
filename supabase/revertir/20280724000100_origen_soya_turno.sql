@@ -36,7 +36,7 @@ drop function public.linea_origen_soya_ver(uuid), public.turno_abastecimiento_ve
   public.linea_origen_soya_fijar(uuid, boolean, uuid[], text), public.soya_excepcion_decidir(uuid, boolean, numeric, integer, text), public.soya_excepcion_pedir(uuid, uuid, uuid, numeric, text),
   public.soya_excepcion_impacto(uuid, numeric), public.soya_silo_corregir(uuid, uuid, uuid, uuid, text, text), public.soya_silo_registrar(uuid, uuid, uuid, text, text, text, text),
   public.soya_silo_admite(uuid, uuid), public.soya_turno_abierto(uuid), public.soya_huella(uuid), public.soya_origen_alertas(uuid), public.soya_reasentar(uuid), public.soya_asentar_origen(uuid, numeric),
-  public.soya_origen_al_dia(uuid), public.soya_reparto_turno(uuid, numeric), public.soya_tramos_turno(uuid), public.soya_silos_turno(uuid), public.turno_usa_origen_soya(uuid);
+  public.soya_origen_al_dia(uuid), public.soya_reparto_turno(uuid, numeric), public.soya_tramos_turno(uuid), public.soya_peso_turno(uuid, timestamptz, timestamptz), public.soya_silos_turno(uuid), public.soya_entrada(date, timestamptz), public.turno_usa_origen_soya(uuid);
 drop table public.soya_incidencias, public.soya_excepciones, public.turno_origen_soya_autorizado, public.linea_origen_soya;
 -- Los tramos de esta función (y los corregidos) quedan en el respaldo; se conservan los del tablero de extrusión continua.
 delete from public.turno_silos_soya where uid is not null or motivo is not null or anulado_en is not null;

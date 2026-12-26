@@ -114,29 +114,36 @@ language sql stable security definer set search_path to 'public' as $$
     from public.turnos_planta t join public.lineas_planta l on l.id = t.linea_id where t.id = p_turno
 $$;
 
+-- Cuándo entró un lote de soya al silo: la hora de su recepción. Si se registró otro día, solo se conoce la fecha.
+create function public.soya_entrada(p_fecha date, p_creado timestamptz) returns timestamptz
+language sql immutable set search_path to 'public' as $$
+  select case when (p_creado at time zone 'America/La_Paz')::date = p_fecha then p_creado else p_fecha::timestamp at time zone 'America/La_Paz' end
+$$;
+
 -- Los silos que guardan materia prima, con lo que este turno podría sacar de cada uno. Ningún código de silo está escrito aquí:
--- manda el catálogo de la línea y lo que cada silo tiene. Sirve solo la soya liberada y recibida hasta el día del turno.
+-- manda el catálogo de la línea y lo que cada silo tiene. Sirve solo la soya liberada que ya estaba en el silo antes de
+-- terminar el turno; dentro del turno, cada kilo sale después de la hora en que entró su camión (soya_reparto_turno).
 -- Lo que este mismo turno ya descontó por cálculo cuenta como disponible, porque al recalcular vuelve al silo.
 create function public.soya_silos_turno(p_turno uuid)
 returns table (silo_id uuid, codigo text, producto_id uuid, producto text, estado text, disponible_kg numeric, saldo_kg numeric, retenido_kg numeric, posterior_kg numeric, tope_kg numeric, excepcion_id uuid, vence timestamptz, actualizado_en timestamptz)
 language sql stable security definer set search_path to 'public' as $$
   with t as (select t.id, l.id as linea, l.materia_prima_id as mp, l.silo_materia_prima_id as fijo, l.silos_materia_prima as silos,
-                    ((public.duracion_turno_interna(t.id) ->> 'hasta')::timestamptz at time zone 'America/La_Paz')::date as dia
+                    (public.duracion_turno_interna(t.id) ->> 'hasta')::timestamptz as fin
                from public.turnos_planta t join public.lineas_planta l on l.id = t.linea_id where t.id = p_turno),
   propio as (select m.lote_id, -sum(m.kg) as kg from public.eventos_turno e join public.movimientos_lote m on m.evento_turno_id = e.id
               where e.turno_id = p_turno and e.tipo = 'consumo' and e.clase = 'materia_prima' and e.asiento_estimado and e.anulado_en is null group by 1),
-  lotes as (select x.silo_id, x.producto_id, x.estado, x.fecha_produccion, x.saldo_kg + coalesce(p.kg, 0) as kg
+  lotes as (select x.silo_id, x.producto_id, x.estado, public.soya_entrada(x.fecha_produccion, x.creado_en) as entro, x.saldo_kg + coalesce(p.kg, 0) as kg
               from public.lotes_producidos x left join propio p on p.lote_id = x.id
              where x.silo_id is not null and x.clase = 'materia_prima' and x.saldo_kg + coalesce(p.kg, 0) > 0),
-  s as (select s.id, s.codigo, s.id is not distinct from t.fijo or s.id = any (t.silos) as de_linea, cardinality(t.silos) > 0 as configurada, t.mp, t.dia
+  s as (select s.id, s.codigo, s.id is not distinct from t.fijo or s.id = any (t.silos) as de_linea, cardinality(t.silos) > 0 as configurada, t.mp, t.fin
           from public.silos s, t
          where s.activo and (s.id = t.fijo or s.id = any (t.silos) or exists (select 1 from public.lotes_producidos x where x.silo_id = s.id and x.clase = 'materia_prima'))),
   q as (select s.*, c.*, case when c.productos = 1 then c.producto_uno when c.productos = 0 and s.de_linea then s.mp end as prod
           from s cross join lateral (
             select count(distinct x.producto_id) as productos, (array_agg(x.producto_id))[1] as producto_uno, coalesce(sum(x.kg), 0) as saldo,
-                   coalesce(sum(x.kg) filter (where x.estado = 'liberado' and x.fecha_produccion <= s.dia), 0) as usable,
+                   coalesce(sum(x.kg) filter (where x.estado = 'liberado' and x.entro < s.fin), 0) as usable,
                    coalesce(sum(x.kg) filter (where x.estado <> 'liberado'), 0) as retenido,
-                   coalesce(sum(x.kg) filter (where x.estado = 'liberado' and x.fecha_produccion > s.dia), 0) as posterior
+                   coalesce(sum(x.kg) filter (where x.estado = 'liberado' and x.entro >= s.fin), 0) as posterior
               from lotes x where x.silo_id = s.id) c)
   select q.id, q.codigo, q.prod, case when q.productos > 1 then 'Más de un producto' else p.nombre end,
          case when q.productos > 1 then 'mezclado'
@@ -152,10 +159,9 @@ language sql stable security definer set search_path to 'public' as $$
     left join public.soya_excepciones x on x.turno_id = p_turno and x.silo_id = q.id and x.estado <> 'rechazada'
 $$;
 
--- Lo producido en cada tramo: horas efectivas × capacidad de cada extrusora, puestas en el reloj entre su arranque y su
--- parada, sin las paradas con hora. No es una división por horas de reloj: una extrusora detenida no consume.
-create function public.soya_tramos_turno(p_turno uuid)
-returns table (orden integer, fila uuid, silo_id uuid, desde timestamptz, hasta timestamptz, peso numeric)
+-- Lo producido entre dos horas del turno: horas efectivas × capacidad de cada extrusora, puestas en el reloj entre su arranque
+-- y su parada, sin las paradas con hora. No es una división por horas de reloj: una extrusora detenida no consume.
+create function public.soya_peso_turno(p_turno uuid, p_desde timestamptz, p_hasta timestamptz) returns numeric
 language sql stable security definer set search_path to 'public' as $$
   with h as materialized (select public.horas_equipos_turno(p_turno) as j),
   d as (select (j ->> 'desde')::timestamptz as ini, greatest((j ->> 'hasta')::timestamptz, (j ->> 'desde')::timestamptz + interval '1 second') as fin from h),
@@ -167,16 +173,23 @@ language sql stable security definer set search_path to 'public' as $$
   marcha as (select eq.id, eq.kg, case when isempty(tstzmultirange(eq.v) - coalesce(range_agg(par.r) filter (where not isempty(par.r)), '{}')) then tstzmultirange(eq.v)
                                        else tstzmultirange(eq.v) - coalesce(range_agg(par.r) filter (where not isempty(par.r)), '{}') end as m
                from eq left join par on par.equipo_id = eq.id or par.equipo_id is null group by eq.id, eq.kg, eq.v),
-  largo as (select marcha.*, (select sum(extract(epoch from upper(r) - lower(r))) from unnest(marcha.m) r) as seg from marcha),
+  largo as (select marcha.*, (select sum(extract(epoch from upper(r) - lower(r))) from unnest(marcha.m) r) as seg from marcha)
+  select coalesce(sum(l.kg * (select coalesce(sum(extract(epoch from upper(r) - lower(r))), 0) from unnest(l.m * tstzmultirange(tstzrange(p_desde, greatest(p_hasta, p_desde)))) r) / nullif(l.seg, 0)), 0) from largo l
+$$;
+
+-- Los tramos del turno: cada silo confirmado con sus horas, y los ratos sin confirmar.
+create function public.soya_tramos_turno(p_turno uuid)
+returns table (orden integer, fila uuid, silo_id uuid, desde timestamptz, hasta timestamptz, peso numeric)
+language sql stable security definer set search_path to 'public' as $$
+  with h as materialized (select public.horas_equipos_turno(p_turno) as j),
+  d as (select (j ->> 'desde')::timestamptz as ini, greatest((j ->> 'hasta')::timestamptz, (j ->> 'desde')::timestamptz + interval '1 second') as fin from h),
   reg as (select s.id, s.silo_id, greatest(s.desde, d.ini) as desde, least(coalesce(s.hasta, d.fin), d.fin) as hasta
             from public.turno_silos_soya s, d where s.turno_id = p_turno and s.anulado_en is null),
   tr as (select id, silo_id, desde, hasta from reg where hasta > desde
          union all
          -- Ratos sin silo confirmado: antes del primero, entre dos o el turno entero.
          select null, null, lower(z), upper(z) from d, unnest(tstzmultirange(tstzrange(d.ini, d.fin)) - coalesce((select range_agg(tstzrange(desde, hasta)) from reg where hasta > desde), '{}')) z)
-  select row_number() over (order by tr.desde)::integer, tr.id, tr.silo_id, tr.desde, tr.hasta,
-         coalesce((select sum(l.kg * (select coalesce(sum(extract(epoch from upper(r) - lower(r))), 0) from unnest(l.m * tstzmultirange(tstzrange(tr.desde, tr.hasta))) r) / nullif(l.seg, 0)) from largo l), 0)
-    from tr
+  select row_number() over (order by tr.desde)::integer, tr.id, tr.silo_id, tr.desde, tr.hasta, public.soya_peso_turno(p_turno, tr.desde, tr.hasta) from tr
 $$;
 
 -- Motor: reparte la soya calculada entre los tramos y saca cada parte de los lotes de su silo, del más antiguo al más nuevo.
@@ -186,13 +199,12 @@ language plpgsql stable security definer set search_path to 'public' as $$
 declare
   t public.turnos_planta; li public.lineas_planta;
   v_total numeric; v_peso numeric; v_queda numeric; v_kg numeric; v_pide numeric; v_toma numeric; v_sale numeric; v_tope numeric;
-  v_dia date; v_usado jsonb := '{}'; v_usado_silo jsonb := '{}'; v_tramos jsonb := '[]'; v_lotes jsonb;
+  v_usado jsonb := '{}'; v_usado_silo jsonb := '{}'; v_tramos jsonb := '[]'; v_lotes jsonb;
   v_falta numeric := 0; v_sin numeric := 0; v_n int; x record; l record; s record; v_dudas jsonb := '[]';
 begin
   select * into t from public.turnos_planta where id = p_turno;
   select * into li from public.lineas_planta where id = t.linea_id;
   v_total := round(greatest(coalesce(p_total, (public.calcular_estimado_turno(t.id) ->> 'soya_kg')::numeric, 0), 0), 1);
-  v_dia := ((public.duracion_turno_interna(t.id) ->> 'hasta')::timestamptz at time zone 'America/La_Paz')::date;
   select sum(q.peso), count(*) filter (where q.peso > 0) into v_peso, v_n from public.soya_tramos_turno(t.id) q;
   v_queda := v_total;
   for x in select q.*, count(*) filter (where q.peso > 0) over (order by q.orden) as van from public.soya_tramos_turno(t.id) q order by q.orden loop
@@ -206,15 +218,17 @@ begin
       if s.estado in ('habilitado', 'excepcional') then
         v_tope := s.disponible_kg - coalesce((v_usado_silo ->> x.silo_id::text)::numeric, 0);
         v_pide := least(v_pide, greatest(v_tope, 0));
-        for l in select q.id, q.codigo, q.fecha_produccion, q.saldo_kg
+        for l in select q.id, q.codigo, q.fecha_produccion, public.soya_entrada(q.fecha_produccion, q.creado_en) as entro, q.saldo_kg
                         + coalesce((select -sum(m.kg) from public.eventos_turno e join public.movimientos_lote m on m.evento_turno_id = e.id and m.lote_id = q.id
                                      where e.turno_id = t.id and e.tipo = 'consumo' and e.clase = 'materia_prima' and e.asiento_estimado and e.anulado_en is null), 0) as saldo
                    from public.lotes_producidos q
-                  where q.silo_id = x.silo_id and q.clase = 'materia_prima' and q.producto_id = s.producto_id and q.estado = 'liberado' and q.fecha_produccion <= v_dia
+                  where q.silo_id = x.silo_id and q.clase = 'materia_prima' and q.producto_id = s.producto_id and q.estado = 'liberado' and public.soya_entrada(q.fecha_produccion, q.creado_en) < x.hasta
                   order by q.fecha_produccion, q.creado_en, q.codigo loop
           exit when v_pide <= 0;
           l.saldo := l.saldo - coalesce((v_usado ->> l.id::text)::numeric, 0);
           continue when l.saldo <= 0;
+          -- Un camión que entró con el tramo en marcha solo respalda lo producido después de su llegada.
+          if l.entro > x.desde then v_pide := least(v_pide, round(v_kg * public.soya_peso_turno(t.id, l.entro, x.hasta) / x.peso, 1)); exit when v_pide <= 0; end if;
           v_sale := least(l.saldo, v_pide);
           v_lotes := v_lotes || jsonb_build_object('lote_id', l.id, 'lote', l.codigo, 'recibido', l.fecha_produccion, 'antes_kg', l.saldo, 'kg', v_sale, 'despues_kg', l.saldo - v_sale);
           v_usado := v_usado || jsonb_build_object(l.id::text, coalesce((v_usado ->> l.id::text)::numeric, 0) + v_sale);

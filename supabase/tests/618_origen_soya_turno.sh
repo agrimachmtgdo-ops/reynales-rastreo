@@ -173,6 +173,22 @@ select pg_temp.verificar(pg_temp.sale(:'e', 'Q-S1') = 0 and pg_temp.sale(:'e', '
 select pg_temp.verificar(pg_temp.rojas(:'e') @> '[{"clave": "soya_incidencia", "bloquea": false}]' and pg_temp.masa(:'e'), 'la incidencia pide motivo al aprobar y la masa cierra');
 select pg_temp.verificar(not exists (select 1 from public.lotes_producidos where saldo_kg < 0), 'ningún lote queda negativo');
 
+-- ═════ F2. Un camión que llega con el turno en marcha ═════
+savepoint camion;
+select pg_temp.t2(8, 'cerrado', :'lin', :'pl', :'jefe', :'tab', :'eqa', :'eqb') as c \gset
+update public.horas_efectivas_turno set arranque = now() - interval '8 hours', parada = now(), horas = 8 where turno_id = :'c';
+insert into public.silos (codigo, tipo) select 'Q-S5', (select tipo from public.silos limit 1) returning id as s5 \gset
+update public.lineas_planta set silos_materia_prima = silos_materia_prima || :'s5'::uuid where id = :'lin';
+create function pg_temp.camion(c text, k numeric, m interval, p uuid, s uuid) returns void language sql security definer as $$
+  insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, clase, kg_producidos, silo_id, creado_en) values (p, c, ((now() - m) at time zone 'America/La_Paz')::date, 'granel', 'liberado', 'recepcion', 'materia_prima', k, s, now() - m);
+  insert into public.movimientos_lote (lote_id, tipo, kg) select id, 'recepcion', kg_producidos from public.lotes_producidos where codigo = c and saldo_kg = 0; $$;
+select pg_temp.camion('QS5-A', 1000, '3 days', :'soya', :'s5'), pg_temp.camion('QS5-B', 60000, '2 hours', :'soya', :'s5') \gset
+insert into public.turno_silos_soya (turno_id, silo_id, desde, uid, motivo) select :'c', :'s5', abierto_en, gen_random_uuid(), 'inicio' from public.turnos_planta where id = :'c';
+select public.soya_reparto_turno(:'c') -> 'tramos' -> 0 as r \gset
+select pg_temp.verificar((:'r'::jsonb -> 'lotes' -> 0 ->> 'kg')::numeric = 1000 and abs((:'r'::jsonb -> 'lotes' -> 1 ->> 'kg')::numeric - (:'r'::jsonb ->> 'kg')::numeric / 4) < 1, 'el camión que entró dos horas antes del fin respalda solo esas dos horas de ocho');
+select pg_temp.verificar(abs((:'r'::jsonb ->> 'falta_kg')::numeric - ((:'r'::jsonb ->> 'kg')::numeric * 0.75 - 1000)) < 1 and pg_temp.masa(:'c'), 'lo producido antes de su llegada queda como incidencia: no se consume soya que todavía no estaba');
+rollback to savepoint camion;
+
 -- ═════ G. Otra soya, con autorización y tope ═════
 select pg_temp.t2(8, 'cerrado', :'lin', :'pl', :'jefe', :'tab', :'eqa', :'eqb') as g \gset
 select gen_random_uuid() as ux \gset

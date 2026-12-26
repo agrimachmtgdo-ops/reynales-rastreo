@@ -3581,6 +3581,7 @@ echo "→ 20280724000100_origen_soya_turno (con reversión)"
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.soya_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
 bash tests/618_origen_soya_turno.sh "$DB"
+python3 tests/622_soya_contraste.py "$DB" 60
 for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional 613_revision_turno_hise; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
