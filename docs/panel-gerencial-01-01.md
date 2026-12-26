@@ -50,6 +50,20 @@ Diferencias que el Resumen no mezcla: **aviso urgente** (lo abre el sistema), **
 | Índice de confianza | Que Gerencia apruebe reglas y pesos |
 | Monteagudo y consolidado | Autorizar la lectura de esa planta. Hoy se ven desactivados y no consultan nada |
 
+## Qué es real, qué es una demostración y qué está pendiente
+
+| Función | Estado |
+| --- | --- |
+| Líneas, decisiones, silos, ocho indicadores, próximas entregas | Lee los registros del ERP |
+| Simulador de tiempo hasta llenar | Cuenta en la pantalla; no guarda ni ordena nada |
+| Casos con seguimiento, WhatsApp e inteligencia artificial | **Demostración aparte**, en `panel-gerencial-propuesta-casos.md`: nada está activo |
+| Índice de confianza por área y general | **Pendiente**: faltan reglas y pesos aprobados |
+| Marcha comprobada, hora de entrega, rentabilidad, Monteagudo | **Pendiente**: ver la tabla anterior |
+
+## Ventas, caja y cartera
+
+Las tres miran cosas distintas y se comprueban con una sola cuenta: notas de venta vigentes menos notas de crédito = cobros registrados de esas ventas + saldo de cartera. Los cobros pueden estar por confirmar y la caja puede tener movimientos ajenos a las ventas: por eso «Caja y bancos» no se compara directo con «Ventas». La cartera del módulo histórico de cobranzas va aparte y no entra en la cuenta.
+
 ## Activar y revertir
 
 Usa las mismas tres llaves del panel. Al publicarse, lo vería solo quien está en el piloto. Para volver atrás alcanza con reponer la publicación anterior: no hay datos ni estructura que deshacer.
