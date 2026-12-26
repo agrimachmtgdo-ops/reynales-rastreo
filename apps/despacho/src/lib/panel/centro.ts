@@ -7,6 +7,7 @@ import { resumenCumplimiento } from '../planAprobado.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
 import type { SiloExistencia } from '../existenciasSilos.ts';
 import { ultimaMedicion } from '../existenciasSilos.ts';
+import { nombreEstadoLote } from '../lotesProducidos.ts';
 import { NO_PRUEBA, balancePeriodo, faltantes, tablaRespaldo, type EventoBalance } from './balance.ts';
 import { alLimite, capacidadHarina, tablaCapacidad, type Capacidad } from './capacidad.ts';
 import { proximas, tablaCobertura, tablaProximas, type Cubierto, type PlazoPedido } from './cobertura.ts';
@@ -201,7 +202,7 @@ export function tablaPorLote(l: ResumenLinea, d: DatosPanel): Tabla {
   for (const e of pr.eventos ?? []) if ((e.tipo === 'envasado' || e.tipo === 'llenado') && turno.has(e.turno_id)) g.set(e.lote_id ?? '', [...(g.get(e.lote_id ?? '') ?? []), e]);
   const primero = (xs: EventoBalance[]) => xs.map((e) => turno.get(e.turno_id)!.fecha).sort()[0]!;
   return { id: `lotes-${l.codigo ?? l.linea_id}`, titulo: `Producción por lote, ${l.linea.toLowerCase()}`, plegada: true, nota: 'Un turno puede dar varios lotes y un lote juntar varios turnos: los kilos son los de cada registro, sin repartir.', columnas: [{ t: 'Lote' }, { t: 'Desde' }, { t: 'Turnos', der: true }, { t: 'Kilos', der: true }, { t: 'Cómo se obtuvo' }, { t: 'Calidad' }], vacio: 'Sin registros en el período.', enlace: { t: 'Abrir lotes', href: '/lotes' },
-    filas: [...g].sort(([, a], [, b]) => primero(b).localeCompare(primero(a))).map(([id, xs]) => { const n = d.centro?.nombresLote.get(id); return [{ t: n?.codigo ?? 'Sin lote anotado' }, { t: fechaBo(primero(xs)) }, { t: String(new Set(xs.map((e) => e.turno_id)).size), v: new Set(xs.map((e) => e.turno_id)).size }, kgCelda(suma(xs.map((e) => Number(e.kg)))), { t: xs.every((e) => e.estimada) ? 'Estimado' : xs.every((e) => e.peso_origen === 'pesado') ? 'Pesado' : 'Declarado, peso nominal' }, { t: n ? n.estado.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase()) : 'Sin dato' }]; }) };
+    filas: [...g].sort(([, a], [, b]) => primero(b).localeCompare(primero(a))).map(([id, xs]) => { const n = d.centro?.nombresLote.get(id); return [{ t: n?.codigo ?? 'Sin lote anotado' }, { t: fechaBo(primero(xs)) }, { t: String(new Set(xs.map((e) => e.turno_id)).size), v: new Set(xs.map((e) => e.turno_id)).size }, kgCelda(suma(xs.map((e) => Number(e.kg)))), { t: xs.every((e) => e.estimada) ? 'Estimado' : xs.every((e) => e.peso_origen === 'pesado') ? 'Pesado' : 'Declarado, peso nominal' }, { t: n ? nombreEstadoLote(n.estado) : 'Sin dato' }]; }) };
 }
 /** Las tres cifras juntas: el total no se reemplaza por el resto comparable, aunque ese resto sea casi cero. */
 export function indicadoresBalance(l: ResumenLinea, d: DatosPanel): Indicador[] {
@@ -215,8 +216,8 @@ export function indicadoresBalance(l: ResumenLinea, d: DatosPanel): Indicador[] 
     b.sinEntradas ? { ...s, valor: b.sinEntradas, falta: 'validacion', nota: 'No se suponen iguales a la soya ni a una pérdida. Falta el cierre de esos días.', tono: 'atencion' } : { ...s, valor: 0, nota: 'Todos los días con producción tienen entradas.', tono: 'bien' },
     b.diferencia === null ? sinCifra(c, 'insuficiente', 'Ningún día tiene entradas anotadas.') : { ...c, valor: b.diferencia, ...ex(b.diferencia), nota: b.entraEstimado > 0 || pr.eventos.some((e) => e.cierre_dia_id) ? 'Parte de la entrada se calculó desde la salida: que cuadre no la comprueba.' : 'No reemplaza al total.', tono: 'neutro' }];
 }
-function linea(d: DatosPanel, c: CodigoLinea): Seccion[] {
-  const l = lineaDe(d, c), pr = d.produccion!;
+function linea(todo: DatosPanel, c: CodigoLinea): Seccion[] {
+  const d = recortar(todo, c), l = lineaDe(d, c), pr = d.produccion!;
   if (!l) return [{ titulo: LINEAS.find((x) => x.id === c)!.texto, nota: 'Esta línea no está en la selección o no tiene datos.' }];
   const todas = seccionesProduccion(pr, d.periodo, d.planta?.dia ?? d.hoy), propia = todas.find((s) => s.titulo === l.linea)!, ciego = !!pr.oculto, detalle = todas.at(-1)!;
   const incompleto = !ciego && pr.eventos ? balancePeriodo(pr.turnos.filter((x) => x.linea_id === l.linea_id && x.estado !== 'abierto'), pr.eventos, l.estimado).sinEntradas > 0 : false, produccion = indicadorProduccion(l, pr.previas?.find((x) => x.linea_id === l.linea_id), d.periodo);
@@ -285,7 +286,7 @@ function costos(d: DatosPanel): Seccion[] {
   const xs = d.centro?.costos, corte = textoTramo(d.periodo), pend = (t: string, que: string): CeldaTabla[] => [{ t }, { t: 'Pendiente', v: null, tono: 'atencion' }, { t: que }];
   return [
     { titulo: 'Costo industrial', nota: 'Solo cierres de costo aprobados. Un costo que falta no vale cero y no se reemplaza por un presupuesto.', tablas: [
-      { id: 'costos-mes', titulo: 'Costo aprobado por producto y mes', columnas: [{ t: 'Mes' }, { t: 'Producto' }, { t: 'Versión', der: true }, { t: 'USD por tonelada', der: true }, { t: 'Toneladas del mes', der: true }, { t: 'Aprobado' }], vacio: xs ? `Ningún costo aprobado para ${corte}.` : 'No se pudo leer o su cargo no ve costos.', enlace: { t: 'Abrir costos por mes', href: '/precios/costo-cierre' },
+      { id: 'costos-mes', titulo: 'Costo aprobado por producto y mes', columnas: [{ t: 'Mes' }, { t: 'Producto' }, { t: 'Versión', der: true }, { t: 'USD por tonelada', der: true }, { t: 'Producido en el mes', der: true }, { t: 'Aprobado' }], vacio: xs ? `Ningún costo aprobado para ${corte}.` : 'No se pudo leer o su cargo no ve costos.', enlace: { t: 'Abrir costos por mes', href: '/precios/costo-cierre' },
         filas: (xs ?? []).map((x) => [{ t: x.mes.slice(5, 7) + '/' + x.mes.slice(0, 4) }, { t: x.producto }, { t: String(x.version), v: x.version }, { t: cifra(x.usd_t, 'USD'), v: x.usd_t }, x.toneladas === null ? { t: 'Sin dato', v: null } : { t: cifra(x.toneladas * 1000, 'kg'), v: x.toneladas }, { t: x.aprobado ? fechaBo(x.aprobado) : 'Sin fecha' }]) },
       { id: 'costos-corte', titulo: 'Costo y margen por corte', columnas: [{ t: 'Corte' }, { t: 'Costo y margen', der: true }, { t: 'Qué falta' }], vacio: '', nota: 'El módulo de costos y rentabilidad de Finanzas todavía no publica un costo por lote ni por turno.', filas: [pend('Línea', 'Repartir el costo aprobado del mes entre lo producido y comprobado'), pend('Producto y tonelada', 'Toneladas pesadas o conciliadas'), pend('Lote', 'Materia prima con precio y su consumo por lote'), pend('Turno', 'Consumo medido por turno'), pend('Margen', 'Costo de lo vendido, no de lo producido')] },
     ] },
