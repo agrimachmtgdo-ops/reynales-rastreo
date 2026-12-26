@@ -44,7 +44,7 @@ export default function CapacidadHarina({ c, ingrediente }: { c: Capacidad; ingr
       </div>
       <ul className="rg-silos">{c.silos.map((x) => (
         <li key={x.codigo}>
-          <Ventana titulo={`Silo ${x.codigo}`} clase="rg-boton-oscuro rg-silo" etiqueta={`Silo ${x.codigo}: ${x.pct === null ? 'sin dato de ocupación' : `${cifra(x.pct, '%')} ocupado en libros`}`}
+          <Ventana titulo={/silo/i.test(x.codigo) ? x.codigo : `Silo ${x.codigo}`} clase="rg-boton-oscuro rg-silo" etiqueta={`Silo ${x.codigo}: ${x.pct === null ? 'sin dato de ocupación' : `${cifra(x.pct, '%')} ocupado en libros`}`}
             abrir={<><span className="rg-codigo">{x.codigo}</span><span className="rg-tanque" aria-hidden="true"><i className={x.tono} style={{ height: `${Math.min(100, x.pct ?? 0)}%` }} /></span><strong>{x.pct === null ? 'Sin dato' : cifra(x.pct, '%')}</strong><span className="rg-kg">{x.kg === null ? '—' : cifra(x.kg, 'kg')}</span></>}>
             <dl>
               <Renglon t="En libros">{x.kg === null ? 'Sin información' : cifra(x.kg, 'kg')}</Renglon>
