@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { alertasCierre, balanceCaptura, conceptosCierre, faltaCierre, filasCierre, filasRegistradas, netoPesaje, pesoCierre, turnosPorVerificar, type Declaracion, type Pesaje } from '../src/lib/cierreCaptura.ts';
+import { alertasCierre, balanceCaptura, conceptosCierre, faltaCierre, filasCierre, filasRegistradas, netoPesaje, pesoCierre, porcentajeDe, turnosPorVerificar, type Declaracion, type Pesaje } from '../src/lib/cierreCaptura.ts';
 
 const conceptos = conceptosCierre([
   { id: 'p', nombre: 'Grano partido', destino: 'his_ext', clasificacion: 'subproducto_extrusion', etapa_id: null, silo: { codigo: 'HIS-01' } },
@@ -66,7 +66,7 @@ test('cierre: con datos pendientes todo es provisional y nunca hay un 100 % por 
   assert.ok(nada.indicadores.every((x) => x.pct == null));
   assert.equal(nada.faltan, 6);
   const parcial = balanceCaptura(filas([pesaje('p', 1000)], dec('r', 'cero')), 12000, null);
-  assert.deepEqual([parcial.certeza, parcial.calculado, parcial.porcentaje(1000)], ['provisional', 13000, 7.7]);
+  assert.deepEqual([parcial.certeza, parcial.calculado, porcentajeDe(parcial, 1000)], ['provisional', 13000, 7.7]);
   const i = Object.fromEntries(parcial.indicadores.map((x) => [x.id, x.pct]));
   assert.deepEqual([i.seleccionada, i.aprovechamiento, i.merma, i.g], [92.3, null, null, null]);
 });
