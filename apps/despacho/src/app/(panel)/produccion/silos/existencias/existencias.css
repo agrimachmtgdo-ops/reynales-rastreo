@@ -61,3 +61,16 @@
   .ex-movimientos time { grid-column: 1 / -1; color: var(--c-suave, var(--gris)); font-size: 13px; }
   .ex :is(.ex-lotes, .ex-movimientos, .mz-cabeza) a { min-height: 44px; }
 }
+.ex-capacidad small { display: block; color: var(--c-suave, var(--gris)); font-size: 13px; font-weight: 500; }
+.ex-capacidad tbody th { text-align: left; font-weight: 700; }
+.ex-capacidad tfoot :is(th, td) { border-top: 2px solid var(--c-linea-fuerte, var(--borde-fuerte)); text-align: left; }
+.ex-capacidad tfoot td.num { text-align: right; }
+@media (max-width: 900px) {
+  .ex-capacidad thead { display: none; }
+  .ex-capacidad :is(table, tbody, tfoot, tr, th, td) { display: block; width: auto; }
+  .ex-capacidad tr { padding: 10px 0; border-bottom: 1px solid var(--c-linea, var(--borde)); }
+  .ex-capacidad :is(tbody, tfoot) :is(th, td, td.num) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0 12px; padding: 4px 0; border: 0; text-align: right; }
+  .ex-capacidad :is(tbody, tfoot) th { display: block; font-size: 16px; text-align: left; }
+  .ex-capacidad td::before { content: attr(data-t); color: var(--c-suave, var(--gris)); text-align: left; }
+  .ex-capacidad td small { grid-column: 2; }
+}

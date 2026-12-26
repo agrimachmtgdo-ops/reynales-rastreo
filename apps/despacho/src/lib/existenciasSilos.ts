@@ -4,6 +4,7 @@
  * Un saldo en libros no es harina comprobada: cada silo dice de dónde sale su cifra. Que no haya lotes con saldo tampoco
  * prueba que esté vacío, y un error de lectura nunca se muestra como cero.
  */
+import { resumenEnsayos, type Ensayo } from './capacidadSilos.ts';
 import { ESTADOS_LOTE } from './lotesProducidos.ts';
 
 export interface LoteSilo { id: string; codigo: string; fecha: string; estado: string; saldo_kg: number; sin_control_kg: number }
@@ -13,7 +14,9 @@ export interface BalanceSilo {
 export type ClaseMovimiento = 'inicial' | 'produccion' | 'transferencia_recibida' | 'envasado' | 'transferencia_realizada' | 'ajuste';
 export interface MovimientoSilo { en: string; registrado_en: string; clase: ClaseMovimiento; kg: number; turno_id: string | null; envasado_id: string | null }
 export interface SiloExistencia {
-  id: string; codigo: string; nombre: string | null; producto: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada'; saldo_kg: number | null; movimientos: number;
+  id: string; codigo: string; nombre: string | null; producto: string | null; capacidad_kg: number | null; capacidad_tipo: 'provisional' | 'comprobada';
+  /** La configurada en Catálogos. `capacidad_kg` es la que se usa en las cuentas: la comprobada y, si falta, la nominal. */
+  capacidad_nominal_kg?: number | null; ensayos?: number; saldo_kg: number | null; movimientos: number;
   control: { en: string; tipo: 'cierre' | 'conteo'; comprobado: boolean; fisico_kg: number; libros_kg: number | null; posteriores: number; tolerancia_pct: number } | null;
   conteo_por_aprobar: { en: string; contado_kg: number; sistema_kg: number } | null;
   balance: BalanceSilo; turno_pendiente: { abierto: boolean; texto: string } | null;
@@ -151,18 +154,35 @@ export function calidadSilo(lotes: LoteSilo[] | null): { liberada: number; anali
   return r;
 }
 
+/** Pone la capacidad físicamente comprobada (mediana de tres ensayos o más) donde exista. Con menos ensayos sigue la nominal, provisional. */
+export function conCapacidadComprobada(silos: SiloExistencia[], ensayos: Ensayo[]): SiloExistencia[] {
+  return silos.map((s) => {
+    const m = resumenEnsayos(ensayos.filter((e) => e.silo_id === s.id));
+    return { ...s, capacidad_nominal_kg: s.capacidad_kg, ensayos: m?.cantidad ?? 0, ...(m?.suficiente ? { capacidad_kg: m.kg, capacidad_tipo: 'comprobada' as const } : { capacidad_tipo: 'provisional' as const }) };
+  });
+}
+/** Hora de la última medición física: un conteo o un vacío comprobado. Declararlo vacío al envasar no es medirlo. */
+export const ultimaMedicion = (s: Pick<SiloExistencia, 'control'>): string | null => (s.control?.comprobado ? s.control.en : null);
+
 export interface ResumenSilos {
+  /** Libre de cada silo menos el exceso: el máximo teórico para programar. */
+  libre_neta_kg: number;
+  /** De lo pendiente de ubicación, lo que no entraría ni llenando todos los silos. */
+  no_cabe_kg: number;
+  sin_medir_capacidad: string[]; sin_medir_saldo: string[];
   capacidad_kg: number; sin_capacidad: string[]; registrada_kg: number; por_ubicar_kg: number; libre_estimada_kg: number; por_comprobar_kg: number; liberada_kg: number; sin_control_kg: number; analisis_kg: number; retenida_kg: number;
   inconsistencias: { kg: number; silos: string[] }; libre_confiable: { kg: number; silos: string[] }; sin_informacion: string[];
 }
 
 /** Resumen de la línea. El exceso de un silo no se compensa con el lugar de otro: solo suma lugar un silo comprobado. */
 export function resumenSilos(silos: SiloExistencia[], ahora: string): ResumenSilos {
-  const r: ResumenSilos = { capacidad_kg: 0, sin_capacidad: [], registrada_kg: 0, por_ubicar_kg: 0, libre_estimada_kg: 0, por_comprobar_kg: 0, liberada_kg: 0, sin_control_kg: 0, analisis_kg: 0, retenida_kg: 0,
+  const r: ResumenSilos = { libre_neta_kg: 0, no_cabe_kg: 0, sin_medir_capacidad: [], sin_medir_saldo: [], capacidad_kg: 0, sin_capacidad: [], registrada_kg: 0, por_ubicar_kg: 0, libre_estimada_kg: 0, por_comprobar_kg: 0, liberada_kg: 0, sin_control_kg: 0, analisis_kg: 0, retenida_kg: 0,
     inconsistencias: { kg: 0, silos: [] }, libre_confiable: { kg: 0, silos: [] }, sin_informacion: [] };
   for (const s of silos) {
     const e = estadoSilo(s, silos, ahora), saldo = num(s.saldo_kg) ?? 0;
     if (num(s.capacidad_kg)) r.capacidad_kg += Number(s.capacidad_kg); else r.sin_capacidad.push(s.codigo);
+    if (s.capacidad_tipo !== 'comprobada') r.sin_medir_capacidad.push(s.codigo);
+    if (!ultimaMedicion(s)) r.sin_medir_saldo.push(s.codigo);
     if (e.existencia === 'sin_informacion') { r.sin_informacion.push(s.codigo); continue; }
     r.registrada_kg += saldo; r.libre_estimada_kg += e.libre_kg ?? 0;
     // Lo que pasa la capacidad de un silo no puede estar ahí: es producción sin ubicación conocida. Ya está dentro de lo registrado.
@@ -173,6 +193,8 @@ export function resumenSilos(silos: SiloExistencia[], ahora: string): ResumenSil
     if (e.conciliar.length) { r.inconsistencias.kg += saldo; r.inconsistencias.silos.push(s.codigo); }
     else if (e.libre_kg != null && (e.existencia === 'comprobada' || e.existencia === 'vacio_comprobado')) { r.libre_confiable.kg += e.libre_kg; r.libre_confiable.silos.push(s.codigo); }
   }
+  r.libre_neta_kg = r.libre_estimada_kg - r.por_ubicar_kg;
+  r.no_cabe_kg = Math.max(0, -r.libre_neta_kg);
   return r;
 }
 
