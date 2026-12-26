@@ -40,7 +40,7 @@ export function indicadorCobrar(d: DatosFinanzas): Indicador {
     nota: d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura.` : undefined };
 }
 export function indicadorPagar(d: DatosFinanzas): Indicador {
-  const base = { id: 'pagar', nombre: 'Cuentas por pagar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Proveedores, productores, fletes y estiba', fuente: 'Cuentas por pagar', corte: `Saldo al ${d.leido}`, enlace: '/erp/proveedores' };
+  const base = { id: 'pagar', nombre: 'Cuentas por pagar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Proveedores, productores, fletes y estiba', fuente: 'Cuentas por pagar', corte: `Saldo al ${d.leido}`, enlace: '/erp' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.pagar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const s = d.soyaSinPrecio, bs = total(d.pagar, 'BOB', 'saldo'), u = total(d.pagar, 'USD', 'saldo'), v = total(d.pagar, 'BOB', 'vencido');
@@ -153,6 +153,6 @@ export function seccionesFinanzas(d: DatosFinanzas, p: Periodo, inv: DatosInvent
     { titulo: 'Liquidez', tablas: d.prevision ? [tablaLiquidez(d)] : [], nota: d.prevision ? undefined : 'No se pudo leer la previsión de efectivo.' },
     ...(d.soya ? [{ titulo: 'Compras de soya', tablas: [tablaSoya(d, inv)] }] : []),
     { titulo: 'Rentabilidad', tablas: [tablaRentabilidad(d)] },
-    { titulo: 'Carteras', tablas: [...(d.cobrar ? [tablaCartera('por-cobrar', 'Por cobrar por cliente', d.cobrar, '/erp/cobros', 'No hay saldos por cobrar.')] : []), ...(d.pagar ? [tablaCartera('por-pagar', 'Por pagar por proveedor', d.pagar, '/erp/proveedores', 'No hay saldos por pagar registrados.')] : [])] },
+    { titulo: 'Carteras', tablas: [...(d.cobrar ? [tablaCartera('por-cobrar', 'Por cobrar por cliente', d.cobrar, '/erp/cobros', 'No hay saldos por cobrar.')] : []), ...(d.pagar ? [tablaCartera('por-pagar', 'Por pagar por proveedor', d.pagar, '/erp', 'No hay saldos por pagar registrados.')] : [])] },
   ];
 }
