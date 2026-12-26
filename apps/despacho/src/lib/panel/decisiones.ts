@@ -59,7 +59,7 @@ export function decisiones(lista: Pendiente[], { magnitudes = new Map(), silos }
       id: k, clase, casos: ps.length, desde, magnitud: m?.texto, titulo: uno || !r.varios ? ps[0]!.titulo : n === 1 ? ps[0]!.titulo : `${n} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', destino: ps.some((p) => p.mio) ? 'usted' : gerencia ? 'gerencia' : 'area', area: ps[0]!.modulo,
       contener: r.contener, responsable: quienes.length === 1 ? quienes[0]! : `${quienes[0]} y ${quienes.length - 1} más`,
       plazo: vencidos ? (vencidos === ps.length ? 'Fuera de plazo' : `${vencidos} fuera de plazo`) : plazo ? fechaBo(plazo) : 'Sin plazo fijado', vencido: vencidos > 0,
-      consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${tipos.map(encodeURIComponent).join(',')}`, accion: enlaces.size === 1 ? ps[0]!.accion : 'Ver los casos',
+      consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${tipos.map(encodeURIComponent).join(',')}`, accion: enlaces.size > 1 ? 'Ver los casos' : ps[0]!.accion === 'Resolver' ? 'Abrir el caso' : ps[0]!.accion,
       orden: [ORDEN.indexOf(clase), r.impacto, vencidos ? 0 : 1 + Math.min(...ps.map((p) => PESO[p.prioridad])), m ? -m.kg : 0, desde ?? plazo ?? '9999-12-31'],
     };
   });
