@@ -9,13 +9,15 @@ import type { SiloExistencia } from '../existenciasSilos.ts';
 import { ultimaMedicion } from '../existenciasSilos.ts';
 import { nombreEstadoLote } from '../lotesProducidos.ts';
 import { NO_PRUEBA, balancePeriodo, faltantes, tablaRespaldo, type EventoBalance } from './balance.ts';
-import { alLimite, capacidadHarina, ritmoHarina, textoRitmo, tablaCapacidad, type Capacidad } from './capacidad.ts';
+import { alLimite, capacidadHarina, ritmoHarina, tablaRitmos, textoRitmo, tablaCapacidad, type Capacidad } from './capacidad.ts';
+import { cierresPendientes, contarCierres, tablaCierres, textoCierres, type CierrePendiente, type CierreRegistrado } from './cierres.ts';
 import { proximas, tablaCobertura, tablaProximas, type Cubierto, type PlazoPedido } from './cobertura.ts';
-import { conciliar, tablaConciliacion, tablaLotesSinTurno, type Conciliacion, type LoteSinTurno } from './conciliacion.ts';
+import { conciliar, origenes, tablaConciliacion, tablaLotesSinTurno, tablaOrigenes, type Conciliacion, type LoteInicial, type LoteSinTurno } from './conciliacion.ts';
 import { CAUSA, causa, type TurnoRegistro } from './desempeno.ts';
+import { enCurso, type EnCurso } from './enCurso.ts';
 import { hace, lineasHoy, type LineaHoy } from './hoy.ts';
 import { indicadorAutonomia, tablaMaterias } from './inventario.ts';
-import { ingredientes, tablaHisExt, tablaMezcla, type Formula, type SiloMaterial } from './mezcla.ts';
+import { ingredientes, tablaHisExt, tablaMezcla, type Formula, type Salida, type SiloMaterial } from './mezcla.ts';
 import { cifra, kgCelda, kgExacto, num, sinCifra, suma, type CeldaTabla, type ClaseDecision, type Decision, type Indicador, type Seccion, type Tabla, type Tono } from './modelo.ts';
 import { minutosNetos, tablasParadas, textoHorometro, type EquipoLinea, type Parada } from './paradas.ts';
 import { textoTramo } from './periodo.ts';
@@ -44,6 +46,7 @@ export interface DatosCentro {
   /** null: no se pudo leer. */ paradas: Parada[] | null; equipos: EquipoLinea[]; silos: Map<string, SiloMaterial>; lotes: LoteSinTurno[] | null; nombresLote: Map<string, { codigo: string; estado: string }>;
   motivos: Map<string, string>; productos: Map<string, string>; /** Clases comerciales activas de cada línea. */ clases: Map<string, string[]>;
   /** undefined: no se pudo leer; null: no hay ninguna aprobada. */ formula: Formula | null | undefined; /** Turnos del período con lectura de energía. */ energia: number | null; costos: CostoMes[] | null; /** Último día con cierre, por línea. */ cierres: Map<string, string> | null;
+  /** Lotes de cada adición, según su movimiento. */ salidas?: Map<string, Salida[]>; /** Existencias de partida del período. */ iniciales?: LoteInicial[] | null; /** Cierres del día del período; null si no se pudieron leer. */ cierresDia?: CierreRegistrado[] | null; /** Desde cuándo cierra por día cada línea. */ cierreDesde?: Map<string, string | null>;
 }
 export interface DatosCobertura { pedidos: Cubierto[] | null; plazos?: Map<string, PlazoPedido>; oculto: boolean }
 
@@ -71,7 +74,10 @@ export function recortar(d: DatosPanel, linea: CodigoLinea | null, turno = false
 }
 
 /** Capacidad de los silos con lo que ya se leyó para saber si hay un conteo a ciegas. */
-export function capacidadCentro(d: DatosPanel): Capacidad | null { const l = d.produccion?.lineas.find((x) => x.estimado); return d.saldoSilos ? capacidadHarina(d.saldoSilos, ritmoHarina(l, nominalDe(d, l))) : null; }
+export function capacidadCentro(d: DatosPanel): Capacidad | null { const l = d.produccion?.lineas.find((x) => x.estimado); return d.saldoSilos ? capacidadHarina(d.saldoSilos, ritmoHarina(l, nominalDe(d, l)), cursoDe(d)) : null; }
+/** Lo que el turno abierto de harina ya hizo y no anotó. */
+export function cursoDe(d: DatosPanel): EnCurso | null { const l = d.produccion?.lineas.find((x) => x.estimado); return enCurso(d.planta, l?.linea_id, ritmoHarina(l, nominalDe(d, l)).ritmo); }
+export const cierresDe = (d: DatosPanel): CierrePendiente[] => (d.produccion && !d.produccion.error ? cierresPendientes(d.produccion.lineas, d.produccion.turnos, d.planta?.turnos ?? [], d.centro?.cierresDia ?? null, d.planta?.ahora ?? d.leido, d.centro?.cierreDesde) : []);
 /** Kilos por hora de las máquinas juntas: la suma de sus capacidades nominales o, si no están cargadas, la de la línea. */
 export function nominalDe(d: DatosPanel, l: Pick<ResumenLinea, 'linea_id' | 'capacidad_kg_h'> | undefined): number | null {
   const eq = d.centro?.equipos.filter((e) => e.linea_id === l?.linea_id && e.capacidad) ?? [];
@@ -81,9 +87,10 @@ export const conciliaciones = (d: DatosPanel): Conciliacion[] => (d.produccion &
 
 /** Supuestos con que arranca la proyección de harina: lo registrado hoy, la meta de hoy, las horas que quedan y el ritmo con que el ERP estima cada turno. La capacidad nominal es el tope. */
 export function supuestosHoy(d: DatosPanel): { s: Supuestos; nominal: number } | null {
-  const l = d.produccion?.lineas.find((x) => x.estimado), h = l && d.planta ? lineasHoy([l], d.planta)[0]! : null, { nominal, ritmo } = ritmoHarina(l, nominalDe(d, l)), cap = capacidadCentro(d);
+  const l = d.produccion?.lineas.find((x) => x.estimado), h = l && d.planta ? lineasHoy([l], d.planta)[0]! : null, { nominal, ritmo } = ritmoHarina(l, nominalDe(d, l)), cap = capacidadCentro(d), curso = cursoDe(d)?.kg ?? 0;
   if (!h || !nominal || !ritmo || !d.planta?.resumen) return null;
-  return { nominal, s: { hecho: h.produccion.kg ?? 0, meta: h.plan.kg, horas: Math.round(horasRestantes(d.planta.dia, d.planta.ahora) * 10) / 10, paradas: 0, ritmo, envasado: 0, espacio: cap?.libre ?? null, insumos: null } };
+  // Lo que el turno abierto ya hizo cuenta en el día y ocupa lugar, aunque nadie lo haya anotado. Va aparte para que se vea que es una estimación.
+  return { nominal, s: { hecho: (h.produccion.kg ?? 0) + curso, sinAnotar: curso, meta: h.plan.kg, horas: Math.round(horasRestantes(d.planta.dia, d.planta.ahora) * 10) / 10, paradas: 0, ritmo, envasado: 0, espacio: cap?.proyectado ?? null, insumos: null } };
 }
 
 /** Las dos líneas del Centro de control: el período elegido arriba y, aparte, el estado de ahora. */
@@ -114,6 +121,7 @@ export function respaldo(d: DatosPanel): { t: string; v: string; tono?: Tono }[]
   const ts = suma(pr.lineas.map((l) => Number(l.turnos))), prov = suma(pr.lineas.map((l) => Number(l.provisionales))), pesado = suma((pr.eventos ?? []).filter((e) => e.tipo === 'envasado' && e.peso_origen === 'pesado').map((e) => Number(e.kg))), cs = conciliaciones(d), residual = suma(cs.map((x) => Math.abs(x.residual))), eq = d.centro?.equipos.filter((e) => e.conHorometro) ?? [];
   return [
     { t: 'Turnos sin aprobar', v: ts ? `${prov} de ${ts}` : 'Sin turnos', tono: prov ? 'atencion' : undefined },
+    ...(d.centro ? [{ t: 'Cierres', v: `${textoCierres(cierresDe(d))}${d.centro.cierresDia === null ? '. Los del día no se pudieron leer' : ''}`, tono: contarCierres(cierresDe(d)).vencidos ? 'alerta' as const : undefined }] : []),
     { t: 'Producción pesada', v: !pr.eventos ? 'No se pudo leer' : pesado ? cifra(pesado, 'kg') : 'Ninguna', tono: pesado ? undefined : 'atencion' },
     ...(pr.oculto ? [] : [{ t: 'Tablero y Cumplimiento', v: !cs.length ? 'Sin conciliar' : !cs.some((x) => x.diferencia) ? 'Coinciden' : residual ? `${kgExacto(residual).t} sin explicar` : 'No coinciden; causas explicadas', tono: cs.some((x) => x.diferencia) ? 'atencion' as const : undefined }]),
     ...(eq.length ? [{ t: 'Horómetros', v: eq.every((e) => e.enServicio) ? 'En servicio' : textoHorometro(eq.find((e) => !e.enServicio)!) }] : []),
@@ -129,10 +137,14 @@ const SIN_PLAZO = { plazo: 'Sin plazo fijado', vencido: false, desde: null };
 export function casosPanel(d: DatosPanel, ir: (a: AccesoCentro) => string): Caso[] {
   const r: Caso[] = [], pr = d.produccion, cap = capacidadCentro(d), llenos = alLimite(cap), ciego = !!pr?.oculto;
   if (llenos.length) r.push({ id: 'espacio', clase: 'parada', titulo: 'Verificar dónde descargar antes de seguir', corto: `${llenos.length === 1 ? 'Un silo' : `${llenos.length} silos`} al límite en libros`, dato: `${llenos.map((x) => x.codigo).join(' y ')} al límite. Espacio en libros: ${cifra(cap!.libre, 'kg')}`, consecuencia: 'Si no hay espacio real, la línea para o la harina se derrama.', responsable: 'Almacenes', enlace: ir('materiales'), ...SIN_PLAZO });
+  const pend = cierresDe(d), dias = (xs: string[]) => [...new Set(xs)].sort().map((x) => fechaBo(x).slice(0, 5)).join(', ');
   if (pr && !pr.error && pr.eventos && !ciego) for (const l of pr.lineas) {
-    const ts = pr.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto'), b = balancePeriodo(ts, pr.eventos, l.estimado, pr.proceso ?? []);
-    if (b.sinEntradas > 0) { const dias = [...new Set(ts.filter((t) => (kgTurno(t) ?? 0) > 0 && !pr.eventos!.some((e) => e.tipo === 'consumo' && ts.some((x) => x.id === e.turno_id && x.fecha === t.fecha))).map((t) => t.fecha))].sort(); r.push({ id: `entradas-${l.linea_id}`, clase: 'economica', titulo: `Completar lo que entró a ${l.linea.toLowerCase()}`, corto: `${cifra(b.sinEntradas, 'kg')} sin entradas anotadas`, dato: `${cifra(b.sinEntradas, 'kg')} producidos el ${dias.map((x) => fechaBo(x).slice(0, 5)).join(', ')} sin consumo ni cierre`, consecuencia: 'El balance queda incompleto y el rendimiento no se puede calcular.', responsable: 'Producción', enlace: ir(codigoDe(l)), ...SIN_PLAZO, desde: dias[0] ?? null }); }
+    // Un día cuyo cierre todavía está en plazo no es un registro que falte: se muestra en Cierres, no como asunto.
+    const enPlazo = new Set(pend.filter((x) => x.que === 'dia' && x.linea_id === l.linea_id && x.situacion === 'en-plazo').map((x) => x.fecha)), ts = pr.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto' && !enPlazo.has(t.fecha)), b = balancePeriodo(ts, pr.eventos, l.estimado, pr.proceso ?? []);
+    if (b.sinEntradas > 0) { const con = [...new Set(ts.filter((t) => (kgTurno(t) ?? 0) > 0 && !pr.eventos!.some((e) => e.tipo === 'consumo' && ts.some((x) => x.id === e.turno_id && x.fecha === t.fecha))).map((t) => t.fecha))].sort(); r.push({ id: `entradas-${l.linea_id}`, clase: 'economica', titulo: `Completar lo que entró a ${l.linea.toLowerCase()}`, corto: `${cifra(b.sinEntradas, 'kg')} sin entradas anotadas`, dato: `${cifra(b.sinEntradas, 'kg')} producidos el ${dias(con)} sin consumo ni cierre`, consecuencia: 'El balance queda incompleto y el rendimiento no se puede calcular.', responsable: 'Producción', enlace: ir(codigoDe(l)), ...SIN_PLAZO, desde: con[0] ?? null }); }
   }
+  const tarde = pend.filter((x) => x.situacion === 'vencido');
+  if (tarde.length) r.push({ id: 'cierres-vencidos', clase: 'seguimiento', titulo: 'Hacer los cierres vencidos', corto: tarde.length === 1 ? 'Un cierre vencido' : `${tarde.length} cierres vencidos`, dato: tarde.slice(0, 4).map((x) => `${x.que === 'dia' ? 'Día' : 'Turno'} ${fechaBo(x.fecha).slice(0, 5)}, ${x.linea.toLowerCase()}`).join('. '), consecuencia: 'Lo que entró y salió esos días no llega a los libros.', responsable: 'Producción', enlace: ir('confiabilidad'), plazo: tarde[0]!.limite ? `Venció el ${fechaHoraBo(tarde[0]!.limite)}` : 'Vencido', vencido: true, desde: tarde[0]!.fecha });
   if (!ciego) { const cs = conciliaciones(d).filter((x) => Math.abs(x.diferencia) >= 1); if (cs.length) r.push({ id: 'dos-cifras', clase: 'seguimiento', titulo: 'Decidir qué se hace con los lotes sin turno', corto: `${cs.length === 1 ? 'Una línea' : `${cs.length} líneas`} con dos cifras de producción`, dato: cs.map((x) => `${x.linea} ${x.diferencia > 0 ? '+' : ''}${kgExacto(x.diferencia).t}${x.residual ? `, ${kgExacto(x.residual).t} sin explicar` : ', explicado'}`).join('. '), consecuencia: 'Tablero y Cumplimiento muestran producciones distintas.', responsable: 'Planificación', enlace: ir('confiabilidad'), ...SIN_PLAZO }); }
   return r;
 }
@@ -207,7 +219,7 @@ export function tablaPorLote(l: ResumenLinea, d: DatosPanel): Tabla {
 /** Las tres cifras juntas: el total no se reemplaza por el resto comparable, aunque ese resto sea casi cero. */
 export function indicadoresBalance(l: ResumenLinea, d: DatosPanel): Indicador[] {
   const pr = d.produccion!, base = { unidad: 'kg' as const, certeza: 'calculado' as const, fuente: 'Turnos de planta', corte: textoTramo(d.periodo), enlace: '/produccion/balance' };
-  const t = { ...base, id: 'balance-total', nombre: 'Diferencia total', alcance: 'Todo lo que entró menos todo lo que salió' }, s = { ...base, id: 'balance-sin-entradas', nombre: 'Producido sin entradas anotadas', alcance: 'Días con producción y sin consumo registrado', certeza: 'declarado' as const }, c = { ...base, id: 'balance-comparable', nombre: 'Diferencia de los días completos', alcance: 'Solo los días con entradas y salidas' };
+  const t = { ...base, id: 'balance-total', nombre: 'Diferencia total', alcance: 'Todo lo que entró menos todo lo que salió' }, s = { ...base, id: 'balance-sin-entradas', nombre: 'Producido sin entradas anotadas', alcance: 'Días con producción y sin consumo registrado, también los que siguen en plazo', certeza: 'declarado' as const }, c = { ...base, id: 'balance-comparable', nombre: 'Diferencia de los días completos', alcance: 'Solo los días con entradas y salidas' };
   if (!pr.eventos) return [t, s, c].map((x) => sinCifra(x, 'lectura', 'No se pudieron leer los registros de los turnos.'));
   const b = balancePeriodo(pr.turnos.filter((x) => x.linea_id === l.linea_id && x.estado !== 'abierto'), pr.eventos, l.estimado, pr.proceso ?? []);
   if (!b.sale && !b.entra) return [t, s, c].map((x) => sinCifra(x, 'registro', 'Sin registros en el período.'));
@@ -231,7 +243,7 @@ function linea(todo: DatosPanel, c: CodigoLinea): Seccion[] {
 function materiales(d: DatosPanel): Seccion[] {
   const pr = d.produccion!, h = lineaDe(d, 'harina'), le = lineaDe(d, 'leche'), cap = capacidadCentro(d), inv = d.inventario, kg = (l: ResumenLinea | undefined, f: (e: EventoBalance) => boolean) => { const ids = new Set(pr.turnos.filter((t) => t.linea_id === l?.linea_id).map((t) => t.id)); return suma((pr.eventos ?? []).filter((e) => ids.has(e.turno_id) && f(e)).map((e) => Number(e.kg))); };
   if (pr.oculto) return [{ titulo: 'Materiales', nota: `${pr.oculto.nota} ${CIEGO}` }];
-  const mezcla = h && pr.eventos ? ingredientes(pr.eventos, new Set(pr.turnos.filter((t) => t.linea_id === h.linea_id).map((t) => t.id)), d.centro?.silos ?? new Map()) : null;
+  const mezcla = h && pr.eventos ? ingredientes(pr.eventos, new Set(pr.turnos.filter((t) => t.linea_id === h.linea_id).map((t) => t.id)), d.centro?.silos ?? new Map(), d.centro?.salidas) : null;
   return [
     { titulo: 'Mezcla e HIS-EXT', nota: 'Período elegido.', tablas: [...(h ? [mezcla ? tablaMezcla(mezcla, d.centro ? d.centro.formula : undefined) : { id: 'mezcla', titulo: 'Mezcla común de las dos extrusoras', columnas: [{ t: 'Ingrediente' }], filas: [], vacio: 'No se pudieron leer los registros de los turnos.' }] : []), ...(h && le ? [tablaHisExt(kg(le, (e) => e.tipo === 'merma' && e.destino === 'his_ext'), kg(h, (e) => e.tipo === 'consumo' && e.clase === 'subproducto'), !!pr.eventos)] : [])] },
     { titulo: 'Espacio y autonomía', nota: 'Situación de ahora, no del período.', indicadores: inv ? [indicadorAutonomia(inv)] : [], tablas: [...(cap ? [tablaCapacidad(cap)] : []), ...(inv?.materias ? [tablaMaterias(inv.materias)] : [])] },
@@ -242,6 +254,8 @@ function eficiencia(d: DatosPanel): Seccion[] {
   const equipos = pr.lineas.flatMap((l) => (c?.equipos ?? []).filter((e) => e.linea_id === l.linea_id).map((e) => ({ e, l }))), nominal = suma(equipos.map((x) => x.e.capacidad)), par = (id: string) => minutosNetos((c?.paradas ?? []).filter((p) => p.equipo_id === id));
   const fila = (t: string, cap: number | null, reloj: string, min: number | null): CeldaTabla[] => [{ t }, cap ? { t: `${cifra(cap, 'kg')} por hora`, v: cap } : { t: 'Sin cargar', v: null }, { t: reloj, tono: 'atencion' }, { t: 'Sin medir', v: null }, { t: 'Sin medir', v: null }, min === null ? { t: 'Vea abajo', v: null } : !d.centro?.paradas ? { t: 'No se pudo leer', v: null } : { t: min ? `${min} min` : 'Ninguna con su nombre', v: min || null }];
   return [
+    ...(pr.lineas.some((l) => l.estimado) ? [{ titulo: 'Ritmo de la harina', tablas: [tablaRitmos(ritmoHarina(lineaDe(d, 'harina'), nominalDe(d, lineaDe(d, 'harina'))).ritmo, nominalDe(d, lineaDe(d, 'harina')))] }] : []),
+    ...(d.planta ? [{ titulo: 'Paradas de hoy', tablas: [tablaParadasHoy(d)] }] : []),
     { titulo: 'Máquinas', nota: 'Las horas del turno, las de la línea y las de cada máquina son tres cosas distintas y no se reemplazan.', tablas: [{ id: 'maquinas', titulo: 'Las extrusoras, cada una y juntas', columnas: [{ t: 'Equipo' }, { t: 'Capacidad nominal', der: true }, { t: 'Horómetro' }, { t: 'Horas de marcha', der: true }, { t: 'Kilos por hora', der: true }, { t: 'Paradas anotadas', der: true }],
       nota: 'La señal de un horómetro en prueba no se usa en ninguna cuenta.', vacio: c ? 'La selección no tiene máquinas registradas.' : 'No se pudieron leer las máquinas.', enlace: { t: 'Abrir centro de control', href: '/produccion/centro-control/dispositivos' },
       filas: equipos.length ? [...equipos.map(({ e }) => fila(e.nombre, e.capacidad, textoHorometro(e), par(e.id))), ...(equipos.length > 1 ? [fila('Todas juntas', nominal || null, 'Sin base', null)] : [])] : [] }] },
@@ -259,6 +273,16 @@ export function tablaMedir(d: DatosPanel): Tabla {
     f('Energía por tonelada', 'Energía medida y toneladas del mismo tramo', energia === null ? 'No se pudo leer' : energia ? `${energia} ${energia === 1 ? 'turno' : 'turnos'} con lectura` : 'Ninguna lectura en el período', 'Anotar el medidor al abrir y al cerrar'),
     f('Tiempo entre fallas y de reparación', 'Cada falla con su equipo, inicio y arreglo', c?.paradas ? `${c.paradas.filter((p) => !p.equipo_id).length} de ${c.paradas.length} paradas sin equipo anotado` : 'No se pudo leer', 'Anotar el equipo y la causa raíz'),
   ] };
+}
+
+/** El turno activo y el día no son lo mismo: el día suma también los turnos que ya cerraron. */
+export function tablaParadasHoy(d: DatosPanel): Tabla {
+  const p = d.planta!, filas = (d.produccion?.lineas ?? []).flatMap((l): CeldaTabla[][] => {
+    const h = lineasHoy([l], p)[0]!, ts = (p.turnos ?? []).filter((t) => t.linea_id === l.linea_id && (t.fecha === p.dia || t.estado === 'abierto')).sort((a, b) => (a.abierto_en ?? '').localeCompare(b.abierto_en ?? ''));
+    return [...ts.map((t): CeldaTabla[] => { const x = p.paradas?.get(t.id); return [{ t: l.linea }, { t: t.estado === 'abierto' ? `Turno activo, ${t.turno.toLowerCase()}` : `Turno cerrado, ${t.turno.toLowerCase()}` }, !p.paradas ? { t: 'No se pudo leer', v: null } : { t: x?.min ? `${x.min} min` : 'Ninguna', v: x?.min ?? 0 }, { t: x?.abierta ? 'Una parada sigue' : '—', tono: x?.abierta ? 'alerta' : undefined }]; }),
+      [{ t: l.linea }, { t: 'Acumulado del día' }, { t: h.paradasDia.t, v: h.paradasDia.min }, { t: '—' }]];
+  });
+  return { id: 'paradas-hoy', titulo: 'Turno activo y acumulado del día', nota: `Día de planta ${fechaBo(p.dia)}, de 03:00 a 03:00. Dentro de un turno, lo simultáneo cuenta una vez.`, columnas: [{ t: 'Línea' }, { t: 'Qué abarca' }, { t: 'Tiempo parado', der: true }, { t: 'Ahora' }], filas, vacio: 'No se pudo leer el día.' };
 }
 
 const PESOS = [['Producción', 25], ['Calidad', 20], ['Confiabilidad de registros', 20], ['Disciplina', 15], ['Eficiencia', 10], ['Pérdidas', 10]] as const;
@@ -308,10 +332,10 @@ export function tablaFuentes(d: DatosPanel): Tabla {
 function confiabilidad(d: DatosPanel): Seccion[] {
   const pr = d.produccion!, xs = conciliaciones(d), eventos = pr.eventos;
   const falta: Tabla = { id: 'faltantes', titulo: 'Registros que faltan', columnas: [{ t: 'Línea' }, { t: 'Qué falta' }, { t: 'Cuánto' }, { t: 'Qué lo resuelve' }], vacio: eventos ? 'No falta ningún registro.' : 'No se pudieron leer los registros.', filas: eventos ? pr.lineas.flatMap((l) => faltantes(l, pr.turnos, eventos, pr.proceso ?? null).map((f) => [{ t: l.linea }, { t: f.que }, { t: f.cuanto }, { t: f.resuelve }])) : [] };
-  if (pr.oculto) return [{ titulo: 'Fuentes', tablas: [tablaFuentes(d)] }, { titulo: 'Conciliación', nota: `${pr.oculto.nota} ${CIEGO}` }];
+  if (pr.oculto) return [{ titulo: 'Fuentes', tablas: [tablaCierres(cierresDe(d), d.planta?.ahora ?? d.leido, d.centro?.cierresDia != null), tablaFuentes(d)] }, { titulo: 'Conciliación', nota: `${pr.oculto.nota} ${CIEGO}` }];
   return [
-    { titulo: 'Tablero y Cumplimiento del plan', nota: xs.length ? 'Las dos pantallas cuentan universos distintos. Cada kilo de diferencia tiene su causa o figura sin explicar.' : 'No se pudieron leer las dos fuentes completas: no se concilia con la mitad de los datos.', tablas: [...xs.map(tablaConciliacion), ...(d.centro?.lotes ? [tablaLotesSinTurno(d.centro.lotes, pr.turnos)] : [])] },
-    { titulo: 'Fuentes y registros', tablas: [tablaFuentes(d), falta, ...(eventos ? [tablaRespaldo(pr.lineas, pr.turnos, eventos, d.periodo)] : [])] },
+    { titulo: 'Tablero y Cumplimiento del plan', nota: xs.length ? 'Las dos pantallas cuentan universos distintos. Cada kilo de diferencia tiene su causa o figura sin explicar.' : 'No se pudieron leer las dos fuentes completas: no se concilia con la mitad de los datos.', tablas: [...(eventos ? [tablaOrigenes(pr.lineas.map((l) => origenes(l, { turnos: pr.turnos, eventos, lotes: d.centro?.lotes ?? null, iniciales: d.centro?.iniciales ?? null })))] : []), ...xs.map(tablaConciliacion), ...(d.centro?.lotes ? [tablaLotesSinTurno(d.centro.lotes, pr.turnos)] : [])] },
+    { titulo: 'Fuentes y registros', tablas: [tablaCierres(cierresDe(d), d.planta?.ahora ?? d.leido, d.centro?.cierresDia != null), tablaFuentes(d), falta, ...(eventos ? [tablaRespaldo(pr.lineas, pr.turnos, eventos, d.periodo)] : [])] },
   ];
 }
 function resumen(d: DatosPanel): Seccion[] {

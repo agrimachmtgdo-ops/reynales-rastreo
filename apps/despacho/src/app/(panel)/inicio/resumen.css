@@ -67,6 +67,7 @@
 .rg-tanque i.atencion { background: var(--c-capa-cerca, #ffd379); }
 .rg-tanque i.alerta { background: repeating-linear-gradient(135deg, var(--c-capa-lleno, #fc9682) 0 5px, var(--c-capa-lleno-2, #ffb9ab) 5px 8px); }
 .rg-kg { color: var(--c-capa-suave, #d6e8e2); font-size: 12px; }
+.rg-curso { margin: 6px 0 !important; font-size: 13px; }
 .rg-alerta { margin: 6px 0 !important; padding: 6px 10px; border-radius: 8px; background: var(--c-capa-aviso, #fff1d0); color: var(--c-capa-aviso-texto, #6b4200); font-size: 13px; }
 .rg-pie a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; color: var(--c-capa-dato, #ffdc88); font-weight: 600; }
 .rg-ventana { width: min(480px, calc(100vw - 24px)); padding: 18px 20px; border: 0; border-radius: 14px; background: var(--superficie, #fff); color: var(--c-texto, #1e3532); }
