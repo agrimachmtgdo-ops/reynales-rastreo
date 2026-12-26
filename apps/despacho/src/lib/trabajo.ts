@@ -21,6 +21,8 @@ export interface Pendiente {
   tipo?: string;
   /** Espera una decisión de Gerencia: no es tarea de un área. */
   paraGerencia?: boolean;
+  /** Desde cuándo está abierto, si se sabe. Lo usa el panel gerencial. */
+  desde?: string;
 }
 
 export const MODULOS_TRABAJO = [
@@ -71,7 +73,7 @@ export function deAlarma(a: Alarma, yo: string | null): Pendiente {
     clave: `alarma-${a.id}`, titulo: a.titulo, detalle: a.detalle, modulo, ...quien, plazo: null, vencido,
     prioridad: a.nivel === 'urgente' || vencido ? 'alta' : a.nivel === 'decidir' ? 'media' : 'baja',
     accion: a.enlace ? 'Resolver' : 'Ver alarma', enlace: a.enlace ?? '/pendientes?v=abiertas', mio: !!yo && a.tomada_por === yo,
-    tipo: a.tipo, paraGerencia: a.nivel === 'decidir',
+    tipo: a.tipo, paraGerencia: a.nivel === 'decidir', desde: a.desde,
   };
 }
 
@@ -108,7 +110,7 @@ export function filtrarTrabajo(lista: Pendiente[], x: FiltroTrabajo, hoy: string
   const q = x.q ? limpiar(x.q.trim()) : '';
   return lista.filter((p) => (x.f === 'mio' ? p.mio : x.f === 'sin' ? p.porDesignar : x.f === 'vencidos' ? p.vencido : x.f === 'hoy' ? venceHoy(p, hoy) : x.f === 'semana' ? enSemana(p, hoy)
     : x.f === 'despues' ? despues(p, hoy) : x.f === 'sinplazo' ? sinPlazo(p, hoy) : true)
-    && (!x.m || p.modulo === x.m) && (!x.p || p.prioridad === x.p) && (!x.r || p.responsable === x.r) && (!x.t || (p.tipo ?? p.clave) === x.t)
+    && (!x.m || p.modulo === x.m) && (!x.p || p.prioridad === x.p) && (!x.r || p.responsable === x.r) && (!x.t || x.t.split(',').includes(p.tipo ?? p.clave))
     && (x.g === 'gerencia' ? !!p.paraGerencia : x.g === 'sin' ? p.porDesignar : x.g === 'mio' ? p.mio : true)
     && (!q || limpiar(`${p.titulo} ${p.detalle ?? ''} ${p.responsable}`).includes(q)));
 }

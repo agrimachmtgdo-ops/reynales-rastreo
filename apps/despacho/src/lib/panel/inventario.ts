@@ -81,6 +81,15 @@ export function indicadorDisponible(d: DatosInventario): Indicador {
   const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', sinPres ? `Provisional: ${sinPres === 1 ? 'hay un pedido' : `hay ${sinPres} pedidos`} sin presentación definida.` : ''].filter(Boolean).join(' ');
   return { ...base, valor: x.libre, falta: verificado(d) && !sinPres ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
 }
+/** Todo el producto terminado que dicen los libros, en un solo total. No es lo que se puede vender. */
+export function indicadorTerminado(d: DatosInventario): Indicador {
+  const base = { id: 'terminado', nombre: 'Producto terminado', unidad: 'kg' as const, certeza: 'libros' as const, alcance: 'A granel y envasado, liberado o no', fuente: 'Existencias', corte: corte(d), enlace: '/inicio?vista=inventario' }, o = saldosOcultos(d);
+  if (o) return sinCifra(base, o.falta, o.nota);
+  if (!d.existencias) return sinCifra(base, 'lectura', 'No se pudieron leer las existencias.');
+  if (!d.existencias.length) return sinCifra(base, 'registro', 'No hay lotes con saldo en libros.');
+  const de = (f: (e: Existencia) => boolean, k: 'fisico_kg' | 'retenido_kg') => suma(d.existencias!.filter(f).map((e) => Number(e[k]))), granel = de(esGranel, 'fisico_kg'), total = de(() => true, 'fisico_kg'), sin = de(() => true, 'retenido_kg');
+  return { ...base, valor: total, falta: verificado(d) ? undefined : 'validacion', meta: `${cifra(granel, 'kg')} a granel`, nota: sin > 0 ? `${cifra(sin, 'kg')} sin liberar por Calidad.` : undefined, tono: 'neutro' };
+}
 const verificado = (d: DatosInventario) => !!d.confiabilidad && Number(d.confiabilidad.cobertura.pendientes) === 0 && Number(d.confiabilidad.cobertura.verificado_kg) >= Number(d.confiabilidad.cobertura.teorico_kg);
 
 /** Qué parte de las existencias comprobó alguien contando. Es un porcentaje: no revela saldos. */
@@ -179,14 +188,16 @@ export function tablaLotes(d: DatosInventario): Tabla {
   };
 }
 
+/** Lo liberado entre el consumo diario previsto por el plan. Sin consumo no hay base para dividir. */
+const sinArribos = (m: CoberturaMP): CeldaTabla => { if (m.consumo14Kg <= 0) return { t: 'Sin base', v: null }; const v = Math.floor(m.liberadoKg / (m.consumo14Kg / 14)); return { t: v > 90 ? 'Más de 90 días' : cifra(v, 'días'), v, tono: v < 7 ? 'alerta' : v < 14 ? 'atencion' : undefined }; };
 export function tablaMaterias(ms: CoberturaMP[]): Tabla {
   return {
-    id: 'materias', titulo: 'Cobertura de materia prima e insumos', nota: 'Con el plan de los próximos 14 días. El saldo depende de que cada consumo esté registrado.',
-    columnas: [{ t: 'Materia prima' }, { t: 'Líneas' }, { t: 'Liberado', der: true }, { t: 'En análisis', der: true }, { t: 'Consumo previsto', der: true }, { t: 'Alcanza', der: true }, { t: 'Falta desde' }],
+    id: 'materias', titulo: 'Cobertura de materia prima e insumos', nota: 'Con el consumo previsto por el plan en los próximos 14 días. «Sin arribos» usa solo lo liberado hoy; «con arribos» suma lo que está en análisis y las recepciones programadas. El saldo depende de que cada consumo esté registrado.',
+    columnas: [{ t: 'Materia prima' }, { t: 'Líneas' }, { t: 'Liberado', der: true }, { t: 'En análisis', der: true }, { t: 'Consumo previsto', der: true }, { t: 'Alcanza sin arribos', der: true }, { t: 'Alcanza con arribos', der: true }, { t: 'Falta desde' }],
     filas: ms.map((m) => [
       { t: m.nombre }, { t: m.lineas.join(', ') || 'Ninguna' }, kgCelda(m.liberadoKg), kgCelda(m.enAnalisisKg),
       m.consumo14Kg > 0 ? kgCelda(m.consumo14Kg) : { t: 'Sin plan que la consuma', v: null },
-      m.consumo14Kg <= 0 ? { t: 'Información insuficiente', v: null } : m.diasCobertura === null ? { t: 'Todo el horizonte', v: null, tono: 'bien' } : { t: cifra(m.diasCobertura, 'días'), v: m.diasCobertura, tono: m.diasCobertura < 7 ? 'alerta' : 'atencion' },
+      sinArribos(m), m.consumo14Kg <= 0 ? { t: 'Sin base', v: null } : m.diasCobertura === null ? { t: 'Todo el horizonte', v: null, tono: 'bien' } : { t: cifra(m.diasCobertura, 'días'), v: m.diasCobertura, tono: m.diasCobertura < 7 ? 'alerta' : 'atencion' },
       { t: m.faltaDesde ? fechaBo(m.faltaDesde) : 'Sin faltante previsto', tono: m.faltaDesde ? 'alerta' : undefined },
     ]), vacio: 'No hay materias primas con línea asignada.', enlace: { t: 'Abrir plan', href: '/produccion' },
   };

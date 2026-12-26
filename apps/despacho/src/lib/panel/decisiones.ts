@@ -1,26 +1,27 @@
 /**
  * Panel gerencial · decisiones y riesgos. Se arman con los pendientes vivos y los indicadores ya calculados; aquí no se resuelve
- * nada. El orden lo fijó Gerencia: primero lo que pone en riesgo la Calidad, después el impacto, la urgencia y la fecha.
+ * nada. El orden lo fijó Gerencia (01.01): seguridad, Calidad, riesgo de parada, vencimiento comercial, exposición económica con respaldo y lo demás; dentro
+ * de cada uno, impacto, urgencia, tamaño y antigüedad.
  */
 import { fechaBo } from '../fechas.ts';
-import type { Pendiente } from '../trabajo.ts';
-import type { Decision, Seccion, Tabla } from './modelo.ts';
+import { asuntos, type Pendiente } from '../trabajo.ts';
+import { CLASE_DECISION, type ClaseDecision, type Decision, type Seccion, type Tabla } from './modelo.ts';
 
-/** Peso: calidad 0 (sí) o 1; impacto 0 (corta ventas, producción o dinero) a 3 (orden interno). */
-type Regla = { calidad?: true; impacto: 0 | 1 | 2 | 3; varios: string; consecuencia: string; /** Lo que se hace ya para que el daño no siga, antes de investigar. No es la solución ni tiene el mismo plazo. */ contener?: string };
+/** Impacto 0 (corta ventas, producción o dinero) a 3 (orden interno). `causa` junta tipos distintos de aviso que son un mismo problema. */
+type Regla = { clase?: ClaseDecision; causa?: string; impacto: 0 | 1 | 2 | 3; varios: string; consecuencia: string; /** Lo que se hace ya para que el daño no siga, antes de investigar. No es la solución ni tiene el mismo plazo. */ contener?: string };
 const REGLAS: Record<string, Regla> = {
-  lote_sin_liberar: { calidad: true, impacto: 0, varios: 'lotes sin liberar', consecuencia: 'Ese producto no se puede vender ni cargar.', contener: 'No cargar ni vender esos lotes hasta la decisión de Calidad.' },
-  recepcion_fuera_norma: { calidad: true, impacto: 0, varios: 'recepciones de soya fuera de norma', consecuencia: 'La soya entra al proceso sin una decisión de Calidad.', contener: 'Separar esa soya y no usarla hasta la decisión de Calidad.' },
-  recepcion_rechazada: { calidad: true, impacto: 1, varios: 'recepciones rechazadas', consecuencia: 'El camión y su carga esperan una respuesta.' },
-  liberado_sin_inspeccion: { calidad: true, impacto: 1, varios: 'camiones liberados sin inspección', consecuencia: 'La carga viaja sin respaldo de inspección.', contener: 'Si el camión sigue en planta, no dejarlo salir. Si ya salió, ubicar la carga y avisar a Calidad.' },
-  emergencia_chofer: { impacto: 0, varios: 'emergencias de choferes', consecuencia: 'Hay una persona que pidió ayuda.' },
-  silo_harina_sin_contar: { impacto: 0, varios: 'silos sin contar', consecuencia: 'No se sabe cuánta harina hay ni si se puede seguir llenando.' },
-  pedido_en_riesgo: { impacto: 0, varios: 'pedidos en riesgo de incumplir', consecuencia: 'La entrega puede no llegar en la fecha acordada.' },
-  cxc_anticipado_sin_pago: { impacto: 0, varios: 'ventas anticipadas despachadas sin pago', consecuencia: 'La mercadería salió y el dinero no está confirmado.' },
-  cxc_sin_fecha: { impacto: 1, varios: 'cuotas sin fecha de cobro', consecuencia: 'Ese dinero no entra en la liquidez proyectada.' },
-  seguimiento_escalado: { impacto: 1, varios: 'camiones sin noticias', consecuencia: 'No se puede confirmar dónde está la carga ni avisar al cliente.' },
-  sin_contacto: { impacto: 1, varios: 'camiones sin contacto', consecuencia: 'No se puede confirmar dónde está la carga ni avisar al cliente.' },
-  requisito_pedido: { impacto: 1, varios: 'ventas sin contrato o anticipo', consecuencia: 'La venta sigue sin su respaldo.' },
+  lote_sin_liberar: { clase: 'calidad', impacto: 0, varios: 'lotes sin liberar', consecuencia: 'Ese producto no se puede vender ni cargar.', contener: 'No cargar ni vender esos lotes hasta la decisión de Calidad.' },
+  recepcion_fuera_norma: { clase: 'calidad', impacto: 0, varios: 'recepciones de soya fuera de norma', consecuencia: 'La soya entra al proceso sin una decisión de Calidad.', contener: 'Separar esa soya y no usarla hasta la decisión de Calidad.' },
+  recepcion_rechazada: { clase: 'calidad', impacto: 1, varios: 'recepciones rechazadas', consecuencia: 'El camión y su carga esperan una respuesta.' },
+  liberado_sin_inspeccion: { clase: 'calidad', impacto: 1, varios: 'camiones liberados sin inspección', consecuencia: 'La carga viaja sin respaldo de inspección.', contener: 'Si el camión sigue en planta, no dejarlo salir. Si ya salió, ubicar la carga y avisar a Calidad.' },
+  emergencia_chofer: { clase: 'seguridad', impacto: 0, varios: 'emergencias de choferes', consecuencia: 'Hay una persona que pidió ayuda.' },
+  silo_harina_sin_contar: { clase: 'parada', impacto: 0, varios: 'silos sin contar', consecuencia: 'No se sabe cuánta harina hay ni si se puede seguir llenando.' },
+  pedido_en_riesgo: { clase: 'comercial', impacto: 0, varios: 'pedidos en riesgo de incumplir', consecuencia: 'La entrega puede no llegar en la fecha acordada.' },
+  cxc_anticipado_sin_pago: { clase: 'economica', impacto: 0, varios: 'ventas anticipadas despachadas sin pago', consecuencia: 'La mercadería salió y el dinero no está confirmado.' },
+  cxc_sin_fecha: { clase: 'economica', impacto: 1, varios: 'cuotas sin fecha de cobro', consecuencia: 'Ese dinero no entra en la liquidez proyectada.' },
+  seguimiento_escalado: { causa: 'camiones', impacto: 1, varios: 'camiones sin noticias', consecuencia: 'No se puede confirmar dónde está la carga ni avisar al cliente.' },
+  sin_contacto: { causa: 'camiones', impacto: 1, varios: 'camiones sin noticias', consecuencia: 'No se puede confirmar dónde está la carga ni avisar al cliente.' },
+  requisito_pedido: { clase: 'economica', impacto: 1, varios: 'ventas sin contrato o anticipo', consecuencia: 'La venta sigue sin su respaldo.' },
   whatsapp_escalada: { impacto: 1, varios: 'consultas de clientes sin respuesta', consecuencia: 'El cliente puede comprar en otra parte.' },
   recuperacion_comercial: { impacto: 1, varios: 'oportunidades sin seguimiento', consecuencia: 'La oportunidad se enfría.' },
   camion_sin_app: { impacto: 2, varios: 'camiones en viaje sin la aplicación', consecuencia: 'Esos viajes no se pueden seguir.' },
@@ -28,33 +29,48 @@ const REGLAS: Record<string, Regla> = {
   integridad: { impacto: 2, varios: 'registros que no coinciden entre módulos', consecuencia: 'Las cifras de los módulos afectados no cuadran.' },
   estiba_semana_sin_cerrar: { impacto: 2, varios: 'semanas de estiba sin cerrar', consecuencia: 'La cuadrilla no puede cobrar esa semana.' },
   estiba_sin_cuadrilla: { impacto: 2, varios: 'cargas sin cuadrilla de estiba', consecuencia: 'Ese trabajo no entra en la liquidación.' },
-  mantenimiento_vencido: { impacto: 1, varios: 'mantenimientos vencidos', consecuencia: 'Aumenta la posibilidad de una parada.' },
+  mantenimiento_vencido: { clase: 'parada', impacto: 1, varios: 'mantenimientos vencidos', consecuencia: 'Aumenta la posibilidad de una parada.' },
+  falla_motor: { clase: 'parada', impacto: 0, varios: 'fallas de motor', consecuencia: 'La línea puede parar.' },
   mercado_por_revisar: { impacto: 3, varios: 'análisis de mercado por revisar', consecuencia: 'El análisis no se usa hasta revisarlo.' },
 };
 const FIJAS: Record<string, Regla> = {
-  'soya-sin-precio': { impacto: 0, varios: '', consecuencia: 'La deuda con el productor y el costo de producir no figuran.' },
-  'por-facturar': { impacto: 0, varios: '', consecuencia: 'Esa venta no figura en cuentas por cobrar.' },
+  'soya-sin-precio': { clase: 'economica', impacto: 0, varios: '', consecuencia: 'La deuda con el productor y el costo de producir no figuran.' },
+  'por-facturar': { clase: 'economica', impacto: 0, varios: '', consecuencia: 'Esa venta no figura en cuentas por cobrar.' },
 };
 const OTRAS: Regla = { impacto: 2, varios: '', consecuencia: 'Sigue abierto hasta resolverlo en su pantalla.' };
 const PESO = { alta: 0, media: 1, baja: 2 } as const;
 
-/** Un renglón por asunto: los avisos del mismo tipo van juntos, con su cantidad. */
-export function decisiones(lista: Pendiente[]): Decision[] {
+const ORDEN: ClaseDecision[] = Object.keys(CLASE_DECISION) as ClaseDecision[];
+/** Tamaño de un asunto con respaldo en un registro: los kilos ordenan y el texto se muestra. Sin respaldo no se inventa. */
+export interface Magnitud { kg: number; texto: string }
+/** Lo que el panel ve y ningún aviso dice: silos en su límite. */
+export interface SilosAlLimite { codigos: string[]; exceso: number }
+
+/** Un renglón por asunto: los avisos de una misma causa van juntos, con su cantidad. Ninguno se pierde: el enlace los abre todos. */
+export function decisiones(lista: Pendiente[], { magnitudes = new Map(), silos }: { magnitudes?: Map<string, Magnitud>; silos?: SilosAlLimite } = {}): Decision[] {
   const grupos = new Map<string, Pendiente[]>();
-  for (const p of lista) { const k = p.tipo ?? p.clave; grupos.set(k, [...(grupos.get(k) ?? []), p]); }
-  return [...grupos.entries()].map(([k, ps]): Decision => {
-    const r = REGLAS[k] ?? FIJAS[k] ?? OTRAS, uno = ps.length === 1, vencidos = ps.filter((p) => p.vencido).length;
-    const plazo = ps.map((p) => p.plazo).filter((x): x is string => !!x).sort()[0] ?? null;
-    const quienes = [...new Set(ps.map((p) => p.responsable))], enlaces = new Set(ps.map((p) => p.enlace));
+  for (const p of lista) { const t = p.tipo ?? p.clave, k = REGLAS[t]?.causa ?? t; grupos.set(k, [...(grupos.get(k) ?? []), p]); }
+  const ds = [...grupos.entries()].map(([k, ps]): Decision => {
+    const tipos = [...new Set(ps.map((p) => p.tipo ?? p.clave))], r = REGLAS[tipos[0]!] ?? FIJAS[tipos[0]!] ?? OTRAS, uno = ps.length === 1, vencidos = ps.filter((p) => p.vencido).length, clase = r.clase ?? 'seguimiento', m = magnitudes.get(k);
+    const plazo = ps.map((p) => p.plazo).filter((x): x is string => !!x).sort()[0] ?? null, desde = ps.map((p) => p.desde).filter((x): x is string => !!x).sort()[0] ?? null;
+    const quienes = [...new Set(ps.map((p) => p.responsable))], enlaces = new Set(ps.map((p) => p.enlace)), n = r.causa ? asuntos(ps) : ps.length;
     const gerencia = ps.some((p) => p.paraGerencia || p.porDesignar);
     return {
-      id: k, titulo: uno || !r.varios ? ps[0]!.titulo : `${ps.length} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', destino: ps.some((p) => p.mio) ? 'usted' : gerencia ? 'gerencia' : 'area', area: ps[0]!.modulo,
+      id: k, clase, casos: ps.length, desde, magnitud: m?.texto, titulo: uno || !r.varios ? ps[0]!.titulo : n === 1 ? ps[0]!.titulo : `${n} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', destino: ps.some((p) => p.mio) ? 'usted' : gerencia ? 'gerencia' : 'area', area: ps[0]!.modulo,
       contener: r.contener, responsable: quienes.length === 1 ? quienes[0]! : `${quienes[0]} y ${quienes.length - 1} más`,
       plazo: vencidos ? (vencidos === ps.length ? 'Fuera de plazo' : `${vencidos} fuera de plazo`) : plazo ? fechaBo(plazo) : 'Sin plazo fijado', vencido: vencidos > 0,
-      consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${encodeURIComponent(k)}`, accion: enlaces.size === 1 ? ps[0]!.accion : 'Ver los casos',
-      orden: [r.calidad ? 0 : 1, r.impacto, vencidos ? 0 : 1 + Math.min(...ps.map((p) => PESO[p.prioridad])), plazo ?? '9999-12-31'],
+      consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${tipos.map(encodeURIComponent).join(',')}`, accion: enlaces.size === 1 ? ps[0]!.accion : 'Ver los casos',
+      orden: [ORDEN.indexOf(clase), r.impacto, vencidos ? 0 : 1 + Math.min(...ps.map((p) => PESO[p.prioridad])), m ? -m.kg : 0, desde ?? plazo ?? '9999-12-31'],
     };
-  }).sort((a, b) => a.orden[0] - b.orden[0] || a.orden[1] - b.orden[1] || a.orden[2] - b.orden[2] || a.orden[3].localeCompare(b.orden[3]) || a.titulo.localeCompare(b.titulo, 'es'));
+  });
+  if (silos?.codigos.length) {
+    // El silo lleno y el silo sin contar son el mismo problema: no se sabe si se puede seguir llenando.
+    const suyo = ds.find((x) => x.id === 'silo_harina_sin_contar'), base: Decision = suyo ?? { id: 'silos', clase: 'parada', casos: 0, desde: null, titulo: '', naturaleza: 'operativa', destino: 'area', area: 'Planta y Producción', responsable: 'Producción', plazo: 'Sin plazo fijado', vencido: false, consecuencia: '', enlace: '', accion: '', orden: [ORDEN.indexOf('parada'), 0, 1, 0, '9999-12-31'] };
+    const d: Decision = { ...base, titulo: 'Verificar la capacidad antes de seguir llenando', magnitud: `${silos.codigos.join(' y ')} al límite en libros${silos.exceso > 0 ? ', con harina de más' : ''}`, consecuencia: `${suyo ? 'Además falta el conteo físico. ' : ''}Si no hay espacio real, la línea para o la harina se derrama.`, contener: 'Confirmar en planta a qué silo se descarga antes de seguir.', enlace: '/produccion/silos/existencias', accion: 'Ver silos' };
+    if (suyo) ds[ds.indexOf(suyo)] = d; else ds.push(d);
+  }
+  const c = (a: Decision['orden'], b: Decision['orden']) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4].localeCompare(b[4]);
+  return ds.sort((a, b) => c(a.orden, b.orden) || a.titulo.localeCompare(b.titulo, 'es') || a.id.localeCompare(b.id));
 }
 
 export type NivelRiesgo = 'alto' | 'medio' | 'sin_casos' | 'sin_dato';

@@ -18,6 +18,8 @@ import type { Permisos } from '@/lib/perfiles';
 import type { Cumplimiento } from '@/lib/planAprobado';
 import { completas } from '@/lib/paginar';
 import { cargarPlan, type DatosPlan } from '@/lib/planServidor';
+import { SIN_SENAL_S } from '@/lib/centroControl';
+import { diaPlanta, sumarDias } from '@/lib/planProduccion';
 import type { Prevision } from '@/lib/prevision';
 import type { ResumenLinea } from '@/lib/resumenProduccion';
 import type { crearClienteServidor } from '@/lib/supabase/server';
@@ -33,6 +35,7 @@ import type { EnProceso, EventoBalance } from './balance';
 import { enPiloto } from './piloto';
 import type { Existe, PlanPanel, PlazoPedido } from './cobertura';
 import type { DatosProduccion, TurnoPanel } from './produccion';
+import type { DatosHoy, Senal, TurnoHoy } from './hoy';
 import type { DatosPanel, Parte } from './vistas';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -129,6 +132,34 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
     return { lineas: (r.data ?? []) as ResumenLinea[], previas: a && !a.error ? ((a.data ?? []) as ResumenLinea[]) : null, sinPrevias: !!a?.error, turnos: t ?? [], sinTurnos: t === null, manoObra: m ?? [], sinJefes: m === null,
       cumplimiento: c ? { dias: c.flatMap((x) => x.dias), turnos: c.flatMap((x) => x.turnos), cambios: c.flatMap((x) => x.cambios) } : null, error: !!r.error, eventos: t ? ev : t === undefined ? undefined : null, proceso: pr };
   };
+  /** El día de planta en curso. Es siempre el de ahora, aunque se mire otro período. La señal de un horómetro en prueba no se lee. */
+  const planta = async (): Promise<DatosHoy | null | undefined> => {
+    if (!con('hoy')) return undefined;
+    const dia = diaPlanta(leido), deHoy = { p_desde: dia, p_hasta: dia }, desde = sumarDias(dia, -7);
+    const [r, t, e, c, dis] = await Promise.all([
+      supabase.rpc('resumen_produccion', deHoy),
+      supabase.from('turnos_planta').select('id, linea_id, fecha, estado, hora_inicio, hora_fin, abierto_en, cerrado_en, devuelto_en, registro_tardio, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre, hora_inicio, hora_fin), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', desde).order('fecha', { ascending: false }).order('id').limit(200),
+      supabase.from('eventos_turno').select('registrado_en, turno:turnos_planta!inner(linea_id)').is('anulado_en', null).gte('registrado_en', `${desde}T00:00:00Z`).order('registrado_en', { ascending: false }).order('id').limit(1000),
+      supabase.rpc('cumplimiento_plan', deHoy), supabase.from('iot_devices').select('equipo_id, estado, equipo:equipos_planta(linea_id)').eq('activo', true),
+    ]);
+    type Fila = { id: string; linea_id: string; fecha: string; estado: string; hora_inicio: string | null; hora_fin: string | null; abierto_en: string | null; cerrado_en: string | null; devuelto_en: string | null; registro_tardio: boolean; plantilla: Uno<{ nombre: string; hora_inicio: string; hora_fin: string }>; abre: Uno<{ nombre: string }>; cierra: Uno<{ nombre: string }> };
+    const equipos = ((dis.data ?? []) as unknown as { equipo_id: string; estado: string; equipo: Uno<{ linea_id: string | null }> }[]).map((x) => ({ id: x.equipo_id, enServicio: x.estado === 'operativo_validado', linea: uno(x.equipo)?.linea_id ?? null }));
+    const marcha = new Map<string, Senal>(), validos = equipos.filter((x) => x.enServicio && x.linea);
+    if (validos.length) {
+      const { data } = await supabase.rpc('iot_centro_control'), filas = (data ?? []) as { equipo_id: string; state: string | null; edad_s: number | null }[];
+      const PESO: Record<Senal, number> = { falla: 0, operando: 1, detenida: 2, 'sin-senal': 3 };
+      for (const x of validos) {
+        const f = filas.find((y) => y.equipo_id === x.id), s: Senal = !f || f.edad_s === null || f.edad_s > SIN_SENAL_S ? 'sin-senal' : f.state === 'RUNNING' ? 'operando' : f.state === 'STOPPED' ? 'detenida' : f.state === 'FAULT' ? 'falla' : 'sin-senal', antes = marcha.get(x.linea!);
+        if (!antes || PESO[s] < PESO[antes]) marcha.set(x.linea!, s);
+      }
+    }
+    const ultimos = new Map<string, string>();
+    for (const x of (e.data ?? []) as unknown as { registrado_en: string; turno: Uno<{ linea_id: string }> }[]) { const l = uno(x.turno)?.linea_id; if (l && !ultimos.has(l)) ultimos.set(l, x.registrado_en); }
+    const plan = new Map<string, number>();
+    for (const x of (c.data as Cumplimiento | null)?.dias ?? []) if (x.fecha === dia && Number(x.plan_kg) > 0) plan.set(x.linea_id, Number(x.plan_kg));
+    return { dia, ahora: leido, resumen: r.error ? null : ((r.data ?? []) as ResumenLinea[]), ultimos: e.error ? null : ultimos, plan: c.error || !c.data ? null : plan, marcha, enPrueba: new Set(equipos.filter((x) => !x.enServicio && x.linea).map((x) => x.linea!)),
+      turnos: t.error ? null : ((t.data ?? []) as unknown as Fila[]).map((x): TurnoHoy => { const h = uno(x.plantilla); return { id: x.id, linea_id: x.linea_id, fecha: x.fecha, estado: x.estado, turno: h?.nombre ?? 'Turno', inicio: x.hora_inicio ?? h?.hora_inicio ?? null, fin: x.hora_fin ?? h?.hora_fin ?? null, abierto_en: x.abierto_en, cerrado_en: x.cerrado_en, jefe: uno(x.cierra)?.nombre ?? uno(x.abre)?.nombre ?? null, devuelto: !!x.devuelto_en, tardio: x.registro_tardio }; }) };
+  };
   // Todas las vistas necesitan saber si hay un conteo a ciegas: con un consumo, un compromiso o un aviso se puede deducir un saldo.
   const silos = async (): Promise<ExistenciasSilos | null> => {
     const { data, error } = await supabase.rpc('existencias_silos_harina');
@@ -146,9 +177,9 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   };
   /** Contrato y entregas parciales de los pedidos en curso. Si no se pueden leer, la cobertura usa la fecha de F05. */
   const leerPlazos = async (): Promise<Map<string, PlazoPedido> | undefined> => {
-    const { data, error } = await supabase.from('pedidos').select('id, toneladas, entrega_hasta, envios:programa_envios(numero, toneladas, entrega_comprometida, estado)').in('estado', ['confirmado', 'en_ejecucion']).order('id').limit(1000);
-    type Fila = { id: string; toneladas: number; entrega_hasta: string; envios: { toneladas: number; entrega_comprometida: string; estado: string }[] | null };
-    return error ? undefined : new Map((data as unknown as Fila[]).map((x) => [x.id, { contratoKg: Number(x.toneladas) * 1000, final: x.entrega_hasta, envios: (x.envios ?? []).filter((e) => e.estado !== 'cancelado').map((e) => ({ fecha: e.entrega_comprometida, kg: Number(e.toneladas) * 1000 })) }]));
+    const { data, error } = await supabase.from('pedidos').select('id, toneladas, entrega_hasta, comercial:usuarios!pedidos_comercial_id_fkey(nombre), envios:programa_envios(numero, toneladas, entrega_comprometida, estado)').in('estado', ['confirmado', 'en_ejecucion']).order('id').limit(1000);
+    type Fila = { id: string; toneladas: number; entrega_hasta: string; comercial: Uno<{ nombre: string }>; envios: { toneladas: number; entrega_comprometida: string; estado: string }[] | null };
+    return error ? undefined : new Map((data as unknown as Fila[]).map((x) => [x.id, { contratoKg: Number(x.toneladas) * 1000, final: x.entrega_hasta, encargado: uno(x.comercial)?.nombre ?? null, envios: (x.envios ?? []).filter((e) => e.estado !== 'cancelado').map((e) => ({ fecha: e.entrega_comprometida, kg: Number(e.toneladas) * 1000 })) }]));
   };
   const ventas = async () => {
     if (!con('comercial')) return null;
@@ -182,6 +213,7 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
     const viejas = cuotas && !cuotas.error ? cartera(leerCuotas(cuotas.data), hoy) : null, deMoneda = (m: 'BOB' | 'USD') => { const t = totalesCartera(viejas!, m); return { saldo: t.saldo, vencido: t.vencido, porFacturar: t.porFacturar }; };
     const cerradas = concil.error ? null : new Set(((concil.data ?? []) as { cuenta_id: string; cerrada_en: string | null }[]).filter((c) => c.cerrada_en).map((c) => c.cuenta_id));
     return { ...vacio, totales: pos.error || !x ? null : { BOB: Number(x.totales.BOB), USD: Number(x.totales.USD) }, tc: x?.tc ?? null, historico: !cuotas ? undefined : viejas ? { BOB: deMoneda('BOB'), USD: deMoneda('USD') } : null, cobrar, pagar: prov?.filas ?? null,
+      cuentas: ctas.error ? null : ((xs) => ({ activas: xs.length, aprobadas: xs.filter((c) => c.saldo_inicial_estado === 'aprobado').length }))(((ctas.data ?? []) as CuentaPropia[]).filter((c) => c.activa)),
       cobertura: ctas.error ? 'No se pudo comprobar si las cuentas tienen su saldo inicial aprobado.' : avisoCobertura((ctas.data ?? []) as CuentaPropia[], cerradas),
       soyaSinPrecio: x?.soya ? { lotes: Number(x.soya.lotes), kg: Number(x.soya.kg) } : null, porFacturar: pf.error ? null : ((pf.data ?? []) as unknown[]).length,
       prevision: prev.error ? null : (prev.data as Prevision | null), costosAprobados: costos.error ? null : (costos.count ?? 0), soya: soya.error ? null : ((soya.data ?? []) as LoteSoya[]).map((x) => ({ numero: x.numero, producto: x.producto, camiones: Number(x.camiones), kilos: Number(x.kilos), precio_t: num(x.precio_t), monto: num(x.monto), moneda: x.moneda, pagado: Number(x.pagado) || 0 })) };
@@ -199,7 +231,7 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
       registro_tardio: x.registro_tardio, cierre_tardio: x.cierre_tardio, devuelto: !!x.devuelto_en, reabierto: !!x.reabierto_en, motivo: x.motivo_reapertura ?? x.observacion_devolucion })) };
   };
 
-  const [pr, si, co, re, ve, di, pe, de] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno()]);
+  const [pr, si, co, re, ve, di, pe, de, pl] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta()]);
   const cuenta = permisos.operaPlanta, oculto = saldosOcultos({ silos: si, cuenta });
   if (pr) pr.oculto = oculto;
   if (di?.soyaSinPrecio && oculto) di.soyaSinPrecio = { ...di.soyaSinPrecio, kg: null };
@@ -218,5 +250,5 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   if (pe) fuentes.push(pe.sinLeer.length ? { nombre: 'Pendientes', dato: `Incompletos: faltan ${pe.sinLeer.join(' y ')}`, estado: 'error' } : { nombre: 'Pendientes', dato: `Al ${hora}`, estado: 'leida' });
   if (de) fuentes.push({ nombre: 'Desempeño', dato: de.tiempos && de.turnos ? `Al ${hora}` : 'No se pudo leer', estado: de.tiempos && de.turnos ? 'leida' : 'error' });
   if (oculto && !inventario) fuentes.push(oculto.falta === 'conteo' ? { nombre: 'Existencias', dato: 'Conteo físico abierto', estado: 'conteo' } : { nombre: 'Existencias', dato: 'No se pudo comprobar si hay un conteo', estado: 'error' });
-  return { hoy, periodo: p, leido, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes };
+  return { hoy, periodo: p, leido, planta: pl, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes };
 }

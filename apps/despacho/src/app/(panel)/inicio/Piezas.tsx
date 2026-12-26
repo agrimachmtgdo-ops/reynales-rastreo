@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { CERTEZA, DESTINO, FALTA, cifra, etiqueta, textoPartes, textoValor, type CeldaTabla, type Decision, type Destino, type Fuente, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
-import { comparacionCorta, textoComparacion, textoTramo, type Periodo } from '@/lib/panel/periodo';
+import { CERTEZA, FALTA, cifra, etiqueta, textoPartes, textoValor, type CeldaTabla, type Destino, type Fuente, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
+import { textoComparacion, textoTramo, type Periodo } from '@/lib/panel/periodo';
 
 /** Piezas del Panel gerencial. Solo dibujan lo que ya viene calculado en lib/panel. */
 const TONO: Record<Tono, string> = { bien: 'bien', atencion: 'atencion', alerta: 'alerta', neutro: '' };
@@ -13,21 +13,6 @@ const Signo = ({ t }: { t: Tono }) => (t === 'neutro' ? null : <span className={
 
 /** Etiqueta breve de la tarjeta. El estado completo va en «Estado de la información». */
 const breve = (i: Indicador) => (i.falta ? `${CERTEZA[i.certeza].split(',')[0]}, provisional` : CERTEZA[i.certeza]);
-
-/** Uno de los ocho indicadores: cifra con su unidad, estado del dato, comparación y período. Toda la tarjeta abre su detalle. */
-export function TarjetaPrincipal({ i, p }: { i: Indicador; p: Periodo }) {
-  const t = i.tono ?? 'neutro', saldo = /^(Saldo|Al |Situación)/.test(i.corte);
-  return (
-    <Link href={i.enlace ?? '/inicio'} className={`pg-kpi ${TONO[t]}`}>
-      <span className="pg-kpi-nombre">{i.nombre}<Signo t={t} /></span>
-      <strong className={i.valor === null ? 'pg-valor pg-falta' : 'pg-valor'}>{textoValor(i)}</strong>
-      {i.ademas && <span className="pg-ademas">{i.ademas}</span>}
-      <span className={`pg-etiqueta${i.falta ? ' provisional' : ''}`}>{i.valor === null ? 'Sin cifra confiable' : breve(i)}</span>
-      <span className="pg-comparacion">{i.valor === null ? 'Sin comparación' : comparacionCorta(i.comparacion, p, saldo)}</span>
-      <span className="pg-fuente">{i.corte}<span className="solo-lector">. Ver detalle</span></span>
-    </Link>
-  );
-}
 
 /** La primera oración: lo demás se lee en «Estado de la información». */
 const corta = (t: string) => t.split(/(?<=[a-záéíóú0-9)%]\.)\s/)[0]!;
@@ -54,7 +39,7 @@ export function EstadoInformacion({ indicadores, fuentes, p }: { indicadores: In
   return (
     <details className="pg-estado">
       <summary><strong>Estado de la información</strong><span>{[prov > 0 && `${prov} ${prov === 1 ? 'cifra provisional' : 'cifras provisionales'}`, faltan > 0 && `${faltan} sin cifra`].filter(Boolean).join(' y ') || 'Ninguna cifra provisional'}, de {indicadores.length} indicadores</span></summary>
-      <p className="pg-nota"><strong>{textoTramo(p)}.</strong> {textoComparacion(p)} Los saldos y los pendientes son los de ahora, no los del período.</p>
+      <p className="pg-nota" id="confianza"><strong>{textoTramo(p)}.</strong> {textoComparacion(p)} Los saldos y los pendientes son los de ahora, no los del período.</p>
       <ul className="pg-fuentes" aria-label="Última actualización por fuente">{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>
       <div className="tabla-desplazable"><table className="pg-tabla pg-apilable">
         <thead><tr><th>Indicador</th><th>Estado</th><th>Qué abarca y qué falta</th><th>Fuente</th><th>Fecha del dato</th></tr></thead>
@@ -133,22 +118,3 @@ export function SeccionPanel({ s, oculto }: { s: Seccion; oculto?: boolean }) {
 }
 
 export interface Reparto { destino: Destino; n: number; href?: string }
-export function Decisiones({ lista, total, conError, bandeja, reparto }: { lista: Decision[]; total: number; conError: boolean; bandeja: string; reparto: Reparto[] }) {
-  return (
-    <section className="pg-seccion pg-decidir" aria-labelledby="pg-decidir">
-      <header><h2 id="pg-decidir">Decisiones prioritarias</h2><Link className="pg-detalle" href={bandeja}>{total === 1 ? 'Ver el pendiente' : `Ver los ${total} pendientes`}</Link></header>
-      <ul className="pg-reparto" aria-label="A quién le tocan los pendientes">{reparto.map((r) => <li key={r.destino}>{r.href ? <Link href={r.href}>{DESTINO[r.destino]}: <strong>{r.n}</strong></Link> : <span>{DESTINO[r.destino]}: <strong>{r.n}</strong></span>}</li>)}</ul>
-      {conError && <p className="aviso-alerta" role="alert">No se pudieron leer todos los pendientes: esta lista puede estar incompleta.</p>}
-      {lista.length === 0 ? <p className="pg-vacio">{conError ? 'No se pudo comprobar si hay decisiones pendientes.' : 'No hay decisiones pendientes.'}</p> : (
-        <ol>{lista.map((d) => (
-          <li key={d.id}>
-            <div><strong>{d.titulo}</strong><span className={`pg-tipo ${d.destino}`}>{DESTINO[d.destino]}</span></div>
-            <p>{d.consecuencia}{d.contener && <span className="pg-contener"><strong>Contener ahora:</strong> {d.contener}</span>}</p>
-            <dl><div><dt>Responsable</dt><dd>{d.responsable}</dd></div><div><dt>Plazo para resolver</dt><dd className={d.vencido ? 'pg-rojo' : undefined}>{d.plazo}</dd></div></dl>
-            <Link className="boton secundario" href={d.enlace} aria-label={`${d.accion}: ${d.titulo}`}>{d.accion}</Link>
-          </li>
-        ))}</ol>
-      )}
-    </section>
-  );
-}

@@ -58,14 +58,18 @@ export interface Tabla { id: string; titulo: string; nota?: string; columnas: Co
 /** Barras por día: lo real y su meta. Un día sin meta queda sin raya, no con meta cero. `meta` null: no se compara con nada. */
 export interface Grafico { id: string; titulo: string; nota?: string; unidad: Unidad; real: string; meta: string | null; puntos: { etiqueta: string; real: number | null; meta: number | null; estimado?: boolean }[] }
 
+/** El orden que fijó Gerencia (01.01): seguridad, Calidad, riesgo de parada, vencimiento comercial, exposición económica y lo demás. */
+export type ClaseDecision = 'seguridad' | 'calidad' | 'parada' | 'comercial' | 'economica' | 'seguimiento';
+export const CLASE_DECISION: Record<ClaseDecision, string> = { seguridad: 'Seguridad', calidad: 'Calidad', parada: 'Riesgo de parada', comercial: 'Entrega comercial', economica: 'Exposición económica', seguimiento: 'Seguimiento' };
 export type Naturaleza = 'gerencia' | 'operativa';
 /** A quién le toca: a la persona que mira, a Gerencia como cargo o a un área. No se mezclan. */
 export type Destino = 'usted' | 'gerencia' | 'area';
 export const DESTINO: Record<Destino, string> = { usted: 'Asignado a usted', gerencia: 'Dirigido a Gerencia', area: 'Tarea del área' };
 export interface Decision {
   id: string; titulo: string; naturaleza: Naturaleza; destino: Destino; area: string; responsable: string; plazo: string; vencido: boolean; consecuencia: string; /** Medida inmediata, distinta de la solución. */ contener?: string; enlace: string; accion: string;
-  /** Orden: riesgo de Calidad, impacto, urgencia y fecha. Menor va primero. */
-  orden: [calidad: number, impacto: number, urgencia: number, fecha: string];
+  /** Qué se arriesga: decide el orden. */ clase: ClaseDecision; /** Avisos que junta. */ casos: number; /** Desde cuándo está abierto el más antiguo; null si no se sabe. */ desde: string | null; /** Tamaño del asunto, solo si está respaldado por un registro. */ magnitud?: string;
+  /** Orden: qué se arriesga, impacto, urgencia, tamaño respaldado y antigüedad. Menor va primero. */
+  orden: [clase: number, impacto: number, urgencia: number, tamano: number, fecha: string];
 }
 
 export interface Seccion { titulo: string; nota?: string; enlace?: { t: string; href: string }; indicadores?: Indicador[]; graficos?: Grafico[]; tablas?: Tabla[] }

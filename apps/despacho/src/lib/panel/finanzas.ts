@@ -24,6 +24,7 @@ export interface DatosFinanzas {
   historico?: Record<'BOB' | 'USD', { saldo: number; vencido: number; porFacturar: number }> | null;
   /** Lotes de compra de soya; null: no se pudieron leer. */
   soya?: LoteSoya[] | null;
+  /** Cuentas en uso y cuántas tienen su saldo inicial aprobado. */ cuentas?: { activas: number; aprobadas: number } | null;
   prevision: Prevision | null; costosAprobados: number | null; leido: string;
 }
 const total = (fs: FilaCartera[], m: 'BOB' | 'USD', k: 'saldo' | 'vencido') => Math.round(suma(fs.filter((f) => f.moneda === m).map((f) => f[k])) * 100) / 100;
@@ -109,14 +110,16 @@ export function tablaSoya(d: DatosFinanzas, inv: DatosInventario | null): Tabla 
   };
 }
 
-export interface Horizonte { dias: number; hasta: string; inicial: number; cobros: number; egresos: number; final: number }
-/** Caja hoy, a 7 y a 30 días. Cada horizonte parte del saldo de hoy: no se acumulan entre sí. Solo cuenta lo que tiene fecha y documento. */
-export function liquidez(p: Prevision, moneda: 'BOB' | 'USD', horizontes = [1, 7, 30]): Horizonte[] {
+export interface Horizonte { dias: number; hasta: string; inicial: number; cobros: number; egresos: number; final: number; /** Saldo más bajo del tramo, día por día. */ minimo: number; /** Lo que falta para no quedar bajo cero. */ necesidad: number }
+/** Caja hoy, a 7, 15 y 30 días. Cada horizonte parte del saldo de hoy: no se acumulan entre sí. Solo cuenta lo que tiene fecha y documento. */
+export function liquidez(p: Prevision, moneda: 'BOB' | 'USD', horizontes = [1, 7, 15, 30]): Horizonte[] {
   const filas = filasDe(p, moneda), inicial = Number(p.inicial[moneda] ?? 0), r2 = (v: number) => Math.round(v * 100) / 100;
   return horizontes.map((dias) => {
     const hasta = sumarDias(p.hoy, dias - 1), de = (s: 'entrada' | 'salida') => r2(suma(filas.filter((f) => f.sentido === s && f.fecha! <= hasta).map((f) => Number(f.monto))));
     const cobros = de('entrada'), egresos = de('salida');
-    return { dias, hasta, inicial, cobros, egresos, final: r2(inicial + cobros - egresos) };
+    let saldo = inicial, minimo = inicial;
+    for (const dia of [...new Set(filas.filter((f) => f.fecha! <= hasta).map((f) => f.fecha!))].sort()) { saldo += suma(filas.filter((f) => f.fecha === dia).map((f) => (f.sentido === 'entrada' ? 1 : -1) * Number(f.monto))); minimo = Math.min(minimo, saldo); }
+    return { dias, hasta, inicial, cobros, egresos, final: r2(inicial + cobros - egresos), minimo: r2(minimo), necesidad: r2(Math.max(0, -minimo)) };
   });
 }
 
@@ -139,13 +142,18 @@ export function indicadorSinPrecio(d: DatosFinanzas): Indicador {
   return { ...base, valor: d.soyaSinPrecio.kg, meta: `${d.soyaSinPrecio.lotes} ${d.soyaSinPrecio.lotes === 1 ? 'lote' : 'lotes'}`, nota: d.soyaSinPrecio.lotes ? 'La deuda existe y falta el precio para calcularla.' : undefined, tono: d.soyaSinPrecio.lotes ? 'alerta' : 'bien' };
 }
 
+/** Lo que la proyección no cuenta, primero y a la vista: con una obligación sin precio no hay excedente confiable. */
+const excluye = (d: DatosFinanzas): string => {
+  const p = d.prevision, s = d.soyaSinPrecio, xs = [p && p.sin_apertura > 0 && `${p.sin_apertura} ${p.sin_apertura === 1 ? 'cuenta' : 'cuentas'} sin saldo inicial aprobado`, !s ? 'la soya sin precio, que no se pudo leer' : s.lotes > 0 && `${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya sin precio`, d.porFacturar === null ? 'los camiones sin factura, que no se pudieron leer' : d.porFacturar > 0 && `${cifra(d.porFacturar, 'camiones')} sin factura registrada`].filter(Boolean);
+  return xs.length ? `Cálculo parcial. No incluye: ${xs.join('; ')}. No es dinero disponible. ` : '';
+};
 export function tablaLiquidez(d: DatosFinanzas): Tabla {
-  const p = d.prevision!;
+  const p = d.prevision!, parcial = !!excluye(d);
   return {
-    id: 'liquidez', titulo: 'Liquidez proyectada', columnas: [{ t: 'Moneda' }, { t: 'Horizonte' }, { t: 'Hasta' }, { t: 'Saldo de hoy', der: true }, { t: 'Cobros previstos', der: true }, { t: 'Egresos previstos', der: true }, { t: 'Saldo proyectado', der: true }],
-    nota: `Supuestos: todo se cobra y se paga en su fecha; no cuenta lo vencido, lo que no tiene fecha ni las estimaciones. Cada horizonte parte del saldo de hoy.${p.sin_apertura > 0 ? ` ${p.sin_apertura} ${p.sin_apertura === 1 ? 'cuenta no tiene' : 'cuentas no tienen'} saldo inicial aprobado: es una proyección provisional.` : ''}`,
+    id: 'liquidez', titulo: 'Liquidez proyectada', columnas: [{ t: 'Moneda' }, { t: 'Horizonte' }, { t: 'Hasta' }, { t: 'Saldo de hoy', der: true }, { t: 'Cobros previstos', der: true }, { t: 'Egresos previstos', der: true }, { t: 'Saldo proyectado', der: true }, { t: 'Financiamiento que haría falta', der: true }],
+    nota: `${excluye(d)}Supuestos: todo se cobra y se paga en su fecha; no cuenta lo vencido, lo que no tiene fecha ni las estimaciones. Cada horizonte parte del saldo de hoy.${p.sin_apertura > 0 ? ` ${p.sin_apertura} ${p.sin_apertura === 1 ? 'cuenta no tiene' : 'cuentas no tienen'} saldo inicial aprobado: es una proyección provisional.` : ''}`,
     filas: (['BOB', 'USD'] as const).flatMap((m) => liquidez(p, m).map((h) => [{ t: m === 'BOB' ? 'Bolivianos' : 'Dólares' }, { t: h.dias === 1 ? 'Hoy' : `${h.dias} días` }, { t: fechaBo(h.hasta) }, { t: cifra(h.inicial, m), v: h.inicial },
-      h.cobros ? { t: cifra(h.cobros, m), v: h.cobros } : { t: 'Nada con fecha', v: null }, h.egresos ? { t: cifra(h.egresos, m), v: h.egresos } : { t: 'Nada con fecha', v: null }, { t: cifra(h.final, m), v: h.final, tono: h.final < 0 ? 'alerta' as const : undefined }])),
+      h.cobros ? { t: cifra(h.cobros, m), v: h.cobros } : { t: 'Nada con fecha', v: null }, h.egresos ? { t: cifra(h.egresos, m), v: h.egresos } : { t: 'Nada con fecha', v: null }, { t: cifra(h.final, m), v: h.final, tono: h.final < 0 ? 'alerta' as const : undefined }, h.necesidad > 0 ? { t: `${cifra(h.necesidad, m)}, al menos`, v: h.necesidad, tono: 'alerta' as const } : { t: parcial ? 'Sin déficit en lo registrado' : 'Ninguno', v: parcial ? null : 0 }])),
     vacio: 'No hay previsión de efectivo.', enlace: { t: 'Abrir previsión', href: '/erp/prevision' },
   };
 }
@@ -159,7 +167,7 @@ function tablaRentabilidad(d: DatosFinanzas): Tabla {
   return {
     id: 'rentabilidad', titulo: 'Rentabilidad', nota: 'Venta neta menos costo. Se activa sola cuando cada venta tenga su costo aprobado; un costo que falta no cuenta como cero.',
     columnas: [{ t: 'Corte' }, { t: 'Margen', der: true }, { t: 'Qué falta' }],
-    filas: ['General', 'Por producto', 'Por cliente', 'Por pedido', 'Mercado nacional', 'Mercado internacional'].map((x) => [{ t: x }, { t: 'Información insuficiente', v: null }, { t: motivo }]), vacio: '', enlace: { t: 'Abrir costos por mes', href: '/precios/costo-cierre' },
+    filas: ['General', 'Por producto', 'Por línea', 'Por cliente', 'Por pedido', 'Por tonelada', 'Por planta', 'Mercado nacional', 'Mercado internacional'].map((x) => [{ t: x }, { t: 'Información insuficiente', v: null }, { t: motivo }]), vacio: '', enlace: { t: 'Abrir costos por mes', href: '/precios/costo-cierre' },
   };
 }
 
