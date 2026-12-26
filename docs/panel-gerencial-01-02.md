@@ -58,6 +58,18 @@ Unidad kg salvo que se diga. La autorización es la del panel (piloto en el serv
 | Costo y margen por línea, lote, turno y tonelada | **Pendiente**: depende de cierres aprobados y del módulo F8 |
 | Causa raíz, recuperación y responsable de una parada | **Pendiente**: hoy no hay dónde anotarlos |
 
+## Ajustes después de la revisión de Gerencia (26/12/2026)
+
+| Observación | Qué cambia |
+| --- | --- |
+| Lotes sin turno | Van aparte, como «Producción histórica sin respaldo de turno». Existencias iniciales, producción con turno, envasado directo y traslados de silo a sacos son cinco orígenes distintos y no se suman como producción comprobada |
+| Envasado directo | Cuenta como producción solo si el turno está aprobado, tiene entradas suficientes y registradas, y no llenó un silo. Si falta algo, dice qué falta |
+| Adiciones sin nombre | El nombre sale del lote que descontó cada movimiento, no del producto que el silo tiene hoy. No se reclasifica nada |
+| Cierres | Vencido, dentro del plazo y hecho por aprobar son tres situaciones, con tres responsables |
+| Paradas | Las del turno activo y las del día se muestran por separado |
+| Turno abierto | Lo que el turno ya hizo y nadie anotó se estima, se descuenta del espacio y nunca se suma a los libros ni a lo ya anotado |
+| Ritmo | Nominal, estimado y medido son tres cifras. El factor de ajuste es configurable: no es un rendimiento demostrado |
+
 ## Contrato de datos para el seguimiento (propuesta, sin instalar)
 
 Un aviso ya tiene dueño, plazo e historial en la bandeja. Solo faltaría esto, en una tabla de eventos que nunca se edita ni se borra:
@@ -82,13 +94,12 @@ Con un conteo físico abierto se ocultan saldos, espacio, consumos, balances, me
 
 ## Pruebas
 
-`pruebas/centroProduccion.test.ts`, 28 casos con datos inventados (`pruebas/apoyo/centroFicticio.ts`): identidad de ambos balances y de la conciliación, residual, proyección (flujo neto cero, sin espacio, sin horas, sin meta, sobre la capacidad), jornada nocturna, paradas que coinciden, filtros, redondeos, equipo sin señal, costos ausentes, lectura caída, conteo a ciegas, vista de planta y solo lectura.
+`pruebas/centroProduccion.test.ts`, 35 casos con datos inventados (`pruebas/apoyo/centroFicticio.ts`): identidad de ambos balances y de la conciliación, residual, proyección (flujo neto cero, sin espacio, sin horas, sin meta, sobre la capacidad), jornada nocturna, paradas que coinciden, filtros, redondeos, equipo sin señal, costos ausentes, lectura caída, conteo a ciegas, vista de planta y solo lectura.
 
 Falta la prueba de un minuto: que una persona de Gerencia diga en ese tiempo qué línea necesita atención, cuánto falta y qué debe decidir. No la reemplaza ninguna prueba técnica.
 
 ## Riesgos y dependencias
 
-- Depende del PR 579: se integra después de él.
 - La harina se estima con horas y la receta reparte el consumo desde lo producido. Un balance que cuadra no comprueba nada.
 - Un lote sin turno se atribuye a la única línea que hace su producto. Si hubiera dos, queda sin línea.
 - Los períodos de un año leen muchas filas: se piden por tramos. Falta medir el tiempo con datos reales.

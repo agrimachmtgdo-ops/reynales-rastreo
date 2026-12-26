@@ -18,13 +18,14 @@ export interface DatosHoy {
   dia: string; ahora: string;
   /** null: no se pudo leer. */
   resumen: ResumenLinea[] | null; turnos: TurnoHoy[] | null; ultimos: Map<string, string> | null; plan: Map<string, number> | null;
+  /** Por turno: minutos parados sin contar dos veces lo simultáneo, y si una parada sigue. null: no se pudo leer. */ paradas?: Map<string, { min: number; abierta: boolean }> | null; /** Harina que cada turno ya anotó en silos. */ anotado?: Map<string, number> | null;
   marcha: Map<string, Senal>; /** Líneas con un horómetro que todavía está en prueba. */ enPrueba: Set<string>;
 }
 export interface Hecho { t: string; tono?: Tono }
 export interface LineaHoy {
   id: string; nombre: string; estimado: boolean;
   fisico: Hecho; turno: Hecho; jefe: Hecho; inicio: Hecho; ultimo: Hecho; produccion: Hecho & { kg: number | null }; plan: Hecho & { kg: number | null };
-  avance: { pct: number | null; t: string }; ritmo: Hecho; paradas: Hecho; nota: string;
+  avance: { pct: number | null; t: string }; ritmo: Hecho; /** Las del turno abierto y las de todo el día de planta, por separado. */ paradas: Hecho; paradasTurno: Hecho & { min: number | null }; paradasDia: Hecho & { min: number | null }; nota: string;
 }
 
 const HORA = 3_600_000;
@@ -50,7 +51,10 @@ function estadoTurno(t: TurnoHoy | undefined, d: DatosHoy): Hecho {
 export function lineaHoy(l: Pick<ResumenLinea, 'linea_id' | 'linea' | 'estimado'>, d: DatosHoy): LineaHoy {
   const suyos = (d.turnos ?? []).filter((t) => t.linea_id === l.linea_id), t = vigente(suyos), deHoy = !!t && (t.estado === 'abierto' || t.fecha === d.dia);
   const r = d.resumen?.find((x) => x.linea_id === l.linea_id), kg = num(r?.produccion_kg) || null, plan = d.plan?.get(l.linea_id) || null, senal = d.marcha.get(l.linea_id), ultimo = d.ultimos?.get(l.linea_id);
-  const sinLeer: Hecho = { t: FALTA.lectura, tono: 'atencion' }, horas = num(r?.horas?.marcha_h), parada = num(r?.horas?.parada_min);
+  const sinLeer: Hecho = { t: FALTA.lectura, tono: 'atencion' }, horas = num(r?.horas?.marcha_h), ps = d.paradas, activo = t?.estado === 'abierto' ? t : undefined;
+  // El día suma cada turno con sus paradas ya juntadas; sin ese detalle queda el total del resumen.
+  const delDia = ps ? suyos.filter((x) => x.fecha === d.dia).reduce((s, x) => s + (ps.get(x.id)?.min ?? 0), 0) : num(r?.horas?.parada_min), delTurno = activo && ps ? ps.get(activo.id) ?? { min: 0, abierta: false } : null, min = (v: number) => (v ? `${Math.round(v)} min` : 'Ninguna');
+  const paradasDia: LineaHoy['paradasDia'] = !d.resumen && !ps ? { ...sinLeer, min: null } : { min: delDia ?? 0, t: min(delDia ?? 0) }, paradasTurno: LineaHoy['paradasTurno'] = !activo ? { min: null, t: 'Sin turno activo' } : !delTurno ? { ...(ps === undefined ? { t: 'Sin dato' } : sinLeer), min: null } : { min: delTurno.min, t: `${min(delTurno.min)}${delTurno.abierta ? ', y una sigue' : ''}`, tono: delTurno.abierta ? 'alerta' : undefined };
   return {
     id: l.linea_id, nombre: l.linea, estimado: l.estimado,
     fisico: senal && senal !== 'sin-senal' ? FISICO[senal] : { t: 'Marcha sin confirmar', tono: 'atencion' },
@@ -62,7 +66,7 @@ export function lineaHoy(l: Pick<ResumenLinea, 'linea_id' | 'linea' | 'estimado'
     // Sin plan no se divide: una meta nula no da un avance.
     avance: { pct: kg && plan ? (kg / plan) * 100 : null, t: kg && plan ? cifra((kg / plan) * 100, '%') : 'Sin avance que medir' },
     ritmo: !d.resumen ? sinLeer : kg && horas ? { t: `${cifra(kg / horas, 'kg')} por hora, ${l.estimado ? 'por fórmula' : 'según horas del turno'}` } : { t: 'Sin dato' },
-    paradas: !d.resumen ? sinLeer : parada ? { t: `${Math.round(parada)} min anotados` } : { t: 'Ninguna anotada' },
+    paradasTurno, paradasDia, paradas: !d.resumen ? sinLeer : !delTurno ? { t: paradasDia.min ? `${paradasDia.t} en el día` : 'Ninguna anotada' } : { t: `Turno activo: ${paradasTurno.t.toLowerCase()}. Día: ${paradasDia.t.toLowerCase()}`, tono: paradasTurno.tono },
     nota: [l.estimado ? 'Producción estimada por horas de marcha, no pesada.' : 'Producción declarada en sacos, a peso nominal.', d.enPrueba.has(l.linea_id) ? 'Horómetros en prueba: su señal no se usa.' : senal ? '' : 'Sin horómetro en servicio.'].filter(Boolean).join(' '),
   };
 }
@@ -73,8 +77,8 @@ export function tablaHoy(xs: LineaHoy[], dia: string): Tabla {
   const c = (h: Hecho): CeldaTabla => ({ t: h.t, tono: h.tono });
   return {
     id: 'lineas-hoy', titulo: 'Líneas hoy', nota: `Día de planta ${fechaBo(dia)}, de 03:00 a 03:00. Harina y leche no se suman. Un turno abierto no prueba que la máquina esté en marcha.`,
-    columnas: [{ t: 'Línea' }, { t: 'Estado físico' }, { t: 'Turno' }, { t: 'Jefe' }, { t: 'Inicio' }, { t: 'Último registro' }, { t: 'Producción de hoy', der: true }, { t: 'Plan de hoy', der: true }, { t: 'Avance', der: true }, { t: 'Ritmo' }, { t: 'Paradas' }, { t: 'Cómo se obtuvo' }],
-    filas: xs.map((x) => [{ t: x.nombre }, c(x.fisico), c(x.turno), c(x.jefe), c(x.inicio), c(x.ultimo), { t: x.produccion.t, v: x.produccion.kg }, { t: x.plan.t, v: x.plan.kg }, { t: x.avance.t, v: x.avance.pct === null ? null : Math.round(x.avance.pct * 10) / 10 }, c(x.ritmo), c(x.paradas), { t: x.nota }]),
+    columnas: [{ t: 'Línea' }, { t: 'Estado físico' }, { t: 'Turno' }, { t: 'Jefe' }, { t: 'Inicio' }, { t: 'Último registro' }, { t: 'Producción de hoy', der: true }, { t: 'Plan de hoy', der: true }, { t: 'Avance', der: true }, { t: 'Ritmo' }, { t: 'Paradas del turno activo' }, { t: 'Paradas del día' }, { t: 'Cómo se obtuvo' }],
+    filas: xs.map((x) => [{ t: x.nombre }, c(x.fisico), c(x.turno), c(x.jefe), c(x.inicio), c(x.ultimo), { t: x.produccion.t, v: x.produccion.kg }, { t: x.plan.t, v: x.plan.kg }, { t: x.avance.t, v: x.avance.pct === null ? null : Math.round(x.avance.pct * 10) / 10 }, c(x.ritmo), c(x.paradasTurno), c(x.paradasDia), { t: x.nota }]),
     vacio: 'No hay líneas activas.', enlace: { t: 'Abrir turnos', href: '/produccion/turnos' },
   };
 }

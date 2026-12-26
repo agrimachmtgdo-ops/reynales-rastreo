@@ -12,11 +12,14 @@ import { alLimite, capacidadHarina, ritmoHarina, tablaCapacidad, type Capacidad 
 import { graficoVentas, indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorPorFacturar, indicadorVentas, indicadorVentasLocales, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
 import { seccionesTodas, type DatosCentro, type DatosCobertura } from './centro.ts';
 import { controles, tablaConfianza } from './confianza.ts';
+import { enCurso } from './enCurso.ts';
 import { decisiones, seccionRiesgos, type Magnitud } from './decisiones.ts';
 import { seccionesDesempeno, type DatosDesempeno } from './desempeno.ts';
 import { indicadorCaja, indicadorCobrar, indicadorHistorico, indicadorMargen, indicadorPagar, indicadorSinPrecio, indicadoresLiquidez, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
 import { lineaHoy, lineasHoy, tablaHoy, type DatosHoy } from './hoy.ts';
 import { indicadorAutonomia, indicadorCobertura, indicadorDisponible, indicadorTerminado, saldosOcultos, seccionesInventario, type DatosInventario } from './inventario.ts';
+import type { DatosAlmacen } from './almacen.ts';
+import { seccionesInvTodas, type Busqueda } from './inventarios.ts';
 import { CLASE_DECISION, DESTINO, cifra, sinCifra, type Decision, type Fuente, type Grafico, type Indicador, type Seccion } from './modelo.ts';
 import { textoTramo, type Periodo } from './periodo.ts';
 import { graficosPlan, indicadorPlan, indicadorProduccion, type DatosProduccion } from './produccion.ts';
@@ -35,10 +38,12 @@ export const esVista = (v: string): v is Vista => VISTAS.some((x) => x.id === v)
 export const nombreVista = (v: string) => [...VISTAS, ...APOYOS].find((x) => x.id === v)?.texto ?? 'Resumen ejecutivo';
 
 /** `hoy` es el día de planta en curso, con cualquier período. `balance` y `pedidos` son el detalle de Producción y de Comercial: solo se leen en su vista. `centro` y `cobertura` son las lecturas propias del Centro de control de producción (01.02). */
-export type Parte = 'centro' | 'cobertura' | 'hoy' | 'produccion' | 'balance' | 'pedidos' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno';
+export type Parte = 'centro' | 'cobertura' | 'hoy' | 'produccion' | 'balance' | 'pedidos' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno' | ParteAlmacen;
+/** Lo propio de Inventarios y Calidad (01.03): `almacen` es la base y cada acceso agrega lo suyo. */
+export type ParteAlmacen = 'almacen' | 'consumos' | 'calidad' | 'conteo' | 'valor';
 /** Qué se lee en cada vista: no se consulta lo que no se va a mostrar. */
 export const PARTES: Record<Vista, Parte[]> = {
-  resumen: ['hoy', 'produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['hoy', 'produccion', 'balance', 'centro', 'cobertura', 'inventario', 'desempeno'], inventario: ['inventario'], comercial: ['comercial', 'pedidos', 'pendientes'], finanzas: ['finanzas', 'inventario'],
+  resumen: ['hoy', 'produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['hoy', 'produccion', 'balance', 'centro', 'cobertura', 'inventario', 'desempeno'], inventario: ['hoy', 'produccion', 'inventario', 'almacen', 'consumos', 'calidad', 'conteo', 'valor'], comercial: ['comercial', 'pedidos', 'pendientes'], finanzas: ['finanzas', 'inventario'],
   pendientes: ['pendientes'], desempeno: ['desempeno', 'inventario'], riesgos: ['produccion', 'inventario', 'finanzas', 'pendientes'],
 };
 
@@ -50,6 +55,7 @@ export interface DatosPanel {
   /** Las líneas en el día de planta; undefined si la vista no lo pide. */ planta?: DatosHoy | null; produccion: DatosProduccion | null; inventario: DatosInventario | null; comercial: DatosComercial | null; finanzas: DatosFinanzas | null;
   pendientes: { lista: Pendiente[]; sinLeer: string[] } | null; desempeno: DatosDesempeno | null; fuentes: Fuente[];
   /** Solo en Producción. */ centro?: DatosCentro | null; cobertura?: DatosCobertura | null; saldoSilos?: { silos: ExistenciasSilos | null; cuenta: boolean };
+  /** Solo en Inventario y Calidad. Con un conteo a ciegas no se lee. */ almacen?: DatosAlmacen | null; busqueda?: Busqueda | null;
 }
 export type { Tiempos };
 
@@ -75,8 +81,8 @@ export function tarjetas(d: DatosPanel): Indicador[] {
 }
 /** Capacidad de los silos con el ritmo con que el ERP estima la línea de harina. null: no se puede mostrar. */
 export function capacidadDe(d: DatosPanel): Capacidad | null {
-  const l = d.produccion?.lineas.find((x) => x.estimado);
-  return d.inventario ? capacidadHarina(d.inventario, ritmoHarina(l)) : null;
+  const l = d.produccion?.lineas.find((x) => x.estimado), r = ritmoHarina(l);
+  return d.inventario ? capacidadHarina(d.inventario, r, enCurso(d.planta, l?.linea_id, r.ritmo)) : null;
 }
 /** Tamaño de los asuntos que tienen un registro detrás. Con el conteo a ciegas la soya no lleva kilos. */
 function magnitudes(d: DatosPanel): Map<string, Magnitud> {
@@ -95,7 +101,7 @@ export function secciones(vista: Vista, d: DatosPanel): Seccion[] {
   const p = d.periodo, sin = (titulo: string): Seccion[] => [{ titulo, nota: 'No se pudo leer esta información. Vuelva a cargar la página.' }];
   switch (vista) {
     case 'produccion': return seccionesTodas(d);
-    case 'inventario': return d.inventario ? seccionesInventario(d.inventario) : sin('Inventario y Calidad');
+    case 'inventario': return seccionesInvTodas(d);
     case 'comercial': return d.comercial ? seccionesComercial(d.comercial, p, d.pendientes?.lista ?? []) : sin('Comercial y Logística');
     case 'finanzas': return d.finanzas ? seccionesFinanzas(d.finanzas, p, d.inventario) : sin('Finanzas y rentabilidad');
     case 'pendientes': return [{ titulo: 'Pendientes', tablas: [tablaPendientes(d.pendientes?.lista ?? [])] }];
