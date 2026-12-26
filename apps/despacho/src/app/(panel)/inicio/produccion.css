@@ -1,0 +1,68 @@
+/* Centro de control de producción (01.02). Reutiliza las piezas del Resumen (01.01): aquí solo va lo que no existía. */
+.pc-accesos { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-accesos a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 9px; background: var(--superficie); color: var(--c-texto, #2b1d10); font-size: 13.5px; font-weight: 600; text-align: center; text-decoration: none; }
+.pc-accesos a:hover { border-color: var(--c-oro, #d6a52e); }
+.pc-accesos a[aria-current] { border-color: var(--c-capa, #0b463b); background: var(--c-capa, #0b463b); color: #fff; }
+.pc-actualizar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--c-suave, #5f5348); font-size: 13px; }
+.pc-actualizar > span { flex: 1 1 180px; }
+.pc-actualizar label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.pc-actualizar select { width: auto; min-height: 44px; padding: 6px 10px; }
+.pc-alertas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pc-alertas a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 14px; border-radius: 9px; background: var(--ambar-suave, #fff1d0); color: var(--aviso-texto); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.pc-alertas a:is(.parada, .seguridad, .calidad) { background: var(--rojo-suave, #fdf1ef); color: var(--rojo); }
+.pc-alertas a:hover { text-decoration: underline; }
+.pc-lineas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pc-lineas.una { grid-template-columns: minmax(0, 1fr); }
+.pc-lineas article { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 10px 16px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 12px; background: var(--superficie); }
+.pc-lineas header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+.pc-cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.pc-cifra :is(span, small) { color: var(--c-suave, #5f5348); font-size: 12.5px; }
+.pc-cifra strong { color: var(--c-titulo, #075640); font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pc-cifra strong.falta { font-size: 18px; }
+.pc-meta { font-size: 13.5px; font-weight: 600; }
+.pc-ahora { padding-top: 4px; border-top: 1px solid var(--c-linea, #e6dccb); color: var(--c-suave, #5f5348); font-size: 12.5px; font-weight: 600; }
+.pc-lineas dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 12px; margin: 0; font-size: 12.5px; }
+.pc-lineas dt { color: var(--c-suave, #5f5348); }
+.pc-lineas dd { margin: 0; overflow-wrap: anywhere; }
+.pg dd.atencion { color: var(--aviso-texto); }
+.pg dd.alerta { color: var(--rojo); font-weight: 600; }
+.pc-lineas footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+/* Harina va en el verde oscuro del Panel; soya para leche, en claro. El nombre siempre está escrito. */
+.pc-lineas .harina { border-color: var(--c-capa, #0b463b); background: var(--c-capa, #0b463b); color: #fff; }
+.pg .pc-lineas .harina h2 { color: #fff; }
+.pc-lineas .harina :is(dt, .pc-ahora, .pc-cifra span, .pc-cifra small) { color: var(--c-capa-suave, #d6e8e2); }
+.pc-lineas .harina .pc-cifra strong, .pg .pc-lineas .harina dd:is(.atencion, .alerta) { color: var(--c-capa-dato, #ffdc88); }
+.pc-lineas .harina .pc-ahora { border-top-color: var(--c-capa-linea, #63978d); }
+.pc-lineas .harina .rg-avance { background: var(--c-capa-boton-2, #1f6a5c); }
+.pc-lineas .harina .rg-avance i { background: var(--c-capa-dato, #ffdc88); }
+.pc-lineas .harina .boton { border-color: var(--c-capa-linea, #63978d); background: var(--c-capa-boton, #17564b); color: #fff; }
+.pc-lineas .harina .boton:hover { background: var(--c-capa-boton-2, #1f6a5c); }
+.pc-lineas .harina .rg-ventana { color: var(--c-texto, #1e3532); }
+.pc-lineas .harina .rg-ventana dt { color: var(--c-suave, #5f5348); }
+.pg .pc-lineas .rg-ventana dl { display: block; }
+.pc-lineas .rg-ventana .boton { border-color: var(--c-linea-fuerte, #cdbfa8); background: var(--superficie); color: var(--c-texto, #1e3532); }
+.pc-lineas .rg-ventana header { padding: 0; }
+.pc-caso { display: grid; grid-template-columns: 32px minmax(0, 1fr) max-content; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-top: 1px solid var(--c-linea, #e6dccb); background: none; color: var(--c-texto, #2b1d10); font: inherit; text-align: left; cursor: pointer; }
+.pc-caso:hover strong { text-decoration: underline; }
+.pc-caso em { font-size: 18px; }
+.pc-simular { margin: 12px 0 0; padding: 10px 12px; border: 1px dashed var(--c-linea-fuerte, #cdbfa8); border-radius: 10px; }
+.pc-simular legend { padding: 0 6px; font-weight: 600; }
+.pc-simular :is(select, input) { min-height: 44px; }
+.pc-pasos { margin: 10px 0 0; padding-left: 20px; font-size: 14px; }
+.pc-respaldo dl { margin: 0 0 6px; }
+.pc-proyectar .rg-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pc-proyectar input { min-height: 44px; }
+.rg-ventana { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.pg-ampliada :is(.pc-accesos, .pg-filtro) { display: none; }
+@media (max-width: 1100px) { .pc-lineas dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .pc-accesos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pc-accesos a { padding: 0 6px; font-size: 13px; line-height: 1.2; }
+  .pc-lineas { grid-template-columns: minmax(0, 1fr); }
+  .pc-lineas article { padding: 9px 12px; }
+  .pc-caso { grid-template-columns: 30px minmax(0, 1fr); }
+  .pc-caso em { display: none; }
+  .pc-proyectar .rg-campos { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 420px) { .pc-alertas { grid-template-columns: minmax(0, 1fr); gap: 5px; } }
+@media print { .pc-accesos, .pc-actualizar, .pc-lineas footer { display: none; } .pc-lineas .harina, .pc-lineas .harina * { background: transparent !important; color: inherit !important; } }

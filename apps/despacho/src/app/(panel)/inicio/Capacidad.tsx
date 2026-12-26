@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { llenado, textoLlenado, type Capacidad } from '@/lib/panel/capacidad';
 import { cifra } from '@/lib/panel/modelo';
 
-function Ventana({ titulo, abrir, clase, etiqueta, children }: { titulo: string; abrir: ReactNode; clase: string; etiqueta?: string; children: ReactNode }) {
+export function Ventana({ titulo, abrir, clase, etiqueta, children }: { titulo: string; abrir: ReactNode; clase: string; etiqueta?: string; children: ReactNode }) {
   const d = useRef<HTMLDialogElement>(null);
   return (
     <>

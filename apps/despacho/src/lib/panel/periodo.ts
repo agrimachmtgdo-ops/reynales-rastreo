@@ -4,10 +4,12 @@
  */
 import { fechaBo } from '../fechas.ts';
 
-export type ClavePeriodo = 'dia' | 'semana' | 'quincena' | 'mes' | 'anio' | 'rango';
+export type ClavePeriodo = 'turno' | 'dia' | 'semana' | 'quincena' | 'mes' | 'anio' | 'rango';
 export const PERIODOS: { id: ClavePeriodo; texto: string }[] = [
   { id: 'dia', texto: 'Día' }, { id: 'semana', texto: 'Semana' }, { id: 'quincena', texto: 'Quincena' }, { id: 'mes', texto: 'Mes' }, { id: 'anio', texto: 'Año' }, { id: 'rango', texto: 'Rango' },
 ];
+/** Producción mira además un solo turno: el último del día de planta. No se compara con un período. */
+export const PERIODOS_PRODUCCION: { id: ClavePeriodo; texto: string }[] = [{ id: 'turno', texto: 'Turno' }, ...PERIODOS];
 export type ClaveComparacion = 'anterior' | 'anio' | 'no';
 export const COMPARACIONES: { id: ClaveComparacion; texto: string }[] = [
   { id: 'anterior', texto: 'Tramo anterior' }, { id: 'anio', texto: 'Año anterior' }, { id: 'no', texto: 'Sin comparar' },
@@ -39,9 +41,9 @@ export const MAX_DIAS = 400;
 
 const tramo = (desde: string, hasta: string): Tramo => ({ desde, hasta, dias: diasEntre(desde, hasta) });
 
-export function leerPeriodo(p: { periodo?: string; desde?: string; hasta?: string; comparar?: string }, hoy: string): Periodo {
-  const clave: ClavePeriodo = PERIODOS.some((x) => x.id === p.periodo) ? (p.periodo as ClavePeriodo) : 'mes';
-  const comparar: ClaveComparacion = COMPARACIONES.some((x) => x.id === p.comparar) ? (p.comparar as ClaveComparacion) : 'anterior';
+export function leerPeriodo(p: { periodo?: string; desde?: string; hasta?: string; comparar?: string }, hoy: string, opciones = PERIODOS): Periodo {
+  const clave: ClavePeriodo = opciones.some((x) => x.id === p.periodo) ? (p.periodo as ClavePeriodo) : 'mes';
+  const comparar: ClaveComparacion = clave === 'turno' ? 'no' : COMPARACIONES.some((x) => x.id === p.comparar) ? (p.comparar as ClaveComparacion) : 'anterior';
   let desde = hoy, fin = hoy;
   const segunda = Number(hoy.slice(8)) > 15;
   if (clave === 'semana') { desde = mover(hoy, -((new Date(ms(hoy)).getUTCDay() + 6) % 7)); fin = mover(desde, 6); }
