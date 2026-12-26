@@ -12,6 +12,7 @@ import { alLimite, capacidadHarina, ritmoHarina, tablaCapacidad, type Capacidad 
 import { graficoVentas, indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorPorFacturar, indicadorVentas, indicadorVentasLocales, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
 import { seccionesTodas, type DatosCentro, type DatosCobertura } from './centro.ts';
 import { controles, tablaConfianza } from './confianza.ts';
+import { enCurso } from './enCurso.ts';
 import { decisiones, seccionRiesgos, type Magnitud } from './decisiones.ts';
 import { seccionesDesempeno, type DatosDesempeno } from './desempeno.ts';
 import { indicadorCaja, indicadorCobrar, indicadorHistorico, indicadorMargen, indicadorPagar, indicadorSinPrecio, indicadoresLiquidez, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
@@ -75,8 +76,8 @@ export function tarjetas(d: DatosPanel): Indicador[] {
 }
 /** Capacidad de los silos con el ritmo con que el ERP estima la línea de harina. null: no se puede mostrar. */
 export function capacidadDe(d: DatosPanel): Capacidad | null {
-  const l = d.produccion?.lineas.find((x) => x.estimado);
-  return d.inventario ? capacidadHarina(d.inventario, ritmoHarina(l)) : null;
+  const l = d.produccion?.lineas.find((x) => x.estimado), r = ritmoHarina(l);
+  return d.inventario ? capacidadHarina(d.inventario, r, enCurso(d.planta, l?.linea_id, r.ritmo)) : null;
 }
 /** Tamaño de los asuntos que tienen un registro detrás. Con el conteo a ciegas la soya no lleva kilos. */
 function magnitudes(d: DatosPanel): Map<string, Magnitud> {

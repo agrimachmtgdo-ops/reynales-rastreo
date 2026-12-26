@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { diaPlanta } from '../src/lib/planProduccion.ts';
-import { ACCESOS, PARTES_ACCESO, casosPanel, conciliaciones, indicadoresBalance, leerAcceso, leerLinea, nominalDe, pesosSuman, recortar, respaldo, seccionesCentro, seccionesTodas, supuestosHoy, tablaAvance, tablaClases, tablaFuentes, tablaMedir, tablaPersonal, tablaPorLote, tablaSubproductos, tarjetasLinea } from '../src/lib/panel/centro.ts';
+import { cierresDe, capacidadCentro, cursoDe, tablaParadasHoy, ACCESOS, PARTES_ACCESO, casosPanel, conciliaciones, indicadoresBalance, leerAcceso, leerLinea, nominalDe, pesosSuman, recortar, respaldo, seccionesCentro, seccionesTodas, supuestosHoy, tablaAvance, tablaClases, tablaFuentes, tablaMedir, tablaPersonal, tablaPorLote, tablaSubproductos, tarjetasLinea } from '../src/lib/panel/centro.ts';
 import { balanceDe } from '../src/lib/panel/balance.ts';
-import { conciliar, tablaConciliacion, tablaLotesSinTurno } from '../src/lib/panel/conciliacion.ts';
+import { capacidadHarina, tablaCapacidad, tablaRitmos } from '../src/lib/panel/capacidad.ts';
+import { cierresPendientes, contarCierres, limiteCierreDia, tablaCierres } from '../src/lib/panel/cierres.ts';
+import { enCurso } from '../src/lib/panel/enCurso.ts';
+import { lineaHoy } from '../src/lib/panel/hoy.ts';
+import { conciliar, envasadosDirectos, origenes, produccionRespaldada, tablaConciliacion, tablaLotesSinTurno, tablaOrigenes } from '../src/lib/panel/conciliacion.ts';
 import { hojas, capitulos } from '../src/lib/panel/informe.ts';
 import { ingredientes, tablaHisExt, tablaMezcla } from '../src/lib/panel/mezcla.ts';
 import { minutosNetos, pareto, potencial, tablasParadas, textoHorometro, type Parada } from '../src/lib/panel/paradas.ts';
@@ -43,7 +47,7 @@ test('01.02 conciliación: lo que nadie explica queda como residual, y un turno 
 });
 test('01.02 lotes sin turno: se muestran con su corrección y no se afirma que sobren', () => {
   const t = tablaLotesSinTurno(x.centro.lotes!, mes.produccion!.turnos);
-  assert.match(t.nota!, /no prueba que esté duplicado/);
+  assert.match(t.nota!, /No se cuentan como producción comprobada del período.*tampoco prueba que esté duplicado/);
   assert.ok(fila(t, 'EJ-002').includes('+300 kg') && fila(t, 'EJ-002').includes('Cuál es la cantidad correcta'));
   assert.ok(fila(t, 'EJ-001').includes('Es anterior al primer turno del período'));
 });
@@ -140,7 +144,7 @@ test('01.02 paradas: Pareto ordenado y acumulado a 100, y lo programado no es p�
 });
 test('01.02 horómetros: en prueba y sin instalar no dan horas, eficiencia ni señal', () => {
   assert.equal(textoHorometro(x.equipos[0]!), 'En prueba, sin instalar');
-  const ss = seccionesCentro('eficiencia', mes), m = ss[0]!.tablas![0]!;
+  const ss = seccionesCentro('eficiencia', mes), m = ss.find((s) => s.titulo === 'Máquinas')!.tablas![0]!;
   for (const r of m.filas) assert.deepEqual([r[3]!.t, r[4]!.t], ['Sin medir', 'Sin medir']);
   assert.ok(tablaMedir(mes).filas.every((r) => r[1]!.t === 'Sin base suficiente'));
   assert.match(tarjetasLinea(mes)[0]!.senal, /en prueba, sin instalar/i);
@@ -198,8 +202,9 @@ test('01.02 capacidad: la nominal es la suma de las máquinas, y sin máquinas c
   assert.equal(nominalDe({ ...mes, centro: { ...x.centro, equipos: [] } }, { ...l, capacidad_kg_h: null }), null);
   assert.deepEqual([supuestosHoy(mes)!.s.ritmo, supuestosHoy(mes)!.nominal], [1200, 1500], 'parte del ritmo con que el ERP estima y deja la nominal como tope');
   assert.equal(fila(tablaAvance(dia), 'Harina integral')[6], '1.200 kg por hora');
-  assert.match(textos(seccionesCentro('resumen', mes)), /1\.200 kg por hora, el 80 % de la capacidad nominal, 1\.500 kg/);
-  assert.equal(supuestosHoy(mes)!.s.espacio, 6000, 'el exceso de un silo no resta espacio al otro');
+  assert.match(textos(seccionesCentro('resumen', mes)), /1\.200 kg por hora, capacidad nominal de 1\.500 kg con un factor configurable del 80 %/);
+  assert.equal(capacidadCentro(mes)!.libre, 6000, 'el exceso de un silo no resta espacio al otro');
+  assert.equal(supuestosHoy(mes)!.s.espacio, 4200, 'la proyección descuenta lo que el turno abierto ya hizo');
 });
 
 test('01.02 personal: cada hecho lleva su denominador, sin puntajes, y los pesos propuestos suman 100', () => {
@@ -264,4 +269,74 @@ test('01.02 solo lectura: ninguna pieza nueva escribe, envía ni aprueba; lo sim
 test('01.02 informe: el Excel y el PDF llevan los nueve accesos con las mismas cifras de la pantalla', () => {
   const todo = seccionesTodas(mes);
   for (const a of ACCESOS) for (const s of seccionesCentro(a.id, mes)) for (const i of s.indicadores ?? []) assert.ok(todo.some((y) => y.indicadores?.some((z) => z.nombre === i.nombre && z.valor === i.valor)), `${a.id}: ${i.nombre}`);
+});
+
+test('auditoría 26/12: los cinco orígenes van separados y solo cuenta como producción lo que tiene respaldo', () => {
+  const pr = mes.produccion!, o = origenes(deLinea(mes, H), { turnos: pr.turnos, eventos: pr.eventos!, lotes: x.centro.lotes, iniciales: x.centro.iniciales! });
+  assert.deepEqual([o.iniciales, o.conTurno, o.sinRespaldo, o.directo.map((d) => d.kg)], [7000, 49000, 5000, [1200]]);
+  assert.ok(o.directo[0]!.comprobado, 'aprobado, sin llenado y con entradas propias que lo cubren');
+  assert.equal(produccionRespaldada(o), 50200);
+  const t = tablaOrigenes([o]), de = (n: string) => t.filas.find((r) => r[1]!.t === n)!;
+  assert.deepEqual([de('Existencias iniciales')[3]!.t, de('Producción histórica sin respaldo de turno')[3]!.t], ['No', 'No comprobada']);
+  // Nada se resta ni se junta en silencio: las filas llevan los kilos de sus registros.
+  assert.equal(origenes(deLinea(mes, H), { turnos: pr.turnos, eventos: pr.eventos!, lotes: null, iniciales: null }).sinRespaldo, null, 'sin lectura no es cero');
+});
+test('auditoría 26/12: un envasado directo no se da por producción si no está probado o si ya entró a un silo', () => {
+  const pr = mes.produccion!, t = x.turnos.find((y) => y.id === x.eventos.find((e) => e.tipo === 'envasado' && e.kg === 1200)!.turno_id)!, suyos = pr.eventos!.filter((e) => e.turno_id === t.id), con = (es: typeof suyos, y = t) => envasadosDirectos([y], es)[0];
+  assert.match(con(suyos, { ...t, estado: 'cerrado' })!.falta.join(), /no está aprobado/);
+  assert.match(con(suyos.filter((e) => e.tipo !== 'consumo'))!.falta.join(), /no anotó entradas/);
+  assert.match(con(suyos.map((e) => (e.tipo === 'consumo' ? { ...e, kg: 1200 } : e)))!.falta.join(), /igual a la salida/);
+  assert.equal(con(suyos.map((e) => (e.tipo === 'envasado' ? { ...e, silo_id: x.ids.S.t1 } : e))), undefined, 'los sacos salieron de un silo: es un traslado');
+  assert.match(con([...suyos, { ...suyos[0]!, tipo: 'llenado', kg: 1200 }])!.falta.join(), /también llenó un silo/, 'pudo contarse dos veces');
+});
+test('auditoría 26/12: cada adición se nombra por el lote que se descontó ese día, no por lo que el silo tenga hoy', () => {
+  const ids = new Set(mes.produccion!.turnos.filter((t) => t.linea_id === H).map((t) => t.id)), con = ingredientes(x.eventos, ids, x.centro.silos!, x.centro.salidas), sin = ingredientes(x.eventos, ids, x.centro.silos!);
+  const b = con.find((y) => y.nombre === 'Segunda adición de ejemplo')!;
+  assert.deepEqual([b.lotes, b.silos, b.sinLote, b.porSilo], [['EJ-A2-1', 'EJ-A2-2'], ['ADIC-2'], 0, 0]);
+  assert.ok(!con.some((y) => /Sin identificar/.test(y.nombre)));
+  assert.equal(Math.round(con.reduce((s, y) => s + y.kg, 0)), Math.round(sin.reduce((s, y) => s + y.kg, 0)), 'nombrar no mueve kilos');
+  assert.ok(con.find((y) => y.nombre === 'Adición de ejemplo')!.porSilo > 0, 'sin lote, el nombre sale del silo y se avisa');
+  assert.match(tablaMezcla(con, null).nota!, /falta comprobarlo/);
+  // Otro producto en el mismo silo: manda el lote. Y si los lotes no suman lo anotado, no se usan.
+  const e = x.eventos.find((y) => y.silo_id === x.ids.S.a1)!, otro = (kg: number) => ingredientes([e], new Set([e.turno_id]), x.centro.silos!, new Map([[e.id!, [{ producto_id: 'z', producto: 'Otra', lote: 'EJ-Z', kg }]]]))[0]!;
+  assert.deepEqual([otro(Number(e.kg)).nombre, otro(Number(e.kg) - 100).nombre], ['Otra', 'Adición de ejemplo']);
+});
+test('auditoría 26/12: las paradas del turno activo no se mezclan con las del día', () => {
+  const h = lineaHoy(deLinea(mes, H), mes.planta!);
+  assert.deepEqual([h.paradasTurno.min, h.paradasTurno.t, h.paradasDia.min], [30, '30 min, y una sigue', 65]);
+  assert.match(h.paradas.t, /Turno activo: 30 min.*Día: 65 min/);
+  const l = lineaHoy(deLinea(mes, L), mes.planta!);
+  assert.deepEqual([l.paradasTurno.t, l.paradasDia.t], ['Ninguna', 'Ninguna']);
+  assert.equal(lineaHoy(deLinea(mes, H), { ...mes.planta!, paradas: null }).paradasTurno.min, null, 'sin lectura no se dice que no hubo');
+  assert.deepEqual(tablaParadasHoy(mes).filas.filter((r) => r[0]!.t === 'Harina integral').map((r) => r[2]!.t), ['35 min', '30 min', '65 min']);
+});
+test('auditoría 26/12: cierres vencidos, en plazo y por aprobar son tres cosas, y uno en plazo no es un asunto', () => {
+  const xs = cierresDe(mes), dia = (f: string) => xs.find((y) => y.que === 'dia' && y.fecha === f)?.situacion, menos = (n: number) => new Date(Date.parse(HOY) - n * 86_400_000).toISOString().slice(0, 10);
+  assert.deepEqual([dia(HOY), dia(menos(1)), dia(menos(2)), dia(menos(4))], ['en-plazo', 'por-aprobar', undefined, 'vencido']);
+  assert.equal(limiteCierreDia('2027-03-16'), '2027-03-17T16:00:00.000Z', 'las 12:00 del día siguiente en Bolivia');
+  assert.equal(xs.filter((y) => y.que === 'turno' && y.situacion === 'por-aprobar').length, contarCierres(xs).porAprobar - 1);
+  assert.ok(casosPanel(mes, () => '#').some((c) => c.id === 'cierres-vencidos' && c.vencido));
+  const pr = mes.produccion!, solo = cierresPendientes(pr.lineas, pr.turnos, [], null, AHORA);
+  assert.ok(!solo.some((y) => y.que === 'dia'), 'sin leer los cierres del día no se afirma que falten');
+  assert.match(tablaCierres(solo, AHORA, false).nota!, /No se pudieron leer/);
+  // El plazo de 24 horas para aprobar no está activo: se cuenta la espera y no se marca como vencido.
+  assert.match(tablaCierres(xs, AHORA, true).nota!, /todavía no están activas/);
+});
+test('auditoría 26/12: el turno abierto se estima, descuenta lo ya anotado y baja el espacio proyectado sin tocar los libros', () => {
+  const c = cursoDe(mes)!, cap = capacidadCentro(mes)!;
+  assert.deepEqual([c.horas, c.kg, cap.libre, cap.proyectado], [1.5, 1800, 6000, 4200]);
+  const abierto = mes.planta!.turnos!.find((t) => t.linea_id === H && t.estado === 'abierto')!, con = (kg: number) => enCurso({ ...mes.planta!, anotado: new Map([[abierto.id, kg]]) }, H, 1200)!.kg;
+  assert.deepEqual([con(1000), con(5000)], [800, 0], 'lo anotado ya está en los libros: no se cuenta dos veces');
+  assert.equal(enCurso({ ...mes.planta!, anotado: null }, H, 1200), null, 'sin saber qué anotó no se estima');
+  assert.equal(enCurso({ ...mes.planta!, ahora: `${HOY}T12:00:00Z` }, H, 1200), null, 'antes de empezar no hay nada');
+  assert.equal(enCurso({ ...mes.planta!, ahora: '2027-03-18T12:00:00Z' }, H, 1200)!.horas, 7.5, 'pasada la hora de salida no se sigue sumando');
+  const s = supuestosHoy(mes)!.s;
+  assert.deepEqual([s.hecho, s.sinAnotar], [10800, 1800]);
+  const lleno = capacidadHarina(mes.saldoSilos!, { ritmo: 1200, nominal: 1500 }, { ...c, kg: 9000 })!;
+  assert.equal(lleno.proyectado, 0); assert.match(tablaCapacidad(lleno).nota!, /3\.000 kg no tendrían lugar/);
+});
+test('auditoría 26/12: nominal, estimada y comprobada se distinguen, y el factor es configurable', () => {
+  const t = tablaRitmos(1700, 2000);
+  assert.deepEqual(t.filas.map((r) => r[1]!.t), ['2.000 kg por hora', '1.700 kg por hora', 'Pendiente de medición']);
+  assert.match(t.filas[1]![2]!.t, /factor configurable del 85 %. No es un rendimiento medido/);
 });
