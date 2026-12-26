@@ -91,6 +91,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280730000100_conteo_registros_tardios.sql ]] && continue
   # Respaldo de ajustes, vaciado y corte: redefine una regla de los registros tardíos; va después, con su prueba.
   [[ "$f" == *20280801000100_respaldo_ajustes_vaciado_corte.sql ]] && continue
+  # Depende del origen de la soya, de los ingredientes y de las revisiones de turno, que se aplican al final.
+  [[ "$f" == *20280810000100_operacion_turno.sql ]] && continue
   # Existencias en silos de harina: consulta que lee los conteos y controles físicos; va después de ellos, con su prueba.
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
@@ -3628,6 +3630,15 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
+# Operación de turno (etapa 02): aplica, prueba las dos líneas y la simultaneidad, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280810000100_operacion_turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/operacion-turno-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280810000100_operacion_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/633_operacion_turno.sql
+bash tests/634_turno_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280810000100_operacion_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/operacion-turno-antes.sql - || { echo "FALLÓ: la reversión de la operación de turno no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280810000100_operacion_turno.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
