@@ -78,3 +78,7 @@ export async function evaluarBolsa(id: string, _: Resultado | null, f: FormData)
 export async function anularBolsa(id: string, _: Resultado | null, f: FormData) {
   return llamar('big_bag_anular', { p_id: id, p_motivo: t(f, 'motivo') }, 'Identificación anulada: la existencia no cambia.');
 }
+/** Descontar la soya de los silos que confirma el operador, en vez del silo fijo. */
+export async function activarOrigenSoya(linea: string, activar: boolean, _: Resultado | null, f: FormData) {
+  return llamar('linea_origen_soya_fijar', { p_linea: linea, p_activar: activar, p_silos: activar ? f.getAll('silo').filter((x) => typeof x === 'string') : null, p_motivo: t(f, 'motivo') }, activar ? 'Activado: rige desde el próximo turno.' : 'Apagado: rige desde el próximo turno.');
+}
