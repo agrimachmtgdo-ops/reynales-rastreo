@@ -6,6 +6,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { esBotonEvento, turnoAdmiteEventos } from '@/lib/turnos';
 import RegistrarEvento, { type SiloConsumo } from '../../RegistrarEvento';
 import type { ParadaTurno } from '@/lib/oee';
+import { silosDeConsumo } from '@/lib/operacionTurno';
 import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
 import { motivoDeLinea, type EtapaHumedad } from '@/lib/turnoPlanta';
 
@@ -30,24 +31,22 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   if (datos.linea && (tipo === 'soya' || tipo === 'aditivo')) redirect(`/planta/${id}`);
 
   const consumo = tipo === 'soya' || tipo === 'aditivo';
+  // Silo de alimentación confirmado en el turno: la soya no se descarga aparte, se confirma el silo.
+  if (tipo === 'soya' && datos.vivo?.origen?.activo) redirect(`/planta/${id}#silo-soya`);
   let silos: SiloConsumo[] = [];
   let motivos: Opcion[] = [];
   if (consumo) {
-    const [{ data: s }, { data: cfg }] = await Promise.all([
+    const [{ data: s }, { data: cfg }, { data: des }] = await Promise.all([
       supabase.rpc('silos_para_consumo'),
-      supabase.from('lineas_planta').select('silo_materia_prima_id, silos_aditivos').eq('id', t.linea_id).maybeSingle(),
+      supabase.from('lineas_planta').select('silo_materia_prima_id, silos_materia_prima, silos_aditivos').eq('id', t.linea_id).maybeSingle(),
+      supabase.from('silos').select('id, producto:productos!inner(codigo)').eq('producto.codigo', 'SP-DES'),
     ]);
     // Auditoría de turnos · Fase B: la soya sale del silo de la línea y los aditivos de sus silos (si están configurados);
     // un silo de subproducto (rechazo para reprocesar) sigue disponible. La base hace el mismo control.
-    const linea = cfg as { silo_materia_prima_id?: string | null; silos_aditivos?: string[] | null } | null;
-    const deLaLinea = (x: SiloConsumo) => {
-      if (tipo === 'aditivo') return !linea?.silos_aditivos?.length || linea.silos_aditivos.includes(x.id);
-      const soloSubproducto = !x.lotes.some((l) => l.clase === 'materia_prima');
-      return soloSubproducto || !linea?.silo_materia_prima_id || x.id === linea.silo_materia_prima_id;
-    };
-    silos = ((s ?? []) as SiloConsumo[])
-      .filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')))
-      .filter(deLaLinea);
+    // Un silo de descartes para la venta no alimenta la línea.
+    const elegibles = silosDeConsumo((s ?? []) as SiloConsumo[], tipo, cfg as Parameters<typeof silosDeConsumo>[2], new Set(((des ?? []) as { id: string }[]).map((x) => x.id)));
+    // Con HIS-EXT solo por registro, ese producto se declara en su sección: aquí se descontaría otra vez.
+    silos = datos.hisExt ? elegibles.filter((x) => x.lotes.some((l) => l.clase !== 'subproducto')) : elegibles;
   }
   const usos: Record<string, number> = {};
   if (tipo === 'merma' || tipo === 'parada') {

@@ -7,6 +7,7 @@ import { envasar, olvidarFirma, registrarMuestra } from './acciones';
 import { encolar, guardarPin } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
+import { resumenMuestra } from '@/lib/operacionTurno';
 import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
@@ -15,6 +16,7 @@ interface Jefe { id: string; nombre: string }
 /** E3b: silo de producto de la línea (harina integral) del que sale lo envasado. */
 export interface SiloEnvasado { id: string; codigo: string; nombre: string | null; saldo_kg: number; lote: string | null }
 
+const kg1 = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 2 })} kg`;
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
 /** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
@@ -246,6 +248,7 @@ function MuestraSacos({ turnoId, presentacion, nominal, hecha }: { turnoId: stri
   const [pendiente, iniciar] = useTransition();
   const valores = pesos.map((x) => leerKgTexto(x));
   const completos = valores.every((v) => v != null && v > 0);
+  const m = completos ? resumenMuestra(valores as number[], nominal) : null;
   const promedio = completos ? valores.reduce<number>((s, v) => s + (v ?? 0), 0) / 5 : null;
 
   function guardar() {
@@ -276,6 +279,7 @@ function MuestraSacos({ turnoId, presentacion, nominal, hecha }: { turnoId: stri
           ))}
         </div>
         <p className="ayuda">Pese 5 sacos al azar en la balanza. El promedio corrige los sacos de {nominal} kg de este turno en el balance{promedio ? ` (promedio ${promedio.toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg)` : ''}.</p>
+        {m && <p className="ayuda" role="status">De {kg1(m.minimo)} a {kg1(m.maximo)}. Dispersión: {(m.desviacion ?? 0).toLocaleString('es-BO', { maximumFractionDigits: 2 })} kg. Diferencia con el nominal: {(m.diferencia ?? 0) > 0 ? '+' : ''}{kg1(m.diferencia ?? 0)}. La tolerancia la aprueba Calidad.</p>}
         <button type="button" className="boton secundario" onClick={guardar} disabled={pendiente}>{pendiente ? 'Registrando…' : 'Registrar muestra'}</button>
       </>) : (
         <button type="button" className="enlace-boton" onClick={() => setAbierta(true)}>Registrar otra muestra</button>

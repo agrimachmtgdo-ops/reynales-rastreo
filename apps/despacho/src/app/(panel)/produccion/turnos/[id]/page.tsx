@@ -73,7 +73,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: porSup }, { data: rend }, { data: alr }, { data: ene }, { data: dur }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: porSup }, { data: rend }, { data: alr }, { data: ene }, { data: dur }, { data: operacion }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
@@ -91,6 +91,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('energia_turno', { p_turno: id }),
     // La duración que calcula la base (turnos anteriores a la duración única conservan su plantilla).
     supabase.rpc('duracion_turno', { p_turno: id }),
+    supabase.rpc('control_activo', { p_clave: 'operacion_turno_v2' }),
   ]);
   if (!data) notFound();
   const rendimiento = rend as Rendimiento | null;
@@ -469,6 +470,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
         <div className="rv-acciones no-imprimir">
           <BotonImprimir texto="Imprimir parte" />
+          {operacion === true && <Link href={`/produccion/operacion/${t.id}`} className="boton secundario">Ver operación</Link>}
           {correccion && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar corrección</Link>}
           {correccion && <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>}
           {t.estado === 'abierto' && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar</Link>}

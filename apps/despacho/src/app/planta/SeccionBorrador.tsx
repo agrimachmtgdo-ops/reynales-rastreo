@@ -4,7 +4,7 @@ import CamposBorrador from './CamposBorrador';
 import { guardarBorradorMermas } from './acciones';
 
 /**
- * J3: «Mermas del turno (borrador)» en la ficha del turno y al cerrarlo. Solo en líneas con cierre del día.
+ * J3: «Subproductos, descartes y merma (borrador)» en la ficha del turno y al cerrarlo. Solo en líneas con cierre del día.
  * Se corrige hasta que se registra el cierre del día; después se muestra como quedó.
  */
 export default function SeccionBorrador({ turnoId, b, abierta }: { turnoId: string; b: BorradorTurno; abierta?: boolean }) {
@@ -15,7 +15,7 @@ export default function SeccionBorrador({ turnoId, b, abierta }: { turnoId: stri
     : 'Sin anotar';
   return (
     <details className="pl-apertura jb-seccion" id="borrador" open={abierta ?? !b.guardado_en}>
-      <summary>Mermas del turno (borrador)<small>{resumen}</small></summary>
+      <summary>Subproductos, descartes y merma (borrador)<small>{resumen}</small></summary>
       <p className="ayuda">Anote cuánto se llenó de cada merma. El peso oficial se toma al día siguiente a primera hora y se reparte entre los turnos según estas cantidades. No mueve inventario.</p>
       {b.editable ? (
         <FormularioAccion accion={guardarBorradorMermas.bind(null, turnoId)} boton={b.guardado_en ? 'Guardar cambios del borrador' : 'Guardar borrador'} claseBoton="boton secundario">

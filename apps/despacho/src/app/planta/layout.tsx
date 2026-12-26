@@ -28,7 +28,7 @@ export default async function LayoutPlanta({ children }: { children: React.React
   ]);
   if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
   return (
-    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} planta={(sede as { ciudad: string | null } | null)?.ciudad} tactil arriba={<ColaPlanta />}>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} planta={(sede as { ciudad: string | null } | null)?.ciudad} tactil arriba={<ColaPlanta cuenta={{ id: data.claims.sub, nombre: perfil.nombre ?? '', planta: (sede as { ciudad: string | null } | null)?.ciudad }} />}>
       <div className="tn-pagina">{children}</div>
     </MarcoPanel>
   );

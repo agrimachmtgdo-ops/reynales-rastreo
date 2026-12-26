@@ -1,11 +1,15 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { esperandoSenal, eventoParaEnviar, necesitaPin, vaciarCola, type ItemCola, type ResultadoEnvio } from '@/lib/colaPlanta';
+import { esDeOtraCuenta, esOperacion, esperandoSenal, eventoParaEnviar, necesitaPin, porInformar, vaciarCola, type ItemCola, type ResultadoEnvio } from '@/lib/colaPlanta';
 import {
   cerrarTurnoEnCola, envasar, registrarEvento, transferir, type EnvasadoNuevo, type EventoNuevo, type TransferenciaNueva,
 } from './acciones';
-import { anotarError, colaActual, EVENTO_REINTENTAR, pinDe, reintentarErrores, sacarDeCola, useCola } from './cola';
+import {
+  anotarError, colaActual, cuentaDeLaPantalla, dispositivo, EVENTO_REINTENTAR, fijarCuenta, guardarInformados, leerInformados, pinDe, reintentarErrores, sacarDeCola, useCola, type CuentaPlanta,
+} from './cola';
+import { informarCola, quienEnvia, registrarOperacion } from './accionesOperacion';
+import { enviarFotos } from './fotos';
 
 /**
  * Aviso «N registros esperando señal» en la barra de la tableta y envío automático: al volver la
@@ -35,7 +39,14 @@ async function enviarUno(item: ItemCola): Promise<ResultadoEnvio> {
     if (!pin) return { ok: false, mensaje: SIN_PIN, pidePin: true };
     return cerrarTurnoEnCola(item.turnoId, (e.entradas as [string, string][]) ?? [], pin);
   }
+  if (esOperacion(e.tipo)) return registrarOperacion(item.turnoId, e);
   return registrarEvento(item.turnoId, e as unknown as EventoNuevo);
+}
+/** Avisa a la base cuántos registros quedan en este equipo, solo cuando cambió. */
+async function informar() {
+  const id = dispositivo(), previos = leerInformados(), cambios = porInformar(colaActual(), previos);
+  if (!id || !Object.keys(cambios).length) return;
+  if (await informarCola(id, cambios)) guardarInformados({ ...previos, ...cambios });
 }
 const esVersionVieja = (e: unknown) => /server action/i.test(e instanceof Error ? e.message : String(e));
 /** ¿Hay registros firmados cuyo PIN está solo en la memoria de esta pantalla? Recargar lo borraría. */
@@ -50,7 +61,7 @@ function recargarUnaVez() {
   window.location.reload();
 }
 
-export default function ColaPlanta() {
+export default function ColaPlanta({ cuenta = null }: { cuenta?: CuentaPlanta | null }) {
   const router = useRouter();
   const cola = useCola();
   const [enviando, setEnviando] = useState(false);
@@ -58,10 +69,15 @@ export default function ColaPlanta() {
   // Versión nueva publicada con registros firmados en cola: no se recarga sola (borraría los PIN de la memoria).
   const [versionNueva, setVersionNueva] = useState(false);
   const ocupado = useRef(false);
+  const otraVez = useRef(false);
+  useEffect(() => { fijarCuenta(cuenta); }, [cuenta]);
 
   const enviar = useCallback(async () => {
-    if (ocupado.current || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
-    if (!colaActual().some((x) => !x.error)) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    // Lo que se guarda mientras se envía sale en la vuelta siguiente, sin esperar al reloj.
+    if (ocupado.current) { otraVez.current = true; return; }
+    void enviarFotos().catch(() => {});
+    if (!colaActual().some((x) => !x.error)) { void informar().catch(() => {}); return; }
     ocupado.current = true;
     setEnviando(true);
     let enviados = 0;
@@ -73,6 +89,8 @@ export default function ColaPlanta() {
         anotarError,
         enviarUno,
         enLinea: () => navigator.onLine,
+        cuenta: quienEnvia,
+        informar,
         // Se publicó una versión nueva del panel: la acción vieja ya no existe. Se recarga la tableta
         // (una vez por minuto como máximo) y el registro sigue en la cola para enviarse con la versión nueva.
         // Con registros firmados en cola, avisa y espera a que el jefe decida actualizar (al recargar se pide el PIN de nuevo).
@@ -87,8 +105,10 @@ export default function ColaPlanta() {
     } finally {
       ocupado.current = false;
       setEnviando(false);
+      void informar().catch(() => {});
       if (enviados) router.refresh();
     }
+    if (otraVez.current) { otraVez.current = false; window.dispatchEvent(new Event(EVENTO_REINTENTAR)); }
   }, [router]);
 
   useEffect(() => {
@@ -104,10 +124,12 @@ export default function ColaPlanta() {
     };
   }, [enviar]);
 
-  const pendientes = esperandoSenal(cola);
-  const conError = cola.length - pendientes;
+  const ajenos = cola.filter((x) => esDeOtraCuenta(x, cuenta?.id ?? cuentaDeLaPantalla()?.id));
+  const propios = cola.filter((x) => !ajenos.includes(x));
+  const pendientes = esperandoSenal(propios);
+  const conError = propios.length - pendientes;
   if (!cola.length) return null;
-  const firmas = cola.filter((x) => x.pidePin).length;
+  const firmas = propios.filter((x) => x.pidePin).length;
   return (
     <span className={`pl-cola${conError || sinSesion ? ' con-error' : ''}`} role="status" aria-live="polite">
       {pendientes > 0 && <>{enviando ? 'Enviando ' : ''}{pendientes} registro{pendientes === 1 ? '' : 's'} esperando {sinSesion ? 'sesión' : 'señal'}</>}
@@ -115,6 +137,7 @@ export default function ColaPlanta() {
       {conError - firmas > 0 && <>{conError - firmas} con error</>}
       {conError - firmas > 0 && firmas > 0 && ' · '}
       {firmas > 0 && <>{firmas} esperando el PIN del jefe</>}
+      {ajenos.length > 0 && <>{propios.length > 0 ? ' · ' : ''}{ajenos.length} de {ajenos[0]!.usuarioNombre ?? 'otra cuenta'}: se {ajenos.length === 1 ? 'envía' : 'envían'} cuando ingrese</>}
       {sinSesion && <> · <a href="/login">La sesión venció: inicie sesión</a> para enviarlos</>}
       {versionNueva && <> · Hay una versión nueva del panel. Al actualizar se pedirá otra vez el PIN de los registros firmados.{' '}
         <button type="button" className="boton secundario boton-chico" onClick={() => window.location.reload()}>Actualizar ahora</button></>}

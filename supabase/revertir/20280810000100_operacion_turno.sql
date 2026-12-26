@@ -17,7 +17,7 @@ drop policy evidencia_turno_leer on storage.objects;
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname = 'op_lineas_ahora') loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname in ('op_lineas_ahora', 'op_ingrediente_registrar')) loop
     execute format('drop function %s', f);
   end loop;
 end $$;

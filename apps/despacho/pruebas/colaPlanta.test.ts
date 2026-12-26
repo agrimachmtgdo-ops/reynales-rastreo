@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   agregarACola, esFaltaDeSenal, eventoParaEnviar, guardarCola, leerCola, marcarError, pendientesDe, quitarDeCola, type ItemCola,
   MENSAJE_CIERRE_CON_ERROR, esperandoSenal, vaciarCola, limpiarError, esErrorDeSesion, necesitaPin, type EnvioCola,
+  MENSAJE_CIERRE_OTRA_CUENTA, esConflicto, estadoDeCola, porInformar,
 } from '../src/lib/colaPlanta.ts';
 
 const memoria = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -169,4 +170,39 @@ test('C5: firma vencida o sin PIN: el registro espera el PIN y «Reintentar» lo
   assert.deepEqual([...t.enBase.keys()], ['env', 'cie']);
   assert.ok(necesitaPin({ turnoId: 't', evento: { uid: 'x', tipo: 'cierre' }, creado: '', titulo: '', detalle: '' }));
   assert.ok(!necesitaPin({ turnoId: 't', evento: { uid: 'x', tipo: 'envasado', pide_pin: false }, creado: '', titulo: '', detalle: '' }));
+});
+
+// Operación de turno (etapa 02): cuenta que anotó, conflictos y aviso a la base.
+const op = (uid: string, usuario: string | null, extra: Partial<ItemCola> = {}) => item(uid, 't1', { evento: { uid, tipo: 'op_marcha' }, ...(usuario ? { usuario, usuarioNombre: usuario } : {}), ...extra });
+const banco = (inicial: ItemCola[], cuenta: string | null, responder: (x: ItemCola) => ReturnType<EnvioCola['enviarUno']> = async () => ({ ok: true })) => {
+  let c = inicial; const pasos: string[] = [];
+  const d: EnvioCola = {
+    leer: () => c, quitar: (u) => { c = quitarDeCola(c, u); }, anotarError: (u, e, p) => { c = marcarError(c, u, e, p); }, enLinea: () => true, cuenta: async () => cuenta,
+    enviarUno: async (x) => { pasos.push(x.evento.uid); return responder(x); }, informar: async () => { pasos.push('informe'); },
+  };
+  return { d, pasos, cola: () => c };
+};
+test('operación: lo que anotó otra cuenta espera a esa cuenta', async () => {
+  const b = banco([op('a', 'uno'), op('b', 'dos'), op('c', null)], 'dos'); const r = await vaciarCola(b.d);
+  assert.equal(r.enviados, 2); assert.deepEqual(b.pasos, ['b', 'c']); assert.deepEqual(b.cola().map((x) => x.evento.uid), ['a']); assert.equal(b.cola()[0]!.error, undefined);
+  assert.equal(estadoDeCola(b.cola()[0]!, 'dos', true), 'otra_cuenta');
+});
+test('operación: sin sesión no se envía ni se marca nada', async () => {
+  const b = banco([op('a', 'uno')], null); assert.equal((await vaciarCola(b.d)).sinSesion, true); assert.deepEqual(b.pasos, []); assert.equal(b.cola()[0]!.error, undefined);
+});
+test('operación: el cierre informa antes y no pasa si otra cuenta dejó registros', async () => {
+  const cierre = item('z', 't1', { evento: { uid: 'z', tipo: 'cierre' }, usuario: 'dos' });
+  const b = banco([op('a', 'uno'), cierre], 'dos'); await vaciarCola(b.d); assert.equal(b.cola().find((x) => x.evento.uid === 'z')!.error, MENSAJE_CIERRE_OTRA_CUENTA);
+  const s = banco([op('b', 'dos'), cierre], 'dos'); await vaciarCola(s.d); assert.deepEqual(s.pasos, ['b', 'informe', 'z']); assert.equal(s.cola().length, 0);
+});
+test('operación: conflicto distinto de rechazo', () => {
+  assert.equal(esConflicto('El turno ya fue recibido por otro jefe.'), true); assert.equal(esConflicto('Escriba los kilos.'), false);
+  assert.equal(estadoDeCola(marcarError([op('a', 'uno')], 'a', 'El turno ya fue recibido.')[0]!, 'uno', true), 'conflicto'); assert.equal(estadoDeCola(op('a', 'uno'), 'uno', false), 'guardado');
+});
+test('operación: se informa solo lo que cambió, también al quedar en cero, y el cierre no se cuenta', () => {
+  const c = [op('a', 'uno'), op('b', 'uno'), item('z', 't1', { evento: { uid: 'z', tipo: 'cierre' } })];
+  assert.deepEqual(porInformar(c, {}), { t1: 2 }); assert.deepEqual(porInformar(c, { t1: 2 }), {}); assert.deepEqual(porInformar([], { t1: 2 }), { t1: 0 });
+});
+test('operación: viaja cuándo se anotó y quién, sin tocar la nota', () => {
+  const e = eventoParaEnviar(op('a', 'uno')); assert.equal(e.anotado_en, '2027-01-05T13:41:00Z'); assert.equal(e.usuario, 'uno'); assert.equal(e.nota, undefined);
 });

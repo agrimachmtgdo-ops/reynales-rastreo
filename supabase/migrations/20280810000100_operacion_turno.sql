@@ -176,6 +176,7 @@ create table public.turno_relevos (
   estado_linea jsonb not null,
   tareas jsonb not null default '[]',
   entrego_id uuid not null references public.jefes_turno(id),
+  hora_entrega timestamptz not null,
   entregado_en timestamptz not null default now(),
   entregado_por uuid default auth.uid() references public.usuarios(id),
   recibio_id uuid references public.jefes_turno(id),
@@ -501,15 +502,15 @@ begin
     update public.turno_relevos set anulado_en = now(), motivo_anulacion = 'Reemplazada por una entrega nueva' where id = r.id;
     update public.turno_marcha set anulado_en = now(), anulado_por = auth.uid(), motivo_anulacion = 'Reemplazada por una entrega nueva' where turno_id = t.id and accion = 'entrega' and anulado_en is null;
   end if;
+  v_hora := public.op_turno__hora(t, p_datos ->> 'hora_entrega', now());
   -- El relevo no obliga a parar las máquinas: la que sigue en marcha se divide en la hora de entrega.
   for e in select x.equipo_id, q.nombre from public.op_turno__tramos(t.id) x join public.equipos_planta q on q.id = x.equipo_id where x.en_marcha and x.hasta is null order by q.nombre loop
     if not coalesce(p_datos -> 'en_marcha', '[]') ? e.equipo_id::text then raise exception '% figura en marcha: confirme que continúa, o registre antes su parada o su fin.', e.nombre; end if;
-    v_hora := public.op_turno__hora(t, p_datos ->> 'hora_entrega', now());
     insert into public.turno_marcha (uid, turno_id, equipo_id, accion, ocurrido_en, nota) values (gen_random_uuid(), t.id, e.equipo_id, 'entrega', v_hora, 'Continúa en marcha al entregar el turno');
     perform public.op_turno__validar_marcha(t.id, e.equipo_id);
   end loop;
-  insert into public.turno_relevos (uid, turno_id, estado_linea, tareas, entrego_id)
-  values (v_uid, t.id, (select jsonb_object_agg(x, btrim(p_datos -> 'estado_linea' ->> x)) from unnest(array['equipos', 'materiales', 'silos', 'transito', 'calidad', 'mantenimiento']) x),
+  insert into public.turno_relevos (uid, turno_id, hora_entrega, estado_linea, tareas, entrego_id)
+  values (v_uid, t.id, v_hora, (select jsonb_object_agg(x, btrim(p_datos -> 'estado_linea' ->> x)) from unnest(array['equipos', 'materiales', 'silos', 'transito', 'calidad', 'mantenimiento']) x),
           (select coalesce(jsonb_agg(jsonb_build_object('texto', btrim(x ->> 'texto'), 'responsable', btrim(x ->> 'responsable'))), '[]') from jsonb_array_elements(coalesce(p_datos -> 'tareas', '[]')) x), p_jefe) returning id into v_id;
   return jsonb_build_object('estado', 'ok', 'id', v_id);
 end $$;
@@ -738,7 +739,7 @@ end $$;
 
 create function public.op_turno__relevo(p_turno uuid) returns jsonb
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
-  select jsonb_build_object('id', r.id, 'turno_id', r.turno_id, 'estado_linea', r.estado_linea, 'tareas', r.tareas, 'entrego_id', r.entrego_id, 'entrego', a.nombre, 'entregado_en', r.entregado_en,
+  select jsonb_build_object('id', r.id, 'turno_id', r.turno_id, 'estado_linea', r.estado_linea, 'tareas', r.tareas, 'entrego_id', r.entrego_id, 'entrego', a.nombre, 'hora_entrega', r.hora_entrega, 'entregado_en', r.entregado_en,
                             'recibio', b.nombre, 'recibido_en', r.recibido_en, 'conforme', r.conforme, 'observacion', r.observacion,
                             'continuidad', case when r.continua_en is not null then jsonb_build_object('turno_id', r.continua_turno_id, 'motivo', r.continua_motivo, 'desde', r.continua_desde, 'registrado_en', r.continua_en, 'por', c.nombre,
                                 'ratificado_en', r.ratificado_en, 'ratifico', d.nombre, 'ratificado_conforme', r.ratificado_conforme, 'ratificado_nota', r.ratificado_nota,
@@ -780,9 +781,30 @@ begin
       'parada_linea', (select jsonb_build_object('desde', e.parada_inicio, 'motivo', v.nombre) from public.eventos_turno e left join public.motivos_planta v on v.id = e.motivo_id where e.turno_id = t.id and e.tipo = 'parada' and e.parada_inicio is not null and e.parada_fin is null and e.anulado_en is null order by e.parada_inicio desc limit 1),
       'ultimo_registro', greatest(t.abierto_en, (select max(e.registrado_en) from public.eventos_turno e where e.turno_id = t.id), (select max(m.registrado_en) from public.turno_marcha m where m.turno_id = t.id), (select max(d.registrado_en) from public.turno_controles d where d.turno_id = t.id)),
       'sin_ratificar', (select count(*) from public.turno_relevos r join public.turnos_planta o on o.id = r.turno_id where o.linea_id = l.id and r.anulado_en is null and r.continua_en is not null and r.ratificado_en is null),
-      'recepcion_pendiente', (select jsonb_build_object('turno_id', r.turno_id, 'entrego', a.nombre, 'entregado_en', r.entregado_en) from public.turno_relevos r join public.turnos_planta o on o.id = r.turno_id join public.jefes_turno a on a.id = r.entrego_id
+      'por_ratificar', (select coalesce(jsonb_agg(jsonb_build_object('relevo_id', r.id, 'turno_id', r.continua_turno_id, 'jefe', a.nombre, 'motivo', r.continua_motivo, 'desde', r.continua_desde, 'registrado_en', r.continua_en, 'por', c.nombre, 'puede', public.op_turno_configura() and r.continua_por is distinct from auth.uid()) order by r.continua_en), '[]')
+          from public.turno_relevos r join public.turnos_planta o on o.id = r.turno_id join public.jefes_turno a on a.id = r.entrego_id left join public.usuarios c on c.id = r.continua_por where o.linea_id = l.id and r.anulado_en is null and r.continua_en is not null and r.ratificado_en is null),
+      'recepcion_pendiente', (select jsonb_build_object('turno_id', r.turno_id, 'entrego', a.nombre, 'hora_entrega', r.hora_entrega, 'entregado_en', r.entregado_en) from public.turno_relevos r join public.turnos_planta o on o.id = r.turno_id join public.jefes_turno a on a.id = r.entrego_id
           where o.linea_id = l.id and r.anulado_en is null and r.recibido_en is null and r.continua_en is null order by r.entregado_en desc limit 1)) order by l.orden), '[]')
       from public.lineas_planta l left join public.turnos_planta t on t.linea_id = l.id and t.estado = 'abierto' left join public.turnos_plantilla p on p.id = t.turno_id left join public.jefes_turno j on j.id = t.jefe_apertura_id where l.activo));
+end $$;
+
+-- 10b. Incorporar un ingrediente: el consumo de siempre y su método, en una sola operación. No hay otro descuento.
+create function public.op_ingrediente_registrar(p_turno uuid, p_evento jsonb, p_metodo jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v jsonb; v_id uuid; v_kg numeric;
+begin
+  if not public.opera_planta() then raise exception 'Solo la cuenta de planta, producción o el administrador registran en el turno.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then raise exception 'Esta función todavía no está habilitada.'; end if;
+  if nullif(p_evento ->> 'usuario', '') is not null and p_evento ->> 'usuario' is distinct from auth.uid()::text then
+    raise exception 'Este registro lo anotó otra cuenta: ingrese con ella para enviarlo.' using errcode = '42501';
+  end if;
+  if coalesce(p_evento ->> 'tipo', '') <> 'consumo' then raise exception 'Ese registro no es un consumo.'; end if;
+  v := public.registrar_evento_turno(p_turno, p_evento - 'usuario');
+  v_id := (v ->> 'evento_id')::uuid;
+  select kg into v_kg from public.eventos_turno where id = v_id and turno_id = p_turno and tipo = 'consumo' and anulado_en is null;
+  -- Un envío repetido de algo ya anulado no lo revive ni le cambia el método.
+  if v_kg is not null then perform public.consumo__guardar_metodo(v_id, v_kg, p_metodo); end if;
+  return v;
 end $$;
 
 -- 11. Mezcla común: cada incorporación manual y sus proporciones. Solo lee: el consumo se registra donde siempre.
@@ -1031,7 +1053,7 @@ create trigger turnos_planta_op_niveles before update of estado on public.turnos
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname = 'op_lineas_ahora') and p.prorettype <> 'trigger'::regtype loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname in ('op_lineas_ahora', 'op_ingrediente_registrar')) and p.prorettype <> 'trigger'::regtype loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text !~ '__' then execute format('grant execute on function %s to authenticated', f); end if;
   end loop;

@@ -159,6 +159,16 @@ select pg_temp.soy('planta') \gset
 select public.op_turno_mezcla(:'t') as m \gset
 select pg_temp.verificar((:'m'::jsonb ->> 'suficiente')::boolean and :'m'::jsonb -> 'formula' ->> 'codigo' = 'FW-633' and (:'m'::jsonb -> 'proporciones' -> 0 ->> 'fuera')::boolean and (:'m'::jsonb -> 'proporciones' -> 0 ->> 'pct')::numeric = round(250 / (:'m'::jsonb ->> 'mezcla_kg')::numeric * 100, 1), '7 · con horas y fórmula vigente muestra la proporción y la desviación');
 
+-- El consumo y su método entran juntos o no entra ninguno; el mismo envío no descuenta dos veces.
+savepoint ingrediente;
+select pg_temp.verificar(pg_temp.error_de(format('select public.op_ingrediente_registrar(%L, %L, %L)', :'t', jsonb_build_object('uid', pg_temp.u(55), 'tipo', 'consumo', 'clase', 'aditivo', 'silo_id', :'g1', 'kg', 100), '{"metodo":"sacos","unidades":3,"peso_unidad_kg":25}')) like '%revise la cuenta%'
+  and jsonb_array_length(public.op_turno_mezcla(:'t') -> 'registros') = 1, '7 · si el método no cuadra tampoco queda el consumo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.op_ingrediente_registrar(%L, %L, %L)', :'t', jsonb_build_object('uid', pg_temp.u(55), 'tipo', 'consumo', 'clase', 'aditivo', 'silo_id', :'g1', 'kg', 100, 'usuario', pg_temp.uid('planta2')), '{"metodo":"pesado"}')) like '%otra cuenta%', '7 · otra cuenta no envía el ingrediente');
+select public.op_ingrediente_registrar(:'t', jsonb_build_object('uid', pg_temp.u(55), 'tipo', 'consumo', 'clase', 'aditivo', 'silo_id', :'g1', 'kg', 100, 'usuario', pg_temp.uid('planta')), '{"metodo":"sacos","unidades":4,"peso_unidad_kg":25}') \gset x_
+select pg_temp.verificar(public.op_ingrediente_registrar(:'t', jsonb_build_object('uid', pg_temp.u(55), 'tipo', 'consumo', 'clase', 'aditivo', 'silo_id', :'g1', 'kg', 100), '{"metodo":"sacos","unidades":4,"peso_unidad_kg":25}') ->> 'estado' = 'repetido'
+  and (select count(*) = 2 and bool_or(x ->> 'metodo' = 'sacos') from jsonb_array_elements(public.op_turno_mezcla(:'t') -> 'registros') x), '7 · el ingrediente se guarda una vez, con su método');
+rollback to savepoint ingrediente;
+
 -- ═════ 8. Lista de apertura y evidencia ═════
 select public.op_turno_registrar(:'t', jsonb_build_object('uid', pg_temp.u(60), 'tipo', 'op_lista', 'puntos', '{"limpieza":{"estado":"conforme"},"seguridad":{"estado":"conforme"},"epp":{"estado":"observado","nota":"Faltan guantes"},"equipos":{"estado":"conforme"},"insumos":{"estado":"conforme"}}'::jsonb)) \gset x_
 select public.op_evidencia_reservar(:'t', jsonb_build_object('uid', pg_temp.u(61), 'asunto', 'incidencia', 'tipo_archivo', 'image/jpeg', 'bytes', 1000, 'referencia_uid', pg_temp.u(2))) ->> 'ruta' as ruta \gset

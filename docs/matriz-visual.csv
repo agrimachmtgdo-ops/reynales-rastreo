@@ -200,6 +200,9 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /produccion/metas;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/mezcla;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/mezcla/[version];Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/operacion;Planta y Producción;Sí;No;No;No;No;;Revisar los cuatro anchos
+/produccion/operacion/[id];Planta y Producción;Sí;No;No;No;No;;Revisar los cuatro anchos
+/produccion/operacion/controles;Planta y Producción;Sí;No;No;No;No;;Revisar los cuatro anchos
 /produccion/parte;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/por-aprobar;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/recepciones;Compras y Acopio;Sí;Sí;Sí;Sí;Sí;;

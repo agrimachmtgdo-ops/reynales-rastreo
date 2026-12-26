@@ -13,9 +13,37 @@ const almacen = (): Almacen | null => {
 };
 const avisar = () => window.dispatchEvent(new Event(EVENTO_COLA));
 
+// Cuenta con la que se abrió la pantalla: cada registro la lleva, para que otra no lo envíe a su nombre.
+export interface CuentaPlanta { id: string; nombre: string; planta?: string | null }
+let cuenta: CuentaPlanta | null = null;
+export const fijarCuenta = (c: CuentaPlanta | null) => { cuenta = c; };
+export const cuentaDeLaPantalla = () => cuenta;
+const VERSION = process.env.NEXT_PUBLIC_VERSION_APP ?? 'local';
+
+/** Identificador de este equipo: solo sirve para saber cuántos registros le faltan enviar. */
+const CLAVE_DISPOSITIVO = 'reynales.planta.dispositivo';
+const CLAVE_INFORMADOS = 'reynales.planta.informados';
+export function dispositivo(): string | null {
+  try {
+    const a = almacen();
+    if (!a) return null;
+    let id = a.getItem(CLAVE_DISPOSITIVO);
+    if (!id) { id = crypto.randomUUID(); a.setItem(CLAVE_DISPOSITIVO, id); }
+    return id;
+  } catch { return null; }
+}
+export function leerInformados(): Record<string, number> {
+  try { return JSON.parse(almacen()?.getItem(CLAVE_INFORMADOS) ?? '{}') as Record<string, number>; } catch { return {}; }
+}
+export function guardarInformados(x: Record<string, number>) {
+  try { almacen()?.setItem(CLAVE_INFORMADOS, JSON.stringify(Object.fromEntries(Object.entries(x).filter(([, n]) => n > 0)))); } catch { /* se informa otra vez */ }
+}
+
 /** Guarda un evento en la tableta. false si el navegador no deja guardar (modo privado o sin espacio). */
 export function encolar(item: ItemCola): boolean {
-  const ok = guardarCola(almacen(), agregarACola(leerCola(almacen()), item));
+  const ok = guardarCola(almacen(), agregarACola(leerCola(almacen()), {
+    ...item, usuario: item.usuario ?? cuenta?.id, usuarioNombre: item.usuarioNombre ?? cuenta?.nombre, planta: item.planta ?? cuenta?.planta ?? undefined, version: item.version ?? VERSION,
+  }));
   if (ok) avisar();
   return ok;
 }
@@ -48,6 +76,12 @@ export function reintentarErrores() {
 export function firmarYReintentar(uid: string, pin: string) {
   guardarPin(uid, pin);
   reintentar(uid);
+}
+/** Guarda y pide el envío enseguida: el mismo camino con señal y sin ella, siempre con el mismo identificador. */
+export function guardarYEnviar(item: ItemCola): boolean {
+  if (!encolar(item)) return false;
+  window.dispatchEvent(new Event(EVENTO_REINTENTAR));
+  return true;
 }
 export const colaActual = () => leerCola(almacen());
 
