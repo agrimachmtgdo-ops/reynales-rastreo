@@ -2,7 +2,7 @@
 .pg .rg-corte { color: var(--c-suave, #5f5348); font-size: 13px; }
 .rg-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
 .rg-planta { margin: 0; }
-.pg .rg-planta select { width: auto; min-width: 0; min-height: 44px; margin: 0; padding: 6px 10px; font-weight: 600; }
+.pg .rg-planta select { width: auto; min-width: 0; max-width: 172px; min-height: 44px; margin: 0; padding: 6px 10px; font-weight: 600; }
 .pg:has(.rg-lineas) { gap: 10px; }
 .rg-fuentes { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; color: var(--c-suave, #5f5348); font-size: 12.5px; }
 .rg-fuentes ul { display: flex; flex: 1 1 380px; flex-wrap: wrap; gap: 0 11px; margin: 0; padding: 0; list-style: none; }
