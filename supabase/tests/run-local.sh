@@ -95,6 +95,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
   [[ "$f" == *20280723000100_silos_capacidad_medida.sql ]] && continue
+  # Corregir la materia prima no mueve la harina: va después de la revisión de turnos, con su prueba.
+  [[ "$f" == *20280723000200_harina_no_se_mueve_al_corregir.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3574,6 +3576,15 @@ SALIDA=$({ echo "begin; set local session_replication_role = replica; insert int
 "${PSQL[@]}" -d "$DB" -f revertir/20280716000100_revision_turno_hise.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.hise_antes" - || { echo "FALLÓ: la reversión de la revisión de turnos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280716000100_revision_turno_hise.sql
+# Corregir la materia prima de un turno no mueve su harina: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280723000200_harina_no_se_mueve_al_corregir (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.harina_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280723000200_harina_no_se_mueve_al_corregir.sql
+bash tests/621_harina_no_se_mueve.sh "$DB"
+for t in 588_aprobacion_excepcional_turno 592_extrusion_continua 594_his_ext_por_registro 595_inventario_al_corte 596_his_ext_provisional 604_silos_harina_conteo_reparto 613_revision_turno_hise 614_existencias_silos_harina 616_envasado_horarios; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280723000200_harina_no_se_mueve_al_corregir.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.harina_antes" - || { echo "FALLÓ: la reversión no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280723000200_harina_no_se_mueve_al_corregir.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
