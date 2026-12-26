@@ -23,6 +23,8 @@ HORARIO=20271005000100_mercado_sunat_horario.sql
 IA1=20280420000100_revisor_turno_ia1.sql
 # Producción (23-dic-2026): redefinen funciones que crea o cambia IA1; en la base A van después de ella.
 TRAS_IA1="20280515000100_aprobacion_excepcional_turno.sql 20280517000100_dispositivos_en_servicio.sql 20280518000100_extrusion_continua.sql 20280519000100_soya_leche_balance.sql 20280521000100_his_ext_por_registro.sql 20280522000100_inventario_al_corte.sql 20280523000100_his_ext_provisional.sql 20280526000100_origen_horas_produccion.sql 20280529000100_confiabilidad_planta.sql 20280530000100_calidad_rechazo_reproceso.sql 20280531000100_conteo_detallado.sql 20280607000100_cierre_dia_captura.sql"
+# Los registros tardíos del conteo leen las tablas del conteo detallado: van después de él.
+TRAS_IA1+=" 20280730000100_conteo_registros_tardios.sql"
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 # La revisión de turnos de harina redefine una función de HIS-EXT: en la base A va después de todas las anteriores.
