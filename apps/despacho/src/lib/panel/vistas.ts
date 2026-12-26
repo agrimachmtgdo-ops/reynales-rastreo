@@ -27,10 +27,11 @@ export const leerVista = (v: string | undefined): Vista | Apoyo => (VISTAS.some(
 export const esVista = (v: string): v is Vista => VISTAS.some((x) => x.id === v);
 export const nombreVista = (v: string) => [...VISTAS, ...APOYOS].find((x) => x.id === v)?.texto ?? 'Resumen ejecutivo';
 
-export type Parte = 'produccion' | 'balance' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno';
+/** `balance` y `pedidos` son el detalle de Producción y de Comercial: solo se leen en su vista. */
+export type Parte = 'produccion' | 'balance' | 'pedidos' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno';
 /** Qué se lee en cada vista: no se consulta lo que no se va a mostrar. */
 export const PARTES: Record<Vista, Parte[]> = {
-  resumen: ['produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['produccion', 'balance'], inventario: ['inventario'], comercial: ['comercial', 'pendientes'], finanzas: ['finanzas', 'inventario'],
+  resumen: ['produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['produccion', 'balance'], inventario: ['inventario'], comercial: ['comercial', 'pedidos', 'pendientes'], finanzas: ['finanzas', 'inventario'],
   pendientes: ['pendientes'], desempeno: ['desempeno', 'inventario'], riesgos: ['produccion', 'inventario', 'finanzas', 'pendientes'],
 };
 
@@ -49,6 +50,7 @@ export function tarjetaProduccion(d: DatosProduccion | null, p: Periodo): Indica
   if (!con.length) return sinCifra(base, 'registro', d.lineas.some((l) => Number(l.turnos) > 0) ? 'Hay turnos sin producción anotada todavía.' : 'No hay turnos registrados en el período.');
   const [a, ...resto] = con, x = indicadorProduccion(a!, d.previas?.find((l) => l.linea_id === a!.linea_id), p);
   return { ...x, ...(d.sinPrevias && p.previo ? { comparacion: 'No se pudo leer el tramo anterior' } : {}), id: 'produccion', nombre: 'Producción', alcance: a!.linea, enlace: '/inicio?vista=produccion', falta: con.some((l) => Number(l.provisionales) > 0) ? 'validacion' : undefined,
+    ...(new Set(con.map((l) => l.estimado)).size > 1 ? { certeza: 'mixto' as const } : {}), partes: con.map((l) => ({ certeza: l.estimado ? 'estimado' as const : 'declarado' as const, valor: producidoKg(l)!, como: `${l.linea.toLowerCase()}, ${l.estimado ? 'por horas de marcha' : 'en sacos a peso nominal'}` })),
     ademas: `de ${a!.linea.toLowerCase()}${resto.length ? '; aparte, ' : ''}` + resto.map((l) => `${cifra(producidoKg(l)!, 'kg')} de ${l.linea.toLowerCase()}, ${l.estimado ? 'estimados' : 'declarados'}`).join('; '), nota: a!.estimado ? 'La harina se calcula por horas; no es un peso.' : x.nota };
 }
 
@@ -97,6 +99,6 @@ function resumen(d: DatosPanel): Seccion[] {
 function tablaPendientes(lista: Pendiente[]) { return { ...tablaAvisos('pendientes', 'Pendientes de la planta', lista, [...new Set(lista.map((p) => p.modulo))]), nota: undefined, enlace: { t: 'Abrir la bandeja', href: '/pendientes' } }; }
 
 /** Las decisiones como tabla, para el Excel y el PDF. */
-export const tablaDecisiones = (ds: Decision[]): Seccion => ({ titulo: 'Decisiones prioritarias', tablas: [{ id: 'decisiones', titulo: 'Decisiones prioritarias', nota: 'Orden: riesgo de Calidad, impacto, urgencia y fecha.',
-  columnas: [{ t: 'Asunto' }, { t: 'A quién le toca' }, { t: 'Responsable' }, { t: 'Plazo' }, { t: 'Si no se resuelve' }], vacio: 'No hay decisiones pendientes.',
-  filas: ds.map((x) => [{ t: x.titulo, enlace: x.enlace }, { t: DESTINO[x.destino] }, { t: x.responsable }, { t: x.plazo, tono: x.vencido ? 'alerta' as const : undefined }, { t: x.consecuencia }]) }] });
+export const tablaDecisiones = (ds: Decision[]): Seccion => ({ titulo: 'Decisiones prioritarias', tablas: [{ id: 'decisiones', titulo: 'Decisiones prioritarias', nota: 'Orden: riesgo de Calidad, impacto, urgencia y fecha. Contener ahora es la medida inmediata; el plazo es para resolver.',
+  columnas: [{ t: 'Asunto' }, { t: 'A quién le toca' }, { t: 'Responsable' }, { t: 'Plazo para resolver' }, { t: 'Si no se resuelve' }, { t: 'Contener ahora' }], vacio: 'No hay decisiones pendientes.',
+  filas: ds.map((x) => [{ t: x.titulo, enlace: x.enlace }, { t: DESTINO[x.destino] }, { t: x.responsable }, { t: x.plazo, tono: x.vencido ? 'alerta' as const : undefined }, { t: x.consecuencia }, { t: x.contener ?? '—' }]) }] });

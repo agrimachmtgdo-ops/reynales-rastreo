@@ -5,19 +5,22 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Alarma } from '../src/lib/alarmas.ts';
 import { totales } from '../src/lib/despachos.ts';
-import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, ordenarTrabajo, type Pendiente } from '../src/lib/trabajo.ts';
+import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, HORIZONTE_PENDIENTES, ordenarTrabajo, type Pendiente } from '../src/lib/trabajo.ts';
 import { mensajeWhatsApp, responder } from '../src/lib/panel/asistente.ts';
-import { indicadorCobertura as cobVentas, indicadorDespachos, indicadorVentas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
+import { indicadorCobertura as cobVentas, indicadorDespachos, estadoFactura, graficoVentas, indicadorVentas, tablaFacturas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
 import { decisiones } from '../src/lib/panel/decisiones.ts';
 import { causa, seccionesDesempeno } from '../src/lib/panel/desempeno.ts';
 import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, liquidez, margen, tablaSoya, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
 import { capitulos, capitulosDe, hojas } from '../src/lib/panel/informe.ts';
-import { disponibles, escalera, indicadorCobertura, indicadorDisponible, saldosOcultos, seccionesInventario, type DatosInventario } from '../src/lib/panel/inventario.ts';
-import { textoValor, type Indicador, type Seccion } from '../src/lib/panel/modelo.ts';
-import { cambio, comparacionCorta, leerPeriodo, textoComparacion } from '../src/lib/panel/periodo.ts';
-import { balanceDe, faltantes, tablaDosCifras, tablaRespaldo, tablasBalance, type EventoBalance } from '../src/lib/panel/balance.ts';
-import { coberturaPedidos, faltantePorFecha, planLiberado, tablaPedidos, totalCobertura, type PlanPanel } from '../src/lib/panel/cobertura.ts';
+import { disponibles, escalera, indicadorCobertura, indicadorDisponible, saldosOcultos, seccionesInventario, tablaDesglose, tablaLotes, type DatosInventario } from '../src/lib/panel/inventario.ts';
+import { etiqueta, textoPartes, textoValor, type Indicador, type Seccion } from '../src/lib/panel/modelo.ts';
+import { cambio, comparacionCorta, leerPeriodo, textoComparacion, tramos } from '../src/lib/panel/periodo.ts';
+import { balanceDe, faltantes, formaConsumo, tablaComposicion, tablaDosCifras, tablaRespaldo, tablasBalance, type EventoBalance } from '../src/lib/panel/balance.ts';
+import { coberturaPedidos, faltantePorFecha, entregas, planLiberado, tablaPedidos, tablaPlazos, totalCobertura, type PlanPanel } from '../src/lib/panel/cobertura.ts';
 import { indicadorDiferencia, indicadorEntradas, indicadorPlan, indicadorProduccion, indicadorRendimiento, indicadorSoya, mermaKg, seccionesProduccion, tablaTurnos, type DatosProduccion } from '../src/lib/panel/produccion.ts';
+import { conLecturaUnica, lecturaUnica } from '../src/lib/panel/lecturaUnica.ts';
+import { pendientesHisExt } from '../src/lib/hisExtPendientes.ts';
+import { enPiloto } from '../src/lib/panel/piloto.ts';
 import { riesgos } from '../src/lib/panel/riesgos.ts';
 import { MAX_DECISIONES, VISTAS, decisionesDe, secciones, tarjetas, type DatosPanel } from '../src/lib/panel/vistas.ts';
 import { ficticio, mas } from './apoyo/panelFicticio.ts';
@@ -77,13 +80,13 @@ test('rendimiento: no se muestra si la línea es estimada o el balance es provis
   assert.equal(indicadorRendimiento(l!, p).valor, 75);
 });
 test('entradas: el total incluye aditivos y HIS-EXT, y si falta no lo reemplaza la soya sola', () => {
-  const h = produccion.lineas[0]!, e = indicadorEntradas(h, p), y = indicadorSoya(h, p);
+  const h = produccion.lineas[0]!, e = indicadorEntradas(h, produccion, p), y = indicadorSoya(h, produccion, p);
   assert.deepEqual([e.valor, y.valor], [42000, 30000]);
   assert.match(y.nota!, /71,4 %/);
-  const sin = indicadorEntradas({ ...h, materia_prima_kg: 0 }, p);
+  const sin = indicadorEntradas({ ...h, materia_prima_kg: 0 }, produccion, p);
   assert.deepEqual([sin.valor, sin.falta], [null, 'validacion']);
   assert.match(sin.nota!, /Solo figura la soya/);
-  assert.deepEqual([indicadorEntradas({ ...h, materia_prima_kg: 0, soya_kg: 0 }, p).valor, textoValor(indicadorSoya({ ...h, soya_kg: 0 }, p))], [null, 'Pendiente de registro']);
+  assert.deepEqual([indicadorEntradas({ ...h, materia_prima_kg: 0, soya_kg: 0 }, produccion, p).valor, textoValor(indicadorSoya({ ...h, soya_kg: 0 }, produccion, p))], [null, 'Pendiente de registro']);
   const his = seccionesProduccion(produccion, p, HOY).flatMap((s) => s.indicadores ?? []).filter((i) => i.id.startsWith('his'));
   assert.ok(his.length === 2 && his.every((i) => i.valor === null));
 });
@@ -101,7 +104,7 @@ test('balance: cuenta todos los insumos, no llama consumo faltante a la diferenc
 });
 test('balance: el total del período es la suma de sus días y de sus turnos', () => {
   for (const l of produccion.lineas) {
-    const [dia, turno] = tablasBalance(l, produccion.turnos, f.eventos as never, []);
+    const [, dia, turno] = tablasBalance(l, produccion.turnos, f.eventos as never, []);
     for (const k of [4, 5, 7, 8]) { const v = (r: typeof dia) => r!.filas.reduce((s, x) => s + (x[0]!.t === 'Todo el período' ? 0 : x[k]!.v ?? 0), 0); assert.equal(v(dia), dia!.filas[0]![k]!.v); assert.equal(v(turno), dia!.filas[0]![k]!.v); }
   }
 });
@@ -262,8 +265,9 @@ test('una lectura fallida no se muestra como cero ni como falta de registro', ()
 });
 test('faltante por fecha: acumula lo pedido y solo cuenta el plan ya liberado ese día', () => {
   const d = (dias: number, kg: number) => ({ base: f.ids.P1, producto: 'Producto A', fecha: mas(HOY, dias), kg });
-  const x = faltantePorFecha(plan([{ fecha: HOY, kg: 4000 }, { fecha: mas(HOY, 3), kg: 6000 }], { demanda: [d(-2, 5000), d(2, 6000), d(9, 10000)] }), new Map([[f.ids.P1, 3000]]), HOY);
+  const x = faltantePorFecha(plan([{ fecha: HOY, kg: 4000 }, { fecha: mas(HOY, 3), kg: 6000 }], { demanda: [d(-2, 5000), d(2, 6000), d(9, 10000)] }), new Map([[f.ids.P1, { sacos: 1000, granel: 500, espera: 1500 }]]), HOY);
   assert.deepEqual(x.map((y) => [y.fecha, y.pide, y.plan, y.falta]), [[HOY, 5000, 0, 2000], [mas(HOY, 2), 11000, 4000, 4000], [mas(HOY, 9), 21000, 10000, 8000]]);
+  assert.deepEqual(x.map((y) => [y.hoySacos, y.siEnvasa, y.siLibera]), [[4000, 3500, 2000], [10000, 9500, 8000], [20000, 19500, 18000]], 'cada escenario supone cumplido el anterior');
 });
 test('pedidos: con el conteo a ciegas solo se ve lo pedido', () => {
   const t = tablaPedidos(coberturaPedidos(f.compromisos as never, plan([]), HOY), true);
@@ -387,12 +391,12 @@ test('WhatsApp: a un grupo no van montos ni nombres, y no hay código que envíe
 });
 
 test('el panel solo lee: ninguna escritura, ningún envío y ningún servicio externo en su código', () => {
-  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts']) {
+  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts', 'lib/panel/piloto.ts']) {
     const t = leer(r);
     assert.doesNotMatch(t, /\.(insert|update|upsert|delete)\(|alarmas_refrescar|fetch\(|'use server'|functions\.invoke/, r);
   }
   assert.match(leer('lib/panel/panelServidor.ts'), /refrescar: false/);
-  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /refrescar: false/);
+  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /refrescar: !enPanel/);
 });
 test('enlaces: cada «Ver detalle» del panel abre una pantalla que existe', () => {
   const dir = new URL('../src/lib/panel/', import.meta.url), rutas = new Set(readdirSync(dir).flatMap((a) => [...readFileSync(new URL(a, dir), 'utf8').matchAll(/['`](\/[a-z][a-z/-]*[a-z])(?=['?`])/g)].map((m) => m[1]!)));
@@ -401,13 +405,13 @@ test('enlaces: cada «Ver detalle» del panel abre una pantalla que existe', () 
 });
 test('apagado por defecto: sin la variable no hay entrada en el menú y la pantalla lleva al Inicio de siempre', () => {
   assert.match(leer('lib/panel/panelServidor.ts'), /NEXT_PUBLIC_PANEL_GERENCIAL === '1'/);
-  assert.match(leer('app/(panel)/inicio/page.tsx'), /if \(!vePanel\(permisos\)\) redirect\('\/'\)/);
+  assert.match(leer('app/(panel)/inicio/page.tsx'), /if \(!acceso\) redirect\('\/'\)/);
 });
-test('menú: el panel se agrega solo prendido y solo a Gerencia; «Mi trabajo de hoy» queda igual', () => {
-  const inicio = (prendido: boolean, perfil: string) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e',
-    `const m = await import('./src/lib/menu.ts'), p = await import('./src/lib/perfiles.ts'); console.log(JSON.stringify((m.modulosPara(p.permisosDe(['${perfil}'])).find((g) => g.titulo === 'Inicio')?.enlaces ?? []).map((e) => e.href)));`],
+test('menú: el panel se agrega solo prendido, a Gerencia y dentro del piloto; «Mi trabajo de hoy» queda igual', () => {
+  const inicio = (prendido: boolean, perfil: string, piloto = true) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const m = await import('./src/lib/menu.ts'), p = await import('./src/lib/perfiles.ts'); console.log(JSON.stringify((m.modulosPara({ ...p.permisosDe(['${perfil}']), panelPiloto: ${piloto} }).find((g) => g.titulo === 'Inicio')?.enlaces ?? []).map((e) => e.href)));`],
   { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, NEXT_PUBLIC_PANEL_GERENCIAL: prendido ? '1' : '' }, encoding: 'utf8' }).stdout);
-  for (const x of ['administrador', 'gerencia']) { assert.deepEqual(inicio(true, x), ['/inicio', '/pendientes']); assert.deepEqual(inicio(false, x), ['/pendientes']); }
+  for (const x of ['administrador', 'gerencia']) { assert.deepEqual(inicio(true, x), ['/inicio', '/pendientes']); assert.deepEqual(inicio(false, x), ['/pendientes']); assert.deepEqual(inicio(true, x, false), ['/pendientes']); }
   assert.deepEqual(inicio(true, 'comercial'), ['/pendientes']);
 });
 
@@ -416,4 +420,122 @@ test('si el plan no se pudo leer, no se afirma que algo está fuera del plan', (
   assert.match(xs.find((x) => x.sinPlan > 0)!.motivo, /no se pudo leer el plan/);
   const fila = tablaPedidos(xs, false).filas.find((x) => x[0]!.t === 'PED-2')!;
   assert.deepEqual([fila[8]!.v, fila[9]!.v], [null, null]);
+});
+
+test('clasificación: cada consumo dice cómo se obtuvo y un cierre que iguala la entrada a la salida no comprueba nada', () => {
+  const e = (x: Partial<EventoBalance>): EventoBalance => ({ turno_id: 'a', tipo: 'consumo', clase: 'materia_prima', destino: null, kg: 100, estimada: false, ...x });
+  assert.deepEqual([e({}), e({ estimada: true }), e({ estimada: true, asiento_estimado: true }), e({ cierre_dia_id: 'c', cierre: null }), e({ cierre_dia_id: 'c', cierre: { consumo_medido_kg: null, consumo_fuente: null } }), e({ cierre_dia_id: 'c', cierre: [{ consumo_medido_kg: 100, consumo_fuente: 'bascula' }] }), e({ cierre_dia_id: 'c', cierre: { consumo_medido_kg: 100, consumo_fuente: 'nivel_silo' } })].map(formaConsumo),
+    ['turno', 'aproximado', 'receta', 'repartido', 'repartido', 'pesado', 'turno']);
+  const h = produccion.lineas[0]!, i = indicadorEntradas(h, produccion, p);
+  assert.deepEqual([i.certeza, i.falta], ['mixto', 'validacion']);
+  assert.equal(i.partes!.reduce((a, x) => a + x.valor, 0), i.valor, 'las partes suman la cifra');
+  assert.equal(etiqueta(i), 'Mixto · pendiente de validación');
+  assert.match(textoPartes(i), new RegExp(`Declarado ${kilos(8000)} kg, anotado por el turno; Estimado ${kilos(34000)} kg`));
+  assert.equal(indicadorSoya(h, produccion, p).certeza, 'estimado');
+  assert.equal(indicadorSoya(produccion.lineas[1]!, produccion, p).certeza, 'declarado');
+  assert.deepEqual([indicadorEntradas(h, { ...produccion, eventos: null }, p).falta, indicadorEntradas(h, { ...produccion, eventos: null }, p).certeza], ['validacion', 'estimado'], 'sin los registros no se da por declarado');
+});
+test('clasificación: la pantalla, el Excel y el asistente dicen las mismas partes', () => {
+  const x = secciones('produccion', panel).flatMap((s) => s.indicadores ?? []).find((i) => i.id === 'entradas-harina')!, fila = hojas(capitulos(['produccion'], panel, []), ['T'])[0]!.filas.find((r) => r[2] === x.nombre)!;
+  assert.ok(textoPartes(x).length > 0 && fila.includes(textoPartes(x)));
+  const prod = tarjetas(panel)[1]!;
+  assert.equal(prod.certeza, 'mixto');
+  assert.match(responder('¿Cómo va la producción?', secciones('resumen', panel), [])!.frases.join(' '), /Estimado .* kg, harina integral, por horas de marcha; Declarado .* kg, soya para leche/);
+});
+test('balance: la composición separa entradas por método y salidas por camino, y lo envasado desde silo no se suma', () => {
+  const h = produccion.lineas[0]!, t = tablaComposicion(h, produccion.turnos, f.eventos as never, []), v = (r: RegExp) => t.filas.filter((x) => r.test(x[0]!.t)).map((x) => x[1]!.v ?? null);
+  assert.equal(v(/^Entra /).reduce<number>((a, b) => a + (b ?? 0), 0), v(/^Total que entró/)[0]);
+  assert.equal(v(/^(Sale|Pasa) /).reduce<number>((a, b) => a + (b ?? 0), 0), v(/^Total que salió/)[0]);
+  assert.deepEqual([v(/^Total que salió/)[0], v(/^Diferencia/)[0], v(/envasado desde silo/)[0]], [40000, 2000, 6000]);
+  assert.match(t.filas.find((x) => x[0]!.t === 'Rendimiento aparente')![3]!.t, /no mide el rendimiento de la planta/);
+  assert.doesNotMatch(JSON.stringify(t), /merma real/);
+  const l = produccion.lineas[1]!, tabla = tablasBalance(l, produccion.turnos, f.eventos as never, [])[1]!;
+  assert.deepEqual([tabla.filas[0]![2]!.v, tabla.filas[0]![2]!.t], [null, 'Nada anotado'], 'un insumo que nadie anotó no es un cero comprobado');
+});
+test('inventario: el desglose y los lotes suman la existencia, y ningún kilo está en dos estados', () => {
+  const t = tablaDesglose(inventario), tot = t.filas.filter((r) => r[0]!.t.startsWith('Total ')), det = t.filas.filter((r) => !r[0]!.t.startsWith('Total ')), col = (rs: typeof t.filas, k: number) => rs.reduce((a, r) => a + (r[k]!.v ?? 0), 0), x = escalera(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres);
+  for (const k of [3, 4, 5, 6, 7, 8]) assert.equal(col(det, k), col(tot, k));
+  assert.deepEqual([col(tot, 4), col(tot, 8), col(tot, 10)], [x.total, x.reservado, x.libre]);
+  assert.equal(det.find((r) => r[1]!.t === 'especial')?.[0]!.t, 'Producto A', 'la clase se separa del producto');
+  for (const r of tablaLotes(inventario).filas) assert.equal(r[4]!.v, r[5]!.v! + r[6]!.v! + r[7]!.v! + r[8]!.v!);
+});
+test('plazos: el atraso es solo lo que ya debía estar cargado; el contrato vence en su propia fecha', () => {
+  const z = { contratoKg: 100000, final: mas(HOY, 30), envios: [-10, -5, 4, 30].map((d) => ({ fecha: mas(HOY, d), kg: 25000 })) };
+  assert.deepEqual(entregas(z, 75000, HOY), { cargado: 25000, atrasado: 25000, proxima: mas(HOY, -5), final: mas(HOY, 30) });
+  assert.deepEqual(entregas(z, 50000, HOY), { cargado: 50000, atrasado: 0, proxima: mas(HOY, 4), final: mas(HOY, 30) });
+  const c = { ...f.compromisos[0]!, fecha: mas(HOY, -6), reservado_kg: 0, por_reservar_kg: 75000, disponible_kg: 0, faltante_kg: 75000, por_liberar_kg: 0, por_producir_kg: 75000 }, pl = plan([], { plazos: new Map([[c.id, z]]) }), x = coberturaPedidos([c] as never[], pl, HOY)[0]!;
+  assert.match(x.motivo, /25\.000 kg atrasados de 75\.000 kg/);
+  assert.equal(tablaPlazos([x], pl.plazos!).filas[0]![7]!.t, x.entregas!.final.split('-').reverse().join('/'));
+  const sinEnvio = coberturaPedidos([{ ...c, por_reservar_kg: 1000 }] as never[], plan([], { plazos: new Map([[c.id, { contratoKg: 1000, final: mas(HOY, -9), envios: [] }]]) }), HOY)[0]!;
+  assert.match(sinEnvio.motivo, /sin ningún envío programado. Confirme si ya se entregó por otra vía/);
+});
+test('facturas: que falte el registro no prueba que no se emitió', () => {
+  const c = (id: string, factura: string | null, salida: string | null = 'x') => ({ id, factura, salida, toneladas: 10 }), reg = new Set(['a']);
+  assert.deepEqual([c('a', null), c('b', '73'), c('c', null), c('d', '0'), c('e', 'SIN FACTURA'), c('f', null, null)].map((x) => estadoFactura(x, reg)), ['registrada', 'externa', 'verificar', 'verificar', 'verificar', 'pendiente']);
+  const t = tablaFacturas([c('a', null), c('b', '73'), c('c', null)] as never, reg);
+  assert.deepEqual(t.filas.map((r) => r[1]!.v), [1, 1, 0, 1]);
+});
+test('piloto: hace falta estar en la lista; vacía, mal escrita o sin usuario no entra nadie', () => {
+  const a = '00000000-0000-4000-8000-00000000000a', b = '00000000-0000-4000-8000-00000000000b';
+  assert.deepEqual([enPiloto(a, a), enPiloto(a.toUpperCase(), ` ${b}, ${a} `), enPiloto(b, a), enPiloto(a, undefined), enPiloto(a, ''), enPiloto(a, '*'), enPiloto(a, a.slice(0, 20)), enPiloto(null, a), enPiloto('', '')], [true, true, false, false, false, false, false, false, false]);
+  const s = leer('lib/panel/panelServidor.ts');
+  assert.match(s, /if \(!PANEL_GERENCIAL \|\| !permisos\.vePendientes\) return null;[\s\S]{0,120}auth\.getUser\(\)[\s\S]{0,120}enPiloto\(data\.user\?\.id, process\.env\.PANEL_GERENCIAL_PILOTO\)/);
+  assert.match(s, /leerPanel\(supabase: Cliente, \{ permisos \}: Acceso,/, 'sin la comprobación del servidor no se puede leer');
+  assert.match(leer('lib/panel/informeServidor.ts'), /const acceso = await accesoPanel\(supabase, permisos\);\s+if \(!acceso\) return \{ ok: false/);
+  for (const r of ['app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Vistas.tsx', 'lib/menu.ts']) assert.doesNotMatch(leer(r), /PANEL_GERENCIAL_PILOTO/, 'la lista no sale del servidor');
+});
+test('lecturas: la misma consulta se pide una vez por página, y cada persona tiene la suya', async () => {
+  let n = 0;
+  const base = async (u: unknown, o?: RequestInit) => new Response(JSON.stringify({ n: ++n, u: String(u), c: o?.body ?? null })), leerUna = lecturaUnica(base as never);
+  const [a, b] = await Promise.all([leerUna('http://x/r', { method: 'POST', body: '{}' }), leerUna('http://x/r', { method: 'POST', body: '{}' })]);
+  assert.deepEqual([(await a.json()).n, (await b.json()).n, n], [1, 1, 1]);
+  await leerUna('http://x/r', { method: 'POST', body: '{"p":1}' }); await leerUna('http://x/r', { headers: { accept: 'otro' } });
+  assert.equal(n, 3);
+  const uno = { rest: { fetch: base } }, dos = { rest: { fetch: base } };
+  conLecturaUnica(uno); conLecturaUnica(uno); conLecturaUnica(dos);
+  assert.notEqual(uno.rest.fetch, dos.rest.fetch);
+  await uno.rest.fetch('http://x/r'); await dos.rest.fetch('http://x/r'); await uno.rest.fetch('http://x/r');
+  assert.equal(n, 5, 'dos personas, dos lecturas; la repetida no vuelve a la base');
+});
+test('pendientes: el panel mira los mismos días que la bandeja y contener no es resolver', () => {
+  assert.equal(HORIZONTE_PENDIENTES, 7);
+  assert.match(leer('lib/trabajoServidor.ts'), /dias = HORIZONTE_PENDIENTES/);
+  assert.match(leer('lib/panel/panelServidor.ts'), /leerTrabajo\(supabase, permisos, hoy, \{ refrescar: false \}\)/);
+  const una = (tipo: string) => decisiones([{ ...lista[0]!, tipo, clave: tipo }])[0]!;
+  assert.match(una('liberado_sin_inspeccion').contener!, /no dejarlo salir/);
+  assert.equal(una('mercado_por_revisar').contener, undefined);
+});
+
+test('períodos largos: los tramos cubren todo el año, sin repetir ni saltar un día, y ninguno pasa de 93', () => {
+  const ts = tramos({ desde: '2026-01-01', hasta: '2026-12-26' }), largo = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 864e5 + 1;
+  assert.deepEqual([ts[0]!.p_desde, ts.at(-1)!.p_hasta], ['2026-01-01', '2026-12-26']);
+  assert.equal(ts.reduce((s, x) => s + largo(x.p_desde, x.p_hasta), 0), 360);
+  assert.ok(ts.every((x) => largo(x.p_desde, x.p_hasta) <= 93));
+  ts.slice(1).forEach((x, i) => assert.equal(x.p_desde, mas(ts[i]!.p_hasta, 1)));
+  assert.equal(tramos({ desde: HOY, hasta: HOY }).length, 1);
+});
+test('conteo a ciegas: la bandeja del panel no dibuja el detalle de los avisos, donde puede haber un saldo', () => {
+  assert.match(leer('app/(panel)/inicio/page.tsx'), /ciegas = await conteoACiegas\(supabase, permisos\);[\s\S]{0,120}sinDetalle=\{ciegas\}/);
+  assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /p\.detalle && !sinDetalle/);
+  assert.match(leer('lib/panel/panelServidor.ts'), /silos: error \? null/, 'sin respuesta de la base se supone que cuenta a ciegas');
+});
+test('plan: de madrugada lo producido se resta del día de planta, y cada producto espera sus propios días de liberación', () => {
+  const pl = plan([{ fecha: HOY, kg: 20000 }], { dia: mas(HOY, -1), producidoHoy: new Map([[f.ids.P1, 15000]]), diasLiberacion: new Map([[f.ids.P1, 2]]) });
+  assert.deepEqual(planLiberado(pl, HOY).get(f.ids.P1), [{ listo: mas(HOY, 2), kg: 20000 }]);
+  assert.match(leer('lib/panel/panelServidor.ts'), /diasLiberacion: new Map\(x\.catalogo\.map/, 'también los productos que nadie planifica');
+});
+test('HIS-EXT: el turno de un día anterior está fuera de plazo, no «sin plazo»', () => {
+  const t = (fecha: string) => ({ turno_id: fecha, fecha, linea: 'Harina', turno: null, estado: 'cerrado' as const, responsable: null, cerrado_en: null, pendiente_kg: 10, silo_his: null, silo_soya: null }), xs = pendientesHisExt([t(mas(HOY, -3)), t(HOY)], HOY), z = contarPlazos(xs, HOY);
+  assert.deepEqual([z.vencidos, z.hoy, z.sinPlazo], [1, 1, 0]);
+});
+
+test('avisos: un día con ventas solo en dólares no es falta de registro, y los big bags dicen que no toman harina de silo', () => {
+  const v = { ...f.facturas[0]!, estado: 'vigente' } as never as Record<string, unknown>, g = graficoVentas({ facturas: [{ ...v, moneda: 'USD' }] as never })!;
+  assert.equal(g.puntos[0]!.real, 0); assert.match(g.nota!, /solo en dólares/);
+  const c = { ...f.compromisos[0]!, presentacion: 'big_bag_1200', reservado_kg: 0, por_reservar_kg: 1000, disponible_kg: 0, faltante_kg: 1000, por_liberar_kg: 0, por_producir_kg: 1000 }, xs = coberturaPedidos([c] as never[], plan([]), HOY);
+  assert.match(tablaPedidos(xs, false).nota!, /big bags no toman harina de silo/); assert.doesNotMatch(tablaPedidos(xs, true).nota!, /big bags/);
+});
+
+test('PDF: el pie se mide desde arriba; anclado abajo, algunos largos de página hacían fallar el archivo entero', () => {
+  assert.match(leer('lib/pdf/PanelPdf.tsx'), /pie: \{ position: 'absolute', left: 28, right: 28, top: 578,/);
 });

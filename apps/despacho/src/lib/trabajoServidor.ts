@@ -10,13 +10,13 @@ import type { Permisos } from '@/lib/perfiles';
 import { pendientesHisExt, type TurnoPorDeclarar } from '@/lib/hisExtPendientes';
 import { COLUMNAS_TAREA, type Tarea } from '@/lib/tareas';
 import { monto } from '@/lib/tesoreria';
-import { deAlarma, diaLaPaz, ordenarTrabajo, responsable, sumarDias, type Pendiente } from '@/lib/trabajo';
+import { HORIZONTE_PENDIENTES, deAlarma, diaLaPaz, ordenarTrabajo, responsable, sumarDias, type Pendiente } from '@/lib/trabajo';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
 /** Lee los pendientes que la base deja ver a este usuario. Cada fuente que falla se nombra en «sinLeer»; las demás se muestran. */
 /** `refrescar: false` lee sin escribir nada (las alarmas igual se revisan solas cada minuto); `dias` es hasta dónde mira los vencimientos. */
-export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string, { refrescar = true, dias = 7 }: { refrescar?: boolean; dias?: number } = {}): Promise<{ lista: Pendiente[]; sinLeer: string[] }> {
+export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string, { refrescar = true, dias = HORIZONTE_PENDIENTES }: { refrescar?: boolean; dias?: number } = {}): Promise<{ lista: Pendiente[]; sinLeer: string[] }> {
   const sinLeer: string[] = [];
   const { data: sesion } = await supabase.auth.getUser();
   const yo = sesion.user?.id ?? null;
@@ -75,7 +75,7 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string, {
       ...cobrar, ...pagar,
       ...(lotes > 0 ? [{ clave: 'soya-sin-precio', titulo: `${lotes} ${lotes === 1 ? 'lote' : 'lotes'} de soya sin precio`, detalle: kilos(kg), modulo: 'Compras y Acopio', ...responsable('Compras'),
         plazo: null, vencido: false, prioridad: 'media' as const, accion: 'Ver lotes', enlace: '/erp/soya', mio: false }] : []),
-      ...(camiones > 0 ? [{ clave: 'por-facturar', titulo: `${camiones} ${camiones === 1 ? 'camión' : 'camiones'} sin factura`, detalle: null, modulo: 'Comercial y Ventas', ...responsable('Comercial'),
+      ...(camiones > 0 ? [{ clave: 'por-facturar', titulo: `${camiones} ${camiones === 1 ? 'camión' : 'camiones'} sin factura registrada`, detalle: null, modulo: 'Comercial y Ventas', ...responsable('Comercial'),
         plazo: null, vencido: false, prioridad: 'media' as const, accion: 'Facturar', enlace: '/erp/cobros/por-facturar', mio: false }] : []),
     ];
   };
@@ -84,7 +84,7 @@ export async function leerTrabajo(supabase: Cliente, p: Permisos, hoy: string, {
     if (!p.operaPlanta && !p.veBalance) return [];
     const { data, error } = await supabase.rpc('his_ext_por_declarar');
     if (error) { sinLeer.push('las declaraciones de HIS-EXT'); return []; }
-    return pendientesHisExt((data ?? []) as TurnoPorDeclarar[]);
+    return pendientesHisExt((data ?? []) as TurnoPorDeclarar[], hoy);
   };
   const partes = await Promise.all([alarmas(), tareas(), firmas(), vencimientos(), hisExt()]);
   return { lista: ordenarTrabajo(partes.flat()), sinLeer };

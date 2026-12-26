@@ -6,8 +6,8 @@ import { fechaBo } from '../fechas.ts';
 import { resumenCumplimiento, type Cumplimiento } from '../planAprobado.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
 import type { TurnoManoObra } from '../manoObra.ts';
-import { balancePeriodo, faltantes, tablaDosCifras, tablaRespaldo, tablasBalance, type EnProceso, type EventoBalance } from './balance.ts';
-import { FALTA, cifra, kgCelda, num, sinCifra, suma, type CeldaTabla, type Falta, type Grafico, type Indicador, type Seccion, type Tabla } from './modelo.ts';
+import { balancePeriodo, faltantes, partesConsumo, tablaDosCifras, tablaRespaldo, tablasBalance, type EnProceso, type EventoBalance } from './balance.ts';
+import { FALTA, certezaDe, cifra, kgCelda, num, sinCifra, suma, type CeldaTabla, type Falta, type Grafico, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 import { cambio, textoTramo, type Periodo } from './periodo.ts';
 
 /** Turno de turnos_produccion(). */
@@ -62,19 +62,25 @@ function declarado(id: string, nombre: string, l: ResumenLinea, kg: unknown, p: 
 /** Pérdida de verdad. La base junta en «merma» todo lo que no fue producto: aquí se quitan HIS-EXT y descarte, que tienen su propio renglón. */
 export const mermaKg = (l: Pick<ResumenLinea, 'merma_kg' | 'his_ext_kg' | 'descarte_kg'>): number | null => { const v = (num(l.merma_kg) ?? 0) - (num(l.his_ext_kg) ?? 0) - (num(l.descarte_kg) ?? 0); return v > 0.5 ? Math.round(v * 10) / 10 : null; };
 
+/** Cómo se obtuvo un consumo. Sin los registros no se puede saber: queda por validar y nunca se da por declarado. */
+function origen(l: ResumenLinea, d: Pick<DatosProduccion, 'eventos' | 'turnos'>, clase?: (c: string | null) => boolean): Pick<Indicador, 'certeza' | 'partes' | 'falta'> {
+  if (!d.eventos) return { certeza: 'estimado', falta: 'validacion' };
+  const partes = partesConsumo(d.eventos, new Set(d.turnos.filter((t) => t.linea_id === l.linea_id).map((t) => t.id)), clase), certeza = certezaDe(partes);
+  return { certeza, partes, falta: certeza === 'medido' ? undefined : partes.some((x) => x.certeza === 'estimado') || Number(l.provisionales) > 0 ? 'validacion' : undefined };
+}
 /** Todo lo que entró a la línea: soya, aditivos y HIS-EXT que vuelve. Si falta el total no se lo reemplaza por la soya sola. */
-export function indicadorEntradas(l: ResumenLinea, p: Periodo): Indicador {
+export function indicadorEntradas(l: ResumenLinea, d: Pick<DatosProduccion, 'eventos' | 'turnos'>, p: Periodo): Indicador {
   const base = { id: `entradas-${l.codigo ?? l.linea_id}`, nombre: `Todo lo que entró, ${rotulo(l)}`, unidad: 'kg' as const, certeza: 'declarado' as const, alcance: 'Soya, aditivos y HIS-EXT que vuelve', fuente: FUENTE, corte: textoTramo(p), enlace: '/produccion/balance' };
   const total = num(l.materia_prima_kg), soya = num(l.soya_kg);
-  if (total) return { ...base, valor: total, falta: Number(l.provisionales) > 0 ? 'validacion' : undefined, tono: 'neutro' };
+  if (total) return { ...base, valor: total, ...origen(l, d), tono: 'neutro' };
   if (soya) return sinCifra(base, 'validacion', `Solo figura la soya (${cifra(soya, 'kg')}); falta el total de lo que entró.`);
   return sinCifra(base, 'registro', (producidoKg(l) ?? 0) > 0 ? `Hay ${cifra(producidoKg(l)!, 'kg')} producidos y ninguna entrada registrada.` : 'Ningún turno del período lo registró.');
 }
 /** La soya sola. Es una parte de lo que entra: no se compara con la producción. */
-export function indicadorSoya(l: ResumenLinea, p: Periodo): Indicador {
+export function indicadorSoya(l: ResumenLinea, d: Pick<DatosProduccion, 'eventos' | 'turnos'>, p: Periodo): Indicador {
   const base = { id: `soya-${l.codigo ?? l.linea_id}`, nombre: `Soya consumida, ${rotulo(l)}`, unidad: 'kg' as const, certeza: 'declarado' as const, alcance: 'Solo la soya, sin aditivos ni HIS-EXT', fuente: FUENTE, corte: textoTramo(p), enlace: '/produccion/mezcla' };
   const soya = num(l.soya_kg), total = num(l.materia_prima_kg);
-  return soya ? { ...base, valor: soya, nota: total && total > soya ? `Es el ${cifra((soya / total) * 100, '%')} de lo que entró.` : undefined, tono: 'neutro' } : sinCifra(base, 'registro', 'Ningún turno del período la registró.');
+  return soya ? { ...base, valor: soya, ...origen(l, d, (c) => c === 'materia_prima'), nota: total && total > soya ? `Es el ${cifra((soya / total) * 100, '%')} de lo que entró.` : undefined, tono: 'neutro' } : sinCifra(base, 'registro', 'Ningún turno del período la registró.');
 }
 /** Lo que entró menos lo que salió, con todos los insumos. Mientras falten registros es provisional y no se llama consumo faltante. */
 export function indicadorDiferencia(l: ResumenLinea, d: DatosProduccion, p: Periodo): Indicador {
@@ -82,7 +88,7 @@ export function indicadorDiferencia(l: ResumenLinea, d: DatosProduccion, p: Peri
   if (!d.eventos) return sinCifra(base, 'lectura', 'No se pudieron leer los registros de los turnos.');
   const ts = d.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto'), b = balancePeriodo(ts, d.eventos, l.estimado, d.proceso ?? []), fs = faltantes(l, d.turnos, d.eventos, d.proceso ?? null);
   if (b.diferencia === null) return sinCifra(base, 'insuficiente', 'No hay entradas registradas.');
-  return { ...base, valor: b.diferencia, falta: fs.length ? 'validacion' : undefined, meta: `${cifra((b.diferencia / b.entra) * 100, '%')} de lo que entró`, nota: `Balance ${fs.length ? 'provisional' : 'completo'}. Puede ser producto en proceso, humedad que se pierde o un registro que falta.${b.sinEntradas > 0 ? ` No cuenta ${cifra(b.sinEntradas, 'kg')} producidos en días sin entradas anotadas.` : ''}`, tono: 'neutro' };
+  return { ...base, valor: b.diferencia, falta: fs.length ? 'validacion' : undefined, meta: `${cifra((b.diferencia / b.entra) * 100, '%')} de lo que entró`, nota: `No es merma comprobada: balance ${fs.length ? 'provisional' : 'completo'}. Puede ser producto en proceso, humedad que se pierde o un registro que falta.${b.sinEntradas > 0 ? ` No cuenta ${cifra(b.sinEntradas, 'kg')} producidos en días sin entradas anotadas.` : ''}`, tono: 'neutro' };
 }
 
 /** Producción contra el plan aprobado: los mismos totales que Cumplimiento del plan (días cerrados, sin hoy). */
@@ -154,7 +160,7 @@ export function seccionesProduccion(d: DatosProduccion, p: Periodo, hoy: string)
     ...d.lineas.map((l): Seccion => ({
       titulo: l.linea, nota: d.oculto ? `${d.oculto.nota} Tampoco se muestran consumos ni envasado, porque con ellos se deduce un saldo.` : l.estimado ? 'Producción estimada por horas. Envasar es trasladar de silo a saco: no es otra producción.' : 'Producción declarada en sacos.',
       indicadores: ver([
-        indicadorEntradas(l, p), indicadorSoya(l, p), ...(d.eventos !== undefined ? [indicadorDiferencia(l, d, p)] : []), indicadorRendimiento(l, p), horas(l),
+        indicadorEntradas(l, d, p), indicadorSoya(l, d, p), ...(d.eventos !== undefined ? [indicadorDiferencia(l, d, p)] : []), indicadorRendimiento(l, p), horas(l),
         ...(l.estimado && l.harina ? [((): Indicador => {
           const v = num(l.harina.envasado_silo_kg), base = { id: 'envasado', nombre: 'Harina envasada desde silo', unidad: 'kg' as const, certeza: 'declarado' as const, alcance: 'Traslado a sacos o big bags; no suma a la producción', fuente: 'Envasado', corte: textoTramo(p), enlace: '/produccion/envasado' };
           return v ? { ...base, valor: v, tono: 'neutro' } : sinCifra(base, 'registro', 'No hay envasados registrados en el período.');

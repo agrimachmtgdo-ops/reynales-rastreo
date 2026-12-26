@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CERTEZA, DESTINO, FALTA, cifra, etiqueta, textoValor, type CeldaTabla, type Decision, type Destino, type Fuente, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
+import { CERTEZA, DESTINO, FALTA, cifra, etiqueta, textoPartes, textoValor, type CeldaTabla, type Decision, type Destino, type Fuente, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
 import { comparacionCorta, textoComparacion, textoTramo, type Periodo } from '@/lib/panel/periodo';
 
 /** Piezas del Panel gerencial. Solo dibujan lo que ya viene calculado en lib/panel. */
@@ -29,6 +29,9 @@ export function TarjetaPrincipal({ i, p }: { i: Indicador; p: Periodo }) {
   );
 }
 
+/** La primera oración: lo demás se lee en «Estado de la información». */
+const corta = (t: string) => t.split(/(?<=[a-záéíóú0-9)%]\.)\s/)[0]!;
+
 /** Indicador de una vista. La fuente y la fecha van en «Estado de la información». */
 export function Tarjeta({ i, seccion = '' }: { i: Indicador; seccion?: string }) {
   const e = etiqueta(i) && breve(i), t = i.tono ?? 'neutro', nombre = seccion && i.nombre.endsWith(`, ${seccion.toLowerCase()}`) ? i.nombre.slice(0, -seccion.length - 2) : i.nombre;
@@ -38,8 +41,9 @@ export function Tarjeta({ i, seccion = '' }: { i: Indicador; seccion?: string })
       <p className={i.valor === null ? 'pg-valor pg-falta' : 'pg-valor'}>{textoValor(i)}</p>
       {i.ademas && <p className="pg-ademas">{i.ademas}</p>}
       {e && <p className={`pg-etiqueta${i.falta ? ' provisional' : ''}`}>{e}</p>}
+      {(i.partes?.length ?? 0) > 1 && <p className="pg-comparacion">{textoPartes(i)}.</p>}
       {(i.meta || i.comparacion) && <p className="pg-comparacion">{[i.meta, i.comparacion].filter(Boolean).join('. ')}</p>}
-      <p className="pg-nota">{i.nota ?? i.alcance}</p>
+      <p className="pg-nota">{corta(i.nota ?? i.alcance)}</p>
     </article>
   );
 }
@@ -54,7 +58,7 @@ export function EstadoInformacion({ indicadores, fuentes, p }: { indicadores: In
       <ul className="pg-fuentes" aria-label="Última actualización por fuente">{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>
       <div className="tabla-desplazable"><table className="pg-tabla pg-apilable">
         <thead><tr><th>Indicador</th><th>Estado</th><th>Qué abarca y qué falta</th><th>Fuente</th><th>Fecha del dato</th></tr></thead>
-        <tbody>{indicadores.map((i) => <tr key={i.id}><td data-t="Indicador">{i.nombre}</td><td data-t="Estado">{i.valor === null ? FALTA[i.falta ?? 'insuficiente'] : etiqueta(i)}</td><td data-t="Qué abarca">{[i.alcance && `${i.alcance}.`, i.nota].filter(Boolean).join(' ')}</td><td data-t="Fuente">{i.fuente}</td><td data-t="Fecha">{i.corte}</td></tr>)}</tbody>
+        <tbody>{indicadores.map((i) => <tr key={i.id}><td data-t="Indicador">{i.nombre}</td><td data-t="Estado">{i.valor === null ? FALTA[i.falta ?? 'insuficiente'] : etiqueta(i)}</td><td data-t="Qué abarca">{[textoPartes(i) && `${textoPartes(i)}.`, i.alcance && `${i.alcance}.`, i.nota].filter(Boolean).join(' ')}</td><td data-t="Fuente">{i.fuente}</td><td data-t="Fecha">{i.corte}</td></tr>)}</tbody>
       </table></div>
     </details>
   );
@@ -95,7 +99,7 @@ const Celda = ({ c }: { c: CeldaTabla }) => {
 export function TablaPanel({ t }: { t: Tabla }) {
   const cuerpo = (
     <>
-      {t.nota && <p className="pg-nota">{t.nota}</p>}
+      {t.nota && (t.nota.length > 110 ? <details className="pg-ayuda"><summary>Cómo leer esta tabla</summary><p className="pg-nota">{t.nota}</p></details> : <p className="pg-nota">{t.nota}</p>)}
       {t.filas.length === 0 ? <p className="pg-vacio">{t.vacio}</p> : (
         <div className="tabla-desplazable" tabIndex={0} role="region" aria-label={t.titulo}>
           <table className={`pg-tabla pg-apilable${t.columnas.length > 7 ? ' pg-ancha' : ''}`}>
@@ -139,8 +143,8 @@ export function Decisiones({ lista, total, conError, bandeja, reparto }: { lista
         <ol>{lista.map((d) => (
           <li key={d.id}>
             <div><strong>{d.titulo}</strong><span className={`pg-tipo ${d.destino}`}>{DESTINO[d.destino]}</span></div>
-            <p>{d.consecuencia}</p>
-            <dl><div><dt>Responsable</dt><dd>{d.responsable}</dd></div><div><dt>Plazo</dt><dd className={d.vencido ? 'pg-rojo' : undefined}>{d.plazo}</dd></div></dl>
+            <p>{d.consecuencia}{d.contener && <span className="pg-contener"><strong>Contener ahora:</strong> {d.contener}</span>}</p>
+            <dl><div><dt>Responsable</dt><dd>{d.responsable}</dd></div><div><dt>Plazo para resolver</dt><dd className={d.vencido ? 'pg-rojo' : undefined}>{d.plazo}</dd></div></dl>
             <Link className="boton secundario" href={d.enlace} aria-label={`${d.accion}: ${d.titulo}`}>{d.accion}</Link>
           </li>
         ))}</ol>

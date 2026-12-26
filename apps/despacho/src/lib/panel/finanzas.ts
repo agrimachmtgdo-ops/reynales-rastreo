@@ -25,20 +25,20 @@ const total = (fs: FilaCartera[], m: 'BOB' | 'USD', k: 'saldo' | 'vencido') => M
 const SIN_ACCESO = 'Su cargo no ve las finanzas.';
 
 export function indicadorCaja(d: DatosFinanzas): Indicador {
-  const base = { id: 'caja', nombre: 'Caja y bancos', unidad: 'BOB' as const, certeza: 'libros' as const, alcance: 'Todas las cuentas y cajas registradas', fuente: 'Resumen financiero', corte: `Saldo al ${d.leido}`, enlace: '/erp/posicion' };
+  const base = { id: 'caja', nombre: 'Caja y bancos', unidad: 'BOB' as const, certeza: 'libros' as const, alcance: 'Cobros menos pagos registrados en cuentas y cajas', fuente: 'Resumen financiero', corte: `Saldo al ${d.leido}`, enlace: '/erp/posicion' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.totales) return sinCifra(base, 'lectura', 'No se pudo leer la posición.');
-  return { ...base, valor: d.totales.BOB, ademas: `y ${cifra(d.totales.USD, 'USD')}`, falta: d.cobertura ? 'validacion' : undefined, nota: d.cobertura ? d.cobertura.replace(/^Cobertura incompleta: /, 'Incompleto: ').split('. ')[0]!.replace(/\.?$/, '. Es lo registrado, no todo el dinero.') : undefined, tono: 'neutro' };
+  return { ...base, valor: d.totales.BOB, ademas: `y ${cifra(d.totales.USD, 'USD')}`, falta: d.cobertura ? 'validacion' : undefined, nota: d.cobertura ? d.cobertura.replace(/^Cobertura incompleta: /, 'Incompleto: ').split('. ')[0]!.replace(/\.?$/, '. Es lo registrado: no es el dinero disponible hasta aprobar los saldos iniciales y conciliar.') : undefined, tono: 'neutro' };
 }
 export function indicadorCobrar(d: DatosFinanzas): Indicador {
   const base = { id: 'cobrar', nombre: 'Cuentas por cobrar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Saldo de facturas y notas abiertas', fuente: 'Cuentas por cobrar', corte: `Saldo al ${d.leido}`, enlace: '/erp/cobros' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.cobrar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const v = total(d.cobrar, 'BOB', 'vencido'), u = total(d.cobrar, 'USD', 'saldo'), bs = total(d.cobrar, 'BOB', 'saldo');
-  if (!bs && !u && d.porFacturar) return sinCifra(base, 'registro', `${cifra(d.porFacturar, 'camiones')} ${d.porFacturar === 1 ? 'salió' : 'salieron'} sin factura: esa deuda todavía no figura.`);
+  if (!bs && !u && d.porFacturar) return sinCifra(base, 'registro', `${cifra(d.porFacturar, 'camiones')} ${d.porFacturar === 1 ? 'salió' : 'salieron'} sin factura registrada: esa deuda todavía no figura.`);
   if (!bs && !u && d.porFacturar === null) return sinCifra(base, 'lectura', 'No se pudo comprobar qué falta facturar.');
   return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: d.porFacturar === null || d.porFacturar > 0 ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, tono: v > 0 ? 'atencion' : 'neutro',
-    nota: d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura.` : undefined };
+    nota: d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura registrada.` : undefined };
 }
 export function indicadorPagar(d: DatosFinanzas): Indicador {
   const base = { id: 'pagar', nombre: 'Cuentas por pagar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Proveedores, productores, fletes y estiba', fuente: 'Cuentas por pagar', corte: `Saldo al ${d.leido}`, enlace: '/erp' };
