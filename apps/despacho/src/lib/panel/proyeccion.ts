@@ -6,7 +6,7 @@ import { cifra } from './modelo.ts';
 
 const HORA = 3_600_000;
 export interface Supuestos {
-  /** Ya registrado en el día. */ hecho: number; /** null: no hay una meta válida. */ meta: number | null; horas: number; /** Horas que se espera estar parado. */ paradas: number; ritmo: number; envasado: number;
+  /** Lo del día: lo anotado y, si hay un turno abierto, lo que se estima que ya hizo. */ hecho: number; /** Parte de `hecho` que es estimada y nadie anotó. */ sinAnotar?: number; /** null: no hay una meta válida. */ meta: number | null; horas: number; /** Horas que se espera estar parado. */ paradas: number; ritmo: number; envasado: number;
   /** null: no se sabe cuánto espacio hay; la proyección es teórica. */ espacio: number | null; /** Producción que alcanzan a cubrir los insumos. null: sin dato. */ insumos: number | null;
 }
 export type Limite = 'horas' | 'espacio' | 'insumos' | 'nada';

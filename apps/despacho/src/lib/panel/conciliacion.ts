@@ -5,12 +5,14 @@
 import { fechaBo, fechaHoraBo } from '../fechas.ts';
 import type { Cumplimiento } from '../planAprobado.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
-import { balanceDe, type EventoBalance } from './balance.ts';
-import { kgCelda, kgExacto, num, suma, type CeldaTabla, type Tabla } from './modelo.ts';
+import { balanceDe, consumoCircular, type EventoBalance } from './balance.ts';
+import { cifra, kgCelda, kgExacto, num, suma, type CeldaTabla, type Tabla } from './modelo.ts';
 import type { TurnoPanel } from './produccion.ts';
 
 /** Lote de producción que nadie asoció a un turno. `ajustes`: correcciones de saldo posteriores, que ninguna de las dos pantallas cuenta. */
 export interface LoteSinTurno { codigo: string; producto: string; linea_id: string | null; fecha: string; kg: number; registrado: string | null; ajustes: number }
+/** Producto que ya existía cuando el ERP empezó a llevar los lotes: es una existencia de partida, no producción. */
+export interface LoteInicial { codigo: string; producto: string; linea_id: string | null; fecha: string; kg: number }
 export type ClaseCausa = 'sin-turno' | 'directo' | 'turno';
 export interface Causa { clase: ClaseCausa; t: string; kg: number; detalle: string }
 export interface Conciliacion {
@@ -32,7 +34,7 @@ export function conciliar(l: ResumenLinea, d: { cumplimiento: Cumplimiento | nul
   const directos = porTurno.filter((x) => x.directo > 0), otros = porTurno.filter((x) => x.otro !== 0), nombre = (t: TurnoPanel) => `${fechaBo(t.fecha)}${t.turno ? ` ${t.turno.toLowerCase()}` : ''}`;
   const sinTurno = lotes ? suma(lotes.map((x) => x.kg)) : cumplimiento - suma([...real.values()]);
   const causas: Causa[] = [
-    ...(sinTurno ? [{ clase: 'sin-turno' as const, t: 'Lotes cargados sin turno', kg: redondo(sinTurno), detalle: lotes ? lista(lotes.map((x) => x.codigo)) : 'No se pudo leer la lista de lotes: sale de restar los turnos' }] : []),
+    ...(sinTurno ? [{ clase: 'sin-turno' as const, t: 'Producción histórica sin respaldo de turno', kg: redondo(sinTurno), detalle: lotes ? lista(lotes.map((x) => x.codigo)) : 'No se pudo leer la lista de lotes: sale de restar los turnos' }] : []),
     ...(directos.length ? [{ clase: 'directo' as const, t: 'Envasado directo, sin pasar por silo', kg: redondo(suma(directos.map((x) => x.directo))), detalle: lista(directos.map((x) => nombre(x.t))) }] : []),
     ...(otros.length ? [{ clase: 'turno' as const, t: 'Turnos con otra cantidad en sus lotes', kg: redondo(suma(otros.map((x) => x.otro))), detalle: lista(otros.map((x) => nombre(x.t))) }] : []),
   ];
@@ -52,11 +54,55 @@ export function tablaConciliacion(x: Conciliacion): Tabla {
   };
 }
 
+/** Lo envasado en un turno sin pasar por un silo y qué prueba que salió de la línea ese día. */
+export interface Directo { turno: string; fecha: string; kg: number; entradas: number; comprobado: boolean; falta: string[] }
+/**
+ * Un envasado directo es producción solo si se sabe que salió de la línea y que no entró antes a un silo. Los sacos no pueden salir de un silo (lo mira
+ * balanceDe) ni el turno haber llenado uno; además hace falta que esté aprobado, que lo que entró lo cubra y que esa entrada no se haya anotado a partir de los mismos sacos.
+ */
+export function envasadosDirectos(turnos: TurnoPanel[], eventos: EventoBalance[]): Directo[] {
+  return turnos.filter((t) => t.estimado).flatMap((t): Directo[] => {
+    const b = balanceDe([t], eventos, true);
+    if (!(b.directo > 0)) return [];
+    const falta = [b.producto > 0 && 'el turno también llenó un silo y los sacos pudieron salir de ahí', t.estado !== 'aprobado' && 'el turno no está aprobado', b.entra < b.directo - 0.5 && (b.entra ? 'lo que entró no alcanza a cubrirlo' : 'el turno no anotó entradas'), b.entra > 0 && (consumoCircular(eventos, new Set([t.id])) > 0 || Math.abs(b.entra - b.sale) < 2) && 'la entrada es igual a la salida y pudo anotarse a partir de ella'].filter((x): x is string => !!x);
+    return [{ turno: t.turno ?? 'Sin turno', fecha: t.fecha, kg: b.directo, entradas: b.entra, comprobado: !falta.length, falta }];
+  });
+}
+
+/** Los cinco orígenes que pidió separar Gerencia (26/12). Solo el segundo es producción del período por sí mismo; ninguno se suma con otro sin decirlo. */
+export interface Origenes { linea: string; linea_id: string; iniciales: number | null; conTurno: number; sinRespaldo: number | null; directo: Directo[]; traslados: number }
+export function origenes(l: ResumenLinea, d: { turnos: TurnoPanel[]; eventos: EventoBalance[]; lotes: LoteSinTurno[] | null; iniciales: LoteInicial[] | null }): Origenes {
+  const suyos = d.turnos.filter((t) => t.linea_id === l.linea_id), ids = new Set(suyos.map((t) => t.id));
+  return { linea: l.linea, linea_id: l.linea_id, iniciales: d.iniciales && suma(d.iniciales.filter((x) => x.linea_id === l.linea_id).map((x) => x.kg)), conTurno: num(l.produccion_kg) ?? 0, sinRespaldo: d.lotes && suma(d.lotes.filter((x) => x.linea_id === l.linea_id).map((x) => x.kg)), directo: envasadosDirectos(suyos, d.eventos),
+    traslados: l.estimado ? num(l.harina?.envasado_silo_kg) ?? suma(d.eventos.filter((e) => ids.has(e.turno_id) && e.tipo === 'envasado' && e.silo_id).map((e) => Number(e.kg))) : 0 };
+}
+/** Producción del período con respaldo: la de los turnos y lo envasado directo que está probado. */
+export const produccionRespaldada = (o: Origenes) => o.conTurno + suma(o.directo.filter((x) => x.comprobado).map((x) => x.kg));
+export function tablaOrigenes(xs: Origenes[]): Tabla {
+  const kg = (v: number | null): CeldaTabla => (v === null ? { t: 'No se pudo leer', v: null } : v ? kgExacto(v) : { t: 'Ninguno', v: null });
+  return {
+    id: 'origenes', titulo: 'De dónde viene cada kilo de producto', nota: 'Los cinco orígenes van por separado y con los registros tal como están: aquí no se cambia ninguno. Solo cuenta como producción del período lo que tiene turno y lo envasado directo que está probado.',
+    columnas: [{ t: 'Línea' }, { t: 'Origen' }, { t: 'Kilos', der: true }, { t: '¿Es producción del período?' }, { t: 'Respaldo' }], vacio: 'No se pudieron leer los registros.', enlace: { t: 'Abrir lotes', href: '/lotes' },
+    filas: xs.flatMap((o): CeldaTabla[][] => {
+      const probado = o.directo.filter((x) => x.comprobado), dudoso = o.directo.filter((x) => !x.comprobado), dias = (ds: Directo[]) => lista(ds.map((x) => `${fechaBo(x.fecha)} ${x.turno.toLowerCase()}`));
+      return [
+        [{ t: o.linea }, { t: 'Existencias iniciales' }, kg(o.iniciales), { t: 'No' }, { t: 'Ya estaban cuando el ERP empezó a llevar los lotes' }],
+        [{ t: o.linea }, { t: 'Producción con turno' }, kg(o.conTurno), { t: 'Sí' }, { t: 'La anotó un turno de planta' }],
+        [{ t: o.linea }, { t: 'Producción histórica sin respaldo de turno' }, { ...kg(o.sinRespaldo), tono: o.sinRespaldo ? 'atencion' : undefined }, { t: o.sinRespaldo ? 'No comprobada' : '—' }, { t: o.sinRespaldo ? 'Ningún turno la respalda y su fecha es la que alguien escribió al cargar el lote' : 'Todos los lotes tienen turno' }],
+        ...(o.directo.length ? [...(probado.length ? [[{ t: o.linea }, { t: 'Envasado directo, probado' }, kg(suma(probado.map((x) => x.kg))), { t: 'Sí' }, { t: `${dias(probado)}: sin llenado de silo y con entradas que lo cubren` }]] : []),
+          ...(dudoso.length ? [[{ t: o.linea }, { t: 'Envasado directo, por confirmar' }, { ...kg(suma(dudoso.map((x) => x.kg))), tono: 'atencion' as const }, { t: 'Todavía no' }, { t: `${dias(dudoso)}: no pasó por un silo, pero ${[...new Set(dudoso.flatMap((x) => x.falta))].join('; ')}. Falta el parte de planta` }]] : [])] : []),
+        ...(o.traslados ? [[{ t: o.linea }, { t: 'Traslado de silo a envasado' }, kg(o.traslados), { t: 'No' }, { t: 'Ya se contó cuando entró al silo' }]] : []),
+        [{ t: o.linea }, { t: 'Producción del período con respaldo' }, kg(produccionRespaldada(o)), { t: 'Resultado' }, { t: 'Con turno, más el envasado directo probado' }],
+      ];
+    }),
+  };
+}
+
 /** Cada lote sin turno, con lo que hace falta para decidir: si ese día hubo turnos, cuándo se cargó y si después lo corrigieron. */
 export function tablaLotesSinTurno(lotes: LoteSinTurno[], turnos: TurnoPanel[]): Tabla {
   const primero = (id: string | null) => turnos.filter((t) => t.linea_id === id).map((t) => t.fecha).sort()[0];
   return {
-    id: 'lotes-sin-turno', titulo: 'Lotes de producción sin turno', nota: 'Que un lote no tenga turno no prueba que esté duplicado ni que esté de más. Si se cargó horas antes de despacharlo, su fecha de producción es la que alguien escribió: falta respaldo de planta.',
+    id: 'lotes-sin-turno', titulo: `Lotes sin respaldo de turno${lotes.length ? `: ${lotes.length}, ${cifra(suma(lotes.map((x) => x.kg)), 'kg')}` : ''}`, nota: 'No se cuentan como producción comprobada del período. Que un lote no tenga turno tampoco prueba que esté duplicado ni que esté de más. Si se cargó horas antes de despacharlo, su fecha de producción es la que alguien escribió: falta respaldo de planta.',
     columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Fecha de producción' }, { t: 'Kilos', der: true }, { t: 'Se cargó' }, { t: 'Turnos ese día', der: true }, { t: 'Ajustes después', der: true }, { t: 'Qué revisar' }], vacio: 'Todos los lotes del período tienen su turno.',
     filas: [...lotes].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.codigo.localeCompare(b.codigo)).map((x) => {
       const delDia = suma(turnos.filter((t) => t.linea_id === x.linea_id && t.fecha === x.fecha).map((t) => kilosTurno(t) || (num(t.envasado_kg) ?? 0))), p = primero(x.linea_id);

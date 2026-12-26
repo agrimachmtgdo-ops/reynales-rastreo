@@ -27,7 +27,7 @@ export function TarjetasLinea({ xs, periodo, sup, ver }: { xs: TarjetaLinea[]; p
         {x.meta.pct !== null && <span className="rg-avance" aria-hidden="true"><i style={{ width: `${Math.min(100, x.meta.pct)}%` }} /></span>}
         <p className="pc-meta">{x.meta.t}</p>
         <p className="pc-ahora">Ahora{x.hoy ? `. ${x.hoy}` : ''}</p>
-        <dl><Hecho t="Turno" v={x.h.turno.t} tono={x.h.turno.tono} /><Hecho t="Jefe" v={x.h.jefe.t} tono={x.h.jefe.tono} /><Hecho t="Horario real" v={x.horario} /><Hecho t="Última señal" v={x.senal} /><Hecho t="Último registro" v={x.h.ultimo.t} tono={x.h.ultimo.tono} /><Hecho t="Ritmo" v={x.h.ritmo.t} /><Hecho t="Paradas" v={x.h.paradas.t} /><Hecho t="Cierre de hoy" v={x.proyeccion.t} tono={x.proyeccion.tono} /><Hecho t="Respaldo" v={x.confianza.t} tono={x.confianza.tono} /></dl>
+        <dl><Hecho t="Turno" v={x.h.turno.t} tono={x.h.turno.tono} /><Hecho t="Jefe" v={x.h.jefe.t} tono={x.h.jefe.tono} /><Hecho t="Horario real" v={x.horario} /><Hecho t="Última señal" v={x.senal} /><Hecho t="Último registro" v={x.h.ultimo.t} tono={x.h.ultimo.tono} /><Hecho t="Ritmo" v={x.h.ritmo.t} /><Hecho t="Paradas del turno activo" v={x.h.paradasTurno.t} tono={x.h.paradasTurno.tono} /><Hecho t="Paradas del día" v={x.h.paradasDia.t} /><Hecho t="Cierre de hoy" v={x.proyeccion.t} tono={x.proyeccion.tono} /><Hecho t="Respaldo" v={x.confianza.t} tono={x.confianza.tono} /></dl>
         <footer><Link className="boton secundario" href={ver[x.codigo]!}>Ver la línea</Link>{x.codigo === 'harina' && sup && <BotonProyeccion s={sup.s} nominal={sup.nominal} />}</footer>
       </article>
     ))}</section>
