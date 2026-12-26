@@ -45,6 +45,10 @@
 .pg h3 { margin: 0; font-size: 14.5px; }
 .pg-tarjetas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .pg-tarjeta { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 12px 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 10px; background: var(--superficie); }
+/* Toda la tarjeta abre su detalle: el enlace del título la cubre entera. */
+.pg-tarjeta:has(h3 a) { position: relative; }
+.pg-tarjeta:has(h3 a):hover { border-color: var(--c-dato-2, #cf9a1f); }
+.pg-tarjeta h3 a::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
 .pg-tarjeta h3 { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; color: var(--c-suave, #5f5348); font-size: 14px; font-weight: 600; }
 .pg-valor { color: var(--c-titulo, #5a3a1a); font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pg-valor.pg-falta { padding: 2px 0; font-size: 16px; font-weight: 600; }
@@ -122,15 +126,19 @@
   .pg-ancha td.der { text-align: left; }
   .pg-ancha td::before { content: attr(data-t); color: var(--c-suave, #5f5348); font-size: 12.5px; }
 }
-@media (max-width: 1100px) { .pg-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) {
+  .pg-tarjetas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pg-tarjetas:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) { .pg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .pg-filtro { width: 100%; }
-  .pg-tarjetas { grid-template-columns: minmax(0, 1fr); }
+  .pg-tarjetas, .pg-tarjetas:has(> :nth-child(4):last-child) { grid-template-columns: minmax(0, 1fr); }
   .pg-filtro label { flex: 1 1 110px; flex-direction: column; align-items: stretch; gap: 2px; }
-  .pg-filtro :is(select, input) { width: 100%; }
+  .pg-filtro :is(select, input) { width: 100%; padding-right: 4px; padding-left: 8px; }
   .pg-filtro .boton { align-self: flex-end; }
   .pg-vistas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .pg .tra-tarjeta td a { display: inline-flex; align-items: center; min-height: 44px; }
   .pg-kpis { gap: 8px; }
   .pg-kpi { padding: 10px; }
   .pg-kpi .pg-valor { font-size: 18px; }

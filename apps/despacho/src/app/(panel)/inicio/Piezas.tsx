@@ -12,7 +12,7 @@ const MAX_FILAS = 60;
 const Signo = ({ t }: { t: Tono }) => (t === 'neutro' ? null : <span className={`pg-tono ${TONO[t]}`}><span aria-hidden="true">{SIGNO[t]}</span> {PALABRA[t]}</span>);
 
 /** Etiqueta breve de la tarjeta. El estado completo va en «Estado de la información». */
-const breve = (i: Indicador) => { const c = CERTEZA[i.certeza].split(',')[0]!; return i.falta ? `${c}, provisional` : c; };
+const breve = (i: Indicador) => (i.falta ? `${CERTEZA[i.certeza].split(',')[0]}, provisional` : CERTEZA[i.certeza]);
 
 /** Uno de los ocho indicadores: cifra con su unidad, estado del dato, comparación y período. Toda la tarjeta abre su detalle. */
 export function TarjetaPrincipal({ i, p }: { i: Indicador; p: Periodo }) {
