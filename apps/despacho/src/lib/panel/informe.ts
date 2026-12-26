@@ -10,7 +10,7 @@ import { PARTES, VISTAS, secciones, tablaDecisiones, type DatosPanel, type Parte
 export interface Capitulo { id: Vista; titulo: string; secciones: Seccion[] }
 export const capitulosDe = (v: string): Vista[] => { const una = VISTAS.find((x) => x.id === v); return una ? [una.id] : VISTAS.map((x) => x.id); };
 export const partesDe = (vs: Vista[]): Parte[] => [...new Set(vs.flatMap((v) => PARTES[v]))];
-/** En el resumen, las decisiones van después de los ocho indicadores: el mismo orden de la pantalla. */
+/** En el resumen, las decisiones van después de los ocho indicadores. */
 const conDecisiones = (v: Vista, ss: Seccion[], ds: Decision[]) => (v === 'resumen' ? [...ss.slice(0, 1), tablaDecisiones(ds), ...ss.slice(1)] : ss);
 export function capitulos(vs: Vista[], d: DatosPanel, ds: Decision[]): Capitulo[] {
   return vs.map((v) => ({ id: v, titulo: VISTAS.find((x) => x.id === v)!.texto, secciones: conDecisiones(v, secciones(v, d), ds) }));

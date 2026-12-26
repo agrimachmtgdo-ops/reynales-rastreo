@@ -9,6 +9,9 @@ import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, HORIZONTE_PENDIENTES, 
 import { mensajeWhatsApp, responder } from '../src/lib/panel/asistente.ts';
 import { indicadorCobertura as cobVentas, indicadorDespachos, estadoFactura, graficoVentas, indicadorVentas, numeroArchivo, numerosFactura, tablaFacturas, tablaListadoFacturas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
 import { decisiones } from '../src/lib/panel/decisiones.ts';
+import { alLimite, capacidadHarina, llenado, ritmoHarina, textoRitmo, tablaCapacidad, textoLlenado } from '../src/lib/panel/capacidad.ts';
+import { controles, tablaConfianza } from '../src/lib/panel/confianza.ts';
+import { lineaHoy, type DatosHoy } from '../src/lib/panel/hoy.ts';
 import { causa, seccionesDesempeno } from '../src/lib/panel/desempeno.ts';
 import { indicadorCaja, indicadorCobrar, indicadorHistorico, indicadorMargen, indicadorPagar, indicadorSinPrecio, liquidez, margen, tablaSoya, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
 import { capitulos, capitulosDe, hojas } from '../src/lib/panel/informe.ts';
@@ -16,13 +19,13 @@ import { disponibles, escalera, indicadorCobertura, indicadorDisponible, saldosO
 import { etiqueta, textoPartes, textoValor, type Indicador, type Seccion } from '../src/lib/panel/modelo.ts';
 import { cambio, comparacionCorta, leerPeriodo, textoComparacion, tramos } from '../src/lib/panel/periodo.ts';
 import { balanceDe, faltantes, formaConsumo, tablaComposicion, tablaDosCifras, tablaRespaldo, tablasBalance, type EventoBalance } from '../src/lib/panel/balance.ts';
-import { coberturaPedidos, faltantePorFecha, entregas, planLiberado, tablaPedidos, tablaPlazos, totalCobertura, type PlanPanel } from '../src/lib/panel/cobertura.ts';
+import { coberturaPedidos, faltantePorFecha, entregas, planLiberado, tablaCobertura, tablaProximas, tablaPedidos, tablaPlazos, totalCobertura, type PlanPanel } from '../src/lib/panel/cobertura.ts';
 import { indicadorDiferencia, indicadorEntradas, indicadorPlan, indicadorProduccion, indicadorRendimiento, indicadorSoya, mermaKg, seccionesProduccion, tablaTurnos, type DatosProduccion } from '../src/lib/panel/produccion.ts';
 import { conLecturaUnica, lecturaUnica } from '../src/lib/panel/lecturaUnica.ts';
 import { pendientesHisExt } from '../src/lib/hisExtPendientes.ts';
 import { enPiloto } from '../src/lib/panel/piloto.ts';
 import { riesgos } from '../src/lib/panel/riesgos.ts';
-import { MAX_DECISIONES, VISTAS, decisionesDe, secciones, tarjetas, type DatosPanel } from '../src/lib/panel/vistas.ts';
+import { MAX_DECISIONES, PARTES_MONITOR, VISTAS, capacidadDe, decisionesDe, secciones, tarjetas, type DatosPanel } from '../src/lib/panel/vistas.ts';
 import { ficticio, mas } from './apoyo/panelFicticio.ts';
 
 const leer = (r: string) => readFileSync(new URL(`../src/${r}`, import.meta.url), 'utf8');
@@ -282,12 +285,98 @@ test('soya comprada: recibida, existente y por pagar son cosas distintas; sin pr
   assert.equal(tablaSoya(finanzas, conteo).filas[0]![3]!.t, 'Oculto por el conteo físico');
 });
 test('resumen: los bloques van en el orden de Gerencia y las ocho tarjetas dicen unidad, estado, comparación y detalle', () => {
-  assert.deepEqual(secciones('resumen', panel).map((s) => s.titulo), ['Situación de la planta', 'Ventas y producción', 'Inventarios y autonomía', 'Liquidez y obligaciones', 'Confiabilidad de los datos', 'Desempeño operativo']);
-  assert.deepEqual(tarjetas(panel).map((i) => i.nombre), ['Ventas netas', 'Producción', 'Inventario disponible', 'Despachos', 'Caja y bancos', 'Cuentas por cobrar', 'Cuentas por pagar', 'Margen bruto']);
+  assert.deepEqual(secciones('resumen', panel).map((s) => s.titulo), ['Operación y compromisos', 'Capacidad de harina', 'Ventas y producción', 'Inventarios y autonomía', 'Liquidez y obligaciones', 'Confiabilidad de los datos', 'Desempeño operativo']);
+  assert.deepEqual(tarjetas(panel).map((i) => i.nombre), ['Harina integral', 'Soya para leche', 'Ventas locales', 'Despachos', 'Producto terminado', 'Libre para ventas nuevas', 'Caja y bancos', 'Cartera del ERP']);
   assert.ok(tarjetas(panel).every((i) => i.unidad && i.corte && i.enlace && (i.valor !== null || i.falta)));
   assert.equal(capitulos(['resumen'], panel, decisionesDe(panel))[0]!.secciones[1]!.titulo, 'Decisiones prioritarias');
   assert.equal(comparacionCorta('▲ +10 % contra el tramo comparado', p, false), '▲ +10 % contra el tramo anterior');
   assert.equal(comparacionCorta(undefined, p, true), 'Saldo de hoy, no se compara');
+});
+// ── Resumen ejecutivo 01.01 ──
+const T0 = Date.parse(`${HOY}T14:00:00Z`), hora = (h: number) => new Date(T0 + h * 3_600_000).toISOString();
+const turnoHoy = (x: Partial<NonNullable<DatosHoy['turnos']>[number]> = {}) => ({ id: 't', linea_id: f.ids.H, fecha: HOY, estado: 'abierto', turno: 'Mañana', inicio: '07:00', fin: '19:00', abierto_en: hora(-3), cerrado_en: null, jefe: 'Jefe de ejemplo', devuelto: false, tardio: false, ...x });
+const planta: DatosHoy = { dia: HOY, ahora: hora(0), resumen: [{ ...f.lineas[0]!, turnos: 1, produccion_kg: 5000, horas: { ...f.lineas[0]!.horas, marcha_h: 2.5, parada_min: 30 } }] as never, turnos: [turnoHoy()], ultimos: new Map([[f.ids.H, hora(-1)]]), plan: new Map([[f.ids.H, 20000]]), marcha: new Map(), enPrueba: new Set([f.ids.H]) };
+const H = f.lineas[0]!, L = f.lineas[1]!;
+test('01.01 líneas: un turno abierto no prueba la marcha, y cada hecho va por separado', () => {
+  const x = lineaHoy(H, planta);
+  assert.deepEqual([x.fisico.t, x.turno.t, x.jefe.t], ['Marcha sin confirmar', 'Mañana, abierto', 'Jefe de ejemplo']);
+  assert.deepEqual([x.produccion.kg, x.plan.kg, x.avance.pct], [5000, 20000, 25]);
+  assert.match(x.ritmo.t, /por fórmula/); assert.match(x.nota, /estimada.*en prueba/i);
+  assert.equal(lineaHoy(H, { ...planta, marcha: new Map([[f.ids.H, 'operando' as const]]) }).fisico.t, 'En marcha');
+  assert.equal(lineaHoy(H, { ...planta, marcha: new Map([[f.ids.H, 'sin-senal' as const]]) }).fisico.t, 'Marcha sin confirmar', 'sin señal no es detenida');
+});
+test('01.01 líneas: sin turno, sin plan, sin dato y cero confirmado se dicen distinto', () => {
+  const x = lineaHoy(L, { ...planta, turnos: [] });
+  assert.deepEqual([x.produccion.kg, x.produccion.t, x.plan.t, x.avance.pct, x.avance.t], [null, 'Sin turno hoy', 'Sin plan aprobado hoy', null, 'Sin avance que medir']);
+  const roto = lineaHoy(H, { ...planta, resumen: null, turnos: null, ultimos: null, plan: null });
+  assert.ok([roto.produccion, roto.turno, roto.ultimo, roto.plan].every((h) => /no se pudo|sin lectura|lectura/i.test(h.t)), roto.turno.t);
+  assert.ok(!/\b0 kg/.test(JSON.stringify([x, roto])), 'lo desconocido no se muestra como cero');
+});
+test('01.01 líneas: el turno de noche cruza la medianoche y no se da por vencido antes de tiempo', () => {
+  const noche = turnoHoy({ fecha: mas(HOY, -1), turno: 'Noche', inicio: '19:00', fin: '07:00', abierto_en: `${mas(HOY, -1)}T23:05:00Z` }), a = (iso: string) => lineaHoy(H, { ...planta, dia: mas(HOY, -1), ahora: iso, turnos: [noche] }).turno.t;
+  assert.equal(a(`${HOY}T06:00:00Z`), 'Noche, abierto');
+  assert.equal(a(`${HOY}T13:00:00Z`), 'Noche, abierto fuera de su horario');
+  assert.match(lineaHoy(H, { ...planta, turnos: [turnoHoy({ devuelto: true })] }).turno.t, /devuelto/);
+});
+test('01.01 capacidad: el tiempo solo existe si entra más de lo que sale', () => {
+  assert.deepEqual([llenado(9000, 2000, 0), llenado(9000, 2000, 1000)].map(textoLlenado), ['4 h 30 min', '9 h 0 min']);
+  assert.deepEqual([llenado(9000, 2000, 2000), llenado(9000, 1000, 2000), llenado(0, 2000, 0), llenado(9000, NaN, 0), llenado(9000, -1, 0)].map((x) => x.tipo), ['sin-neto', 'sin-neto', 'sin-espacio', 'revisar', 'revisar']);
+  assert.equal(textoLlenado(llenado(9000, 2000, 2000)), 'Sin llenado neto');
+});
+test('01.01 capacidad: el simulador parte del ritmo con que el ERP estima la harina y lo distingue de la capacidad nominal', () => {
+  const l = { capacidad_kg_h: 1600, harina: { factor_en_uso: 0.75 } };
+  assert.deepEqual(ritmoHarina(l), { ritmo: 1200, nominal: 1600 });
+  assert.equal(textoRitmo(1200, 1600), 'el 75 % de la capacidad nominal, 1.600 kg');
+  assert.deepEqual([ritmoHarina({ ...l, harina: { factor_en_uso: null } }), textoRitmo(1600, 1600)], [{ ritmo: 1600, nominal: 1600 }, 'la capacidad nominal'], 'sin factor no se inventa uno');
+  assert.deepEqual(ritmoHarina({ capacidad_kg_h: null, harina: null }), { ritmo: null, nominal: null });
+  const c = capacidadDe({ ...panel, produccion: { ...produccion, lineas: produccion.lineas.map((x) => (x.estimado ? { ...x, capacidad_kg_h: 1600, harina: { ...x.harina!, factor_en_uso: 0.75 } } : x)) } })!;
+  assert.match(tablaCapacidad(c).nota!, /Si entran 1\.200 kg por hora, el 75 % de la capacidad nominal, 1\.600 kg, y no se envasa nada, ese espacio dura 5 h 0 min/);
+});
+test('01.01 capacidad: el exceso va aparte y el silo incompatible, retenido o sin capacidad no presta su lugar', () => {
+  const c = capacidadDe(panel)!, s = f.silos.silos as Record<string, unknown>[];
+  assert.deepEqual([c.libre, c.exceso, c.registrada, c.capacidad, c.sinMedir], [6000, 3000, 17000, 20000, 1], 'los 3.000 kg de más no se restan de los 6.000 libres');
+  assert.deepEqual(alLimite(c).map((x) => x.codigo), ['SILO-1']);
+  const con = (x: object) => capacidadHarina({ ...inventario, silos: { ...f.silos, silos: [s[0], { ...s[1], id: 'c', codigo: 'SILO-3' }, { ...s[1], ...x }] } } as never)!;
+  for (const x of [{ producto: 'Otro producto' }, { capacidad_kg: null }, { lotes: [{ id: 'z', codigo: 'Z', fecha: HOY, estado: 'retenido', saldo_kg: 4000, sin_control_kg: 0 }] }]) { const r = con(x); assert.equal(r.libre, 6000); assert.ok(r.silos[2]!.excluido, JSON.stringify(x)); }
+  assert.equal(capacidadDe({ ...panel, inventario: conteo }), null, 'con el conteo abierto no hay capacidad que mostrar');
+  assert.match(tablaCapacidad(c).nota!, /no se descuentan de otro/);
+});
+test('01.01 decisiones: orden por impacto, causa agrupada sin perder registros y verificación del silo lleno', () => {
+  const d = decisionesDe(panel), orden = ['seguridad', 'calidad', 'parada', 'comercial', 'economica', 'seguimiento'], n = d.map((x) => orden.indexOf(x.clase));
+  assert.deepEqual(n, [...n].sort((a, b) => a - b));
+  assert.equal(d.filter((x) => /silo/.test(x.id)).length, 1);
+  const camion = d.find((x) => x.id === 'camiones')!;
+  assert.equal(camion.casos, 2, 'los dos avisos del camión siguen contados');
+  const t = new URL(camion.enlace, 'https://x').searchParams.get('t');
+  if (t) assert.equal(filtrarTrabajo(lista, { t }, HOY).length, 2, 'el enlace abre los dos');
+  assert.ok(!decisionesDe({ ...panel, inventario: conteo }).some((x) => x.id === 'silos'), 'con el conteo abierto no se dice que un silo está lleno');
+});
+test('01.01 compromisos: las próximas entregas salen por fecha, y con el conteo abierto sin existencias', () => {
+  const pl = { bases: new Map(), dias: [], ultimo: null } as unknown as PlanPanel, xs = coberturaPedidos([...f.compromisos, { ...f.compromisos[0]!, id: 'v', venta: 'PED-0', fecha: mas(HOY, -2) }] as never[], pl, HOY), t = tablaProximas(xs, HOY, false), c = tablaCobertura(xs, HOY);
+  assert.deepEqual(t.filas.map((x) => x[2]!.t), ['PED-1', 'PED-2'], 'lo vencido no se cuenta como próximo');
+  assert.match(t.nota!, /2 entregas vencen en 72 horas.*1 pedido ya venció/);
+  assert.equal(c.filas.reduce((a, x) => a + Number(x[4]!.v), 0), totalCobertura(xs).pide, 'cada kilo pedido está en un solo renglón');
+  assert.ok(!tablaProximas(xs, HOY, true).columnas.some((x) => /sacos/i.test(x.t)), 'con el conteo abierto no se dice qué hay');
+});
+test('01.01 confianza: cada control dice cuántos de cuántos y no hay índice general ni nota de personas', () => {
+  const cs = controles(panel), t = JSON.stringify(tablaConfianza(cs));
+  assert.ok(cs.every((c) => c.falta && c.enlace && (c.cumple === null || c.de === null || c.cumple <= c.de)));
+  assert.match(t, /sin calcular/); assert.doesNotMatch(t, /Jefe de ejemplo/);
+  assert.ok(!controles({ ...panel, finanzas: { ...finanzas, acceso: false } as never }).some((c) => c.area === 'Finanzas'));
+});
+test('01.01 monitor: el servidor no lee ventas, inventarios ni finanzas, y la pantalla no pone nombres ni títulos', () => {
+  assert.deepEqual([...PARTES_MONITOR].sort(), ['hoy', 'pendientes', 'produccion']);
+  const pag = leer('app/(panel)/inicio/page.tsx'), res = leer('app/(panel)/inicio/Resumen.tsx'), mon = res.slice(res.indexOf('export function DecisionesMonitor'));
+  assert.match(pag, /if \(monitor\) \{\s*const m = await leerPanel\(supabase, acceso, p, hoy, PARTES_MONITOR\);/);
+  assert.doesNotMatch(mon, /\.(titulo|responsable|magnitud|enlace|consecuencia)\b/);
+  assert.match(res, /monitor \? \{ \.\.\.x, jefe: \{ t: 'No se muestra en el monitor' \} \}/);
+});
+test('01.01 pantalla: ocho tarjetas con método y destino, y solo Yacuiba activa', () => {
+  const t = tarjetas({ ...panel, planta });
+  assert.equal(t.length, 8); assert.match(t[0]!.ademas!, /^Hoy: 5\.000 kg/);
+  assert.ok(t.every((i) => i.certeza && i.enlace));
+  assert.match(leer('app/(panel)/inicio/Planta.tsx'), /<option key=\{x\} value=\{x\} disabled>/);
+  for (const r of ['Capacidad.tsx', 'Pantalla.tsx', 'Resumen.tsx', 'Planta.tsx']) assert.doesNotMatch(leer(`app/(panel)/inicio/${r}`), /'use server'|fetch\(|\.(insert|update|upsert|delete|rpc)\(|<form/, r);
 });
 test('finanzas: nada es definitivo con saldos, facturas o precios pendientes', () => {
   assert.deepEqual([indicadorCaja(finanzas).valor, indicadorCaja(finanzas).falta], [25000, 'validacion']);
@@ -303,8 +392,8 @@ test('finanzas: nada es definitivo con saldos, facturas o precios pendientes', (
 test('finanzas: sin permiso no hay ningún monto en tarjetas, vistas ni informe', () => {
   const sin: DatosFinanzas = { ...finanzas, acceso: false, totales: null, cobrar: null, pagar: null, prevision: null, soyaSinPrecio: null };
   const d: DatosPanel = { ...panel, finanzas: sin, comercial: { ...comercial, facturas: undefined, facturasPrevias: undefined, porFacturar: null, ciclos: undefined } };
-  const t = tarjetas(d).filter((i) => ['ventas', 'caja', 'cobrar', 'pagar', 'margen'].includes(i.id));
-  assert.equal(t.length, 5);
+  const t = [...tarjetas(d), ...secciones('resumen', d).flatMap((s) => s.indicadores ?? [])].filter((i) => ['ventas-locales', 'ventas', 'caja', 'cobrar', 'pagar', 'margen'].includes(i.id)), ids = new Set(t.map((i) => i.id));
+  for (const x of ['ventas-locales', 'ventas', 'caja', 'cobrar', 'margen']) assert.ok(ids.has(x), x);
   assert.ok(t.every((i) => i.valor === null && i.falta === 'acceso'));
   const todo = VISTAS.map((v) => textos(secciones(v.id, d))).join('');
   for (const s of ['25.000', '25000', '11.500', '11500', 'Bs ']) assert.ok(!todo.includes(s), `aparece ${s}`);
@@ -314,9 +403,9 @@ test('margen: con una sola venta sin costo no hay margen', () => {
   assert.deepEqual(margen([{ neto: 100, costo: 60 }]), { margen: 40, pct: 40, sinCosto: 0 });
   assert.equal(margen([]).margen, null);
 });
-test('liquidez: hoy, 7 y 30 días parten del mismo saldo y no se acumulan entre sí', () => {
+test('liquidez: hoy, 7, 15 y 30 días parten del mismo saldo y no se acumulan entre sí', () => {
   const h = liquidez(finanzas.prevision!, 'BOB');
-  assert.deepEqual(h.map((x) => [x.dias, x.inicial, x.final]), [[1, 25000, 25000], [7, 25000, 30000], [30, 25000, -10000]]);
+  assert.deepEqual(h.map((x) => [x.dias, x.inicial, x.final]), [[1, 25000, 25000], [7, 25000, 30000], [15, 25000, -10000], [30, 25000, -10000]]);
 });
 
 test('pendientes: los cinco grupos por plazo no se repiten y suman el total', () => {
@@ -337,8 +426,8 @@ test('decisiones: primero Calidad, un renglón por asunto y se distingue quién 
   assert.equal(d.filter((x) => x.id === 'pedido_en_riesgo').length, 1);
   assert.match(d.find((x) => x.id === 'pedido_en_riesgo')!.titulo, /^2 pedidos/);
   assert.equal(d.find((x) => x.id === 'cxc_anticipado_sin_pago')!.naturaleza, 'gerencia');
-  assert.equal(d.find((x) => x.id === 'seguimiento_escalado')!.naturaleza, 'operativa');
-  assert.deepEqual([d.find((x) => x.id === 'seguimiento_escalado')!.destino, d.find((x) => x.id === 'cxc_anticipado_sin_pago')!.destino], ['area', 'gerencia']);
+  assert.equal(d.find((x) => x.id === 'camiones')!.naturaleza, 'operativa');
+  assert.deepEqual([d.find((x) => x.id === 'camiones')!.destino, d.find((x) => x.id === 'cxc_anticipado_sin_pago')!.destino], ['area', 'gerencia']);
   assert.equal(decisiones([{ ...lista[0]!, mio: true }])[0]!.destino, 'usted');
   assert.ok(d.every((x) => x.responsable && x.plazo && x.consecuencia && x.enlace));
   assert.equal(MAX_DECISIONES, 5);
@@ -392,7 +481,7 @@ test('WhatsApp: a un grupo no van montos ni nombres, y no hay código que envíe
 });
 
 test('el panel solo lee: ninguna escritura, ningún envío y ningún servicio externo en su código', () => {
-  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/Historial.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts', 'lib/panel/piloto.ts']) {
+  for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/Resumen.tsx', 'app/(panel)/inicio/Capacidad.tsx', 'app/(panel)/inicio/Pantalla.tsx', 'app/(panel)/inicio/Historial.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts', 'lib/panel/piloto.ts']) {
     const t = leer(r);
     assert.doesNotMatch(t, /\.(insert|update|upsert|delete)\(|alarmas_refrescar|fetch\(|'use server'|functions\.invoke/, r);
   }
@@ -439,9 +528,8 @@ test('clasificación: cada consumo dice cómo se obtuvo y un cierre que iguala l
 test('clasificación: la pantalla, el Excel y el asistente dicen las mismas partes', () => {
   const x = secciones('produccion', panel).flatMap((s) => s.indicadores ?? []).find((i) => i.id === 'entradas-harina')!, fila = hojas(capitulos(['produccion'], panel, []), ['T'])[0]!.filas.find((r) => r[2] === x.nombre)!;
   assert.ok(textoPartes(x).length > 0 && fila.includes(textoPartes(x)));
-  const prod = tarjetas(panel)[1]!;
-  assert.equal(prod.certeza, 'mixto');
-  assert.match(responder('¿Cómo va la producción?', secciones('resumen', panel), [])!.frases.join(' '), /Estimado .* kg, harina integral, por horas de marcha; Declarado .* kg, soya para leche/);
+  assert.deepEqual(tarjetas(panel).slice(0, 2).map((i) => [i.valor, i.certeza]), [[40000, 'estimado'], [12000, 'declarado']], 'harina y leche van en tarjetas distintas y no se suman');
+  assert.match(responder('¿Cómo va la producción?', secciones('resumen', panel), [])!.frases.join(' '), /Harina integral: 40\.000 kg \(estimado.*Soya para leche: 12\.000 kg \(declarado/);
 });
 test('balance: la composición separa entradas por método y salidas por camino, y lo envasado desde silo no se suma', () => {
   const h = produccion.lineas[0]!, t = tablaComposicion(h, produccion.turnos, f.eventos as never, []), v = (r: RegExp) => t.filas.filter((x) => r.test(x[0]!.t)).map((x) => x[1]!.v ?? null);

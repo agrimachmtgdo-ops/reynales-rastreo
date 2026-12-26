@@ -14,10 +14,10 @@ export const TEMAS: Tema[] = [
   { id: 'caja', pregunta: '¿Cuánto dinero hay?', claves: /caja|banco|dinero|efectivo|liquidez|plata/, ids: /^caja$/ },
   { id: 'cobrar', pregunta: '¿Cuánto nos deben?', claves: /cobrar|deben|cartera|deuda de cliente|moros/, ids: /^cobrar(-historico)?$/ },
   { id: 'pagar', pregunta: '¿Cuánto debemos?', claves: /pagar|debemos|proveedor|obligacion/, ids: /^(pagar|sin-precio)$/ },
-  { id: 'disponible', pregunta: '¿Cuánto producto se puede vender?', claves: /disponible|stock|existencia|inventario|puedo vender|se puede vender|silo/, ids: /^(disponible|cobertura)$/ },
-  { id: 'produccion', pregunta: '¿Cómo va la producción contra el plan?', claves: /produc|plan|turno|harina|leche/, ids: /^(produccion|plan)$/ },
+  { id: 'disponible', pregunta: '¿Cuánto producto se puede vender?', claves: /disponible|stock|existencia|inventario|puedo vender|se puede vender|silo/, ids: /^(disponible|terminado|cobertura)$/ },
+  { id: 'produccion', pregunta: '¿Cómo va la producción contra el plan?', claves: /produc|plan|turno|harina|leche/, ids: /^(produccion-.*|plan)$/ },
   { id: 'despachos', pregunta: '¿Cuánto se despachó?', claves: /despach|camion|salida|entreg/, ids: /^(despachos|cobertura-comercial)$/ },
-  { id: 'ventas', pregunta: '¿Cuánto se vendió?', claves: /venta|vendi|factur/, ids: /^ventas$/ },
+  { id: 'ventas', pregunta: '¿Cuánto se vendió?', claves: /venta|vendi|factur/, ids: /^ventas(-locales)?$/ },
 ];
 /** Texto máximo de la pregunta. */
 export const MAX_PREGUNTA = 200;
@@ -30,7 +30,7 @@ export function responder(pregunta: string, secciones: Seccion[], decisiones: De
   if (!tema) return null;
   if (tema.id === 'decidir') return {
     titulo: tema.pregunta, frases: decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${d.titulo}. ${d.destino === 'area' ? `Lo resuelve ${d.responsable}` : DESTINO[d.destino]}. ${d.plazo}. ${d.consecuencia}${d.contener ? ` Contener ahora: ${d.contener}` : ''}`) : [completos ? 'No hay pendientes abiertos.' : 'No se pudieron leer todos los pendientes.'],
-    fuentes: decisiones.slice(0, 5).map((d) => ({ t: d.titulo, corte: 'Situación actual', enlace: d.enlace })), supuestos: ['El orden es fijo: riesgo de Calidad, impacto, urgencia y fecha.', ...(completos ? [] : ['La lista puede estar incompleta: no se pudieron leer todos los pendientes.'])],
+    fuentes: decisiones.slice(0, 5).map((d) => ({ t: d.titulo, corte: 'Situación actual', enlace: d.enlace })), supuestos: ['El orden es fijo: seguridad, Calidad, riesgo de parada, entrega comercial, exposición económica y lo demás.', ...(completos ? [] : ['La lista puede estar incompleta: no se pudieron leer todos los pendientes.'])],
   };
   const is = secciones.flatMap((s) => s.indicadores ?? []).filter((i, n, xs) => tema.ids.test(i.id) && xs.findIndex((x) => x.id === i.id) === n);
   if (!is.length) return { titulo: tema.pregunta, frases: ['Información insuficiente: ese dato no está en este período o no se pudo leer.'], fuentes: [], supuestos: [] };
@@ -39,11 +39,13 @@ export function responder(pregunta: string, secciones: Seccion[], decisiones: De
 
 /** Mensaje de WhatsApp en vista previa. No se envía ni se guarda. A un grupo nunca van montos, nombres de personas ni existencias: en el grupo hay quienes cuentan a ciegas. */
 export const CONTENIDOS = [{ id: 'operacion', texto: 'Producción y despachos' }, { id: 'decisiones', texto: 'Decisiones prioritarias' }, { id: 'finanzas', texto: 'Finanzas' }] as const;
-const FINANZAS = /^(ventas|caja|cobrar|pagar|margen)$/;
+const FINANZAS = /^(ventas|ventas-locales|caja|cobrar|pagar|margen)$/;
+/** Lo único que puede ir a un grupo. Es una lista de lo permitido: un indicador nuevo queda afuera hasta que alguien lo agregue aquí. */
+const EN_GRUPO = /^(produccion-(harina|leche)|despachos)$/;
 export function mensajeWhatsApp({ planta, periodo, grupo, contenidos, indicadores, decisiones }: { planta: string; periodo: string; grupo: boolean; contenidos: string[]; indicadores: Indicador[]; decisiones: Decision[] }): string {
   const linea = (i: Indicador) => `• ${i.nombre}: ${textoValor(i)}${i.valor !== null ? ` (${etiqueta(i).toLowerCase()})` : ''}`;
   const partes = [`*Resumen de ${planta}*`, periodo];
-  if (contenidos.includes('operacion')) partes.push('', ...indicadores.filter((i) => !FINANZAS.test(i.id) && !(grupo && i.id === 'disponible')).map(linea));
+  if (contenidos.includes('operacion')) partes.push('', ...indicadores.filter((i) => (grupo ? EN_GRUPO.test(i.id) : !FINANZAS.test(i.id))).map(linea));
   if (contenidos.includes('finanzas') && !grupo) partes.push('', ...indicadores.filter((i) => FINANZAS.test(i.id)).map(linea));
   // El título de un aviso puede nombrar a un cliente o a una persona: al grupo solo va el módulo.
   if (contenidos.includes('decisiones')) partes.push('', '*Por decidir*', ...(decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${grupo ? `Un asunto de ${d.area}` : d.titulo} (${d.plazo.toLowerCase()})`) : ['Sin asuntos abiertos.']));

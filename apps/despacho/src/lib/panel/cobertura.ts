@@ -16,7 +16,7 @@ import { cifra, kgCelda, suma, type CeldaTabla, type Tabla } from './modelo.ts';
 export interface PlanPanel { aprobado: Pick<PlanAprobado, 'version' | 'congelado_hasta' | 'dias'> | null; diasLiberacion: Map<string, number>; producidoHoy: Map<string, number>; /** Día de planta de lo producido hoy: hasta las 03:00 sigue siendo el de ayer. */ dia?: string; bases: Map<string, string>; /** Demanda por fecha, tal como la lee el plan. */ demanda: { base: string; producto: string; fecha: string; kg: number }[];
   /** Último día del horizonte: ahí se junta lo que vence después y lo que no tiene plazo. */ ultimo?: string | null; /** Productos con pedidos que nadie marcó para planificar. */ sinPlanificar?: { nombre: string; kg: number }[];
   /** Plazos de cada pedido y sus entregas parciales. */ plazos?: Map<string, PlazoPedido> }
-export interface PlazoPedido { contratoKg: number; final: string; envios: { fecha: string; kg: number }[] }
+export interface PlazoPedido { contratoKg: number; final: string; envios: { fecha: string; kg: number }[]; /** Quien lleva la venta. */ encargado?: string | null }
 export interface Entregas { cargado: number; /** Lo que ya debía estar cargado y no lo está. */ atrasado: number; /** Primera entrega parcial sin cubrir. */ proxima: string | null; final: string }
 /**
  * Entregas parciales contra lo cargado, acumuladas: los camiones cubren las entregas en orden de fecha. La fecha de carga del primer camión
@@ -149,5 +149,34 @@ export function tablaFaltantes(cs: Corte[], plan: PlanPanel): Tabla {
     columnas: [{ t: 'Carga hasta' }, { t: 'Producto' }, { t: 'Pedido acumulado', der: true }, { t: 'Falta con lo que está en sacos', der: true }, { t: 'Falta si se envasa el granel', der: true }, { t: 'Falta si además libera Calidad', der: true }, { t: 'Falta si además se cumple el plan', der: true }, { t: 'Alcanza el' }],
     filas: cs.map((x) => [{ t: x.fecha === plan.ultimo ? 'Más adelante o sin plazo' : fechaBo(x.fecha) }, { t: x.producto }, kgCelda(x.pide), kgCelda(x.hoySacos), kgCelda(x.siEnvasa), kgCelda(x.siLibera), { ...kgCelda(x.falta), tono: x.falta > 0 ? 'alerta' as const : 'bien' as const }, x.cubre ? { t: x.falta > 0 ? fechaBo(x.cubre) : 'A tiempo' } : { t: 'Ningún día del plan', tono: 'alerta' as const }]),
     vacio: 'No hay pedidos con fecha.', enlace: { t: 'Abrir plan de producción', href: '/produccion' },
+  };
+}
+
+/** Día que manda para una entrega: la primera parcial sin cubrir y, si no hay parciales, la fecha del pedido. */
+const vence = (x: Cubierto) => x.entregas?.proxima ?? x.entregas?.final ?? x.c.fecha;
+/** Entregas de las próximas 72 horas y los cinco compromisos siguientes. Lo vencido se cuenta aparte, para no confundirlo con lo que viene. */
+export function proximas(xs: Cubierto[], hoy: string): { vencidas: Cubierto[]; en72h: Cubierto[]; cinco: Cubierto[] } {
+  const o = [...xs].sort((a, b) => vence(a).localeCompare(vence(b)) || a.c.venta.localeCompare(b.c.venta)), quedan = o.filter((x) => vence(x) >= hoy);
+  return { vencidas: o.filter((x) => vence(x) < hoy), en72h: quedan.filter((x) => vence(x) <= sumarDias(hoy, 3)), cinco: quedan.slice(0, 5) };
+}
+export function tablaProximas(xs: Cubierto[], hoy: string, oculto: boolean, plazos?: Map<string, PlazoPedido>): Tabla {
+  const p = proximas(xs, hoy), filas = [...new Set([...p.en72h, ...p.cinco])];
+  return {
+    id: 'proximas', titulo: 'Próximas 72 horas y próximos cinco compromisos', nota: `${p.en72h.length ? `${p.en72h.length} ${p.en72h.length === 1 ? 'entrega vence' : 'entregas vencen'} en 72 horas.` : 'Ninguna entrega con fecha vence en 72 horas.'}${p.vencidas.length ? ` Aparte, ${p.vencidas.length} ${p.vencidas.length === 1 ? 'pedido ya venció' : 'pedidos ya vencieron'}: están en Pedidos por cargar.` : ''} Los pedidos guardan el día, no la hora.`,
+    columnas: [{ t: 'Entrega' }, { t: 'Cuándo' }, { t: 'Pedido' }, { t: 'Cliente' }, { t: 'Producto y presentación' }, { t: 'Por cargar', der: true }, ...(oculto ? [] : [{ t: 'Falta en sacos', der: true }]), { t: 'Encargado' }],
+    filas: filas.map((x): CeldaTabla[] => [{ t: fechaBo(vence(x)) }, { t: vence(x) === hoy ? 'Hoy' : vence(x) <= sumarDias(hoy, 3) ? 'En 72 horas' : 'Después', tono: vence(x) <= sumarDias(hoy, 3) ? 'atencion' : undefined }, { t: x.c.venta, enlace: x.c.tipo === 'pedido' ? `/pedidos/${x.c.id}` : undefined }, { t: x.c.cliente ?? 'Sin cliente' }, { t: `${x.c.producto}, ${presentacion(x.c.presentacion).toLowerCase()}` }, kgCelda(x.pide),
+      ...(oculto ? [] : [{ ...kgCelda(Math.max(0, x.pide - x.sacos)), tono: x.pide > x.sacos ? 'alerta' as const : 'bien' as const }]), { t: plazos?.get(x.c.id)?.encargado ?? 'Sin encargado registrado' }]),
+    vacio: 'No hay entregas pendientes con fecha.', enlace: { t: 'Abrir pedidos', href: '/pedidos' },
+  };
+}
+/** Con qué se cubre lo pedido, por clase de producto, presentación y vencimiento. Suma los mismos renglones de «Pedidos por cargar»: nada se cuenta dos veces. */
+export function tablaCobertura(xs: Cubierto[], hoy: string): Tabla {
+  const tramo = (x: Cubierto) => (vence(x) < hoy ? '1Vencido' : vence(x) <= sumarDias(hoy, 3) ? '272 horas' : vence(x) <= sumarDias(hoy, 30) ? '330 días' : '4Después'), g = new Map<string, Cubierto[]>();
+  for (const x of xs) { const k2 = [x.c.producto, presentacion(x.c.presentacion).toLowerCase(), tramo(x)].join('|'); g.set(k2, [...(g.get(k2) ?? []), x]); }
+  return {
+    id: 'cobertura-clase', titulo: 'Cobertura por clase, presentación y vencimiento', nota: 'Una clase no cubre a otra: solo se cuenta producto compatible con cada pedido. Lo reservado ya está dentro de «en sacos» y no se resta otra vez.',
+    columnas: [{ t: 'Producto y clase' }, { t: 'Presentación' }, { t: 'Vence' }, { t: 'Pedidos', der: true }, { t: 'Por cargar', der: true }, { t: 'En sacos', der: true }, { t: 'Requiere envasado', der: true }, { t: 'Pendiente de Calidad', der: true }, { t: 'Por producir', der: true }, { t: 'Cubierto hoy', der: true }],
+    filas: [...g].sort(([a], [b]) => a.localeCompare(b, 'es')).map(([k2, ys]) => { const [prod, pres, cuando] = k2.split('|') as [string, string, string], t = totalCobertura(ys), pct = t.pide ? (t.sacos / t.pide) * 100 : 0; return [{ t: prod }, { t: pres, tono: t.sinPresentacion ? 'atencion' as const : undefined }, { t: cuando.slice(1), tono: cuando.startsWith('1') ? 'alerta' as const : undefined }, { t: String(ys.length), v: ys.length }, kgCelda(t.pide), kgCelda(t.sacos), kgCelda(t.envasar), kgCelda(t.liberar), kgCelda(t.plan + t.sinPlan), { t: cifra(pct, '%'), v: Math.round(pct * 10) / 10, tono: pct >= 99.5 ? 'bien' as const : pct >= 80 ? 'atencion' as const : 'alerta' as const }]; }),
+    vacio: 'No hay ventas con producto por cargar.', enlace: { t: 'Abrir compromisos', href: '/existencias/compromisos' },
   };
 }
