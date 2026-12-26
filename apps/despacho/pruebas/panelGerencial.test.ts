@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Alarma } from '../src/lib/alarmas.ts';
 import { totales } from '../src/lib/despachos.ts';
@@ -390,6 +390,11 @@ test('el panel solo lee: ninguna escritura, ningún envío y ningún servicio ex
   }
   assert.match(leer('lib/panel/panelServidor.ts'), /refrescar: false/);
   assert.match(leer('app/(panel)/pendientes/Trabajo.tsx'), /refrescar: false/);
+});
+test('enlaces: cada «Ver detalle» del panel abre una pantalla que existe', () => {
+  const dir = new URL('../src/lib/panel/', import.meta.url), rutas = new Set(readdirSync(dir).flatMap((a) => [...readFileSync(new URL(a, dir), 'utf8').matchAll(/['`](\/[a-z][a-z/-]*[a-z])(?=['?`])/g)].map((m) => m[1]!)));
+  assert.ok(rutas.size > 15);
+  for (const r of rutas) assert.ok(existsSync(new URL(`../src/app/(panel)${r}/page.tsx`, import.meta.url)), r);
 });
 test('apagado por defecto: sin la variable no hay entrada en el menú y la pantalla lleva al Inicio de siempre', () => {
   assert.match(leer('lib/panel/panelServidor.ts'), /NEXT_PUBLIC_PANEL_GERENCIAL === '1'/);
