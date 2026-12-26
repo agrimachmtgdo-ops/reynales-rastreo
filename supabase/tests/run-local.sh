@@ -87,6 +87,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280606183000_comercial_f05c_produccion.sql ]] && continue
   [[ "$f" == *20280530000100_calidad_rechazo_reproceso.sql ]] && continue
   [[ "$f" == *20280531000100_conteo_detallado.sql ]] && continue
+  # Conteo físico, registros tardíos y responsables: consulta sobre los conteos; va al final, con su prueba.
+  [[ "$f" == *20280730000100_conteo_registros_tardios.sql ]] && continue
   # Existencias en silos de harina: consulta que lee los conteos y controles físicos; va después de ellos, con su prueba.
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
@@ -3422,6 +3424,14 @@ pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/regularizacion-
 "${PSQL[@]}" -d "$DB" -f revertir/20280514000100_regularizacion_pedidos.sql
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/regularizacion-antes.sql - || { echo "FALLÓ: la reversión de la regularización de pedidos no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280514000100_regularizacion_pedidos.sql
+# Conteo físico, registros tardíos y responsables: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280730000100_conteo_registros_tardios (con reversión)"
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/tardios-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280730000100_conteo_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f tests/630_conteo_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280730000100_conteo_registros_tardios.sql
+pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/tardios-antes.sql - || { echo "FALLÓ: la reversión de los registros tardíos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280730000100_conteo_registros_tardios.sql
 echo "→ venta local a crédito por aprobar (la reversión deja la estructura igual)"
 pg_dump -s -O -x -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/credito-antes.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20280524000100_venta_credito_por_aprobar.sql
