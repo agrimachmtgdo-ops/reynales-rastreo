@@ -111,7 +111,7 @@ La cuenta de planta no recibe saldos de los silos en la mezcla. Con un conteo f�
 - `supabase/tests/633_operacion_turno.sql`: permisos, ambas líneas, duplicados, relevo, continuidad, niveles A, B y C, corte de inventario.
 - `supabase/tests/634_turno_simultaneo.sh`: dos conexiones a la vez.
 - `apps/despacho/pruebas/operacionTurno.test.ts` y `colaPlanta.test.ts`.
-- Recorrido en navegador con base ficticia. Las evidencias se entregan fuera del repositorio.
+- Recorrido en navegador con base ficticia. Las evidencias se entregan fuera del repositorio. Comprende recepción, marcha, mezcla, pérdida de señal, reinicio, respuesta perdida, dos pantallas a la vez, cambio de cuenta, fotografía, entrega, cierre, continuidad, ratificación y permisos por perfil, en las dos líneas.
 
 ## 8. Puesta en marcha (requiere autorización de Gerencia)
 
