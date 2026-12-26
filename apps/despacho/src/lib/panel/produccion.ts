@@ -17,14 +17,18 @@ export interface TurnoPanel {
 }
 export interface DatosProduccion { lineas: ResumenLinea[]; previas: ResumenLinea[] | null; turnos: TurnoPanel[]; cumplimiento: Cumplimiento | null; manoObra: TurnoManoObra[]; error?: boolean;
   /** Registros de consumo, producto y merma de cada turno; null: no se pudieron leer. Solo se piden en la vista de Producción. */
-  eventos?: EventoBalance[] | null; proceso?: EnProceso[] | null }
+  eventos?: EventoBalance[] | null; proceso?: EnProceso[] | null;
+  /** Conteo a ciegas: quien cuenta no ve consumos ni envasado, porque con ellos se deduce un saldo. */
+  oculto?: { falta: Falta; nota: string } | null;
+  /** Partes que no se pudieron leer: no es lo mismo que no tener registro. */
+  sinTurnos?: boolean; sinJefes?: boolean; sinPrevias?: boolean }
 
 const ESTADO_TURNO: Record<string, string> = { abierto: 'En marcha', cerrado: 'Cerrado, por aprobar', aprobado: 'Aprobado' };
 const FUENTE = 'Turnos de planta';
 const rotulo = (l: ResumenLinea) => l.linea.toLowerCase();
-/** Con algún turno en el tramo. Una línea sin turnos no produjo cero: no hay registro. */
+/** Con algún turno en el tramo. Una línea sin turnos, o con turnos sin kilos anotados, no produjo cero: no hay registro. */
 const conRegistro = (l: ResumenLinea | undefined) => !!l && Number(l.turnos) > 0;
-export const producidoKg = (l: ResumenLinea | undefined): number | null => (conRegistro(l) ? num(l!.produccion_kg) : null);
+export const producidoKg = (l: ResumenLinea | undefined): number | null => (conRegistro(l) ? num(l!.produccion_kg) || null : null);
 
 export function indicadorProduccion(l: ResumenLinea, previa: ResumenLinea | undefined, p: Periodo): Indicador {
   const valor = producidoKg(l), prov = Number(l.provisionales) || 0;
@@ -76,9 +80,9 @@ export function indicadorSoya(l: ResumenLinea, p: Periodo): Indicador {
 export function indicadorDiferencia(l: ResumenLinea, d: DatosProduccion, p: Periodo): Indicador {
   const base = { id: `diferencia-${l.codigo ?? l.linea_id}`, nombre: `Diferencia del balance, ${rotulo(l)}`, unidad: 'kg' as const, certeza: 'calculado' as const, alcance: 'Todo lo que entró menos todo lo que salió', fuente: FUENTE, corte: textoTramo(p), enlace: '/produccion/balance' };
   if (!d.eventos) return sinCifra(base, 'lectura', 'No se pudieron leer los registros de los turnos.');
-  const ts = d.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto'), b = balancePeriodo(ts, d.eventos, l.estimado), fs = faltantes(l, d.turnos, d.eventos, d.proceso ?? null);
+  const ts = d.turnos.filter((t) => t.linea_id === l.linea_id && t.estado !== 'abierto'), b = balancePeriodo(ts, d.eventos, l.estimado, d.proceso ?? []), fs = faltantes(l, d.turnos, d.eventos, d.proceso ?? null);
   if (b.diferencia === null) return sinCifra(base, 'insuficiente', 'No hay entradas registradas.');
-  return { ...base, valor: b.diferencia, falta: fs.length ? 'validacion' : undefined, meta: `${cifra((b.diferencia / b.entra) * 100, '%')} de lo que entró`, nota: `Balance ${fs.length ? 'provisional' : 'completo'}. Puede ser producto en proceso, humedad o un registro que falta.${b.sinEntradas > 0 ? ` No cuenta ${cifra(b.sinEntradas, 'kg')} producidos en días sin entradas anotadas.` : ''}`, tono: 'neutro' };
+  return { ...base, valor: b.diferencia, falta: fs.length ? 'validacion' : undefined, meta: `${cifra((b.diferencia / b.entra) * 100, '%')} de lo que entró`, nota: `Balance ${fs.length ? 'provisional' : 'completo'}. Puede ser producto en proceso, humedad que se pierde o un registro que falta.${b.sinEntradas > 0 ? ` No cuenta ${cifra(b.sinEntradas, 'kg')} producidos en días sin entradas anotadas.` : ''}`, tono: 'neutro' };
 }
 
 /** Producción contra el plan aprobado: los mismos totales que Cumplimiento del plan (días cerrados, sin hoy). */
@@ -115,7 +119,7 @@ export function tablaTurnos(d: DatosProduccion): Tabla {
     // Un turno cerrado sin kilos anotados no produjo cero: falta el registro.
     const real = kg || null;
     return [
-      { t: fechaBo(t.fecha) }, { t: t.linea }, { t: t.turno ?? 'Sin turno' }, { t: jefe.get(t.id) ?? FALTA.registro, tono: jefe.get(t.id) ? undefined : 'neutro' },
+      { t: fechaBo(t.fecha) }, { t: t.linea }, { t: t.turno ?? 'Sin turno' }, { t: jefe.get(t.id) ?? (d.sinJefes ? FALTA.lectura : FALTA.registro), tono: jefe.get(t.id) ? undefined : 'neutro' },
       { t: ESTADO_TURNO[t.estado] ?? t.estado, tono: t.estado === 'aprobado' ? 'bien' : 'atencion' },
       h === null ? { t: FALTA.registro, v: null } : { t: `${cifra(h, 'h')}, ${HORAS[t.fuente ?? ''] ?? 'sin registro'}`, v: h },
       t.parada_min ? { t: `${Math.round(t.parada_min)} min`, v: Math.round(t.parada_min) } : { t: 'Sin paradas anotadas', v: null },
@@ -127,10 +131,12 @@ export function tablaTurnos(d: DatosProduccion): Tabla {
   return {
     id: 'turnos', titulo: 'Turnos del período', nota: 'Más reciente primero. Las horas sin arranque ni parada salen del horario del turno.',
     columnas: [{ t: 'Fecha' }, { t: 'Línea' }, { t: 'Turno' }, { t: 'Jefe' }, { t: 'Estado' }, { t: 'Horas de marcha', der: true }, { t: 'Paradas', der: true }, { t: 'Plan', der: true }, { t: 'Producción', der: true }, { t: 'Tipo de dato' }, { t: 'Avance', der: true }],
-    filas, vacio: 'No hay turnos registrados en el período.', enlace: { t: 'Abrir turnos', href: '/produccion/turnos' },
+    filas, vacio: d.sinTurnos ? 'No se pudieron leer los turnos.' : 'No hay turnos registrados en el período.', enlace: { t: 'Abrir turnos', href: '/produccion/turnos' },
   };
 }
 
+/** Con esto y la producción se puede sacar cuánto queda en un silo o cuánta soya hay. */
+const REVELA = /^(entradas|soya|diferencia|envasado|his|descarte|merma)/;
 export function seccionesProduccion(d: DatosProduccion, p: Periodo, hoy: string): Seccion[] {
   const previa = (l: ResumenLinea) => d.previas?.find((x) => x.linea_id === l.linea_id);
   const horas = (l: ResumenLinea): Indicador => {
@@ -142,22 +148,23 @@ export function seccionesProduccion(d: DatosProduccion, p: Periodo, hoy: string)
     return { ...base, valor: v, falta: reloj ? 'validacion' : undefined, nota: reloj ? 'Incluye horómetros en prueba: no son una medición.' : l.horas.fuente === 'horario' ? 'Salen del horario del turno, sin arranque ni parada.' : undefined, tono: 'neutro' };
   };
   const costo = (l: ResumenLinea) => sinCifra({ id: `costo-${l.codigo ?? l.linea_id}`, nombre: `Costo por tonelada, ${rotulo(l)}`, unidad: 'USD', certeza: 'calculado', alcance: 'Costo de planta aprobado', fuente: 'Costos por mes', corte: textoTramo(p), enlace: '/reportes' }, 'insuficiente', 'Depende de un costo del mes aprobado; ver Finanzas y rentabilidad.');
+  const ciego = !!d.oculto, ver = (is: Indicador[]) => (ciego ? is.filter((i) => !REVELA.test(i.id)) : is);
   return [
-    { titulo: 'Plan y producción', nota: 'Cada línea por separado: harina y leche no se suman.', indicadores: [...d.lineas.map((l) => indicadorProduccion(l, previa(l), p)), indicadorPlan(d.cumplimiento, hoy, p)], graficos: graficosPlan(d.cumplimiento, d.lineas) },
+    { titulo: 'Plan y producción', nota: 'Cada línea por separado: harina y leche no se suman.', indicadores: [...d.lineas.map((l) => { const i = indicadorProduccion(l, previa(l), p); return d.sinPrevias && p.previo ? { ...i, comparacion: 'No se pudo leer el tramo anterior' } : i; }), indicadorPlan(d.cumplimiento, hoy, p)], graficos: graficosPlan(d.cumplimiento, d.lineas) },
     ...d.lineas.map((l): Seccion => ({
-      titulo: l.linea, nota: l.estimado ? 'Producción estimada por horas. Envasar es trasladar de silo a saco: no es otra producción.' : 'Producción declarada en sacos.',
-      indicadores: [
+      titulo: l.linea, nota: d.oculto ? `${d.oculto.nota} Tampoco se muestran consumos ni envasado, porque con ellos se deduce un saldo.` : l.estimado ? 'Producción estimada por horas. Envasar es trasladar de silo a saco: no es otra producción.' : 'Producción declarada en sacos.',
+      indicadores: ver([
         indicadorEntradas(l, p), indicadorSoya(l, p), ...(d.eventos !== undefined ? [indicadorDiferencia(l, d, p)] : []), indicadorRendimiento(l, p), horas(l),
         ...(l.estimado && l.harina ? [((): Indicador => {
           const v = num(l.harina.envasado_silo_kg), base = { id: 'envasado', nombre: 'Harina envasada desde silo', unidad: 'kg' as const, certeza: 'declarado' as const, alcance: 'Traslado a sacos o big bags; no suma a la producción', fuente: 'Envasado', corte: textoTramo(p), enlace: '/produccion/envasado' };
           return v ? { ...base, valor: v, tono: 'neutro' } : sinCifra(base, 'registro', 'No hay envasados registrados en el período.');
         })()] : []),
         declarado('his', 'HIS-EXT', l, l.his_ext_kg, p, l.estimado ? 'Insumo que vuelve a la extrusora' : 'Subproducto que va a la extrusora; no es merma'), declarado('descarte', 'Descarte comercializable', l, l.descarte_kg, p, 'Se vende; no es merma'),
-        declarado('merma', 'Merma', l, mermaKg(l), p, 'Lo declarado como pérdida, sin HIS-EXT ni descarte'), costo(l),
-      ],
-      tablas: d.eventos !== undefined ? tablasBalance(l, d.turnos, d.eventos, d.proceso ?? null) : [],
+        declarado('merma', 'Merma y otros destinos', l, mermaKg(l), p, 'Pérdidas, grano partido y lo que pasa a harina, sin HIS-EXT ni descarte'), costo(l),
+      ]),
+      tablas: d.eventos !== undefined && !ciego ? tablasBalance(l, d.turnos, d.eventos, d.proceso ?? null) : [],
     })),
-    ...(d.eventos ? [{ titulo: 'Respaldo de las cifras', tablas: [tablaRespaldo(d.lineas, d.turnos, d.eventos), ...[tablaDosCifras(d.lineas, d.cumplimiento)].filter((t): t is Tabla => !!t)] }] : []),
+    ...(d.eventos && !ciego ? [{ titulo: 'Respaldo de las cifras', tablas: [tablaRespaldo(d.lineas, d.turnos, d.eventos, p), ...[tablaDosCifras(d.lineas, d.cumplimiento)].filter((t): t is Tabla => !!t)] }] : []),
     { titulo: 'Detalle por turno', tablas: [{ ...tablaTurnos(d), plegada: true }] },
   ];
 }

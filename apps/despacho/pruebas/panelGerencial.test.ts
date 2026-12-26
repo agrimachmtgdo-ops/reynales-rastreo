@@ -22,11 +22,12 @@ import { riesgos } from '../src/lib/panel/riesgos.ts';
 import { MAX_DECISIONES, VISTAS, decisionesDe, secciones, tarjetas, type DatosPanel } from '../src/lib/panel/vistas.ts';
 import { ficticio, mas } from './apoyo/panelFicticio.ts';
 
+const leer = (r: string) => readFileSync(new URL(`../src/${r}`, import.meta.url), 'utf8');
 const HOY = '2027-03-17';
 const f = ficticio(HOY), p = leerPeriodo({ periodo: 'semana' }, HOY);
 const produccion = { lineas: f.lineas, previas: [], turnos: f.turnos, cumplimiento: f.cumplimiento, manoObra: f.manoObra.turnos, eventos: f.eventos, proceso: [] } as unknown as DatosProduccion;
 const inventario = { silos: f.silos, confiabilidad: f.confiabilidad, existencias: f.existencias, compromisos: f.compromisos, materias: [], bases: new Map([[f.ids.P1b, f.ids.P1]]), nombres: new Map([[f.ids.P1, 'Producto A'], [f.ids.P2, 'Producto B']]), cuenta: true, leido: f.ahora } as unknown as DatosInventario;
-const comercial = { facturas: f.facturas, facturasPrevias: [], despachos: { filas: [], t: totales([]), programado: 0 }, despachosPrevios: null, compromisos: f.compromisos, porFacturar: { camiones: 3, kg: 81000, ids: [] }, ciclos: [], oculto: null, hoy: HOY } as unknown as DatosComercial;
+const comercial = { facturas: f.facturas, facturasPrevias: [], despachos: { filas: [], t: totales([]), programado: 0 }, despachosPrevios: null, compromisos: f.compromisos, porFacturar: { camiones: 3, kg: 81500, ids: [] }, ciclos: [], oculto: null, hoy: HOY } as unknown as DatosComercial;
 const cartera = (saldo: number, vencido = 0) => [{ tercero_id: 'x', nombre: 'Cliente de ejemplo', moneda: 'BOB', saldo, vencido, porVencer: saldo - vencido, sinFecha: 0, anticipo: 0, documentos: 1, proximo: null, origenes: [] }];
 const finanzas = { acceso: true, totales: { BOB: 25000, USD: 0 }, tc: 11, cobertura: 'Cobertura incompleta', cobrar: cartera(9400, 1000), pagar: [], soyaSinPrecio: { lotes: 2, kg: 30000 }, porFacturar: 3, prevision: f.prevision, costosAprobados: 0, soya: f.soya, leido: 'ahora' } as unknown as DatosFinanzas;
 const lista = ordenarTrabajo((f.alarmas as unknown as Alarma[]).map((a) => deAlarma(a, null)));
@@ -104,10 +105,13 @@ test('balance: el total del período es la suma de sus días y de sus turnos', (
     for (const k of [4, 5, 7, 8]) { const v = (r: typeof dia) => r!.filas.reduce((s, x) => s + (x[0]!.t === 'Todo el período' ? 0 : x[k]!.v ?? 0), 0); assert.equal(v(dia), dia!.filas[0]![k]!.v); assert.equal(v(turno), dia!.filas[0]![k]!.v); }
   }
 });
-test('balance: lo envasado en un turno que no llenó silo sale de la línea; en uno que sí llenó no se cuenta dos veces', () => {
-  const t = [{ id: 'a' }, { id: 'b' }], e = (turno_id: string, tipo: string, kg: number, clase: string | null = null): EventoBalance => ({ turno_id, tipo, clase, destino: null, kg, estimada: false });
-  const b = balanceDe(t, [e('a', 'consumo', 100, 'materia_prima'), e('a', 'llenado', 90), e('a', 'envasado', 50), e('b', 'consumo', 30, 'subproducto'), e('b', 'envasado', 28)], true);
+test('balance: lo que se envasa desde un silo no se cuenta dos veces, aunque lo haya llenado otro turno; lo que no pasó por silo sí sale', () => {
+  const t = [{ id: 'a' }, { id: 'b' }], e = (turno_id: string, tipo: string, kg: number, clase: string | null = null, silo_id: string | null = null): EventoBalance => ({ turno_id, tipo, clase, destino: null, kg, estimada: false, silo_id });
+  const b = balanceDe(t, [e('a', 'consumo', 100, 'materia_prima'), e('a', 'llenado', 90), e('a', 'envasado', 50, null, 's'), e('b', 'consumo', 30, 'subproducto'), e('b', 'envasado', 28)], true);
   assert.deepEqual([b.producto, b.directo, b.sale, b.diferencia], [90, 28, 118, 12]);
+  const c = balanceDe(t, [e('a', 'consumo', 21000, 'materia_prima'), e('a', 'llenado', 20000), e('b', 'envasado', 18000, null, 's')], true);
+  assert.deepEqual([c.directo, c.sale, c.diferencia], [0, 20000, 1000]);
+  assert.equal(balanceDe([{ id: 'a' }], [e('a', 'consumo', 10000, 'materia_prima'), e('a', 'envasado', 6000), e('a', 'transferencia', 1000)], false, [{ turno_id: 'a', momento: 'cierre', kg: 3000 }]).diferencia, 0, 'lo que quedó en la línea y lo transferido no son una diferencia');
   assert.equal(balanceDe([{ id: 'c' }], [e('c', 'envasado', 28)], true).diferencia, null, 'sin entradas no hay diferencia');
 });
 test('balance: un día producido sin entradas anotadas no da una diferencia negativa, y un cuadre exacto se avisa', () => {
@@ -119,9 +123,11 @@ test('balance: un día producido sin entradas anotadas no da una diferencia nega
   assert.ok(faltantes(l, tres, es, []).some((x) => /cuadra exacto/.test(x.que)));
 });
 test('respaldo: lo estimado no se muestra como pesado ni comprobado, y las dos cifras del ERP se ponen juntas', () => {
-  const r = tablaRespaldo(produccion.lineas, produccion.turnos, f.eventos as never).filas;
+  const r = tablaRespaldo(produccion.lineas, produccion.turnos, f.eventos as never, p).filas;
   assert.deepEqual(r.map((x) => x.map((c) => c.v ?? null)), [[null, 40000, 0, null, null], [null, null, 12000, null, null]]);
   assert.equal(r[0]![4]!.t, 'Sin respaldo');
+  const corte = (desde: string, hasta: string) => tablaRespaldo([{ ...produccion.lineas[0]!, harina: { ...produccion.lineas[0]!.harina!, cortes: [{ desde, hasta, estado: 'aprobado', real_kg: 580000 }] } } as never], produccion.turnos, [], p).filas[0]![4]!.v ?? null;
+  assert.deepEqual([corte(p.desde, p.hasta), corte('2027-02-01', '2027-02-15')], [580000, null], 'un corte de otro período no comprueba este');
   assert.equal(tablaDosCifras(produccion.lineas, produccion.cumplimiento), null, 'si coinciden no hay nada que decir');
   const otra = { ...produccion.cumplimiento!, dias: [...produccion.cumplimiento!.dias, { fecha: HOY, linea_id: f.ids.H, linea: 'Harina integral', plan_kg: null, real_kg: 5000 }] };
   assert.deepEqual(tablaDosCifras(produccion.lineas, otra as never)!.filas[0]!.map((c) => c.v ?? null), [null, 40000, 45000, 5000]);
@@ -176,16 +182,17 @@ test('silos: el exceso no se compensa con otro silo y el espacio verificado exig
 test('conteo a ciegas: con un conteo abierto no aparece ningún saldo en ninguna vista, tabla, informe ni respuesta', () => {
   const o = saldosOcultos(conteo)!;
   assert.equal(o.falta, 'conteo');
-  const d: DatosPanel = { ...panel, inventario: conteo, comercial: { ...comercial, oculto: o } };
-  const saldos = ['13000', '13.000', '17000', '17.000', '8000', '8.000'];
-  for (const v of VISTAS.map((x) => x.id).filter((x) => x !== 'produccion')) {
+  const d: DatosPanel = { ...panel, produccion: { ...produccion, oculto: o }, inventario: conteo, comercial: { ...comercial, oculto: o }, finanzas: { ...finanzas, soyaSinPrecio: { lotes: 2, kg: null } } };
+  // Existencias, y también lo que permite deducirlas: consumo de soya, entradas, HIS-EXT, envasado desde silo y soya recibida.
+  const saldos = ['13000', '13.000', '17000', '17.000', '8000', '8.000', '30.000 kg', '42.000 kg', '16.800 kg', '6.000 kg liberados', '19.000 kg', '11.000 kg', '3.100 kg'];
+  for (const v of VISTAS.map((x) => x.id)) {
     const t = textos(secciones(v, d));
     for (const s of saldos) assert.ok(!t.includes(s), `${v} muestra ${s}`);
   }
   assert.equal(textoValor(indicadorDisponible(conteo)), 'Oculto por el conteo físico');
   assert.equal(indicadorCobertura(conteo).valor, null);
   assert.equal(cobVentas(d.comercial!).valor, null);
-  const libro = JSON.stringify(hojas(capitulos(['resumen', 'inventario', 'comercial', 'riesgos'], d, []), []));
+  const libro = JSON.stringify(hojas(capitulos(capitulosDe('todo'), d, []), []));
   for (const s of saldos) assert.ok(!libro.includes(s), `el Excel muestra ${s}`);
   assert.match(responder('¿cuánto stock hay?', secciones('resumen', d), [])!.frases.join(' '), /oculto por el conteo/i);
 });
@@ -223,6 +230,35 @@ test('pedidos: un plan que se libera después de la entrega llega tarde, y lo pr
   assert.deepEqual(planLiberado(plan([{ fecha: HOY, kg: 4000 }], { producidoHoy: new Map([[f.ids.P1, 1500]]) }), HOY).get(f.ids.P1), [{ listo: mas(HOY, 1), kg: 2500 }]);
   const vencido = coberturaPedidos([{ ...f.compromisos[0]!, fecha: mas(HOY, -1) }] as never[], plan([]), HOY)[0]!;
   assert.deepEqual([vencido.nivel, vencido.motivo], ['alto', 'Venció con el producto listo en sacos']);
+});
+test('pedidos: lo producido hoy de más no le quita kilos al plan de mañana, y a igual fecha va primero el urgente', () => {
+  const x = planLiberado(plan([{ fecha: HOY, kg: 20000 }, { fecha: mas(HOY, 1), kg: 20000 }], { producidoHoy: new Map([[f.ids.P1, 30000]]) }), HOY).get(f.ids.P1)!;
+  assert.deepEqual(x.map((d) => d.kg), [0, 20000]);
+  const c = (venta: string, prioridad: string) => ({ ...f.compromisos[1]!, venta, prioridad, fecha: mas(HOY, 5), por_reservar_kg: 4000, disponible_kg: 0, faltante_kg: 4000, por_producir_kg: 4000 });
+  const r = coberturaPedidos([c('A', 'normal'), c('B', 'urgente')] as never[], plan([{ fecha: HOY, kg: 4000 }]), HOY);
+  assert.deepEqual(r.map((y) => [y.c.venta, y.plan]), [['B', 4000], ['A', 0]]);
+});
+test('pedidos: una reserva sobre un lote que Calidad detuvo no figura lista en sacos', () => {
+  const c = { ...f.compromisos[0]!, reservado_kg: 5000, por_reservar_kg: 0, disponible_kg: 0 }, x = coberturaPedidos([c] as never[], plan([]), HOY, new Map([[c.id, 5000]]))[0]!;
+  assert.deepEqual([x.sacos, x.liberar, x.nivel], [0, 5000, 'alto']);
+  assert.match(x.motivo, /detenidos por Calidad/);
+});
+test('granel: lo vendido a granel no queda libre, y lo rechazado no se suma al liberar', () => {
+  const ex = [{ ...inventario.existencias![2]!, fisico_kg: 100000, disponible_kg: 100000 }, { ...inventario.existencias![0]!, fisico_kg: 20000, retenido_kg: 20000, reservado_kg: 0, disponible_kg: 0, impedimento: 'Rechazado' }];
+  const co = [{ ...inventario.compromisos![0]!, presentacion: 'granel', por_reservar_kg: 60000, disponible_kg: 60000, faltante_kg: 0 }], e = escalera(ex, co, inventario.bases, inventario.nombres);
+  assert.deepEqual([e.granelLibre, e.liberarLibre, e.otros], [40000, 0, 20000]);
+  const sinPres = indicadorDisponible({ ...inventario, compromisos: [{ ...inventario.compromisos![0]!, presentacion: null }] });
+  assert.match(sinPres.nota!, /sin presentación definida/);
+});
+test('una lectura fallida no se muestra como cero ni como falta de registro', () => {
+  const d: DatosPanel = { ...panel, pendientes: { lista: [], sinLeer: ['las alarmas'] } };
+  assert.equal(secciones('resumen', d).flatMap((s) => s.indicadores ?? []).find((i) => i.id === 'no-coinciden')!.falta, 'lectura');
+  assert.match(responder('¿Qué debo decidir hoy?', [], [], false)!.frases[0]!, /No se pudieron leer/);
+  assert.equal(indicadorVentas({ facturas: [comercial.facturas![4]!], facturasPrevias: [] }, p).valor, null, 'solo facturas por regularizar no son cero ventas');
+  assert.equal(indicadorProduccion({ ...produccion.lineas[0]!, produccion_kg: 0 }, undefined, p).valor, null, 'un turno abierto sin kilos no produjo cero');
+  assert.equal(tablaTurnos({ ...produccion, manoObra: [], sinJefes: true }).filas[0]![3]!.t, 'No se pudo leer');
+  assert.match(indicadorVentas({ facturas: comercial.facturas, facturasPrevias: null }, p).comparacion!, /No se pudo leer/);
+  assert.match(leer('lib/panel/panelServidor.ts'), /leerCarteraClientes\(supabase, hoy, true\)[\s\S]*leerCarteraProveedores\(supabase, hoy, true\)/);
 });
 test('faltante por fecha: acumula lo pedido y solo cuenta el plan ya liberado ese día', () => {
   const d = (dias: number, kg: number) => ({ base: f.ids.P1, producto: 'Producto A', fecha: mas(HOY, dias), kg });
@@ -344,10 +380,9 @@ test('WhatsApp: a un grupo no van montos ni nombres, y no hay código que envíe
   const x = { planta: 'Ejemplo', periodo: 'x', contenidos: ['operacion', 'decisiones', 'finanzas'], indicadores: tarjetas(panel), decisiones: decisionesDe(panel) };
   const g = mensajeWhatsApp({ ...x, grupo: true }), i = mensajeWhatsApp({ ...x, grupo: false });
   assert.match(i, /Caja y bancos/);
-  assert.doesNotMatch(g, /Bs |USD|PED-|LOTE-|Caja|cobrar|pagar|Margen/);
+  assert.doesNotMatch(g, /Bs |USD|PED-|LOTE-|Caja|cobrar|pagar|Margen|disponible/);
 });
 
-const leer = (r: string) => readFileSync(new URL(`../src/${r}`, import.meta.url), 'utf8');
 test('el panel solo lee: ninguna escritura, ningún envío y ningún servicio externo en su código', () => {
   for (const r of ['lib/panel/panelServidor.ts', 'lib/panel/informeServidor.ts', 'app/(panel)/inicio/page.tsx', 'app/(panel)/inicio/Piezas.tsx', 'app/(panel)/inicio/excel/route.ts', 'app/(panel)/inicio/pdf/route.ts', 'lib/panel/asistente.ts']) {
     const t = leer(r);

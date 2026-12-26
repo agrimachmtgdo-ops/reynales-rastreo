@@ -46,9 +46,9 @@ export function tarjetaProduccion(d: DatosProduccion | null, p: Periodo): Indica
   const base = { id: 'produccion', nombre: 'Producción', unidad: 'kg' as const, certeza: 'estimado' as const, alcance: 'Todas las líneas', fuente: 'Turnos de planta', corte: textoTramo(p), enlace: '/inicio?vista=produccion' };
   if (!d || d.error) return sinCifra(base, 'lectura', 'No se pudo leer la producción.');
   const con = d.lineas.filter((l) => producidoKg(l) !== null);
-  if (!con.length) return sinCifra(base, 'registro', 'No hay turnos registrados en el período.');
+  if (!con.length) return sinCifra(base, 'registro', d.lineas.some((l) => Number(l.turnos) > 0) ? 'Hay turnos sin producción anotada todavía.' : 'No hay turnos registrados en el período.');
   const [a, ...resto] = con, x = indicadorProduccion(a!, d.previas?.find((l) => l.linea_id === a!.linea_id), p);
-  return { ...x, id: 'produccion', nombre: 'Producción', alcance: a!.linea, enlace: '/inicio?vista=produccion', falta: con.some((l) => Number(l.provisionales) > 0) ? 'validacion' : undefined,
+  return { ...x, ...(d.sinPrevias && p.previo ? { comparacion: 'No se pudo leer el tramo anterior' } : {}), id: 'produccion', nombre: 'Producción', alcance: a!.linea, enlace: '/inicio?vista=produccion', falta: con.some((l) => Number(l.provisionales) > 0) ? 'validacion' : undefined,
     ademas: `de ${a!.linea.toLowerCase()}${resto.length ? '; aparte, ' : ''}` + resto.map((l) => `${cifra(producidoKg(l)!, 'kg')} de ${l.linea.toLowerCase()}, ${l.estimado ? 'estimados' : 'declarados'}`).join('; '), nota: a!.estimado ? 'La harina se calcula por horas; no es un peso.' : x.nota };
 }
 
@@ -72,7 +72,7 @@ export function secciones(vista: Vista, d: DatosPanel): Seccion[] {
     case 'finanzas': return d.finanzas ? seccionesFinanzas(d.finanzas, p, d.inventario) : sin('Finanzas y rentabilidad');
     case 'pendientes': return [{ titulo: 'Pendientes', tablas: [tablaPendientes(d.pendientes?.lista ?? [])] }];
     case 'desempeno': return [...(d.desempeno ? seccionesDesempeno(d.desempeno, p) : sin('Desempeño')), ...(d.inventario ? [{ titulo: 'Confiabilidad de los registros', indicadores: [indicadorCobertura(d.inventario)] }] : [])];
-    case 'riesgos': return d.inventario && d.finanzas ? [seccionRiesgos(riesgos({ pendientes: d.pendientes?.lista ?? [], pendientesLeidos: !!d.pendientes && !d.pendientes.sinLeer.includes('las alarmas'), inventario: d.inventario, lineas: d.produccion?.lineas ?? null,
+    case 'riesgos': return d.inventario && d.finanzas ? [seccionRiesgos(riesgos({ pendientes: d.pendientes?.lista ?? [], pendientesLeidos: !!d.pendientes && !d.pendientes.sinLeer.includes('las alarmas'), inventario: d.inventario, lineas: d.produccion && !d.produccion.error ? d.produccion.lineas : null, sinPlan: !d.produccion?.cumplimiento,
       planPct: d.produccion?.cumplimiento ? resumenCumplimiento(d.produccion.cumplimiento, d.hoy).totalPct : null, finanzas: d.finanzas, periodo: p }))] : sin('Riesgos');
     default: return resumen(d);
   }
@@ -83,7 +83,7 @@ function resumen(d: DatosPanel): Seccion[] {
   const elegir = (ss: Seccion[], ids: string[]) => { const is = ss.flatMap((s) => s.indicadores ?? []); return ids.map((id) => is.find((i) => i.id === id)).filter((i): i is Indicador => !!i); };
   const porAprobar = pr && !pr.error ? pr.lineas.reduce((s, l) => s + (Number(l.provisionales) || 0), 0) : null, turnos = pr?.lineas.reduce((s, l) => s + (Number(l.turnos) || 0), 0) ?? 0;
   const base = { id: 'por-aprobar', nombre: 'Turnos sin aprobar', unidad: 'casos' as const, certeza: 'documentos' as const, alcance: `De ${turnos} turnos del período`, fuente: 'Turnos de planta', corte: textoTramo(p), enlace: '/produccion/turnos?estado=atender' };
-  const integridad = d.pendientes ? d.pendientes.lista.filter((x) => x.tipo === 'integridad').length : null, baseI = { id: 'no-coinciden', nombre: 'Registros que no coinciden', unidad: 'casos' as const, certeza: 'documentos' as const, alcance: 'Avisos abiertos entre módulos', fuente: 'Centro de alarmas', corte: 'Situación actual', enlace: '/inicio?vista=pendientes&t=integridad' };
+  const integridad = d.pendientes && !d.pendientes.sinLeer.includes('las alarmas') ? d.pendientes.lista.filter((x) => x.tipo === 'integridad').length : null, baseI = { id: 'no-coinciden', nombre: 'Registros que no coinciden', unidad: 'casos' as const, certeza: 'documentos' as const, alcance: 'Avisos abiertos entre módulos', fuente: 'Centro de alarmas', corte: 'Situación actual', enlace: '/inicio?vista=pendientes&t=integridad' };
   return [
     { titulo: 'Situación de la planta', indicadores: tarjetas(d) },
     { titulo: 'Ventas y producción', graficos: [...(com ? [graficoVentas(com)].filter((g): g is Grafico => !!g) : []), ...(pr ? graficosPlan(pr.cumplimiento, pr.lineas) : [])] },

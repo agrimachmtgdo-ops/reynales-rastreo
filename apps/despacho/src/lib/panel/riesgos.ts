@@ -9,13 +9,13 @@ import { indicadorCobertura, saldosOcultos, type DatosInventario } from './inven
 import { cifra } from './modelo.ts';
 import type { Periodo } from './periodo.ts';
 
-export interface DatosRiesgos { pendientes: Pendiente[]; pendientesLeidos: boolean; inventario: DatosInventario; lineas: ResumenLinea[] | null; planPct: number | null; finanzas: DatosFinanzas; periodo: Periodo }
+export interface DatosRiesgos { pendientes: Pendiente[]; pendientesLeidos: boolean; inventario: DatosInventario; lineas: ResumenLinea[] | null; planPct: number | null; /** El plan no se pudo leer. */ sinPlan?: boolean; finanzas: DatosFinanzas; periodo: Periodo }
 
 export function riesgos(d: DatosRiesgos): Riesgo[] {
   const r: Riesgo[] = [], o = saldosOcultos(d.inventario), leido = d.pendientesLeidos;
   const silo = { id: 'silos-llenos', area: 'Producción', umbral: 'Menos de 3 días de producción libres', responsable: 'Producción', fuente: 'Silos y turnos', accion: 'Envasar o detener el llenado', enlace: '/produccion/silos/existencias', resolucion: 'Con el conteo físico de los silos' };
   const harina = d.lineas?.find((l) => l.estimado && Number(l.produccion_kg) > 0);
-  if (o || !harina) r.push({ ...silo, nivel: 'sin_dato', hecho: o ? o.nota : 'No hay producción de harina en el período.', proyeccion: 'Información insuficiente', horizonte: '3 días' });
+  if (o || !harina) r.push({ ...silo, nivel: 'sin_dato', hecho: o ? o.nota : !d.lineas ? 'No se pudo leer la producción.' : 'No hay producción de harina en el período.', proyeccion: 'Información insuficiente', horizonte: '3 días' });
   else {
     const s = resumenSilos(d.inventario.silos!.silos!, d.inventario.silos!.calculado_en), dias = harina.dias.filter((x) => Number(x.llenado_kg) > 0).length, ritmo = dias ? Number(harina.produccion_kg) / dias : 0;
     const libre = s.capacidad_kg - s.registrada_kg, quedan = ritmo > 0 ? libre / ritmo : null;
@@ -25,7 +25,7 @@ export function riesgos(d: DatosRiesgos): Riesgo[] {
       proyeccion: libre <= 0 ? 'En libros ya no queda espacio.' : quedan < 1 ? `Al ritmo de ${cifra(ritmo, 'kg')} por día trabajado, no alcanza para un día más.` : `Al ritmo de ${cifra(ritmo, 'kg')} por día trabajado, espacio para ${cifra(Math.floor(quedan), 'días')}.` });
   }
   r.push({ id: 'plan', area: 'Producción', umbral: 'Menos de 80 % del plan', responsable: 'Producción', fuente: 'Plan aprobado y turnos', accion: 'Revisar el cumplimiento', enlace: '/produccion/cumplimiento', resolucion: 'Al recuperar el plan o cambiarlo con motivo', horizonte: 'Período elegido',
-    nivel: d.planPct === null ? 'sin_dato' : d.planPct < 80 ? 'alto' : d.planPct < 95 ? 'medio' : 'sin_casos', hecho: d.planPct === null ? 'No hay días cerrados con plan aprobado.' : `Se cumplió ${cifra(d.planPct, '%')} del plan.`, proyeccion: d.planPct === null ? 'Información insuficiente' : d.planPct < 95 ? 'Si el ritmo sigue, el plan no se alcanza.' : 'Nada que proyectar' });
+    nivel: d.planPct === null ? 'sin_dato' : d.planPct < 80 ? 'alto' : d.planPct < 95 ? 'medio' : 'sin_casos', hecho: d.sinPlan ? 'No se pudo leer el plan.' : d.planPct === null ? 'No hay días cerrados con plan aprobado.' : `Se cumplió ${cifra(d.planPct, '%')} del plan.`, proyeccion: d.planPct === null ? 'Información insuficiente' : d.planPct < 95 ? 'Si el ritmo sigue, el plan no se alcanza.' : 'Nada que proyectar' });
   const cob = indicadorCobertura(d.inventario);
   r.push({ id: 'sin-comprobar', area: 'Inventarios', umbral: 'Menos de 60 % contado en 7 días', responsable: 'Producción y Almacén', fuente: 'Confiabilidad de inventarios', accion: 'Hacer el conteo físico', enlace: '/produccion/confiabilidad', resolucion: 'Con el conteo cerrado y sus diferencias aprobadas', horizonte: 'Ahora',
     nivel: cob.valor === null ? 'sin_dato' : cob.valor < 60 ? 'alto' : cob.valor < 95 ? 'medio' : 'sin_casos', hecho: cob.valor === null ? cob.nota! : `${cifra(cob.valor, '%')} de las existencias está comprobado.`, proyeccion: cob.valor === null ? 'Información insuficiente' : cob.valor < 95 ? 'Los saldos y lo disponible pueden no ser reales.' : 'Nada que proyectar' });
@@ -38,7 +38,7 @@ export function riesgos(d: DatosRiesgos): Riesgo[] {
   if (f.acceso) {
     const s = f.soyaSinPrecio;
     r.push({ id: 'soya-sin-precio', area: 'Compras', umbral: 'Un lote sin precio', responsable: 'Compras, por designar', fuente: 'Soya por lote', accion: 'Registrar el precio', enlace: '/erp/soya', resolucion: 'Con el precio aprobado de cada lote', horizonte: 'Ahora', nivel: !s ? 'sin_dato' : s.lotes ? 'alto' : 'sin_casos',
-      hecho: !s ? 'No se pudo leer.' : s.lotes ? `${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} sin precio (${cifra(s.kg, 'kg')}).` : 'Todos los lotes tienen precio.', proyeccion: s?.lotes ? 'La deuda y el costo están incompletos.' : s ? 'Nada que proyectar' : 'Información insuficiente' });
+      hecho: !s ? 'No se pudo leer.' : s.lotes ? `${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} sin precio${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}.` : 'Todos los lotes tienen precio.', proyeccion: s?.lotes ? 'La deuda y el costo están incompletos.' : s ? 'Nada que proyectar' : 'Información insuficiente' });
     const h = f.prevision ? (['BOB', 'USD'] as const).flatMap((m) => liquidez(f.prevision!, m).map((x) => ({ ...x, m }))) : [], baja = h.find((x) => x.final < 0), parcial = !!f.prevision && f.prevision.sin_apertura > 0;
     r.push({ id: 'liquidez', area: 'Finanzas', umbral: 'Saldo proyectado bajo cero', responsable: 'Administración financiera', fuente: 'Previsión de efectivo', accion: 'Ver la previsión', enlace: '/erp/prevision', resolucion: 'Con cobros o pagos reprogramados', horizonte: '30 días', nivel: !f.prevision ? 'sin_dato' : baja ? 'alto' : parcial ? 'sin_dato' : 'sin_casos',
       hecho: !f.prevision ? 'No se pudo leer.' : parcial ? `${f.prevision.sin_apertura} ${f.prevision.sin_apertura === 1 ? 'cuenta' : 'cuentas'} sin saldo inicial aprobado.` : 'Las cuentas tienen su saldo inicial.', proyeccion: baja ? `Queda en ${cifra(baja.final, baja.m)} al ${fechaBo(baja.hasta)}.` : parcial || !f.prevision ? 'Información insuficiente' : 'No baja de cero' });

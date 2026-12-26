@@ -3,7 +3,7 @@
 .pg p { margin: 0; }
 .pg-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
 .pg-cabeza > div:first-child { flex: 1 1 260px; min-width: 0; }
-.pg-cabeza h1 { margin: 0; font-size: 24px; line-height: 1.2; }
+.pg-cabeza h1 { margin: 0; }
 .pg-cabeza p { margin-top: 2px; color: var(--c-suave, #5f5348); font-size: 14px; }
 .pg-accesos { display: flex; flex-wrap: wrap; gap: 8px; }
 .pg .boton { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
@@ -18,7 +18,6 @@
 .pg-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .pg-kpi { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 12px 14px 10px; border: 1px solid var(--c-linea, #e6dccb); border-top: 3px solid var(--c-marca, #007a33); border-radius: 10px; background: var(--superficie); color: var(--c-texto, #2b1d10); text-decoration: none; }
 .pg-kpi:hover { border-color: var(--c-dato-2, #cf9a1f); }
-.pg-kpi:focus-visible { outline: 3px solid var(--c-dato-2, #cf9a1f); outline-offset: 2px; }
 .pg-kpi-nombre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; color: var(--c-suave, #5f5348); font-size: 14px; font-weight: 600; }
 .pg-kpi .pg-fuente { padding-top: 0; }
 .pg-estado { padding: 0 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 10px; background: var(--superficie); }
@@ -72,7 +71,7 @@
 .pg-marca { width: 12px; height: 12px; border-radius: 3px; }
 .pg-marca.raya { height: 0; border-top: 3px solid var(--c-dato-2, #cf9a1f); border-radius: 0; background: none; }
 /* Lo estimado lleva trama: se distingue sin color. */
-.pg .estimada { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(255, 255, 255, .55) 4px 6px); }
+.pg .estimada { background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--superficie) 4px 6px); }
 .pg-barras { position: relative; display: flex; gap: 2px; height: 160px; margin-top: 10px; padding-top: 20px; }
 .pg-tope { position: absolute; top: 0; left: 0; color: var(--c-suave, #5f5348); font-size: 12px; }
 .pg-barras::before { content: ''; position: absolute; top: 19px; right: 0; left: 0; border-top: 1px solid var(--c-pista, #ece5d8); }
