@@ -6,8 +6,8 @@ const versionApp = (process.env.COMMIT_REF ?? '').slice(0, 12) || Date.now().toS
 // Cabeceras de seguridad para todas las rutas. No se usa una CSP completa de scripts (los mapas de Google y
 // Leaflet cargan código y estilos externos); solo «frame-ancestors», que impide meter el panel en un marco ajeno.
 const SEGURIDAD = [
-  { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
