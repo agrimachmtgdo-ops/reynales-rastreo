@@ -9,7 +9,7 @@ import { asuntos, contarPlazos, deAlarma, filtrarTrabajo, HORIZONTE_PENDIENTES, 
 import { mensajeWhatsApp, responder } from '../src/lib/panel/asistente.ts';
 import { indicadorCobertura as cobVentas, indicadorDespachos, estadoFactura, graficoVentas, indicadorVentas, numeroArchivo, numerosFactura, tablaFacturas, tablaListadoFacturas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
 import { decisiones } from '../src/lib/panel/decisiones.ts';
-import { alLimite, capacidadHarina, llenado, tablaCapacidad, textoLlenado } from '../src/lib/panel/capacidad.ts';
+import { alLimite, capacidadHarina, llenado, ritmoHarina, textoRitmo, tablaCapacidad, textoLlenado } from '../src/lib/panel/capacidad.ts';
 import { controles, tablaConfianza } from '../src/lib/panel/confianza.ts';
 import { lineaHoy, type DatosHoy } from '../src/lib/panel/hoy.ts';
 import { causa, seccionesDesempeno } from '../src/lib/panel/desempeno.ts';
@@ -322,6 +322,15 @@ test('01.01 capacidad: el tiempo solo existe si entra más de lo que sale', () =
   assert.deepEqual([llenado(9000, 2000, 0), llenado(9000, 2000, 1000)].map(textoLlenado), ['4 h 30 min', '9 h 0 min']);
   assert.deepEqual([llenado(9000, 2000, 2000), llenado(9000, 1000, 2000), llenado(0, 2000, 0), llenado(9000, NaN, 0), llenado(9000, -1, 0)].map((x) => x.tipo), ['sin-neto', 'sin-neto', 'sin-espacio', 'revisar', 'revisar']);
   assert.equal(textoLlenado(llenado(9000, 2000, 2000)), 'Sin llenado neto');
+});
+test('01.01 capacidad: el simulador parte del ritmo con que el ERP estima la harina y lo distingue de la capacidad nominal', () => {
+  const l = { capacidad_kg_h: 1600, harina: { factor_en_uso: 0.75 } };
+  assert.deepEqual(ritmoHarina(l), { ritmo: 1200, nominal: 1600 });
+  assert.equal(textoRitmo(1200, 1600), 'el 75 % de la capacidad nominal, 1.600 kg');
+  assert.deepEqual([ritmoHarina({ ...l, harina: { factor_en_uso: null } }), textoRitmo(1600, 1600)], [{ ritmo: 1600, nominal: 1600 }, 'la capacidad nominal'], 'sin factor no se inventa uno');
+  assert.deepEqual(ritmoHarina({ capacidad_kg_h: null, harina: null }), { ritmo: null, nominal: null });
+  const c = capacidadDe({ ...panel, produccion: { ...produccion, lineas: produccion.lineas.map((x) => (x.estimado ? { ...x, capacidad_kg_h: 1600, harina: { ...x.harina!, factor_en_uso: 0.75 } } : x)) } })!;
+  assert.match(tablaCapacidad(c).nota!, /Si entran 1\.200 kg por hora, el 75 % de la capacidad nominal, 1\.600 kg, y no se envasa nada, ese espacio dura 5 h 0 min/);
 });
 test('01.01 capacidad: el exceso va aparte y el silo incompatible, retenido o sin capacidad no presta su lugar', () => {
   const c = capacidadDe(panel)!, s = f.silos.silos as Record<string, unknown>[];

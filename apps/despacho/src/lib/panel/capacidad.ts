@@ -13,8 +13,15 @@ export interface SiloCapacidad {
 }
 export interface Capacidad {
   silos: SiloCapacidad[]; libre: number; /** Lugar en silos que no se cuentan. */ aparte: number; exceso: number; registrada: number; capacidad: number; sinMedir: number; corte: string;
-  /** Kilos por hora con que se simula: la capacidad nominal de la línea. */ ritmo: number | null;
+  /** Kilos por hora con que se simula: los mismos con que el ERP estima cada turno. */ ritmo: number | null; /** Capacidad cargada de la línea, sin ajustar. */ nominal: number | null;
 }
+/** Ritmo con que el ERP estima la harina: capacidad cargada × factor de ajuste. Ninguno de los dos es una medición. Sin factor queda la capacidad. */
+export function ritmoHarina(l: { capacidad_kg_h: number | null; harina?: { factor_en_uso: number | null } | null } | undefined, capacidad = num(l?.capacidad_kg_h)): { ritmo: number | null; nominal: number | null } {
+  const f = num(l?.harina?.factor_en_uso);
+  return { nominal: capacidad || null, ritmo: capacidad ? Math.round(capacidad * (f && f > 0 ? f : 1)) : null };
+}
+/** De dónde sale el ritmo, para ponerlo al lado de la cifra. */
+export const textoRitmo = (ritmo: number, nominal: number | null): string => (nominal && nominal !== ritmo ? `el ${cifra((ritmo / nominal) * 100, '%')} de la capacidad nominal, ${cifra(nominal, 'kg')}` : 'la capacidad nominal');
 export type Llenado = { tipo: 'tiempo'; minutos: number } | { tipo: 'sin-neto' | 'sin-espacio' | 'revisar' };
 /** Tiempo hasta llenar el espacio dado. Solo existe si entra más de lo que sale. */
 export function llenado(libre: number, produccion: number, envasado: number): Llenado {
@@ -32,7 +39,7 @@ function productoDe(s: SiloExistencia[], enCurso: string | null | undefined): st
   return s.find((x) => x.id === enCurso)?.producto ?? [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
 }
 /** null: no se puede mostrar (conteo a ciegas, sin lectura o sin silos). */
-export function capacidadHarina(d: Pick<DatosInventario, 'silos' | 'cuenta'>, ritmo: number | null = null): Capacidad | null {
+export function capacidadHarina(d: Pick<DatosInventario, 'silos' | 'cuenta'>, { ritmo, nominal }: { ritmo: number | null; nominal: number | null } = { ritmo: null, nominal: null }): Capacidad | null {
   if (saldosOcultos(d) || !d.silos?.silos?.length) return null;
   const s = d.silos.silos, ahora = d.silos.calculado_en, producto = productoDe(s, d.silos.produccion_en_curso?.silo_id);
   const silos = s.map((x): SiloCapacidad => {
@@ -43,12 +50,12 @@ export function capacidadHarina(d: Pick<DatosInventario, 'silos' | 'cuenta'>, ri
   });
   const cuentan = silos.filter((x) => !x.excluido);
   return { silos, libre: suma(cuentan.map((x) => x.libre)), aparte: suma(silos.filter((x) => x.excluido).map((x) => x.libre)), exceso: suma(silos.map((x) => x.exceso)), registrada: suma(silos.map((x) => x.kg)), capacidad: suma(silos.map((x) => x.capacidad)),
-    sinMedir: silos.filter((x) => x.medicion === 'Nunca se midió').length, corte: `Saldo al ${fechaHoraBo(ahora)}`, ritmo };
+    sinMedir: silos.filter((x) => x.medicion === 'Nunca se midió').length, corte: `Saldo al ${fechaHoraBo(ahora)}`, ritmo, nominal };
 }
 export const alLimite = (c: Capacidad | null) => c?.silos.filter((x) => x.tono === 'alerta') ?? [];
 
 export function tablaCapacidad(c: Capacidad): Tabla {
-  const horas = c.ritmo ? `Si entran ${cifra(c.ritmo, 'kg')} por hora y no se envasa nada, ese espacio dura ${textoLlenado(llenado(c.libre, c.ritmo, 0))}. ` : '';
+  const horas = c.ritmo ? `Si entran ${cifra(c.ritmo, 'kg')} por hora, ${textoRitmo(c.ritmo, c.nominal)}, y no se envasa nada, ese espacio dura ${textoLlenado(llenado(c.libre, c.ritmo, 0))}. ` : '';
   return {
     id: 'capacidad', titulo: 'Espacio de los silos de harina', nota: `Espacio teórico que se puede usar: ${cifra(c.libre, 'kg')}. ${horas}${c.exceso > 0 ? `Aparte, ${cifra(c.exceso, 'kg')} pasan la capacidad de su silo: no se descuentan de otro. ` : ''}Es una cuenta con los libros: hay que verificarla en planta antes de llenar.`,
     columnas: [{ t: 'Silo' }, { t: 'En libros', der: true }, { t: 'Capacidad', der: true }, { t: 'Ocupación', der: true }, { t: 'Espacio', der: true }, { t: 'Sobre su capacidad', der: true }, { t: 'Última medición' }, { t: 'Se cuenta' }],

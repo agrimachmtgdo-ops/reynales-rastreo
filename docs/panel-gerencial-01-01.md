@@ -23,7 +23,7 @@ Diseño aprobado por Gerencia el 26/12/2026. Cambia solo el Resumen de `/inicio`
 | Producción de hoy, leche | `resumen_produccion` | kg | Día de planta | Sacos × peso nominal | HIS-EXT y descarte | Producción | Declarado. Un turno sin envasar no es cero |
 | Plan y avance | `cumplimiento_plan` | kg y % | Día de planta | Producido ÷ plan | Sin plan aprobado no hay avance | Producción | El plan es por día, no por hora |
 | Capacidad de harina | `existencias_silos_harina` | kg | Lectura | Σ (capacidad − saldo) de silos compatibles | Silo con otro producto, retenido por Calidad, sin saldo o sin capacidad. El exceso va aparte | Silos | Es de libros. Si nadie midió, lo dice |
-| Tiempo hasta llenar | Cuenta en pantalla | h y min | Supuesto | Espacio ÷ (producción − envasado) | Sin llenado neto no hay tiempo | Simulador | Hipótesis: no autoriza a llenar |
+| Tiempo hasta llenar | Cuenta en pantalla | h y min | Supuesto | Espacio ÷ (producción − envasado) | Sin llenado neto no hay tiempo | Simulador | Hipótesis: no autoriza a llenar. Parte de capacidad cargada × factor de ajuste, el ritmo con que el ERP estima cada turno. No es una medición |
 | Ventas locales | `erp_facturacion` | Bs y USD | Período | Notas de venta vigentes, con y sin factura − notas de crédito | Anuladas, facturas sin nota y exportaciones | Comercial | Provisional si quedan salidas sin documento |
 | Despachos | Despachos de planta | kg | Período | Peso de balanza; sin ticket, lo declarado | Cargas que no salieron | Reporte de despachos | Salir no es entregar ni cobrar |
 | Producto terminado | `exi_existencias` | kg | Lectura | Sacos + granel | Materia prima y HIS-EXT | Inventario | En libros hasta el conteo |
