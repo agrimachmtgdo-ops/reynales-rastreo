@@ -77,7 +77,7 @@
 .rg-renglon dt { color: var(--c-suave, #5f5348); }
 .rg-renglon dd { margin: 0; font-weight: 600; text-align: right; }
 .rg-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
-.rg-campos input { min-height: 44px; }
+.rg-ventana .rg-campos input { min-height: 44px; }
 .rg-ventana .rg-grande { color: var(--c-oscuro, #075640); }
 .rg-ventana .boton:not(header .boton) { margin-top: 10px; }
 .rg-operacion { min-width: 0; }
@@ -100,6 +100,10 @@
 .rg-disciplina dd { display: grid; margin: 0; font-size: 12.5px; }
 .rg-disciplina dd strong { font-size: 18px; }
 .rg-detalle > .pg { gap: 16px; }
+/* Los enlaces del detalle se ven igual, pero se tocan en 44 px. */
+.rg-detalle td:has(a) { height: 44px; }
+.rg-detalle a:not(.boton) { position: relative; }
+.rg-detalle a:not(.boton)::after { content: ''; position: absolute; inset: -13px 0; }
 /* Pantalla completa: se va el menú y crece la letra. */
 .pg-ampliada :is(.barra-lateral, .encabezado-movil, .barra-inferior, .avisos-cabecera, .pg-vistas, .pg-selector, .rg-monitor) { display: none !important; }
 .pg-ampliada .panel-con-menu { display: block; }
