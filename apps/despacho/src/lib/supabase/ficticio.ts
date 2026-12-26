@@ -5,7 +5,7 @@ import { ficticio } from '../../../pruebas/apoyo/panelFicticio.ts';
 const YO = '00000000-0000-4000-8000-000000000999';
 export const MODOS = { normal: {}, conteo: { conteo: true }, gerencia: { perfil: 'gerencia', cargo: null }, comercial: { perfil: 'comercial', cargo: null }, vacio: { vacio: true }, falla: { falla: 'erp_posicion' } };
 export function fetchFicticio(nombreModo = 'normal'): typeof fetch {
-  const modo = { perfil: 'administrador', cargo: 'gerente_general', conteo: false, falla: '', vacio: false, ...(MODOS[nombreModo] ?? {}) };
+  const modo = { perfil: 'administrador', cargo: 'gerente_general', conteo: false, falla: '', vacio: false, ...(MODOS[nombreModo] ?? (nombreModo.startsWith('falla-') ? { falla: nombreModo.slice(6) } : {})) };
   const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), f = ficticio(hoy), ayer = new Date(Date.parse(hoy) - 86400e3).toISOString().slice(0, 10), salida = `${ayer}T15:00:00Z`;
   const asig = (n, t, ticket, pais) => ({ id: `00000000-0000-4000-8000-0000000006${n}0`, mision_id: `00000000-0000-4000-8000-0000000007${n}0`, etapa: 'en_ruta', toneladas_cargadas: t, toneladas_declaradas: t, ticket_balanza: ticket, peso_bruto_kg: ticket ? t * 1000 + 15000 : null, tara_kg: ticket ? 15000 : null, precinto: null, llegada_transbordo: null, transportista_id: null, vehiculo: { placa: '0000-AAA' }, transportista: { razon_social: 'Transporte de ejemplo' }, conductor: { nombre: 'Chofer de ejemplo' },
     mision: { codigo: `MIS-${n}`, factura: null, guia: null, dex: null, cliente_id: `c${n}`, destino_id: 'd', producto_id: 'p', cliente: { razon_social: `Cliente de ejemplo ${n}` }, destino: { nombre: 'Destino de ejemplo', pais }, producto: { nombre: 'Producto A', presentacion: 'saco_50' }, envio: null } });
