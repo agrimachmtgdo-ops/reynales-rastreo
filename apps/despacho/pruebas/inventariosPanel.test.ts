@@ -39,7 +39,7 @@ test('01.03: los silos no compensan un exceso con el espacio de otro, y el llena
   assert.deepEqual([s1.exceso, s1.libre, s2.exceso, s2.libre], [2000, 0, 0, 10000]);
   assert.deepEqual([c.libre, c.exceso], [18000, 2000]);
   assert.match(textoLlenado(llenado(8000, 2000, 0)), /^4 h( 0 min)?$/);
-  assert.match(textoLlenado(llenado(8000, 2000, 2000)), /[Nn]o se llena|sin llenado/);
+  assert.match(textoLlenado(llenado(8000, 2000, 2000)), /^Sin llenado neto$/);
 });
 test('01.03: el turno abierto baja el espacio proyectado sin tocar los libros ni contarse dos veces', () => {
   const curso = cursoInv(d)!, c = capacidadInv(d)!, s = saldos(a, inv, curso)[0]!;
