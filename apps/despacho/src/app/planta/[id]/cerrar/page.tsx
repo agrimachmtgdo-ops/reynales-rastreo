@@ -209,7 +209,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
           ) : undefined}
           enProceso={operacion ? (operacion.etapas.length ? (
             <section className="pt-seccion"><h2>Producto en proceso al entregar</h2>
-              {operacion.etapas.map((e) => <div key={e.id} className="pl-aditivos-fila"><span>{e.nombre}</span><strong>{e.declarado.cierre ? (e.declarado.cierre.kg == null ? 'Sin medir' : kgTexto(Number(e.declarado.cierre.kg))) : 'Sin declarar'}</strong></div>)}
+              {operacion.etapas.map((e) => <div key={e.id} className="pl-aditivos-fila"><span>{e.nombre}</span><strong>{e.declarado.cierre ? (e.declarado.cierre.metodo === 'vacio' ? 'Vacío confirmado' : e.declarado.cierre.kg == null ? 'Sin medir' : kgTexto(Number(e.declarado.cierre.kg))) : 'Sin declarar'}</strong></div>)}
               <Link href={`/planta/${id}#ot-proceso`} className="boton secundario">Declarar por etapa</Link></section>
           ) : undefined) : etapasProceso.length ? (
             <CamposEnProceso etapas={etapasProceso} valores={procCierre} titulo="Producto en proceso al cerrar"
