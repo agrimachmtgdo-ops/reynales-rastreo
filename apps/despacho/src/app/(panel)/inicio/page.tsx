@@ -12,6 +12,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import Trabajo from '../pendientes/Trabajo';
 import FiltroPeriodo from './FiltroPeriodo';
+import Vistas from './Vistas';
 import { Decisiones, EstadoInformacion, SeccionPanel, TarjetaPrincipal } from './Piezas';
 import './inicio.css';
 
@@ -45,9 +46,9 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
         {conPeriodo && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} />}
         <div className="pg-accesos">{APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir({ vista: a.id })} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}</div>
       </header>
-      <nav className="pg-vistas" aria-label="Vistas del Inicio">
+      <Vistas>
         {VISTAS.map((x) => <Link key={x.id} href={conFiltros('/inicio', { vista: x.id === 'resumen' ? undefined : x.id, ...fijos })} aria-current={vista === x.id ? 'page' : undefined}>{x.corto}</Link>)}
-      </nav>
+      </Vistas>
       {avisos.length > 0 && <p className="aviso-alerta" role="alert">{avisos.join(' ')}</p>}
       {vista === 'pendientes' && <Trabajo supabase={supabase} permisos={permisos} sinDetalle={ciegas} base="/inicio" fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} />}
       {d && vista === 'resumen' && (
