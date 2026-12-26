@@ -56,7 +56,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
     <div className="pg">
       <header className="pg-cabeza">
         {resumen ? <div className="rg-cabeza"><div><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1><p className="rg-corte">{ahora}, hora de Bolivia</p></div><Planta planta={planta} /></div> : <div><h1>{monitor ? 'Líneas ahora' : nombreVista(vista)}</h1><p>{produccion ? <>Planta {planta} · {p.clave === 'turno' ? 'Último turno del día de planta' : textoTramo(p)}</> : <>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</>}</p></div>}
-        {conPeriodo && !monitor && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}${linea}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} {...(produccion ? { opciones: PERIODOS_PRODUCCION, fijos: a === 'resumen' ? undefined : { acceso: a }, linea: { valor: linea ?? '', opciones: LINEAS } } : {})} />}
+        {conPeriodo && !monitor && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}${linea}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} {...(produccion ? { opciones: PERIODOS_PRODUCCION, fijos: { ...(a === 'resumen' ? {} : { acceso: a }), ...(linea && unaLinea(a) ? { linea } : {}) }, linea: unaLinea(a) ? undefined : { valor: linea ?? '', opciones: LINEAS } } : {})} />}
         <div className="pg-accesos">{!monitor && APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir(a.id)} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}
           {(resumen || produccion) && <><Link className={`boton secundario rg-monitor${monitor ? '' : ' rg-grande-solo'}`} href={conFiltros('/inicio', { ...propios, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : produccion ? 'Vista de planta' : 'Vista para monitor'}</Link><PantallaCompleta /></>}</div>
       </header>
@@ -80,7 +80,7 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta, monitor,
   }
   if (monitor) {
     const m = await leerPanel(supabase, acceso, p, hoy, PARTES_MONITOR);
-    return <><AvisoLectura /><p className="pg-nota">Vista para un monitor compartido: sin montos, saldos, nombres ni evaluaciones. La sesión sigue siendo la suya: no deje el teclado al alcance de otros.</p><Lineas xs={m.planta ? lineasHoy(m.produccion?.lineas ?? [], m.planta) : []} monitor /><DecisionesMonitor lista={decisionesDe(m).slice(0, MAX_DECISIONES)} /><div className="rg-fuentes"><Frescura leido={m.leido} /></div></>;
+    return <><AvisoLectura /><p className="pg-nota">Vista para un monitor compartido: sin montos, saldos, nombres ni evaluaciones. La sesión sigue siendo la suya: no deje el teclado al alcance de otros.</p><Lineas xs={m.planta ? lineasHoy(m.produccion?.lineas ?? [], m.planta) : []} monitor /><DecisionesMonitor lista={decisionesDe(m).filter((x) => vista !== 'produccion' || (x.clase !== 'comercial' && x.clase !== 'economica')).slice(0, MAX_DECISIONES)} /><div className="rg-fuentes"><Frescura leido={m.leido} /></div></>;
   }
   if (vista === 'produccion') return <Centro d={await leerPanel(supabase, acceso, p, hoy, partesCentro(a, p.clave === 'turno'))} a={a} linea={linea} p={p} hoy={hoy} />;
   const d = await leerPanel(supabase, acceso, p, hoy, deVista ? PARTES[vista] : PARTES.resumen);
@@ -100,6 +100,8 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta, monitor,
 }
 
 /** Un turno se separa del día con el detalle por turno: solo entonces se lee en los accesos que no lo usan. */
+/** Accesos que ya son de una línea o de la planta: ahí no se elige línea, pero la elegida se conserva al volver. */
+const unaLinea = (a: AccesoCentro) => a === 'harina' || a === 'leche' || a === 'materiales';
 const partesCentro = (a: AccesoCentro, turno: boolean) => (turno ? [...new Set([...PARTES_ACCESO[a], 'hoy' as const, 'balance' as const])] : PARTES_ACCESO[a]);
 
 /** Centro de control de producción (01.02): nueve accesos con el mismo período, la misma línea y un solo corte. */

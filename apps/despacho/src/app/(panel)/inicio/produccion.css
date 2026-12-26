@@ -35,12 +35,12 @@
 .pc-lineas .harina .pc-ahora { border-top-color: var(--c-capa-linea, #63978d); }
 .pc-lineas .harina .rg-avance { background: var(--c-capa-boton-2, #1f6a5c); }
 .pc-lineas .harina .rg-avance i { background: var(--c-capa-dato, #ffdc88); }
-.pc-lineas .harina .boton { border-color: var(--c-capa-linea, #63978d); background: var(--c-capa-boton, #17564b); color: #fff; }
-.pc-lineas .harina .boton:hover { background: var(--c-capa-boton-2, #1f6a5c); }
+.pg .pc-lineas .harina footer .boton.secundario { border-color: var(--c-capa-linea, #63978d); background: var(--c-capa-boton, #17564b); color: #fff; }
+.pg .pc-lineas .harina footer .boton.secundario:hover { background: var(--c-capa-boton-2, #1f6a5c); }
 .pc-lineas .harina .rg-ventana { color: var(--c-texto, #1e3532); }
 .pc-lineas .harina .rg-ventana dt { color: var(--c-suave, #5f5348); }
 .pg .pc-lineas .rg-ventana dl { display: block; }
-.pc-lineas .rg-ventana .boton { border-color: var(--c-linea-fuerte, #cdbfa8); background: var(--superficie); color: var(--c-texto, #1e3532); }
+.pg .pc-lineas .harina footer .rg-ventana .boton.secundario { border-color: var(--c-linea-fuerte, #cdbfa8); background: var(--superficie); color: var(--c-texto, #1e3532); }
 .pc-lineas .rg-ventana header { padding: 0; }
 .pc-caso { display: grid; grid-template-columns: 32px minmax(0, 1fr) max-content; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-top: 1px solid var(--c-linea, #e6dccb); background: none; color: var(--c-texto, #2b1d10); font: inherit; text-align: left; cursor: pointer; }
 .pc-caso:hover strong { text-decoration: underline; }
@@ -51,6 +51,7 @@
 .pc-pasos { margin: 10px 0 0; padding-left: 20px; font-size: 14px; }
 .pc-respaldo dl { margin: 0 0 6px; }
 .pc-proyectar .rg-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rg-ventana .rg-campos, .pc-proyectar .rg-campos { align-items: end; }
 .pc-proyectar input { min-height: 44px; }
 .rg-ventana { max-height: calc(100dvh - 24px); overflow-y: auto; }
 .pg-ampliada :is(.pc-accesos, .pg-filtro) { display: none; }

@@ -245,6 +245,7 @@ test('01.02 vista de planta: el servidor no lee saldos, costos, personal ni conc
   const pag = leer('app/(panel)/inicio/page.tsx');
   assert.ok(pag.indexOf('if (monitor)') < pag.indexOf("if (vista === 'produccion') return <Centro"), 'la vista de planta se decide antes que el Centro');
   for (const a of ACCESOS) assert.ok(PARTES_ACCESO[a.id].length > 0);
+  assert.match(pag, /vista !== 'produccion' \|\| \(x\.clase !== 'comercial' && x\.clase !== 'economica'\)/, 'la vista de planta no nombra asuntos de dinero ni de clientes');
   assert.ok(!PARTES_ACCESO.costos.includes('inventario'));
 });
 test('01.02 solo lectura: ninguna pieza nueva escribe, envía ni aprueba; lo simulado lo dice', () => {
