@@ -10,7 +10,7 @@ export default function Movimientos({ m }: { m: MovimientosOp }) {
   if (!m.visible) return m.motivo === 'conteo' ? <Seccion id="ot-movimientos" titulo="Consumos y movimientos"><p className="ayuda">Hay un conteo físico abierto: los saldos no se muestran a quien opera la planta.</p></Seccion> : null;
   const c = m.conciliacion ?? [], mal = c.filter((x) => Math.abs(Number(x.diferencia_kg)) > 0.05).length + Number(m.anulados_sin_devolver ?? 0);
   return (
-    <Seccion id="ot-movimientos" titulo="Consumos y movimientos" estado={<Etiqueta clase={mal ? 'rojo' : 'verde'}>{mal ? 'No coincide: avise al administrador' : 'Cada registro movió lo que dice'}</Etiqueta>}>
+    <Seccion id="ot-movimientos" titulo="Consumos y movimientos" plegada={!mal} estado={<Etiqueta clase={mal ? 'rojo' : 'verde'}>{mal ? 'No coincide: avise al administrador' : 'Cada registro movió lo que dice'}</Etiqueta>}>
       {c.length === 0 ? <p className="ayuda">El turno todavía no movió existencias.</p> : (
         <div className="tabla-desplazable"><table className="ot-tabla"><thead><tr><th>Movimiento</th><th>Registros</th><th>Registrado</th><th>Movido</th><th>Diferencia</th></tr></thead>
           <tbody>{c.map((x) => <tr key={`${x.tipo}${x.clase}${x.calculado}`}><td>{TIPO[x.tipo] ?? x.tipo}{x.clase ? ` de ${CLASE[x.clase] ?? x.clase}` : ''}{x.calculado ? ' (calculado al cerrar)' : ''}</td><td data-t="Registros">{x.registros}</td><td data-t="Registrado">{kg(x.registrado_kg)}</td><td data-t="Movido">{kg(x.movido_kg)}</td><td data-t="Diferencia">{kg(x.diferencia_kg)}</td></tr>)}</tbody></table></div>)}

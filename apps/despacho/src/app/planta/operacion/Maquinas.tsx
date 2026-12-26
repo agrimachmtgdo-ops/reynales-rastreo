@@ -9,10 +9,10 @@ import {
 import { anularOperacion } from '../accionesOperacion';
 import { Aviso, CampoHora, Etiqueta, HoraDoble, Seccion, usarRegistro } from './comun';
 
-const VERBO: Record<AccionMarcha, string> = { inicio: 'Iniciar', continua: 'Continúa en marcha', parada: 'Parar', reanudacion: 'Reanudar', fin: 'Terminar', entrega: 'Entregar' };
+export const VERBO: Record<AccionMarcha, string> = { inicio: 'Iniciar', continua: 'Continúa en marcha', parada: 'Parar', reanudacion: 'Reanudar', fin: 'Terminar', entrega: 'Entregar' };
 export interface MotivoOp { id: string; nombre: string; parada_tipo: ParadaTipo | null }
 
-function Formulario({ turnoId, equipo, accion, motivos, corrige, cerrar }: { turnoId: string; equipo: EquipoOp; accion: AccionMarcha; motivos: MotivoOp[]; corrige?: Marcha; cerrar: () => void }) {
+export function FormularioMarcha({ turnoId, equipo, accion, motivos, corrige, cerrar }: { turnoId: string; equipo: Pick<EquipoOp, 'id' | 'nombre' | 'recibida_en'>; accion: AccionMarcha; motivos: MotivoOp[]; corrige?: Marcha; cerrar: () => void }) {
   const { registrar, aviso, setAviso } = usarRegistro(turnoId);
   const [hora, setHora] = useState(corrige ? horaLaPaz(corrige.ocurrido_en) : '');
   const [motivo, setMotivo] = useState(corrige?.motivo_id ?? '');
@@ -71,20 +71,20 @@ export default function Maquinas({ turnoId, d, motivos, paradas, hasta }: {
               <p>{ultimo ? <>{ACCION[ultimo.accion]} a las <b>{horaLaPaz(ultimo.ocurrido_en)}</b>{ultimo.motivo ? ` · ${ultimo.motivo}` : ''}{estado === 'marcha' || estado === 'parada' ? ` · ${duracion((hasta - desde) / 60_000)}` : ''}</>
                 : e.recibida_en ? `El turno anterior la entregó en marcha a las ${horaLaPaz(e.recibida_en)}. Confirme que continúa.` : 'Anote cuándo empezó.'}</p>
               <dl className="ot-pares"><div><dt>En marcha</dt><dd>{m ? duracion(m.marcha) : 'Sin registro'}</dd></div><div><dt>Parada</dt><dd>{m ? duracion(m.parada) : 'Sin registro'}</dd></div>
-                {Number(e.capacidad_kg_h) > 0 && <div><dt>Capacidad</dt><dd>{Number(e.capacidad_kg_h).toLocaleString('es-BO')} kg/h</dd></div>}</dl>
+</dl>
               {d.puede && <div className="ot-botones">
                 {accionesPosibles(estado, !!e.recibida_en, ultimo?.accion ?? null).map((a, i) => (
                   <button key={a} type="button" className={`boton${i ? ' secundario' : a === 'parada' ? ' peligro' : ''}`} aria-expanded={form?.equipo === e.id && form.accion === a && !form.corrige}
                     onClick={() => setForm({ equipo: e.id, accion: a })}>{VERBO[a]}</button>))}
               </div>}
-              {form?.equipo === e.id && <Formulario key={`${form.accion}-${form.corrige?.uid ?? ''}`} turnoId={turnoId} equipo={e} accion={form.accion} motivos={motivos} corrige={form.corrige} cerrar={() => setForm(null)} />}
+              {form?.equipo === e.id && <FormularioMarcha key={`${form.accion}-${form.corrige?.uid ?? ''}`} turnoId={turnoId} equipo={e} accion={form.accion} motivos={motivos} corrige={form.corrige} cerrar={() => setForm(null)} />}
               {historial.length > 0 && (
                 <details className="ot-historial"><summary>Historial ({historial.length})</summary>
                   <ul>{historial.map((x) => (
                     <li key={x.uid} className={x.anulado_en ? 'anulado' : undefined}>
                       <span><HoraDoble real={x.ocurrido_en} registro={x.registrado_en} /> <b>{ACCION[x.accion]}</b>{x.motivo ? ` · ${x.motivo}` : ''}{x.parada_tipo ? ` (${PARADA_TIPO[x.parada_tipo].toLowerCase()})` : ''}{x.nota ? ` · ${x.nota}` : ''}</span>
-                      <small>{x.por ?? 'Sin nombre'}{x.antes_en ? ` · antes decía ${ACCION[x.antes_accion ?? x.accion].toLowerCase()} ${horaLaPaz(x.antes_en)}; motivo: ${x.justificacion}` : ''}{x.anulado_en ? ` · anulado por ${x.anulado_por ?? 'otra cuenta'}: ${x.motivo_anulacion}` : ''}</small>
-                      {d.puede && !x.anulado_en && x.accion !== 'entrega' && <span className="ot-enlaces">
+                      <small>{x.en_cola ? 'Guardado en este dispositivo, sin confirmar · ' : ''}{x.por ?? 'Sin nombre'}{x.antes_en ? ` · antes decía ${ACCION[x.antes_accion ?? x.accion].toLowerCase()} ${horaLaPaz(x.antes_en)}; motivo: ${x.justificacion}` : ''}{x.anulado_en ? ` · anulado por ${x.anulado_por ?? 'otra cuenta'}: ${x.motivo_anulacion}` : ''}</small>
+                      {d.puede && !x.anulado_en && !x.en_cola && x.accion !== 'entrega' && <span className="ot-enlaces">
                         <button type="button" onClick={() => setForm({ equipo: e.id, accion: x.accion, corrige: x })}>Corregir</button>
                         <details><summary>Anular</summary>
                           <FormularioAccion accion={anularOperacion.bind(null, turnoId, x.uid)} boton="Anular registro" claseBoton="boton secundario boton-chico" cancelar>
@@ -96,6 +96,7 @@ export default function Maquinas({ turnoId, d, motivos, paradas, hasta }: {
             </article>);
         })}
       </div>
+      {d.puede && d.equipos.length > 1 && <Link href={`/planta/${turnoId}/registrar?tipo=parada`} className="boton secundario ot-linea-parada">Parar toda la línea</Link>}
     </Seccion>
   );
 }

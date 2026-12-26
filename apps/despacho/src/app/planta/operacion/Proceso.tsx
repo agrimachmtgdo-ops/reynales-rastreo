@@ -42,7 +42,7 @@ export default function Proceso({ turnoId, etapas, puede }: { turnoId: string; e
   if (!etapas.length) return null;
   const falta = etapas.filter((e) => !e.declarado.apertura).length;
   return (
-    <Seccion id="ot-proceso" titulo="Producto en proceso" estado={<small>{falta ? `Falta declarar ${falta} de ${etapas.length} al recibir` : 'Declarado al recibir'}</small>}>
+    <Seccion id="ot-proceso" titulo="Producto en proceso" plegada={!falta} estado={<small>{falta ? `Falta declarar ${falta} de ${etapas.length} al recibir` : 'Declarado al recibir'}</small>}>
       <ul className="ot-etapas">{etapas.map((e) => (
         <li key={e.id}><div className="ot-etapa-cabeza"><h3>{e.nombre}</h3><small>Recibido: {textoHeredado(e.heredado)}</small></div>
           <div className="ot-momentos">{(['apertura', 'cierre'] as const).map((m) => {

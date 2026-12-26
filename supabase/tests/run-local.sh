@@ -3636,6 +3636,7 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/op
 "${PSQL[@]}" -d "$DB" -f migrations/20280810000100_operacion_turno.sql
 "${PSQL[@]}" -d "$DB" -f tests/633_operacion_turno.sql
 bash tests/634_turno_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/635_operacion_turno_revision.sql
 "${PSQL[@]}" -d "$DB" -f revertir/20280810000100_operacion_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/operacion-turno-antes.sql - || { echo "FALLÓ: la reversión de la operación de turno no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280810000100_operacion_turno.sql

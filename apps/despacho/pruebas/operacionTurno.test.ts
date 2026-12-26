@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  accionesPosibles, agruparControles, destinoDe, detenidaSinRegistro, estadoMaquina, estimarProduccion, leerIngrediente, lineaDetenida, minutosDe, PLANTILLAS_CONTROL, proximaLectura, rangoTexto,
-  relojParaCierre, resumenMuestra, silosDeConsumo, textoHeredado, type AccionMarcha, type ControlOp, type ControlTurno, type EquipoOp, type LecturaOp, type Marcha,
+  ESTADO_HIS, PESTANA_DE, accionesPosibles, agruparControles, destinoDe, detenidaSinRegistro, estadoMaquina, estimarProduccion, leerIngrediente, instanteDe, lineaDetenida, marchaConCola, minutosDe, PLANTILLAS_CONTROL, produccionPorMaquina, proximaLectura, rangoTexto,
+  relojParaCierre, relojYApertura, resumenMuestra, silosDeConsumo, sinCantidades, textoHeredado, type AccionMarcha, type ControlOp, type ControlTurno, type EquipoOp, type LecturaOp, type Marcha,
 } from '../src/lib/operacionTurno.ts';
 
 // Hora de La Paz (UTC−4) del 05/01/2027.
@@ -61,7 +61,9 @@ test('controles: tres niveles en orden y una justificación resuelve', () => {
 });
 test('cada control lleva a donde se resuelve', () => {
   const t = { id: 't', linea_id: 'l', fecha: '2027-01-05' };
-  assert.deepEqual(destinoDe({ clave: 'relevo', donde: 'relevo' } as never, t, false), { pestana: 'entregar', seccion: 'ot-relevo' });
+  assert.deepEqual(destinoDe({ clave: 'relevo', donde: 'relevo' } as never, t, false), { pestana: 'entrega', seccion: 'ot-relevo' });
+  for (const [donde, seccion] of [['his_ext', 'ot-his'], ['soya', 'ot-silo'], ['proceso', 'ot-proceso'], ['apertura', 'ot-apertura'], ['maquinas', 'ot-maquinas']] as const) { const d = destinoDe({ clave: 'x', donde } as never, t, false); assert.ok(d && 'pestana' in d && d.seccion === seccion && PESTANA_DE[seccion] === d.pestana); }
+  assert.equal(destinoDe({ clave: 'corte_por_regularizar', donde: 'corte' } as never, t, false), null);
   assert.equal(destinoDe({ clave: 'diferencia', donde: 'revision' } as never, t, false), null); assert.deepEqual(destinoDe({ clave: 'diferencia', donde: 'revision' } as never, t, true), { href: '/produccion/turnos/t' });
 });
 test('controles técnicos: las plantillas no traen límites ni frecuencias', () => {
@@ -83,4 +85,37 @@ test('consumo: ni silos no autorizados ni descartes para la venta', () => {
   const s = [{ id: 'mp1', lotes: [{ clase: 'materia_prima' }] }, { id: 'mp4', lotes: [{ clase: 'materia_prima' }] }, { id: 'mpx', lotes: [{ clase: 'materia_prima' }] }, { id: 'des', lotes: [{ clase: 'subproducto' }] }, { id: 'ing', lotes: [{ clase: 'aditivo' }] }];
   const l = { silo_materia_prima_id: 'mp1', silos_materia_prima: ['mp1', 'mp4'], silos_aditivos: ['ing'] }, d = new Set(['des']);
   assert.deepEqual(silosDeConsumo(s, 'soya', l, d).map((x) => x.id), ['mp1', 'mp4']); assert.deepEqual(silosDeConsumo(s, 'aditivo', l, d).map((x) => x.id), ['ing']);
+});
+test('producción por extrusora: horas de marcha, no el tiempo desde la apertura (simulación de Gerencia)', () => {
+  // Turno abierto 11:02; las dos extrusoras venían en marcha desde las 11:00, hora de la entrega. A las 17:01 son 6 h 1 min.
+  const x = [m('E1', 'continua', '11:00'), m('E2', 'continua', '11:00')], e = [eq('E1'), eq('E2')], p = produccionPorMaquina(e, x, 0.85, ms('17:01'));
+  assert.deepEqual(p.map((y) => [y.capacidad, y.efectiva, y.inicio, y.continua, y.marcha_min, y.paradas]), [[1000, 850, h('11:00'), true, 361, 0], [1000, 850, h('11:00'), true, 361, 0]]);
+  assert.equal(Math.round(p[0]!.estimada_kg!), 5114); assert.equal(estimarProduccion(e, x, 0.85, ms('17:01')).kg, 10228); // 361 min ÷ 60 × 1.000 × 0,85 × 2
+  assert.deepEqual(relojYApertura(x, 'E1', h('11:02'), ms('17:01')), { desde_apertura: 359, marcha: 361, parada: 0, antes: 2, sin_anotar: 0, terminada: 0 });
+});
+test('producción por extrusora: la diferencia con la apertura siempre cierra, y al cerrar mandan las horas firmadas', () => {
+  const x = [m('E1', 'inicio', '08:10'), m('E1', 'parada', '09:00'), m('E1', 'reanudacion', '09:30'), m('E1', 'fin', '10:00'), m('E1', 'inicio', '10:20')], r = relojYApertura(x, 'E1', h('08:00'), ms('11:00'))!;
+  assert.deepEqual(r, { desde_apertura: 180, marcha: 120, parada: 30, antes: 0, sin_anotar: 10, terminada: 20 });
+  assert.equal(r.desde_apertura, r.marcha + r.parada + r.sin_anotar + r.terminada - r.antes);
+  const [p] = produccionPorMaquina([{ ...eq('E1'), horas_cierre: { horas: 2.5, origen: 'manual' } }], x, 0.8, ms('11:00')); assert.equal(p!.estimada_kg, 2000); assert.ok(p!.de_cierre); assert.equal(p!.paradas, 1);
+  assert.equal(produccionPorMaquina([eq('E2')], x, 0.8, ms('11:00'))[0]!.estimada_kg, null); assert.equal(relojYApertura(x, 'E2', h('08:00'), ms('11:00')), null);
+});
+test('continuidad: el minuto de la entrega pertenece a un solo turno', () => {
+  const t1 = [m('E1', 'inicio', '08:00'), m('E1', 'entrega', '14:00')], t2 = [m('E1', 'continua', '14:00')];
+  const a = produccionPorMaquina([eq('E1')], t1, 0.85, ms('20:00'))[0]!, b = produccionPorMaquina([eq('E1')], t2, 0.85, ms('20:00'))[0]!;
+  assert.equal(a.marcha_min! + b.marcha_min!, 720); assert.equal(a.estimada_kg! + b.estimada_kg!, 12 * 850);
+});
+test('HIS-EXT: cuatro estados con nombre propio y lo pendiente nunca dice cero', () => {
+  assert.deepEqual(Object.values(ESTADO_HIS).map((x) => x.titulo), ['Pendiente de declaración', 'Consumo confirmado', 'No se utilizó, confirmado', 'Consumo sin respaldo']);
+  assert.match(ESTADO_HIS.pendiente.ayuda, /No equivale a cero/); assert.ok(!Object.values(ESTADO_HIS).some((x) => /\b0 kg/.test(x.titulo + x.ayuda)));
+});
+test('sin señal: lo anotado en el equipo se ve y permite seguir; lo rechazado no cuenta', () => {
+  const x = [m('E1', 'inicio', '08:00')], e = [eq('E1')], it = (uid: string, accion: string, hora: string | null, mas = {}, item = {}) => ({ turnoId: 't', titulo: '', detalle: '', creado: h('10:05'), evento: { uid, tipo: 'op_marcha', equipo_id: 'E1', accion, hora_real: hora, ...mas }, ...item });
+  const y = marchaConCola(x, [it('q1', 'parada', '09:30')], e); assert.equal(estadoMaquina(y, 'E1').estado, 'parada'); assert.deepEqual(accionesPosibles('parada', false, 'parada')[0], 'reanudacion'); assert.deepEqual(minutosDe(y, 'E1', ms('10:00')), { marcha: 90, parada: 30 });
+  assert.equal(marchaConCola(x, [it('q1', 'parada', '09:30', {}, { error: 'no' })], e), x); assert.equal(marchaConCola(y, [it('q1', 'parada', '09:30')], e), y);
+  const c = marchaConCola(x, [it('q2', 'inicio', '08:20', { corrige_uid: x[0]!.uid, justificacion: 'hora' })], e); assert.deepEqual(minutosDe(c, 'E1', ms('10:00')), { marcha: 100, parada: 0 });
+  assert.equal(instanteDe('23:50', new Date('2027-01-05T00:10:00-04:00').toISOString()), new Date('2027-01-04T23:50:00-04:00').toISOString());
+});
+test('conteo ciego: un aviso de la base no deja ver cantidades', () => {
+  assert.equal(sinCantidades('Quedan 1.250,5 kg de HIS-EXT para este turno y declara 2000 kg: no alcanza.'), 'Quedan (cantidad oculta por el conteo) de HIS-EXT para este turno y declara (cantidad oculta por el conteo): no alcanza.');
 });

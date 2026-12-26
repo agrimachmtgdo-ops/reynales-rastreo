@@ -31,6 +31,9 @@ export interface ItemCola {
   /** Planta y versión de la pantalla en que se anotó. */
   planta?: string;
   version?: string;
+  /** Identificador de este equipo, y si se anotó tras un reinicio sin señal (la base comprueba el permiso). */
+  dispositivo?: string;
+  recuperado?: boolean;
 }
 
 /** Lo mínimo de localStorage (para probar sin navegador). */
@@ -80,8 +83,17 @@ export const esConflicto = (mensaje: string) =>
 
 export type EstadoCola = 'guardado' | 'enviando' | 'firma' | 'conflicto' | 'rechazado' | 'otra_cuenta';
 export const ESTADO_COLA: Record<EstadoCola, string> = {
-  guardado: 'Guardado en este equipo', enviando: 'Enviando', firma: 'Falta la firma', conflicto: 'Conflicto: revíselo', rechazado: 'No se registró', otra_cuenta: 'Espera a la cuenta que lo anotó',
+  guardado: 'Guardado en este dispositivo', enviando: 'Pendiente de sincronización', firma: 'Falta la firma', conflicto: 'Conflicto que requiere revisión', rechazado: 'Conflicto que requiere revisión', otra_cuenta: 'Espera a la cuenta que lo anotó',
 };
+export const CONFIRMADO = 'Confirmado por el servidor';
+/** Últimos registros de este equipo que la base confirmó: sin datos del turno, solo su título y sus horas. */
+export interface Confirmado { uid: string; turnoId: string; titulo: string; creado: string; confirmado: string; nota?: string }
+export const CLAVE_CONFIRMADOS = 'reynales.planta.confirmados.v1';
+export function leerConfirmados(a: Almacen | null): Confirmado[] {
+  try { const v = JSON.parse(a?.getItem(CLAVE_CONFIRMADOS) ?? '[]'); return Array.isArray(v) ? v.filter((x) => x && typeof x.uid === 'string' && typeof x.turnoId === 'string') : []; } catch { return []; }
+}
+export const agregarConfirmado = (lista: Confirmado[], x: ItemCola, confirmado: string, nota?: string): Confirmado[] =>
+  [{ uid: x.evento.uid, turnoId: x.turnoId, titulo: x.titulo, creado: x.creado, confirmado, ...(nota ? { nota } : {}) }, ...lista.filter((c) => c.uid !== x.evento.uid)].slice(0, 20);
 /** ¿Lo anotó otra cuenta? Lo guardado antes de llevar la cuenta se envía como siempre. */
 export const esDeOtraCuenta = (x: ItemCola, cuenta: string | null | undefined) => !!x.usuario && !!cuenta && x.usuario !== cuenta;
 export function estadoDeCola(x: ItemCola, cuenta: string | null, enviando: boolean): EstadoCola {
@@ -114,7 +126,7 @@ export function eventoParaEnviar(item: ItemCola): EventoEnCola {
   const marca = `Anotado sin señal a las ${horaLaPaz(item.creado)}`;
   if (item.evento.tipo === 'nota' || item.evento.tipo === 'cierre') return item.evento;
   // Operación de turno: la base recibe aparte cuándo se anotó y quién; no hace falta escribirlo en la nota.
-  if (esOperacion(item.evento.tipo)) return { ...item.evento, anotado_en: item.creado, usuario: item.usuario ?? null };
+  if (esOperacion(item.evento.tipo)) return { ...item.evento, anotado_en: item.creado, usuario: item.usuario ?? null, dispositivo: item.dispositivo ?? null, ...(item.recuperado ? { recuperado: true } : {}) };
   const nota = item.evento.nota ? `${item.evento.nota} · ${marca}` : marca;
   // Producción · Fase 2: la hora real del evento es la hora en que se anotó (la base guarda aparte la de llegada).
   const horaReal = item.evento.hora_real ?? (esEspecial(item.evento.tipo) || item.evento.tipo === 'parada' ? undefined : horaLaPaz(item.creado).replace(/^24/, '00'));
@@ -141,7 +153,7 @@ export const esperandoSenal = (items: ItemCola[]) => items.filter((x) => !x.erro
 export const MENSAJE_CIERRE_CON_ERROR =
   'No se cerró: hay un registro anterior de este turno que no se guardó. Revíselo, descártelo y cierre de nuevo.';
 
-export type ResultadoEnvio = { ok: true } | { ok: false; mensaje: string; pidePin?: boolean; sinSesion?: boolean };
+export type ResultadoEnvio = { ok: true; retenido?: boolean } | { ok: false; mensaje: string; pidePin?: boolean; sinSesion?: boolean };
 
 /** ¿Falló por la sesión o el permiso (401, 42501, JWT, respuesta inesperada del servidor)? */
 export function esErrorDeSesion(e: unknown): boolean {
@@ -157,7 +169,8 @@ export interface ResultadoVaciar { enviados: number; sinSenal: boolean; sinSesio
 /** Lo que necesita vaciarCola (inyectado para probarlo sin navegador ni servidor). */
 export interface EnvioCola {
   leer(): ItemCola[];
-  quitar(uid: string): void;
+  /** La base lo confirmó: sale de la cola. `nota`: lo que conviene saber, si no fue un registro común. */
+  quitar(uid: string, nota?: string): void;
   anotarError(uid: string, error: string, pidePin?: boolean): void;
   /** Envía un registro. Lanza si no hay señal; responde ok:false si la base lo rechaza. */
   enviarUno(item: ItemCola): Promise<ResultadoEnvio>;
@@ -213,7 +226,7 @@ export function vaciarCola(d: EnvioCola): Promise<ResultadoVaciar> {
         const r = await d.enviarUno(item);
         // Sin respuesta legible (la sesión venció y el servidor respondió otra cosa): se detiene sin marcar.
         if (!r || typeof r !== 'object' || typeof r.ok !== 'boolean') return { enviados, sinSenal: false, sinSesion: true };
-        if (r.ok) { d.quitar(item.evento.uid); enviados += 1; continue; }
+        if (r.ok) { d.quitar(item.evento.uid, r.retenido ? 'Recibido: espera la regularización del inventario' : undefined); enviados += 1; continue; }
         if (r.sinSesion) return { enviados, sinSenal: false, sinSesion: true };
         d.anotarError(item.evento.uid, r.mensaje, !!r.pidePin);
       } catch (e) {

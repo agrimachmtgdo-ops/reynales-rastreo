@@ -1,8 +1,9 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import {
-  CLAVE_COLA, EVENTO_COLA, agregarACola, guardarCola, leerCola, limpiarError, marcarError, quitarDeCola, type Almacen, type ItemCola,
+  CLAVE_COLA, CLAVE_CONFIRMADOS, EVENTO_COLA, agregarACola, agregarConfirmado, guardarCola, leerCola, leerConfirmados, limpiarError, marcarError, quitarDeCola, type Almacen, type Confirmado, type ItemCola,
 } from '@/lib/colaPlanta';
+import { sinCantidades } from '@/lib/operacionTurno';
 
 const almacen = (): Almacen | null => {
   try {
@@ -20,7 +21,15 @@ export const fijarCuenta = (c: CuentaPlanta | null) => { cuenta = c; };
 export const cuentaDeLaPantalla = () => cuenta;
 const VERSION = process.env.NEXT_PUBLIC_VERSION_APP ?? 'local';
 
-/** Identificador de este equipo: solo sirve para saber cuántos registros le faltan enviar. */
+// Pantalla abierta desde la copia del turno, tras un reinicio sin señal: cada registro lo dice y la base comprueba el permiso.
+let recuperado = false;
+export const fijarRecuperado = (si: boolean) => { recuperado = si; };
+
+// Conteo físico abierto: los avisos de la base que se guardan en el equipo no llevan cantidades.
+let conteo = false;
+export const fijarConteo = (si: boolean) => { conteo = si; };
+
+/** Identificador de este equipo: dice de dónde salió cada registro y cuántos le faltan enviar. */
 const CLAVE_DISPOSITIVO = 'reynales.planta.dispositivo';
 const CLAVE_INFORMADOS = 'reynales.planta.informados';
 export function dispositivo(): string | null {
@@ -43,6 +52,7 @@ export function guardarInformados(x: Record<string, number>) {
 export function encolar(item: ItemCola): boolean {
   const ok = guardarCola(almacen(), agregarACola(leerCola(almacen()), {
     ...item, usuario: item.usuario ?? cuenta?.id, usuarioNombre: item.usuarioNombre ?? cuenta?.nombre, planta: item.planta ?? cuenta?.planta ?? undefined, version: item.version ?? VERSION,
+    dispositivo: item.dispositivo ?? dispositivo() ?? undefined, recuperado: item.recuperado ?? (recuperado || undefined),
   }));
   if (ok) avisar();
   return ok;
@@ -52,8 +62,14 @@ export function sacarDeCola(uid: string) {
   olvidarPin(uid);
   avisar();
 }
+/** La base lo recibió: sale de la cola y queda un momento a la vista como confirmado. */
+export function confirmarDeCola(uid: string, nota?: string) {
+  const a = almacen(), x = leerCola(a).find((i) => i.evento.uid === uid);
+  if (x) try { a?.setItem(CLAVE_CONFIRMADOS, JSON.stringify(agregarConfirmado(leerConfirmados(a), x, new Date().toISOString(), nota))); } catch { /* es solo un aviso */ }
+  sacarDeCola(uid);
+}
 export function anotarError(uid: string, error: string, pidePin = false) {
-  guardarCola(almacen(), marcarError(leerCola(almacen()), uid, error, pidePin));
+  guardarCola(almacen(), marcarError(leerCola(almacen()), uid, conteo ? sinCantidades(error) : error, pidePin));
   avisar();
 }
 /** Pide a la barra de la tableta que envíe la cola ahora (ColaPlanta lo escucha). */
@@ -111,6 +127,17 @@ function suscribir(cambio: () => void) {
 export function useCola(): ItemCola[] {
   return useSyncExternalStore(suscribir, instantanea, () => VACIA);
 }
+
+let textoConfirmados: string | null = null, ultimosConfirmados: Confirmado[] = [];
+const SIN_CONFIRMADOS: Confirmado[] = [];
+function instantaneaConfirmados(): Confirmado[] {
+  let t: string | null = null;
+  try { t = almacen()?.getItem(CLAVE_CONFIRMADOS) ?? null; } catch { t = null; }
+  if (t !== textoConfirmados) { textoConfirmados = t; ultimosConfirmados = leerConfirmados(almacen()); }
+  return ultimosConfirmados;
+}
+/** Lo último que este equipo envió y la base confirmó. */
+export const useConfirmados = () => useSyncExternalStore(suscribir, instantaneaConfirmados, () => SIN_CONFIRMADOS);
 
 // C5 · PIN del jefe para un registro en cola: solo en la memoria de la pantalla, nunca en la tableta.
 const pines = new Map<string, string>();

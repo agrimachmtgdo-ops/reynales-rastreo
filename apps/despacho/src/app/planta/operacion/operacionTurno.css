@@ -3,36 +3,56 @@
 .ot h3 { margin: 0; font-size: 14px; line-height: 20px; }
 .ot p { margin: 0; }
 .ot small { font-size: 12px; line-height: 16px; color: var(--gris); font-weight: 500; }
-.ot-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--gris); }
-.ot-barra b { color: var(--tinta); font-variant-numeric: tabular-nums; }
 .ot-etiqueta, .ot .rv-insignia { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--borde); border-radius: 99px; background: var(--superficie-suave); color: var(--tinta); font-size: 12px; line-height: 16px; font-weight: 700; }
 .ot-etiqueta.verde { background: var(--verde-suave); border-color: var(--verde-borde); color: var(--verde-oscuro); }
 .ot-etiqueta.ambar { background: var(--ambar-suave); border-color: var(--ambar-borde); color: var(--aviso-texto); }
 .ot-etiqueta.rojo { background: var(--rojo-suave); border-color: var(--rojo-borde); color: var(--rojo); }
 .pt .ot .tn-cifras strong.ot-sin { font-size: 16px; }
 .ot .ot-hora-maquina { display: flex; justify-content: space-between; gap: 8px; color: var(--tinta); font-variant-numeric: tabular-nums; }
-.ot-pendiente { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--ambar-borde); border-radius: 10px; background: var(--ambar-suave); color: var(--aviso-texto); font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
-.ot-pendiente span { text-decoration: underline; }
-.ot-pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--borde); overflow-x: auto; scrollbar-width: none; }
+/* Franja fija: estado, sincronización, lo crítico y los cinco accesos, siempre a la vista. */
+.ot-ancla { height: 0; margin-bottom: calc(-1 * var(--e14, 14px)); }
+.ot-fija { position: sticky; top: 0; z-index: 30; display: flex; flex-direction: column; background: var(--fondo); box-shadow: 0 1px 0 var(--borde); }
+.ot-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; font-size: 13px; }
+.ot-reloj { margin-right: auto; color: var(--gris); }
+.ot-reloj b { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.ot-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.ot-chip::before { content: ''; flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--borde-control); }
+.ot-chip.verde { color: var(--verde-oscuro); }
+.ot-chip.verde::before { background: var(--verde); }
+.ot-chip.ambar { color: var(--aviso-texto); }
+.ot-chip.ambar::before { background: var(--dorado); }
+.ot-chip.rojo { color: var(--rojo); }
+.ot-chip.rojo::before { background: var(--rojo); }
+.ot-pestanas { display: flex; gap: 4px; }
 .ot-pestanas button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--gris); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .ot-pestanas button[aria-selected='true'] { border-bottom-color: var(--verde); color: var(--verde-oscuro); }
 .ot-cuenta { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: var(--ambar-suave); color: var(--aviso-texto); font-size: 12px; }
+.ot-acciones { position: sticky; bottom: 0; z-index: 30; display: flex; gap: 8px; padding: 8px 0; background: var(--fondo); }
+.ot-acciones > :is(button, a) { display: inline-flex; align-items: center; justify-content: center; flex: 0 1 160px; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid var(--verde); border-radius: 8px; background: var(--superficie); color: var(--verde-oscuro); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.ot-acciones > :first-child { background: var(--verde); color: var(--superficie); }
 .ot-panel { display: flex; flex-direction: column; gap: var(--e14, 14px); min-width: 0; }
 .ot-panel[hidden] { display: none; }
 .ot :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 
-.ot .ot-seccion { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 14px 16px; scroll-margin-top: 80px; }
+.ot .ot-seccion { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 14px 16px; scroll-margin-top: 104px; }
 .ot-seccion:focus { outline: none; }
 .ot-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .ot-cabeza h2 { margin: 0; font-size: 16px; line-height: 22px; }
 .ot-cabeza > .boton { margin-left: auto; }
+.ot-plegar { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ot-plegar::before { content: '›'; width: 10px; color: var(--verde-oscuro); font-size: 20px; line-height: 1; transition: transform .15s; }
+.ot-plegar[aria-expanded='true']::before { transform: rotate(90deg); }
+.ot .ot-seccion:has(> .ot-cabeza .ot-plegar) { padding-top: 4px; padding-bottom: 14px; gap: 4px; }
+.ot .ot-seccion.plegada { padding-bottom: 4px; }
+.ot-contenido { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ot-contenido[hidden] { display: none; }
 .ot .boton { min-height: 44px; }
 .ot .boton[aria-pressed='true'] { border-color: var(--verde); background: var(--verde-suave); color: var(--verde-oscuro); }
 .ot-seccion > .tn-tipos { padding: 0; }
 .ot .tn-tipo { min-height: 44px; }
 .ot-seccion .pt-envasar-nota { padding: 0; }
 .ot-seccion .t4-cierre-dia-nota { padding: 8px 12px; border-radius: 8px; }
-.ot-seccion > .hx, .ot-seccion > .ln { padding: 12px 0 0; border: 0; border-top: 1px solid var(--borde); border-radius: 0; }
+.ot-contenido > .hx { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .ot-seccion.tarjeta > .pl-registro { margin: 0; }
 
 .ot-maquinas, .ot-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--e14, 14px); align-items: start; }
@@ -94,6 +114,23 @@
 .ot-momentos span small { display: block; }
 .ot-resumen { font-size: 13px; }
 
+/* Una columna por extrusora: entra en 390 px sin deslizar. */
+.ot-comparar { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ot-comparar :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--borde); text-align: right; vertical-align: top; }
+.ot-comparar thead th { font-size: 13px; color: var(--tinta); }
+.ot-comparar tbody th { padding-left: 0; color: var(--gris); font-weight: 500; text-align: left; }
+.ot-comparar td small { display: block; }
+.ot-tiempo { display: flex; gap: 2px; height: 14px; overflow: hidden; border-radius: 7px; }
+.ot-tiempo i { flex: 1 1 0; min-width: 4px; background: var(--borde-control); }
+.ot-tiempo .marcha { background: var(--verde); }
+.ot-tiempo .individual { background: var(--dorado); }
+.ot-tiempo :is(.simultanea, .total) { background: var(--rojo); }
+.ot-oee { font-size: 13px; }
+.ot-oee ul { margin: 6px 0 0; padding-left: 18px; color: var(--gris); }
+.ot-novedad { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0; }
+.ot-novedad label { flex: 1 1 260px; }
+.ot .ot-linea-parada { align-self: flex-start; }
+
 .ot-tabla { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ot-tabla th, .ot-tabla td { padding: 8px 10px; border-bottom: 1px solid var(--borde); text-align: right; }
 .ot-tabla :is(th, td):first-child { text-align: left; }
@@ -114,7 +151,17 @@
 .ot-puntos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ot-lineas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--e14, 14px); align-items: start; }
 
+/* El panel pasa a celular en 900 px: las acciones van encima de su barra de 64 px y la franja, debajo del encabezado. */
+@media (max-width: 900px) {
+  .ot-acciones { bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1050; }
+  .ot-acciones > :is(button, a) { flex: 1 1 0; }
+}
 @media (max-width: 767px) {
+  .ot-reloj small { display: none; }
+  .ot-estado { gap: 0 12px; }
+  .ot-pestanas { gap: 0; }
+  .ot-pestanas button { flex: 1 1 auto; padding: 0 2px; font-size: 13px; }
+  .ot-cuenta { margin-left: 3px; padding: 0 5px; font-size: 11px; }
   .ot-panel { gap: 10px; }
   .ot .ot-seccion { padding: 12px; }
   .ot-cabeza > .boton { width: 100%; margin-left: 0; }

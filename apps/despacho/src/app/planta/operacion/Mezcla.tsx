@@ -2,9 +2,12 @@
 import { useState } from 'react';
 import { METODO_CONSUMO, leerIngrediente, type Mezcla as DatosMezcla } from '@/lib/operacionTurno';
 import type { SiloConsumo } from '../RegistrarEvento';
-import { Aviso, CampoHora, Etiqueta, HoraDoble, Seccion, kg, leerNumero, usarRegistro } from './comun';
+import { Aviso, CampoHora, Etiqueta, HoraDoble, Seccion, kg, leerNumero, useAbrir, usarRegistro } from './comun';
 
-function Formulario({ turnoId, silos, jefe, formula, cerrar }: { turnoId: string; silos: SiloConsumo[]; jefe: string; formula: string | null; cerrar: () => void }) {
+/** Silo de ingredientes, sin saldos. */
+export interface SiloIngrediente { id: string; codigo: string; nombre?: string | null; lotes: { id: string; codigo: string; producto: string; clase: string }[] }
+
+export function FormularioIngrediente({ turnoId, silos, jefe, formula, cerrar }: { turnoId: string; silos: SiloIngrediente[]; jefe: string; formula: string | null; cerrar: () => void }) {
   const { registrar, aviso, setAviso } = usarRegistro(turnoId);
   const [silo, setSilo] = useState(silos.length === 1 ? silos[0]!.id : '');
   const [lote, setLote] = useState('');
@@ -47,17 +50,18 @@ function Formulario({ turnoId, silos, jefe, formula, cerrar }: { turnoId: string
 }
 
 /** Mezcla común de la línea. Lo registrado y lo calculado van separados para no sumarlos dos veces. */
-export default function Mezcla({ turnoId, m, silos, jefe, puede, children }: { turnoId: string; m: DatosMezcla; silos: SiloConsumo[]; jefe: string; puede: boolean; children?: React.ReactNode }) {
+export default function Mezcla({ turnoId, m, silos, jefe, puede }: { turnoId: string; m: DatosMezcla; silos: SiloConsumo[]; jefe: string; puede: boolean }) {
   const [abierto, setAbierto] = useState(false);
+  useAbrir('ot-mezcla:nuevo', () => setAbierto(true));
   const formula = m.formula ? `${m.formula.codigo} v${m.formula.version}` : null;
   return (
     <Seccion id="ot-mezcla" titulo="Mezcla común y materia prima" estado={<small>{formula ? `Fórmula vigente ${formula}${m.formula!.elegida ? '' : ' (la única aprobada)'}` : 'Sin fórmula vigente que comparar'}</small>}
-      accion={puede && silos.length > 0 ? <button type="button" className="boton" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>Incorporar ingrediente</button> : undefined}>
-      {abierto && <Formulario turnoId={turnoId} silos={silos} jefe={jefe} formula={formula} cerrar={() => setAbierto(false)} />}
+      accion={puede ? <button type="button" className="boton" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>Incorporar ingrediente</button> : undefined}>
+      {abierto && puede && <FormularioIngrediente turnoId={turnoId} silos={silos} jefe={jefe} formula={formula} cerrar={() => setAbierto(false)} />}
       <dl className="ab-cifras">
         <div><dt>Registrado por el jefe</dt><dd>{kg(m.incorporado_kg)}</dd></div>
         <div><dt>Soya calculada</dt><dd>{m.soya_calculada_kg == null ? 'Sin datos suficientes' : kg(m.soya_calculada_kg, 0)}</dd></div>
-        <div className={Number(m.his_ext_pendiente_kg) > 0 ? 'oro' : undefined}><dt>HIS-EXT por declarar</dt><dd>{kg(m.his_ext_pendiente_kg ?? 0)}</dd></div>
+        {m.his_ext.estado !== 'no_aplica' && <div className={m.his_ext.estado === 'pendiente' || m.his_ext.estado === 'sin_respaldo' ? 'oro' : undefined}><dt>HIS-EXT del turno</dt><dd>{m.his_ext.estado === 'pendiente' ? 'Pendiente de declaración' : m.his_ext.estado === 'no_utilizado' ? 'No se utilizó' : kg(m.his_ext.consumo_kg)}</dd></div>}
         <div><dt>Mezcla total</dt><dd>{m.mezcla_kg == null ? 'Sin datos suficientes' : kg(m.mezcla_kg, 0)}</dd></div>
       </dl>
       {!m.suficiente && <p className="ayuda">Las proporciones aparecen cuando hay horas por extrusora guardadas en el turno. No se calculan con el tiempo que lleva abierto.</p>}
@@ -72,7 +76,6 @@ export default function Mezcla({ turnoId, m, silos, jefe, puede, children }: { t
           <ul>{m.registros.map((r) => (
             <li key={r.uid}><span><HoraDoble real={r.hora} registro={r.registrado_en} /> <b>{r.ingrediente} · {kg(r.kg)}</b> · {r.ubicacion ?? 'sin ubicación'}{r.lotes.length ? ` · ${r.lotes.length === 1 ? 'lote' : 'lotes'} ${r.lotes.join(', ')}` : ''}</span>
               <small>{r.metodo ? METODO_CONSUMO[r.metodo] ?? r.metodo : 'Falta indicar el método'}{r.unidades ? ` (${Number(r.unidades).toLocaleString('es-BO')} × ${kg(r.peso_unidad_kg)})` : ''}{r.fundamento ? ` · ${r.fundamento}` : ''} · {r.responsable ?? 'sin responsable'}{r.nota ? ` · ${r.nota}` : ''} · {r.formula ? `fórmula ${r.formula}` : 'sin fórmula elegida'}</small></li>))}</ul></details>)}
-      {children}
     </Seccion>
   );
 }

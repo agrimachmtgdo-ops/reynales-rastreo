@@ -5,19 +5,21 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaHoraBo } from '@/lib/fechas';
 import { horaLaPaz } from '@/lib/turnoPlanta';
-import { ESTADO_MAQUINA, duracion, type LineaAhora } from '@/lib/operacionTurno';
+import { ESTADO_MAQUINA, duracion, type LineaAhora, type TardioOp } from '@/lib/operacionTurno';
 import { Etiqueta } from '@/app/planta/operacion/comun';
+import Tardios from '@/app/planta/operacion/Tardios';
 import { Ratificar } from '@/app/planta/operacion/Relevo';
 import '@/app/planta/operacion/operacionTurno.css';
 
 export const dynamic = 'force-dynamic';
 
-/** Supervisión de las dos líneas: solo lectura, salvo la ratificación de una continuidad. */
+/** Supervisión de las dos líneas: solo lectura, salvo la ratificación de una continuidad y lo que llegó tarde a un corte de inventario. */
 export default async function PaginaOperacion() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veBalance) redirect('/');
-  const { data } = await supabase.rpc('op_lineas_ahora');
+  const [{ data }, { data: ta }] = await Promise.all([supabase.rpc('op_lineas_ahora'), supabase.rpc('op_corte_tardios')]);
+  const tardios = ta as { activo: boolean; corte: string | null; conteo_abierto: boolean; filas: TardioOp[] } | null;
   const v = data as { activo: boolean; ahora: string; lineas: LineaAhora[] } | null;
   const ahora = v?.activo ? Date.parse(v.ahora) : 0;
   return (
@@ -40,6 +42,7 @@ export default async function PaginaOperacion() {
                 <p>{r.jefe} siguió a cargo desde el {fechaHoraBo(r.desde)}. Motivo: {r.motivo}. La registró {r.por ?? 'sin nombre'} el {fechaHoraBo(r.registrado_en)}. <Link href={`/produccion/operacion/${r.turno_id}`}>Ver el turno</Link></p>
                 {r.puede ? <Ratificar turnoId={r.turno_id} relevoId={r.relevo_id} /> : <p className="ayuda">La ratifica otra persona autorizada, distinta de quien la registró.</p>}</div>))}
           </article>))}</div>)}
+      {v?.activo && tardios?.activo && tardios.corte && <Tardios v={{ corte: tardios.corte, conteo_abierto: tardios.conteo_abierto, filas: tardios.filas }} />}
     </section>
     </>
   );

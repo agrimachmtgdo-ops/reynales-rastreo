@@ -2,6 +2,7 @@
  * Operación de turno (etapa 02): lo que devuelve la base (op_turno_ver, op_turno_mezcla, op_turno_controles) y los cálculos
  * de la pantalla. Aquí nada mueve existencias: las horas salen de la marcha anotada y nunca del tiempo que lleva abierto el turno.
  */
+import type { ItemCola } from './colaPlanta.ts';
 import { horaLaPaz } from './turnoPlanta.ts';
 
 export type AccionMarcha = 'inicio' | 'continua' | 'parada' | 'reanudacion' | 'fin' | 'entrega';
@@ -10,8 +11,16 @@ export interface Marcha {
   uid: string; equipo_id: string; equipo: string; accion: AccionMarcha; ocurrido_en: string; motivo: string | null; motivo_id: string | null; parada_tipo: ParadaTipo | null; nota: string | null;
   corrige_uid: string | null; antes_en: string | null; antes_accion: AccionMarcha | null; justificacion: string | null; registrado_en: string; por: string | null;
   anulado_en: string | null; anulado_por: string | null; motivo_anulacion: string | null;
+  /** Anotada en este equipo y todavía sin confirmar por la base. */
+  en_cola?: boolean;
 }
-export interface EquipoOp { id: string; nombre: string; capacidad_kg_h: number | null; medidor_energia: boolean; recibida_en: string | null }
+export interface EquipoOp {
+  id: string; nombre: string; capacidad_kg_h: number | null; medidor_energia: boolean; recibida_en: string | null;
+  /** Horas firmadas en el cierre: desde ese momento mandan sobre el reloj de la marcha. */
+  horas_cierre?: { horas: number; origen: string | null } | null;
+}
+/** Factor operativo del turno y de dónde salió. `fijado`: el turno conserva el que regía al abrirlo. */
+export interface FactorOp { valor: number | null; fijado: boolean; linea: number | null; origen: 'corte_quincenal' | 'cierre_de_lote' | 'configuracion'; desde: string | null }
 export type MetodoProceso = 'sin_medir' | 'medido' | 'estimado' | 'vacio';
 export type Momento = 'apertura' | 'cierre';
 export interface Declarado { uid: string; metodo: MetodoProceso; kg: number | null; fundamento: string | null; ocurrido_en: string; registrado_en: string; por: string | null }
@@ -39,13 +48,22 @@ export interface Relevo {
 export interface TurnoOp {
   activo: true; ahora: string; inicio: string; fin: string; puede: boolean; equipos: EquipoOp[]; marcha: Marcha[]; etapas: EtapaOp[]; controles: ControlOp[]; lecturas: LecturaOp[];
   lista: ListaApertura | null; evidencias: EvidenciaOp[]; relevo: Relevo | null; relevo_anterior: Relevo | null;
+  factor?: FactorOp | null;
+  /** Hay un conteo físico abierto y esta cuenta opera la planta: no se le muestran saldos. */
+  conteo_abierto?: boolean;
 }
 export interface RegistroMezcla {
   uid: string; hora: string; registrado_en: string; ingrediente: string; clase: string | null; ubicacion: string | null; lotes: string[]; kg: number; metodo: string | null; unidades: number | null; peso_unidad_kg: number | null;
   fundamento: string | null; responsable: string | null; registro: string | null; nota: string | null; formula: string | null;
 }
+export type EstadoHis = 'pendiente' | 'confirmado' | 'no_utilizado' | 'sin_respaldo' | 'no_aplica';
+/** HIS-EXT del turno. `consumo_kg` es lo que usó el turno; `saldo_kg`, lo que queda en el silo: nunca se mezclan. */
+export interface HisExtOp {
+  estado: EstadoHis; parcial?: boolean; consumo_kg?: number | null; registros?: number; sin_respaldo_kg?: number | null; confirmado_por?: string | null; confirmado_en?: string | null; nota?: string | null;
+  saldo_kg?: number | null; saldo_oculto?: boolean;
+}
 export interface Mezcla {
-  activo: true; registros: RegistroMezcla[]; incorporado_kg: number; soya_calculada_kg: number | null; his_ext_pendiente_kg: number | null; mezcla_kg: number | null; suficiente: boolean;
+  activo: true; registros: RegistroMezcla[]; incorporado_kg: number; soya_calculada_kg: number | null; his_ext: HisExtOp; mezcla_kg: number | null; suficiente: boolean;
   formula: { version_id: string; codigo: string; nombre: string; version: number; vigente_desde: string; tolerancia_pts: number; elegida: boolean } | null;
   proporciones: { ingrediente: string; kg: number; registros: number; pct: number | null; formula_pct: number | null; desviacion_pts: number | null; fuera: boolean }[];
 }
@@ -61,6 +79,19 @@ export interface MovimientosOp {
   visible: boolean; motivo?: 'permiso' | 'conteo'; anulados_sin_devolver?: number;
   conciliacion?: { tipo: string; clase: string | null; calculado: boolean; registros: number; registrado_kg: number; movido_kg: number; diferencia_kg: number }[];
   lotes?: { lote: string; silo: string | null; producto: string; estado: string; antes_kg: number; aplicado_kg: number; saldo_kg: number }[];
+}
+export type ClaseTiempo = 'marcha' | 'individual' | 'simultanea' | 'total' | 'sin_registro';
+/** Paradas del turno (op_turno_desempeno, versión 1): cada minuto en una sola clase. Es la lectura prevista para los indicadores industriales. */
+export interface DesempenoOp {
+  activo: true; version: number; maquinas: number; abierto: boolean; desde: string | null; hasta: string | null; observado_min: number; marcha_completa_min: number;
+  parada_individual_min: number; parada_simultanea_min: number; parada_total_min: number; sin_registro_min: number; linea_detenida_min: number; capacidad_reducida_min: number; capacidad_reducida_equivalente_min: number;
+  paradas_sin_hora: number; intervalos: { desde: string; hasta: string; minutos: number; clase: ClaseTiempo; en_marcha: number; paradas: number; sin_registro: number }[];
+  oee: { definitivo: false; valor: null; faltan: string[] };
+}
+/** Registro de antes de un corte de inventario que llegó después (op_corte_tardios). */
+export interface TardioOp {
+  id: string; uid: string; clase: 'retenido' | 'en_libros'; turno_id: string; linea: string; tipo: string; material: string | null; silo: string | null; kg: number | null; ocurrido_en: string | null; anotado_en: string | null; registrado_en: string;
+  por: string | null; dispositivo: string | null; decision: 'aplicar' | 'incluido' | 'descartar' | null; decidido_en: string | null; decidido_por: string | null; motivo: string | null; puede: boolean; puede_aplicar: boolean;
 }
 export interface LineaAhora {
   linea_id: string; linea: string; estimada: boolean; turno_id: string | null; turno: string | null; jefe: string | null; inicio: string | null; fin: string | null; abierto_en: string | null; ultimo_registro: string | null;
@@ -80,6 +111,19 @@ export const NIVELES: Record<Nivel, { titulo: string; ayuda: string }> = {
   B: { titulo: 'Impide el cierre definitivo', ayuda: 'Corríjalo antes de cerrar. Mientras tanto puede seguir registrando y documentar la entrega.' },
   C: { titulo: 'Impide la aprobación', ayuda: 'El turno se puede cerrar, pero Producción no lo aprueba hasta resolverlo.' },
   A: { titulo: 'Advertencia', ayuda: 'Queda a la vista. No impide cerrar ni aprobar.' },
+};
+
+export const ESTADO_HIS: Record<Exclude<EstadoHis, 'no_aplica'>, { titulo: string; clase: string; ayuda: string }> = {
+  pendiente: { titulo: 'Pendiente de declaración', clase: 'ambar', ayuda: 'Nadie declaró todavía si el turno usó HIS-EXT. No equivale a cero: declare la cantidad o confirme que no se utilizó.' },
+  confirmado: { titulo: 'Consumo confirmado', clase: 'verde', ayuda: 'La cantidad declarada es todo lo que usó el turno.' },
+  no_utilizado: { titulo: 'No se utilizó, confirmado', clase: 'verde', ayuda: 'El jefe lo confirmó expresamente, con la forma en que lo comprobó.' },
+  sin_respaldo: { titulo: 'Consumo sin respaldo', clase: 'rojo', ayuda: 'Hay kilos registrados sin decir cómo se conoció la cantidad. Indíquelo para poder aprobar el turno.' },
+};
+export const ORIGEN_FACTOR: Record<FactorOp['origen'], string> = { corte_quincenal: 'corte quincenal aprobado', cierre_de_lote: 'cierre de lote aprobado', configuracion: 'configuración de la línea' };
+export const CLASE_TIEMPO: Record<ClaseTiempo, { titulo: string; ayuda: string; clase: string }> = {
+  marcha: { titulo: 'Todas en marcha', ayuda: 'Capacidad completa', clase: 'verde' }, individual: { titulo: 'Parada de una extrusora', ayuda: 'La otra siguió: capacidad reducida', clase: 'ambar' },
+  simultanea: { titulo: 'Paradas simultáneas', ayuda: 'Dos o más a la vez, cada una por su causa', clase: 'rojo' }, total: { titulo: 'Parada total de la línea', ayuda: 'Registrada para toda la línea', clase: 'rojo' },
+  sin_registro: { titulo: 'Sin registro', ayuda: 'Falta anotar la marcha de alguna máquina', clase: 'gris' },
 };
 
 const activas = (marcha: Marcha[], equipoId: string) =>
@@ -149,6 +193,63 @@ export function estimarProduccion(equipos: EquipoOp[], marcha: Marcha[], factor:
   if (sinCap.length) return { kg: null, falta: `Falta la capacidad de ${sinCap.map((e) => e.nombre).join(' y ')}` };
   return { kg: Math.round(equipos.reduce((s, e) => s + (minutosDe(marcha, e.id, hasta)!.marcha / 60) * Number(e.capacidad_kg_h) * factor, 0)), falta: null };
 }
+export interface ProduccionMaquina {
+  id: string; nombre: string; capacidad: number | null; efectiva: number | null; inicio: string | null; continua: boolean; marcha_min: number | null; parada_min: number | null; paradas: number;
+  horas: number | null; de_cierre: boolean; estimada_kg: number | null;
+}
+/**
+ * Producción de cada máquina: horas efectivas × capacidad nominal × factor. Las horas son las firmadas en el cierre o, mientras
+ * el turno sigue abierto, los minutos de marcha anotados. Nunca el tiempo que lleva abierto el turno. No hay medición individual.
+ */
+export function produccionPorMaquina(equipos: EquipoOp[], marcha: Marcha[], factor: number | null, hasta: number): ProduccionMaquina[] {
+  return equipos.map((e) => {
+    const m = minutosDe(marcha, e.id, hasta), t = activas(marcha, e.id), primera = t.find((x) => ANDA.has(x.accion)) ?? null, cap = Number(e.capacidad_kg_h) > 0 ? Number(e.capacidad_kg_h) : null;
+    const horas = e.horas_cierre ? Number(e.horas_cierre.horas) : m ? m.marcha / 60 : null, efectiva = cap && factor && factor > 0 ? cap * factor : null;
+    return {
+      id: e.id, nombre: e.nombre, capacidad: cap, efectiva, inicio: primera?.ocurrido_en ?? null, continua: primera?.accion === 'continua', marcha_min: m?.marcha ?? null, parada_min: m?.parada ?? null, paradas: t.filter((x) => x.accion === 'parada').length,
+      horas, de_cierre: !!e.horas_cierre, estimada_kg: horas != null && efectiva ? horas * efectiva : null,
+    };
+  });
+}
+/** Por qué las horas de marcha no son el tiempo desde la apertura: los minutos de diferencia, uno por uno. */
+export function relojYApertura(marcha: Marcha[], equipoId: string, abierto: string, hasta: number): { desde_apertura: number; marcha: number; parada: number; antes: number; sin_anotar: number; terminada: number } | null {
+  const t = tramosDe(marcha, equipoId, hasta), min = (x: number) => Math.round(x / 60_000), ini = Date.parse(abierto);
+  if (!t.length) return null;
+  const m = minutosDe(marcha, equipoId, hasta)!, primero = t[0]!.desde;
+  let antes = 0, terminada = 0;
+  for (const x of t) antes += Math.max(0, Math.min(x.hasta, ini) - x.desde);
+  t.forEach((x, i) => { terminada += Math.max(0, (t[i + 1]?.desde ?? hasta) - x.hasta); });
+  return { desde_apertura: min(hasta - ini), marcha: m.marcha, parada: m.parada, antes: min(antes), sin_anotar: min(Math.max(0, primero - ini)), terminada: min(terminada) };
+}
+
+/** Hora «09:15» escrita en el equipo, en el día de La Paz en que se anotó (o en el anterior, si todavía no había llegado). */
+export function instanteDe(hora: string | null | undefined, anotado: string): string {
+  const base = Date.parse(anotado);
+  if (!hora || !/^\d{1,2}:\d{2}$/.test(hora)) return new Date(Math.floor(base / 60_000) * 60_000).toISOString();
+  const dia = new Date(base - 4 * 3_600_000).toISOString().slice(0, 10), v = Date.parse(`${dia}T${hora.padStart(5, '0')}:00-04:00`);
+  return new Date(v > base + 5 * 60_000 ? v - 86_400_000 : v).toISOString();
+}
+/**
+ * La marcha con lo que este equipo anotó y la base todavía no confirmó: sin señal, después de «Parar», la máquina se ve parada
+ * y se puede «Reanudar». Lo que la base rechazó no se cuenta.
+ */
+export function marchaConCola(marcha: Marcha[], cola: ItemCola[], equipos: { id: string; nombre: string }[]): Marcha[] {
+  const r = [...marcha];
+  for (const x of cola) {
+    const e = x.evento as Record<string, unknown> & { uid: string }, equipo = equipos.find((q) => q.id === e.equipo_id);
+    if (e.tipo !== 'op_marcha' || x.error || !equipo || r.some((m) => m.uid === e.uid)) continue;
+    const i = r.findIndex((m) => m.uid === e.corrige_uid), antes = i >= 0 ? r[i]! : null;
+    if (antes) r[i] = { ...antes, anulado_en: x.creado, anulado_por: x.usuarioNombre ?? null, motivo_anulacion: 'Corregido' };
+    r.push({
+      uid: e.uid, equipo_id: equipo.id, equipo: equipo.nombre, accion: e.accion as AccionMarcha, ocurrido_en: instanteDe(e.hora_real as string | null, x.creado), motivo: null, motivo_id: (e.motivo_id as string) ?? null,
+      parada_tipo: (e.parada_tipo as ParadaTipo) ?? null, nota: (e.nota as string) ?? null, corrige_uid: antes?.uid ?? null, antes_en: antes?.ocurrido_en ?? null, antes_accion: antes?.accion ?? null, justificacion: (e.justificacion as string) ?? null,
+      registrado_en: x.creado, por: x.usuarioNombre ?? null, anulado_en: null, anulado_por: null, motivo_anulacion: null, en_cola: true,
+    });
+  }
+  return r.length === marcha.length ? marcha : r;
+}
+/** Durante un conteo ciego, un aviso de la base no puede dar pistas del saldo. */
+export const sinCantidades = (mensaje: string) => mensaje.replace(/\d[\d.,]*\s*kg/g, '(cantidad oculta por el conteo)');
 /** Horas para el cierre, con dos decimales; solo si la marcha de la máquina quedó cerrada o sigue en marcha hasta ahora. */
 export function relojParaCierre(marcha: Marcha[], equipoId: string, hasta: number): { horas: number; arranque: string; parada: string } | null {
   const minuto = (x: number) => Math.floor(x / 60_000) * 60_000;
@@ -180,20 +281,28 @@ export function agruparControles(items: ControlTurno[]): { nivel: Nivel; items: 
 export function destinoDe(c: Pick<ControlTurno, 'clave' | 'donde'>, turno: { id: string; linea_id: string; fecha: string }, veFicha: boolean): { pestana: Pestana; seccion: string } | { href: string } | null {
   switch (c.donde) {
     case 'cerrar': return { href: `/planta/${turno.id}/cerrar` };
-    case 'relevo': return { pestana: 'entregar', seccion: 'ot-relevo' };
-    case 'pendientes': return { pestana: 'operacion', seccion: 'ot-pendientes' };
-    case 'soya': case 'consumo': return { pestana: 'operacion', seccion: 'ot-mezcla' };
-    case 'proceso': return { pestana: 'operacion', seccion: 'ot-proceso' };
-    case 'apertura': return { pestana: 'operacion', seccion: 'ot-apertura' };
+    case 'relevo': return { pestana: 'entrega', seccion: 'ot-relevo' };
+    case 'pendientes': return { pestana: 'registros', seccion: 'ot-pendientes' };
+    case 'soya': return { pestana: 'registros', seccion: 'ot-silo' };
+    case 'his_ext': return { pestana: 'registros', seccion: 'ot-his' };
+    case 'consumo': return { pestana: 'registros', seccion: 'ot-mezcla' };
+    case 'proceso': return { pestana: 'registros', seccion: 'ot-proceso' };
+    case 'apertura': return { pestana: 'control', seccion: 'ot-apertura' };
     case 'maquinas': return { pestana: 'operacion', seccion: 'ot-maquinas' };
-    case 'controles': return { pestana: 'operacion', seccion: 'ot-controles' };
-    case 'evidencia': return { pestana: 'entregar', seccion: 'ot-fotos' };
+    case 'controles': return { pestana: 'control', seccion: 'ot-controles' };
+    case 'evidencia': return { pestana: 'entrega', seccion: 'ot-fotos' };
+    case 'corte': return veFicha ? { href: '/produccion/operacion#corte' } : null;
     case 'dia': return { href: `/produccion/turnos/cierre?linea=${turno.linea_id}&fecha=${turno.fecha}` };
-    case 'revision': return c.clave === 'his_ext_pendiente' ? { pestana: 'operacion', seccion: 'ot-mezcla' } : veFicha ? { href: `/produccion/turnos/${turno.id}` } : null;
+    case 'revision': return veFicha ? { href: `/produccion/turnos/${turno.id}` } : null;
     default: return null;
   }
 }
-export type Pestana = 'operacion' | 'bitacora' | 'entregar';
+export type Pestana = 'operacion' | 'registros' | 'control' | 'bitacora' | 'entrega';
+/** Acceso que contiene cada sección, para los enlaces directos (`#ot-mezcla`). */
+export const PESTANA_DE: Record<string, Pestana> = {
+  'ot-recibir': 'operacion', 'ot-produccion': 'operacion', 'ot-maquinas': 'operacion', 'ot-pendientes': 'registros', 'ot-rapido': 'registros', 'ot-mezcla': 'registros', 'ot-silo': 'registros', 'ot-his': 'registros', 'ot-proceso': 'registros',
+  'ot-verificar': 'control', 'ot-apertura': 'control', 'ot-controles': 'control', 'ot-paradas': 'control', 'ot-movimientos': 'control', 'ot-relevo': 'entrega', 'ot-fotos': 'entrega',
+};
 
 /** Controles de proceso previstos por Gerencia. Sin límites ni frecuencias: los aprueban Producción y Calidad. */
 export const PLANTILLAS_CONTROL: { nombre: string; unidad: string; energia?: boolean }[] = [

@@ -32,7 +32,7 @@ export default async function PaginaSupervisionTurno({ params }: { params: Promi
         <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · Jefe de turno {t.jefe_apertura?.nombre} · Solo lectura</p></div>
         <div className="rp-acciones"><Link href={`/produccion/turnos/${id}`} className="boton secundario">Ver ficha</Link></div></div>
       <OperacionTurno datos={{ ...o, d: { ...o.d, puede: false } }} veFicha
-        turno={{ id, linea_id: t.linea_id, fecha: t.fecha, jefe: t.jefe_apertura?.nombre ?? 'sin nombre', jefe_apertura_id: t.jefe_apertura_id ?? null, estado: t.estado, cerrado_en: t.cerrado_en ?? null, harina: turnoEstimado(t), factor: vivo?.est?.factor != null ? Number(vivo.est.factor) : null }}
+        turno={{ id, linea_id: t.linea_id, fecha: t.fecha, linea: t.linea?.nombre ?? '', nombre: t.turno?.nombre?.split(' - ')[0] ?? '', abierto_en: t.abierto_en ?? null, jefe: t.jefe_apertura?.nombre ?? 'sin nombre', jefe_apertura_id: t.jefe_apertura_id ?? null, estado: t.estado, cerrado_en: t.cerrado_en ?? null, harina: turnoEstimado(t), factor: vivo?.est?.factor != null ? Number(vivo.est.factor) : null }}
         paradas={eventos.filter((e) => e.tipo === 'parada' && !e.anulado_en && e.parada_inicio).map((e) => ({ inicio: e.parada_inicio!, fin: e.parada_fin ?? null }))}
         cifras={{ envasado: kgTexto(r.envasadoKg), detalle: unidadesTexto(r) || 'Todavía sin envasado', paradaMin: r.paradaMin, paradas: r.paradas }}
         registro={null} bitacora={<section className="tarjeta ot-seccion"><div className="ot-cabeza"><h2>Bitácora del turno</h2></div><ListaEventos eventos={eventos} turnoId={id} anula={false} fecha={t.fecha} /></section>} />

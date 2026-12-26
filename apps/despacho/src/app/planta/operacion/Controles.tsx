@@ -33,7 +33,7 @@ function Lectura({ turnoId, c, cerrar }: { turnoId: string; c: ControlOp; cerrar
 export function ControlesTecnicos({ turnoId, d, ahora }: { turnoId: string; d: TurnoOp; ahora: number }) {
   const [abierto, setAbierto] = useState<string | null>(null);
   return (
-    <Seccion id="ot-controles" titulo="Controles técnicos">
+    <Seccion id="ot-controles" titulo="Controles técnicos" plegada={!d.controles.length} estado={d.controles.length ? undefined : <small>Sin controles aprobados</small>}>
       {!d.controles.length && <p className="ayuda">Producción y Calidad todavía no configuraron controles para esta línea. Los límites y las frecuencias los aprueban ellos.</p>}
       {d.controles.length > 0 && <ul className="ot-lista">{d.controles.map((c) => {
         const l = d.lecturas.filter((x) => x.control_id === c.id && !x.anulado_en).at(-1), p = proximaLectura(c, d.lecturas, d.inicio, ahora);

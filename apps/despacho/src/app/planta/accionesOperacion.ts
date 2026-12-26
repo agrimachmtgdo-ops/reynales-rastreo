@@ -6,7 +6,7 @@ import { mensajeError } from '@/lib/errores';
 import { mensajePin, type RespuestaPin } from '@/lib/turnos';
 import { PUNTOS_ENTREGA } from '@/lib/operacionTurno';
 
-type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
+type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean; retenido?: boolean };
 const texto = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
 /** Sesión vencida: la cola se detiene sin marcar nada. Un rechazo con texto propio de la base se muestra tal cual. */
@@ -25,9 +25,10 @@ async function llamar(turnoId: string, f: string, p: Record<string, unknown>, ok
   const { data, error } = await supabase.rpc(f, p);
   if (error) return deBase(error);
   // Las funciones con firma devuelven el estado del PIN en lugar de un error.
-  const r = data as { estado?: string; repetido?: boolean } | null;
+  const r = data as { estado?: string; repetido?: boolean; retenido?: boolean } | null;
   if (r?.estado && !['ok', 'repetido', 'confirmada'].includes(r.estado)) return { ok: false, mensaje: mensajePin(r as RespuestaPin) ?? 'No se pudo comprobar la firma.', campo: 'pin', errorCampo: 'Revise el PIN.' };
   refrescar(turnoId);
+  if (r?.retenido) return { ok: true, retenido: true, mensaje: 'Recibido: espera la regularización del inventario.' };
   return { ok: true, mensaje: r?.repetido || r?.estado === 'repetido' ? 'Ya estaba registrado: no se hizo dos veces.' : ok };
 }
 
@@ -41,7 +42,7 @@ export async function quienEnvia(): Promise<string | null> {
 /** Un registro de la cola de la operación de turno. El identificador evita que se guarde dos veces. */
 export async function registrarOperacion(turnoId: string, evento: Record<string, unknown> & { uid: string; tipo: string }): Promise<Resultado> {
   if (evento.tipo === 'op_ingrediente') {
-    const { metodo, tipo: _t, anotado_en: _a, ...e } = evento;
+    const { metodo, tipo: _t, ...e } = evento;
     return llamar(turnoId, 'op_ingrediente_registrar', { p_turno: turnoId, p_evento: { ...e, tipo: 'consumo' }, p_metodo: metodo ?? null }, 'Ingrediente registrado.');
   }
   return llamar(turnoId, 'op_turno_registrar', { p_turno: turnoId, p_evento: evento }, 'Registrado.');
@@ -50,6 +51,20 @@ export async function informarCola(dispositivo: string, turnos: Record<string, n
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('op_turno_cola_informar', { p_dispositivo: dispositivo, p_turnos: turnos });
   return !error;
+}
+/** Permiso, con vencimiento, para seguir anotando este turno en este equipo si se reinicia sin señal. */
+export async function permisoRecuperacion(turnoId: string, dispositivo: string): Promise<{ activo: boolean; vence?: string }> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('op_turno_recuperacion', { p_turno: turnoId, p_dispositivo: dispositivo });
+  return error ? { activo: false } : (data as { activo: boolean; vence?: string });
+}
+/** Lo que llegó de antes del corte: aplicarlo, darlo por incluido en lo contado o descartarlo. Decide otra persona. */
+export async function regularizarCorte(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('op_corte_regularizar', { p_id: id, p_decision: texto(f, 'decision') || null, p_motivo: texto(f, 'motivo') });
+  if (error) return deBase(error);
+  revalidatePath('/produccion/operacion');
+  return { ok: true, mensaje: 'Decisión guardada con su fundamento.' };
 }
 export async function anularOperacion(turnoId: string, uid: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   return llamar(turnoId, 'op_turno_anular', { p_turno: turnoId, p_uid: uid, p_motivo: texto(f, 'motivo') }, 'Anulado. El registro anterior queda en el historial.');

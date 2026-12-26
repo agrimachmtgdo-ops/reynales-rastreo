@@ -6,10 +6,11 @@ import {
   cerrarTurnoEnCola, envasar, registrarEvento, transferir, type EnvasadoNuevo, type EventoNuevo, type TransferenciaNueva,
 } from './acciones';
 import {
-  anotarError, colaActual, cuentaDeLaPantalla, dispositivo, EVENTO_REINTENTAR, fijarCuenta, guardarInformados, leerInformados, pinDe, reintentarErrores, sacarDeCola, useCola, type CuentaPlanta,
+  anotarError, colaActual, confirmarDeCola, cuentaDeLaPantalla, dispositivo, EVENTO_REINTENTAR, fijarCuenta, fijarRecuperado, guardarInformados, leerInformados, pinDe, reintentarErrores, useCola, type CuentaPlanta,
 } from './cola';
 import { informarCola, quienEnvia, registrarOperacion } from './accionesOperacion';
 import { enviarFotos } from './fotos';
+import { soloDeLaCuenta } from './copiaTurno';
 
 /**
  * Aviso «N registros esperando señal» en la barra de la tableta y envío automático: al volver la
@@ -40,7 +41,7 @@ async function enviarUno(item: ItemCola): Promise<ResultadoEnvio> {
     return cerrarTurnoEnCola(item.turnoId, (e.entradas as [string, string][]) ?? [], pin);
   }
   if (esOperacion(e.tipo)) return registrarOperacion(item.turnoId, e);
-  return registrarEvento(item.turnoId, e as unknown as EventoNuevo);
+  return registrarEvento(item.turnoId, e as unknown as EventoNuevo, { origen: { dispositivo: item.dispositivo ?? null, anotado_en: item.creado, usuario: item.usuario ?? null } });
 }
 /** Avisa a la base cuántos registros quedan en este equipo, solo cuando cambió. */
 async function informar() {
@@ -70,7 +71,7 @@ export default function ColaPlanta({ cuenta = null }: { cuenta?: CuentaPlanta | 
   const [versionNueva, setVersionNueva] = useState(false);
   const ocupado = useRef(false);
   const otraVez = useRef(false);
-  useEffect(() => { fijarCuenta(cuenta); }, [cuenta]);
+  useEffect(() => { fijarCuenta(cuenta); fijarRecuperado(false); soloDeLaCuenta(cuenta?.id ?? null); }, [cuenta]);
 
   const enviar = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -85,7 +86,7 @@ export default function ColaPlanta({ cuenta = null }: { cuenta?: CuentaPlanta | 
       let sesion: boolean | undefined;
       ({ enviados, sinSesion: sesion } = await vaciarCola({
         leer: colaActual,
-        quitar: sacarDeCola,
+        quitar: confirmarDeCola,
         anotarError,
         enviarUno,
         enLinea: () => navigator.onLine,
@@ -137,7 +138,7 @@ export default function ColaPlanta({ cuenta = null }: { cuenta?: CuentaPlanta | 
       {conError - firmas > 0 && <>{conError - firmas} con error</>}
       {conError - firmas > 0 && firmas > 0 && ' · '}
       {firmas > 0 && <>{firmas} esperando el PIN del jefe</>}
-      {ajenos.length > 0 && <>{propios.length > 0 ? ' · ' : ''}{ajenos.length} de {ajenos[0]!.usuarioNombre ?? 'otra cuenta'}: se {ajenos.length === 1 ? 'envía' : 'envían'} cuando ingrese</>}
+      {ajenos.length > 0 && <>{propios.length > 0 ? ' · ' : ''}{ajenos.length} de {ajenos[0]!.usuarioNombre || 'otra cuenta'}: se {ajenos.length === 1 ? 'envía' : 'envían'} cuando ingrese</>}
       {sinSesion && <> · <a href="/login">La sesión venció: inicie sesión</a> para enviarlos</>}
       {versionNueva && <> · Hay una versión nueva del panel. Al actualizar se pedirá otra vez el PIN de los registros firmados.{' '}
         <button type="button" className="boton secundario boton-chico" onClick={() => window.location.reload()}>Actualizar ahora</button></>}

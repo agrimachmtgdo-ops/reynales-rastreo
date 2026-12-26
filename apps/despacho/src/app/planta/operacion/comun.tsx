@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { horaLaPaz } from '@/lib/turnoPlanta';
 import { guardarYEnviar } from '../cola';
 import { nuevoUid } from '../Teclado';
@@ -22,11 +22,27 @@ export function Aviso({ a }: { a: { ok: boolean; texto: string } | null }) {
   return a ? <p role="status" className={a.ok ? 'mensaje-ok' : 'mensaje-error'}>{a.texto}</p> : null;
 }
 
-export function Seccion({ id, titulo, estado, accion, children }: { id: string; titulo: string; estado?: React.ReactNode; accion?: React.ReactNode; children: React.ReactNode }) {
+const EVENTO_ABRIR = 'reynales-abrir-seccion';
+/** Despliega una sección (o su formulario, con «:nuevo») antes de llevar a ella. */
+export const abrirSeccion = (id: string) => window.dispatchEvent(new CustomEvent(EVENTO_ABRIR, { detail: id }));
+export function useAbrir(id: string, abrir: () => void) {
+  useEffect(() => {
+    const oir = (e: Event) => { if ((e as CustomEvent<string>).detail === id) abrir(); };
+    window.addEventListener(EVENTO_ABRIR, oir);
+    return () => window.removeEventListener(EVENTO_ABRIR, oir);
+  });
+}
+/** Tarjeta de la operación. `plegada`: lo ya resuelto ocupa un renglón y se abre al tocarlo. Sin `plegada`, siempre abierta. */
+export function Seccion({ id, titulo, estado, accion, plegada, children }: { id: string; titulo: string; estado?: React.ReactNode; accion?: React.ReactNode; plegada?: boolean; children: React.ReactNode }) {
+  const [abierta, setAbierta] = useState(!plegada);
+  useAbrir(id, () => setAbierta(true));
+  // Si algo resuelto vuelve a quedar pendiente, se muestra solo.
+  useEffect(() => { if (!plegada) setAbierta(true); }, [plegada]);
+  const plegable = plegada !== undefined;
   return (
-    <section className="tarjeta ot-seccion" id={id} aria-labelledby={`${id}-t`} tabIndex={-1}>
-      <div className="ot-cabeza"><h2 id={`${id}-t`}>{titulo}</h2>{estado}{accion}</div>
-      {children}
+    <section className={`tarjeta ot-seccion${abierta ? '' : ' plegada'}`} id={id} aria-labelledby={`${id}-t`} tabIndex={-1}>
+      <div className="ot-cabeza"><h2 id={`${id}-t`}>{plegable ? <button type="button" className="ot-plegar" aria-expanded={abierta} aria-controls={`${id}-c`} onClick={() => setAbierta(!abierta)}>{titulo}</button> : titulo}</h2>{estado}{abierta && accion}</div>
+      {plegable ? <div id={`${id}-c`} className="ot-contenido" hidden={!abierta}>{children}</div> : children}
     </section>
   );
 }

@@ -13,7 +13,7 @@ import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib
 import TableroLinea from './TableroLinea';
 import HisExtDelTurno from './HisExtDelTurno';
 import SiloAlimentacion from './SiloAlimentacion';
-import type { OrigenSoya } from '@/lib/origenSoya';
+import { estadoOrigen, sinSaldos, type OrigenSoya } from '@/lib/origenSoya';
 import type { HisExtTurno } from '@/lib/hisExt';
 import type { LineaTurno } from '@/lib/lineaContinua';
 import { fijarHorasEfectivas, terminarCorreccion } from './acciones';
@@ -187,7 +187,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   /** Debajo de las cifras (p. ej. producto en proceso al abrir, T1b). */
   extra?: React.ReactNode;
   children?: React.ReactNode;
-  /** Operación de turno (etapa 02): con su control encendido, reemplaza las cifras y ordena el turno en tres pestañas. */
+  /** Operación de turno (etapa 02): con su control encendido, reemplaza las cifras y ordena el turno en cinco accesos. */
   operacion?: DatosOperacion | null;
 }) {
   const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null, faltantes = null, controles = [], linea = null, hisExt = null } = datos;
@@ -410,15 +410,16 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
 
       {operacion ? (
         <OperacionTurno datos={operacion} veFicha={veBalance && !soloPlanta}
-          turno={{ id: t.id, linea_id: t.linea_id, fecha: t.fecha, jefe: t.jefe_apertura?.nombre ?? 'sin nombre', jefe_apertura_id: t.jefe_apertura_id ?? null, estado: t.estado, cerrado_en: t.cerrado_en ?? null, harina: estimada, factor: vivo?.est?.factor != null ? Number(vivo.est.factor) : null }}
+          turno={{ id: t.id, linea_id: t.linea_id, fecha: t.fecha, linea: t.linea?.nombre ?? '', nombre: t.turno?.nombre?.split(' - ')[0] ?? '', abierto_en: t.abierto_en ?? null, jefe: t.jefe_apertura?.nombre ?? 'sin nombre', jefe_apertura_id: t.jefe_apertura_id ?? null, estado: t.estado, cerrado_en: t.cerrado_en ?? null, harina: estimada, factor: vivo?.est?.factor != null ? Number(vivo.est.factor) : null }}
           paradas={eventos.filter((e) => e.tipo === 'parada' && !e.anulado_en && e.parada_inicio).map((e) => ({ inicio: e.parada_inicio!, fin: e.parada_fin ?? null }))}
           cifras={{ envasado: kgTexto(r.envasadoKg), detalle: `${unidadesTexto(r) || 'Todavía sin envasado'}${meta ? ` · meta ${meta}` : ''}`, paradaMin: r.paradaMin, paradas: r.paradas }}
           registro={<>{navRegistro}{notas}</>} bitacora={bitacora} equipo={extra}
-          materia={<>
-            {vivo?.origen && !linea && <SiloAlimentacion turnoId={t.id} v={vivo.origen} />}
-            {hisExt && <HisExtDelTurno turnoId={t.id} v={hisExt} />}
-            {linea && <TableroLinea turnoId={t.id} v={linea} abierto={abierto} jefes={jefesAnula} />}
-          </>} />
+          silo={vivo?.origen && !linea ? {
+            listo: estadoOrigen(vivo.origen).tono === 'verde' && !vivo.origen.aviso,
+            contenido: <SiloAlimentacion dentro turnoId={t.id} v={operacion.d.conteo_abierto ? sinSaldos(vivo.origen) : vivo.origen} />,
+          } : null}
+          his={hisExt ? <HisExtDelTurno turnoId={t.id} v={hisExt} dentro={{ sinSaldo: !!operacion.d.conteo_abierto }} /> : null}
+          linea={linea ? <TableroLinea turnoId={t.id} v={linea} abierto={abierto} jefes={jefesAnula} /> : null} />
       ) : (<>
       {estimada ? (
         <div className="tn-cifras t4-cifras-turno pt-cifras">
@@ -474,7 +475,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         {bitacora}
       </div>
       </>)}
-      {abierto && <div className="pt-pie-movil"><Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : ''} tn-cerrar-movil`}>Cerrar el turno</Link></div>}
+      {abierto && !operacion && <div className="pt-pie-movil"><Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : ''} tn-cerrar-movil`}>Cerrar el turno</Link></div>}
     </div>
   );
 }

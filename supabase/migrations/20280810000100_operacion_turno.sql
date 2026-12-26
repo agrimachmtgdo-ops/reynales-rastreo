@@ -6,6 +6,8 @@
 --   5. Fotografías vinculadas a un registro del turno.
 --   6. Relevo con dos firmas de personas distintas, o «Continuidad del mismo responsable» con ratificación posterior.
 --   7. Controles en tres niveles: A advierte, B impide el cierre definitivo, C impide la aprobación.
+--   8. HIS-EXT con cuatro estados, paradas clasificadas sin superposición y factor con su procedencia.
+--   9. Equipo de origen de cada registro, permiso para recuperar el turno sin señal y retención de lo anterior a un corte de inventario.
 -- NADA cambia al aplicar esta migración: todo depende de tres controles que nacen apagados. «operacion_turno_v2» muestra
 -- y registra; «op_impide_cierre» y «op_impide_aprobacion» recién hacen valer los niveles B y C, y solo para turnos
 -- abiertos después de encenderlos. No mueve existencias ni cambia fórmulas, tolerancias u horas oficiales.
@@ -245,10 +247,65 @@ create table public.turno_colas (
 create index turno_colas_por on public.turno_colas (informado_por);
 create index turno_colas_descarta on public.turno_colas (descartado_por) where descartado_por is not null;
 
+-- De qué equipo salió cada registro y cuándo se anotó en él. Con la hora real y la de registro, permite seguir lo que llegó tarde.
+create table public.turno_origen_registros (
+  uid uuid primary key,
+  turno_id uuid not null references public.turnos_planta(id),
+  dispositivo uuid not null,
+  anotado_en timestamptz,
+  recuperado boolean not null default false,
+  recibido_en timestamptz not null default now(),
+  recibido_por uuid not null default auth.uid() references public.usuarios(id)
+);
+create index turno_origen_registros_turno on public.turno_origen_registros (turno_id);
+create index turno_origen_registros_por on public.turno_origen_registros (recibido_por);
+
+-- Permiso con vencimiento para seguir anotando un turno en un equipo que se reinició sin señal. Lo da la base con la sesión
+-- abierta y en línea: nunca guarda PIN ni saldos, y solo vale para esa cuenta, ese equipo y ese turno.
+create table public.turno_recuperaciones (
+  turno_id uuid not null references public.turnos_planta(id),
+  dispositivo uuid not null,
+  usuario_id uuid not null default auth.uid() references public.usuarios(id),
+  autorizado_en timestamptz not null default now(),
+  vence_en timestamptz not null,
+  primary key (turno_id, dispositivo, usuario_id),
+  check (vence_en > autorizado_en)
+);
+create index turno_recuperaciones_usuario on public.turno_recuperaciones (usuario_id);
+
+-- Consumos o mermas anteriores a un corte de inventario que llegan después: se reciben, pero no mueven existencias hasta que
+-- una persona autorizada los compara con el conteo.
+create table public.turno_por_regularizar (
+  id uuid primary key default gen_random_uuid(),
+  uid uuid not null unique,
+  turno_id uuid not null references public.turnos_planta(id),
+  conteo_id uuid not null references public.conteos_corte(id),
+  evento jsonb not null,
+  metodo jsonb,
+  ocurrido_en timestamptz not null,
+  anotado_en timestamptz,
+  dispositivo uuid,
+  registrado_en timestamptz not null default now(),
+  registrado_por uuid not null default auth.uid() references public.usuarios(id),
+  decision text check (decision in ('aplicar', 'incluido', 'descartar')),
+  decidido_en timestamptz,
+  decidido_por uuid references public.usuarios(id),
+  motivo text check (length(motivo) between 10 and 500),
+  evento_id uuid references public.eventos_turno(id),
+  check ((decision is null) = (decidido_en is null) and (decision is null) = (decidido_por is null) and (decision is null) = (motivo is null)),
+  check (decidido_por is distinct from registrado_por or decidido_por is null),
+  check ((decision is not distinct from 'aplicar') = (evento_id is not null))
+);
+create index turno_por_regularizar_turno on public.turno_por_regularizar (turno_id);
+create index turno_por_regularizar_conteo on public.turno_por_regularizar (conteo_id);
+create index turno_por_regularizar_por on public.turno_por_regularizar (registrado_por);
+create index turno_por_regularizar_decide on public.turno_por_regularizar (decidido_por) where decidido_por is not null;
+create index turno_por_regularizar_evento on public.turno_por_regularizar (evento_id) where evento_id is not null;
+
 do $$
 declare x text;
 begin
-  foreach x in array array['turno_marcha', 'turno_en_proceso', 'controles_tecnicos', 'turno_controles', 'turno_lista_apertura', 'turno_evidencias', 'turno_relevos', 'turno_justificaciones', 'turno_colas'] loop
+  foreach x in array array['turno_marcha', 'turno_en_proceso', 'controles_tecnicos', 'turno_controles', 'turno_lista_apertura', 'turno_evidencias', 'turno_relevos', 'turno_justificaciones', 'turno_colas', 'turno_origen_registros', 'turno_recuperaciones', 'turno_por_regularizar'] loop
     execute format('alter table public.%I enable row level security', x);
     execute format('revoke all on public.%I from public, anon, authenticated', x);
   end loop;
@@ -328,6 +385,22 @@ begin
               where a.equipo_id = p_equipo and b.equipo_id = p_equipo and a.en_marcha and b.en_marcha
                 and tstzrange(a.desde, a.hasta) && tstzrange(b.desde, b.hasta)) then
     raise exception '%: ese tiempo ya está anotado en otro turno. Revise la hora de entrega o de inicio.', v_nombre;
+  end if;
+end $$;
+
+-- 3b. Equipo de origen. Un registro hecho tras un reinicio sin señal vale solo con el permiso que la base dio antes a esa cuenta,
+-- en ese equipo y para ese turno, y si se anotó antes de que venciera.
+create function public.op_turno__origen(p_turno uuid, p_uid uuid, p_evento jsonb) returns void
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v_disp uuid; v_anotado timestamptz; v_rec boolean := coalesce(p_evento ->> 'recuperado', '') = 'true';
+begin
+  begin v_disp := nullif(p_evento ->> 'dispositivo', '')::uuid; v_anotado := nullif(p_evento ->> 'anotado_en', '')::timestamptz;
+  exception when data_exception then raise exception 'El registro trae un equipo o una hora no válidos.'; end;
+  if v_rec and not exists (select 1 from public.turno_recuperaciones r where r.turno_id = p_turno and r.dispositivo = v_disp and r.usuario_id = auth.uid() and v_anotado between r.autorizado_en - interval '5 minutes' and r.vence_en) then
+    raise exception 'Este registro se anotó sin señal fuera del permiso de recuperación de este equipo: avise al supervisor para revisarlo.' using errcode = '42501';
+  end if;
+  if v_disp is not null then
+    insert into public.turno_origen_registros (uid, turno_id, dispositivo, anotado_en, recuperado) values (p_uid, p_turno, v_disp, least(v_anotado, now()), v_rec) on conflict (uid) do nothing;
   end if;
 end $$;
 
@@ -443,6 +516,7 @@ begin
                             from unnest(array['limpieza', 'seguridad', 'epp', 'equipos', 'insumos']) x), v_nota, v_hora, v_anotado) returning id into v_id;
   else raise exception 'Tipo de registro no válido.';
   end if;
+  perform public.op_turno__origen(t.id, v_uid, p_evento);
   return jsonb_build_object('estado', 'ok', 'uid', v_uid, 'id', v_id, 'ocurrido_en', v_hora);
 end $$;
 
@@ -695,6 +769,23 @@ begin
             from public.controles_tecnicos c join public.lineas_planta l on l.id = c.linea_id left join public.equipos_planta q on q.id = c.equipo_id left join public.usuarios u on u.id = c.creado_por);
 end $$;
 
+-- 7b. Factor operativo del turno y de dónde salió. El turno conserva el que regía al abrirlo, aunque después cambie el de la línea.
+create function public.op_turno__factor(t public.turnos_planta) returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare l public.lineas_planta; v numeric; c record;
+begin
+  select * into l from public.lineas_planta where id = t.linea_id;
+  if l.registro_produccion <> 'estimado' then return null; end if;
+  v := coalesce(t.factor_capacidad, l.factor_capacidad);
+  select * into c from (
+    select 'corte_quincenal' as origen, q.aprobado_en as desde, q.factor_aprobado as valor from public.cortes_quincena q where q.linea_id = l.id and q.aprobado_en is not null and q.factor_aprobado is not null and q.aprobado_en <= t.abierto_en
+    union all
+    select 'cierre_de_lote', h.resuelto_en, round(h.real / nullif(coalesce((h.detalle ->> 'capacidad_kg_h')::numeric, l.capacidad_kg_h), 0), 2) from public.historial_factores h where h.linea_id = l.id and h.factor = 'kg_h' and h.estado = 'aplicado' and h.resuelto_en <= t.abierto_en) x
+   order by x.desde desc limit 1;
+  return jsonb_build_object('valor', v, 'fijado', t.factor_capacidad is not null, 'linea', l.factor_capacidad,
+    'origen', case when c.origen is not null and round(c.valor, 2) = round(v, 2) then c.origen else 'configuracion' end, 'desde', case when c.origen is not null and round(c.valor, 2) = round(v, 2) then c.desde end);
+end $$;
+
 -- 8. Lectura de un turno, en una sola consulta.
 create function public.op_turno_ver(p_turno uuid) returns jsonb
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
@@ -708,7 +799,10 @@ begin
   select o.id into v_prev from public.turnos_planta o where o.linea_id = t.linea_id and o.id <> t.id and o.abierto_en < t.abierto_en order by o.abierto_en desc limit 1;
   return jsonb_build_object('activo', true, 'ahora', now(), 'inicio', w.inicio, 'fin', w.fin,
     'puede', public.opera_planta() and public.turno_rechaza_eventos(t) is null,
+    'conteo_abierto', public.opera_planta() and exists (select 1 from public.conteos_corte where estado = 'abierto'),
+    'factor', public.op_turno__factor(t),
     'equipos', (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'nombre', q.nombre, 'capacidad_kg_h', q.capacidad_kg_h, 'medidor_energia', q.medidor_energia,
+        'horas_cierre', (select jsonb_build_object('horas', h.horas, 'origen', h.origen) from public.horas_efectivas_turno h where h.turno_id = t.id and h.equipo_id = q.id),
         'recibida_en', (select e.ocurrido_en from public.turno_marcha e where e.turno_id = v_prev and e.equipo_id = q.id and e.accion = 'entrega' and e.anulado_en is null)) order by q.nombre), '[]')
         from public.equipos_planta q join public.lineas_planta l on l.id = q.linea_id where q.linea_id = t.linea_id and q.activo and (l.registro_produccion <> 'estimado' or coalesce(q.capacidad_kg_h, 0) > 0)),
     'marcha', (select coalesce(jsonb_agg(jsonb_build_object('uid', m.uid, 'equipo_id', m.equipo_id, 'equipo', q.nombre, 'accion', m.accion, 'ocurrido_en', m.ocurrido_en, 'motivo', v.nombre, 'motivo_id', m.motivo_id, 'parada_tipo', m.parada_tipo, 'nota', m.nota,
@@ -799,12 +893,205 @@ begin
     raise exception 'Este registro lo anotó otra cuenta: ingrese con ella para enviarlo.' using errcode = '42501';
   end if;
   if coalesce(p_evento ->> 'tipo', '') <> 'consumo' then raise exception 'Ese registro no es un consumo.'; end if;
-  v := public.registrar_evento_turno(p_turno, p_evento - 'usuario');
+  v := public.op_corte_retener(p_turno, p_evento, p_metodo);
+  if (v ->> 'retenido')::boolean then return v || jsonb_build_object('estado', case when v ->> 'estado' = 'repetido' then 'repetido' else 'ok' end); end if;
+  v := public.registrar_evento_turno(p_turno, p_evento - 'usuario' - 'dispositivo' - 'anotado_en' - 'recuperado');
   v_id := (v ->> 'evento_id')::uuid;
   select kg into v_kg from public.eventos_turno where id = v_id and turno_id = p_turno and tipo = 'consumo' and anulado_en is null;
   -- Un envío repetido de algo ya anulado no lo revive ni le cambia el método.
-  if v_kg is not null then perform public.consumo__guardar_metodo(v_id, v_kg, p_metodo); end if;
+  if v_kg is not null then
+    perform public.consumo__guardar_metodo(v_id, v_kg, p_metodo);
+    perform public.op_turno__origen(p_turno, (p_evento ->> 'uid')::uuid, p_evento);
+  end if;
   return v;
+end $$;
+
+-- 10c. HIS-EXT del turno. Cuatro estados que no se confunden: sin declaración nunca es «cero». El saldo del silo va aparte del
+-- consumo del turno, y no se informa a quien opera la planta mientras hay un conteo físico abierto.
+create function public.op_turno__his_ext(p_turno uuid, p_estimado jsonb default null) returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare t public.turnos_planta; e jsonb := p_estimado; v_kg numeric; v_sin numeric; v_n integer; v_pend numeric; c record; v_estado text;
+begin
+  select * into t from public.turnos_planta where id = p_turno;
+  if t.id is null or not public.his_ext_por_registro(t.linea_id, t.abierto_en) then return jsonb_build_object('estado', 'no_aplica'); end if;
+  if e is null then e := public.calcular_estimado_turno(t.id); end if;
+  select coalesce(sum(x.kg), 0), count(*), coalesce(sum(x.kg) filter (where coalesce(public.consumo__metodo(x.id), 'sin_respaldo') = 'sin_respaldo'), 0) into v_kg, v_n, v_sin
+    from public.eventos_turno x where x.turno_id = t.id and x.tipo = 'consumo' and x.clase = 'subproducto' and x.anulado_en is null and not coalesce(x.asiento_estimado, false);
+  v_pend := coalesce((e -> 'his_ext_registro' ->> 'pendiente_kg')::numeric, 0);
+  select k.nota, k.registrado_en, u.nombre as por into c from public.turno_his_ext_confirmaciones k left join public.usuarios u on u.id = k.registrado_por where k.turno_id = t.id and k.anulado_en is null;
+  v_estado := case when v_sin > 0 then 'sin_respaldo'
+                   when v_n = 0 and c.registrado_en is not null then 'no_utilizado'
+                   when v_n > 0 and (c.registrado_en is not null or v_pend = 0) then 'confirmado'
+                   else 'pendiente' end;
+  return jsonb_build_object('estado', v_estado, 'parcial', v_n > 0 and v_estado = 'pendiente', 'consumo_kg', case when v_n > 0 then v_kg end, 'registros', v_n, 'sin_respaldo_kg', nullif(v_sin, 0),
+    'confirmado_por', c.por, 'confirmado_en', c.registrado_en, 'nota', c.nota)
+    || case when public.opera_planta() and exists (select 1 from public.conteos_corte where estado = 'abierto') then jsonb_build_object('saldo_kg', null, 'saldo_oculto', true)
+            else jsonb_build_object('saldo_kg', round(public.his_ext__saldo_turno(t.id), 1), 'saldo_oculto', false) end;
+end $$;
+
+-- 10d. Paradas y desempeño. El reloj del turno se corta en cada cambio y cada minuto cae en una sola clase: los tiempos
+-- superpuestos no se suman dos veces. No calcula un OEE: dice qué mediciones faltan. Lectura prevista para los indicadores industriales.
+create function public.op_turno__clases(p_turno uuid)
+returns table (desde timestamptz, hasta timestamptz, minutos numeric, clase text, en_marcha integer, paradas integer, sin_registro integer, equivalente_min numeric)
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  with t as (select x.id, x.linea_id, coalesce(x.cerrado_en, now()) as fin from public.turnos_planta x where x.id = p_turno),
+  eq as (select q.id, coalesce(q.capacidad_kg_h, 0)::numeric as cap from public.equipos_planta q join t on q.linea_id = t.linea_id join public.lineas_planta l on l.id = q.linea_id where q.activo and (l.registro_produccion <> 'estimado' or coalesce(q.capacidad_kg_h, 0) > 0)),
+  tr as (select m.equipo_id, m.en_marcha, m.desde, least(coalesce(m.hasta, t.fin), t.fin) as hasta from public.op_turno__tramos(p_turno) m cross join t),
+  -- Paradas registradas en la bitácora: de toda la línea (sin equipo) o de una máquina.
+  ev as (select e.equipo_id, e.parada_inicio as desde, least(coalesce(e.parada_fin, t.fin), t.fin) as hasta from public.eventos_turno e join t on e.turno_id = t.id where e.tipo = 'parada' and e.parada_inicio is not null and e.anulado_en is null),
+  c as (select x.en, lead(x.en) over (order by x.en) as sigue from (select tr.desde as en from tr union select tr.hasta from tr union select ev.desde from ev union select ev.hasta from ev) x),
+  s as (select c.en, c.sigue, exists (select 1 from ev where ev.equipo_id is null and ev.desde < c.sigue and ev.hasta > c.en) as linea,
+               count(*) filter (where g.estado = 'parada')::integer as paradas, count(*) filter (where g.estado = 'marcha')::integer as marcha, count(*) filter (where g.estado is null)::integer as nada, count(*)::integer as todas,
+               sum(eq.cap) as cap, coalesce(sum(eq.cap) filter (where g.estado = 'parada'), 0) as cap_parada
+          from c cross join eq
+          left join lateral (select case when exists (select 1 from ev where ev.equipo_id = eq.id and ev.desde < c.sigue and ev.hasta > c.en) then 'parada'
+                                         else (select case when tr.en_marcha then 'marcha' else 'parada' end from tr where tr.equipo_id = eq.id and tr.desde < c.sigue and tr.hasta > c.en limit 1) end as estado) g on true
+         where c.sigue > c.en group by 1, 2)
+  select s.en, s.sigue, extract(epoch from s.sigue - s.en) / 60, k.clase, case when s.linea then 0 else s.marcha end, case when s.linea then s.todas else s.paradas end, case when s.linea then 0 else s.nada end,
+         extract(epoch from s.sigue - s.en) / 60 * case when k.clase = 'total' then 1 when s.cap > 0 then s.cap_parada / s.cap else s.paradas::numeric / s.todas end
+    from s cross join lateral (select case when s.linea or (s.todas = 1 and s.paradas = 1) then 'total' when s.paradas >= 2 then 'simultanea' when s.paradas = 1 then 'individual' when s.nada > 0 then 'sin_registro' else 'marcha' end as clase) k
+$$;
+create function public.op_turno_desempeno(p_turno uuid) returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare t public.turnos_planta; l public.lineas_planta; v jsonb; v_falta jsonb := '[]'; v_eq integer; v_mudas text; v_abiertas integer;
+begin
+  if not public.op_turno_ve() then raise exception 'Sin permiso para ver la operación del turno.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then return jsonb_build_object('activo', false); end if;
+  select * into t from public.turnos_planta where id = p_turno;
+  if t.id is null then raise exception 'El turno no existe.'; end if;
+  select * into l from public.lineas_planta where id = t.linea_id;
+  select count(*), string_agg(q.nombre, ', ' order by q.nombre) filter (where not exists (select 1 from public.turno_marcha m where m.turno_id = t.id and m.equipo_id = q.id and m.anulado_en is null)) into v_eq, v_mudas
+    from public.equipos_planta q where q.linea_id = t.linea_id and q.activo and (l.registro_produccion <> 'estimado' or coalesce(q.capacidad_kg_h, 0) > 0);
+  select jsonb_build_object('desde', min(c.desde), 'hasta', max(c.hasta), 'observado_min', round(coalesce(sum(c.minutos), 0), 1),
+      'marcha_completa_min', round(coalesce(sum(c.minutos) filter (where c.clase = 'marcha'), 0), 1), 'parada_individual_min', round(coalesce(sum(c.minutos) filter (where c.clase = 'individual'), 0), 1),
+      'parada_simultanea_min', round(coalesce(sum(c.minutos) filter (where c.clase = 'simultanea'), 0), 1), 'parada_total_min', round(coalesce(sum(c.minutos) filter (where c.clase = 'total'), 0), 1),
+      'sin_registro_min', round(coalesce(sum(c.minutos) filter (where c.clase = 'sin_registro'), 0), 1),
+      -- Sin ninguna máquina en marcha, venga de una parada de la línea o de paradas individuales a la vez.
+      'linea_detenida_min', round(coalesce(sum(c.minutos) filter (where c.en_marcha = 0 and c.paradas = v_eq), 0), 1),
+      -- Minutos con parte de la capacidad detenida y su equivalente en minutos de línea completa.
+      'capacidad_reducida_min', round(coalesce(sum(c.minutos) filter (where c.en_marcha > 0 and c.paradas > 0), 0), 1), 'capacidad_reducida_equivalente_min', round(coalesce(sum(c.equivalente_min) filter (where c.en_marcha > 0 and c.paradas > 0), 0), 1),
+      'intervalos', coalesce(jsonb_agg(jsonb_build_object('desde', c.desde, 'hasta', c.hasta, 'minutos', round(c.minutos, 1), 'clase', c.clase, 'en_marcha', c.en_marcha, 'paradas', c.paradas, 'sin_registro', c.sin_registro) order by c.desde), '[]'))
+    into v from public.op_turno__clases(t.id) c;
+  select count(*) into v_abiertas from public.eventos_turno e where e.turno_id = t.id and e.tipo = 'parada' and e.anulado_en is null and e.parada_inicio is null;
+  if v_eq = 0 then v_falta := v_falta || to_jsonb('la línea no tiene máquinas configuradas'::text); end if;
+  if v_mudas is not null then v_falta := v_falta || to_jsonb('falta anotar la marcha de ' || v_mudas); end if;
+  if v_abiertas > 0 then v_falta := v_falta || to_jsonb(v_abiertas || ' paradas sin hora de inicio: no se pueden ubicar en el reloj'); end if;
+  if l.registro_produccion = 'estimado' then
+    v_falta := v_falta || to_jsonb(array['las horas son declaradas: los horómetros siguen en pruebas', 'la producción es estimada: falta una medición por extrusora', 'faltan la velocidad real y la producción conforme del turno']);
+  else v_falta := v_falta || to_jsonb(array['las horas de marcha son declaradas, sin horómetro', 'falta la velocidad de referencia aprobada de cada máquina', 'el producto no conforme se cierra por día, no por turno']);
+  end if;
+  return jsonb_build_object('activo', true, 'version', 1, 'turno_id', t.id, 'linea_id', t.linea_id, 'maquinas', v_eq, 'abierto', t.estado = 'abierto', 'paradas_sin_hora', v_abiertas) || v
+    || jsonb_build_object('oee', jsonb_build_object('definitivo', false, 'valor', null, 'faltan', v_falta));
+end $$;
+
+-- 10e. Corte de inventario. Un consumo o una merma que ocurrió antes del corte y llega después queda recibido con todos sus
+-- datos, sin tocar existencias: el conteo ya conciliado no cambia solo.
+create function public.op_corte__de(p_ocurrido timestamptz) returns uuid
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select c.id from public.conteos_corte c where c.estado in ('abierto', 'cerrado') and p_ocurrido <= c.corte and now() > c.corte order by c.corte desc limit 1
+$$;
+create function public.op_corte_retener(p_turno uuid, p_evento jsonb, p_metodo jsonb default null) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare t public.turnos_planta; v_uid uuid; v_disp uuid; v_anotado timestamptz; v_hora timestamptz; v_conteo uuid; v_kg numeric;
+begin
+  if not public.opera_planta() then raise exception 'Solo la cuenta de planta, producción o el administrador registran en el turno.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') or coalesce(p_evento ->> 'tipo', '') not in ('consumo', 'merma') then return jsonb_build_object('retenido', false); end if;
+  if nullif(p_evento ->> 'usuario', '') is not null and p_evento ->> 'usuario' is distinct from auth.uid()::text then raise exception 'Este registro lo anotó otra cuenta: ingrese con ella para enviarlo.' using errcode = '42501'; end if;
+  begin
+    v_uid := (p_evento ->> 'uid')::uuid; v_disp := nullif(p_evento ->> 'dispositivo', '')::uuid; v_anotado := least(nullif(p_evento ->> 'anotado_en', '')::timestamptz, now()); v_kg := (p_evento ->> 'kg')::numeric;
+  exception when data_exception then return jsonb_build_object('retenido', false); end;   -- el registro normal explica el dato mal escrito
+  if v_uid is null or coalesce(v_kg, 0) <= 0 then return jsonb_build_object('retenido', false); end if;
+  perform pg_advisory_xact_lock(hashtextextended('evento_turno:' || v_uid::text, 0));
+  if exists (select 1 from public.turno_por_regularizar where uid = v_uid) then return jsonb_build_object('retenido', true, 'estado', 'repetido'); end if;
+  if exists (select 1 from public.eventos_turno where uid = v_uid) then return jsonb_build_object('retenido', false); end if;
+  select * into t from public.turnos_planta where id = p_turno;
+  if t.id is null or public.turno_rechaza_eventos(t) is not null then return jsonb_build_object('retenido', false); end if;
+  v_hora := public.op_turno__hora(t, p_evento ->> 'hora_real', v_anotado);
+  v_conteo := public.op_corte__de(v_hora);
+  if v_conteo is null then return jsonb_build_object('retenido', false); end if;
+  insert into public.turno_por_regularizar (uid, turno_id, conteo_id, evento, metodo, ocurrido_en, anotado_en, dispositivo)
+  values (v_uid, t.id, v_conteo, p_evento - 'usuario' - 'dispositivo' - 'anotado_en' - 'recuperado', p_metodo, v_hora, v_anotado, v_disp);
+  perform public.op_turno__origen(t.id, v_uid, p_evento);
+  return jsonb_build_object('retenido', true, 'estado', 'ok');
+end $$;
+-- Decide otra persona, con el conteo ya cerrado: aplicarlo (sale de existencias una vez), darlo por incluido en lo contado o descartarlo.
+create function public.op_corte_regularizar(p_id uuid, p_decision text, p_motivo text) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare r public.turno_por_regularizar; v jsonb; v_id uuid; v_kg numeric; v_motivo text := btrim(coalesce(p_motivo, ''));
+begin
+  if not public.op_turno_configura() then raise exception 'La regularización la deciden producción, gerencia o el administrador.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then raise exception 'Esta función todavía no está habilitada.'; end if;
+  select * into r from public.turno_por_regularizar where id = p_id for update;
+  if r.id is null then raise exception 'Ese registro no existe.'; end if;
+  if r.decision is not null then raise exception 'Ese registro ya fue regularizado: actualice la pantalla.'; end if;
+  if r.registrado_por = auth.uid() then raise exception 'Usted envió este registro: lo decide otra persona autorizada.' using errcode = '42501'; end if;
+  if (select estado from public.conteos_corte where id = r.conteo_id) = 'abierto' then raise exception 'El conteo físico sigue abierto: se regulariza cuando se cierre.'; end if;
+  if p_decision is null or p_decision not in ('aplicar', 'incluido', 'descartar') then raise exception 'Elija qué hacer con el registro.'; end if;
+  if length(v_motivo) not between 10 and 500 then raise exception 'Escriba cómo se comparó con el conteo (de 10 a 500 letras).'; end if;
+  if p_decision = 'aplicar' then
+    if not public.opera_planta() then raise exception 'Aplicarlo a existencias corresponde a producción o al administrador.' using errcode = '42501'; end if;
+    v := public.registrar_evento_turno(r.turno_id, r.evento || jsonb_build_object('hora_real', to_char(r.ocurrido_en at time zone 'America/La_Paz', 'HH24:MI'), 'nota', left(concat_ws(' · ', nullif(r.evento ->> 'nota', ''), 'Anterior al corte, regularizado'), 300)));
+    select e.id, e.kg into v_id, v_kg from public.eventos_turno e where e.uid = r.uid and e.anulado_en is null;
+    if v_id is null then raise exception 'No se pudo aplicar el registro: revise el turno.'; end if;
+    -- El asiento conserva la hora real del hecho, aunque la decisión llegue otro día.
+    update public.eventos_turno set ocurrido_en = r.ocurrido_en where id = v_id and ocurrido_en is distinct from r.ocurrido_en;
+    if r.metodo is not null then perform public.consumo__guardar_metodo(v_id, v_kg, r.metodo); end if;
+  end if;
+  update public.turno_por_regularizar set decision = p_decision, decidido_en = now(), decidido_por = auth.uid(), motivo = v_motivo, evento_id = v_id where id = r.id;
+  return jsonb_build_object('estado', 'ok');
+end $$;
+-- Lo que llegó tarde respecto del último corte, con hora real, hora de registro, cuenta y equipo. Con el conteo abierto no lleva kilos.
+create function public.op_corte_tardios() returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare c public.conteos_corte; v_ver boolean;
+begin
+  if not public.op_turno_configura() then raise exception 'La regularización la consultan producción, gerencia o el administrador.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then return jsonb_build_object('activo', false); end if;
+  select * into c from public.conteos_corte where estado <> 'anulado' order by corte desc limit 1;
+  if c.id is null then return jsonb_build_object('activo', true, 'corte', null, 'filas', '[]'::jsonb); end if;
+  v_ver := c.estado = 'cerrado';
+  return jsonb_build_object('activo', true, 'conteo_id', c.id, 'corte', c.corte, 'conteo_abierto', not v_ver, 'filas', (select coalesce(jsonb_agg(to_jsonb(x) order by x.ocurrido_en, x.registrado_en), '[]') from (
+    select r.id, r.uid, 'retenido' as clase, r.turno_id, ln.nombre as linea, r.evento ->> 'tipo' as tipo, r.evento ->> 'clase' as material, s.codigo as silo, case when v_ver then (r.evento ->> 'kg')::numeric end as kg,
+           r.ocurrido_en, r.anotado_en, r.registrado_en, u.nombre as por, r.dispositivo, r.decision, r.decidido_en, d.nombre as decidido_por, r.motivo,
+           v_ver and r.decision is null and r.registrado_por is distinct from auth.uid() as puede, public.opera_planta() as puede_aplicar
+      from public.turno_por_regularizar r join public.turnos_planta t on t.id = r.turno_id join public.lineas_planta ln on ln.id = t.linea_id left join public.silos s on s.id::text = r.evento ->> 'silo_id'
+      join public.usuarios u on u.id = r.registrado_por left join public.usuarios d on d.id = r.decidido_por where r.conteo_id = c.id
+    union all
+    -- Lo que entró por los caminos de siempre (cierre del turno, envasado) ya mueve libros: el conteo lo lista como tardío y no cambia.
+    select e.id, e.uid, 'en_libros', e.turno_id, ln.nombre, e.tipo, e.clase, min(s.codigo), case when v_ver then round(sum(p.al_corte_kg), 1) end, min(p.ocurrido_en), o.anotado_en, max(p.registrado_en), min(u.nombre), o.dispositivo, null, null, null, null, false, false
+      from public.conteo_corte__posteriores(c.corte) p join public.movimientos_lote m on m.id = p.id join public.eventos_turno e on e.id = m.evento_turno_id join public.turnos_planta t on t.id = e.turno_id join public.lineas_planta ln on ln.id = t.linea_id
+      left join public.silos s on s.id = p.silo_id left join public.usuarios u on u.id = p.registrado_por left join public.turno_origen_registros o on o.uid = e.uid
+     where p.clase = 'tardio' and not exists (select 1 from public.turno_por_regularizar r where r.uid = e.uid) group by e.id, e.uid, e.turno_id, ln.nombre, e.tipo, e.clase, o.anotado_en, o.dispositivo) x));
+end $$;
+
+-- 10f. Permiso para recuperar el turno tras un reinicio sin señal: vence dos horas después del fin del turno y nunca pasa de 14 horas.
+create function public.op_turno_recuperacion(p_turno uuid, p_dispositivo uuid) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare t public.turnos_planta; v_fin timestamptz; v_vence timestamptz;
+begin
+  if not public.opera_planta() then raise exception 'Solo quien registra en el turno puede recuperarlo sin señal.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then return jsonb_build_object('activo', false); end if;
+  if p_dispositivo is null then raise exception 'Falta el equipo.'; end if;
+  select * into t from public.turnos_planta where id = p_turno;
+  if t.id is null then raise exception 'El turno no existe.'; end if;
+  select w.fin into v_fin from public.ventana_turno(t.id) w;
+  v_vence := least(v_fin + interval '2 hours', now() + interval '14 hours');
+  if t.estado <> 'abierto' or public.turno_rechaza_eventos(t) is not null or v_vence is null or v_vence <= now() then
+    update public.turno_recuperaciones set vence_en = greatest(now(), autorizado_en + interval '1 second') where turno_id = t.id and dispositivo = p_dispositivo and vence_en > now();
+    return jsonb_build_object('activo', false);
+  end if;
+  insert into public.turno_recuperaciones (turno_id, dispositivo, vence_en) values (t.id, p_dispositivo, v_vence) on conflict (turno_id, dispositivo, usuario_id) do update set vence_en = excluded.vence_en;
+  return jsonb_build_object('activo', true, 'vence', v_vence);
+end $$;
+-- Los registros que entran por las funciones de siempre informan aparte de qué equipo salieron.
+create function public.op_turno_origen_informar(p_turno uuid, p_evento jsonb) returns void
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v_uid uuid;
+begin
+  if not public.opera_planta() then raise exception 'Sin permiso para informar el equipo.' using errcode = '42501'; end if;
+  if not public.control_activo('operacion_turno_v2') then return; end if;
+  begin v_uid := (p_evento ->> 'uid')::uuid; exception when data_exception then return; end;
+  if exists (select 1 from public.eventos_turno e where e.uid = v_uid and e.turno_id = p_turno and e.registrado_por = auth.uid()) then perform public.op_turno__origen(p_turno, v_uid, p_evento - 'recuperado'); end if;
 end $$;
 
 -- 11. Mezcla común: cada incorporación manual y sus proporciones. Solo lee: el consumo se registra donde siempre.
@@ -842,7 +1129,7 @@ begin
   v_suficiente := coalesce((e ->> 'total_kg')::numeric, 0) > 0 and v_calc > 0
     and exists (select 1 from public.horas_efectivas_turno h where h.turno_id = t.id and h.horas > 0);
   return jsonb_build_object('activo', true, 'registros', v_reg, 'incorporado_kg', v_manual, 'soya_calculada_kg', case when v_suficiente then (e ->> 'soya_kg')::numeric end,
-    'his_ext_pendiente_kg', (e -> 'his_ext_registro' ->> 'pendiente_kg')::numeric, 'mezcla_kg', case when v_suficiente then v_mezcla end, 'suficiente', v_suficiente,
+    'his_ext', public.op_turno__his_ext(t.id, e), 'mezcla_kg', case when v_suficiente then v_mezcla end, 'suficiente', v_suficiente,
     'formula', (select jsonb_build_object('version_id', v.id, 'codigo', f.codigo, 'nombre', f.nombre, 'version', v.version, 'vigente_desde', v.vigente_desde, 'tolerancia_pts', v.tolerancia_pts,
                        'elegida', exists (select 1 from public.turno_formulas q where q.turno_id = t.id)) from public.formulacion_versiones v join public.formulaciones f on f.id = v.formulacion_id where v.id = v_version),
     'proporciones', (select coalesce(jsonb_agg(jsonb_build_object('ingrediente', coalesce(p.nombre, k.nombre), 'kg', coalesce(k.kg, 0), 'registros', coalesce(k.n, 0), 'pct', case when v_suficiente then round(coalesce(k.kg, 0) / v_mezcla * 100, 1) end,
@@ -890,8 +1177,11 @@ begin
   -- ── C · Impide la aprobación ──
   if v_estim then
     e := public.calcular_estimado_turno(t.id);
-    v_kg := coalesce((e -> 'his_ext_registro' ->> 'pendiente_kg')::numeric, 0);
-    v := v || jsonb_build_object('clave', 'his_ext_pendiente', 'nivel', 'C', 'ok', v_kg <= 0, 'titulo', 'HIS-EXT', 'texto', case when v_kg > 0 then 'HIS-EXT por declarar: hasta ' || public.num_es(v_kg, 'FM999G990.0') || ' kg' else 'HIS-EXT declarado o sin uso pendiente' end, 'donde', 'revision');
+    d := public.op_turno__his_ext(t.id, e); v_kg := (d ->> 'consumo_kg')::numeric;
+    v := v || jsonb_build_object('clave', 'his_ext_pendiente', 'nivel', 'C', 'ok', d ->> 'estado' in ('confirmado', 'no_utilizado', 'no_aplica'), 'titulo', 'HIS-EXT', 'donde', 'his_ext', 'texto', case d ->> 'estado'
+      when 'confirmado' then 'HIS-EXT, consumo confirmado: ' || public.num_es(v_kg, 'FM999G990.0') || ' kg' when 'no_utilizado' then 'HIS-EXT no se utilizó, confirmado expresamente'
+      when 'sin_respaldo' then 'HIS-EXT, consumo sin respaldo: ' || public.num_es((d ->> 'sin_respaldo_kg')::numeric, 'FM999G990.0') || ' kg sin método de medición' when 'no_aplica' then 'HIS-EXT sigue la fórmula de la línea'
+      else case when (d ->> 'parcial')::boolean then 'HIS-EXT pendiente de declaración: hay ' || public.num_es(v_kg, 'FM999G990.0') || ' kg anotados y falta confirmar si es todo' else 'HIS-EXT pendiente de declaración' end end);
     v_txt := null;
     if public.turno_usa_origen_soya(t.id) then select string_agg(a.texto, '; ') into v_txt from public.soya_origen_alertas(t.id) a where a.bloquea and a.clave = 'soya_sin_silo';
     elsif cardinality(ln.silos_materia_prima) > 1 and not exists (select 1 from public.turno_silos_soya s where s.turno_id = t.id) then v_txt := 'Falta confirmar de qué silo se alimentó la línea: hay ' || cardinality(ln.silos_materia_prima) || ' posibles';
@@ -912,6 +1202,9 @@ begin
   else v_txt := 'sin método o sin respaldo: ' || v_txt;
   end if;
   v := v || jsonb_build_object('clave', 'consumo_sin_respaldo', 'nivel', 'C', 'ok', v_txt is null, 'titulo', 'Consumos obligatorios', 'texto', coalesce('Consumos ' || v_txt, 'Cada consumo tiene su método'), 'donde', 'consumo');
+
+  select count(*) into v_n from public.turno_por_regularizar where turno_id = t.id and decision is null;
+  if v_n > 0 then v := v || jsonb_build_object('clave', 'corte_por_regularizar', 'nivel', 'C', 'ok', false, 'titulo', 'Corte de inventario', 'texto', v_n || case when v_n = 1 then ' registro anterior al corte espera' else ' registros anteriores al corte esperan' end || ' su regularización: no movió existencias', 'donde', 'corte'); end if;
 
   if v_dia then
     select * into c from public.cierres_dia_planta where linea_id = t.linea_id and fecha = t.fecha and estado <> 'anulado' order by registrado_en desc limit 1;
@@ -1053,7 +1346,7 @@ create trigger turnos_planta_op_niveles before update of estado on public.turnos
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname in ('op_lineas_ahora', 'op_ingrediente_registrar')) and p.prorettype <> 'trigger'::regtype loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'op\_turno%' or p.proname like 'op\_relevo%' or p.proname like 'op\_evidencia%' or p.proname like 'op\_control%' or p.proname like 'op\_corte%' or p.proname in ('op_lineas_ahora', 'op_ingrediente_registrar')) and p.prorettype <> 'trigger'::regtype loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text !~ '__' then execute format('grant execute on function %s to authenticated', f); end if;
   end loop;
