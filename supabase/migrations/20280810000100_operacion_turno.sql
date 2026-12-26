@@ -1198,10 +1198,10 @@ begin
      and coalesce(public.consumo__metodo(x.id), i.metodo, 'sin_respaldo') = 'sin_respaldo';
   if v_txt is null and v_estim then
     select string_agg(coalesce(a ->> 'producto', a ->> 'codigo'), ', ') into v_txt from jsonb_array_elements(public.faltantes_cierre_turno(t.id) -> 'aditivos') a;
-    v_txt := 'falta registrar ' || v_txt;
-  else v_txt := 'sin método o sin respaldo: ' || v_txt;
+    v_txt := 'Falta registrar ' || v_txt;
+  else v_txt := 'Consumos sin método o sin respaldo: ' || v_txt;
   end if;
-  v := v || jsonb_build_object('clave', 'consumo_sin_respaldo', 'nivel', 'C', 'ok', v_txt is null, 'titulo', 'Consumos obligatorios', 'texto', coalesce('Consumos ' || v_txt, 'Cada consumo tiene su método'), 'donde', 'consumo');
+  v := v || jsonb_build_object('clave', 'consumo_sin_respaldo', 'nivel', 'C', 'ok', v_txt is null, 'titulo', 'Consumos obligatorios', 'texto', coalesce(v_txt, 'Cada consumo tiene su método'), 'donde', 'consumo');
 
   select count(*) into v_n from public.turno_por_regularizar where turno_id = t.id and decision is null;
   if v_n > 0 then v := v || jsonb_build_object('clave', 'corte_por_regularizar', 'nivel', 'C', 'ok', false, 'titulo', 'Corte de inventario', 'texto', v_n || case when v_n = 1 then ' registro anterior al corte espera' else ' registros anteriores al corte esperan' end || ' su regularización: no movió existencias', 'donde', 'corte'); end if;

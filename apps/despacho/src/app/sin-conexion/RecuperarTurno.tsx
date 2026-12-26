@@ -58,7 +58,7 @@ function Turno({ t, cuenta, salir }: { t: CopiaTurno; cuenta: string; salir: () 
                 <p>{ultimo ? `${ACCION[ultimo.accion]} a las ${horaLaPaz(ultimo.ocurrido_en)}${estado === 'terminada' ? '' : ` · ${duracion((ahora - Date.parse(ultimo.ocurrido_en)) / 60_000)}`}` : 'Sin registro en la copia.'}</p>
                 <div className="ot-botones">{accionesPosibles(estado, !!e.recibida_en, ultimo?.accion ?? null).map((a, i) => (
                   <button key={a} type="button" className={`boton${i ? ' secundario' : a === 'parada' ? ' peligro' : ''}`} aria-expanded={form?.equipo === e.id && form.accion === a} onClick={() => setForm({ equipo: e.id, accion: a })}>{VERBO[a]}</button>))}</div>
-                {form?.equipo === e.id && <FormularioMarcha key={form.accion} turnoId={t.turno_id} equipo={e} accion={form.accion} motivos={t.motivos} cerrar={() => setForm(null)} />}
+                {form?.equipo === e.id && <FormularioMarcha key={form.accion} turnoId={t.turno_id} equipo={e} accion={form.accion} motivos={t.motivos} marcha={marcha} cerrar={() => setForm(null)} />}
               </article>);
           })}</div>
         </Seccion>

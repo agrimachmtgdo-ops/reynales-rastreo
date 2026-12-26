@@ -4,7 +4,7 @@ import { useState } from 'react';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { horaLaPaz } from '@/lib/turnoPlanta';
 import {
-  ACCION, ESTADO_MAQUINA, PARADA_TIPO, accionesPosibles, detenidaSinRegistro, duracion, estadoMaquina, lineaDetenida, minutosDe, type AccionMarcha, type EquipoOp, type Marcha, type ParadaTipo, type TurnoOp,
+  ACCION, ESTADO_MAQUINA, PARADA_TIPO, accionesPosibles, detenidaSinRegistro, duracion, estadoMaquina, instanteDe, lineaDetenida, minutosDe, type AccionMarcha, type EquipoOp, type Marcha, type ParadaTipo, type TurnoOp,
 } from '@/lib/operacionTurno';
 import { anularOperacion } from '../accionesOperacion';
 import { Aviso, CampoHora, Etiqueta, HoraDoble, Seccion, usarRegistro } from './comun';
@@ -12,7 +12,7 @@ import { Aviso, CampoHora, Etiqueta, HoraDoble, Seccion, usarRegistro } from './
 export const VERBO: Record<AccionMarcha, string> = { inicio: 'Iniciar', continua: 'Continúa en marcha', parada: 'Parar', reanudacion: 'Reanudar', fin: 'Terminar', entrega: 'Entregar' };
 export interface MotivoOp { id: string; nombre: string; parada_tipo: ParadaTipo | null }
 
-export function FormularioMarcha({ turnoId, equipo, accion, motivos, corrige, cerrar }: { turnoId: string; equipo: Pick<EquipoOp, 'id' | 'nombre' | 'recibida_en'>; accion: AccionMarcha; motivos: MotivoOp[]; corrige?: Marcha; cerrar: () => void }) {
+export function FormularioMarcha({ turnoId, equipo, accion, motivos, corrige, marcha, cerrar }: { turnoId: string; equipo: Pick<EquipoOp, 'id' | 'nombre' | 'recibida_en'>; accion: AccionMarcha; motivos: MotivoOp[]; corrige?: Marcha; /** Para no guardar dos registros de la máquina en el mismo minuto. */ marcha: Marcha[]; cerrar: () => void }) {
   const { registrar, aviso, setAviso } = usarRegistro(turnoId);
   const [hora, setHora] = useState(corrige ? horaLaPaz(corrige.ocurrido_en) : '');
   const [motivo, setMotivo] = useState(corrige?.motivo_id ?? '');
@@ -25,6 +25,8 @@ export function FormularioMarcha({ turnoId, equipo, accion, motivos, corrige, ce
       e.preventDefault();
       if (accion === 'parada' && (!motivo || !tipo)) return setAviso({ ok: false, texto: 'Elija la causa y el tipo de parada.' });
       if (corrige && porQue.trim().length < 5) return setAviso({ ok: false, texto: 'Escriba por qué corrige el registro.' });
+      const cuando = recibida && !hora ? equipo.recibida_en! : instanteDe(hora, new Date().toISOString());
+      if (marcha.some((m) => m.equipo_id === equipo.id && !m.anulado_en && m.uid !== corrige?.uid && Date.parse(m.ocurrido_en) === Date.parse(cuando))) return setAviso({ ok: false, texto: `${equipo.nombre} ya tiene un registro a las ${horaLaPaz(cuando)}: escriba la hora real de este.` });
       if (registrar({
         tipo: 'op_marcha', equipo_id: equipo.id, accion, hora_real: hora || null, nota: nota.trim() || null, ...(accion === 'parada' ? { motivo_id: motivo, parada_tipo: tipo } : {}),
         ...(corrige ? { corrige_uid: corrige.uid, justificacion: porQue.trim() } : {}),
@@ -77,7 +79,7 @@ export default function Maquinas({ turnoId, d, motivos, paradas, hasta }: {
                   <button key={a} type="button" className={`boton${i ? ' secundario' : a === 'parada' ? ' peligro' : ''}`} aria-expanded={form?.equipo === e.id && form.accion === a && !form.corrige}
                     onClick={() => setForm({ equipo: e.id, accion: a })}>{VERBO[a]}</button>))}
               </div>}
-              {form?.equipo === e.id && <FormularioMarcha key={`${form.accion}-${form.corrige?.uid ?? ''}`} turnoId={turnoId} equipo={e} accion={form.accion} motivos={motivos} corrige={form.corrige} cerrar={() => setForm(null)} />}
+              {form?.equipo === e.id && <FormularioMarcha key={`${form.accion}-${form.corrige?.uid ?? ''}`} turnoId={turnoId} equipo={e} accion={form.accion} motivos={motivos} corrige={form.corrige} marcha={d.marcha} cerrar={() => setForm(null)} />}
               {historial.length > 0 && (
                 <details className="ot-historial"><summary>Historial ({historial.length})</summary>
                   <ul>{historial.map((x) => (

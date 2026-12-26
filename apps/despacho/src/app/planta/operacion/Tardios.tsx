@@ -2,7 +2,8 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { fechaHoraBo } from '@/lib/fechas';
 import type { TardioOp } from '@/lib/operacionTurno';
 import { regularizarCorte } from '../accionesOperacion';
-import { Etiqueta, kg } from './comun';
+import { kgTexto as kg } from '@/lib/existencias';
+import { Etiqueta } from './comun';
 
 const QUE: Record<string, string> = { consumo: 'Consumo', merma: 'Merma', llenado: 'Entrada a silo', envasado: 'Envasado', transferencia: 'Transferencia' }, MATERIAL: Record<string, string> = { aditivo: 'ingrediente', materia_prima: 'soya', subproducto: 'HIS-EXT' };
 const DECISION = { aplicar: 'Aplicado a existencias', incluido: 'Ya estaba en lo contado', descartar: 'Descartado' } as const;

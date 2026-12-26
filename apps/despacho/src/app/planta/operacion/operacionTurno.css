@@ -8,6 +8,8 @@
 .ot-etiqueta.ambar { background: var(--ambar-suave); border-color: var(--ambar-borde); color: var(--aviso-texto); }
 .ot-etiqueta.rojo { background: var(--rojo-suave); border-color: var(--rojo-borde); color: var(--rojo); }
 .pt .ot .tn-cifras strong.ot-sin { font-size: 16px; }
+.ot .ot-hora-maquina { white-space: nowrap; }
+.ot .ot-hora-maquina b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ot .ot-hora-maquina { display: flex; justify-content: space-between; gap: 8px; color: var(--tinta); font-variant-numeric: tabular-nums; }
 /* Franja fija: estado, sincronización, lo crítico y los cinco accesos, siempre a la vista. */
 .ot-ancla { height: 0; margin-bottom: calc(-1 * var(--e14, 14px)); }
@@ -160,8 +162,11 @@
   .ot-reloj small { display: none; }
   .ot-estado { gap: 0 12px; }
   .ot-pestanas { gap: 0; }
-  .ot-pestanas button { flex: 1 1 auto; padding: 0 2px; font-size: 13px; }
-  .ot-cuenta { margin-left: 3px; padding: 0 5px; font-size: 11px; }
+  .ot-reloj > span { display: none; }
+  .ot-solo-aviso { display: none; } /* La cuenta ya está en «Control», siempre a la vista. */
+  .ot-chip::before { margin-right: 4px; }
+  .ot-pestanas button { position: relative; flex: 1 1 auto; padding: 0 1px; font-size: 12.5px; white-space: nowrap; }
+  .ot-cuenta { position: absolute; top: 1px; right: 0; margin: 0; padding: 0 5px; font-size: 11px; line-height: 15px; }
   .ot-panel { gap: 10px; }
   .ot .ot-seccion { padding: 12px; }
   .ot-cabeza > .boton { width: 100%; margin-left: 0; }

@@ -101,12 +101,12 @@ export default function OperacionTurno({ turno, datos, paradas, cifras, registro
       <div className="ot-ancla" id="ot-fija" />
       <div className="ot-fija">
         <div className="ot-estado" role="status">
-          <span className="ot-reloj">{turno.cerrado_en ? 'Cerrado' : 'Ahora'} <b>{horaLaPaz(ahora)}</b><small> · turno de {horaLaPaz(d.inicio)} a {horaLaPaz(d.fin)}</small></span>
+          <span className="ot-reloj"><span>{turno.cerrado_en ? 'Cerrado' : 'Ahora'} </span><b>{horaLaPaz(ahora)}</b><small> · turno de {horaLaPaz(d.inicio)} a {horaLaPaz(d.fin)}</small></span>
           {estados.length > 0 && <button type="button" className={`ot-chip ${detenidas.length ? 'rojo' : marchando === estados.length ? 'verde' : 'gris'}`} onClick={() => ir('operacion', 'ot-maquinas')}>
             {detenidas.length ? `${detenidas.map((e) => e.nombre).join(' y ')} ${detenidas.length === 1 ? 'parada' : 'paradas'}` : `${marchando} de ${estados.length} en marcha`}</button>}
           <button type="button" className={`ot-chip ${errores ? 'rojo' : cola.length || !enLinea ? 'ambar' : 'verde'}`} onClick={() => ir('registros', cola.length ? 'ot-pendientes' : 'ot-rapido')}>
-            {!enLinea ? `Sin conexión${cola.length ? `: ${cola.length} en el equipo` : ''}` : errores ? `${errores} con conflicto` : cola.length ? `${cola.length} sin sincronizar` : 'Todo sincronizado'}</button>
-          {criticas > 0 && <button type="button" className={`ot-chip ${de('B') ? 'rojo' : 'ambar'}`} onClick={() => ir('control', 'ot-verificar')}>{de('B') ? `${de('B')} ${de('B') === 1 ? 'frena' : 'frenan'} el cierre` : `${de('C')} por resolver`}</button>}
+            {!enLinea ? `Sin conexión${cola.length ? `: ${cola.length} en el equipo` : ''}` : errores ? `${errores} con conflicto` : cola.length ? `${cola.length} sin sincronizar` : 'Sincronizado'}</button>
+          {criticas > 0 && <button type="button" className={`ot-chip ${de('B') ? 'rojo' : 'ambar ot-solo-aviso'}`} onClick={() => ir('control', 'ot-verificar')}>{de('B') ? `${de('B')} ${de('B') === 1 ? 'frena' : 'frenan'} el cierre` : `${de('C')} por resolver`}</button>}
         </div>
         <div className="ot-pestanas" role="tablist" aria-label="Accesos del turno">
           {ACCESOS.map(([id, t]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={pestana === id} aria-controls={`panel-${id}`} onClick={() => elegir(id)}>{t}{(cuentas[id] ?? 0) > 0 && <span className="ot-cuenta">{cuentas[id]}<span className="solo-lector"> pendientes</span></span>}</button>)}
@@ -149,7 +149,7 @@ export default function OperacionTurno({ turno, datos, paradas, cifras, registro
       <div role="tabpanel" id="panel-control" aria-labelledby="tab-control" hidden={pestana !== 'control'} className="ot-panel">
         <Verificacion turno={turno} c={controles} veFicha={veFicha} ir={ir} />
         <div className="ot-dos"><Apertura turnoId={turno.id} lista={d.lista} puede={d.puede} /><ControlesTecnicos turnoId={turno.id} d={d} ahora={ahora} /></div>
-        {desempeno && <Desempeno v={desempeno} />}
+        {desempeno && <Desempeno v={desempeno} harina={turno.harina} />}
         {movimientos && <Movimientos m={movimientos} />}
       </div>
 
