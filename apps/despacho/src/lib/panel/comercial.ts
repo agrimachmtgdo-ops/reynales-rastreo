@@ -6,7 +6,7 @@ import { fechaBo } from '../fechas.ts';
 import type { Ciclo } from '../ciclo.ts';
 import { agrupar, type FilaDespacho, type Totales } from '../despachos.ts';
 import type { Compromiso } from '../existencias.ts';
-import { coberturaPedidos, faltantePorFecha, tablaFaltantes, tablaPedidos, tablaPlazos, totalCobertura, type Cubierto, type Existe, type PlanPanel } from './cobertura.ts';
+import { coberturaPedidos, faltantePorFecha, tablaCobertura, tablaFaltantes, tablaPedidos, tablaPlazos, tablaProximas, totalCobertura, type Cubierto, type Existe, type PlanPanel } from './cobertura.ts';
 import { CLASES_FACTURA, porRegularizar, totalesFacturacion, type FilaFactura } from '../facturacion.ts';
 import { FALTA, cifra, kgCelda, num, sinCifra, suma, type Falta, type Grafico, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 import { cambio, textoTramo, type Periodo } from './periodo.ts';
@@ -52,6 +52,14 @@ export function indicadorVentas(d: Pick<DatosComercial, 'facturas' | 'facturasPr
     f && f.camiones > 0 ? `${cifra(f.camiones, 'camiones')} sin factura registrada: su venta no está en este total.` : '', v.porRegularizar ? `${v.porRegularizar} ${v.porRegularizar === 1 ? 'factura no suma: falta comprobar su fecha' : 'facturas no suman: falta comprobar su fecha'}.` : ''].filter(Boolean).join(' ');
   if (!v.documentos) return sinCifra(base, 'validacion', nota);
   return { ...base, valor: v.BOB, falta: v.porRegularizar || (f && f.camiones > 0) || f === null ? 'validacion' : undefined, ademas: v.USD ? `y ${cifra(v.USD, 'USD')}` : undefined, tono: 'neutro', nota, comparacion: d.facturasPrevias === null && p.previo ? 'No se pudo leer el tramo anterior' : cambio(v.BOB, a?.documentos ? a.BOB : null, p) };
+}
+
+/** Solo las notas de venta locales. No es la venta total: una exportación o una factura nacional van en Ventas netas. */
+export function indicadorVentasLocales(d: Pick<DatosComercial, 'facturas' | 'facturasPrevias'> & { porFacturar?: PorFacturar | null }, p: Periodo): Indicador {
+  const notas = (fs: FilaFactura[] | null | undefined) => fs?.filter((x) => x.clase === 'nota_con_factura' || x.clase === 'nota_sin_factura'), suyas = notas(d.facturas), i = indicadorVentas({ facturas: suyas ?? d.facturas as null | undefined, facturasPrevias: notas(d.facturasPrevias) ?? d.facturasPrevias as null | undefined }, p), f = d.porFacturar;
+  const n = suyas ? ventasNetas(suyas).documentos : 0;
+  return { ...i, id: 'ventas-locales', nombre: 'Ventas locales', alcance: 'Notas de venta locales, menos notas de crédito', ...(i.valor === null ? {} : { falta: f === null || (f && f.camiones > 0) ? 'validacion' as const : i.falta, meta: `${n} ${n === 1 ? 'nota' : 'notas'}`,
+    nota: f && f.camiones > 0 ? `Las ventas totales están incompletas: ${cifra(f.camiones, 'camiones')} sin factura registrada.` : 'No incluye facturas nacionales ni exportaciones.' }) };
 }
 
 export function indicadorDespachos(d: Pick<DatosComercial, 'despachos' | 'despachosPrevios'>, p: Periodo): Indicador {
@@ -198,7 +206,7 @@ export function seccionesComercial(d: DatosComercial, p: Periodo, pendientes: Pe
   const xs = cubiertos(d);
   return [
     { titulo: 'Ventas y despachos', indicadores: [indicadorVentas(d, p), indicadorDespachos(d, p), indicadorPorFacturar(d)], graficos: [graficoVentas(d)].filter((g): g is Grafico => !!g), tablas: [...(d.facturas ? [tablaMercado(d)] : []), ...(d.despachos && d.facturados ? [tablaFacturas(d.despachos.filas, d.facturados, d.adjuntos), ...(d.adjuntos ? [tablaListadoFacturas(d.despachos.filas, d.facturados, d.adjuntos)] : [])] : []), ...(d.despachos ? [tablaDespachos(d.despachos)] : [])] },
-    { titulo: 'Pedidos y producto', nota: d.oculto?.nota, indicadores: [indicadorCobertura(d), ...indicadoresCobertura(d)], tablas: [...(d.compromisos ? [tablaPedidos(xs ?? coberturaPedidos(d.compromisos, SIN_PLAN, d.hoy), !!d.oculto)] : []), ...(d.compromisos && d.plan?.plazos ? [tablaPlazos(xs ?? coberturaPedidos(d.compromisos, { ...SIN_PLAN, plazos: d.plan.plazos }, d.hoy), d.plan.plazos)] : []),
+    { titulo: 'Pedidos y producto', nota: d.oculto?.nota, indicadores: [indicadorCobertura(d), ...indicadoresCobertura(d)], tablas: [...(d.compromisos ? [tablaProximas(xs ?? coberturaPedidos(d.compromisos, { ...SIN_PLAN, plazos: d.plan?.plazos }, d.hoy), d.hoy, !!d.oculto, d.plan?.plazos)] : []), ...(xs ? [tablaCobertura(xs, d.hoy)] : []), ...(d.compromisos ? [tablaPedidos(xs ?? coberturaPedidos(d.compromisos, SIN_PLAN, d.hoy), !!d.oculto)] : []), ...(d.compromisos && d.plan?.plazos ? [tablaPlazos(xs ?? coberturaPedidos(d.compromisos, { ...SIN_PLAN, plazos: d.plan.plazos }, d.hoy), d.plan.plazos)] : []),
       ...(!d.oculto && d.plan && d.existencias ? [tablaFaltantes(faltantePorFecha(d.plan, d.existencias, d.hoy), d.plan)] : []), ...(d.ciclos ? [tablaCiclo(d.ciclos)] : [])] },
     { titulo: 'Transporte, contratos, estiba y consultas', tablas: [tablaAvisos('avisos-comercial', 'Avisos comerciales y logísticos', pendientes, ['Comercial y Ventas', 'Logística y Rastreo'])] },
   ];

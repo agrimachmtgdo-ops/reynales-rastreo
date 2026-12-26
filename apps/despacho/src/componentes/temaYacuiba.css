@@ -55,6 +55,9 @@
     --c-dato-2: #cf9a1f;
     --c-pista: #e3ebe8;
     --c-eje: var(--ry-texto);
+    /* Tarjeta oscura del Resumen ejecutivo y dorado de acento. */
+    --c-capa: #0b463b; --c-capa-boton: #17564b; --c-capa-boton-2: #1f6a5c; --c-capa-linea: #63978d; --c-capa-suave: #d6e8e2; --c-capa-dato: #ffdc88; --c-capa-nivel: #73d2b7;
+    --c-capa-cerca: #ffd379; --c-capa-lleno: #fc9682; --c-capa-lleno-2: #ffb9ab; --c-capa-aviso: #fff1d0; --c-capa-aviso-texto: #6b4200; --c-oro: #d6a52e;
     color: var(--ry-texto);
     background-color: var(--ry-fondo);
   }
@@ -173,6 +176,7 @@
     --c-texto: initial; --c-titulo: initial; --c-suave: initial; --c-apagado: initial; --c-marca: initial; --c-oscuro: initial;
     --c-palido: initial; --c-relleno: initial; --c-cabecera: initial; --c-linea: initial; --c-linea-fuerte: initial; --c-linea-marca: initial;
     --c-dato: initial; --c-dato-2: initial; --c-pista: initial; --c-eje: initial;
+    --c-capa: initial; --c-capa-boton: initial; --c-capa-boton-2: initial; --c-capa-linea: initial; --c-capa-suave: initial; --c-capa-dato: initial; --c-capa-nivel: initial; --c-capa-cerca: initial; --c-capa-lleno: initial; --c-capa-lleno-2: initial; --c-capa-aviso: initial; --c-capa-aviso-texto: initial; --c-oro: initial;
     color: #2b1d10;
   }
 }
