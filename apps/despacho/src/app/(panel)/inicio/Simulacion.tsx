@@ -21,7 +21,7 @@ export function ProyeccionCierre({ s, nominal }: { s: Supuestos; nominal: number
     <>
       <p className="pg-nota">Hoy hay {cifra(s.hecho, 'kg')} registrados{s.meta ? ` de ${cifra(s.meta, 'kg')} de meta` : ' y ninguna meta aprobada'}. Cambie los supuestos: no se guarda nada.</p>
       <div className="rg-campos">
-        {campo('horas', 'Horas que quedan', '0.5')}{campo('paradas', 'Paradas previstas, horas', '0.5')}
+        {campo('horas', 'Horas que quedan', '0.1')}{campo('paradas', 'Paradas previstas, horas', '0.5')}
         {campo('ritmo', `Ritmo de las dos máquinas, kg por hora (hasta ${cifra(nominal, 'kg')})`, '50')}{campo('envasado', 'Envasado al mismo tiempo, kg por hora', '50')}
         {campo('espacio', 'Espacio compatible en silos, kg', '100')}{campo('insumos', 'Insumos: alcanzan para producir, kg', '100')}
       </div>
