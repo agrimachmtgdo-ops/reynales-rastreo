@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Caso } from '@/lib/panel/centro';
 import { CLASE_DECISION, cifra } from '@/lib/panel/modelo';
+import { textoRitmo } from '@/lib/panel/capacidad';
 import { LIMITE, enHoras, lectura, proyectar, type Supuestos } from '@/lib/panel/proyeccion';
 import { fechaBo } from '@/lib/fechas';
 import { Ventana } from './Capacidad';
@@ -19,7 +20,7 @@ export function ProyeccionCierre({ s, nominal }: { s: Supuestos; nominal: number
   const campo = (k: keyof typeof inicial, t: string, paso: string) => <label>{t}<input type="number" inputMode="decimal" min="0" step={paso} value={v[k]} onChange={poner(k)} /></label>;
   return (
     <>
-      <p className="pg-nota">Hoy hay {cifra(s.hecho, 'kg')} registrados{s.meta ? ` de ${cifra(s.meta, 'kg')} de meta` : ' y ninguna meta aprobada'}. Cambie los supuestos: no se guarda nada.</p>
+      <p className="pg-nota">Hoy hay {cifra(s.hecho, 'kg')} registrados{s.meta ? ` de ${cifra(s.meta, 'kg')} de meta` : ' y ninguna meta aprobada'}. El ritmo empieza en {cifra(s.ritmo, 'kg')} por hora, {textoRitmo(s.ritmo, nominal)}: es el que usa el ERP para estimar cada turno, no una medición. Cambie los supuestos: no se guarda nada.</p>
       <div className="rg-campos">
         {campo('horas', 'Horas que quedan', '0.1')}{campo('paradas', 'Paradas previstas, horas', '0.5')}
         {campo('ritmo', `Ritmo de las dos máquinas, kg por hora (hasta ${cifra(nominal, 'kg')})`, '50')}{campo('envasado', 'Envasado al mismo tiempo, kg por hora', '50')}

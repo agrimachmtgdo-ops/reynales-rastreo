@@ -9,7 +9,7 @@ import type { SiloExistencia } from '../existenciasSilos.ts';
 import { ultimaMedicion } from '../existenciasSilos.ts';
 import { nombreEstadoLote } from '../lotesProducidos.ts';
 import { NO_PRUEBA, balancePeriodo, faltantes, tablaRespaldo, type EventoBalance } from './balance.ts';
-import { alLimite, capacidadHarina, tablaCapacidad, type Capacidad } from './capacidad.ts';
+import { alLimite, capacidadHarina, ritmoHarina, textoRitmo, tablaCapacidad, type Capacidad } from './capacidad.ts';
 import { proximas, tablaCobertura, tablaProximas, type Cubierto, type PlazoPedido } from './cobertura.ts';
 import { conciliar, tablaConciliacion, tablaLotesSinTurno, type Conciliacion, type LoteSinTurno } from './conciliacion.ts';
 import { CAUSA, causa, type TurnoRegistro } from './desempeno.ts';
@@ -71,7 +71,7 @@ export function recortar(d: DatosPanel, linea: CodigoLinea | null, turno = false
 }
 
 /** Capacidad de los silos con lo que ya se leyó para saber si hay un conteo a ciegas. */
-export const capacidadCentro = (d: DatosPanel): Capacidad | null => (d.saldoSilos ? capacidadHarina(d.saldoSilos, num(d.produccion?.lineas.find((l) => l.estimado)?.capacidad_kg_h) || nominalDe(d, d.produccion?.lineas.find((l) => l.estimado))) : null);
+export function capacidadCentro(d: DatosPanel): Capacidad | null { const l = d.produccion?.lineas.find((x) => x.estimado); return d.saldoSilos ? capacidadHarina(d.saldoSilos, ritmoHarina(l, nominalDe(d, l))) : null; }
 /** Kilos por hora de las máquinas juntas: la suma de sus capacidades nominales o, si no están cargadas, la de la línea. */
 export function nominalDe(d: DatosPanel, l: Pick<ResumenLinea, 'linea_id' | 'capacidad_kg_h'> | undefined): number | null {
   const eq = d.centro?.equipos.filter((e) => e.linea_id === l?.linea_id && e.capacidad) ?? [];
@@ -79,11 +79,11 @@ export function nominalDe(d: DatosPanel, l: Pick<ResumenLinea, 'linea_id' | 'cap
 }
 export const conciliaciones = (d: DatosPanel): Conciliacion[] => (d.produccion && !d.produccion.error ? d.produccion.lineas.map((l) => conciliar(l, { ...d.produccion!, lotes: d.centro?.lotes ?? null }, d.planta?.dia ?? d.hoy)).filter((x): x is Conciliacion => !!x) : []);
 
-/** Supuestos con que arranca la proyección de harina: lo registrado hoy, la meta de hoy, las horas que quedan y el ritmo nominal. */
+/** Supuestos con que arranca la proyección de harina: lo registrado hoy, la meta de hoy, las horas que quedan y el ritmo con que el ERP estima cada turno. La capacidad nominal es el tope. */
 export function supuestosHoy(d: DatosPanel): { s: Supuestos; nominal: number } | null {
-  const l = d.produccion?.lineas.find((x) => x.estimado), h = l && d.planta ? lineasHoy([l], d.planta)[0]! : null, nominal = nominalDe(d, l), cap = capacidadCentro(d);
-  if (!h || !nominal || !d.planta?.resumen) return null;
-  return { nominal, s: { hecho: h.produccion.kg ?? 0, meta: h.plan.kg, horas: Math.round(horasRestantes(d.planta.dia, d.planta.ahora) * 10) / 10, paradas: 0, ritmo: nominal, envasado: 0, espacio: cap?.libre ?? null, insumos: null } };
+  const l = d.produccion?.lineas.find((x) => x.estimado), h = l && d.planta ? lineasHoy([l], d.planta)[0]! : null, { nominal, ritmo } = ritmoHarina(l, nominalDe(d, l)), cap = capacidadCentro(d);
+  if (!h || !nominal || !ritmo || !d.planta?.resumen) return null;
+  return { nominal, s: { hecho: h.produccion.kg ?? 0, meta: h.plan.kg, horas: Math.round(horasRestantes(d.planta.dia, d.planta.ahora) * 10) / 10, paradas: 0, ritmo, envasado: 0, espacio: cap?.libre ?? null, insumos: null } };
 }
 
 /** Las dos líneas del Centro de control: el período elegido arriba y, aparte, el estado de ahora. */
@@ -101,7 +101,7 @@ export function tarjetasLinea(d: DatosPanel): TarjetaLinea[] {
       hoy: unDia ? null : `Hoy ${h.produccion.kg ? h.produccion.t : h.produccion.t.toLowerCase().replace(/ hoy$/, '')}${h.avance.pct !== null ? `, ${h.avance.t} de la meta` : ''}`,
       senal: h.fisico.t !== 'Marcha sin confirmar' ? h.fisico.t : eq.some((e) => e.enServicio) ? 'Sin señal del horómetro' : eq.length ? `Horómetros: ${textoHorometro(eq[0]!).toLowerCase()}` : 'La línea no tiene horómetro',
       horario: t?.abierto_en ? `${fechaHoraBo(t.abierto_en).slice(11)} a ${t.cerrado_en ? fechaHoraBo(t.cerrado_en).slice(11) : 'ahora'}` : 'Sin turno hoy',
-      proyeccion: !l.estimado ? { t: 'Sin confirmar: falta un ritmo validado' } : !sup || !p ? { t: 'Sin base para proyectar' } : !sup.s.meta ? { t: 'Sin meta con la que comparar' } : { t: p.falta ? `Faltarían ${cifra(p.falta, 'kg')}. Limita: ${p.limita === 'espacio' ? 'el espacio' : p.limita === 'horas' ? 'las horas' : 'sin horas'}` : 'Alcanza la meta a ritmo nominal', tono: p.falta ? 'atencion' : undefined },
+      proyeccion: !l.estimado ? { t: 'Sin confirmar: falta un ritmo validado' } : !sup || !p ? { t: 'Sin base para proyectar' } : !sup.s.meta ? { t: 'Sin meta con la que comparar' } : { t: p.falta ? `Faltarían ${cifra(p.falta, 'kg')}. Limita: ${p.limita === 'espacio' ? 'el espacio' : p.limita === 'horas' ? 'las horas' : 'sin horas'}` : 'Alcanza la meta al ritmo que estima el ERP', tono: p.falta ? 'atencion' : undefined },
       confianza: !Number(l.turnos) ? { t: 'Sin turnos' } : { t: prov ? `${prov} de ${l.turnos} ${Number(l.turnos) === 1 ? 'turno' : 'turnos'} sin aprobar` : 'Todos los turnos aprobados', tono: prov ? 'atencion' : 'bien' },
     };
   });
@@ -152,11 +152,11 @@ export function tablaAvance(d: DatosPanel): Tabla {
   const h = d.planta ? horasRestantes(d.planta.dia, d.planta.ahora) : 0, ls = d.produccion?.lineas ?? [];
   return {
     id: 'avance-hoy', titulo: 'Avance de hoy', nota: d.planta ? `Día de planta ${fechaBo(d.planta.dia)}, de 03:00 a 03:00. Quedan ${enHoras(h)} de reloj; cuántas se trabajan depende de los turnos. El día está abierto: el avance es parcial.` : undefined,
-    columnas: [{ t: 'Línea' }, { t: 'Meta', der: true }, { t: 'Registrado', der: true }, { t: 'Avance', der: true }, { t: 'Falta', der: true }, { t: 'Ritmo necesario', der: true }, { t: 'Ritmo nominal', der: true }, { t: 'Lectura' }], vacio: 'No se pudo leer el día.', enlace: { t: 'Abrir metas', href: '/produccion/metas' },
+    columnas: [{ t: 'Línea' }, { t: 'Meta', der: true }, { t: 'Registrado', der: true }, { t: 'Avance', der: true }, { t: 'Falta', der: true }, { t: 'Ritmo necesario', der: true }, { t: 'Ritmo del ERP', der: true }, { t: 'Ritmo nominal', der: true }, { t: 'Lectura' }], vacio: 'No se pudo leer el día.', enlace: { t: 'Abrir metas', href: '/produccion/metas' },
     filas: !d.planta ? [] : lineasHoy(ls, d.planta).map((x) => {
-      const l = ls.find((y) => y.linea_id === x.id)!, nominal = l.estimado ? nominalDe(d, l) : null, meta = x.plan.kg, kg = x.produccion.kg, r = meta ? ritmoRequerido(meta, kg ?? 0, h) : null, falta = meta ? Math.max(0, meta - (kg ?? 0)) : null;
-      const lee: CeldaTabla = !meta ? { t: 'Sin meta no hay avance que medir' } : kg === null ? { t: 'Sin producción anotada: no se puede decir si va atrasada', tono: 'atencion' } : falta === 0 ? { t: 'Meta alcanzada', tono: 'bien' } : r === null ? { t: `Jornada concluida. Faltaron ${cifra(falta!, 'kg')}`, tono: 'alerta' } : nominal && r > nominal ? { t: 'Ni a ritmo nominal alcanza el tiempo', tono: 'alerta' } : nominal ? { t: 'Posible en horas; vea espacio e insumos' } : { t: 'Falta un ritmo validado para comparar' };
-      return [{ t: x.nombre }, { t: x.plan.t, v: meta }, { t: x.produccion.t, v: kg }, { t: x.avance.t, v: x.avance.pct === null ? null : Math.round(x.avance.pct * 10) / 10 }, falta === null ? { t: 'Sin base', v: null } : kgCelda(falta), r === null ? { t: meta ? 'Sin tiempo' : 'Sin base', v: null } : { t: `${cifra(r, 'kg')} por hora`, v: Math.round(r) }, nominal ? { t: `${cifra(nominal, 'kg')} por hora`, v: nominal } : { t: 'Sin validar', v: null }, lee];
+      const l = ls.find((y) => y.linea_id === x.id)!, { nominal, ritmo } = l.estimado ? ritmoHarina(l, nominalDe(d, l)) : { nominal: null, ritmo: null }, meta = x.plan.kg, kg = x.produccion.kg, r = meta ? ritmoRequerido(meta, kg ?? 0, h) : null, falta = meta ? Math.max(0, meta - (kg ?? 0)) : null;
+      const lee: CeldaTabla = !meta ? { t: 'Sin meta no hay avance que medir' } : kg === null ? { t: 'Sin producción anotada: no se puede decir si va atrasada', tono: 'atencion' } : falta === 0 ? { t: 'Meta alcanzada', tono: 'bien' } : r === null ? { t: `Jornada concluida. Faltaron ${cifra(falta!, 'kg')}`, tono: 'alerta' } : nominal && r > nominal ? { t: 'Ni a ritmo nominal alcanza el tiempo', tono: 'alerta' } : ritmo && r > ritmo ? { t: 'No alcanza al ritmo con que el ERP estima; sí a ritmo nominal', tono: 'atencion' } : nominal ? { t: 'Posible en horas; vea espacio e insumos' } : { t: 'Falta un ritmo validado para comparar' };
+      return [{ t: x.nombre }, { t: x.plan.t, v: meta }, { t: x.produccion.t, v: kg }, { t: x.avance.t, v: x.avance.pct === null ? null : Math.round(x.avance.pct * 10) / 10 }, falta === null ? { t: 'Sin base', v: null } : kgCelda(falta), r === null ? { t: meta ? 'Sin tiempo' : 'Sin base', v: null } : { t: `${cifra(r, 'kg')} por hora`, v: Math.round(r) }, ritmo ? { t: `${cifra(ritmo, 'kg')} por hora`, v: ritmo } : { t: 'Sin validar', v: null }, nominal ? { t: `${cifra(nominal, 'kg')} por hora`, v: nominal } : { t: 'Sin validar', v: null }, lee];
     }),
   };
 }
@@ -320,7 +320,7 @@ function resumen(d: DatosPanel): Seccion[] {
     { titulo: 'Líneas', indicadores: pr.lineas.map((l) => indicadorProduccion(l, pr.previas?.find((x) => x.linea_id === l.linea_id), d.periodo)), tablas: [
       { id: 'lineas-centro', titulo: 'Estado de cada línea', nota: 'La producción es del período; lo demás es de ahora.', columnas: [{ t: 'Línea' }, { t: 'Turno' }, { t: 'Marcha física' }, { t: 'Jefe' }, { t: 'Horario real' }, { t: 'Última señal' }, { t: 'Contra la meta' }, { t: 'Ritmo' }, { t: 'Paradas' }, { t: 'Proyección de hoy' }, { t: 'Respaldo' }], vacio: 'No se pudo leer el estado de las líneas.', filas: ts.map((x) => [{ t: x.h.nombre }, { t: x.h.turno.t, tono: x.h.turno.tono }, { t: x.h.fisico.t, tono: x.h.fisico.tono }, { t: x.h.jefe.t }, { t: x.horario }, { t: x.senal }, { t: x.meta.t }, { t: x.h.ritmo.t }, { t: x.h.paradas.t }, { t: x.proyeccion.t, tono: x.proyeccion.tono }, { t: x.confianza.t, tono: x.confianza.tono }]) },
       { id: 'casos', titulo: 'Asuntos de producción', columnas: [{ t: 'Asunto' }, { t: 'Dato' }, { t: 'Si no se resuelve' }, { t: 'A quién le toca' }, { t: 'Plazo' }], vacio: 'Ningún asunto abierto en las cifras.', filas: cs.map((x) => [{ t: x.titulo, enlace: x.enlace }, { t: x.dato }, { t: x.consecuencia }, { t: x.responsable }, { t: x.plazo }]) }],
-      nota: s && p ? `Proyección teórica de harina: ${cifra(p.cierre, 'kg')} al cerrar el día a ritmo nominal. ${lectura(p, s.s)}` : undefined },
+      nota: s && p ? `Proyección teórica de harina: ${cifra(p.cierre, 'kg')} al cerrar el día a ${cifra(s.s.ritmo, 'kg')} por hora, ${textoRitmo(s.s.ritmo, s.nominal)}. ${lectura(p, s.s)}` : undefined },
   ];
 }
 

@@ -29,7 +29,7 @@ Unidad kg salvo que se diga. La autorización es la del panel (piloto en el serv
 | Meta y avance de hoy | `cumplimiento_plan`, turnos | Parcial | Registrado ÷ meta; faltante = máx(0, meta − registrado) | Meta nula o cero: no se divide | 0,1 % | — |
 | Cumplimiento del período | `cumplimiento_plan` | Días cerrados con meta | Σ producido ÷ Σ metas | Hoy y días sin meta, que se muestran aparte | 0,1 % | — |
 | Ritmo necesario | Lo anterior | Cálculo | Faltante ÷ horas que quedan | Sin horas: «Sin tiempo» | Entero por hora | — |
-| Proyección de harina | Turno, equipos, silos | Escenario en pantalla | Hecho + ritmo × mín(horas, espacio ÷ entrada neta, insumos ÷ ritmo) | Entrada neta ≤ 0: el espacio no limita | Entero | — |
+| Proyección de harina | Turno, equipos, silos | Escenario en pantalla | Hecho + ritmo × mín(horas, espacio ÷ entrada neta, insumos ÷ ritmo). El ritmo empieza en capacidad × factor de ajuste, el mismo con que el ERP estima cada turno; la capacidad nominal es el tope | Entrada neta ≤ 0: el espacio no limita | Entero | — |
 | Diferencia total | `eventos_turno` | Calculado | Entradas − salidas ± producto en proceso | Ninguna | 0,1 kg | Oculto con conteo abierto |
 | Producido sin entradas | `eventos_turno` | Declarado | Σ producido en días sin consumo | — | 0,1 kg | Oculto con conteo abierto |
 | Diferencia de días completos | `eventos_turno` | Calculado | Diferencia total + producido sin entradas | Días sin consumo. No reemplaza al total | 0,1 kg | Oculto con conteo abierto |
