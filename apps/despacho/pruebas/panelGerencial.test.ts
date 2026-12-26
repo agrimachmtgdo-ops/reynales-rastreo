@@ -326,11 +326,11 @@ test('01.01 capacidad: el tiempo solo existe si entra más de lo que sale', () =
 test('01.01 capacidad: el simulador parte del ritmo con que el ERP estima la harina y lo distingue de la capacidad nominal', () => {
   const l = { capacidad_kg_h: 1600, harina: { factor_en_uso: 0.75 } };
   assert.deepEqual(ritmoHarina(l), { ritmo: 1200, nominal: 1600 });
-  assert.equal(textoRitmo(1200, 1600), 'el 75 % de la capacidad nominal, 1.600 kg');
+  assert.equal(textoRitmo(1200, 1600), 'capacidad nominal de 1.600 kg con un factor configurable del 75 %');
   assert.deepEqual([ritmoHarina({ ...l, harina: { factor_en_uso: null } }), textoRitmo(1600, 1600)], [{ ritmo: 1600, nominal: 1600 }, 'la capacidad nominal'], 'sin factor no se inventa uno');
   assert.deepEqual(ritmoHarina({ capacidad_kg_h: null, harina: null }), { ritmo: null, nominal: null });
   const c = capacidadDe({ ...panel, produccion: { ...produccion, lineas: produccion.lineas.map((x) => (x.estimado ? { ...x, capacidad_kg_h: 1600, harina: { ...x.harina!, factor_en_uso: 0.75 } } : x)) } })!;
-  assert.match(tablaCapacidad(c).nota!, /Si entran 1\.200 kg por hora, el 75 % de la capacidad nominal, 1\.600 kg, y no se envasa nada, ese espacio dura 5 h 0 min/);
+  assert.match(tablaCapacidad(c).nota!, /Si entran 1\.200 kg por hora, capacidad nominal de 1\.600 kg con un factor configurable del 75 %, y no se envasa nada, ese espacio dura 5 h 0 min/);
 });
 test('01.01 capacidad: el exceso va aparte y el silo incompatible, retenido o sin capacidad no presta su lugar', () => {
   const c = capacidadDe(panel)!, s = f.silos.silos as Record<string, unknown>[];

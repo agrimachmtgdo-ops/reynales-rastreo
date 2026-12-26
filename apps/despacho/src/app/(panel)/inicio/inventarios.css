@@ -1,0 +1,31 @@
+/* Inventarios y Calidad (01.03). Reutiliza las piezas del Resumen y de Producción: aquí solo va lo que no existía. */
+.pg-tarjetas.pi-cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pi-mapa { display: grid; gap: 10px; }
+.pi-sector { min-width: 0; padding: 12px 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 12px; background: var(--superficie); }
+.pi-sector h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0 0 8px; }
+.pi-sector h3 small { color: var(--c-suave, #5f5348); font-weight: 500; }
+.pi-sector > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pi-sitio { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 1px 10px; align-items: center; width: 100%; min-height: 74px; padding: 8px 10px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 10px; background: var(--c-fondo, #f2f6f4); color: var(--c-texto, #2b1d10); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pi-sitio:hover { border-color: var(--c-oro, #d6a52e); }
+.pi-sitio.lleno { border-color: var(--rojo); }
+.pi-sitio.lleno small { color: var(--rojo); font-weight: 600; }
+.pi-sitio > :is(.rg-tanque, .pi-bulto) { grid-row: 1 / span 3; align-self: center; width: 28px; height: 52px; margin: 0; }
+.pi-sitio .rg-tanque { border-color: var(--c-suave, #5f5348); background: var(--superficie); }
+.pi-sitio .rg-tanque i { background: var(--c-capa, #0b463b); }
+.pi-sitio .rg-tanque i.atencion { background: var(--c-oro, #d6a52e); }
+.pi-sitio .rg-tanque i.alerta { background: var(--rojo); }
+.pi-bulto { border: 2px solid var(--c-suave, #5f5348); border-radius: 5px; background: repeating-linear-gradient(0deg, var(--superficie) 0 9px, var(--c-linea, #e6dccb) 9px 11px); }
+.pi-sitio :is(strong, span, small) { min-width: 0; overflow-wrap: anywhere; }
+.pi-sitio small { color: var(--c-suave, #5f5348); font-size: 12px; }
+.pi-lotes { display: grid; gap: 0; margin: 8px 0; padding: 0; list-style: none; }
+.pi-lotes li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 44px; border-bottom: 1px solid var(--c-linea, #e6dccb); font-size: 13.5px; }
+.pi-lotes a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.pi-lotes span:last-child:not(:nth-child(2)) { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pi-pasos { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.pi-pasos li { padding: 6px 12px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 999px; color: var(--c-suave, #5f5348); font-size: 13px; }
+.pi-pasos li[aria-current] { border-color: var(--c-capa, #0b463b); background: var(--c-capa, #0b463b); color: #fff; font-weight: 600; }
+.pi-pasos li.hecho { color: var(--c-titulo, #075640); }
+.pi-casilla { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
+.pi-casilla input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
+@media (max-width: 1100px) { .pg-tarjetas.pi-cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pg-tarjetas.pi-cuatro { gap: 8px; } .pi-sector { padding: 10px; } .pi-sector > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .pi-sitio { padding: 8px; } }

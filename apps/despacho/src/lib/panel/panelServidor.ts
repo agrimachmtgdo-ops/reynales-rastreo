@@ -28,6 +28,7 @@ import { ultimaSalida, ultimaVenta, type DatosComercial, type FacturaAdjunta, ty
 import type { DatosDesempeno, TurnoRegistro } from './desempeno';
 import type { DatosFinanzas, LoteSoya } from './finanzas';
 import { saldosOcultos, type DatosInventario } from './inventario';
+import { leerAlmacen } from './inventariosServidor';
 import { conLecturaUnica } from './lecturaUnica';
 import { num, type Fuente } from './modelo';
 import { tramos, type Periodo } from './periodo';
@@ -35,9 +36,10 @@ import type { EnProceso, EventoBalance } from './balance';
 import { enPiloto } from './piloto';
 import { coberturaPedidos, type Existe, type PlanPanel, type PlazoPedido } from './cobertura';
 import type { CostoMes, DatosCentro, DatosCobertura } from './centro';
-import type { LoteSinTurno } from './conciliacion';
-import type { Formula } from './mezcla';
-import type { EquipoLinea, Parada } from './paradas';
+import type { LoteInicial, LoteSinTurno } from './conciliacion';
+import type { CierreRegistrado } from './cierres';
+import type { Formula, Salida } from './mezcla';
+import { minutosNetos, type EquipoLinea, type Parada } from './paradas';
 import type { DatosProduccion, TurnoPanel } from './produccion';
 import type { DatosHoy, Senal, TurnoHoy } from './hoy';
 import type { DatosPanel, Parte } from './vistas';
@@ -63,10 +65,12 @@ export async function accesoPanel(supabase: Cliente, permisos: Permisos): Promis
   return enPiloto(data.user?.id, process.env.PANEL_GERENCIAL_PILOTO) ? ({ permisos } as Acceso) : null;
 }
 
+/** Quien puede anotar en un conteo: el que opera planta y también el que registra lotes. Es la misma regla de la base para anotar. */
+const puedeContar = (p: Permisos) => p.operaPlanta || p.registraLotes;
 /** ¿Esta persona tiene que contar a ciegas ahora? Sin respuesta de la base, se supone que sí. */
 export async function conteoACiegas(supabase: Cliente, permisos: Permisos): Promise<boolean> {
   const { data, error } = await supabase.rpc('existencias_silos_harina');
-  return !!saldosOcultos({ silos: error ? null : (data as ExistenciasSilos | null), cuenta: permisos.operaPlanta });
+  return !!saldosOcultos({ silos: error ? null : (data as ExistenciasSilos | null), cuenta: puedeContar(permisos) });
 }
 
 /** Lo que el panel necesita del plan: lo aprobado, los días de liberación y la demanda por fecha. No vuelve a planificar. */
@@ -130,7 +134,7 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
       !con('balance') ? undefined : porTramos(p, async (x) => { const q = await supabase.rpc('turnos_produccion', { ...x, p_linea: null }); return q.error ? null : ((q.data ?? []) as TurnoPanel[]); }),
       porTramos(p, async (x) => { const q = await supabase.rpc('cumplimiento_plan', x); return q.error || !q.data ? null : [q.data as Cumplimiento]; }),
       !con('balance') ? undefined : porTramos(p, async (x) => { const q = await supabase.rpc('mano_obra_turnos', { ...x, p_linea: null }); return q.error ? null : ((q.data as ManoObra | null)?.turnos ?? []); }),
-      con('balance') ? leerTodo<EventoBalance>((x, y) => supabase.from('eventos_turno').select(`turno_id, tipo, clase, destino, kg, estimada, peso_origen, silo_id, lote_id, producto_id, motivo_id, asiento_estimado, cierre_dia_id, cierre:cierres_dia_planta(consumo_medido_kg, consumo_fuente), ${enTurno}`).is('anulado_en', null).in('tipo', ['consumo', 'merma', 'llenado', 'envasado', 'transferencia']).gte('turno.fecha', p.desde).lte('turno.fecha', p.hasta).order('id').range(x, y)) : undefined,
+      con('balance') ? leerTodo<EventoBalance>((x, y) => supabase.from('eventos_turno').select(`id, turno_id, tipo, clase, destino, kg, estimada, peso_origen, silo_id, lote_id, producto_id, motivo_id, asiento_estimado, cierre_dia_id, cierre:cierres_dia_planta(consumo_medido_kg, consumo_fuente), ${enTurno}`).is('anulado_en', null).in('tipo', ['consumo', 'merma', 'llenado', 'envasado', 'transferencia']).gte('turno.fecha', p.desde).lte('turno.fecha', p.hasta).order('id').range(x, y)) : undefined,
       con('balance') ? leerTodo<EnProceso>((x, y) => supabase.from('en_proceso_turno').select(`turno_id, momento, kg, ${enTurno}`).gte('turno.fecha', p.desde).lte('turno.fecha', p.hasta).order('turno_id').order('momento').order('etapa_id').range(x, y)) : undefined,
     ]);
     return { lineas: (r.data ?? []) as ResumenLinea[], previas: a && !a.error ? ((a.data ?? []) as ResumenLinea[]) : null, sinPrevias: !!a?.error, turnos: t ?? [], sinTurnos: t === null, manoObra: m ?? [], sinJefes: m === null,
@@ -139,12 +143,13 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   /** El día de planta en curso. Es siempre el de ahora, aunque se mire otro período. La señal de un horómetro en prueba no se lee. */
   const planta = async (): Promise<DatosHoy | null | undefined> => {
     if (!con('hoy')) return undefined;
-    const dia = diaPlanta(leido), deHoy = { p_desde: dia, p_hasta: dia }, desde = sumarDias(dia, -7);
-    const [r, t, e, c, dis] = await Promise.all([
+    const dia = diaPlanta(leido), deHoy = { p_desde: dia, p_hasta: dia }, desde = sumarDias(dia, -7), turnosDesde = con('conteo') ? sumarDias(dia, -29) : desde;
+    const [r, t, e, c, dis, par] = await Promise.all([
       supabase.rpc('resumen_produccion', deHoy),
-      supabase.from('turnos_planta').select('id, linea_id, fecha, estado, hora_inicio, hora_fin, abierto_en, cerrado_en, devuelto_en, registro_tardio, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre, hora_inicio, hora_fin), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', desde).order('fecha', { ascending: false }).order('id').limit(200),
-      supabase.from('eventos_turno').select('registrado_en, turno:turnos_planta!inner(linea_id)').is('anulado_en', null).gte('registrado_en', `${desde}T00:00:00Z`).order('registrado_en', { ascending: false }).order('id').limit(1000),
+      supabase.from('turnos_planta').select('id, linea_id, fecha, estado, hora_inicio, hora_fin, abierto_en, cerrado_en, devuelto_en, registro_tardio, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre, hora_inicio, hora_fin), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', turnosDesde).order('fecha', { ascending: false }).order('id').limit(400),
+      supabase.from('eventos_turno').select('registrado_en, turno_id, tipo, kg, turno:turnos_planta!inner(linea_id)').is('anulado_en', null).gte('registrado_en', `${desde}T00:00:00Z`).order('registrado_en', { ascending: false }).order('id').limit(1000),
       supabase.rpc('cumplimiento_plan', deHoy), supabase.from('iot_devices').select('equipo_id, estado, equipo:equipos_planta(linea_id)').eq('activo', true),
+      supabase.rpc('paradas_produccion', { p_desde: sumarDias(dia, -1), p_hasta: dia, p_linea: null }),
     ]);
     type Fila = { id: string; linea_id: string; fecha: string; estado: string; hora_inicio: string | null; hora_fin: string | null; abierto_en: string | null; cerrado_en: string | null; devuelto_en: string | null; registro_tardio: boolean; plantilla: Uno<{ nombre: string; hora_inicio: string; hora_fin: string }>; abre: Uno<{ nombre: string }>; cierra: Uno<{ nombre: string }> };
     const equipos = ((dis.data ?? []) as unknown as { equipo_id: string; estado: string; equipo: Uno<{ linea_id: string | null }> }[]).map((x) => ({ id: x.equipo_id, enServicio: x.estado === 'operativo_validado', linea: uno(x.equipo)?.linea_id ?? null }));
@@ -159,9 +164,14 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
     }
     const ultimos = new Map<string, string>();
     for (const x of (e.data ?? []) as unknown as { registrado_en: string; turno: Uno<{ linea_id: string }> }[]) { const l = uno(x.turno)?.linea_id; if (l && !ultimos.has(l)) ultimos.set(l, x.registrado_en); }
+    // Lo que ya anotó cada turno en silos: se descuenta de lo que se estima que el turno abierto produjo.
+    const anotado = new Map<string, number>(), paradas = new Map<string, { min: number; abierta: boolean }>(), porTurno = new Map<string, Parada[]>();
+    for (const x of (e.data ?? []) as unknown as { turno_id: string; tipo: string; kg: number | null }[]) if (x.tipo === 'llenado') anotado.set(x.turno_id, (anotado.get(x.turno_id) ?? 0) + Number(x.kg));
+    for (const x of (par.data ?? []) as Parada[]) porTurno.set(x.turno_id, [...(porTurno.get(x.turno_id) ?? []), x]);
+    for (const [id, xs] of porTurno) paradas.set(id, { min: minutosNetos(xs), abierta: xs.some((x) => x.abierta) });
     const plan = new Map<string, number>();
     for (const x of (c.data as Cumplimiento | null)?.dias ?? []) if (x.fecha === dia && Number(x.plan_kg) > 0) plan.set(x.linea_id, Number(x.plan_kg));
-    return { dia, ahora: leido, resumen: r.error ? null : ((r.data ?? []) as ResumenLinea[]), ultimos: e.error ? null : ultimos, plan: c.error || !c.data ? null : plan, marcha, enPrueba: new Set(equipos.filter((x) => !x.enServicio && x.linea).map((x) => x.linea!)),
+    return { dia, ahora: leido, resumen: r.error ? null : ((r.data ?? []) as ResumenLinea[]), ultimos: e.error ? null : ultimos, plan: c.error || !c.data ? null : plan, anotado: e.error ? null : anotado, paradas: par.error ? null : paradas, marcha, enPrueba: new Set(equipos.filter((x) => !x.enServicio && x.linea).map((x) => x.linea!)),
       turnos: t.error ? null : ((t.data ?? []) as unknown as Fila[]).map((x): TurnoHoy => { const h = uno(x.plantilla); return { id: x.id, linea_id: x.linea_id, fecha: x.fecha, estado: x.estado, turno: h?.nombre ?? 'Turno', inicio: x.hora_inicio ?? h?.hora_inicio ?? null, fin: x.hora_fin ?? h?.hora_fin ?? null, abierto_en: x.abierto_en, cerrado_en: x.cerrado_en, jefe: uno(x.cierra)?.nombre ?? uno(x.abre)?.nombre ?? null, devuelto: !!x.devuelto_en, tardio: x.registro_tardio }; }) };
   };
   // Todas las vistas necesitan saber si hay un conteo a ciegas: con un consumo, un compromiso o un aviso se puede deducir un saldo.
@@ -239,18 +249,21 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   const centro = async (): Promise<DatosCentro | null> => {
     if (!con('centro')) return null;
     const enTurno = 'turno:turnos_planta!inner(fecha)';
-    const [pa, eq, di, si, li, prod, mo, lo, fo, en, ci, co] = await Promise.all([
+    const [pa, eq, di, si, li, prod, mo, lo, fo, en, ci, co, sa, cd] = await Promise.all([
       supabase.rpc('paradas_produccion', { ...rango, p_linea: null }), supabase.from('equipos_planta').select('id, nombre, linea_id, capacidad_kg_h, horometro').eq('activo', true).order('nombre'),
-      supabase.from('iot_devices').select('equipo_id, estado, instalado_en').eq('activo', true), supabase.from('silos').select('id, codigo, producto_id'), supabase.from('lineas_planta').select('id, producto_id').eq('activo', true),
+      supabase.from('iot_devices').select('equipo_id, estado, instalado_en').eq('activo', true), supabase.from('silos').select('id, codigo, producto_id'), supabase.from('lineas_planta').select('id, producto_id, cierre_dia_desde').eq('activo', true),
       supabase.from('productos').select('id, nombre, producto_base_id, activo').limit(1000), supabase.from('motivos_planta').select('id, nombre').limit(1000),
       completas((x, y) => supabase.from('lotes_producidos').select('id, codigo, estado, producto_id, fecha_produccion, kg_producidos, creado_en, turno_id, clase, origen, lote_origen_id').gte('fecha_produccion', p.desde).lte('fecha_produccion', p.hasta).order('id').range(x, y)),
       supabase.from('formulacion_versiones').select('id, version, vigente_desde, tolerancia_pts, formulacion:formulaciones(codigo, activo)').eq('estado', 'aprobada').lte('vigente_desde', `${p.hasta}T23:59:59-04:00`).order('vigente_desde', { ascending: false }).limit(20),
       supabase.from('lecturas_energia_turno').select(`turno_id, ${enTurno}`).gte('turno.fecha', p.desde).lte('turno.fecha', p.hasta).limit(1000),
       supabase.from('cierres_dia_planta').select('linea_id, fecha').neq('estado', 'anulado').gte('fecha', sumarDias(p.hasta, -30)).lte('fecha', p.hasta).order('fecha', { ascending: false }).limit(200),
       supabase.from('costos_cierre').select('mes, version, costo_usd_t, toneladas_mes, aprobado_en, producto:productos(nombre)').eq('estado', 'aprobado').gte('mes', `${p.desde.slice(0, 7)}-01`).lte('mes', p.hasta).order('mes', { ascending: false }).limit(100),
+      // El lote que descontó cada adición: es la prueba del producto que se usó ese día.
+      con('balance') ? leerTodo<{ evento_turno_id: string; kg: number; lote: Uno<{ codigo: string; producto_id: string }> }>((x, y) => supabase.from('movimientos_lote').select('id, evento_turno_id, kg, lote:lotes_producidos!inner(codigo, producto_id, clase), evento:eventos_turno!inner(anulado_en, turno:turnos_planta!inner(fecha))').eq('tipo', 'consumo').eq('lote.clase', 'aditivo').is('evento.anulado_en', null).gte('evento.turno.fecha', p.desde).lte('evento.turno.fecha', p.hasta).order('id').range(x, y)) : null,
+      leerTodo<CierreRegistrado>((x, y) => supabase.from('cierres_dia_planta').select('id, linea_id, fecha, estado, registrado_en').neq('estado', 'anulado').gte('fecha', p.desde).lte('fecha', p.hasta).order('id').range(x, y)),
     ]);
     type Prod = { id: string; nombre: string; producto_base_id: string | null; activo: boolean };
-    const productos = (prod.data ?? []) as Prod[], nombre = new Map(productos.map((x) => [x.id, x.nombre])), base = new Map(productos.map((x) => [x.id, x.producto_base_id ?? x.id])), lineas = (li.data ?? []) as { id: string; producto_id: string | null }[];
+    const productos = (prod.data ?? []) as Prod[], nombre = new Map(productos.map((x) => [x.id, x.nombre])), base = new Map(productos.map((x) => [x.id, x.producto_base_id ?? x.id])), lineas = (li.data ?? []) as { id: string; producto_id: string | null; cierre_dia_desde: string | null }[];
     // Un lote sin turno es de la única línea activa que hace su producto, igual que en Cumplimiento del plan. Si hay más de una, no se adivina.
     const lineaDe = (id: string | null) => { const xs = lineas.filter((l) => l.producto_id && l.producto_id === base.get(id ?? '')); return xs.length === 1 ? xs[0]!.id : null; };
     type Lote = { id: string; codigo: string; estado: string; producto_id: string; fecha_produccion: string; kg_producidos: number; creado_en: string; turno_id: string | null; clase: string; origen: string; lote_origen_id: string | null };
@@ -263,6 +276,9 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
       const ms = mv.filter((m) => m.lote_id === x.id), partes = ms.filter((m) => m.tipo === 'produccion'), propias = partes.filter((m) => !m.evento_turno_id && !m.envasado_silo_id), kg = partes.length ? propias.reduce((s, m) => s + Number(m.kg), 0) : Number(x.kg_producidos);
       return kg ? [{ codigo: x.codigo, producto: nombre.get(x.producto_id) ?? 'Sin producto', linea_id: lineaDe(x.producto_id), fecha: x.fecha_produccion, kg, registrado: x.creado_en, ajustes: ms.filter((m) => m.tipo === 'ajuste').reduce((s, m) => s + Number(m.kg), 0) }] : [];
     });
+    const iniciales = !todos || li.error || prod.error ? null : todos.filter((x) => x.origen === 'inventario_inicial' && x.clase === 'terminado').map((x): LoteInicial => ({ codigo: x.codigo, producto: nombre.get(x.producto_id) ?? 'Sin producto', linea_id: lineaDe(x.producto_id), fecha: x.fecha_produccion, kg: Number(x.kg_producidos) }));
+    const salidas = new Map<string, Salida[]>();
+    for (const x of sa ?? []) { const l = uno(x.lote); if (l) salidas.set(x.evento_turno_id, [...(salidas.get(x.evento_turno_id) ?? []), { producto_id: l.producto_id, producto: nombre.get(l.producto_id) ?? 'Sin producto', lote: l.codigo, kg: Math.abs(Number(x.kg)) }]); }
     type Version = { id: string; version: number; vigente_desde: string; tolerancia_pts: number; formulacion: Uno<{ codigo: string; activo: boolean }> };
     const v = ((fo.data ?? []) as unknown as Version[]).find((x) => uno(x.formulacion)?.activo), ing = v ? await supabase.from('formulacion_ingredientes').select('producto_id, pct').eq('version_id', v.id) : null;
     const formula: Formula | null | undefined = fo.error || ing?.error ? undefined : v ? { codigo: uno(v.formulacion)!.codigo, version: Number(v.version), desde: v.vigente_desde, tolerancia: Number(v.tolerancia_pts), pct: new Map(((ing?.data ?? []) as { producto_id: string; pct: number }[]).map((x) => [x.producto_id, Number(x.pct)])) } : null;
@@ -272,7 +288,7 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
       paradas: pa.error ? null : ((pa.data ?? []) as Parada[]), equipos: ((eq.data ?? []) as { id: string; nombre: string; linea_id: string; capacidad_kg_h: number | null; horometro: boolean | null }[]).map((x): EquipoLinea => ({ id: x.id, nombre: x.nombre, linea_id: x.linea_id, capacidad: num(x.capacidad_kg_h), enServicio: reloj.get(x.id)?.estado === 'operativo_validado', instalado: !!reloj.get(x.id)?.instalado_en, conHorometro: !!x.horometro || reloj.has(x.id) })),
       silos: new Map(((si.data ?? []) as { id: string; codigo: string; producto_id: string | null }[]).map((x) => [x.id, { codigo: x.codigo, producto_id: x.producto_id, producto: nombre.get(x.producto_id ?? '') ?? null }])), lotes, nombresLote: new Map((todos ?? []).map((x) => [x.id, { codigo: x.codigo, estado: x.estado }])),
       motivos: new Map(((mo.data ?? []) as { id: string; nombre: string }[]).map((x) => [x.id, x.nombre])), productos: nombre, clases: new Map(lineas.map((l) => [l.id, productos.filter((x) => x.activo && x.producto_base_id && x.producto_base_id === l.producto_id).map((x) => x.nombre)])),
-      formula, energia: en.error ? null : new Set(((en.data ?? []) as unknown as { turno_id: string }[]).map((x) => x.turno_id)).size, cierres: ci.error ? null : cierres,
+      formula, energia: en.error ? null : new Set(((en.data ?? []) as unknown as { turno_id: string }[]).map((x) => x.turno_id)).size, cierres: ci.error ? null : cierres, salidas, iniciales, cierresDia: cd, cierreDesde: new Map(lineas.map((l) => [l.id, l.cierre_dia_desde])),
       costos: co.error || !permisos.veCostoPlanta ? null : ((co.data ?? []) as unknown as { mes: string; version: number; costo_usd_t: number; toneladas_mes: number | null; aprobado_en: string | null; producto: Uno<{ nombre: string }> }[]).map((x): CostoMes => ({ mes: x.mes, producto: uno(x.producto)?.nombre ?? 'Sin producto', version: x.version, usd_t: Number(x.costo_usd_t), toneladas: num(x.toneladas_mes), aprobado: x.aprobado_en })),
     };
   };
@@ -284,8 +300,11 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
     return m;
   };
 
-  const [pr, si, co, re, ve, di, pe, de, pl, ce, rm] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta(), centro(), reservasMalas()]);
-  const cuenta = permisos.operaPlanta, oculto = saldosOcultos({ silos: si, cuenta });
+  /** Lotes por ubicación, Calidad y conteo. Primero se comprueba el conteo a ciegas: si lo hay, no se consulta nada de esto. */
+  const almacen = async (): Promise<DatosPanel['almacen']> => (!con('almacen') ? undefined : saldosOcultos({ silos: await silos(), cuenta: puedeContar(permisos) }) ? null : leerAlmacen(supabase, con, leido, finanzas && permisos.veCostoPlanta));
+
+  const [pr, si, co, re, ve, di, pe, de, pl, ce, rm, al] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta(), centro(), reservasMalas(), almacen()]);
+  const cuenta = puedeContar(permisos), oculto = saldosOcultos({ silos: si, cuenta });
   if (pr) pr.oculto = oculto;
   if (di?.soyaSinPrecio && oculto) di.soyaSinPrecio = { ...di.soyaSinPrecio, kg: null };
   const inventario: DatosInventario | null = re && con('inventario') ? { silos: si, confiabilidad: re.conf, existencias: re.ex, compromisos: co, materias: re.plan.error ? null : re.plan.materiaPrima.materias,
@@ -305,5 +324,5 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   if (pe) fuentes.push(pe.sinLeer.length ? { nombre: 'Pendientes', dato: `Incompletos: faltan ${pe.sinLeer.join(' y ')}`, estado: 'error' } : { nombre: 'Pendientes', dato: `Al ${hora}`, estado: 'leida' });
   if (de) fuentes.push({ nombre: 'Desempeño', dato: de.tiempos && de.turnos ? `Al ${hora}` : 'No se pudo leer', estado: de.tiempos && de.turnos ? 'leida' : 'error' });
   if (oculto && !inventario) fuentes.push(oculto.falta === 'conteo' ? { nombre: 'Existencias', dato: 'Conteo físico abierto', estado: 'conteo' } : { nombre: 'Existencias', dato: 'No se pudo comprobar si hay un conteo', estado: 'error' });
-  return { hoy, periodo: p, leido, planta: pl, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes, ...(con('centro') ? { centro: ce, saldoSilos: { silos: si, cuenta } } : {}), cobertura };
+  return { hoy, periodo: p, leido, planta: pl, produccion: pr, inventario, comercial, finanzas: di, pendientes: pe, desempeno: de, fuentes, ...(con('centro') ? { centro: ce, saldoSilos: { silos: si, cuenta } } : {}), cobertura, ...(con('almacen') ? { almacen: al } : {}) };
 }

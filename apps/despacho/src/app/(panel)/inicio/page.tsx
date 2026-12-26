@@ -6,8 +6,11 @@ import { conFiltros } from '@/lib/carteras';
 import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/lib/panel/asistente';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { ACCESOS, LINEAS, PARTES_ACCESO, capacidadCentro, casos, casosPanel, leerAcceso, leerLinea, recortar, respaldo, seccionesCentro, supuestosHoy, tarjetasLinea, type AccesoCentro, type CodigoLinea } from '@/lib/panel/centro';
+import { leerFiltroPT, saldos, tablaSaldos, ubicaciones, type Sector } from '@/lib/panel/almacen';
+import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, cursoInv, indicadoresInv, leerAccesoInv, preparacion, respaldoInv, seccionesInv, type AccesoInv, type Busqueda } from '@/lib/panel/inventarios';
+import { buscarCadena } from '@/lib/panel/inventariosServidor';
 import { lineasHoy } from '@/lib/panel/hoy';
-import { indicadorAutonomia } from '@/lib/panel/inventario';
+import { indicadorAutonomia, saldosOcultos } from '@/lib/panel/inventario';
 import { textoValor, type Seccion } from '@/lib/panel/modelo';
 import { accesoPanel, conteoACiegas, leerPanel, type Acceso } from '@/lib/panel/panelServidor';
 import { PERIODOS, PERIODOS_PRODUCCION, leerPeriodo, parametros, textoTramo, type Periodo } from '@/lib/panel/periodo';
@@ -22,15 +25,18 @@ import CapacidadHarina from './Capacidad';
 import FiltroPeriodo from './FiltroPeriodo';
 import Historial from './Historial';
 import Vistas from './Vistas';
+import { Asuntos, Buscador, Cuatro, FiltroTerminados, Mapa, TarjetaConteo } from './Inventarios';
 import { Frescura, PantallaCompleta } from './Pantalla';
 import { EstadoInformacion, SeccionPanel } from './Piezas';
 import Planta from './Planta';
+import PracticaConteo from './Practica';
 import { Accesos, Alertas, Respaldo, TarjetasLinea } from './Produccion';
 import { DecisionesHoy, DecisionesMonitor, Disciplina, Fuentes, Lineas, Tarjeta8 } from './Resumen';
 import { Actualizacion, Casos, ProyeccionCierre } from './Simulacion';
 import './inicio.css';
 import './resumen.css';
 import './produccion.css';
+import './inventarios.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,17 +54,17 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   const acceso = await accesoPanel(supabase, permisos);
   if (!acceso) redirect('/');
   // Producción trabaja con el día de planta: hasta las 03:00 sigue siendo el de ayer. Sin período elegido abre en el día; los demás conservan el mes.
-  const vista = leerVista(uno(sp.vista)), produccion = vista === 'produccion', hoy = produccion ? diaPlanta() : hoyBolivia(), p = leerPeriodo({ periodo: uno(sp.periodo) ?? (produccion ? 'dia' : undefined), desde: uno(sp.desde), hasta: uno(sp.hasta), comparar: uno(sp.comparar) }, hoy, produccion ? PERIODOS_PRODUCCION : PERIODOS);
+  const vista = leerVista(uno(sp.vista)), produccion = vista === 'produccion', inventario = vista === 'inventario', ai = leerAccesoInv(uno(sp.acceso)), hoy = produccion ? diaPlanta() : hoyBolivia(), p = leerPeriodo({ periodo: uno(sp.periodo) ?? (produccion ? 'dia' : undefined), desde: uno(sp.desde), hasta: uno(sp.hasta), comparar: uno(sp.comparar) }, hoy, produccion ? PERIODOS_PRODUCCION : PERIODOS);
   const linea = produccion ? leerLinea(uno(sp.linea)) : null, a = leerAcceso(uno(sp.acceso));
-  const planta = (empresa as { ciudad: string | null } | null)?.ciudad?.split(',')[0]?.trim() || 'Planta', fijos = parametros(p.clave === 'turno' ? { ...p, clave: 'dia', comparar: 'anterior' } : p), resumen = vista === 'resumen', conPeriodo = vista !== 'pendientes' && !resumen, monitor = (resumen || produccion) && uno(sp.monitor) === '1', ahora = fechaHoraBo(new Date().toISOString());
-  const ir = (v: string) => conFiltros('/inicio', { vista: v === 'resumen' ? undefined : v, ...fijos }), propios = produccion ? { vista, acceso: a === 'resumen' ? undefined : a, linea: linea ?? undefined, ...parametros(p) } : fijos;
+  const planta = (empresa as { ciudad: string | null } | null)?.ciudad?.split(',')[0]?.trim() || 'Planta', fijos = parametros(p.clave === 'turno' ? { ...p, clave: 'dia', comparar: 'anterior' } : p), resumen = vista === 'resumen', conPeriodo = vista !== 'pendientes' && !resumen && !inventario, monitor = (resumen || produccion) && uno(sp.monitor) === '1', ahora = fechaHoraBo(new Date().toISOString());
+  const ir = (v: string) => conFiltros('/inicio', { vista: v === 'resumen' ? undefined : v, ...fijos }), propios = produccion ? { vista, acceso: a === 'resumen' ? undefined : a, linea: linea ?? undefined, ...parametros(p) } : inventario ? { vista, acceso: ai === 'resumen' ? undefined : ai, ...fijos } : fijos;
   return (
     <div className="pg">
       <header className="pg-cabeza">
-        {resumen ? <div className="rg-cabeza"><div><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1><p className="rg-corte">{ahora}, hora de Bolivia</p></div><Planta planta={planta} /></div> : <div><h1>{monitor ? 'Líneas ahora' : nombreVista(vista)}</h1><p>{produccion ? <>Planta {planta} · {p.clave === 'turno' ? 'Último turno del día de planta' : textoTramo(p)}</> : <>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</>}</p></div>}
+        {resumen ? <div className="rg-cabeza"><div><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1><p className="rg-corte">{ahora}, hora de Bolivia</p></div><Planta planta={planta} /></div> : <div><h1>{monitor ? 'Líneas ahora' : nombreVista(vista)}</h1><p>{produccion ? <>Planta {planta} · {p.clave === 'turno' ? 'Último turno del día de planta' : textoTramo(p)}</> : <>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : inventario ? ` · Ahora, ${ahora}` : ''}</>}</p></div>}
         {conPeriodo && !monitor && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}${linea}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} {...(produccion ? { opciones: PERIODOS_PRODUCCION, fijos: { ...(a === 'resumen' ? {} : { acceso: a }), ...(linea && unaLinea(a) ? { linea } : {}) }, linea: unaLinea(a) ? undefined : { valor: linea ?? '', opciones: LINEAS } } : {})} />}
         <div className="pg-accesos">{!monitor && APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir(a.id)} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}
-          {(resumen || produccion) && <><Link className={`boton secundario rg-monitor${monitor ? '' : ' rg-grande-solo'}`} href={conFiltros('/inicio', { ...propios, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : produccion ? 'Vista de planta' : 'Vista para monitor'}</Link><PantallaCompleta /></>}</div>
+          {(resumen || produccion) && <><Link className={`boton secundario rg-monitor${monitor ? '' : ' rg-grande-solo'}`} href={conFiltros('/inicio', { ...propios, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : produccion ? 'Vista de planta' : 'Vista para monitor'}</Link><PantallaCompleta /></>}{inventario && <PantallaCompleta />}</div>
       </header>
       {!monitor && <Vistas actual={vista} opciones={VISTAS.map((x) => ({ id: x.id, texto: x.corto, href: ir(x.id) }))} />}
       {/* La cabecera y las vistas salen enseguida; las cifras llegan cuando la base responde. */}
@@ -83,6 +89,12 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta, monitor,
     return <><AvisoLectura /><p className="pg-nota">Vista para un monitor compartido: sin montos, saldos, nombres ni evaluaciones. La sesión sigue siendo la suya: no deje el teclado al alcance de otros.</p><Lineas xs={m.planta ? lineasHoy(m.produccion?.lineas ?? [], m.planta) : []} monitor /><DecisionesMonitor lista={decisionesDe(m).filter((x) => vista !== 'produccion' || (x.clase !== 'comercial' && x.clase !== 'economica')).slice(0, MAX_DECISIONES)} /><div className="rg-fuentes"><Frescura leido={m.leido} /></div></>;
   }
   if (vista === 'produccion') return <Centro d={await leerPanel(supabase, acceso, p, hoy, partesCentro(a, p.clave === 'turno'))} a={a} linea={linea} p={p} hoy={hoy} />;
+  if (vista === 'inventario') {
+    const ai = leerAccesoInv(uno(sp.acceso)), d = await leerPanel(supabase, acceso, p, hoy, PARTES_INV[ai]), lote = uno(sp.lote);
+    // La cadena de un lote lleva kilos: con un conteo a ciegas no se consulta.
+    const b = ai === 'trazabilidad' && lote && d.inventario && !saldosOcultos(d.inventario) ? await buscarCadena(supabase, lote) : null;
+    return <Inventarios d={{ ...d, busqueda: b }} a={ai} b={b} sp={sp} p={p} fijos={fijos} />;
+  }
   const d = await leerPanel(supabase, acceso, p, hoy, deVista ? PARTES[vista] : PARTES.resumen);
   const decisiones = decisionesDe(d), ss = deVista ? secciones(vista, d) : [];
   // Lo que cambia cómo se lee el panel queda a la vista; las explicaciones van en «Estado de la información».
@@ -130,6 +142,40 @@ function Centro({ d: todo, a, linea, p, hoy }: { d: Awaited<ReturnType<typeof le
         </>
       )}
       <EstadoInformacion indicadores={(a === 'resumen' ? seccionesCentro('resumen', d) : ss).flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />
+    </>
+  );
+}
+
+const DE_MATERIALES: Sector[] = ['materia', 'ingredientes', 'otros'], TODOS: Sector[] = ['harina', 'materia', 'ingredientes', 'naves', 'otros'];
+/** Centro de control de Inventarios y Calidad (01.03): diez accesos con un solo corte. Los saldos son los de ahora, no los del período. */
+function Inventarios({ d, a, b, sp, p, fijos }: { d: Awaited<ReturnType<typeof leerPanel>>; a: AccesoInv; b: Busqueda | null; sp: Parametros; p: Periodo; fijos: Record<string, string> }) {
+  const ir = (x: AccesoInv, mas: Record<string, string | undefined> = {}) => conFiltros('/inicio', { vista: 'inventario', acceso: x === 'resumen' ? undefined : x, ...fijos, ...mas }), inv = d.inventario, visible = !!inv && !saldosOcultos(inv);
+  const filtro = leerFiltroPT(uno(sp.filtro)), lugar = uno(sp.lugar)?.slice(0, 40), ss = seccionesInv(a, d, { filtro, lugar, ir }), cap = visible && (a === 'resumen' || a === 'silos') ? capacidadInv(d) : null, us = visible && d.almacen?.lotes && (a === 'silos' || a === 'materiales') ? ubicaciones(d.almacen, inv) : null, cierres = cierresInv(d);
+  const errores = d.fuentes.filter((f) => f.estado === 'error').map((f) => `${f.nombre}: ${f.dato.toLowerCase()}.`), abierto = d.almacen?.conteo?.general?.find((x) => x.estado === 'abierto') ?? null;
+  return (
+    <>
+      <AvisoLectura />
+      <Accesos de="Inventario y Calidad" actual={a} opciones={ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: ir(x.id) }))} />
+      {errores.length > 0 && <p className="aviso-alerta" role="alert">{errores.join(' ')}</p>}
+      <Actualizacion leido={d.leido} corte={fechaHoraBo(d.leido).slice(11)} />
+      {a === 'resumen' && visible ? (
+        <>
+          <Cuatro xs={indicadoresInv(d)} />
+          <div className="rg-dos"><Asuntos xs={asuntosInv(d, ir, cierres)} />{cap ? <CapacidadHarina c={cap} ingrediente="Ver los silos" destino={ir('silos')} /> : <section className="rg-oscuro"><header><h2>Capacidad de harina</h2></header><p>No se pudo leer la capacidad de los silos.</p></section>}</div>
+          <div className="rg-dos"><TarjetaConteo filas={preparacion(d, cierres)} href={ir('conteo')} corte={abierto?.corte ?? null} /><Respaldo filas={respaldoInv(d)} href={ir('confianza')} abrir="Abrir Confianza" alcance="Son casos cumplidos sobre casos exigibles. No hay una nota general." /></div>
+          {d.almacen?.lotes && <SeccionPanel s={{ titulo: 'Los saldos, por separado', tablas: [tablaSaldos(saldos(d.almacen, inv, cursoInv(d)), cursoInv(d))] }} />}
+        </>
+      ) : (
+        <>
+          {a === 'trazabilidad' && visible && <Buscador b={b} fijos={fijos} ir={(lote) => ir('trazabilidad', { lote })} />}
+          {a === 'terminados' && visible && <FiltroTerminados actual={filtro} lugar={lugar} ir={(f, l) => ir('terminados', { filtro: f === 'todo' ? undefined : f, lugar: l })} />}
+          {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { filtro: 'granel' })} />}
+          {us && <Mapa us={us} sectores={a === 'silos' ? TODOS : DE_MATERIALES} verLotes={(u) => (u.sector === 'harina' || u.sector === 'naves' ? ir('terminados', { lugar: u.codigo }) : null)} />}
+          {ss.map((s) => <SeccionPanel key={s.titulo} s={s} oculto={a === 'trazabilidad' && !b?.cadena && visible} />)}
+          {a === 'conteo' && <PracticaConteo />}
+        </>
+      )}
+      <EstadoInformacion indicadores={a === 'resumen' && visible ? indicadoresInv(d) : ss.flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />
     </>
   );
 }

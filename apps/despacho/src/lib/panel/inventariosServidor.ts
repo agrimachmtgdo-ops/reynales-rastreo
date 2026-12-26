@@ -1,0 +1,116 @@
+import 'server-only';
+import type { ConteoCorte } from '@/lib/confiabilidad';
+import type { DetalleLote, Politica, Retencion } from '@/lib/existencias';
+import { diaPlanta, sumarDias } from '@/lib/planProduccion';
+import { completas } from '@/lib/paginar';
+import type { crearClienteServidor } from '@/lib/supabase/server';
+import type { AnalisisLote, CambioCalidad, CostoLote, DatosAlmacen, DatosCalidad, DatosConteo, DatosValor, LoteStock } from './almacen';
+import type { CierreRegistrado } from './cierres';
+import type { Busqueda, Cadena } from './inventarios';
+import { num } from './modelo';
+
+type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
+type Uno<T> = T | T[] | null;
+const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
+const diaBo = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
+export type ParteInv = 'consumos' | 'calidad' | 'conteo' | 'valor';
+/** Las listas largas de ids van de a cien: así la dirección de la consulta no se corta. */
+const bloques = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 100) }, (_, i) => xs.slice(i * 100, i * 100 + 100));
+
+/** Lo que hay en planta, lote por lote, y lo que cada acceso agrega. Quien cuenta a ciegas no llega hasta aquí. Solo lecturas. */
+export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boolean, leido: string, veCostos: boolean): Promise<DatosAlmacen> {
+  const hoy = diaPlanta(leido), hace30 = sumarDias(hoy, -29), nada = Promise.resolve(null);
+  const [lo, si, hx] = await Promise.all([
+    completas((x, y) => supabase.from('lotes_producidos').select('id, codigo, producto_id, clase, estado, origen, presentacion, saldo_kg, saldo_unidades, silo_id, nave, fecha_produccion, vence, creado_en, turno_id, lote_origen_id, producto:productos(nombre)').gt('saldo_kg', 0).order('id').range(x, y)),
+    supabase.from('silos').select('id, codigo, nombre, tipo, capacidad_kg, producto_id, linea_id, producto:productos(nombre)').eq('activo', true).order('codigo'),
+    supabase.from('motivos_planta').select('silo_id').eq('destino', 'his_ext').eq('activo', true).not('silo_id', 'is', null),
+  ]);
+  type Lote = { id: string; codigo: string; producto_id: string; clase: string; estado: string; origen: string; presentacion: string; saldo_kg: number; saldo_unidades: number | null; silo_id: string | null; nave: string | null; fecha_produccion: string; vence: string | null; creado_en: string; turno_id: string | null; lote_origen_id: string | null; producto: Uno<{ nombre: string }> };
+  type Silo = { id: string; codigo: string; nombre: string | null; tipo: string; capacidad_kg: number | null; producto_id: string | null; linea_id: string | null; producto: Uno<{ nombre: string }> };
+  const lotes = lo.error || si.error ? null : ((lo.data ?? []) as unknown as Lote[]).map((x): LoteStock => ({ id: x.id, codigo: x.codigo, producto_id: x.producto_id, producto: uno(x.producto)?.nombre ?? 'Sin producto', clase: x.clase, estado: x.estado, origen: x.origen, presentacion: x.presentacion, kg: Number(x.saldo_kg), unidades: x.saldo_unidades, silo_id: x.silo_id, nave: x.nave?.trim() || null, fecha: x.fecha_produccion, vence: x.vence, creado: x.creado_en, turno: !!x.turno_id, deLote: !!x.lote_origen_id }));
+  const virtuales = new Set(((hx.data ?? []) as { silo_id: string }[]).map((x) => x.silo_id));
+  const sitios = ((si.data ?? []) as unknown as Silo[]).map((x) => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, tipo: x.tipo, capacidad: num(x.capacidad_kg), producto_id: x.producto_id, producto: uno(x.producto)?.nombre ?? null, harina: !!x.linea_id, virtual: virtuales.has(x.id) }));
+
+  const consumos = async (): Promise<DatosAlmacen['consumos']> => {
+    const q = await completas((x, y) => supabase.from('movimientos_lote').select('id, kg, creado_en, lote:lotes_producidos!inner(producto_id, clase), evento:eventos_turno(turno:turnos_planta(fecha))').in('tipo', ['consumo', 'anulacion_consumo']).neq('lote.clase', 'terminado').gte('creado_en', `${sumarDias(hace30, -3)}T00:00:00Z`).order('id').range(x, y));
+    type Mov = { kg: number; creado_en: string; lote: Uno<{ producto_id: string }>; evento: Uno<{ turno: Uno<{ fecha: string }> }> };
+    // El consumo es del día de su turno, aunque se haya cargado después. Una anulación resta en el mismo día.
+    return q.error ? null : ((q.data ?? []) as unknown as Mov[]).map((x) => ({ producto_id: uno(x.lote)?.producto_id ?? '', fecha: uno(uno(x.evento)?.turno ?? null)?.fecha ?? diaBo(x.creado_en), kg: -Number(x.kg) }));
+  };
+  const calidad = async (): Promise<DatosCalidad | null> => {
+    const ids = (lotes ?? []).map((l) => l.id), liberados = (lotes ?? []).filter((l) => l.estado === 'liberado').map((l) => l.id), desde30 = `${hace30}T04:00:00Z`;
+    const [an, co, ca, re, po, cu, se, li, en] = await Promise.all([
+      Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('analisis_lote').select('id, lote_id, creado_en, fuera_limite').in('lote_id', b).order('id').range(x, y)))), Promise.all(bloques(ids).map((b) => supabase.from('coa_lotes').select('lote_id, numero, emitido_en').in('lote_id', b))),
+      completas((x, y) => supabase.from('cambios_estado_lote').select('id, lote_id, estado_anterior, estado_nuevo, automatico, creado_en').gte('creado_en', desde30).order('id').range(x, y)), supabase.rpc('exi_retenciones_lista'), supabase.rpc('exi_politica_ver'),
+      supabase.from('controles_produccion').select('activo').eq('clave', 'mp_cuarentena_laboratorio').maybeSingle(), completas((x, y) => supabase.from('analisis_lote').select('id, creado_en, fuera_limite').gte('creado_en', desde30).order('id').range(x, y)),
+      Promise.all(bloques(liberados).map((b) => completas((x, y) => supabase.from('cambios_estado_lote').select('id, lote_id, creado_en').eq('estado_nuevo', 'liberado').in('lote_id', b).order('id').range(x, y)))), Promise.all(bloques(liberados).map((b) => completas((x, y) => supabase.from('movimientos_lote').select('id, lote_id, kg, creado_en').in('tipo', ['produccion', 'recepcion']).gt('kg', 0).in('lote_id', b).order('id').range(x, y)))),
+    ]);
+    if ([...an, ...co, ca, se, ...li, ...en].some((x) => x.error)) return null;
+    type An = { lote_id: string; creado_en: string; fuera_limite: string[] | null };
+    const analisis = new Map<string, AnalisisLote>(), certificados = new Map<string, { numero: string; emitido: string | null }>(), ultima = new Map<string, string>(), semanas = new Map<string, { desde: string; n: number; fuera: number }>();
+    for (const x of an.flatMap((q) => (q.data ?? []) as unknown as An[])) { const a = analisis.get(x.lote_id) ?? { n: 0, ultimo: null, fuera: 0 }; analisis.set(x.lote_id, { n: a.n + 1, ultimo: !a.ultimo || x.creado_en > a.ultimo ? x.creado_en : a.ultimo, fuera: a.fuera + (x.fuera_limite?.length ? 1 : 0) }); }
+    for (const x of co.flatMap((q) => (q.data ?? []) as unknown as { lote_id: string; numero: string; emitido_en: string }[])) certificados.set(x.lote_id, { numero: x.numero, emitido: x.emitido_en });
+    for (const x of li.flatMap((q) => (q.data ?? []) as unknown as { lote_id: string; creado_en: string }[])) if (x.creado_en > (ultima.get(x.lote_id) ?? '')) ultima.set(x.lote_id, x.creado_en);
+    for (const x of (se.data ?? []) as unknown as An[]) { const f = diaBo(x.creado_en), lunes = sumarDias(f, -((new Date(f).getUTCDay() + 6) % 7)), s = semanas.get(lunes) ?? { desde: lunes, n: 0, fuera: 0 }; semanas.set(lunes, { desde: lunes, n: s.n + 1, fuera: s.fuera + (x.fuera_limite?.length ? 1 : 0) }); }
+    type Cambio = { lote_id: string; estado_anterior: string; estado_nuevo: string; automatico: boolean; creado_en: string };
+    const pol = po.error ? null : (po.data as Politica | null);
+    return {
+      analisis, certificados, cambios: ((ca.data ?? []) as unknown as Cambio[]).map((x): CambioCalidad => ({ lote_id: x.lote_id, de: x.estado_anterior, a: x.estado_nuevo, en: x.creado_en, automatico: x.automatico })), retenciones: re.error ? null : ((re.data ?? []) as Retencion[]).filter((x) => Number(x.pendiente_kg) > 0), bloquea: pol?.calidad_obligatoria ?? null, cuarentena: cu.error ? null : ((cu.data as { activo: boolean } | null)?.activo ?? false),
+      semanas: [...semanas.values()].sort((x, y) => x.desde.localeCompare(y.desde)), tardias: en.flatMap((q) => (q.data ?? []) as unknown as { lote_id: string; kg: number; creado_en: string }[]).filter((x) => x.creado_en > (ultima.get(x.lote_id) ?? '9')).map((x) => ({ lote_id: x.lote_id, en: x.creado_en, kg: Number(x.kg) })).sort((x, y) => y.en.localeCompare(x.en)),
+    };
+  };
+  const valor = async (): Promise<DatosValor | null> => {
+    if (!veCostos) return null;
+    const [soya, cam, rec, costos] = await Promise.all([supabase.from('erp_lotes_soya').select('id, numero, precio_t, moneda').eq('estado', 'aprobado').limit(1000), completas((x, y) => supabase.from('erp_lote_camiones').select('recepcion_id, lote_id').order('recepcion_id').range(x, y)), completas((x, y) => supabase.from('recepciones_planta').select('id, lote_id').is('anulada_en', null).order('id').range(x, y)), supabase.from('costos_cierre').select('producto_id, costo_usd_t, mes').eq('estado', 'aprobado').order('mes', { ascending: false }).order('version', { ascending: false }).limit(200)]);
+    const deLote = new Map(((rec.data ?? []) as unknown as { id: string; lote_id: string }[]).map((x) => [x.id, x.lote_id])), precio = new Map(((soya.data ?? []) as { id: string; numero: number; precio_t: number | null; moneda: string | null }[]).map((x) => [x.id, x]));
+    const deSoya = ((cam.data ?? []) as unknown as { recepcion_id: string; lote_id: string }[]).flatMap((x): CostoLote[] => { const p = precio.get(x.lote_id), l = deLote.get(x.recepcion_id); return p?.moneda && num(p.precio_t) && l ? [{ lote_id: l, precio_t: Number(p.precio_t), moneda: p.moneda, de: `Compra ${p.numero}` }] : []; });
+    const vistos = new Set<string>();
+    return { lotes: soya.error || cam.error || rec.error ? null : deSoya, productos: costos.error ? null : ((costos.data ?? []) as { producto_id: string; costo_usd_t: number; mes: string }[]).filter((x) => !vistos.has(x.producto_id) && !!vistos.add(x.producto_id)).map((x) => ({ producto_id: x.producto_id, usd_t: Number(x.costo_usd_t), mes: x.mes })) };
+  };
+  const [cs, ca, ct, va] = await Promise.all([con('consumos') ? consumos() : nada, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido) : nada, con('valor') ? valor() : nada]);
+  return { lotes, sitios, consumos: cs, calidad: ca, conteo: ct, valor: va };
+}
+
+/** El conteo: estados, plazos y cargas aparte. Sin saldos contados: esos se ven en su módulo. */
+async function leerConteo(supabase: Cliente, leido: string): Promise<DatosConteo> {
+  const hoy = diaPlanta(leido), hace30 = sumarDias(hoy, -29);
+  const [g, s, aj, re, ci, li] = await Promise.all([
+    supabase.rpc('conteo_corte_ver', { p_conteo: null }), supabase.from('conteos_silo').select('silo_id, semana, estado, contado_en, diferencia_pct').gte('semana', sumarDias(hoy, -60)).order('semana', { ascending: false }).limit(200), supabase.from('ajustes_lote_solicitudes').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+    supabase.from('controles_produccion').select('activo').eq('clave', 'ajuste_con_respaldo').maybeSingle(), completas((x, y) => supabase.from('cierres_dia_planta').select('id, linea_id, fecha, estado, registrado_en').neq('estado', 'anulado').gte('fecha', hace30).order('id').range(x, y)), supabase.from('lineas_planta').select('id, cierre_dia_desde').eq('activo', true),
+  ]);
+  const v = g.error ? null : (g.data as ConteoCorte | null);
+  return { general: v && v.anteriores.map((x) => ({ id: x.id, corte: x.corte, estado: x.estado })), semanal: s.error ? null : ((s.data ?? []) as { silo_id: string; semana: string; estado: string; contado_en: string | null; diferencia_pct: number | null }[]).map((x) => ({ silo_id: x.silo_id, semana: x.semana, estado: x.estado, en: x.contado_en, dif_pct: num(x.diferencia_pct) })),
+    ajustes: aj.error ? null : aj.count ?? 0, respaldo: re.error ? null : ((re.data as { activo: boolean } | null)?.activo ?? false), cierres: ci.error || li.error ? null : ((ci.data ?? []) as unknown as CierreRegistrado[]), cierreDesde: new Map(((li.data ?? []) as { id: string; cierre_dia_desde: string | null }[]).map((x) => [x.id, x.cierre_dia_desde])), cargas: v && v.aparte.map((x) => ({ situacion: x.situacion, mision: x.mision, kg: Number(x.kg) })) };
+}
+
+/** Busca un lote por código, un proveedor o un cliente, y si encuentra uno solo recorre su cadena. No se llama con un conteo a ciegas: los kilos dejan deducir saldos. */
+export async function buscarCadena(supabase: Cliente, buscado: string): Promise<Busqueda> {
+  // Los signos que tienen un sentido propio en la consulta se quitan: se busca solo por letras, números y los separadores de un código.
+  const texto = buscado.normalize('NFC').replace(/[^\p{L}\p{N} ./:-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), vacio: Busqueda = { texto, opciones: [], cadena: null, error: false, personas: [] };
+  if (texto.length < 2) return vacio;
+  type L = { id: string; codigo: string; turno_id: string | null; producto: Uno<{ nombre: string }> };
+  const lote = (x: L) => ({ id: x.id, codigo: x.codigo, producto: uno(x.producto)?.nombre ?? 'Sin producto' });
+  const exacto = await supabase.from('lotes_producidos').select('id, codigo, turno_id, producto:productos(nombre)').eq('codigo', texto.toUpperCase()).limit(20);
+  if (exacto.error) return { ...vacio, error: true };
+  let xs = (exacto.data ?? []) as unknown as L[]; const parecido = `%${texto}%`;
+  if (!xs.length) {
+    const [p, pv, cl] = await Promise.all([
+      supabase.from('lotes_producidos').select('id, codigo, turno_id, producto:productos(nombre)').ilike('codigo', parecido).order('fecha_produccion', { ascending: false }).limit(20),
+      supabase.from('recepciones_planta').select('id, fecha, lote:lotes_producidos!inner(id, codigo), proveedor:proveedores!inner(nombre)').is('anulada_en', null).ilike('proveedor.nombre', parecido).order('fecha', { ascending: false }).limit(60),
+      supabase.from('cargas_lote').select('id, creado_en, lote_producido:lotes_producidos!inner(id, codigo), asignacion:asignaciones!inner(mision:misiones!inner(cliente:clientes!inner(razon_social)))').ilike('asignacion.mision.cliente.razon_social', parecido).order('creado_en', { ascending: false }).limit(60),
+    ]);
+    if (p.error) return { ...vacio, error: true };
+    xs = (p.data ?? []) as unknown as L[];
+    type Pv = { fecha: string; lote: Uno<{ id: string; codigo: string }>; proveedor: Uno<{ nombre: string }> }; type Cl = { creado_en: string; lote_producido: Uno<{ id: string; codigo: string }>; asignacion: Uno<{ mision: Uno<{ cliente: Uno<{ razon_social: string }> }> }> };
+    const m = new Map<string, Busqueda['personas'][number]>(), sumar = (nombre: string | undefined, que: 'proveedor' | 'cliente', l: { id: string; codigo: string } | null, fecha: string) => { if (!nombre || !l) return; const k = `${que}|${nombre}`, x = m.get(k) ?? { nombre, que, lotes: [] }; if (!x.lotes.some((y) => y.id === l.id)) x.lotes.push({ ...l, fecha }); m.set(k, x); };
+    for (const x of (pv.data ?? []) as unknown as Pv[]) sumar(uno(x.proveedor)?.nombre, 'proveedor', uno(x.lote), x.fecha);
+    for (const x of (cl.data ?? []) as unknown as Cl[]) sumar(uno(uno(uno(x.asignacion)?.mision ?? null)?.cliente ?? null)?.razon_social, 'cliente', uno(x.lote_producido), x.creado_en);
+    vacio.personas = [...m.values()]; vacio.parcial = !!pv.error || !!cl.error;
+  }
+  const opciones = xs.map(lote);
+  if (xs.length !== 1 || vacio.personas.length) return { ...vacio, opciones };
+  const l = xs[0]!, [t, x] = await Promise.all([supabase.rpc('trazabilidad_lote', { p_lote: l.id }), supabase.rpc('exi_lote', { p_lote: l.id, p_lotes: null })]);
+  if (t.error || !t.data) return { ...vacio, opciones, error: true };
+  const c = t.data as Omit<Cadena, 'ventas'>, v = x.error ? null : (x.data as DetalleLote | null);
+  return { ...vacio, opciones, cadena: { ...c, lote: { ...c.lote, turno_id: l.turno_id }, ventas: v && v.ventas } };
+}
