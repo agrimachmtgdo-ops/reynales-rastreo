@@ -7,7 +7,7 @@ import { fechaBo } from '../fechas.ts';
 import { resumenCumplimiento } from '../planAprobado.ts';
 import type { Pendiente } from '../trabajo.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
-import { alLimite, capacidadHarina, tablaCapacidad, type Capacidad } from './capacidad.ts';
+import { alLimite, capacidadHarina, ritmoHarina, tablaCapacidad, type Capacidad } from './capacidad.ts';
 import { graficoVentas, indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorPorFacturar, indicadorVentas, indicadorVentasLocales, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
 import { controles, tablaConfianza } from './confianza.ts';
 import { decisiones, seccionRiesgos, type Magnitud } from './decisiones.ts';
@@ -70,10 +70,10 @@ export function tarjetas(d: DatosPanel): Indicador[] {
     ...(d.finanzas ? [indicadorCaja(d.finanzas), { ...indicadorCobrar(d.finanzas), nombre: 'Cartera del ERP' }] : [falta('caja', 'Caja y bancos'), falta('cobrar', 'Cartera del ERP')]),
   ];
 }
-/** Capacidad de los silos con el ritmo nominal de la línea de harina. null: no se puede mostrar. */
+/** Capacidad de los silos con el ritmo con que el ERP estima la línea de harina. null: no se puede mostrar. */
 export function capacidadDe(d: DatosPanel): Capacidad | null {
   const l = d.produccion?.lineas.find((x) => x.estimado);
-  return d.inventario ? capacidadHarina(d.inventario, Number(l?.capacidad_kg_h) || null) : null;
+  return d.inventario ? capacidadHarina(d.inventario, ritmoHarina(l)) : null;
 }
 /** Tamaño de los asuntos que tienen un registro detrás. Con el conteo a ciegas la soya no lleva kilos. */
 function magnitudes(d: DatosPanel): Map<string, Magnitud> {
