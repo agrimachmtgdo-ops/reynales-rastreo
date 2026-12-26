@@ -92,6 +92,15 @@ export function cambio(actual: number | null, previo: number | null, p: Periodo)
   return `${r > 0 ? '▲ +' : r < 0 ? '▼ −' : 'Igual, '}${Math.abs(r).toLocaleString('es-BO')} % contra el tramo comparado`;
 }
 
+/** La comparación en pocas palabras, para una tarjeta. Un saldo es una foto: no se compara con un período. */
+export function comparacionCorta(comparacion: string | undefined, p: Periodo, esSaldo: boolean): string {
+  if (esSaldo) return 'Saldo de hoy, no se compara';
+  if (!p.previo) return 'Sin comparar';
+  if (!comparacion) return 'Sin comparación posible';
+  if (comparacion.startsWith('Sin base')) return 'Sin registros para comparar';
+  return comparacion.replace('contra el tramo comparado', p.comparar === 'anio' ? 'contra el año anterior' : 'contra el tramo anterior');
+}
+
 /** Parámetros del período para los enlaces: al volver de un detalle se conservan. */
 export function parametros(p: Periodo): Record<string, string> {
   return { periodo: p.clave, ...(p.clave === 'rango' ? { desde: p.desde, hasta: p.hasta } : {}), ...(p.comparar === 'anterior' ? {} : { comparar: p.comparar }) };

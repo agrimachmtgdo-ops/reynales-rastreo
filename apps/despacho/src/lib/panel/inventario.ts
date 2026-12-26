@@ -29,7 +29,24 @@ export function saldosOcultos(d: Pick<DatosInventario, 'silos' | 'cuenta'>): { f
 const corte = (d: DatosInventario) => `Saldo al ${fechaHoraBo(d.silos?.calculado_en ?? d.leido)}`;
 const esGranel = (e: Pick<Existencia, 'presentacion'>) => e.presentacion === 'granel';
 
-export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number }
+/** Una venta ya tiene asignado el granel que falta envasar para ella: pide menos lo que está en sacos, por liberar y por producir. */
+const porEnvasar = (c: Compromiso) => (c.presentacion === 'granel' ? 0 : Math.max(0, (Number(c.por_reservar_kg) || 0) - (Number(c.disponible_kg) || 0) - (Number(c.faltante_kg) || 0)));
+
+/**
+ * El camino completo desde la existencia total hasta lo disponible para vender de nuevo. Los estados de cada lote son excluyentes:
+ * total = sin liberar + en carga + reservado + liberado sin reserva. Nada se resta dos veces.
+ */
+export interface Escalera { total: number; granel: number; envasado: number; retenido: number; analisis: number; produccion: number; otros: number; carga: number; reservado: number; sinReserva: number; granelLiberado: number; sacosLiberados: number; asignado: number; libre: number; envasar: number; liberar: number; granelLibre: number; liberarLibre: number }
+export function escalera(ex: Existencia[], co: Compromiso[], bases: Map<string, string>, nombres: Map<string, string>): Escalera {
+  const de = (f: (e: Existencia) => boolean, k: 'fisico_kg' | 'retenido_kg' | 'reservado_kg' | 'disponible_kg' | 'en_carga_kg') => suma(ex.filter(f).map((e) => Number(e[k]))), todo = () => true;
+  const ds = disponibles(ex, co, bases, nombres), sinLiberar = de(todo, 'retenido_kg'), analisis = de((e) => e.impedimento === 'En análisis', 'retenido_kg'), produccion = de((e) => e.impedimento === 'En producción', 'retenido_kg'), retenido = de((e) => e.impedimento === null || e.impedimento === 'Retenido', 'retenido_kg');
+  const envasar = suma(co.map(porEnvasar)), liberar = suma(co.map((c) => Number(c.por_liberar_kg))), granelLiberado = suma(ds.map((d) => d.granel));
+  return { total: de(todo, 'fisico_kg'), granel: de(esGranel, 'fisico_kg'), envasado: de((e) => !esGranel(e), 'fisico_kg'), retenido, analisis, produccion, otros: sinLiberar - retenido - analisis - produccion, carga: de(todo, 'en_carga_kg'), reservado: de(todo, 'reservado_kg'), sinReserva: de(todo, 'disponible_kg'),
+    granelLiberado, sacosLiberados: suma(ds.map((d) => d.liberado)), asignado: suma(ds.map((d) => Math.min(d.liberado, d.comprometido))), libre: suma(ds.map((d) => d.libre)), envasar, liberar,
+    granelLibre: suma(ds.map((d) => Math.max(0, d.granel - d.envasar))), liberarLibre: Math.max(0, sinLiberar - liberar) };
+}
+
+export interface Disponible { base: string; producto: string; liberado: number; comprometido: number; libre: number; granel: number; /** Del granel, lo que ya espera una venta. */ envasar: number }
 /**
  * Disponible para vender por producto: lo liberado y en sacos, sin reservas ni cargas en curso, menos lo que ya tiene asignado cada
  * compromiso. La base reparte cada lote una sola vez entre las ventas, así que nada se descuenta dos veces. El granel va aparte: hay que envasarlo.
@@ -39,22 +56,24 @@ export function disponibles(ex: Existencia[], co: Compromiso[], bases: Map<strin
   const de = (id: string, nombre: string) => {
     const base = bases.get(id) ?? id;
     let x = m.get(base);
-    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0 });
+    if (!x) m.set(base, x = { base, producto: nombres.get(base) ?? nombre, liberado: 0, comprometido: 0, libre: 0, granel: 0, envasar: 0 });
     return x;
   };
   for (const e of ex) { const x = de(e.producto_id, e.producto); if (esGranel(e)) x.granel += Number(e.disponible_kg) || 0; else x.liberado += Number(e.disponible_kg) || 0; }
   for (const c of co) if (c.producto_id && c.presentacion !== 'granel') de(c.producto_id, c.producto).comprometido += Number(c.disponible_kg) || 0;
+  for (const c of co) if (c.producto_id && porEnvasar(c) > 0) de(c.producto_id, c.producto).envasar += porEnvasar(c);
   return [...m.values()].map((x) => ({ ...x, libre: Math.max(0, x.liberado - x.comprometido) })).sort((a, b) => b.libre - a.libre || a.producto.localeCompare(b.producto, 'es'));
 }
 
 export function indicadorDisponible(d: DatosInventario): Indicador {
-  const base = { id: 'disponible', nombre: 'Disponible para la venta', unidad: 'kg' as const, certeza: 'libros' as const, alcance: 'Liberado y en sacos, menos lo comprometido', fuente: 'Existencias y compromisos', corte: corte(d), enlace: '/existencias' };
+  const base = { id: 'disponible', nombre: 'Inventario disponible', unidad: 'kg' as const, certeza: 'libros' as const, alcance: 'Para ventas nuevas: liberado, en sacos y sin comprometer', fuente: 'Existencias y compromisos', corte: corte(d), enlace: '/existencias' };
   const o = saldosOcultos(d);
   if (o) return sinCifra(base, o.falta, o.nota);
   if (!d.existencias || !d.compromisos) return sinCifra(base, 'lectura', 'No se pudieron leer las existencias o los compromisos.');
   if (!d.existencias.length) return sinCifra(base, 'registro', 'No hay lotes con saldo en libros.');
-  const x = disponibles(d.existencias, d.compromisos, d.bases, d.nombres);
-  return { ...base, valor: suma(x.map((y) => y.libre)), falta: verificado(d) ? undefined : 'validacion', nota: `${suma(x.map((y) => y.libre)) === 0 && suma(x.map((y) => y.liberado)) > 0 ? 'Lo liberado en sacos ya está asignado a ventas. ' : ''}Aparte hay ${cifra(suma(x.map((y) => y.granel)), 'kg')} liberados a granel, por envasar.`, tono: 'neutro' };
+  const x = escalera(d.existencias, d.compromisos, d.bases, d.nombres);
+  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel por envasar (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : ''].filter(Boolean).join(' ');
+  return { ...base, valor: x.libre, falta: verificado(d) ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
 }
 const verificado = (d: DatosInventario) => !!d.confiabilidad && Number(d.confiabilidad.cobertura.pendientes) === 0 && Number(d.confiabilidad.cobertura.verificado_kg) >= Number(d.confiabilidad.cobertura.teorico_kg);
 
@@ -91,12 +110,43 @@ export function tablaSilos(s: SiloExistencia[], ahora: string): Tabla {
   };
 }
 
+/** Cada concepto por separado y con su definición: no se suman entre sí. */
+export function tablaConceptos(d: DatosInventario): Tabla {
+  const x = escalera(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres), s = d.silos?.silos ? resumenSilos(d.silos.silos, d.silos.calculado_en) : null;
+  const sacos = num((d.confiabilidad?.sacos as { verificado_kg?: number } | undefined)?.verificado_kg), comprobado = s && d.confiabilidad ? s.registrada_kg - s.por_comprobar_kg + (sacos ?? 0) : null;
+  const f = (t: string, kg: CeldaTabla, que: string): CeldaTabla[] => [{ t }, kg, { t: que }];
+  return {
+    id: 'conceptos', titulo: 'Producto terminado, concepto por concepto', nota: 'Un mismo kilo aparece en varios renglones: por ejemplo, está a granel y también está liberado. Por eso no se suman.',
+    columnas: [{ t: 'Concepto' }, { t: 'Kilos', der: true }, { t: 'Qué significa' }],
+    filas: [
+      f('Existencia total', kgCelda(x.total), 'Lo que dicen los libros'), f('Comprobada físicamente', comprobado === null ? { t: 'No se pudo leer', v: null } : { ...kgCelda(comprobado), tono: comprobado < x.total ? 'alerta' : 'bien' }, 'Contada en planta en los últimos 7 días'),
+      f('A granel', kgCelda(x.granel), 'En silos, sin envasar'), f('Envasada', kgCelda(x.envasado), 'En sacos o big bags'),
+      f('Liberada', kgCelda(x.sinReserva + x.reservado), 'Calidad la aprobó'), f('En análisis', kgCelda(x.analisis), 'Espera un resultado de Calidad'), f('Por liberar', kgCelda(x.produccion), 'Producida, sin decisión de Calidad todavía'), f('Retenida', kgCelda(x.retenido), 'Calidad la detuvo'), ...(x.otros > 0.5 ? [f('Vencida o rechazada', kgCelda(x.otros), 'No se vende')] : []),
+      f('Comprometida', kgCelda(x.reservado + x.asignado + x.envasar + x.liberar), 'Ya tiene un pedido o una nota, en sacos o por envasar y liberar'), f('En carga', kgCelda(x.carga), 'En camiones que no salieron'), f('Libre', { ...kgCelda(x.libre), tono: undefined }, 'Se puede vender hoy'),
+    ], vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+  };
+}
+/** La cuenta completa, renglón por renglón. */
+export function tablaCalculo(d: DatosInventario): Tabla {
+  const x = escalera(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres), sinLiberar = x.retenido + x.analisis + x.produccion + x.otros;
+  const resta = (v: number): CeldaTabla => (v > 0 ? { t: `− ${kgCelda(v).t}`, v: -Math.round(v) } : kgCelda(0)), igual = (v: number): CeldaTabla => ({ ...kgCelda(v), tono: undefined });
+  return {
+    id: 'calculo', titulo: 'Cómo se llega a lo disponible', nota: 'Cada lote está en un solo estado y cada pedido toma sus kilos una sola vez: ninguna reserva se descuenta dos veces.', columnas: [{ t: 'Paso' }, { t: 'Kilos', der: true }, { t: 'Por qué' }],
+    filas: [
+      [{ t: 'Existencia total en libros' }, igual(x.total), { t: 'Producto terminado, a granel y envasado' }], [{ t: 'Sin liberar' }, resta(sinLiberar), { t: 'Falta la decisión de Calidad o está detenido' }], [{ t: 'En carga' }, resta(x.carga), { t: 'Ya está en un camión' }], [{ t: 'Reservado con lote' }, resta(x.reservado), { t: 'Una persona lo apartó para una venta' }],
+      [{ t: 'Liberado y sin reserva' }, igual(x.sinReserva), { t: 'Subtotal' }], [{ t: 'A granel, por envasar' }, resta(x.granelLiberado), { t: 'No se vende hasta envasarlo' }], [{ t: 'En sacos, asignado a pedidos' }, resta(x.asignado), { t: 'El sistema lo reparte por orden de fecha' }],
+      [{ t: 'Disponible para ventas nuevas' }, igual(x.libre), { t: 'Resultado' }],
+      [{ t: 'Podría sumarse al envasar' }, igual(x.granelLibre), { t: `De ${cifra(x.granelLiberado, 'kg')} a granel, ${cifra(Math.min(x.granelLiberado, x.envasar), 'kg')} ya tienen pedido` }], [{ t: 'Podría sumarse al liberar' }, igual(x.liberarLibre), { t: `De ${cifra(sinLiberar, 'kg')} sin liberar, ${cifra(Math.min(sinLiberar, x.liberar), 'kg')} ya tienen pedido` }],
+    ], vacio: 'No hay existencias en libros.',
+  };
+}
+
 export function tablaDisponible(d: DatosInventario): Tabla {
   const x = disponibles(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres);
   return {
     id: 'disponible', titulo: 'Disponible por producto', nota: 'Liberado, en sacos y sin reserva, menos lo que los pedidos y notas ya tienen asignado.',
-    columnas: [{ t: 'Producto' }, { t: 'Liberado sin reserva', der: true }, { t: 'Comprometido', der: true }, { t: 'Disponible', der: true }, { t: 'A granel, por envasar', der: true }],
-    filas: x.map((y) => [{ t: y.producto }, kgCelda(y.liberado), kgCelda(y.comprometido), kgCelda(y.libre), kgCelda(y.granel)]), vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
+    columnas: [{ t: 'Producto' }, { t: 'Liberado sin reserva', der: true }, { t: 'Comprometido', der: true }, { t: 'Disponible', der: true }, { t: 'A granel, por envasar', der: true }, { t: 'Del granel, con pedido', der: true }],
+    filas: x.map((y) => [{ t: y.producto }, kgCelda(y.liberado), kgCelda(y.comprometido), kgCelda(y.libre), kgCelda(y.granel), kgCelda(Math.min(y.granel, y.envasar))]), vacio: 'No hay existencias en libros.', enlace: { t: 'Abrir existencias', href: '/existencias' },
   };
 }
 
@@ -111,6 +161,19 @@ export function tablaMaterias(ms: CoberturaMP[]): Tabla {
       { t: m.faltaDesde ? fechaBo(m.faltaDesde) : 'Sin faltante previsto', tono: m.faltaDesde ? 'alerta' : undefined },
     ]), vacio: 'No hay materias primas con línea asignada.', enlace: { t: 'Abrir plan', href: '/produccion' },
   };
+}
+
+/** Días que alcanza la materia prima que se acaba primero, con el plan. */
+export function indicadorAutonomia(d: DatosInventario): Indicador {
+  const base = { id: 'autonomia', nombre: 'Autonomía de materia prima', unidad: 'días' as const, certeza: 'calculado' as const, alcance: 'La que se acaba primero, con el plan de 14 días', fuente: 'Plan de producción', corte: corte(d), enlace: '/produccion' };
+  const o = saldosOcultos(d);
+  if (o) return sinCifra(base, o.falta, o.nota);
+  if (!d.materias) return sinCifra(base, 'lectura', 'No se pudo leer el plan.');
+  const con = d.materias.filter((m) => m.consumo14Kg > 0);
+  if (!con.length) return sinCifra(base, 'insuficiente', 'El plan no consume ninguna materia prima.');
+  const corta = con.filter((m) => m.diasCobertura !== null).sort((a, b) => a.diasCobertura! - b.diasCobertura!)[0];
+  if (!corta) return { ...base, valor: 14, falta: 'validacion', nota: 'Alcanza al menos todo el plan. El saldo depende de consumos estimados.', tono: 'bien' };
+  return { ...base, valor: corta.diasCobertura, falta: 'validacion', nota: `${corta.nombre}: falta desde el ${fechaBo(corta.faltaDesde)}. El saldo depende de consumos estimados.`, tono: corta.diasCobertura! < 7 ? 'alerta' : 'atencion' };
 }
 
 const NIVEL = { bloqueo: 'Bloqueo', advertencia: 'Advertencia', informativo: 'Informativo' } as const;
@@ -149,7 +212,7 @@ export function seccionesInventario(d: DatosInventario): Seccion[] {
     { titulo: 'Producto terminado', indicadores: [
       indicadorDisponible(d), lotes('sacos', 'Producto en sacos y big bags', de((e) => (esGranel(e) ? 0 : Number(e.fisico_kg))), 'Saldo físico en libros'), lotes('granel', 'Producto a granel', de((e) => (esGranel(e) ? Number(e.fisico_kg) : 0)), 'Saldo físico en libros'),
       lotes('retenido', 'Sin liberar por Calidad', de((e) => Number(e.retenido_kg)), 'Retenido o en análisis: no se vende'), lotes('reservado', 'Reservado para ventas', de((e) => Number(e.reservado_kg)), 'Con lote asignado a un pedido o nota'), lotes('carga', 'En carga', de((e) => Number(e.en_carga_kg)), 'Ya cargado en camiones que no salieron'),
-    ], tablas: ex && d.compromisos ? [tablaDisponible(d)] : [] },
+    ], tablas: ex && d.compromisos ? [tablaConceptos(d), tablaCalculo(d), tablaDisponible(d)] : [] },
     ...(d.materias ? [{ titulo: 'Materia prima e insumos', tablas: [tablaMaterias(d.materias)] }] : []),
     controles,
   ];

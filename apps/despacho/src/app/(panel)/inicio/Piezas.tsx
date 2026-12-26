@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { cifra, etiqueta, textoValor, type CeldaTabla, type Decision, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
+import { CERTEZA, DESTINO, FALTA, cifra, etiqueta, textoValor, type CeldaTabla, type Decision, type Destino, type Fuente, type Grafico, type Indicador, type Seccion, type Tabla, type Tono } from '@/lib/panel/modelo';
+import { comparacionCorta, textoComparacion, textoTramo, type Periodo } from '@/lib/panel/periodo';
 
 /** Piezas del Panel gerencial. Solo dibujan lo que ya viene calculado en lib/panel. */
 const TONO: Record<Tono, string> = { bien: 'bien', atencion: 'atencion', alerta: 'alerta', neutro: '' };
@@ -8,19 +9,51 @@ const PALABRA: Record<Tono, string> = { bien: 'Bien', atencion: 'Atención', ale
 /** Filas que se dibujan; el Excel lleva todas. */
 const MAX_FILAS = 60;
 
+const Signo = ({ t }: { t: Tono }) => (t === 'neutro' ? null : <span className={`pg-tono ${TONO[t]}`}><span aria-hidden="true">{SIGNO[t]}</span> {PALABRA[t]}</span>);
+
+/** Uno de los ocho indicadores: cifra con su unidad, estado del dato, comparación y período. Toda la tarjeta abre su detalle. */
+export function TarjetaPrincipal({ i, p }: { i: Indicador; p: Periodo }) {
+  const t = i.tono ?? 'neutro', saldo = /^(Saldo|Al |Situación)/.test(i.corte);
+  return (
+    <Link href={i.enlace ?? '/inicio'} className={`pg-kpi ${TONO[t]}`} aria-label={`${i.nombre}: ${textoValor(i)}. Ver detalle`}>
+      <span className="pg-kpi-nombre">{i.nombre}<Signo t={t} /></span>
+      <strong className={i.valor === null ? 'pg-valor pg-falta' : 'pg-valor'}>{textoValor(i)}</strong>
+      {i.ademas && <span className="pg-ademas">{i.ademas}</span>}
+      <span className={`pg-etiqueta${i.falta ? ' provisional' : ''}`}>{i.valor === null ? 'Sin cifra confiable' : i.falta ? `${CERTEZA[i.certeza].split(',')[0]}, provisional` : CERTEZA[i.certeza].split(',')[0]}</span>
+      <span className="pg-comparacion">{i.valor === null ? 'Sin comparación' : comparacionCorta(i.comparacion, p, saldo)}</span>
+      <span className="pg-fuente">{i.corte}</span>
+    </Link>
+  );
+}
+
+/** Indicador de una vista. La fuente y la fecha van en «Estado de la información». */
 export function Tarjeta({ i }: { i: Indicador }) {
   const e = etiqueta(i), t = i.tono ?? 'neutro';
   return (
     <article className={`pg-tarjeta ${TONO[t]}`}>
-      <h3>{i.nombre}{t !== 'neutro' && <span className={`pg-tono ${TONO[t]}`}><span aria-hidden="true">{SIGNO[t]}</span> {PALABRA[t]}</span>}</h3>
+      <h3>{i.enlace ? <Link href={i.enlace}>{i.nombre}</Link> : i.nombre}<Signo t={t} /></h3>
       <p className={i.valor === null ? 'pg-valor pg-falta' : 'pg-valor'}>{textoValor(i)}</p>
       {i.ademas && <p className="pg-ademas">{i.ademas}</p>}
       {e && <p className={`pg-etiqueta${i.falta ? ' provisional' : ''}`}>{e}</p>}
       {(i.meta || i.comparacion) && <p className="pg-comparacion">{[i.meta, i.comparacion].filter(Boolean).join('. ')}</p>}
-      {i.nota && <p className="pg-nota">{i.nota}</p>}
-      <p className="pg-fuente">{[i.alcance, i.fuente, i.corte].filter(Boolean).join(' · ')}</p>
-      {i.enlace && <Link className="pg-detalle" href={i.enlace} aria-label={`Ver detalle de ${i.nombre}`}>Ver detalle</Link>}
+      <p className="pg-nota">{i.nota ?? i.alcance}</p>
     </article>
+  );
+}
+
+/** Todo lo que explica las cifras, en un solo lugar y cerrado. El resumen a la vista dice cuántas son provisionales y cuántas faltan. */
+export function EstadoInformacion({ indicadores, fuentes, p }: { indicadores: Indicador[]; fuentes: Fuente[]; p: Periodo }) {
+  const faltan = indicadores.filter((i) => i.valor === null).length, prov = indicadores.filter((i) => i.valor !== null && i.falta).length;
+  return (
+    <details className="pg-estado">
+      <summary><strong>Estado de la información</strong><span>{[prov > 0 && `${prov} ${prov === 1 ? 'cifra provisional' : 'cifras provisionales'}`, faltan > 0 && `${faltan} sin cifra`].filter(Boolean).join(' y ') || 'todas con respaldo'}, de {indicadores.length} indicadores</span></summary>
+      <p className="pg-nota"><strong>{textoTramo(p)}.</strong> {textoComparacion(p)} Los saldos y los pendientes son los de ahora, no los del período.</p>
+      <ul className="pg-fuentes" aria-label="Última actualización por fuente">{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>
+      <div className="tabla-desplazable"><table className="pg-tabla pg-apilable">
+        <thead><tr><th>Indicador</th><th>Estado</th><th>Qué abarca y qué falta</th><th>Fuente</th><th>Fecha del dato</th></tr></thead>
+        <tbody>{indicadores.map((i) => <tr key={i.id}><td data-t="Indicador">{i.nombre}</td><td data-t="Estado">{i.valor === null ? FALTA[i.falta ?? 'insuficiente'] : etiqueta(i)}</td><td data-t="Qué abarca">{[i.alcance && `${i.alcance}.`, i.nota].filter(Boolean).join(' ')}</td><td data-t="Fuente">{i.fuente}</td><td data-t="Fecha">{i.corte}</td></tr>)}</tbody>
+      </table></div>
+    </details>
   );
 }
 
@@ -29,13 +62,13 @@ function Barras({ g }: { g: Grafico }) {
   const estimado = g.puntos.some((p) => p.estimado), conMeta = g.puntos.some((p) => p.meta);
   return (
     <figure className="pg-grafico">
-      <figcaption><strong>{g.titulo}</strong>{g.nota && conMeta && <span>{g.nota}</span>}</figcaption>
-      <ul className="pg-leyenda"><li><i className={estimado ? 'pg-marca estimada' : 'pg-marca'} />{g.real}</li>{conMeta ? <li><i className="pg-marca raya" />{g.meta}</li> : <li>Sin plan aprobado en estos días</li>}</ul>
+      <figcaption><strong>{g.titulo}</strong>{g.nota && (conMeta || !g.meta) && <span>{g.nota}</span>}</figcaption>
+      <ul className="pg-leyenda"><li><i className={estimado ? 'pg-marca estimada' : 'pg-marca'} />{g.real}</li>{!g.meta ? null : conMeta ? <li><i className="pg-marca raya" />{g.meta}</li> : <li>Sin plan aprobado en estos días</li>}</ul>
       {g.puntos.length === 0 ? <p className="pg-vacio">No hay días con registro en el período.</p> : (
         <div className="pg-barras" aria-hidden="true">
           <span className="pg-tope">{cifra(max, g.unidad)}</span>
           {g.puntos.map((p, i) => (
-            <div key={p.etiqueta} className="pg-dia" title={`${p.etiqueta}: ${p.real === null ? 'pendiente de registro' : cifra(p.real, g.unidad)}; plan ${p.meta ? cifra(p.meta, g.unidad) : 'sin aprobar'}`}>
+            <div key={p.etiqueta} className="pg-dia" title={`${p.etiqueta}: ${p.real === null ? 'pendiente de registro' : cifra(p.real, g.unidad)}${!g.meta ? '' : `; plan ${p.meta ? cifra(p.meta, g.unidad) : 'sin aprobar'}`}`}>
               <div className="pg-columna">{p.real ? <span className={estimado ? 'pg-barra estimada' : 'pg-barra'} style={{ height: alto(p.real) }} /> : null}{p.meta ? <span className="pg-plan" style={{ bottom: alto(p.meta) }} /> : null}</div>
               <small>{g.puntos.length <= 10 || i % Math.ceil(g.puntos.length / 10) === 0 ? p.etiqueta.slice(0, 5) : ''}</small>
             </div>
@@ -44,8 +77,8 @@ function Barras({ g }: { g: Grafico }) {
       )}
       {g.puntos.length > 0 && (
         <details className="pg-cifras"><summary>Ver las cifras</summary>
-          <div className="tabla-desplazable"><table className="pg-tabla"><thead><tr><th>Día</th><th className="der">{g.real}</th><th className="der">{g.meta}</th></tr></thead>
-            <tbody>{g.puntos.map((p) => <tr key={p.etiqueta}><td>{p.etiqueta}</td><td className="der">{p.real ? cifra(p.real, g.unidad) : 'Pendiente de registro'}</td><td className="der">{p.meta ? cifra(p.meta, g.unidad) : 'Sin plan'}</td></tr>)}</tbody></table></div>
+          <div className="tabla-desplazable"><table className="pg-tabla"><thead><tr><th>Día</th><th className="der">{g.real}</th>{g.meta && <th className="der">{g.meta}</th>}</tr></thead>
+            <tbody>{g.puntos.map((p) => <tr key={p.etiqueta}><td>{p.etiqueta}</td><td className="der">{p.real ? cifra(p.real, g.unidad) : 'Pendiente de registro'}</td>{g.meta && <td className="der">{p.meta ? cifra(p.meta, g.unidad) : 'Sin plan'}</td>}</tr>)}</tbody></table></div>
         </details>
       )}
     </figure>
@@ -57,12 +90,11 @@ const Celda = ({ c }: { c: CeldaTabla }) => {
   return c.enlace ? <Link href={c.enlace}>{t}</Link> : <>{t}</>;
 };
 export function TablaPanel({ t }: { t: Tabla }) {
-  return (
-    <section className="pg-bloque" aria-labelledby={`pg-${t.id}`}>
-      <header><h3 id={`pg-${t.id}`}>{t.titulo}</h3>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}</header>
+  const cuerpo = (
+    <>
       {t.nota && <p className="pg-nota">{t.nota}</p>}
       {t.filas.length === 0 ? <p className="pg-vacio">{t.vacio}</p> : (
-        <div className="tabla-desplazable" tabIndex={0} role="region" aria-labelledby={`pg-${t.id}`}>
+        <div className="tabla-desplazable" tabIndex={0} role="region" aria-label={t.titulo}>
           <table className="pg-tabla pg-apilable">
             <thead><tr>{t.columnas.map((c) => <th key={c.t} scope="col" className={c.der ? 'der' : undefined}>{c.t}</th>)}</tr></thead>
             <tbody>{t.filas.slice(0, MAX_FILAS).map((f, i) => <tr key={i}>{f.map((c, k) => <td key={k} data-t={t.columnas[k]?.t} className={[t.columnas[k]?.der ? 'der' : '', c.v === null && t.columnas[k]?.der ? 'pg-sin' : ''].join(' ').trim() || undefined}><Celda c={c} /></td>)}</tr>)}</tbody>
@@ -70,6 +102,13 @@ export function TablaPanel({ t }: { t: Tabla }) {
         </div>
       )}
       {t.filas.length > MAX_FILAS && <p className="pg-nota">Se muestran {MAX_FILAS} de {t.filas.length}. El Excel lleva todas.</p>}
+    </>
+  );
+  if (t.plegada) return <details className="pg-bloque pg-plegada"><summary><strong>{t.titulo}</strong><span>{t.filas.length} {t.filas.length === 1 ? 'renglón' : 'renglones'}</span></summary>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}{cuerpo}</details>;
+  return (
+    <section className="pg-bloque" aria-labelledby={`pg-${t.id}`}>
+      <header><h3 id={`pg-${t.id}`}>{t.titulo}</h3>{t.enlace && <Link className="pg-detalle" href={t.enlace.href}>{t.enlace.t}</Link>}</header>
+      {cuerpo}
     </section>
   );
 }
@@ -77,7 +116,7 @@ export function TablaPanel({ t }: { t: Tabla }) {
 export function SeccionPanel({ s, oculto }: { s: Seccion; oculto?: boolean }) {
   return (
     <section className="pg-seccion">
-      <h2 className={oculto ? 'solo-lector' : undefined}>{s.titulo}</h2>
+      <header><h2 className={oculto ? 'solo-lector' : undefined}>{s.titulo}</h2>{s.enlace && <Link className="pg-detalle" href={s.enlace.href}>{s.enlace.t}</Link>}</header>
       {s.nota && <p className="pg-nota">{s.nota}</p>}
       {!!s.indicadores?.length && <div className="pg-tarjetas">{s.indicadores.map((i) => <Tarjeta key={i.id} i={i} />)}</div>}
       {!!s.graficos?.length && <div className="pg-graficos">{s.graficos.map((g) => <Barras key={g.id} g={g} />)}</div>}
@@ -86,15 +125,17 @@ export function SeccionPanel({ s, oculto }: { s: Seccion; oculto?: boolean }) {
   );
 }
 
-export function Decisiones({ lista, total, conError, bandeja }: { lista: Decision[]; total: number; conError: boolean; bandeja: string }) {
+export interface Reparto { destino: Destino; n: number; href?: string }
+export function Decisiones({ lista, total, conError, bandeja, reparto }: { lista: Decision[]; total: number; conError: boolean; bandeja: string; reparto: Reparto[] }) {
   return (
     <section className="pg-seccion pg-decidir" aria-labelledby="pg-decidir">
       <header><h2 id="pg-decidir">Decisiones prioritarias</h2><Link className="pg-detalle" href={bandeja}>{total === 1 ? 'Ver el pendiente' : `Ver los ${total} pendientes`}</Link></header>
+      <ul className="pg-reparto" aria-label="A quién le tocan los pendientes">{reparto.map((r) => <li key={r.destino}>{r.href ? <Link href={r.href}>{DESTINO[r.destino]}: <strong>{r.n}</strong></Link> : <span>{DESTINO[r.destino]}: <strong>{r.n}</strong></span>}</li>)}</ul>
       {conError && <p className="aviso-alerta" role="alert">No se pudieron leer todos los pendientes: esta lista puede estar incompleta.</p>}
       {lista.length === 0 ? <p className="pg-vacio">{conError ? 'No se pudo comprobar si hay decisiones pendientes.' : 'No hay decisiones pendientes.'}</p> : (
         <ol>{lista.map((d) => (
           <li key={d.id}>
-            <div><strong>{d.titulo}</strong><span className={`pg-tipo ${d.naturaleza}`}>{d.naturaleza === 'gerencia' ? 'Decide Gerencia' : 'Tarea del área'}</span></div>
+            <div><strong>{d.titulo}</strong><span className={`pg-tipo ${d.destino}`}>{DESTINO[d.destino]}</span></div>
             <p>{d.consecuencia}</p>
             <dl><div><dt>Responsable</dt><dd>{d.responsable}</dd></div><div><dt>Plazo</dt><dd className={d.vencido ? 'pg-rojo' : undefined}>{d.plazo}</dd></div></dl>
             <Link className="boton secundario" href={d.enlace} aria-label={`${d.accion}: ${d.titulo}`}>{d.accion}</Link>

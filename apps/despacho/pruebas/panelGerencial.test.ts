@@ -10,23 +10,25 @@ import { mensajeWhatsApp, responder } from '../src/lib/panel/asistente.ts';
 import { indicadorCobertura as cobVentas, indicadorDespachos, indicadorVentas, ventasNetas, type DatosComercial } from '../src/lib/panel/comercial.ts';
 import { decisiones } from '../src/lib/panel/decisiones.ts';
 import { causa, seccionesDesempeno } from '../src/lib/panel/desempeno.ts';
-import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, liquidez, margen, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
+import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, liquidez, margen, tablaSoya, type DatosFinanzas } from '../src/lib/panel/finanzas.ts';
 import { capitulos, capitulosDe, hojas } from '../src/lib/panel/informe.ts';
-import { disponibles, indicadorCobertura, indicadorDisponible, saldosOcultos, seccionesInventario, type DatosInventario } from '../src/lib/panel/inventario.ts';
+import { disponibles, escalera, indicadorCobertura, indicadorDisponible, saldosOcultos, seccionesInventario, type DatosInventario } from '../src/lib/panel/inventario.ts';
 import { textoValor, type Indicador, type Seccion } from '../src/lib/panel/modelo.ts';
-import { cambio, leerPeriodo, textoComparacion } from '../src/lib/panel/periodo.ts';
-import { indicadorConsumo, indicadorPlan, indicadorProduccion, indicadorRendimiento, mermaKg, seccionesProduccion, tablaTurnos, type DatosProduccion } from '../src/lib/panel/produccion.ts';
+import { cambio, comparacionCorta, leerPeriodo, textoComparacion } from '../src/lib/panel/periodo.ts';
+import { balanceDe, faltantes, tablaDosCifras, tablaRespaldo, tablasBalance, type EventoBalance } from '../src/lib/panel/balance.ts';
+import { coberturaPedidos, faltantePorFecha, planLiberado, tablaPedidos, totalCobertura, type PlanPanel } from '../src/lib/panel/cobertura.ts';
+import { indicadorDiferencia, indicadorEntradas, indicadorPlan, indicadorProduccion, indicadorRendimiento, indicadorSoya, mermaKg, seccionesProduccion, tablaTurnos, type DatosProduccion } from '../src/lib/panel/produccion.ts';
 import { riesgos } from '../src/lib/panel/riesgos.ts';
 import { MAX_DECISIONES, VISTAS, decisionesDe, secciones, tarjetas, type DatosPanel } from '../src/lib/panel/vistas.ts';
 import { ficticio, mas } from './apoyo/panelFicticio.ts';
 
 const HOY = '2027-03-17';
 const f = ficticio(HOY), p = leerPeriodo({ periodo: 'semana' }, HOY);
-const produccion = { lineas: f.lineas, previas: [], turnos: f.turnos, cumplimiento: f.cumplimiento, manoObra: f.manoObra.turnos } as unknown as DatosProduccion;
+const produccion = { lineas: f.lineas, previas: [], turnos: f.turnos, cumplimiento: f.cumplimiento, manoObra: f.manoObra.turnos, eventos: f.eventos, proceso: [] } as unknown as DatosProduccion;
 const inventario = { silos: f.silos, confiabilidad: f.confiabilidad, existencias: f.existencias, compromisos: f.compromisos, materias: [], bases: new Map([[f.ids.P1b, f.ids.P1]]), nombres: new Map([[f.ids.P1, 'Producto A'], [f.ids.P2, 'Producto B']]), cuenta: true, leido: f.ahora } as unknown as DatosInventario;
-const comercial = { facturas: f.facturas, facturasPrevias: [], despachos: { filas: [], t: totales([]), programado: 0 }, despachosPrevios: null, compromisos: f.compromisos, porFacturar: 3, ciclos: [], oculto: null, hoy: HOY } as unknown as DatosComercial;
+const comercial = { facturas: f.facturas, facturasPrevias: [], despachos: { filas: [], t: totales([]), programado: 0 }, despachosPrevios: null, compromisos: f.compromisos, porFacturar: { camiones: 3, kg: 81000, ids: [] }, ciclos: [], oculto: null, hoy: HOY } as unknown as DatosComercial;
 const cartera = (saldo: number, vencido = 0) => [{ tercero_id: 'x', nombre: 'Cliente de ejemplo', moneda: 'BOB', saldo, vencido, porVencer: saldo - vencido, sinFecha: 0, anticipo: 0, documentos: 1, proximo: null, origenes: [] }];
-const finanzas = { acceso: true, totales: { BOB: 25000, USD: 0 }, tc: 11, cobertura: 'Cobertura incompleta', cobrar: cartera(9400, 1000), pagar: [], soyaSinPrecio: { lotes: 2, kg: 30000 }, porFacturar: 3, prevision: f.prevision, costosAprobados: 0, leido: 'ahora' } as unknown as DatosFinanzas;
+const finanzas = { acceso: true, totales: { BOB: 25000, USD: 0 }, tc: 11, cobertura: 'Cobertura incompleta', cobrar: cartera(9400, 1000), pagar: [], soyaSinPrecio: { lotes: 2, kg: 30000 }, porFacturar: 3, prevision: f.prevision, costosAprobados: 0, soya: f.soya, leido: 'ahora' } as unknown as DatosFinanzas;
 const lista = ordenarTrabajo((f.alarmas as unknown as Alarma[]).map((a) => deAlarma(a, null)));
 const panel: DatosPanel = { hoy: HOY, periodo: p, leido: f.ahora, produccion, inventario, comercial, finanzas, pendientes: { lista, sinLeer: [] }, desempeno: { tiempos: null, turnos: [] }, fuentes: [] };
 const conteo = { ...inventario, silos: { ...f.silos, conteo_abierto: 'x', silos: null } } as unknown as DatosInventario;
@@ -73,19 +75,60 @@ test('rendimiento: no se muestra si la línea es estimada o el balance es provis
   assert.equal(indicadorRendimiento({ ...l!, provisionales: 1 }, p).falta, 'validacion');
   assert.equal(indicadorRendimiento(l!, p).valor, 75);
 });
-test('consumo sin registrar no es cero, y lo que nadie declaró tampoco', () => {
-  const c = indicadorConsumo(produccion.lineas[0]!, p);
-  assert.deepEqual([c.valor, textoValor(c)], [null, 'Pendiente de registro']);
+test('entradas: el total incluye aditivos y HIS-EXT, y si falta no lo reemplaza la soya sola', () => {
+  const h = produccion.lineas[0]!, e = indicadorEntradas(h, p), y = indicadorSoya(h, p);
+  assert.deepEqual([e.valor, y.valor], [42000, 30000]);
+  assert.match(y.nota!, /71,4 %/);
+  const sin = indicadorEntradas({ ...h, materia_prima_kg: 0 }, p);
+  assert.deepEqual([sin.valor, sin.falta], [null, 'validacion']);
+  assert.match(sin.nota!, /Solo figura la soya/);
+  assert.deepEqual([indicadorEntradas({ ...h, materia_prima_kg: 0, soya_kg: 0 }, p).valor, textoValor(indicadorSoya({ ...h, soya_kg: 0 }, p))], [null, 'Pendiente de registro']);
   const his = seccionesProduccion(produccion, p, HOY).flatMap((s) => s.indicadores ?? []).filter((i) => i.id.startsWith('his'));
-  assert.equal(his.length, 2);
-  assert.ok(his.every((i) => i.valor === null));
+  assert.ok(his.length === 2 && his.every((i) => i.valor === null));
 });
-test('merma: HIS-EXT y descarte no se cuentan otra vez, y producir más de lo consumido se avisa', () => {
+test('balance: cuenta todos los insumos, no llama consumo faltante a la diferencia y dice qué falta', () => {
+  const [h, l] = produccion.lineas, evs = f.eventos as unknown as EventoBalance[], ts = (id: string) => produccion.turnos.filter((t) => t.linea_id === id), bh = balanceDe(ts(f.ids.H), evs, true), bl = balanceDe(ts(f.ids.L), evs, false);
+  assert.deepEqual([bh.soya, bh.aditivos, bh.hisExt, bh.entra, bh.producto, bh.diferencia], [30000, 8000, 4000, 42000, 40000, 2000]);
+  assert.deepEqual([bl.entra, bl.producto, bl.aprovechado, bl.descarte, bl.diferencia], [16000, 12000, 3100, 900, 0]);
+  const dif = indicadorDiferencia(h!, produccion, p);
+  assert.deepEqual([dif.valor, dif.falta], [2000, 'validacion']);
+  const todo = textos(seccionesProduccion(produccion, p, HOY));
+  assert.doesNotMatch(todo, /falta anotar consumo|consumo faltante\?|más producidos que consumidos/);
+  const q = faltantes(h!, produccion.turnos, evs, []).map((x) => x.que);
+  for (const x of ['Consumo estimado con la receta', 'Producto en limpieza, molienda y tolvas', 'Producción sin pesar', 'Turnos sin aprobar']) assert.ok(q.includes(x), x);
+  assert.ok(faltantes(l!, produccion.turnos, evs, []).some((x) => x.que === 'Sacos a peso nominal'));
+});
+test('balance: el total del período es la suma de sus días y de sus turnos', () => {
+  for (const l of produccion.lineas) {
+    const [dia, turno] = tablasBalance(l, produccion.turnos, f.eventos as never, []);
+    for (const k of [4, 5, 7, 8]) { const v = (r: typeof dia) => r!.filas.reduce((s, x) => s + (x[0]!.t === 'Todo el período' ? 0 : x[k]!.v ?? 0), 0); assert.equal(v(dia), dia!.filas[0]![k]!.v); assert.equal(v(turno), dia!.filas[0]![k]!.v); }
+  }
+});
+test('balance: lo envasado en un turno que no llenó silo sale de la línea; en uno que sí llenó no se cuenta dos veces', () => {
+  const t = [{ id: 'a' }, { id: 'b' }], e = (turno_id: string, tipo: string, kg: number, clase: string | null = null): EventoBalance => ({ turno_id, tipo, clase, destino: null, kg, estimada: false });
+  const b = balanceDe(t, [e('a', 'consumo', 100, 'materia_prima'), e('a', 'llenado', 90), e('a', 'envasado', 50), e('b', 'consumo', 30, 'subproducto'), e('b', 'envasado', 28)], true);
+  assert.deepEqual([b.producto, b.directo, b.sale, b.diferencia], [90, 28, 118, 12]);
+  assert.equal(balanceDe([{ id: 'c' }], [e('c', 'envasado', 28)], true).diferencia, null, 'sin entradas no hay diferencia');
+});
+test('balance: un día producido sin entradas anotadas no da una diferencia negativa, y un cuadre exacto se avisa', () => {
+  const l = produccion.lineas[1]!, sin = (f.eventos as unknown as EventoBalance[]).filter((e) => !(e.turno_id === produccion.turnos[2]!.id && e.tipo === 'consumo'));
+  const i = indicadorDiferencia(l, { ...produccion, eventos: sin }, p);
+  assert.equal(i.valor, 0);
+  assert.match(i.nota!, new RegExp(`No cuenta ${kilos(8000)} kg`));
+  const tres = [1, 2, 3].map((n) => ({ ...produccion.turnos[2]!, id: `z${n}`, fecha: mas(HOY, -n), estado: 'aprobado' })), es = tres.flatMap((t): EventoBalance[] => [{ turno_id: t.id, tipo: 'consumo', clase: 'materia_prima', destino: null, kg: 100, estimada: false }, { turno_id: t.id, tipo: 'envasado', clase: null, destino: null, kg: 100, estimada: false }]);
+  assert.ok(faltantes(l, tres, es, []).some((x) => /cuadra exacto/.test(x.que)));
+});
+test('respaldo: lo estimado no se muestra como pesado ni comprobado, y las dos cifras del ERP se ponen juntas', () => {
+  const r = tablaRespaldo(produccion.lineas, produccion.turnos, f.eventos as never).filas;
+  assert.deepEqual(r.map((x) => x.map((c) => c.v ?? null)), [[null, 40000, 0, null, null], [null, null, 12000, null, null]]);
+  assert.equal(r[0]![4]!.t, 'Sin respaldo');
+  assert.equal(tablaDosCifras(produccion.lineas, produccion.cumplimiento), null, 'si coinciden no hay nada que decir');
+  const otra = { ...produccion.cumplimiento!, dias: [...produccion.cumplimiento!.dias, { fecha: HOY, linea_id: f.ids.H, linea: 'Harina integral', plan_kg: null, real_kg: 5000 }] };
+  assert.deepEqual(tablaDosCifras(produccion.lineas, otra as never)!.filas[0]!.map((c) => c.v ?? null), [null, 40000, 45000, 5000]);
+});
+test('merma: HIS-EXT y descarte no se cuentan otra vez', () => {
   assert.equal(mermaKg({ merma_kg: 1000, his_ext_kg: 800, descarte_kg: 200 }), null);
   assert.equal(mermaKg({ merma_kg: 1050, his_ext_kg: 800, descarte_kg: 200 }), 50);
-  const c = indicadorConsumo({ ...produccion.lineas[0]!, soya_kg: 30000, materia_prima_kg: 32000 }, p);
-  assert.deepEqual([c.valor, c.falta], [30000, 'validacion']);
-  assert.match(c.nota!, new RegExp(`${kilos(8000)} kg`));
 });
 test('el envasado de harina va aparte y no suma a la producción', () => {
   const is = seccionesProduccion(produccion, p, HOY).flatMap((s) => s.indicadores ?? []);
@@ -111,6 +154,16 @@ test('disponible: suma variantes en su base, descuenta cada compromiso una vez y
   const i = indicadorDisponible(inventario);
   assert.deepEqual([i.valor, i.falta], [2000, 'validacion']);
   assert.equal(disponibles(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres).find((x) => x.producto === 'Producto B')!.libre, 0, 'lo retenido no se vende');
+});
+test('disponible: la cuenta completa cierra y cada kilo está en un solo estado', () => {
+  const e = escalera(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres);
+  assert.equal(e.total, 33000);
+  assert.equal(e.total, e.retenido + e.analisis + e.produccion + e.otros + e.carga + e.reservado + e.sinReserva);
+  assert.equal(e.sinReserva - e.granelLiberado - e.asignado, e.libre);
+  assert.deepEqual([e.libre, e.granelLibre], [2000, 17000]);
+  const co = [{ ...inventario.compromisos![0]!, por_reservar_kg: 20000, disponible_kg: 9000, faltante_kg: 0 }], x = escalera(inventario.existencias!, co, inventario.bases, inventario.nombres);
+  assert.deepEqual([x.libre, x.envasar, x.granelLibre], [0, 11000, 6000], 'el granel que ya espera un pedido no queda libre');
+  assert.match(indicadorDisponible({ ...inventario, compromisos: co }).nota!, /no tienen pedido/);
 });
 test('silos: el exceso no se compensa con otro silo y el espacio verificado exige un control', () => {
   const is = seccionesInventario(inventario)[0]!.indicadores!;
@@ -153,6 +206,47 @@ test('ventas netas: sin anuladas ni facturas por regularizar, menos notas de cr�
 test('despachos sin salidas no es cero y la cobertura usa cada lote una vez', () => {
   assert.equal(indicadorDespachos(comercial, p).valor, null);
   assert.equal(Math.round(cobVentas(comercial).valor!), 64); // (2000 + 3000 + 4000) de 14000
+});
+const plan = (dias: { fecha: string; kg: number }[], x: Partial<PlanPanel> = {}): PlanPanel => ({ aprobado: { version: 1, congelado_hasta: HOY, dias: dias.map((d) => ({ ...d, linea_id: 'l', producto_id: f.ids.P1, congelado: true })) }, diasLiberacion: new Map([[f.ids.P1, 1]]), producidoHoy: new Map(), bases: inventario.bases, demanda: [], ...x });
+test('pedidos: en sacos, por envasar, por liberar, en el plan y sin plan suman lo pedido, sin contar nada dos veces', () => {
+  const cs = [{ ...f.compromisos[0]!, por_reservar_kg: 10000, disponible_kg: 3000, faltante_kg: 4000, por_liberar_kg: 1000, por_producir_kg: 3000 }, { ...f.compromisos[1]!, por_reservar_kg: 9000, disponible_kg: 0, faltante_kg: 9000, por_producir_kg: 9000 }] as never[];
+  const xs = coberturaPedidos(cs, plan([{ fecha: HOY, kg: 5000 }, { fecha: mas(HOY, -1), kg: 9999 }]), HOY), t = totalCobertura(xs);
+  assert.deepEqual(xs.map((x) => [x.pide, x.sacos, x.envasar, x.liberar, x.plan, x.sinPlan]), [[12000, 5000, 3000, 1000, 3000, 0], [9000, 0, 0, 0, 2000, 7000]]);
+  assert.equal(t.pide, t.sacos + t.envasar + t.liberar + t.plan + t.sinPlan);
+  assert.deepEqual(xs.map((x) => x.nivel), ['alto', 'alto']);
+  assert.match(xs[1]!.motivo, /no están en el plan aprobado/);
+});
+test('pedidos: un plan que se libera después de la entrega llega tarde, y lo producido hoy no se cuenta otra vez', () => {
+  const c = [{ ...f.compromisos[1]!, por_reservar_kg: 4000, disponible_kg: 0, faltante_kg: 4000, por_producir_kg: 4000 }] as never[];
+  assert.equal(coberturaPedidos(c, plan([{ fecha: HOY, kg: 4000 }]), HOY)[0]!.nivel, 'medio');
+  assert.match(coberturaPedidos(c, plan([{ fecha: mas(HOY, 1), kg: 4000 }]), HOY)[0]!.motivo, /liberado recién/);
+  assert.deepEqual(planLiberado(plan([{ fecha: HOY, kg: 4000 }], { producidoHoy: new Map([[f.ids.P1, 1500]]) }), HOY).get(f.ids.P1), [{ listo: mas(HOY, 1), kg: 2500 }]);
+  const vencido = coberturaPedidos([{ ...f.compromisos[0]!, fecha: mas(HOY, -1) }] as never[], plan([]), HOY)[0]!;
+  assert.deepEqual([vencido.nivel, vencido.motivo], ['alto', 'Venció con el producto listo en sacos']);
+});
+test('faltante por fecha: acumula lo pedido y solo cuenta el plan ya liberado ese día', () => {
+  const d = (dias: number, kg: number) => ({ base: f.ids.P1, producto: 'Producto A', fecha: mas(HOY, dias), kg });
+  const x = faltantePorFecha(plan([{ fecha: HOY, kg: 4000 }, { fecha: mas(HOY, 3), kg: 6000 }], { demanda: [d(-2, 5000), d(2, 6000), d(9, 10000)] }), new Map([[f.ids.P1, 3000]]), HOY);
+  assert.deepEqual(x.map((y) => [y.fecha, y.pide, y.plan, y.falta]), [[HOY, 5000, 0, 2000], [mas(HOY, 2), 11000, 4000, 4000], [mas(HOY, 9), 21000, 10000, 8000]]);
+});
+test('pedidos: con el conteo a ciegas solo se ve lo pedido', () => {
+  const t = tablaPedidos(coberturaPedidos(f.compromisos as never, plan([]), HOY), true);
+  assert.equal(t.columnas.length, 5);
+  assert.ok(t.filas.every((x) => x.length === 5));
+});
+test('soya comprada: recibida, existente y por pagar son cosas distintas; sin precio la deuda se desconoce', () => {
+  const t = tablaSoya(finanzas, { ...inventario, materias: [{ nombre: 'Soya de ejemplo', liberadoKg: 5000, enAnalisisKg: 1000 }] } as unknown as DatosInventario);
+  assert.deepEqual(t.filas[0]!.map((c) => c.v ?? null), [null, 2, 19000, 6000, 19000, null, null]);
+  assert.match(t.filas[0]![6]!.t, /Se desconoce/);
+  assert.equal(tablaSoya(finanzas, conteo).filas[0]![3]!.t, 'Oculto por el conteo físico');
+});
+test('resumen: los bloques van en el orden de Gerencia y las ocho tarjetas dicen unidad, estado, comparación y detalle', () => {
+  assert.deepEqual(secciones('resumen', panel).map((s) => s.titulo), ['Situación de la planta', 'Ventas y producción', 'Inventarios y autonomía', 'Liquidez y obligaciones', 'Confiabilidad de los datos', 'Desempeño operativo']);
+  assert.deepEqual(tarjetas(panel).map((i) => i.nombre), ['Ventas netas', 'Producción', 'Inventario disponible', 'Despachos', 'Caja y bancos', 'Cuentas por cobrar', 'Cuentas por pagar', 'Margen bruto']);
+  assert.ok(tarjetas(panel).every((i) => i.unidad && i.corte && i.enlace && (i.valor !== null || i.falta)));
+  assert.equal(capitulos(['resumen'], panel, decisionesDe(panel))[0]!.secciones[1]!.titulo, 'Decisiones prioritarias');
+  assert.equal(comparacionCorta('▲ +10 % contra el tramo comparado', p, false), '▲ +10 % contra el tramo anterior');
+  assert.equal(comparacionCorta(undefined, p, true), 'Saldo de hoy, no se compara');
 });
 test('finanzas: nada es definitivo con saldos, facturas o precios pendientes', () => {
   assert.deepEqual([indicadorCaja(finanzas).valor, indicadorCaja(finanzas).falta], [25000, 'validacion']);
@@ -200,6 +294,8 @@ test('decisiones: primero Calidad, un renglón por asunto y se distingue quién 
   assert.match(d.find((x) => x.id === 'pedido_en_riesgo')!.titulo, /^2 pedidos/);
   assert.equal(d.find((x) => x.id === 'cxc_anticipado_sin_pago')!.naturaleza, 'gerencia');
   assert.equal(d.find((x) => x.id === 'seguimiento_escalado')!.naturaleza, 'operativa');
+  assert.deepEqual([d.find((x) => x.id === 'seguimiento_escalado')!.destino, d.find((x) => x.id === 'cxc_anticipado_sin_pago')!.destino], ['area', 'gerencia']);
+  assert.equal(decisiones([{ ...lista[0]!, mio: true }])[0]!.destino, 'usted');
   assert.ok(d.every((x) => x.responsable && x.plazo && x.consecuencia && x.enlace));
   assert.equal(MAX_DECISIONES, 5);
   assert.deepEqual(decisiones([]), []);

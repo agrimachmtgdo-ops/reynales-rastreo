@@ -45,19 +45,22 @@ export interface Indicador {
 
 export interface CeldaTabla { t: string; /** Valor para el Excel; sin él se exporta el texto. */ v?: number | null; tono?: Tono; enlace?: string }
 export interface Columna { t: string; der?: boolean }
-export interface Tabla { id: string; titulo: string; nota?: string; columnas: Columna[]; filas: CeldaTabla[][]; vacio: string; enlace?: { t: string; href: string } }
+export interface Tabla { id: string; titulo: string; nota?: string; columnas: Columna[]; filas: CeldaTabla[][]; vacio: string; enlace?: { t: string; href: string }; /** Detalle largo: se dibuja cerrado. */ plegada?: boolean }
 
-/** Barras por día: lo real y su meta. Un día sin meta queda sin raya, no con meta cero. */
-export interface Grafico { id: string; titulo: string; nota?: string; unidad: Unidad; real: string; meta: string; puntos: { etiqueta: string; real: number | null; meta: number | null; estimado?: boolean }[] }
+/** Barras por día: lo real y su meta. Un día sin meta queda sin raya, no con meta cero. `meta` null: no se compara con nada. */
+export interface Grafico { id: string; titulo: string; nota?: string; unidad: Unidad; real: string; meta: string | null; puntos: { etiqueta: string; real: number | null; meta: number | null; estimado?: boolean }[] }
 
 export type Naturaleza = 'gerencia' | 'operativa';
+/** A quién le toca: a la persona que mira, a Gerencia como cargo o a un área. No se mezclan. */
+export type Destino = 'usted' | 'gerencia' | 'area';
+export const DESTINO: Record<Destino, string> = { usted: 'Asignado a usted', gerencia: 'Dirigido a Gerencia', area: 'Tarea del área' };
 export interface Decision {
-  id: string; titulo: string; naturaleza: Naturaleza; area: string; responsable: string; plazo: string; vencido: boolean; consecuencia: string; enlace: string; accion: string;
+  id: string; titulo: string; naturaleza: Naturaleza; destino: Destino; area: string; responsable: string; plazo: string; vencido: boolean; consecuencia: string; enlace: string; accion: string;
   /** Orden: riesgo de Calidad, impacto, urgencia y fecha. Menor va primero. */
   orden: [calidad: number, impacto: number, urgencia: number, fecha: string];
 }
 
-export interface Seccion { titulo: string; nota?: string; indicadores?: Indicador[]; graficos?: Grafico[]; tablas?: Tabla[] }
+export interface Seccion { titulo: string; nota?: string; enlace?: { t: string; href: string }; indicadores?: Indicador[]; graficos?: Grafico[]; tablas?: Tabla[] }
 export interface Fuente { nombre: string; dato: string; estado: 'leida' | 'error' | 'acceso' | 'conteo' }
 
 const n = (v: number, d: number) => v.toLocaleString('es-BO', { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -81,7 +84,7 @@ export const etiqueta = (i: Pick<Indicador, 'valor' | 'certeza' | 'falta'>) => (
 /** Número de la base o null. Un vacío no es cero. */
 export const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 export const suma = (xs: (number | null | undefined)[]) => xs.reduce<number>((a, x) => a + (Number(x) || 0), 0);
-export const kgCelda = (v: number | null | undefined, falta: Falta = 'registro'): CeldaTabla => (v == null ? { t: FALTA[falta], v: null, tono: 'neutro' } : { t: `${Math.round(v).toLocaleString('es-BO')} kg`, v: Math.round(v) });
+export const kgCelda = (v: number | null | undefined, falta: Falta = 'registro'): CeldaTabla => (v == null ? { t: FALTA[falta], v: null, tono: 'neutro' } : { t: `${(Math.round(v) || 0).toLocaleString('es-BO')} kg`, v: Math.round(v) || 0 });
 
 /** Lo que falta, sin cifra: para una fuente que no se pudo leer, sin permiso o cerrada por el conteo. */
 export const sinCifra = (base: Omit<Indicador, 'valor' | 'falta' | 'nota'>, falta: Falta, nota: string): Indicador => ({ ...base, valor: null, falta, nota, tono: 'neutro' });

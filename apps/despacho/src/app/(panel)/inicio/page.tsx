@@ -5,14 +5,14 @@ import { conFiltros } from '@/lib/carteras';
 import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/lib/panel/asistente';
 import type { Seccion } from '@/lib/panel/modelo';
 import { leerPanel, vePanel } from '@/lib/panel/panelServidor';
-import { COMPARACIONES, PERIODOS, leerPeriodo, parametros, textoComparacion, textoTramo } from '@/lib/panel/periodo';
+import { leerPeriodo, parametros, textoTramo } from '@/lib/panel/periodo';
 import { APOYOS, MAX_DECISIONES, PARTES, VISTAS, decisionesDe, esVista, leerVista, nombreVista, secciones, tarjetas } from '@/lib/panel/vistas';
-import { nombrePerfiles } from '@/lib/perfiles';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import Trabajo from '../pendientes/Trabajo';
-import { Decisiones, SeccionPanel } from './Piezas';
+import FiltroPeriodo from './FiltroPeriodo';
+import { Decisiones, EstadoInformacion, SeccionPanel, TarjetaPrincipal } from './Piezas';
 import './inicio.css';
 
 export const dynamic = 'force-dynamic';
@@ -32,37 +32,34 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   const planta = (empresa as { ciudad: string | null } | null)?.ciudad?.split(',')[0]?.trim() || 'Planta';
   const fijos = parametros(p), ir = (x: Record<string, string | undefined>) => conFiltros('/inicio', { vista: vista === 'resumen' ? undefined : vista, ...fijos, ...x });
   const conPeriodo = vista !== 'pendientes';
-  const decisiones = d ? decisionesDe(d) : [];
+  const decisiones = d ? decisionesDe(d) : [], ss = d && deVista ? secciones(vista, d) : [], lista = d?.pendientes?.lista ?? [];
+  const pendientes = (g?: string) => conFiltros('/inicio', { vista: 'pendientes', ...fijos, g });
+  // Lo que cambia cómo se lee el panel queda a la vista; las explicaciones van en «Estado de la información».
+  const avisos = d ? [...d.fuentes.filter((f) => f.estado === 'error').map((f) => `${f.nombre}: ${f.dato.toLowerCase()}.`), ...(d.fuentes.some((f) => f.estado === 'conteo') ? ['Hay un conteo físico abierto: los saldos están ocultos.'] : [])] : [];
 
   return (
     <div className="pg">
       <AvisoLectura />
       <header className="pg-cabeza">
-        <div><h1>{vista === 'resumen' ? 'Centro de control gerencial' : nombreVista(vista)}</h1><p>Planta {planta} · {nombrePerfiles(permisos.perfiles)}</p></div>
+        <div><h1>{vista === 'resumen' ? 'Centro de control gerencial' : nombreVista(vista)}</h1><p>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</p></div>
+        {conPeriodo && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} />}
         <div className="pg-accesos">{APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir({ vista: a.id })} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}</div>
       </header>
       <nav className="pg-vistas" aria-label="Vistas del Inicio">
-        {VISTAS.map((x) => <Link key={x.id} href={conFiltros('/inicio', { vista: x.id === 'resumen' ? undefined : x.id, ...fijos })} aria-current={vista === x.id ? 'page' : undefined}>{x.texto}</Link>)}
+        {VISTAS.map((x) => <Link key={x.id} href={conFiltros('/inicio', { vista: x.id === 'resumen' ? undefined : x.id, ...fijos })} aria-current={vista === x.id ? 'page' : undefined}>{x.corto}</Link>)}
       </nav>
-      {conPeriodo && (
-        <section className="pg-periodo" aria-label="Período y comparación">
-          <div className="pg-opciones">
-            <nav className="pg-grupo" aria-label="Período">{PERIODOS.map((x) => <Link key={x.id} href={ir({ periodo: x.id, desde: x.id === 'rango' ? p.desde : undefined, hasta: x.id === 'rango' ? p.hasta : undefined })} aria-current={p.clave === x.id ? 'true' : undefined}>{x.texto}</Link>)}</nav>
-            <nav className="pg-grupo" aria-label="Comparar con">{COMPARACIONES.map((x) => <Link key={x.id} href={ir({ comparar: x.id === 'anterior' ? undefined : x.id })} aria-current={p.comparar === x.id ? 'true' : undefined}>{x.texto}</Link>)}</nav>
-            {p.clave === 'rango' && (
-              <form className="pg-rango" action="/inicio">
-                {Object.entries({ vista, periodo: 'rango', comparar: p.comparar }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-                <label>Desde<input type="date" name="desde" defaultValue={p.desde} max={hoy} required /></label><label>Hasta<input type="date" name="hasta" defaultValue={p.hasta} max={hoy} required /></label><button className="boton secundario">Ver</button>
-              </form>
-            )}
-          </div>
-          <p className="pg-tramo"><strong>{textoTramo(p)}.</strong> <span>{textoComparacion(p)} Los saldos y los pendientes son los de ahora, no los del período.</span></p>
-          {d && <ul className="pg-fuentes" aria-label="Última actualización por fuente">{d.fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>}
-        </section>
-      )}
+      {avisos.length > 0 && <p className="aviso-alerta" role="alert">{avisos.join(' ')}</p>}
       {vista === 'pendientes' && <Trabajo supabase={supabase} permisos={permisos} base="/inicio" fijos={{ vista: 'pendientes', ...fijos }} filtros={{ f: uno(sp.f), m: uno(sp.m), p: uno(sp.p), q: uno(sp.q), r: uno(sp.r), g: uno(sp.g), t: uno(sp.t) }} />}
-      {d && vista === 'resumen' && <Decisiones lista={decisiones.slice(0, MAX_DECISIONES)} total={d.pendientes?.lista.length ?? 0} conError={!d.pendientes || d.pendientes.sinLeer.length > 0} bandeja={conFiltros('/inicio', { vista: 'pendientes', ...fijos })} />}
-      {d && deVista && secciones(vista, d).map((s, i) => <SeccionPanel key={s.titulo} s={s} oculto={vista === 'riesgos' && i === 0} />)}
+      {d && vista === 'resumen' && (
+        <>
+          <section aria-label="Indicadores gerenciales" className="pg-kpis">{ss[0]!.indicadores!.map((i) => <TarjetaPrincipal key={i.id} i={i} p={p} />)}</section>
+          <EstadoInformacion indicadores={ss[0]!.indicadores!} fuentes={d.fuentes} p={p} />
+          <Decisiones lista={decisiones.slice(0, MAX_DECISIONES)} total={lista.length} conError={!d.pendientes || d.pendientes.sinLeer.length > 0} bandeja={pendientes()}
+            reparto={[{ destino: 'usted', n: lista.filter((x) => x.mio).length, href: pendientes('mio') }, { destino: 'gerencia', n: lista.filter((x) => !x.mio && (x.paraGerencia || x.porDesignar)).length }, { destino: 'area', n: lista.filter((x) => !x.mio && !x.paraGerencia && !x.porDesignar).length }]} />
+        </>
+      )}
+      {(vista === 'resumen' ? ss.slice(1) : ss).map((s, i) => <SeccionPanel key={s.titulo} s={s} oculto={vista === 'riesgos' && i === 0} />)}
+      {d && deVista && vista !== 'resumen' && ss.some((s) => s.indicadores?.length) && <EstadoInformacion indicadores={ss.flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />}
       {d && vista === 'asistente' && <Asistente pregunta={uno(sp.pregunta)} fijos={fijos} contenido={secciones('resumen', d)} decisiones={decisiones} />}
       {d && vista === 'informes' && <Informes sp={sp} fijos={fijos} planta={planta} periodo={textoTramo(p)} indicadores={tarjetas(d)} decisiones={decisiones} />}
     </div>
@@ -73,7 +70,7 @@ function Asistente({ pregunta, fijos, contenido, decisiones }: { pregunta?: stri
   const r = pregunta ? responder(pregunta, contenido, decisiones) : null;
   return (
     <section className="pg-seccion">
-      <p className="pg-nota">Responde con reglas fijas y los datos de este panel. Es una simulación local: no usa inteligencia artificial y nada sale del ERP.</p>
+      <p className="pg-nota"><strong>Basado en reglas.</strong> Busca palabras en su pregunta y responde con los datos de este panel. No usa inteligencia artificial y nada sale del ERP.</p>
       <form className="pg-pregunta" action="/inicio" role="search">
         {Object.entries({ vista: 'asistente', ...fijos }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input name="pregunta" defaultValue={pregunta ?? ''} maxLength={MAX_PREGUNTA} aria-label="Pregunta" placeholder="Escriba su pregunta" required /><button className="boton">Preguntar</button>

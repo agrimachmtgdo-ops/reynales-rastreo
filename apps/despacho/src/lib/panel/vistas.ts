@@ -5,19 +5,19 @@
 import type { Tiempos } from '../alarmasTiempos.ts';
 import { resumenCumplimiento } from '../planAprobado.ts';
 import type { Pendiente } from '../trabajo.ts';
-import { indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorVentas, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
+import { graficoVentas, indicadorCobertura as coberturaVentas, indicadorDespachos, indicadorPorFacturar, indicadorVentas, seccionesComercial, tablaAvisos, type DatosComercial } from './comercial.ts';
 import { decisiones, seccionRiesgos } from './decisiones.ts';
 import { seccionesDesempeno, type DatosDesempeno } from './desempeno.ts';
-import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
-import { indicadorCobertura, indicadorDisponible, seccionesInventario, type DatosInventario } from './inventario.ts';
-import { cifra, sinCifra, type Decision, type Fuente, type Indicador, type Seccion } from './modelo.ts';
+import { indicadorCaja, indicadorCobrar, indicadorMargen, indicadorPagar, indicadorSinPrecio, indicadoresLiquidez, seccionesFinanzas, type DatosFinanzas } from './finanzas.ts';
+import { indicadorAutonomia, indicadorCobertura, indicadorDisponible, seccionesInventario, type DatosInventario } from './inventario.ts';
+import { DESTINO, cifra, sinCifra, type Decision, type Fuente, type Grafico, type Indicador, type Seccion } from './modelo.ts';
 import { textoTramo, type Periodo } from './periodo.ts';
 import { graficosPlan, indicadorPlan, indicadorProduccion, producidoKg, seccionesProduccion, type DatosProduccion } from './produccion.ts';
 import { riesgos } from './riesgos.ts';
 
 export const VISTAS = [
-  { id: 'resumen', texto: 'Resumen ejecutivo' }, { id: 'produccion', texto: 'Producción' }, { id: 'inventario', texto: 'Inventario y Calidad' }, { id: 'comercial', texto: 'Comercial y Logística' },
-  { id: 'finanzas', texto: 'Finanzas y rentabilidad' }, { id: 'pendientes', texto: 'Pendientes' }, { id: 'desempeno', texto: 'Desempeño y confiabilidad' }, { id: 'riesgos', texto: 'Riesgos' },
+  { id: 'resumen', texto: 'Resumen ejecutivo', corto: 'Resumen' }, { id: 'produccion', texto: 'Producción', corto: 'Producción' }, { id: 'inventario', texto: 'Inventario y Calidad', corto: 'Inventario y Calidad' }, { id: 'comercial', texto: 'Comercial y Logística', corto: 'Comercial y Logística' },
+  { id: 'finanzas', texto: 'Finanzas y rentabilidad', corto: 'Finanzas' }, { id: 'pendientes', texto: 'Pendientes', corto: 'Pendientes' }, { id: 'desempeno', texto: 'Desempeño y confiabilidad', corto: 'Desempeño' }, { id: 'riesgos', texto: 'Riesgos', corto: 'Riesgos' },
 ] as const;
 export type Vista = (typeof VISTAS)[number]['id'];
 /** Pantallas de apoyo del Inicio: no son vistas de información. */
@@ -27,10 +27,10 @@ export const leerVista = (v: string | undefined): Vista | Apoyo => (VISTAS.some(
 export const esVista = (v: string): v is Vista => VISTAS.some((x) => x.id === v);
 export const nombreVista = (v: string) => [...VISTAS, ...APOYOS].find((x) => x.id === v)?.texto ?? 'Resumen ejecutivo';
 
-export type Parte = 'produccion' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno';
+export type Parte = 'produccion' | 'balance' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno';
 /** Qué se lee en cada vista: no se consulta lo que no se va a mostrar. */
 export const PARTES: Record<Vista, Parte[]> = {
-  resumen: ['produccion', 'inventario', 'comercial', 'finanzas', 'pendientes'], produccion: ['produccion'], inventario: ['inventario'], comercial: ['comercial', 'pendientes'], finanzas: ['finanzas'],
+  resumen: ['produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['produccion', 'balance'], inventario: ['inventario'], comercial: ['comercial', 'pendientes'], finanzas: ['finanzas', 'inventario'],
   pendientes: ['pendientes'], desempeno: ['desempeno', 'inventario'], riesgos: ['produccion', 'inventario', 'finanzas', 'pendientes'],
 };
 
@@ -49,13 +49,13 @@ export function tarjetaProduccion(d: DatosProduccion | null, p: Periodo): Indica
   if (!con.length) return sinCifra(base, 'registro', 'No hay turnos registrados en el período.');
   const [a, ...resto] = con, x = indicadorProduccion(a!, d.previas?.find((l) => l.linea_id === a!.linea_id), p);
   return { ...x, id: 'produccion', nombre: 'Producción', alcance: a!.linea, enlace: '/inicio?vista=produccion', falta: con.some((l) => Number(l.provisionales) > 0) ? 'validacion' : undefined,
-    ademas: resto.map((l) => `y ${cifra(producidoKg(l)!, 'kg')} de ${l.linea.toLowerCase()}, ${l.estimado ? 'estimados' : 'declarados'}`).join('; ') || undefined, nota: a!.estimado ? 'La harina se calcula por horas; no es un peso.' : x.nota };
+    ademas: `de ${a!.linea.toLowerCase()}${resto.length ? '; aparte, ' : ''}` + resto.map((l) => `${cifra(producidoKg(l)!, 'kg')} de ${l.linea.toLowerCase()}, ${l.estimado ? 'estimados' : 'declarados'}`).join('; '), nota: a!.estimado ? 'La harina se calcula por horas; no es un peso.' : x.nota };
 }
 
 export function tarjetas(d: DatosPanel): Indicador[] {
   const p = d.periodo, falta = (id: string, nombre: string): Indicador => sinCifra({ id, nombre, unidad: 'casos', certeza: 'calculado', alcance: '', fuente: '', corte: '' }, 'lectura', 'No se pudo leer.');
   return [
-    d.comercial ? indicadorVentas(d.comercial, p) : falta('ventas', 'Ventas netas'), tarjetaProduccion(d.produccion, p), d.inventario ? indicadorDisponible(d.inventario) : falta('disponible', 'Disponible para la venta'),
+    d.comercial ? indicadorVentas(d.comercial, p) : falta('ventas', 'Ventas netas'), tarjetaProduccion(d.produccion, p), d.inventario ? indicadorDisponible(d.inventario) : falta('disponible', 'Inventario disponible'),
     d.comercial ? indicadorDespachos(d.comercial, p) : falta('despachos', 'Despachos'),
     ...(d.finanzas ? [indicadorCaja(d.finanzas), indicadorCobrar(d.finanzas), indicadorPagar(d.finanzas), indicadorMargen(d.finanzas, p)] : [falta('caja', 'Caja y bancos'), falta('cobrar', 'Cuentas por cobrar'), falta('pagar', 'Cuentas por pagar'), falta('margen', 'Margen bruto')]),
   ];
@@ -69,20 +69,34 @@ export function secciones(vista: Vista, d: DatosPanel): Seccion[] {
     case 'produccion': return d.produccion && !d.produccion.error ? seccionesProduccion(d.produccion, p, d.hoy) : sin('Producción');
     case 'inventario': return d.inventario ? seccionesInventario(d.inventario) : sin('Inventario y Calidad');
     case 'comercial': return d.comercial ? seccionesComercial(d.comercial, p, d.pendientes?.lista ?? []) : sin('Comercial y Logística');
-    case 'finanzas': return d.finanzas ? seccionesFinanzas(d.finanzas, p) : sin('Finanzas y rentabilidad');
+    case 'finanzas': return d.finanzas ? seccionesFinanzas(d.finanzas, p, d.inventario) : sin('Finanzas y rentabilidad');
     case 'pendientes': return [{ titulo: 'Pendientes', tablas: [tablaPendientes(d.pendientes?.lista ?? [])] }];
     case 'desempeno': return [...(d.desempeno ? seccionesDesempeno(d.desempeno, p) : sin('Desempeño')), ...(d.inventario ? [{ titulo: 'Confiabilidad de los registros', indicadores: [indicadorCobertura(d.inventario)] }] : [])];
     case 'riesgos': return d.inventario && d.finanzas ? [seccionRiesgos(riesgos({ pendientes: d.pendientes?.lista ?? [], pendientesLeidos: !!d.pendientes && !d.pendientes.sinLeer.includes('las alarmas'), inventario: d.inventario, lineas: d.produccion?.lineas ?? null,
       planPct: d.produccion?.cumplimiento ? resumenCumplimiento(d.produccion.cumplimiento, d.hoy).totalPct : null, finanzas: d.finanzas, periodo: p }))] : sin('Riesgos');
-    default: return [
-      { titulo: 'Situación de la planta', indicadores: tarjetas(d) },
-      { titulo: 'Producción contra el plan', indicadores: [indicadorPlan(d.produccion?.cumplimiento ?? null, d.hoy, p), ...(d.comercial ? [coberturaVentas(d.comercial)] : []), ...(d.inventario ? [indicadorCobertura(d.inventario)] : [])], graficos: d.produccion ? graficosPlan(d.produccion.cumplimiento, d.produccion.lineas) : [] },
-    ];
+    default: return resumen(d);
   }
+}
+/** Bloques del resumen, en el orden que fijó Gerencia. Las decisiones van entre el primero y el segundo. */
+function resumen(d: DatosPanel): Seccion[] {
+  const p = d.periodo, inv = d.inventario, com = d.comercial, fin = d.finanzas, pr = d.produccion;
+  const elegir = (ss: Seccion[], ids: string[]) => { const is = ss.flatMap((s) => s.indicadores ?? []); return ids.map((id) => is.find((i) => i.id === id)).filter((i): i is Indicador => !!i); };
+  const porAprobar = pr && !pr.error ? pr.lineas.reduce((s, l) => s + (Number(l.provisionales) || 0), 0) : null, turnos = pr?.lineas.reduce((s, l) => s + (Number(l.turnos) || 0), 0) ?? 0;
+  const base = { id: 'por-aprobar', nombre: 'Turnos sin aprobar', unidad: 'casos' as const, certeza: 'documentos' as const, alcance: `De ${turnos} turnos del período`, fuente: 'Turnos de planta', corte: textoTramo(p), enlace: '/produccion/turnos?estado=atender' };
+  const integridad = d.pendientes ? d.pendientes.lista.filter((x) => x.tipo === 'integridad').length : null, baseI = { id: 'no-coinciden', nombre: 'Registros que no coinciden', unidad: 'casos' as const, certeza: 'documentos' as const, alcance: 'Avisos abiertos entre módulos', fuente: 'Centro de alarmas', corte: 'Situación actual', enlace: '/inicio?vista=pendientes&t=integridad' };
+  return [
+    { titulo: 'Situación de la planta', indicadores: tarjetas(d) },
+    { titulo: 'Ventas y producción', graficos: [...(com ? [graficoVentas(com)].filter((g): g is Grafico => !!g) : []), ...(pr ? graficosPlan(pr.cumplimiento, pr.lineas) : [])] },
+    { titulo: 'Inventarios y autonomía', enlace: { t: 'Abrir Inventario y Calidad', href: '/inicio?vista=inventario' }, indicadores: [...(com ? [coberturaVentas(com)] : []), ...(inv ? [...elegir(seccionesInventario(inv), ['granel', 'libre']), indicadorAutonomia(inv)] : [])] },
+    { titulo: 'Liquidez y obligaciones', enlace: { t: 'Abrir Finanzas', href: '/inicio?vista=finanzas' }, indicadores: fin?.acceso ? [...indicadoresLiquidez(fin), indicadorSinPrecio(fin), ...(com ? [indicadorPorFacturar(com)] : [])] : [], nota: fin && !fin.acceso ? 'Su cargo no ve las finanzas.' : undefined },
+    { titulo: 'Confiabilidad de los datos', indicadores: [...(inv ? [indicadorCobertura(inv)] : []), porAprobar === null ? sinCifra(base, 'lectura', 'No se pudieron leer los turnos.') : { ...base, valor: porAprobar, tono: porAprobar > 0 ? 'atencion' : 'bien' },
+      integridad === null ? sinCifra(baseI, 'lectura', 'No se pudieron leer los avisos.') : { ...baseI, valor: integridad, tono: integridad > 0 ? 'atencion' : 'bien' }] },
+    { titulo: 'Desempeño operativo', enlace: { t: 'Abrir Desempeño', href: '/inicio?vista=desempeno' }, indicadores: [indicadorPlan(pr?.cumplimiento ?? null, d.hoy, p), ...(d.desempeno ? elegir(seccionesDesempeno(d.desempeno, p), ['a-tiempo', 'tardios', 'corregidos']) : [])] },
+  ];
 }
 function tablaPendientes(lista: Pendiente[]) { return { ...tablaAvisos('pendientes', 'Pendientes de la planta', lista, [...new Set(lista.map((p) => p.modulo))]), nota: undefined, enlace: { t: 'Abrir la bandeja', href: '/pendientes' } }; }
 
 /** Las decisiones como tabla, para el Excel y el PDF. */
 export const tablaDecisiones = (ds: Decision[]): Seccion => ({ titulo: 'Decisiones prioritarias', tablas: [{ id: 'decisiones', titulo: 'Decisiones prioritarias', nota: 'Orden: riesgo de Calidad, impacto, urgencia y fecha.',
-  columnas: [{ t: 'Asunto' }, { t: 'Tipo' }, { t: 'Responsable' }, { t: 'Plazo' }, { t: 'Si no se resuelve' }], vacio: 'No hay decisiones pendientes.',
-  filas: ds.map((x) => [{ t: x.titulo, enlace: x.enlace }, { t: x.naturaleza === 'gerencia' ? 'Decide Gerencia' : 'Tarea del área' }, { t: x.responsable }, { t: x.plazo, tono: x.vencido ? 'alerta' as const : undefined }, { t: x.consecuencia }]) }] });
+  columnas: [{ t: 'Asunto' }, { t: 'A quién le toca' }, { t: 'Responsable' }, { t: 'Plazo' }, { t: 'Si no se resuelve' }], vacio: 'No hay decisiones pendientes.',
+  filas: ds.map((x) => [{ t: x.titulo, enlace: x.enlace }, { t: DESTINO[x.destino] }, { t: x.responsable }, { t: x.plazo, tono: x.vencido ? 'alerta' as const : undefined }, { t: x.consecuencia }]) }] });

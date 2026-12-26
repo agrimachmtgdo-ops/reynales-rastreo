@@ -5,15 +5,20 @@
 import { fechaBo } from '../fechas.ts';
 import type { FilaCartera } from '../carteras.ts';
 import { filasDe, sumarDias, type Prevision } from '../prevision.ts';
-import { cifra, sinCifra, suma, type Indicador, type Seccion, type Tabla } from './modelo.ts';
+import { FALTA, cifra, kgCelda, sinCifra, suma, type Indicador, type Seccion, type Tabla } from './modelo.ts';
+import { saldosOcultos, type DatosInventario } from './inventario.ts';
 import type { Periodo } from './periodo.ts';
 import { textoTramo } from './periodo.ts';
+
+export interface LoteSoya { numero: number; producto: string; camiones: number; kilos: number; precio_t: number | null; monto: number | null; moneda: 'BOB' | 'USD' | null; pagado: number }
 
 export interface DatosFinanzas {
   /** false: el usuario no ve finanzas. */
   acceso: boolean;
   totales: { BOB: number; USD: number } | null; tc: number | null; cobertura: string | null;
   cobrar: FilaCartera[] | null; pagar: FilaCartera[] | null; soyaSinPrecio: { lotes: number; kg: number } | null; porFacturar: number | null;
+  /** Lotes de compra de soya; null: no se pudieron leer. */
+  soya?: LoteSoya[] | null;
   prevision: Prevision | null; costosAprobados: number | null; leido: string;
 }
 const total = (fs: FilaCartera[], m: 'BOB' | 'USD', k: 'saldo' | 'vencido') => Math.round(suma(fs.filter((f) => f.moneda === m).map((f) => f[k])) * 100) / 100;
@@ -23,7 +28,7 @@ export function indicadorCaja(d: DatosFinanzas): Indicador {
   const base = { id: 'caja', nombre: 'Caja y bancos', unidad: 'BOB' as const, certeza: 'libros' as const, alcance: 'Todas las cuentas y cajas registradas', fuente: 'Resumen financiero', corte: `Saldo al ${d.leido}`, enlace: '/erp/posicion' };
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.totales) return sinCifra(base, 'lectura', 'No se pudo leer la posición.');
-  return { ...base, valor: d.totales.BOB, ademas: `y ${cifra(d.totales.USD, 'USD')}`, falta: d.cobertura ? 'validacion' : undefined, nota: d.cobertura ? d.cobertura.replace(/^Cobertura incompleta: /, 'Incompleto: ').split('. ')[0]!.replace(/\.?$/, '.') : undefined, tono: 'neutro' };
+  return { ...base, valor: d.totales.BOB, ademas: `y ${cifra(d.totales.USD, 'USD')}`, falta: d.cobertura ? 'validacion' : undefined, nota: d.cobertura ? d.cobertura.replace(/^Cobertura incompleta: /, 'Incompleto: ').split('. ')[0]!.replace(/\.?$/, '. Es lo registrado, no todo el dinero.') : undefined, tono: 'neutro' };
 }
 export function indicadorCobrar(d: DatosFinanzas): Indicador {
   const base = { id: 'cobrar', nombre: 'Cuentas por cobrar', unidad: 'BOB' as const, certeza: 'documentos' as const, alcance: 'Saldo de facturas y notas abiertas', fuente: 'Cuentas por cobrar', corte: `Saldo al ${d.leido}`, enlace: '/erp/cobros' };
@@ -64,6 +69,26 @@ export function margen(ventas: { neto: number; costo: number | null }[]): { marg
   return { margen: Math.round(m * 100) / 100, pct: neto ? (m / neto) * 100 : null, sinCosto };
 }
 
+/**
+ * Soya comprada: cuatro cosas distintas. Lo recibido es acumulado; la existencia es lo que queda hoy; sin precio no hay deuda calculable,
+ * y una deuda que no se puede calcular no es una deuda de cero.
+ */
+export function tablaSoya(d: DatosFinanzas, inv: DatosInventario | null): Tabla {
+  const oculto = inv ? saldosOcultos(inv) : null, hoy = (producto: string): { t: string; v: number | null } => {
+    if (oculto) return { t: FALTA[oculto.falta], v: null };
+    const m = inv?.materias?.find((x) => x.nombre === producto);
+    return m ? { t: kgCelda(m.liberadoKg + m.enAnalisisKg).t, v: Math.round(m.liberadoKg + m.enAnalisisKg) } : { t: 'Sin dato', v: null };
+  };
+  return {
+    id: 'soya-comprada', titulo: 'Soya: recibida, existente y por pagar', nota: 'Recibida es todo lo que entró en el lote de compra. La existencia de hoy es lo que queda después de usarla. Sin precio aprobado no se puede calcular la deuda.',
+    columnas: [{ t: 'Lote de compra' }, { t: 'Camiones', der: true }, { t: 'Recibida', der: true }, { t: 'Existencia de hoy', der: true }, { t: 'Sin precio', der: true }, { t: 'Pagado', der: true }, { t: 'Por pagar', der: true }],
+    filas: (d.soya ?? []).map((x) => { const sin = x.monto === null || !x.moneda, m = x.moneda ?? 'BOB'; return [
+      { t: `Lote ${x.numero}, ${x.producto.toLowerCase()}` }, { t: String(x.camiones), v: x.camiones }, kgCelda(x.kilos), hoy(x.producto), sin ? { ...kgCelda(x.kilos), tono: 'atencion' as const } : kgCelda(0),
+      x.pagado > 0 ? { t: cifra(x.pagado, m), v: x.pagado } : { t: 'Ningún pago registrado', v: null }, sin ? { t: 'Se desconoce: falta el precio', v: null, tono: 'alerta' as const } : { t: cifra(x.monto! - x.pagado, m), v: x.monto! - x.pagado }]; }),
+    vacio: 'No hay lotes de compra de soya.', enlace: { t: 'Abrir soya por lote', href: '/erp/soya' },
+  };
+}
+
 export interface Horizonte { dias: number; hasta: string; inicial: number; cobros: number; egresos: number; final: number }
 /** Caja hoy, a 7 y a 30 días. Cada horizonte parte del saldo de hoy: no se acumulan entre sí. Solo cuenta lo que tiene fecha y documento. */
 export function liquidez(p: Prevision, moneda: 'BOB' | 'USD', horizontes = [1, 7, 30]): Horizonte[] {
@@ -75,7 +100,25 @@ export function liquidez(p: Prevision, moneda: 'BOB' | 'USD', horizontes = [1, 7
   });
 }
 
-function tablaLiquidez(d: DatosFinanzas): Tabla {
+/** Saldo proyectado a 7 y 30 días, en bolivianos. Provisional mientras una cuenta no tenga su saldo inicial aprobado. */
+export function indicadoresLiquidez(d: DatosFinanzas): Indicador[] {
+  if (!d.acceso) return [];
+  return [7, 30].map((dias): Indicador => {
+    const base = { id: `liquidez-${dias}`, nombre: `Liquidez a ${dias} días`, unidad: 'BOB' as const, certeza: 'calculado' as const, alcance: 'Saldo de hoy, más cobros y menos egresos con fecha', fuente: 'Previsión de efectivo', corte: `Saldo al ${d.leido}`, enlace: '/erp/prevision' };
+    if (!d.prevision) return sinCifra(base, 'lectura', 'No se pudo leer la previsión.');
+    const h = liquidez(d.prevision, 'BOB', [dias])[0]!, falta = d.soyaSinPrecio && d.soyaSinPrecio.lotes > 0;
+    return { ...base, valor: h.final, falta: d.prevision.sin_apertura > 0 || falta ? 'validacion' : undefined, meta: `Entran ${cifra(h.cobros, 'BOB')}, salen ${cifra(h.egresos, 'BOB')}`, nota: falta ? 'No incluye la soya sin precio.' : undefined, tono: h.final < 0 ? 'alerta' : 'neutro' };
+  });
+}
+/** Kilos comprados sin precio: una obligación que existe y todavía no se puede calcular. */
+export function indicadorSinPrecio(d: DatosFinanzas): Indicador {
+  const base = { id: 'sin-precio', nombre: 'Soya recibida sin precio', unidad: 'kg' as const, certeza: 'documentos' as const, alcance: 'Acumulado recibido, no es la existencia de hoy', fuente: 'Soya por lote', corte: `Al ${d.leido}`, enlace: '/erp/soya' };
+  if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
+  if (!d.soyaSinPrecio) return sinCifra(base, 'lectura', 'No se pudieron leer los lotes.');
+  return { ...base, valor: d.soyaSinPrecio.kg, meta: `${d.soyaSinPrecio.lotes} ${d.soyaSinPrecio.lotes === 1 ? 'lote' : 'lotes'}`, nota: d.soyaSinPrecio.lotes ? 'Hay una deuda que no se puede calcular.' : undefined, tono: d.soyaSinPrecio.lotes ? 'alerta' : 'bien' };
+}
+
+export function tablaLiquidez(d: DatosFinanzas): Tabla {
   const p = d.prevision!;
   return {
     id: 'liquidez', titulo: 'Liquidez proyectada', columnas: [{ t: 'Moneda' }, { t: 'Horizonte' }, { t: 'Hasta' }, { t: 'Saldo de hoy', der: true }, { t: 'Cobros previstos', der: true }, { t: 'Egresos previstos', der: true }, { t: 'Saldo proyectado', der: true }],
@@ -99,11 +142,12 @@ function tablaRentabilidad(d: DatosFinanzas): Tabla {
   };
 }
 
-export function seccionesFinanzas(d: DatosFinanzas, p: Periodo): Seccion[] {
+export function seccionesFinanzas(d: DatosFinanzas, p: Periodo, inv: DatosInventario | null = null): Seccion[] {
   if (!d.acceso) return [{ titulo: 'Finanzas y rentabilidad', nota: SIN_ACCESO }];
   return [
     { titulo: 'Posición', nota: 'Bolivianos y dólares por separado.', indicadores: [indicadorCaja(d), indicadorCobrar(d), indicadorPagar(d), indicadorMargen(d, p)] },
     { titulo: 'Liquidez', tablas: d.prevision ? [tablaLiquidez(d)] : [], nota: d.prevision ? undefined : 'No se pudo leer la previsión de efectivo.' },
+    ...(d.soya ? [{ titulo: 'Compras de soya', tablas: [tablaSoya(d, inv)] }] : []),
     { titulo: 'Rentabilidad', tablas: [tablaRentabilidad(d)] },
     { titulo: 'Carteras', tablas: [...(d.cobrar ? [tablaCartera('por-cobrar', 'Por cobrar por cliente', d.cobrar, '/erp/cobros', 'No hay saldos por cobrar.')] : []), ...(d.pagar ? [tablaCartera('por-pagar', 'Por pagar por proveedor', d.pagar, '/erp/proveedores', 'No hay saldos por pagar registrados.')] : [])] },
   ];

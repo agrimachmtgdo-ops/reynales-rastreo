@@ -2,7 +2,7 @@
  * Asistente gerencial (PG-04) · respuestas por reglas, dentro del ERP. No usa inteligencia artificial ni envía nada afuera: busca palabras en la
  * pregunta y responde con los mismos indicadores de la pantalla, con su fuente, su corte y lo que falta para que sea definitivo.
  */
-import { etiqueta, textoValor, type Decision, type Indicador, type Seccion } from './modelo.ts';
+import { DESTINO, etiqueta, textoValor, type Decision, type Indicador, type Seccion } from './modelo.ts';
 
 export interface Respuesta { titulo: string; frases: string[]; fuentes: { t: string; corte: string; enlace?: string }[]; supuestos: string[] }
 type Tema = { id: string; pregunta: string; claves: RegExp; ids: RegExp };
@@ -29,7 +29,7 @@ export function responder(pregunta: string, secciones: Seccion[], decisiones: De
   const q = llano(pregunta.slice(0, MAX_PREGUNTA)), tema = TEMAS.find((t) => t.claves.test(q));
   if (!tema) return null;
   if (tema.id === 'decidir') return {
-    titulo: tema.pregunta, frases: decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${d.titulo}. ${d.naturaleza === 'gerencia' ? 'Decide Gerencia' : `Lo resuelve ${d.responsable}`}. ${d.plazo}. ${d.consecuencia}`) : ['No hay pendientes abiertos.'],
+    titulo: tema.pregunta, frases: decisiones.length ? decisiones.slice(0, 5).map((d, i) => `${i + 1}. ${d.titulo}. ${d.destino === 'area' ? `Lo resuelve ${d.responsable}` : DESTINO[d.destino]}. ${d.plazo}. ${d.consecuencia}`) : ['No hay pendientes abiertos.'],
     fuentes: decisiones.slice(0, 5).map((d) => ({ t: d.titulo, corte: 'Situación actual', enlace: d.enlace })), supuestos: ['El orden es fijo: riesgo de Calidad, impacto, urgencia y fecha.'],
   };
   const is = secciones.flatMap((s) => s.indicadores ?? []).filter((i, n, xs) => tema.ids.test(i.id) && xs.findIndex((x) => x.id === i.id) === n);

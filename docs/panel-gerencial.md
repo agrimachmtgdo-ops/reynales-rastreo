@@ -22,7 +22,7 @@ Pedido por Gerencia el 26/12/2026. Reúne en `/inicio` lo que ya calculan los m�
 
 - `lib/panel/modelo.ts`: la forma común de un indicador (valor o motivo de la falta, tipo de dato, fuente, fecha del dato, enlace). La pantalla, el Excel, el PDF y el asistente reciben las **mismas** secciones: sus totales no pueden ser distintos.
 - `lib/panel/periodo.ts`: día, semana desde el lunes, quincena calendario, mes, año y rango; tramo anterior de los mismos días.
-- `produccion.ts`, `inventario.ts`, `comercial.ts`, `finanzas.ts`, `decisiones.ts`, `riesgos.ts`, `desempeno.ts`, `asistente.ts`: un archivo por área, sin base de datos.
+- `produccion.ts`, `balance.ts`, `inventario.ts`, `cobertura.ts`, `comercial.ts`, `finanzas.ts`, `decisiones.ts`, `riesgos.ts`, `desempeno.ts`, `asistente.ts`: un archivo por área, sin base de datos.
 - `panelServidor.ts`: lee solo las partes que la vista necesita. No refresca alarmas ni guarda nada.
 - La bandeja es la misma de `/pendientes` (`Trabajo.tsx`), con filtros por responsable, prioridad, módulo y asignación. `/pendientes` no cambia.
 
@@ -41,11 +41,13 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 | Producción de soya para leche | Sacos declarados × peso nominal | `resumen_produccion` | Declarado | Producción |
 | Harina envasada | Kilos pasados de silo a saco. **No suma** a la producción | `resumen_produccion` | Declarado | Producción |
 | Rendimiento | Terminado ÷ soya consumida. Oculto si la línea es estimada, falta un cierre o hay turnos sin aprobar | `resumen_produccion` | Calculado | Producción |
-| Soya consumida | Suma de consumos. Si se produjo más de lo que entró, se avisa que falta anotar | `resumen_produccion` | Declarado | Producción |
+| Todo lo que entró | Soya + aditivos + HIS-EXT que vuelve. Si el total falta, no se lo reemplaza por la soya sola | `resumen_produccion` | Declarado | Producción |
+| Soya consumida | Solo la soya: es una parte de lo que entra y no se compara con la producción | `resumen_produccion` | Declarado | Producción |
+| Diferencia del balance | Entra − sale, solo días con entradas anotadas. Provisional mientras falte algo; nunca se llama consumo faltante | `eventos_turno`, `en_proceso_turno` | Calculado | Producción |
 | Merma | Lo declarado como pérdida, sin HIS-EXT ni descarte | `resumen_produccion` | Declarado | Producción |
 | Cumplimiento del plan | Producido ÷ plan, solo días cerrados con plan aprobado | `cumplimiento_plan` | Calculado | Producción |
-| Disponible para la venta | Liberado en sacos sin reserva − lo asignado a compromisos, por producto base. El granel va aparte | `exi_existencias`, `exi_compromisos` | En libros | Almacén y Calidad |
-| Ventas con producto asignado | (Reservado + asignado) ÷ lo que falta cargar | `exi_compromisos` (F05) | En libros | Comercial |
+| Inventario disponible | Liberado en sacos sin reserva − lo asignado a compromisos, por producto base. El granel va aparte | `exi_existencias`, `exi_compromisos` | En libros | Almacén y Calidad |
+| Pedidos con producto en sacos | (Reservado + asignado en sacos) ÷ lo que falta cargar. El resto se reparte en por envasar, por liberar, en el plan y sin plan | `exi_compromisos` (F05) | En libros | Comercial |
 | Harina con ubicación incierta | Σ de lo que pasa la capacidad de cada silo, sin compensar con otro | `existencias_silos_harina` | En libros | Producción |
 | Espacio libre neto, teórico | Capacidad − saldo en libros | `existencias_silos_harina` | Calculado | Producción |
 | Espacio verificado | Solo silos con control físico vigente | `existencias_silos_harina` | Medido | Producción |
@@ -56,6 +58,20 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 | Liquidez proyectada | Saldo de hoy + cobros con fecha − egresos con fecha, a hoy, 7 y 30 días. Cada horizonte parte de hoy | `tes_prevision` | Calculado | Administración financiera |
 | Margen bruto | Venta neta − costo. Una sola venta sin costo impide mostrarlo | Falta la fuente | — | Administración financiera |
 | Avisos a tiempo | A tiempo ÷ exigibles | `alarmas_tiempos_detalle` | Calculado | Cada área |
+
+## Segunda revisión (26/12/2026)
+
+**Orden del resumen:** encabezado, ocho indicadores, cinco decisiones, ventas y producción, inventarios y autonomía, liquidez y obligaciones, confiabilidad, desempeño. Las explicaciones, fuentes y fechas van en «Estado de la información», cerrado; lo que no se pudo leer y el conteo abierto quedan a la vista.
+
+**Corrección de la primera entrega.** El panel comparaba la producción de harina solo con la soya y decía que faltaba anotar consumo. Era un error: a la harina también entran aditivos y HIS-EXT. `balance.ts` cuenta todos los insumos por línea, día y turno, y lista lo que falta para dejar de ser provisional.
+
+**Producto en sacos no es lo mismo que por producir.** `cobertura.ts` separa, para cada pedido: en sacos, por envasar, por liberar, en el plan aprobado y sin plan. El plan es una proyección. Reglas de riesgo alto: vencido, algo fuera del plan, plan que libera el mismo día de la entrega o después, o entrega en dos días con producto por liberar o envasar.
+
+**La cuenta de lo disponible** está completa en pantalla: total − sin liberar − en carga − reservado − granel por envasar − asignado. Los estados de cada lote son excluyentes (`exi__lotes`) y F05 reparte cada lote una vez.
+
+**Dos cifras de producción.** El Tablero suma turnos; Cumplimiento del plan suma lotes. Si no coinciden, Producción muestra las dos.
+
+**A quién le toca.** Cada pendiente dice «Asignado a usted», «Dirigido a Gerencia» o «Tarea del área».
 
 Textos fijos cuando falta el dato: Pendiente de registro, Pendiente de validación, Información insuficiente, Sin respaldo. Nunca cero.
 

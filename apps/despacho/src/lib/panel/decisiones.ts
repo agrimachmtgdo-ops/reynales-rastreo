@@ -48,7 +48,7 @@ export function decisiones(lista: Pendiente[]): Decision[] {
     const quienes = [...new Set(ps.map((p) => p.responsable))], enlaces = new Set(ps.map((p) => p.enlace));
     const gerencia = ps.some((p) => p.paraGerencia || p.porDesignar);
     return {
-      id: k, titulo: uno || !r.varios ? ps[0]!.titulo : `${ps.length} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', area: ps[0]!.modulo,
+      id: k, titulo: uno || !r.varios ? ps[0]!.titulo : `${ps.length} ${r.varios}`, naturaleza: gerencia ? 'gerencia' : 'operativa', destino: ps.some((p) => p.mio) ? 'usted' : gerencia ? 'gerencia' : 'area', area: ps[0]!.modulo,
       responsable: quienes.length === 1 ? quienes[0]! : `${quienes[0]} y ${quienes.length - 1} más`,
       plazo: vencidos ? (vencidos === ps.length ? 'Fuera de plazo' : `${vencidos} fuera de plazo`) : plazo ? fechaBo(plazo) : 'Sin plazo fijado', vencido: vencidos > 0,
       consecuencia: r.consecuencia, enlace: enlaces.size === 1 ? ps[0]!.enlace : `/inicio?vista=pendientes&t=${encodeURIComponent(k)}`, accion: enlaces.size === 1 ? ps[0]!.accion : 'Ver los casos',
