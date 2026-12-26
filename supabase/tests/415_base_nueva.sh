@@ -35,6 +35,8 @@ TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
 TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 TRAS_IA1+=" 20280731000100_silos_espacio_planificacion.sql"
 TRAS_IA1+=" 20280801000100_respaldo_ajustes_vaciado_corte.sql"
+# La operación de turno usa el conteo detallado, el origen de la soya y las revisiones de turno.
+TRAS_IA1+=" 20280810000100_operacion_turno.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {
