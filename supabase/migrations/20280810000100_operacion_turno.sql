@@ -356,6 +356,7 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
    where x.accion not in ('fin', 'entrega')
 $$;
 
+-- Un turno cancelado (PR 585) no ocupa tiempo de máquina ni cuenta como turno anterior.
 -- La historia completa de la máquina tiene que tener sentido: se revisa entera después de cada registro o corrección.
 create function public.op_turno__validar_marcha(p_turno uuid, p_equipo uuid) returns void
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
@@ -380,7 +381,7 @@ begin
   end loop;
   -- El límite entre turnos divide el tiempo: la misma máquina no puede estar en marcha en dos turnos a la vez.
   if exists (select 1 from public.op_turno__tramos(p_turno) a
-               join public.turnos_planta o on o.linea_id = v_linea and o.id <> p_turno and o.abierto_en > now() - interval '15 days'
+               join public.turnos_planta o on o.linea_id = v_linea and o.id <> p_turno and o.estado <> 'cancelado' and o.abierto_en > now() - interval '15 days'
               cross join lateral public.op_turno__tramos(o.id) b
               where a.equipo_id = p_equipo and b.equipo_id = p_equipo and a.en_marcha and b.en_marcha
                 and tstzrange(a.desde, a.hasta) && tstzrange(b.desde, b.hasta)) then
@@ -437,6 +438,7 @@ begin
   end if;
   select * into t from public.turnos_planta where id = p_turno for update;
   if t.id is null then raise exception 'El turno no existe.'; end if;
+  if t.estado = 'cancelado' then raise exception 'El turno está cancelado: no admite registros.'; end if;
   if public.turno_rechaza_eventos(t) is not null then raise exception '%', public.turno_rechaza_eventos(t); end if;
   if v_anotado > now() + interval '5 minutes' then v_anotado := now(); end if;
   v_hora := public.op_turno__hora(t, p_evento ->> 'hora_real', v_anotado);
@@ -461,7 +463,7 @@ begin
     -- Quien recibe una máquina en marcha empieza justo donde terminó el turno anterior.
     if v_accion = 'continua' and coalesce(btrim(p_evento ->> 'hora_real'), '') = '' then
       select e.ocurrido_en into v_hora from public.turno_marcha e join public.turnos_planta o on o.id = e.turno_id
-       where e.equipo_id = q.id and e.accion = 'entrega' and e.anulado_en is null and o.linea_id = t.linea_id and o.abierto_en < t.abierto_en order by e.ocurrido_en desc limit 1;
+       where e.equipo_id = q.id and e.accion = 'entrega' and e.anulado_en is null and o.linea_id = t.linea_id and o.estado <> 'cancelado' and o.abierto_en < t.abierto_en order by e.ocurrido_en desc limit 1;
       if v_hora is null then raise exception 'El turno anterior no entregó % en marcha: escriba desde qué hora la recibió.', q.nombre; end if;
     end if;
     if exists (select 1 from public.turno_marcha where turno_id = t.id and equipo_id = q.id and ocurrido_en = v_hora and anulado_en is null) then
@@ -631,7 +633,7 @@ begin
   select * into a from public.turnos_planta where id = r.turno_id;
   select * into t from public.turnos_planta where id = p_turno for update;
   if t.id is null or t.linea_id <> a.linea_id or t.abierto_en <= a.abierto_en
-     or exists (select 1 from public.turnos_planta x where x.linea_id = a.linea_id and x.abierto_en > a.abierto_en and x.abierto_en < t.abierto_en) then
+     or exists (select 1 from public.turnos_planta x where x.linea_id = a.linea_id and x.estado <> 'cancelado' and x.abierto_en > a.abierto_en and x.abierto_en < t.abierto_en) then
     raise exception 'La continuidad se registra en el turno siguiente de la misma línea: ábralo primero.';
   end if;
   if t.jefe_apertura_id is distinct from p_jefe then raise exception 'El turno siguiente lo abrió otro jefe: corresponde la recepción normal.'; end if;
@@ -796,7 +798,7 @@ begin
   select * into t from public.turnos_planta where id = p_turno;
   if t.id is null then raise exception 'El turno no existe.'; end if;
   select * into w from public.ventana_turno(t.id);
-  select o.id into v_prev from public.turnos_planta o where o.linea_id = t.linea_id and o.id <> t.id and o.abierto_en < t.abierto_en order by o.abierto_en desc limit 1;
+  select o.id into v_prev from public.turnos_planta o where o.linea_id = t.linea_id and o.id <> t.id and o.estado <> 'cancelado' and o.abierto_en < t.abierto_en order by o.abierto_en desc limit 1;
   return jsonb_build_object('activo', true, 'ahora', now(), 'inicio', w.inicio, 'fin', w.fin,
     'puede', public.opera_planta() and public.turno_rechaza_eventos(t) is null,
     'conteo_abierto', public.opera_planta() and exists (select 1 from public.conteos_corte where estado = 'abierto'),

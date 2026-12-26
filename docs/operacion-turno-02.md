@@ -169,7 +169,7 @@ Un consumo o una merma anterior al corte que llega después, con la operación d
 3. Con el conteo cerrado, otra persona autorizada elige y explica: aplicarlo, porque no estaba en lo contado; dejarlo, porque ya estaba en lo contado; o descartarlo.
 4. El conteo conciliado no cambia. La decisión queda con su autor, hora y motivo.
 
-Ensayado con el reloj de la base puesto en el lunes 28/12/2026 a las 16:40 y a las 21:30, y corte a las 15:00 (`supabase/tests/635_corte_simulado.sh`).
+Ensayado con el reloj de la base puesto en el lunes 28/12/2026 a las 16:40 y a las 21:30, y corte a las 15:00 (`supabase/tests/636_corte_simulado.sh`).
 
 **Si el lunes todo sigue apagado**, rige lo ya publicado: el registro tardío entra a libros con su hora real y el conteo lo lista entre los posteriores. La retención también depende de que el conteo esté abierto en el ERP. Envasado, transferencias y cierre siguen siempre ese camino.
 
@@ -186,7 +186,16 @@ Ensayado con el reloj de la base puesto en el lunes 28/12/2026 a las 16:40 y a l
 | 7 | Controles técnicos | [Propuesta](operacion-turno-controles-propuesta.md) sin límites. Espera a Producción y Calidad |
 | 8 | Corte del inventario | Resuelto para consumos y mermas |
 
-## 12. Límites que permanecen
+## 12. Integración con los demás cambios abiertos
+
+| Cambio | Coincidencia | Qué hacer |
+| --- | --- | --- |
+| PR 585, cancelar un turno abierto por error | Cuatro archivos: `planta/MarcoTurno.tsx`, `planta/[id]/page.tsx`, `produccion/turnos/[id]/page.tsx` y `run-local.sh` | Entra primero 585 (migración 20280803) y después esta (20280810). Al unirlos: conservar «Cancelar turno» y «Registró» en la bitácora |
+| | Un turno con marcha, relevo o ingredientes retenidos, pero sin eventos, se podría cancelar | Al unirlos, `turno_registros_vigentes` debe contar esos registros. Aquí un turno cancelado ya no ocupa tiempo de máquina ni cuenta como turno anterior |
+| Panel Gerencial 01.02 y 01.03 (ya en main) | Ninguna | Esta rama ya los incluye |
+| Panel 01.02-B | Lee `op_turno_desempeno`, sección 8 | Después de esta etapa, o con su lectura actual mientras siga apagada |
+
+## 13. Límites que permanecen
 
 - Una tableta que nunca volvió a tener señal no puede avisar que tiene pendientes.
 - La recuperación comprueba la sesión del equipo, no a la persona.
@@ -195,16 +204,16 @@ Ensayado con el reloj de la base puesto en el lunes 28/12/2026 a las 16:40 y a l
 - El OEE sigue sin presentarse.
 - Las firmas necesitan conexión porque el PIN se comprueba en la base.
 
-## 13. Pruebas
+## 14. Pruebas
 
 - `supabase/tests/633_operacion_turno.sql`: permisos, ambas líneas, duplicados, relevo, continuidad, niveles A, B y C.
 - `supabase/tests/634_turno_simultaneo.sh`: dos conexiones a la vez.
-- `supabase/tests/635_operacion_turno_revision.sql`: factor, HIS-EXT, desempeño, silos, continuidad, recuperación, corte y permisos.
-- `supabase/tests/635_corte_simulado.sh`: la misma prueba con el reloj del 28/12/2026.
+- `supabase/tests/636_operacion_turno_revision.sql`: factor, HIS-EXT, desempeño, silos, continuidad, recuperación, corte y permisos.
+- `supabase/tests/636_corte_simulado.sh`: la misma prueba con el reloj del 28/12/2026.
 - `apps/despacho/pruebas/operacionTurno.test.ts`, `copiaTurno.test.ts` y `colaPlanta.test.ts`.
 - Recorrido en navegador con base ficticia, en las dos líneas. Las evidencias se entregan fuera del repositorio.
 
-## 14. Puesta en marcha (requiere autorización de Gerencia)
+## 15. Puesta en marcha (requiere autorización de Gerencia)
 
 1. Copia previa y migración `20280810000100_operacion_turno.sql`. No cambia registros ni existencias.
 2. Publicar el panel. Con todo apagado no hay cambios a la vista, salvo cinco ajustes que rigen siempre: la pantalla sin conexión habla de producción; un silo de descartes ya no se ofrece como origen de consumo; lo que anotó una cuenta en la tableta no lo envía otra; la muestra de sacos informa su dispersión; y la sección de subproductos de leche cambia de título.
@@ -212,7 +221,7 @@ Ensayado con el reloj de la base puesto en el lunes 28/12/2026 a las 16:40 y a l
 4. Después de unos días de observación, decidir `op_impide_cierre` y luego `op_impide_aprobacion`.
 5. Producción y Calidad cargan los controles técnicos con su documento.
 
-## 15. Reversión
+## 16. Reversión
 
 1. Apagar `op_impide_aprobacion`, `op_impide_cierre` y `operacion_turno_v2`, en ese orden y con motivo. La pantalla vuelve a la anterior de inmediato. Suele bastar.
 2. Volver a la publicación anterior del panel, si hace falta.

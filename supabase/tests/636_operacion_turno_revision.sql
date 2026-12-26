@@ -1,6 +1,6 @@
 -- Segunda revisión de la operación de turno: factor y procedencia, HIS-EXT con cuatro estados, paradas sin doble suma,
 -- continuidad, recuperación sin señal y corte de inventario. Datos inventados; todo se deshace al final.
--- El corte se puede fijar desde afuera (psql -v corte='2026-12-28 15:00-04') para ensayarlo con un reloj simulado: lo hace 635_corte_simulado.sh.
+-- El corte se puede fijar desde afuera (psql -v corte='2026-12-28 15:00-04') para ensayarlo con un reloj simulado: lo hace 636_corte_simulado.sh.
 \if :{?corte}
 \else
   select now() - interval '100 minutes' as corte \gset
@@ -196,4 +196,4 @@ reset role;
 select pg_temp.verificar((select bool_and(not has_table_privilege('authenticated', x, 'select,insert,update,delete') and not has_table_privilege('anon', x, 'select')) from unnest(array['public.turno_por_regularizar', 'public.turno_origen_registros', 'public.turno_recuperaciones']) x), '8 · las tablas nuevas no se leen ni se escriben por fuera');
 select pg_temp.verificar((select count(*) = 0 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^op_(turno|corte)' and has_function_privilege('anon', p.oid, 'execute')) and (select count(*) = 0 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^op_(turno|corte)__' and has_function_privilege('authenticated', p.oid, 'execute')), '8 · sin sesión no se ejecuta nada y las funciones internas quedan cerradas');
 rollback;
-\echo ok - 635 operación de turno, segunda revisión
+\echo ok - 636 operación de turno, segunda revisión

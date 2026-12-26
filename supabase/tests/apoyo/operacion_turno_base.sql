@@ -1,4 +1,4 @@
--- Base inventada común a las pruebas de la operación de turno (633 y 635). Abre la transacción: quien la incluye la deshace.
+-- Base inventada común a las pruebas de la operación de turno (633 y 636). Abre la transacción: quien la incluye la deshace.
 \set QUIET on
 \pset tuples_only on
 \pset format unaligned

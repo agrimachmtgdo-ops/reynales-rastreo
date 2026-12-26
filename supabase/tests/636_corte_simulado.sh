@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ensaya el corte del inventario físico con su fecha y hora verdaderas: levanta un PostgreSQL temporal con el reloj simulado
-# (faketime), copia en él una base local ya migrada y corre 635_operacion_turno_revision.sql con ese corte.
-# No forma parte de run-local.sh porque necesita `apt install faketime`. Uso: bash 635_corte_simulado.sh [base] [corte] [reloj UTC...]
+# (faketime), copia en él una base local ya migrada y corre 636_operacion_turno_revision.sql con ese corte.
+# No forma parte de run-local.sh porque necesita `apt install faketime`. Uso: bash 636_corte_simulado.sh [base] [corte] [reloj UTC...]
 set -euo pipefail
 cd "$(dirname "$0")"
 DB="${1:-rastreo_prueba}"; CORTE="${2:-2026-12-28 15:00-04}"; shift $(( $# < 2 ? $# : 2 ))
@@ -23,6 +23,6 @@ parar
 for R in "${RELOJES[@]}"; do
   como env TZ=UTC LD_PRELOAD="$FALSO" FAKETIME="@$R" FAKETIME_DONT_FAKE_MONOTONIC=1 "$BIN/pg_ctl" -w -D "$DIR/datos" -l "$DIR/log" start </dev/null >/dev/null 2>&1
   echo "── Reloj de la base: $("${T[@]}" -d ensayo -Atc "select to_char(now() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')") hora de Bolivia · corte: $CORTE"
-  "${T[@]}" -d ensayo -v ON_ERROR_STOP=1 -v corte="$CORTE" -f 635_operacion_turno_revision.sql 2>&1 | sed -n 's/^.*NOTICE:  //p; /ERROR/p; /^ok/p'
+  "${T[@]}" -d ensayo -v ON_ERROR_STOP=1 -v corte="$CORTE" -f 636_operacion_turno_revision.sql 2>&1 | sed -n 's/^.*NOTICE:  //p; /ERROR/p; /^ok/p'
   parar
 done
