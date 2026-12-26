@@ -16,6 +16,8 @@ export const TRAZO_MODULO: Record<string, string> = {
 
 /** Ícono propio de las pantallas que compartían dibujo con otra del mismo módulo. */
 export const TRAZO_PANTALLA: Record<string, string> = {
+  // Panel gerencial: solo existe con su interruptor prendido (lib/menu.ts).
+  ...(process.env.NEXT_PUBLIC_PANEL_GERENCIAL === '1' ? { '/inicio': 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z' } : {}),
   // Comercial y Ventas
   '/erp/ventas-locales': 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M9.5 20v-5h5v5',
   // Planificación

@@ -20,6 +20,9 @@ export { agregarReciente, buscarEnlaces, esNuevo, mismoEnlace, normalizar, regis
 /** Con la variable en 1 el panel usa el menú anterior (mecanismo de reversión de F1). */
 export const MENU_ANTERIOR = process.env.NEXT_PUBLIC_MENU_ANTERIOR === '1';
 
+/** Panel gerencial en el Inicio. Apagado por defecto: sin la variable en 1 el menú y la entrada son los de siempre (y esa es la reversión). */
+const PANEL_GERENCIAL = process.env.NEXT_PUBLIC_PANEL_GERENCIAL === '1';
+
 type Ver = (p: Permisos) => boolean;
 type DefSub = SubEnlace & { ver: Ver; modulo?: Modulo };
 type Def = Omit<Enlace, 'sub'> & {
@@ -44,6 +47,7 @@ const veFinanzasPlanta = (p: Permisos) => veFinanzasErp(p) || p.finRestringido;
 
 const DEFINICION: DefGrupo[] = [
   { titulo: 'Inicio', icono: 'pendientes', enlaces: [
+    ...(PANEL_GERENCIAL ? [{ href: '/inicio', texto: 'Panel gerencial', corto: 'Panel', icono: 'reportes', claves: 'centro de control resumen ejecutivo gerencia indicadores', ver: (p) => p.vePendientes } satisfies Def] : []),
     { href: '/pendientes', texto: 'Mi trabajo de hoy', corto: 'Mi trabajo', icono: 'pendientes', claves: 'pendientes alarmas avisos inicio', ver: siempre },
   ] },
   { titulo: 'Comercial y Ventas', icono: 'precios', enlaces: [
