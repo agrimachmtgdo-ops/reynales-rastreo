@@ -196,6 +196,9 @@ test('01.02 capacidad: la nominal es la suma de las máquinas, y sin máquinas c
   assert.equal(nominalDe(mes, l), 1500);
   assert.equal(nominalDe({ ...mes, centro: { ...x.centro, equipos: [] } }, { ...l, capacidad_kg_h: 1200 }), 1200);
   assert.equal(nominalDe({ ...mes, centro: { ...x.centro, equipos: [] } }, { ...l, capacidad_kg_h: null }), null);
+  assert.deepEqual([supuestosHoy(mes)!.s.ritmo, supuestosHoy(mes)!.nominal], [1200, 1500], 'parte del ritmo con que el ERP estima y deja la nominal como tope');
+  assert.equal(fila(tablaAvance(dia), 'Harina integral')[6], '1.200 kg por hora');
+  assert.match(textos(seccionesCentro('resumen', mes)), /1\.200 kg por hora, el 80 % de la capacidad nominal, 1\.500 kg/);
   assert.equal(supuestosHoy(mes)!.s.espacio, 6000, 'el exceso de un silo no resta espacio al otro');
 });
 
