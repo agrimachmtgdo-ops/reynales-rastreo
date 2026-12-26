@@ -103,8 +103,18 @@ export interface BalanceCaptura {
   diferencia: number | null;
   /** Soya procesada: la que se convirtió en algo ese día. Lo que quedó en la línea no baja el rendimiento. */
   base: number;
-  porcentaje: (kg: number | null) => number | null;
   indicadores: Indicador[];
+}
+
+/**
+ * Porcentaje sobre la soya procesada. Va aparte del balance, que es solo datos: la página lo arma en el servidor y se lo
+ * pasa a la tabla, y React no deja pasar funciones a un componente de cliente.
+ * Con datos pendientes el consumo es parcial: un 100 % ahí solo dice que falta pesar, no que se aprovechó todo.
+ * Y completo, el redondeo no convierte en 100 % un día que tuvo merma.
+ */
+export function porcentajeDe({ base, completo }: Pick<BalanceCaptura, 'base' | 'completo'>, n: number | null): number | null {
+  const p = n == null ? null : pct(n, base);
+  return p == null || p < 100 ? p : !completo ? null : n! < base ? 99.9 : p;
 }
 
 /** Balance del día con lo pesado hasta ahora. Misma cuenta que registrar_cierre_dia y balance_masa. */
@@ -124,13 +134,10 @@ export function balanceCaptura(filas: FilaCierre[], envasadoKg: number, medidoKg
   const calculado = r1(salidas + (variacion ?? 0));
   const completo = filas.length > 0 && faltan + sinRespaldo === 0 && (!exigeMedido || medidoKg != null);
   const base = medidoKg == null ? salidas : r1(medidoKg - (variacion ?? 0));
-  // Con datos pendientes el consumo es parcial: un 100 % ahí solo dice que falta pesar, no que se aprovechó todo.
-  // Y completo, el redondeo no convierte en 100 % un día que tuvo merma.
-  const porcentaje = (n: number | null) => { const p = n == null ? null : pct(n, base); return p == null || p < 100 ? p : !completo ? null : n! < base ? 99.9 : p; };
-  const ind = (id: string, nombre: string, n: number | null): Indicador => ({ id, nombre, kg: n, pct: porcentaje(n) });
+  const ind = (id: string, nombre: string, n: number | null): Indicador => ({ id, nombre, kg: n, pct: porcentajeDe({ base, completo }, n) });
   const grupo = (g: GrupoBalance) => (g.total && g.faltan === g.total && g.kg === 0 ? null : g.kg);
   return {
-    grupos, total: filas.length, confirmados: filas.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, salidas, enProceso, variacion, calculado, base, porcentaje,
+    grupos, total: filas.length, confirmados: filas.length - faltan - sinRespaldo, faltan, sinRespaldo, completo, salidas, enProceso, variacion, calculado, base,
     certeza: !completo ? 'provisional' : medidoKg == null ? 'estimado' : 'medido',
     medido: medidoKg, diferencia: medidoKg == null ? null : r1(medidoKg - calculado),
     indicadores: [
