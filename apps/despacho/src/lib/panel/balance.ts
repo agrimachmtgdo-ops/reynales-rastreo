@@ -14,6 +14,7 @@ import type { TurnoPanel } from './produccion.ts';
 
 /** Registro vivo (sin anular) de eventos_turno. */
 export interface EventoBalance { turno_id: string; tipo: string; clase: string | null; destino: string | null; kg: number | string | null; estimada: boolean | null; peso_origen?: string | null; /** Silo del que salió lo envasado: si lo tiene, ya se contó al llenarlo. */ silo_id?: string | null;
+  /** Lote, producto y motivo de la fila, si se anotaron. */ lote_id?: string | null; producto_id?: string | null; motivo_id?: string | null;
   /** Lo asentó el sistema con la receta. */ asiento_estimado?: boolean | null; /** Consumo que repartió un cierre del día. */ cierre_dia_id?: string | null; cierre?: Cierre | Cierre[] | null }
 interface Cierre { consumo_medido_kg: number | string | null; consumo_fuente: string | null }
 /** Producto dentro de la línea al abrir o cerrar un turno (en_proceso_turno). */
