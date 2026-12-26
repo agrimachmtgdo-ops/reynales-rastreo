@@ -1,4 +1,5 @@
 import 'server-only';
+import type { ReactElement } from 'react';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { tablaDeGrafico, type Capitulo } from '@/lib/panel/informe';
 import { etiqueta, textoPartes, textoValor, type Indicador, type Tabla } from '@/lib/panel/modelo';
@@ -52,29 +53,45 @@ const Cuadro = ({ t }: { t: Tabla }) => (
   </View>
 );
 
+/**
+ * Un capítulo largo se arma por tandas. El motor del PDF vuelve a medir todo lo que falta en cada hoja: de una sola vez, el informe completo
+ * pasaba el límite del servidor y no salía. Cada tanda empieza en hoja nueva; nunca se corta un cuadro para hacerla.
+ */
+const TANDA = 60;
+function tandas(c: Capitulo): ReactElement[][] {
+  const r: ReactElement[][] = [[]];
+  let peso = 0;
+  const poner = (e: ReactElement, filas: number) => { if (peso > 0 && peso + filas > TANDA) { r.push([]); peso = 0; } r.at(-1)!.push(e); peso += filas; };
+  for (const x of c.secciones) {
+    const cuadros = [...(x.graficos ?? []).map(tablaDeGrafico), ...(x.tablas ?? [])], [primero, ...otros] = cuadros, filas = (t: Tabla | undefined) => (t ? Math.min(t.filas.length, MAX_FILAS) + 3 : 0);
+    poner(
+      <View key={x.titulo}>
+        {x.indicadores?.length ? <Text style={s.h2}>{x.titulo}</Text> : null}{x.nota ? <Text style={[s.linea, { marginBottom: 3 }]}>{x.nota}</Text> : null}
+        {x.indicadores?.length ? <View style={s.tarjetas}>{x.indicadores.map((i) => <Cifra key={i.id} i={i} />)}</View> : null}
+        {primero ? <Cuadro t={primero} /> : null}
+      </View>, Math.ceil((x.indicadores?.length ?? 0) / 4) * 5 + filas(primero));
+    for (const t of otros) poner(<Cuadro key={`${x.titulo}-${t.id}`} t={t} />, filas(t));
+  }
+  return r;
+}
+
 export async function pdfPanel(d: { capitulos: Capitulo[]; cabecera: string[]; autor: string; emitido: string }): Promise<Buffer> {
   const m = await marcaPdf();
   return renderToBuffer(
     <Document title={d.cabecera[0]} author={d.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
-      {d.capitulos.map((c, n) => (
-      <Page key={c.id} size="LETTER" orientation="landscape" style={s.pagina}>
+      {d.capitulos.flatMap((c, n) => tandas(c).map((ps, k) => (
+      <Page key={`${c.id}-${k}`} size="LETTER" orientation="landscape" style={s.pagina}>
         <View style={s.cabeza} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           {m.logo ? <Image style={s.logo} src={m.logo} /> : <Text>{m.nombre}</Text>}
           <Text style={s.h1}>{d.cabecera[0]}</Text>
         </View>
-        {n === 0 ? d.cabecera.slice(1).map((l) => <Text key={l} style={s.linea}>{l}</Text>) : null}
-        <Text style={s.capitulo}>{c.titulo}</Text>
-            {c.secciones.map((x) => (
-              <View key={x.titulo}>
-                {x.indicadores?.length ? <Text style={s.h2}>{x.titulo}</Text> : null}{x.nota ? <Text style={[s.linea, { marginBottom: 3 }]}>{x.nota}</Text> : null}
-                {x.indicadores?.length ? <View style={s.tarjetas}>{x.indicadores.map((i) => <Cifra key={i.id} i={i} />)}</View> : null}
-                {x.graficos?.map((g) => <Cuadro key={g.id} t={tablaDeGrafico(g)} />)}{x.tablas?.map((t) => <Cuadro key={t.id} t={t} />)}
-              </View>
-            ))}
+        {n + k === 0 ? d.cabecera.slice(1).map((l) => <Text key={l} style={s.linea}>{l}</Text>) : null}
+        {k === 0 ? <Text style={s.capitulo}>{c.titulo}</Text> : null}
+        {ps}
         <View style={s.pie} fixed><Text>Centro de control gerencial · {d.emitido} · {d.autor}</Text><Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} /></View>
       </Page>
-      ))}
+      )))}
     </Document>,
   );
 }
