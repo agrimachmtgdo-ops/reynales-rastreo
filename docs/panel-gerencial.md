@@ -77,6 +77,17 @@ Entra quien ya veía el centro de alarmas (administrador o gerencia: `vePendient
 
 Textos fijos cuando falta el dato: Pendiente de registro, Pendiente de validación, Información insuficiente, Sin respaldo. Nunca cero.
 
+### Revisión en navegador
+
+Las ocho vistas se abrieron en Chrome a 1366, 1024, 768 y 390 px con datos inventados. Ninguna se desborda. En el celular solo se desplaza la barra de vistas, y deja a la vista la elegida. Se corrigió:
+
+- Las tablas de ocho o más columnas cortaban palabras y fechas. Desde 1100 px hacia abajo se leen como fichas.
+- Las columnas de las decisiones no coincidían de un renglón a otro.
+- Si fallaba la lectura de la soya sin precio, Cuentas por pagar mostraba cero. Ahora dice «No se pudo leer». Lo mismo con Cuentas por cobrar y los camiones sin factura.
+- Si no se podía leer el plan, los kilos por producir figuraban como «fuera del plan». Ahora se avisa que no se pudo comprobar.
+
+Para esto último se hizo fallar cada lectura, una por una, y se buscaron ceros nuevos en las vistas que la usan.
+
 ## Indicadores que piden una fuente nueva
 
 1. **Margen por producto, cliente, pedido y mercado:** costos por mes aprobados y el producto de cada documento de venta en `erp_facturacion`.

@@ -36,6 +36,7 @@ export function indicadorCobrar(d: DatosFinanzas): Indicador {
   if (!d.cobrar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const v = total(d.cobrar, 'BOB', 'vencido'), u = total(d.cobrar, 'USD', 'saldo'), bs = total(d.cobrar, 'BOB', 'saldo');
   if (!bs && !u && d.porFacturar) return sinCifra(base, 'registro', `${cifra(d.porFacturar, 'camiones')} ${d.porFacturar === 1 ? 'salió' : 'salieron'} sin factura: esa deuda todavía no figura.`);
+  if (!bs && !u && d.porFacturar === null) return sinCifra(base, 'lectura', 'No se pudo comprobar qué falta facturar.');
   return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: d.porFacturar === null || d.porFacturar > 0 ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, tono: v > 0 ? 'atencion' : 'neutro',
     nota: d.porFacturar === null ? 'No se pudo comprobar qué falta facturar.' : d.porFacturar > 0 ? `No incluye ${cifra(d.porFacturar, 'camiones')} que salieron sin factura.` : undefined };
 }
@@ -44,10 +45,11 @@ export function indicadorPagar(d: DatosFinanzas): Indicador {
   if (!d.acceso) return sinCifra(base, 'acceso', SIN_ACCESO);
   if (!d.pagar) return sinCifra(base, 'lectura', 'No se pudo leer la cartera.');
   const s = d.soyaSinPrecio, bs = total(d.pagar, 'BOB', 'saldo'), u = total(d.pagar, 'USD', 'saldo'), v = total(d.pagar, 'BOB', 'vencido');
-  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}: esa deuda todavía no figura.` : null;
+  const falta = s && s.lotes > 0 ? `Falta el precio de ${s.lotes} ${s.lotes === 1 ? 'lote' : 'lotes'} de soya${s.kg === null ? '' : ` (${cifra(s.kg, 'kg')})`}: esa deuda todavía no figura.` : null, sinLeer = s ? null : 'No se pudo comprobar si hay soya sin precio.';
   // Con todo el saldo en cero y compras sin precio, el cero no es un dato: es lo que falta registrar.
   if (falta && !bs && !u) return sinCifra(base, 'registro', falta);
-  return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: falta ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, nota: falta ?? undefined, tono: v > 0 ? 'atencion' : 'neutro' };
+  if (sinLeer && !bs && !u) return sinCifra(base, 'lectura', sinLeer);
+  return { ...base, valor: bs, ademas: u ? `y ${cifra(u, 'USD')}` : undefined, falta: falta || sinLeer ? 'validacion' : undefined, meta: `Vencido ${cifra(v, 'BOB')}`, nota: falta ?? sinLeer ?? undefined, tono: v > 0 ? 'atencion' : 'neutro' };
 }
 
 /** Por qué no se puede calcular el margen. Vacío no significa margen: el documento de venta todavía no trae su costo. */
@@ -109,8 +111,8 @@ export function indicadoresLiquidez(d: DatosFinanzas): Indicador[] {
   return [7, 30].map((dias): Indicador => {
     const base = { id: `liquidez-${dias}`, nombre: `Liquidez a ${dias} días`, unidad: 'BOB' as const, certeza: 'calculado' as const, alcance: 'Saldo de hoy, más cobros y menos egresos con fecha', fuente: 'Previsión de efectivo', corte: `Saldo al ${d.leido}`, enlace: '/erp/prevision' };
     if (!d.prevision) return sinCifra(base, 'lectura', 'No se pudo leer la previsión.');
-    const h = liquidez(d.prevision, 'BOB', [dias])[0]!, falta = d.soyaSinPrecio && d.soyaSinPrecio.lotes > 0;
-    return { ...base, valor: h.final, falta: d.prevision.sin_apertura > 0 || falta ? 'validacion' : undefined, meta: `Entran ${cifra(h.cobros, 'BOB')}, salen ${cifra(h.egresos, 'BOB')}`, nota: falta ? 'No incluye la soya sin precio.' : undefined, tono: h.final < 0 ? 'alerta' : 'neutro' };
+    const h = liquidez(d.prevision, 'BOB', [dias])[0]!, falta = !d.soyaSinPrecio || d.soyaSinPrecio.lotes > 0;
+    return { ...base, valor: h.final, falta: d.prevision.sin_apertura > 0 || falta ? 'validacion' : undefined, meta: `Entran ${cifra(h.cobros, 'BOB')}, salen ${cifra(h.egresos, 'BOB')}`, nota: !d.soyaSinPrecio ? 'No se pudo comprobar si hay soya sin precio.' : falta ? 'No incluye la soya sin precio.' : undefined, tono: h.final < 0 ? 'alerta' : 'neutro' };
   });
 }
 /** Kilos comprados sin precio: una obligación que existe y todavía no se puede calcular. */
