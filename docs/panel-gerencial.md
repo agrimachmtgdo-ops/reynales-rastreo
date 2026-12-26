@@ -2,6 +2,8 @@
 
 Pedido por Gerencia el 26/12/2026. Reúne en `/inicio` lo que ya calculan los módulos. **No tiene migraciones, no escribe en la base y viene apagado.**
 
+El Resumen rediseñado (01.01) y el diagnóstico de cada indicador están en `docs/panel-gerencial-01-01.md`. La propuesta de casos, WhatsApp y asistente, en `docs/panel-gerencial-propuesta-casos.md`.
+
 ## Qué está hecho y qué no
 
 | Estado | Qué |
