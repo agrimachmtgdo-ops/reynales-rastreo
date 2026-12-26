@@ -33,7 +33,7 @@ export interface DatosPlan {
   /** Arribos de materia prima programados (desde hace 30 días). */
   arribos: ArriboMP[];
   /** Productos que pueden ser materia prima (para el formulario de arribos y de líneas). */
-  catalogo: { id: string; nombre: string; base: string; activo: boolean }[];
+  catalogo: { id: string; nombre: string; base: string; activo: boolean; diasLiberacion: number }[];
   error: string | null;
 }
 
@@ -149,6 +149,6 @@ export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): Da
     hoy, planes, productos: lista, existencias: (d.existencias ?? []).map((x) => ({ ...x, kg: Number(x.kg) || 0 })),
     demanda: (d.demanda ?? []).map((x) => ({ ...x, kg: Number(x.kg) || 0 })), producido: d.producido ?? [], dias: DIAS_PLAN,
   });
-  const catalogo = lista.map((p) => ({ id: p.id, nombre: p.nombre, base: baseDe(p.id), activo: p.activo }));
+  const catalogo = lista.map((p) => ({ id: p.id, nombre: p.nombre, base: baseDe(p.id), activo: p.activo, diasLiberacion: diasLib.get(p.id) ?? 0 }));
   return { hoy, planes, paradas: listaParadas, sinPlanificar, productos, lineas, aprobado, materiaPrima, clases, arribos, catalogo, error };
 }

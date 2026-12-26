@@ -120,6 +120,8 @@ export interface Permisos {
   cargoErp: string | null;
   /** F2: tiene plantas asignadas en Finanzas. Solo usa el consolidado, la ficha y la apertura, que filtran por planta. */
   finRestringido: boolean;
+  /** Está en la lista del piloto del Panel gerencial. Solo muestra la entrada del menú: el servidor lo vuelve a comprobar al abrirla. */
+  panelPiloto?: boolean;
 }
 
 /** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
