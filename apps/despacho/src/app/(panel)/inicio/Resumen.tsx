@@ -73,8 +73,10 @@ export function Tarjeta8({ i, p, periodo, href }: { i: Indicador; p: Periodo; pe
   );
 }
 
-export function Fuentes({ fuentes, children }: { fuentes: Fuente[]; children: ReactNode }) {
-  return <div className="rg-fuentes"><ul aria-label="Último dato de cada fuente">{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>{children}</div>;
+/** «Último turno 25/12/2026» pasa a «25/12»; lo de hoy, a su hora. Un aviso de falla queda entero. */
+const breve = (t: string, hoy: string) => { const m = t.match(/(\d{2}\/\d{2})\/\d{4}(?: (\d{2}:\d{2}))?$/); return !m ? t : m[0].startsWith(hoy) ? m[2] ?? 'hoy' : m[1]!; };
+export function Fuentes({ fuentes, hoy, children }: { fuentes: Fuente[]; hoy: string; children: ReactNode }) {
+  return <div className="rg-fuentes"><ul aria-label="Último dato de cada fuente"><li>Último dato:</li>{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}</strong> <span title={f.dato}>{breve(f.dato, hoy)}</span></li>)}</ul>{children}</div>;
 }
 
 /** Disciplina operativa: hechos de los turnos y de los avisos, con su total. Los grupos pueden repetir turnos y no se suman. */

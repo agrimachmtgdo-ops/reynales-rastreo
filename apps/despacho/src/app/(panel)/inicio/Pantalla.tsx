@@ -23,7 +23,7 @@ export function PantallaCompleta() {
     if (modo !== 'no') return setModo('no');
     try { await document.documentElement.requestFullscreen(); setModo('completa'); } catch { setModo('ampliada'); }
   };
-  return <button type="button" className="boton secundario" onClick={pulsar}>{modo === 'no' ? 'Pantalla completa' : modo === 'completa' ? 'Salir de pantalla completa' : 'Salir de vista ampliada'}</button>;
+  return <button type="button" className="boton secundario rg-grande-solo" onClick={pulsar}>{modo === 'no' ? 'Pantalla completa' : modo === 'completa' ? 'Salir de pantalla completa' : 'Salir de vista ampliada'}</button>;
 }
 
 /** Cuánto hace que se leyeron los datos. Pasados 15 minutos avisa y ofrece volver a leer. */

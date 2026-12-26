@@ -32,6 +32,8 @@ export const hace = (iso: string, ahora: string): string => {
   const h = (Date.parse(ahora) - Date.parse(iso)) / HORA;
   return h < 1 ? `hace ${Math.max(0, Math.round(h * 60))} min` : h < 48 ? `hace ${Math.floor(h)} h` : `hace ${Math.floor(h / 24)} días`;
 };
+/** Fecha y hora sin lo que sobra: la hora sola si es de hoy; si no, día y hora. */
+export const corta = (iso: string, ahora: string): string => { const [d, h] = fechaHoraBo(iso).split(' ') as [string, string]; return d === fechaHoraBo(ahora).split(' ')[0] ? h : `${d.slice(0, 5)} ${h}`; };
 /** El turno que manda: el abierto más reciente y, si no hay ninguno, el último que hubo. */
 const vigente = (ts: TurnoHoy[]) => { const o = [...ts].sort((a, b) => (b.abierto_en ?? b.fecha).localeCompare(a.abierto_en ?? a.fecha)); return o.find((t) => t.estado === 'abierto') ?? o[0]; };
 const FISICO: Record<Exclude<Senal, 'sin-senal'>, Hecho> = { operando: { t: 'En marcha', tono: 'bien' }, detenida: { t: 'Detenida', tono: 'atencion' }, falla: { t: 'En falla', tono: 'alerta' } };
@@ -53,8 +55,8 @@ export function lineaHoy(l: Pick<ResumenLinea, 'linea_id' | 'linea' | 'estimado'
     id: l.linea_id, nombre: l.linea, estimado: l.estimado,
     fisico: senal && senal !== 'sin-senal' ? FISICO[senal] : { t: 'Marcha sin confirmar', tono: 'atencion' },
     turno: estadoTurno(t, d), jefe: !d.turnos ? sinLeer : !deHoy ? { t: 'Sin turno hoy' } : t.jefe ? { t: t.jefe } : { t: FALTA.registro, tono: 'atencion' },
-    inicio: !d.turnos ? sinLeer : !deHoy || !t.abierto_en ? { t: '—' } : { t: `${fechaHoraBo(t.abierto_en)}${t.tardio ? ', cargado tarde' : ''}` },
-    ultimo: d.ultimos === null ? sinLeer : ultimo ? { t: `${fechaHoraBo(ultimo)}, ${hace(ultimo, d.ahora)}`, tono: t?.estado === 'abierto' && Date.parse(d.ahora) - Date.parse(ultimo) > 4 * HORA ? 'atencion' : undefined } : { t: 'Ninguno en 7 días', tono: t?.estado === 'abierto' ? 'atencion' : undefined },
+    inicio: !d.turnos ? sinLeer : !deHoy || !t.abierto_en ? { t: '—' } : { t: `${corta(t.abierto_en, d.ahora)}${t.tardio ? ', cargado tarde' : ''}` },
+    ultimo: d.ultimos === null ? sinLeer : ultimo ? { t: `${corta(ultimo, d.ahora)}, ${hace(ultimo, d.ahora)}`, tono: t?.estado === 'abierto' && Date.parse(d.ahora) - Date.parse(ultimo) > 4 * HORA ? 'atencion' : undefined } : { t: 'Ninguno en 7 días', tono: t?.estado === 'abierto' ? 'atencion' : undefined },
     produccion: { kg, t: !d.resumen ? FALTA.lectura : kg ? cifra(kg, 'kg') : !r || !Number(r.turnos) ? 'Sin turno hoy' : FALTA.registro },
     plan: { kg: plan, t: d.plan === null ? FALTA.lectura : plan ? cifra(plan, 'kg') : 'Sin plan aprobado hoy' },
     // Sin plan no se divide: una meta nula no da un avance.

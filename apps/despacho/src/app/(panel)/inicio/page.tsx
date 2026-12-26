@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { conFiltros } from '@/lib/carteras';
 import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/lib/panel/asistente';
-import { fechaHoraBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { lineasHoy } from '@/lib/panel/hoy';
 import { indicadorAutonomia } from '@/lib/panel/inventario';
 import { textoValor, type Seccion } from '@/lib/panel/modelo';
@@ -48,10 +48,10 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   return (
     <div className="pg">
       <header className="pg-cabeza">
-        <div><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1>{resumen ? <div className="rg-corte"><Planta planta={planta} /><span>{ahora}, hora de Bolivia</span></div> : <p>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</p>}</div>
+        <div className={resumen ? 'rg-cabeza' : undefined}><h1>{monitor ? 'Planta hoy' : nombreVista(vista)}</h1>{resumen ? <div className="rg-corte"><Planta planta={planta} /><span>{ahora}, hora de Bolivia</span></div> : <p>Planta {planta}{conPeriodo ? ` · ${textoTramo(p)}` : ''}</p>}</div>
         {conPeriodo && <FiltroPeriodo key={`${p.clave}${p.comparar}${p.desde}${p.hasta}`} accion="/inicio" vista={vista} periodo={p.clave} comparar={p.comparar} desde={p.desde} hasta={p.hasta} hoy={hoy} />}
         <div className="pg-accesos">{!monitor && APOYOS.map((a) => <Link key={a.id} className="boton secundario" href={ir(a.id)} aria-current={vista === a.id ? 'page' : undefined}>{a.texto}</Link>)}
-          {resumen && <><Link className="boton secundario rg-monitor" href={conFiltros('/inicio', { ...fijos, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : 'Vista para monitor'}</Link><PantallaCompleta /></>}</div>
+          {resumen && <><Link className={`boton secundario rg-monitor${monitor ? '' : ' rg-grande-solo'}`} href={conFiltros('/inicio', { ...fijos, monitor: monitor ? undefined : '1' })}>{monitor ? 'Volver a la vista privada' : 'Vista para monitor'}</Link><PantallaCompleta /></>}</div>
       </header>
       {!monitor && <Vistas actual={vista} opciones={VISTAS.map((x) => ({ id: x.id, texto: x.corto, href: ir(x.id) }))} />}
       {/* La cabecera y las vistas salen enseguida; las cifras llegan cuando la base responde. */}
@@ -98,7 +98,7 @@ function Resumido({ d, p, hoy, fijos, ss, decisiones }: { d: Awaited<ReturnType<
   const de = (t: string) => ss.find((s) => s.titulo === t)?.indicadores ?? [], plegadas = ss.filter((s) => !['Operación y compromisos', 'Líneas hoy'].includes(s.titulo)).map((s) => (s.titulo === 'Desempeño operativo' ? { ...s, indicadores: s.indicadores?.filter((i) => i.id === 'plan') } : s));
   return (
     <>
-      <Fuentes fuentes={d.fuentes}><Frescura leido={d.leido} hora={fechaHoraBo(d.leido).slice(11)} /><a className="rg-datos" href="#confianza">{flojas ? `${flojas} de ${ocho.length} cifras provisionales` : 'Datos completos'}<span aria-hidden="true"> ↓</span></a></Fuentes>
+      <Fuentes fuentes={d.fuentes} hoy={fechaBo(hoy)}><Frescura leido={d.leido} hora={fechaHoraBo(d.leido).slice(11)} /><a className="rg-datos" href="#confianza">{flojas ? `${flojas} de ${ocho.length} cifras provisionales` : 'Datos completos'}<span aria-hidden="true"> ↓</span></a></Fuentes>
       <Lineas xs={d.planta ? lineasHoy(d.produccion?.lineas ?? [], d.planta) : []} />
       <div className="rg-dos">
         <DecisionesHoy lista={decisiones.slice(0, MAX_DECISIONES)} total={lista.length} asuntos={decisiones.length} conError={!d.pendientes || d.pendientes.sinLeer.length > 0} bandeja={pendientes()}
