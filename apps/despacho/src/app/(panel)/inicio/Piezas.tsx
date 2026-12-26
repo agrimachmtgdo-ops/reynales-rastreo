@@ -38,7 +38,7 @@ export function EstadoInformacion({ indicadores, fuentes, p }: { indicadores: In
   const faltan = indicadores.filter((i) => i.valor === null).length, prov = indicadores.filter((i) => i.valor !== null && i.falta).length;
   return (
     <details className="pg-estado">
-      <summary><strong>Estado de la información</strong><span>{[prov > 0 && `${prov} ${prov === 1 ? 'cifra provisional' : 'cifras provisionales'}`, faltan > 0 && `${faltan} sin cifra`].filter(Boolean).join(' y ') || 'Ninguna cifra provisional'}, de {indicadores.length} indicadores</span></summary>
+      <summary><strong>Estado de la información</strong><span>{!indicadores.length ? 'Fuentes, fechas y qué abarca' : <>{[prov > 0 && `${prov} ${prov === 1 ? 'cifra provisional' : 'cifras provisionales'}`, faltan > 0 && `${faltan} sin cifra`].filter(Boolean).join(' y ') || 'Ninguna cifra provisional'}, de {indicadores.length} indicadores</>}</span></summary>
       <p className="pg-nota" id="confianza"><strong>{textoTramo(p)}.</strong> {textoComparacion(p)} Los saldos y los pendientes son los de ahora, no los del período.</p>
       <ul className="pg-fuentes" aria-label="Última actualización por fuente">{fuentes.map((f) => <li key={f.nombre} className={f.estado === 'error' ? 'error' : undefined}><strong>{f.nombre}:</strong> {f.dato}</li>)}</ul>
       <div className="tabla-desplazable"><table className="pg-tabla pg-apilable">
