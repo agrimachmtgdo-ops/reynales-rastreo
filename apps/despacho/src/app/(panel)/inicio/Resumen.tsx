@@ -97,7 +97,7 @@ export function DecisionesMonitor({ lista }: { lista: Decision[] }) {
     <section className="rg-decidir" aria-labelledby="rg-decidir">
       <header><h2 id="rg-decidir">Asuntos abiertos</h2></header>
       {lista.length === 0 ? <p className="pg-vacio">No hay asuntos abiertos.</p> : (
-        <ol>{lista.map((d, i) => <li key={d.id}><div className={`rg-fijo ${d.clase}`}><b aria-hidden="true">{i + 1}</b><span className="rg-asunto"><strong>{CLASE_DECISION[d.clase]}</strong><small>{d.area}. {d.casos === 1 ? 'Un aviso' : `${cifra(d.casos, 'casos')} avisos`}</small></span><em className={d.vencido ? 'pg-rojo' : undefined}>{d.vencido ? 'Fuera de plazo' : 'En plazo'}</em></div></li>)}</ol>
+        <ol>{lista.map((d, i) => <li key={d.id}><div className={`rg-fijo ${d.clase}`}><b aria-hidden="true">{i + 1}</b><span className="rg-asunto"><strong>{CLASE_DECISION[d.clase]}</strong><small>{d.area}. {d.casos === 1 ? 'Un aviso' : `${cifra(d.casos, 'casos')} avisos`}</small></span><em className={d.vencido ? 'pg-rojo' : undefined}>{d.vencido ? 'Fuera de plazo' : /^Sin/.test(d.plazo) ? 'Sin plazo fijado' : 'En plazo'}</em></div></li>)}</ol>
       )}
     </section>
   );
