@@ -136,7 +136,7 @@ Ningún kilo se asigna dos veces: el granel que F05 ya dio a las ventas en sacos
 
 **Pendientes históricos.** Lo vencido entra siempre, sea del día que sea. «Todos, sin límite» quita el tope hacia adelante. La pestaña «Historial» muestra los avisos resueltos y pospuestos desde el primero, de a cien.
 
-**Panel apagado: sin cambios en lo demás.** Se comparó la versión publicada con esta rama, con la misma base ficticia: `/`, `/pendientes`, el centro de alarmas y el ingreso con cinco perfiles, y otras diez pantallas con administrador. El contenido y las lecturas a la base son iguales. `/inicio` lleva a la pantalla de siempre y sus descargas responden 403.
+**Panel apagado: sin cambios en lo demás.** Se comparó la versión publicada con esta rama, con la misma base ficticia: `/`, `/pendientes`, el centro de alarmas y el ingreso con cinco perfiles, y otras nueve pantallas con administrador. El contenido y las lecturas a la base son iguales. `/inicio` lleva a la pantalla de siempre y sus descargas responden 403.
 
 ## Indicadores que piden una fuente nueva
 
@@ -158,7 +158,7 @@ Cada paso necesita la autorización expresa de Gerencia. Una no incluye la sigui
 
 **Activar**
 
-1. Fusionar deja el panel apagado: ninguna pantalla cambia. Pero la fusión publica la rama principal si el sitio está conectado a ella; por eso la fusión y la publicación se autorizan juntas.
+1. Fusionar deja el panel apagado: ninguna pantalla cambia. Netlify compila la rama principal con cada fusión. La publicación de Yacuiba figura bloqueada en la versión actual (26/12/2026): mientras siga así, fusionar no publica. Comprobarlo antes de fusionar, porque sin ese bloqueo la fusión publica sola. Monteagudo usa otra rama y no cambia.
 2. Activar: en Netlify, solo en el sitio de Yacuiba, `NEXT_PUBLIC_PANEL_GERENCIAL=1` y `PANEL_GERENCIAL_PILOTO` con el identificador de cada persona del piloto, separados por comas. Las dos van en la configuración del sitio, no en `netlify.toml`: lo que está en ese archivo no llega al servidor que atiende las páginas. Después, volver a publicar: el interruptor se lee al compilar.
 3. Comprobar con la persona del piloto que entra, y con otra cuenta de Gerencia y una de planta que no.
 
