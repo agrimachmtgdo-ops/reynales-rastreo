@@ -15,7 +15,7 @@ import { Actualizacion } from './Simulacion';
 const MIN = 60_000, es = (x: number, d: number) => x.toLocaleString('es-BO', { maximumFractionDigits: d }), pct = (x: number | null) => (x === null ? 'Sin base' : `${es(x, 1)} %`), n = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
 type Kg = (x: number | null, falta?: string) => string;
 /** En toneladas se ven hasta tres decimales; en kilos, los que tenga el registro. */
-const formato = (t: boolean): Kg => (x, falta = 'Sin dato') => (x === null ? falta : t ? `${es(x / 1000, 3)} t` : `${es(x, 1)} kg`);
+const formato = (t: boolean): Kg => (x, falta = 'Sin dato') => (x === null ? falta : `${t ? es(x / 1000, 3) : es(x, 1)}\u00a0${t ? 't' : 'kg'}`);
 /** Los textos que arma el servidor llevan kilos: aquí se pasan a la unidad elegida. */
 const enUnidad = (s: string, t: boolean) => (t ? s.replace(/(-?\d[\d.]*(?:,\d+)?) kg/g, (_, x: string) => `${es(Number(x.replaceAll('.', '').replace(',', '.')) / 1000, 3)} t`) : s);
 
