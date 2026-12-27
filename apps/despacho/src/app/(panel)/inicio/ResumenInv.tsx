@@ -79,7 +79,7 @@ function Prioridades({ xs, t, bandeja }: { xs: AsuntoInv[]; t: boolean; bandeja:
     <Caja id="asuntos" titulo="Qué resolver primero" ver={<Link className="pg-detalle" href={bandeja}>Ver todos los pendientes</Link>}>
       {!xs.length ? <p className="pg-vacio">Ningún asunto abierto en las cifras de inventario.</p> : <ol className="ri-asuntos">{ver.map((x, i) => (
         <li key={x.id}><Ventana titulo={x.titulo} clase={`pc-caso ${x.clase}`} abrir={<><b aria-hidden="true">{i + 1}</b><span className="rg-asunto"><strong>{x.titulo}</strong><small>{enUnidad(x.dato, t)}</small><small><span className={x.vencido ? 'pg-rojo' : undefined}>{x.plazo}</span> · {x.responsable}</small></span><em aria-hidden="true">›</em></>}>
-          <dl><Linea t="Grupo">{NIVEL_ASUNTO[x.nivel]}</Linea><Linea t="Qué se sabe">{enUnidad(x.dato, t)}</Linea><Linea t="Si no se resuelve">{x.consecuencia}</Linea><Linea t="A quién le toca">{x.responsable}</Linea><Linea t="Plazo">{x.plazo}</Linea><Linea t="El ERP">{x.control}</Linea></dl><Link className="boton" href={x.enlace}>Abrir el respaldo</Link>
+          <dl><Linea t="Grupo">{NIVEL_ASUNTO[x.nivel]}</Linea><Linea t="Qué se sabe">{enUnidad(x.dato, t)}</Linea><Linea t="Si no se resuelve">{x.consecuencia}</Linea><Linea t="A quién le toca">{x.responsable}</Linea><Linea t="Plazo">{x.plazo}</Linea><Linea t="Control">{x.control}</Linea></dl><Link className="boton" href={x.enlace}>Abrir el respaldo</Link>
         </Ventana></li>
       ))}</ol>}
       {xs.length > 5 && <button type="button" className="boton secundario" onClick={() => setTodos(!todos)}>{todos ? 'Ver solo los primeros 5' : `Ver los ${xs.length}`}</button>}
@@ -145,7 +145,7 @@ function Simulador({ v, kg }: { v: VistaInv; kg: Kg }) {
       </Caja>
       <Caja id="proyeccion" titulo="Proyección de todos los silos, simulada"><div aria-live="polite">{!p || !r ? <p className="pg-vacio">{maquinas.length ? 'Revise los valores: hasta 24 horas, un factor de 0 a 100 y un envasado que no pase lo que hay en libros.' : 'Falta la capacidad de las máquinas en el catálogo.'}</p> : <>
         <p className="ri-grande">{r.margen < 0 ? 'Faltaría lugar para ' : 'Quedarían '}{kg(Math.abs(r.margen))}</p>
-        <dl><Linea t="En libros">{kg(s.contable)}</Linea><Linea t="Entrada estimada sin anotar">+ {kg(p.pendiente)}</Linea>{!!s.curso?.anotado && <Linea t="Ya anotado por el turno, descontado">{kg(s.curso.anotado)}</Linea>}{p.sobra > 0 && <Linea t="El turno anotó más de lo que dan sus horas" tono="alerta">{kg(p.sobra)}</Linea>}<Linea t="Envasado sin descontar">− {kg(e)}</Linea><Linea t="Saldo proyectado">{kg(r.saldo)}</Linea><Linea t="Ritmo supuesto">{kg(entra)} por hora</Linea><Linea t="Tiempo teórico hasta llenar">{textoAutonomia(autonomia(r.margen, entra, sale))}</Linea><Linea t="Hora de referencia">{fechaHoraBo(v.corte)}</Linea></dl></>}</div>
+        <dl><Linea t="En libros">{kg(s.contable)}</Linea><Linea t="Entrada estimada sin anotar">+ {kg(p.pendiente)}</Linea>{!!s.curso?.anotado && <Linea t="Ya anotado por el turno, descontado">{kg(s.curso.anotado)}</Linea>}{p.sobra > 0 && <Linea t="El turno anotó más de lo que dan sus horas" tono="alerta">{kg(p.sobra)}</Linea>}<Linea t="Envasado sin descontar">− {kg(e)}</Linea><Linea t="Saldo proyectado">{kg(r.saldo)}</Linea><Linea t="Espacio en libros antes de esto">{kg(s.libre)}</Linea><Linea t="Ritmo supuesto">{kg(entra)} por hora</Linea><Linea t="Tiempo teórico hasta llenar">{textoAutonomia(autonomia(r.margen, entra, sale))}</Linea><Linea t="Hora de referencia">{fechaHoraBo(v.corte)}</Linea></dl></>}</div>
         <p className="pg-nota">No dice a qué silo descargar ni autoriza a llenar. La capacidad y el factor son del catálogo: nadie los midió.</p>
       </Caja>
     </div>
@@ -162,7 +162,7 @@ function Silos({ v, kg, enlace }: Propio & { enlace: string }) {
           </Ventana></li>
         ))}</ul>
         <dl><Linea t="Capacidad de referencia">{kg(s.nominal)}</Linea><Linea t="En libros">{kg(s.contable)}</Linea><Linea t="Espacio en libros, silo por silo">{kg(s.libre)}</Linea><Linea t="Sobre la capacidad de su silo" tono={s.exceso > 0 ? 'alerta' : undefined}>{kg(s.exceso)}</Linea><Linea t="Espacio físico comprobado">{s.lista.every((x) => x.fisico !== null) ? kg(s.lista.reduce((a, x) => a + Math.max(0, (x.util ?? x.nominal ?? 0) - x.fisico!), 0)) : 'Sin medición vigente'}</Linea>
-          <Linea t="Turno abierto" tono={s.sinBase ? 'atencion' : undefined}>{s.curso ? `${es(s.curso.horas, 1)} h de marcha desde las ${fechaHoraBo(s.curso.desde).slice(11)}: unos ${kg(s.curso.kg)} sin anotar` : s.sinBase ? `Sin base. ${s.sinBase.motivo}` : 'Ninguno'}</Linea></dl>
+          <Linea t="Turno abierto" tono={s.sinBase ? 'atencion' : undefined}>{s.curso ? `${(s.curso.equipos ?? []).map((q) => `${es(q.horas, 1)} h`).join(' y ')} de marcha desde las ${fechaHoraBo(s.curso.desde).slice(11)}: unos ${kg(s.curso.kg)} sin anotar` : s.sinBase ? `Sin base. ${s.sinBase.motivo}` : 'Ninguno'}</Linea></dl>
       </Caja>
       <Simulador key={v.leido} v={v} kg={kg} />
     </>

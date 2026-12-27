@@ -151,7 +151,7 @@ function checklistDe(d: DatosPanel, v: Pick<VistaInv, 'posiciones' | 'pasos' | '
     de('Producción', 'HIS-EXT por declarar', casos('consumo_sin_declarar'), 'Ninguno', (x) => `${n(x, 'turno', 'turnos')} sin declarar: es un registro que falta, no un saldo`, '/produccion/confiabilidad'),
     aMano('Producción', 'Producto en limpieza, molienda y tolvas', 'Solo se sabe si el turno lo anota'),
     de('Almacenes', 'Lotes con su ubicación', sinUbicar, 'Todos', (x) => n(x, 'lote sin ubicación', 'lotes sin ubicación'), '/lotes'),
-    de('Almacenes', 'Ubicaciones con saldo cero', vacias, 'Todas comprobadas', (x) => `${n(x, 'ubicación', 'ubicaciones')} por comprobar vacías`, '/produccion/silos'),
+    de('Almacenes', 'Ubicaciones con saldo cero', vacias, 'Todas comprobadas', (x) => `${n(x, 'ubicación', 'ubicaciones')} por comprobar: ¿están vacías?`, '/produccion/silos'),
     de('Despacho y Portería', 'Camiones cargados que siguen en planta', carga('cargado'), 'Ninguno', (x) => `${n(x, 'viaje', 'viajes')}: ya se descontó de los lotes, sepárelo y no lo cuente`, '/almacen'),
     de('Calidad', 'Producto pendiente o restringido, separado', v.calidad.lotes.length, 'Ninguno', (x) => `${n(x, 'lote', 'lotes')} por separar y contar aparte`, '/lotes'),
     aMano('Administración', 'Teléfonos y equipos sin registros por enviar', 'El ERP no sabe qué equipo tiene datos sin enviar: revise cada uno'),
