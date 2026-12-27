@@ -9,7 +9,7 @@ import { EVIDENCIA, PORCION, PRECEDENCIA, autonomia, brechas, pendienteDe, proye
 import { GRUPO, PASO, textoCobertura, type Escenario, type VistaInv } from '@/lib/panel/resumenInv';
 import { Ventana } from './Capacidad';
 import { Categorias, Composicion, Ficha, Terminados } from './ComposicionInv';
-import { AbrirLote, Caja, Linea, Lote, Marca, Tabla, diferencia, enUnidad, es, formato, n, pct, useVigencia, type Foco, type Kg, type Propio } from './PiezasInv';
+import { AbrirLote, Caja, Linea, Lote, Marca, Retirado, Tabla, diferencia, enUnidad, es, formato, n, pct, useVigencia, type Foco, type Kg, type Propio } from './PiezasInv';
 import { Actualizacion } from './Simulacion';
 
 /** Resumen de Inventarios y Calidad (01.03-A). Dibuja la instantánea que arma el servidor; los seis detalles son parte del Resumen. Ningún botón registra, libera, reserva, cuenta ni ajusta. */
@@ -182,7 +182,7 @@ export default function ResumenInv({ v: ahora, asuntos: deAhora, inicial, enlace
   useEffect(() => { if (retirado) { setFijo(null); setLote(null); refresh(); } }, [retirado, refresh]);
   // Una impresión nueva exige haber preguntado hace poco. Si no, sale una hoja sin saldos.
   useEffect(() => { const antes = () => document.documentElement.toggleAttribute('data-ri-no-imprimir', !reciente()), despues = () => document.documentElement.removeAttribute('data-ri-no-imprimir'); window.addEventListener('beforeprint', antes); window.addEventListener('afterprint', despues); return () => { despues(); window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', despues); }; }, [reciente]);
-  if (vigencia !== 'si') return <section className="aviso-alerta ri-retirado" role="alert"><strong>{retirado ? 'Los saldos se retiraron de esta pantalla' : vigencia === 'comprobando' ? 'Comprobando su acceso' : 'No se pudo comprobar su acceso'}</strong><p>{retirado ? 'Cambió su permiso o hay un conteo a ciegas abierto. Lo que tenía congelado también se borró.' : vigencia === 'comprobando' ? 'La página estaba guardada: se pregunta al servidor antes de mostrar saldos.' : 'El servidor lleva cinco minutos sin responder. Los saldos vuelven cuando conteste.'}</p><button type="button" className="boton secundario" onClick={() => { void comprobar(); refresh(); }}>Volver a intentar</button></section>;
+  if (vigencia !== 'si') return <Retirado vigencia={vigencia} reintentar={() => { void comprobar(); refresh(); }} />;
   const elegir = (x: DetalleInv, f?: Foco) => { setFoco((y) => ({ ...f, vez: y.vez + 1 })); setD(x); }, ir = (x: DetalleInv, f?: Foco) => { elegir(x, f); document.getElementById('ri-detalles')?.scrollIntoView({ block: 'start' }); document.getElementById(`ri-ir-${x}`)?.focus({ preventScroll: true }); }, p: Propio = { v, kg, t, ir }, nombre = DETALLES_INV.find((x) => x.id === d)!.texto, imprimir = async () => { setAviso(''); if (await comprobar()) window.print(); else setAviso('No se imprimió: el servidor no confirmó su acceso.'); };
   return (
     <AbrirLote value={setLote}><div className="ri">

@@ -76,10 +76,8 @@ test('01.03: la autonomía usa solo lo liberado y divide por los días que tiene
   assert.deepEqual(reposicion({ diario: 1000, plazo: 5, seguridad: 2000, disponible: 3000, enCamino: 1000 }), { punto: 7000, pedir: 3000 });
   assert.equal(reposicion({ diario: 1000, plazo: 5, seguridad: 0, disponible: 9000, enCamino: 0 })!.pedir, 0); assert.equal(reposicion({ diario: NaN, plazo: 5, seguridad: 0, disponible: 0, enCamino: 0 }), null);
 });
-test('01.03: terminados por filtro, con edad y vencimiento, sin suponer fechas', () => {
-  const n = (f: never) => tablaTerminados(a, inv, HOY, f).filas.length;
-  assert.deepEqual(['todo', 'granel', 'sacos', 'pendiente', 'disponible'].map((f) => n(f as never)), [7, 3, 4, 3, 4]);
-  assert.equal(tablaTerminados(a, inv, HOY, 'todo', 'Nave 2').filas.length, 2);
+test('01.03: terminados lote por lote, con edad y vencimiento, sin suponer fechas', () => {
+  assert.equal(tablaTerminados(a, inv, HOY).filas.length, 7);
   const t = JSON.stringify(tablaTerminados(a, inv, HOY).filas); assert.match(t, /en 20 días/); assert.match(t, /Sin fecha/); assert.match(t, /Sin ubicación/);
 });
 test('01.03 Calidad: sin análisis no es en análisis, lo detenido va primero y pasar el tiempo no libera', () => {
@@ -160,7 +158,7 @@ test('01.03: el servidor comprueba el conteo antes de leer lotes, y nada de esto
   const lee = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), s = lee('lib/panel/panelServidor.ts'), p = lee('app/(panel)/inicio/page.tsx');
   assert.match(s, /saldosOcultos\(\{ silos: await silos\(\), cuenta: puedeContar\(permisos\) \}\) \? null : leerAlmacen/); assert.match(s, /p\.operaPlanta \|\| p\.registraLotes/);
   assert.match(p, /!saldosOcultos\(d\.inventario\) \? await buscarCadena/);
-  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
+  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'lib/panel/terminadosInv.ts', 'app/(panel)/inicio/TerminadosInv.tsx', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
   assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_reservas_lista', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
 });
 test('01.03: diez accesos, cada uno lee lo suyo y el informe los lleva sin repetir la búsqueda', () => {

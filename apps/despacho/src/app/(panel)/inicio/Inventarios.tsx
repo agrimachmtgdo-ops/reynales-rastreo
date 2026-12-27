@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ESTADO_CALIDAD, FILTROS_PT, SECTOR, textoEvidencia, totalKg, type FiltroPT, type Sector, type Ubicacion } from '@/lib/panel/almacen';
+import { ESTADO_CALIDAD, SECTOR, textoEvidencia, totalKg, type Sector, type Ubicacion } from '@/lib/panel/almacen';
 import type { Busqueda } from '@/lib/panel/inventarios';
 import { cifra } from '@/lib/panel/modelo';
 import { fechaBo } from '@/lib/fechas';
@@ -41,10 +41,6 @@ export function Mapa({ us, sectores, verLotes }: { us: Ubicacion[]; sectores: Se
       ))}</div>
     </section>
   );
-}
-
-export function FiltroTerminados({ actual, lugar, ir }: { actual: FiltroPT; lugar?: string; ir: (f: FiltroPT, lugar?: string) => string }) {
-  return <nav className="pc-accesos" aria-label="Qué lotes mostrar">{FILTROS_PT.map((x) => <Link key={x.id} href={ir(x.id, lugar)} aria-current={actual === x.id ? 'page' : undefined}>{x.texto}</Link>)}{lugar && <Link href={ir(actual)} aria-label={`Quitar el filtro de ${lugar}`}>{lugar} <span aria-hidden="true">✕</span></Link>}</nav>;
 }
 
 export function Buscador({ b, fijos, ir }: { b: Busqueda | null; fijos: Record<string, string>; ir: (lote: string) => string }) {

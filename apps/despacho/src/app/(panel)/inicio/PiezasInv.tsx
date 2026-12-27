@@ -62,3 +62,7 @@ export function useVigencia(leido: string): { vigencia: Vigencia; comprobar: () 
   }, [comprobar]);
   return { vigencia, comprobar, reciente: () => Date.now() - bien.current < 1.5 * MIN };
 }
+/** Lo que se ve cuando ya no se puede mostrar saldos: nunca lo último que hubo. */
+export function Retirado({ vigencia, reintentar }: { vigencia: Exclude<Vigencia, 'si'>; reintentar: () => void }) {
+  return <section className="aviso-alerta ri-retirado" role="alert"><strong>{vigencia === 'no' ? 'Los saldos se retiraron de esta pantalla' : vigencia === 'comprobando' ? 'Comprobando su acceso' : 'No se pudo comprobar su acceso'}</strong><p>{vigencia === 'no' ? 'Cambió su permiso o hay un conteo a ciegas abierto. Lo que tenía congelado también se borró.' : vigencia === 'comprobando' ? 'La página estaba guardada: se pregunta al servidor antes de mostrar saldos.' : 'El servidor lleva cinco minutos sin responder. Los saldos vuelven cuando conteste.'}</p><button type="button" className="boton secundario" onClick={reintentar}>Volver a intentar</button></section>;
+}

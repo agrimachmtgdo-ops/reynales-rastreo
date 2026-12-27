@@ -35,7 +35,7 @@ export interface LineaUso { id: string; codigo: string | null; nombre: string; p
 /** Fórmulas aprobadas y plan vigente. Con las dos se sabe cuánto pide cada insumo por día. */
 export interface PlanInsumos { formulas: { linea_id: string | null; producto_id: string | null; partes: { producto_id: string; pct: number }[] }[]; dias: { linea_id: string; producto_id: string; fecha: string; kg: number }[] }
 /** El detalle de cada lote con saldo. Cada parte que falla queda en null y se dice. */
-export interface DatosDetalle { /** Kilos con reserva activa de lotes que no son producto terminado: el módulo de existencias solo reparte los terminados. null: no se pudo leer. */ reservas?: Map<string, number> | null; kardex: Map<string, MovLote[]> | null; recepciones: Map<string, RecepcionLote[]> | null; decisiones: Map<string, DecisionLote> | null; lineas: LineaUso[] | null; plan: PlanInsumos | null }
+export interface DatosDetalle { /** Kilos con reserva activa de lotes que no son producto terminado: el módulo de existencias solo reparte los terminados. null: no se pudo leer. */ reservas?: Map<string, number> | null; kardex: Map<string, MovLote[]> | null; recepciones: Map<string, RecepcionLote[]> | null; decisiones: Map<string, DecisionLote> | null; lineas: LineaUso[] | null; plan: PlanInsumos | null; /** Los productos terminados activos del catálogo, tengan o no saldo. null: no se pudo leer. */ terminados?: { id: string; nombre: string }[] | null }
 export interface DatosAlmacen { /** Responsable y método de los conteos de silo recientes, por silo. null: no se pudo leer. */ controles?: Map<string, ControlSilo[]> | null; detalle?: DatosDetalle | null; /** null: no se pudo leer. */ lotes: LoteStock[] | null; sitios: Sitio[]; /** Entradas y salidas de cada silo en los días que vale un conteo. null: no se pudo leer. */ movimientos?: MovInv[] | null; medidas?: MedidaLote[] | null; consumos?: Consumo[] | null; calidad?: DatosCalidad | null; conteo?: DatosConteo | null; valor?: DatosValor | null }
 
 export type Familia = 'materia_prima' | 'aditivo' | 'terminado' | 'subproducto' | 'en_proceso';
@@ -129,17 +129,14 @@ export function tablaSaldos(xs: Saldos[], curso: EnCurso | null): Tabla {
 }
 
 const edad = (f: string, hoy: string) => Math.max(0, Math.round((Date.parse(hoy) - Date.parse(f)) / DIA));
-export const FILTROS_PT = [{ id: 'todo', texto: 'Todo' }, { id: 'granel', texto: 'Granel' }, { id: 'sacos', texto: 'En sacos' }, { id: 'pendiente', texto: 'Sin liberar' }, { id: 'disponible', texto: 'Con saldo sin reserva' }] as const;
-export type FiltroPT = (typeof FILTROS_PT)[number]['id'];
-export const leerFiltroPT = (v: string | undefined): FiltroPT => (FILTROS_PT.some((x) => x.id === v) ? (v as FiltroPT) : 'todo');
-/** Producto terminado, lote por lote, con su edad y su vencimiento. Los totales de arriba son siempre los del filtro. */
-export function tablaTerminados(a: DatosAlmacen, inv: DatosInventario, hoy: string, filtro: FiltroPT = 'todo', lugar?: string): Tabla {
+/** Producto terminado, lote por lote, con su edad y su vencimiento. */
+export function tablaTerminados(a: DatosAlmacen, inv: DatosInventario, hoy: string): Tabla {
   const sitio = new Map(a.sitios.map((s) => [s.id, s.codigo])), ex = new Map((inv.existencias ?? []).map((e) => [e.lote_id, e])), donde = (l: LoteStock) => (l.silo_id && sitio.get(l.silo_id)) || l.nave || 'Sin ubicación';
-  const todos = (a.lotes ?? []).filter((l) => l.clase === 'terminado' && l.kg > 0.05), ls = todos.filter((l) => (filtro === 'granel' ? l.presentacion === 'granel' : filtro === 'sacos' ? l.presentacion !== 'granel' : filtro === 'pendiente' ? l.estado !== 'liberado' : filtro === 'disponible' ? Number(ex.get(l.id)?.disponible_kg) > 0 : true) && (!lugar || donde(l) === lugar));
+  const ls = (a.lotes ?? []).filter((l) => l.clase === 'terminado' && l.kg > 0.05);
   const orden = [...ls].sort((p, q) => (p.vence ?? '9').localeCompare(q.vence ?? '9') || p.fecha.localeCompare(q.fecha) || p.codigo.localeCompare(q.codigo));
   return {
-    id: 'terminados', titulo: `Producto terminado: ${ls.length} de ${todos.length} lotes, ${cifra(suma(ls.map((l) => l.kg)), 'kg')}`, nota: 'Primero lo que vence antes. Sin reserva no quiere decir libre: puede tener un pedido asignado; vea Compromisos. Si el lote no tiene fecha de vencimiento, no se supone.',
-    columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Presentación' }, { t: 'Ubicación' }, { t: 'Sacos', der: true }, { t: 'Kilos', der: true }, { t: 'Calidad' }, { t: 'Sin reserva', der: true }, { t: 'Edad', der: true }, { t: 'Vence' }], vacio: a.lotes ? 'Ningún lote con ese filtro.' : 'No se pudieron leer los lotes.', enlace: { t: 'Abrir lotes', href: '/lotes' },
+    id: 'terminados', titulo: `Producto terminado, lote por lote: ${ls.length} lotes, ${cifra(suma(ls.map((l) => l.kg)), 'kg')}`, nota: 'Primero lo que vence antes. Sin reserva no quiere decir libre: puede tener un pedido asignado; vea Compromisos. Si el lote no tiene fecha de vencimiento, no se supone.',
+    columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Presentación' }, { t: 'Ubicación' }, { t: 'Sacos', der: true }, { t: 'Kilos', der: true }, { t: 'Calidad' }, { t: 'Sin reserva', der: true }, { t: 'Edad', der: true }, { t: 'Vence' }], vacio: a.lotes ? 'Ningún lote con saldo.' : 'No se pudieron leer los lotes.', enlace: { t: 'Abrir lotes', href: '/lotes' },
     filas: orden.map((l) => { const d = edad(l.fecha, hoy), v = l.vence ? Math.round((Date.parse(l.vence) - Date.parse(hoy)) / DIA) : null, e = ex.get(l.id); return [{ t: l.codigo, enlace: `/lotes/${l.id}` }, { t: l.producto }, { t: nombrePresentacion(l.presentacion) }, { t: donde(l), tono: donde(l) === 'Sin ubicación' ? 'atencion' as const : undefined }, l.presentacion === 'granel' || !l.unidades ? { t: '—', v: null } : { t: l.unidades.toLocaleString('es-BO'), v: l.unidades }, kgCelda(l.kg), celdaCalidad(estadoCalidad(l, a.calidad?.analisis)), e ? kgCelda(e.disponible_kg) : { t: 'Sin dato', v: null }, { t: cifra(d, 'días'), v: d }, l.vence ? { t: `${fechaBo(l.vence)}${v! < 0 ? ', vencido' : v! <= 30 ? `, en ${cifra(v!, 'días')}` : ''}`, tono: v! < 0 ? 'alerta' as const : v! <= 30 ? 'atencion' as const : undefined } : { t: 'Sin fecha' }]; }),
   };
 }
