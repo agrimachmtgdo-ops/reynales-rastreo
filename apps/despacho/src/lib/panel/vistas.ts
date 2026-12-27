@@ -40,10 +40,10 @@ export const nombreVista = (v: string) => [...VISTAS, ...APOYOS].find((x) => x.i
 /** `hoy` es el día de planta en curso, con cualquier período. `balance` y `pedidos` son el detalle de Producción y de Comercial: solo se leen en su vista. `centro` y `cobertura` son las lecturas propias del Centro de control de producción (01.02). */
 export type Parte = 'centro' | 'cobertura' | 'hoy' | 'produccion' | 'balance' | 'pedidos' | 'inventario' | 'comercial' | 'finanzas' | 'pendientes' | 'desempeno' | ParteAlmacen;
 /** Lo propio de Inventarios y Calidad (01.03): `almacen` es la base y cada acceso agrega lo suyo. */
-export type ParteAlmacen = 'almacen' | 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle';
+export type ParteAlmacen = 'almacen' | 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle' | 'abasto';
 /** Qué se lee en cada vista: no se consulta lo que no se va a mostrar. */
 export const PARTES: Record<Vista, Parte[]> = {
-  resumen: ['hoy', 'produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['hoy', 'produccion', 'balance', 'centro', 'cobertura', 'inventario', 'desempeno'], inventario: ['hoy', 'produccion', 'inventario', 'almacen', 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], comercial: ['comercial', 'pedidos', 'pendientes'], finanzas: ['finanzas', 'inventario'],
+  resumen: ['hoy', 'produccion', 'inventario', 'comercial', 'finanzas', 'pendientes', 'desempeno'], produccion: ['hoy', 'produccion', 'balance', 'centro', 'cobertura', 'inventario', 'desempeno'], inventario: ['hoy', 'produccion', 'inventario', 'almacen', 'consumos', 'calidad', 'conteo', 'valor', 'detalle', 'abasto'], comercial: ['comercial', 'pedidos', 'pendientes'], finanzas: ['finanzas', 'inventario'],
   pendientes: ['pendientes'], desempeno: ['desempeno', 'inventario'], riesgos: ['produccion', 'inventario', 'finanzas', 'pendientes'],
 };
 

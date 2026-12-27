@@ -1,5 +1,5 @@
 // Arma Inventarios y Calidad como el servidor, con una base inventada, y escribe { estado, errores, contenido, leidas }. Lo llama inventariosServidor.test.ts en un proceso aparte.
-// Entrada (JSON): { perfil, cargo, fuera, conteo, apagado, sinRespuesta: [función o tabla], acceso, que: 'pagina' | 'vigente' }
+// Entrada (JSON): { perfil, cargo, fuera, conteo, apagado, sinRespuesta: [función o tabla], sinTesoreria, acceso, que: 'pagina' | 'vigente' }
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
@@ -16,10 +16,12 @@ const tablas = {
   silos: () => A.sitios.map((s) => ({ id: s.id, codigo: s.codigo, nombre: s.nombre, tipo: s.tipo, capacidad_kg: s.capacidad, producto_id: null, linea_id: s.harina ? x.c.ids.H : null, producto: null })),
   movimientos_lote: (q) => (q.includes('conteo_silo_id)') ? movs : []),
   recepciones_planta: (q) => (q.includes('humedad_pct') ? [{ id: 'r', lote_id: x.de('EJ-MP1').id, fecha: `${hoy}T12:00:00Z`, guia: 'G-EJ', neto_kg: 30000, humedad_pct: null, proveedor: { nombre: 'Proveedor de ejemplo' } }] : []),
-  lineas_planta: () => [{ id: x.c.ids.H, codigo: 'harina', nombre: 'Harina integral', producto_id: x.P.harina, materia_prima_id: x.P.soya, silo_materia_prima_id: null, silos_materia_prima: [], silos_aditivos: [], rendimiento_plan_pct: 97, cierre_dia_desde: null }],
+  lineas_planta: () => [{ id: x.c.ids.H, codigo: 'harina', nombre: 'Harina integral', producto_id: x.P.harina, materia_prima_id: x.P.soya, silo_materia_prima_id: null, silos_materia_prima: [], silos_aditivos: [], rendimiento_plan_pct: 97, cierre_dia_desde: null, registro_produccion: 'estimado', registro_consumo: 'turno', capacidad_kg_h: 1000, factor_capacidad: 0.8, rechazo_pct: null }],
+  ordenes_compra: () => [{ id: 'oc', numero: 'OC-EJ-9', tercero_id: 'ter', categoria: 'soya', fecha: hoy, entrega_esperada: null, estado: 'aprobada', aprobada_en: null, tercero: { nombre: 'Proveedor de ejemplo' }, lineas: [{ id: 'ol', numero: 1, descripcion: 'Soya de ejemplo', unidad: 't', cantidad: 30 }] }],
   empresa: () => [{ ciudad: 'Yacuiba, Tarija' }], configuracion_modulos: () => [],
 };
 const funciones = {
+  gestiona_tesoreria: () => !caso.sinTesoreria,
   perfiles_actuales: () => [caso.perfil], erp_cargo: () => caso.cargo, fin_yo: () => ({ restringido: false }), conteo_corte_ver: () => ({ conteo: null, anteriores: [], aparte: [] }), exi_politica_ver: () => ({ calidad_obligatoria: false }), exi_retenciones_lista: () => [], exi_reservas_lista: () => [],
   existencias_silos_harina: () => (caso.conteo ? { ...x.inventario.silos, conteo_abierto: YO, silos: null } : { ...x.inventario.silos, calculado_en: ahora }), confiabilidad_planta: () => ({ ...x.inventario.confiabilidad, corte: ahora }), exi_existencias: () => x.existencias, exi_compromisos: () => x.compromisos, resumen_produccion: () => [], datos_plan_produccion: () => f.plan,
 };

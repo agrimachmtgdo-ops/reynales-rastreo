@@ -160,14 +160,17 @@ export const necesidad = (plan: Previsto[], pct: number, rendimientoPct: number)
 export interface Proyeccion { necesidad: number; /** Primer día que cierra en el stock de seguridad o por debajo. null: no se fijó o no ocurre en el horizonte. */ seguridad: string | null; /** Primer día que cierra en cero. */ agota: string | null; /** Primer día con faltante. */ faltante: string | null; /** El faltante acumulado más grande. */ falta: number; /** Lo que hay que sumar para que ningún día baje del stock de seguridad: mira también los días intermedios, no solo el último. */ comprar: number; saldo: number; hasta: string | null }
 /** Consumo parejo desde mañana. Hoy no entra: el día ya empezó. */
 export const parejo = (diario: number, hoy: string, dias: number): Previsto[] => Array.from({ length: Math.max(0, Math.min(3650, Math.ceil(dias))) }, (_, i) => ({ fecha: dia(hoy, i + 1), kg: diario }));
+export interface DiaInsumo { fecha: string; entra: number; genera: number; sale: number; saldo: number }
+interface Recorrido { utilizable: number; demanda: Previsto[]; ingresos?: Previsto[]; /** Lo que la propia planta genera. Entra al empezar el día, como una recepción, y se muestra aparte. */ genera?: Previsto[]; seguridad?: number | null; hoy: string }
 /** Día por día: primero entra lo confirmado que llega ese día y después sale lo previsto. Un ingreso con fecha de hoy o anterior no cuenta: o ya está en libros o no llegó. */
-export function proyectarInsumo(x: { utilizable: number; demanda: Previsto[]; ingresos?: Previsto[]; seguridad?: number | null; hoy: string }): Proyeccion {
-  const hasta = x.demanda.map((p) => p.fecha).sort().at(-1) ?? null, entra = (x.ingresos ?? []).filter((p) => p.fecha > x.hoy && hasta !== null && p.fecha <= hasta), minimo = x.seguridad ?? 0, porDia = new Map<string, { mas: number; menos: number }>();
-  const anotar = (ps: Previsto[], k: 'mas' | 'menos') => { for (const p of ps) { const y = porDia.get(p.fecha) ?? { mas: 0, menos: 0 }; y[k] += p.kg; porDia.set(p.fecha, y); } }; anotar(entra, 'mas'); anotar(x.demanda, 'menos');
-  let saldo = x.utilizable, seguridad: string | null = x.seguridad && saldo <= x.seguridad ? x.hoy : null, agota: string | null = saldo <= 0 ? x.hoy : null, faltante: string | null = null, falta = 0, comprar = 0;
-  for (const f of [...porDia.keys()].sort()) { const y = porDia.get(f)!; saldo = limpio(saldo + y.mas - y.menos); if (!y.menos) continue; if (x.seguridad && saldo <= x.seguridad) seguridad ??= f; if (saldo <= 0) agota ??= f; if (saldo < 0) { faltante ??= f; falta = Math.max(falta, -saldo); } comprar = Math.max(comprar, minimo - saldo); }
-  return { necesidad: limpio(sumar(x.demanda.map((p) => p.kg))), seguridad, agota, faltante, falta, comprar: limpio(comprar), saldo, hasta };
+export function recorrerInsumo(x: Recorrido): { p: Proyeccion; dias: DiaInsumo[] } {
+  const hasta = x.demanda.map((p) => p.fecha).sort().at(-1) ?? null, vale = (ps: Previsto[] = []) => ps.filter((p) => p.fecha > x.hoy && hasta !== null && p.fecha <= hasta), minimo = x.seguridad ?? 0, porDia = new Map<string, { entra: number; genera: number; sale: number }>();
+  const anotar = (ps: Previsto[], k: 'entra' | 'genera' | 'sale') => { for (const p of ps) { const y = porDia.get(p.fecha) ?? { entra: 0, genera: 0, sale: 0 }; y[k] += p.kg; porDia.set(p.fecha, y); } }; anotar(vale(x.ingresos), 'entra'); anotar(vale(x.genera), 'genera'); anotar(x.demanda, 'sale');
+  let saldo = x.utilizable, seguridad: string | null = x.seguridad && saldo <= x.seguridad ? x.hoy : null, agota: string | null = saldo <= 0 ? x.hoy : null, faltante: string | null = null, falta = 0, comprar = 0; const dias: DiaInsumo[] = [];
+  for (const f of [...porDia.keys()].sort()) { const y = porDia.get(f)!; saldo = limpio(saldo + y.entra + y.genera - y.sale); dias.push({ fecha: f, ...y, saldo }); if (!y.sale) continue; if (x.seguridad && saldo <= x.seguridad) seguridad ??= f; if (saldo <= 0) agota ??= f; if (saldo < 0) { faltante ??= f; falta = Math.max(falta, -saldo); } comprar = Math.max(comprar, minimo - saldo); }
+  return { p: { necesidad: limpio(sumar(x.demanda.map((p) => p.kg))), seguridad, agota, faltante, falta, comprar: limpio(comprar), saldo, hasta }, dias };
 }
+export const proyectarInsumo = (x: Recorrido): Proyeccion => recorrerInsumo(x).p;
 /** Las fechas con un consumo parejo, mirando tan lejos como alcance lo que hay y lo que entra. */
 export const fechasParejas = (utilizable: number, diario: number, hoy: string, ingresos: Previsto[] = [], seguridad: number | null = null): Proyeccion => proyectarInsumo({ utilizable, demanda: parejo(diario, hoy, (Math.max(0, utilizable) + sumar(ingresos.map((i) => i.kg))) / diario + 2), ingresos, seguridad, hoy });
 export interface Compra { /** Día en que el producto tiene que estar en planta y apto. */ necesaria: string | null; /** Último día para pedirlo. null: no hace falta o falta el plazo de entrega. */ limite: string | null; /** Cuándo estaría apto si se pide hoy. */ llegada: string | null; /** Días con faltante aunque se pida hoy. */ tarde: number }
@@ -182,6 +185,25 @@ export function comprometidoPara(lotes: { libre: number; reserva: number }[], si
   const libre = sumar(lotes.map((l) => Math.max(0, l.libre))), reservado = sumar(lotes.map((l) => Math.min(Math.max(0, l.libre), Math.max(0, l.reserva)))), asignado = Math.min(Math.max(0, libre - reservado), Math.max(0, sinReservar));
   return { reservado: limpio(reservado), asignado: limpio(asignado), total: limpio(reservado + asignado), enRiesgo: limpio(sumar(lotes.map((l) => Math.max(0, l.reserva))) - reservado) };
 }
+
+// ───────── 01.03-B · Reparto, seguridad y reposición ─────────
+/** Un consumo que falta declarar y que salió de uno de dos saldos, o de los dos: es una sola cantidad y se descuenta una sola vez. `tope`: lo más que pudo salir de `a`, si se sabe. */
+export function repartir(pendiente: number, a: number, b: number, tope = Infinity): { a: { min: number; max: number }; b: { min: number; max: number }; juntos: number; /** Lo pendiente que ninguno de los dos alcanza a cubrir. */ insuficiente: number; deA: { min: number; max: number } } {
+  const p = Math.max(0, pendiente), x = Math.max(0, a), y = Math.max(0, b), max = Math.min(p, x, Math.max(0, tope)), min = Math.min(max, Math.max(0, p - y)), queda = (de: number, saldo: number) => limpio(Math.max(0, saldo - de));
+  return { deA: { min: limpio(min), max: limpio(max) }, a: { min: queda(max, x), max: queda(min, x) }, b: { min: queda(p - min, y), max: queda(p - max, y) }, juntos: limpio(Math.max(0, x + y - p)), insuficiente: limpio(Math.max(0, p - max - y)) };
+}
+/** Con cuántos días de registro se puede proponer un stock de seguridad. Con menos no se inventa uno. */
+export const MIN_HISTORIA = 30;
+/** Lo que se gasta en los plazos malos por encima de uno normal: el percentil pedido de la demanda durante la entrega y el control, menos su media. null: historia insuficiente. */
+export function proponerSeguridad(diario: number[], plazo: number, servicio: number): { kg: number; plazos: number } | null {
+  if (!Number.isInteger(plazo) || plazo < 1 || !(servicio > 0 && servicio < 100) || diario.length < Math.max(MIN_HISTORIA, plazo * 3) || !diario.every((x) => Number.isFinite(x))) return null;
+  const vs = Array.from({ length: diario.length - plazo + 1 }, (_, i) => sumar(diario.slice(i, i + plazo))).sort((p, q) => p - q), alto = vs[Math.min(vs.length - 1, Math.ceil((servicio / 100) * vs.length) - 1)]!;
+  return { kg: limpio(Math.max(0, alto - sumar(vs) / vs.length)), plazos: vs.length };
+}
+/** Desde qué saldo conviene pedir. Es una orientación: vale lo que valgan el plazo y el stock de seguridad. */
+export const puntoReposicion = (diario: number, plazo: number, seguridad: number): number => limpio(Math.max(0, diario) * Math.max(0, plazo) + Math.max(0, seguridad));
+/** Desvío del consumo contra su estándar. null: sin un estándar aprobado no hay con qué comparar. */
+export const desvio = (real: number | null, estandar: number | null): number | null => (real === null || estandar === null || !(estandar > 0) ? null : (100 * (real - estandar)) / estandar);
 
 // ───────── R25 · Valor ─────────
 /** El costo de la compra de ese mismo lote, o el último costo aprobado de su producto usado como referencia: no son la misma prueba. */

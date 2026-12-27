@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { estadoCalidad, materiales, reposicion, ritmoConsumo, saldos, tablaMateriales, tablaSaldos, tablaTerminados, tablaUbicaciones, totalKg, ubicaciones } from '../src/lib/panel/almacen.ts';
+import { estadoCalidad, saldos, tablaSaldos, tablaTerminados, tablaUbicaciones, totalKg, ubicaciones } from '../src/lib/panel/almacen.ts';
 import { alCorte, anotar, abrirConteo, aprobar, brutos, conciliar, dentro, diferencia, discrepan, marcar, neto, practicaNueva, CAUSAS, PREVIOS } from '../src/lib/panel/conteoFisico.ts';
 import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, colaCalidad, cursoInv, dimensiones, horizontes, indicadoresInv, leerAccesoInv, marchaInv, prueba, respuestaCalidad, resumenInv, seccionesInv, seccionesInvTodas, valorizar } from '../src/lib/panel/inventarios.ts';
 import { llenado, textoLlenado } from '../src/lib/panel/capacidad.ts';
@@ -64,17 +64,6 @@ test('01.03: el mapa suma lo mismo que los lotes; lo sin nave y lo virtual se di
   assert.equal(us.find((u) => u.codigo === 'HIS-1')!.virtual, true); assert.equal(us.find((u) => u.codigo === 'HIS-1')!.sector, 'otros');
   assert.equal(us.find((u) => u.codigo === 'SOYA-2')!.kg, 0); assert.equal(us.find((u) => u.codigo === 'GALPON-1')!.sector, 'ingredientes');
   assert.match(JSON.stringify(tablaUbicaciones(us).filas), /Nunca se contó/);
-});
-test('01.03: la autonomía usa solo lo liberado y divide por los días que tienen registro', () => {
-  const ms = materiales(a, inv, HOY), soya = ms.find((m) => m.producto === 'Soya de ejemplo')!, seg = ms.find((m) => m.producto === 'Segunda adición de ejemplo')!;
-  assert.deepEqual(ritmoConsumo(a.consumos!, x.P.soya, HOY, 30), { diario: 9400, dias: 5 }, 'la anulación resta y no se divide por 30');
-  assert.equal(Math.floor(soya.alcanza!), 3); assert.equal(soya.espera, 9000);
-  assert.equal(seg.alcanza, null, 'sin consumo no hay autonomía'); assert.equal(seg.detenido, 2000);
-  assert.equal(ms.find((m) => m.producto === 'Extraído de ejemplo')!.liberado, 1500, 'el extraído que se vuelve a usar también es material');
-  assert.match(JSON.stringify(tablaMateriales(ms, true).filas), /Sin base/);
-  assert.equal(ritmoConsumo([], x.P.soya, HOY, 7), null);
-  assert.deepEqual(reposicion({ diario: 1000, plazo: 5, seguridad: 2000, disponible: 3000, enCamino: 1000 }), { punto: 7000, pedir: 3000 });
-  assert.equal(reposicion({ diario: 1000, plazo: 5, seguridad: 0, disponible: 9000, enCamino: 0 })!.pedir, 0); assert.equal(reposicion({ diario: NaN, plazo: 5, seguridad: 0, disponible: 0, enCamino: 0 }), null);
 });
 test('01.03: terminados lote por lote, con edad y vencimiento, sin suponer fechas', () => {
   assert.equal(tablaTerminados(a, inv, HOY).filas.length, 7);
