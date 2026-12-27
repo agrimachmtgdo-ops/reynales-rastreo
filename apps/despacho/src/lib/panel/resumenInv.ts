@@ -158,7 +158,7 @@ function checklistDe(d: DatosPanel, v: Pick<VistaInv, 'posiciones' | 'pasos' | '
     de('Administración', 'Posibles registros repetidos', casos('registro_duplicado'), 'Ninguno', (x) => `${n(x, 'caso', 'casos')} por revisar`, '/produccion/confiabilidad'),
     de('Administración', 'Ajustes de lote con respaldo', c?.ajustes ?? null, 'Ninguno pendiente', (x) => n(x, 'pendiente', 'pendientes'), '/lotes'),
     de('Gerencia', 'Documentos de producción por aprobar', p && p.acciones, 'Ninguno', (x) => `${n(x, 'documento', 'documentos')} por aprobar`, '/produccion/turnos'),
-    aMano('Gerencia', 'Quién puede ver saldos durante el conteo', 'La protección fuera de este panel es parcial: decida cómo se opera'),
+    aMano('Gerencia', 'Quién puede ver saldos durante el conteo', 'Este panel solo protege lo suyo: decida cómo se opera el resto'),
   ];
 }
 
