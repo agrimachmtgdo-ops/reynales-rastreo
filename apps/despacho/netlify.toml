@@ -7,3 +7,9 @@
   NEXT_TELEMETRY_DISABLED = "1"
   # La revisión de tipos del panel usa unos 2,4 GB; con el límite de Node por defecto (2 GB) la compilación se corta.
   NODE_OPTIONS = "--max-old-space-size=4096"
+
+# RAMA DE PRUEBA VISUAL: la vista previa no conoce el ERP real.
+[context.deploy-preview.environment]
+  NEXT_PUBLIC_PANEL_GERENCIAL = "1"
+  NEXT_PUBLIC_SUPABASE_URL = "https://ficticio.invalid"
+  NEXT_PUBLIC_SUPABASE_ANON_KEY = "ficticio"
