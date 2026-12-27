@@ -18,8 +18,8 @@ export interface BaseEsc {
 }
 /** Con qué saldo se empieza: solo lo confirmado para producir, o también lo que Calidad tiene que decidir. */
 export type Saldo = 'confirmado' | 'potencial';
-export interface Supuestos { saldo: Saldo; escenario: Escenario; horizonte: number; manual: number | null; /** Ajuste por época, en %. */ epoca: number; horas: number; /** null: el aprobado, si hay. */ seguridad: number | null; /** Días de entrega. null: no se sabe. */ entrega: number | null; /** Días para recibir y liberar. */ control: number; ingreso: number; ingresoFecha: string; /** Los arribos programados no dicen si están confirmados. */ programados: boolean; genera: number; /** De dónde salió lo que falta declarar. */ reparto: 'min' | 'max'; servicio: number; precio: number | null; moneda: 'USD' | 'BOB' }
-export const SUPUESTOS: Supuestos = { saldo: 'confirmado', escenario: 'historico', horizonte: 14, manual: null, epoca: 0, horas: 24, seguridad: null, entrega: null, control: 0, ingreso: 0, ingresoFecha: '', programados: false, genera: 0, reparto: 'max', servicio: 95, precio: null, moneda: 'USD' };
+export interface Supuestos { saldo: Saldo; escenario: Escenario; horizonte: number; manual: number | null; /** Ajuste por época, en %. */ epoca: number; horas: number; /** null: el aprobado, si hay. */ seguridad: number | null; /** Días de entrega. null: no se sabe. */ entrega: number | null; /** Días para recibir y liberar. */ control: number; ingreso: number; ingresoFecha: string; /** Los arribos programados no dicen si están confirmados. */ programados: boolean; genera: number; /** De dónde salió lo que falta declarar. */ reparto: 'min' | 'max'; servicio: number; precio: number | null; moneda: 'USD' | 'BOB'; /** Kilos que Calidad liberaría, para ver qué faltaría comprar. null: la mitad del mínimo. No cambia los escenarios. */ libera: number | null }
+export const SUPUESTOS: Supuestos = { saldo: 'confirmado', escenario: 'historico', horizonte: 14, manual: null, epoca: 0, horas: 24, seguridad: null, entrega: null, control: 0, ingreso: 0, ingresoFecha: '', programados: false, genera: 0, reparto: 'max', servicio: 95, precio: null, moneda: 'USD', libera: null };
 export interface Resultado {
   id: Escenario; /** Por qué no se puede calcular. */ causa: string | null; como: string; hipotesis: boolean; diario: number; inicial: number; hasta: string | null; /** El plan termina antes que el horizonte: no se extiende. */ corto: boolean;
   sin: { p: Proyeccion; dias: DiaInsumo[]; compra: Compra } | null; con: { p: Proyeccion; dias: DiaInsumo[]; compra: Compra } | null; /** Kilos que entran en el horizonte según lo elegido. */ entra: number; seguridad: number | null; aprobada: boolean; punto: number | null; propuesta: { kg: number; plazos: number } | null; faltanDias: number; fondos: number | null;
@@ -48,11 +48,30 @@ export interface DosEsc { /** false: es el mismo resultado. */ difieren: boolean
 /** Los dos escenarios a la vez: mismo consumo, mismos días y mismos supuestos; solo cambia el saldo inicial. */
 export function dosEscenarios(b: BaseEsc, s: Supuestos): DosEsc { const de = (saldo: Saldo) => { const y = { ...s, saldo }; return { r: calcular(b, y), alto: calcularPrudente(b, y) }; }; return { difieren: difieren(b), confirmado: de('confirmado'), potencial: de('potencial') }; }
 /** Con y sin lo que entra, sobre la misma serie de días: mismo saldo inicial, mismo consumo. */
-export function calcular(b: BaseEsc, s: Supuestos): Resultado {
-  const d = demandaDe(b, s), aprobada = s.seguridad === null && b.seguridad !== null, seguridad = s.seguridad ?? b.seguridad, inicial = inicialDe(b, s), plazo = s.entrega, total = plazo === null ? null : plazo + s.control, propuesta = total ? proponerSeguridad(b.serie, total, s.servicio) : null, faltanDias = Math.max(0, Math.max(MIN_HISTORIA, (total ?? 0) * 3) - b.serie.length), hipotesis = ESCENARIOS.find((e) => e.id === s.escenario)!.hipotesis || s.epoca !== 0;
+export function calcular(b: BaseEsc, s: Supuestos, /** Kilos que se suman al empezar. */ extra = 0): Resultado {
+  const d = demandaDe(b, s), aprobada = s.seguridad === null && b.seguridad !== null, seguridad = s.seguridad ?? b.seguridad, inicial = limpio(inicialDe(b, s) + extra), plazo = s.entrega, total = plazo === null ? null : plazo + s.control, propuesta = total ? proponerSeguridad(b.serie, total, s.servicio) : null, faltanDias = Math.max(0, Math.max(MIN_HISTORIA, (total ?? 0) * 3) - b.serie.length), hipotesis = ESCENARIOS.find((e) => e.id === s.escenario)!.hipotesis || s.epoca !== 0;
   const base = { id: s.escenario, causa: d.causa, como: d.como, hipotesis, inicial, corto: d.corto, seguridad, aprobada, propuesta, faltanDias };
   if (d.causa || !d.dias.length) return { ...base, causa: d.causa ?? 'Sin días que proyectar', diario: 0, hasta: null, sin: null, con: null, entra: 0, punto: null, fondos: null };
   const hasta = d.dias.at(-1)!.fecha, diario = d.dias.reduce((t, x) => t + x.kg, 0) / d.dias.length, dentro = (x: Previsto) => x.fecha > b.hoy && x.fecha <= hasta, ingresos = [...(s.programados ? b.programados : []), ...(s.ingreso > 0 && s.ingresoFecha ? [{ fecha: s.ingresoFecha, kg: s.ingreso }] : [])].filter(dentro), genera = s.genera > 0 ? parejo(s.genera, b.hoy, d.dias.length) : [];
   const ver = (y: Previsto[]) => { const r = recorrerInsumo({ utilizable: inicial, demanda: d.dias, ingresos: y, genera, seguridad, hoy: b.hoy }); return { ...r, compra: compraDe(r.p, { hoy: b.hoy, plazo, control: s.control }) }; }, sin = ver([]), con = ver(ingresos);
   return { ...base, diario, hasta, sin, con, entra: ingresos.reduce((t, x) => t + x.kg, 0), punto: total === null || seguridad === null ? null : puntoReposicion(diario, total, seguridad), fondos: s.precio && s.precio > 0 ? limpio((con.p.comprar / 1000) * s.precio) : null };
+}
+/** Cuánto de lo pendiente tiene que liberar Calidad para no comprar. No es todo lo pendiente: es lo que a lo confirmado le falta para llegar a cada día. */
+export interface Liberacion {
+  /** Lo pendiente que se puede contar: sin lo que ya se gastó y falta declarar. */ puede: number; /** Lo menos que hay que liberar. Si no alcanza, es todo lo que hay. */ minimo: number; /** Con ese mínimo no hace falta comprar. */ alcanza: boolean;
+  /** Día en que hacen falta los primeros kilos: la misma regla de una compra. */ fecha: string | null; /** Cuánto tiene que estar liberado, sumado, desde cada día. */ pasos: Previsto[]; /** Compra si no libera nada. */ contingencia: number; /** Compra aunque libere todo. */ resto: number;
+}
+export interface LiberacionEsc { r: Liberacion; /** Si hubo consumo en los días sin registro. */ alto: Liberacion | null; /** Los kilos de la liberación parcial. */ libera: number; supuesta: boolean; parcial: { r: Resultado; alto: Resultado | null } }
+function liberar(b: BaseEsc, s: Supuestos): Liberacion | null {
+  const y = { ...s, saldo: 'confirmado' as const }, c = calcular(b, y); if (!c.con) return null;
+  const puede = limpio(Math.max(0, inicialDe(b, { ...s, saldo: 'potencial' }) - c.inicial)), contingencia = c.con.p.comprar, minimo = Math.min(puede, contingencia), piso = c.seguridad ?? 0, necesaria = c.con.compra.necesaria, pasos: Previsto[] = [];
+  const sumar = (fecha: string, kg: number) => { const x = limpio(Math.min(minimo, kg)); if (x > (pasos.at(-1)?.kg ?? 0)) pasos.push({ fecha, kg: x }); };
+  if (minimo > 0) { sumar(b.hoy, piso - c.inicial); for (const d of c.con.dias) sumar(d.fecha, piso - d.saldo); if (pasos[0] && necesaria && necesaria < pasos[0].fecha) pasos[0].fecha = necesaria; }
+  return { puede, minimo, alcanza: contingencia <= puede, fecha: pasos[0]?.fecha ?? null, pasos, contingencia, resto: limpio(contingencia - minimo) };
+}
+/** null: Calidad no tiene nada por decidir, o no hay con qué proyectar. */
+export function liberacionDe(b: BaseEsc, s: Supuestos): LiberacionEsc | null {
+  if (!difieren(b)) return null; const r = liberar(b, s), alta = b.prudente && s.escenario === 'historico' ? { ...b, diario: b.prudente } : null, alto = alta && liberar(alta, s); if (!r) return null;
+  const libera = s.libera === null ? Math.round((alto ?? r).minimo * 5) / 10 : Math.min(r.puede, Math.max(0, s.libera)), y = { ...s, saldo: 'confirmado' as const };
+  return { r, alto, libera, supuesta: s.libera === null, parcial: { r: calcular(b, y, libera), alto: alta && calcular(alta, y, libera) } };
 }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { DatosAbasto, OrdenAbasto } from '../src/lib/panel/almacen.ts';
-import { SUPUESTOS, calcular, dosEscenarios } from '../src/lib/panel/escenariosInv.ts';
+import { SUPUESTOS, calcular, dosEscenarios, liberacionDe, type BaseEsc, type Supuestos } from '../src/lib/panel/escenariosInv.ts';
 import { asuntosInv, materialesMP, resumenInv, seccionesInv, tablasResumen } from '../src/lib/panel/inventarios.ts';
 import { VER_MAT, completaEl, type MaterialesVista } from '../src/lib/panel/materialesInv.ts';
 import { textoDias, textoFaltante } from '../src/lib/panel/resumenInv.ts';
@@ -34,7 +34,7 @@ test('2 · con cero confirmado el riesgo es inmediato y va primero, por mucho sa
   const s = de(P.sesamo); assert.equal(s.kg, 120000); assert.equal(textoDias(s), '80 días'); assert.deepEqual(m.asuntos.slice(0, 2).map((a) => a.id).sort(), [`riesgo-${P.expeller}`, `riesgo-${P.sesamo}`].sort());
   const a = m.asuntos.find((q) => q.id === `riesgo-${P.sesamo}`)!; assert.deepEqual([a.nivel, a.tono, a.responsable, a.cantidad], [1, 'alerta', 'Calidad', 0]); assert.match(a.que, /^Riesgo inmediato: 0 kg confirmados/); assert.match(a.plazo, /11\/03\/2027/); assert.match(s.accion.que, /^Riesgo inmediato/); assert.ok(!m.asuntos.some((q) => q.id === `validar-${P.sesamo}`), 'un solo asunto por la misma causa');
   assert.ok(m.asuntos.some((q) => q.id === `uso-${P.expeller}` && /^Si Calidad libera lo pendiente, alcanza 7 días/.test(q.que)));
-  const t = tabla('resumen', '', 'decision'), f = fila(t, P.sesamo), todo = JSON.stringify(f); assert.doesNotMatch(todo, /Nada que (comprar|pedir)/); assert.match(celda(t, f, 'Pedir hasta').baja![0]!, /^Sin compra solo si Calidad libera los 120\.000 kg pendientes$/); assert.match(celda(t, f, 'Capital requerido').baja![0]!, /^Sin compra solo si Calidad libera/);
+  const t = tabla('resumen', '', 'decision'), f = fila(t, P.sesamo), todo = JSON.stringify(f); assert.doesNotMatch(todo, /Nada que (comprar|pedir)/); assert.match(celda(t, f, 'Pedir hasta').baja![0]!, /^Sin compra si Calidad libera al menos 21\.000 kg de los 120\.000 kg pendientes, disponibles desde el 11\/03\/2027$/); assert.match(celda(t, f, 'Capital requerido').baja![0]!, /^Sin compra si Calidad libera al menos 21\.000 kg/);
   const con = tabla('resumen', '', 'decision', materialesMP(x.panel({ precios: [precio(P.sesamo, 2000)] }))!), c = celda(con, fila(con, P.sesamo), 'Capital requerido'); assert.deepEqual([c.t, c.baja![1]], ['Depende de Calidad', 'Para la de contingencia: Bs 42.000']);
   const as = asuntosInv(d, (z) => z, v).filter((q) => q.id === `material-${P.sesamo}`); assert.equal(as.length, 1, 'también en el Resumen'); assert.equal(as[0]!.nivel, 1); assert.match(as[0]!.dato, /0 días con lo confirmado/); assert.match(JSON.stringify(tablasResumen(v)), /Con lo confirmado para producir: 0 días\. Si Calidad libera lo pendiente: 80 días/);
 });
@@ -62,4 +62,36 @@ test('4 · con días sin registro no se afirma que no hubo consumo', () => {
   assert.doesNotMatch(todo, /[Nn]o tuvo consumo|Sin uso anotado en|Sin consumo(?! registrado)|sin consumo(?! registrado)/); const t = tabla('resumen', '', 'decision'), w = tabla('consumos', '', 'ventanas'); for (const c of [celda(t, fila(t, P.mungo), 'Consumo por día'), celda(t, fila(t, P.mungo), 'Cobertura'), celda(w, fila(w, P.mungo), 'Consumo neto')]) assert.deepEqual([c.t, c.baja], ['Sin consumo registrado', ['4 días pendientes de comprobación']]);
   assert.match(calcular(f.base, SUPUESTOS).causa!, /^Sin consumo registrado en los últimos 30 días; 4 días pendientes de comprobación$/); assert.equal(textoFaltante(f), 'Sin base');
   const cerrado = materialesMP(x.panel({}, { paradas: Array.from({ length: 30 }, (_, k) => ({ fecha: mas(HOY, -k - 1), linea_id: null })) }))!, q = tabla('consumos', '', 'ventanas', cerrado); assert.equal(celda(q, fila(q, P.mungo), 'Consumo neto').kg, 0, 'con los días comprobados, cero es un dato');
+});
+
+test('6 · el ejemplo de la auditoría: de 120.000 kg pendientes basta liberar 21.000 kg a tiempo', () => {
+  const f = de(P.sesamo), l = liberacionDe(f.base, SUPUESTOS)!; assert.deepEqual([f.aptitud.porValidar, f.ritmo!.diario], [120000, 1500]);
+  assert.deepEqual([l.r.puede, l.r.minimo, l.r.alcanza, l.r.fecha, l.r.contingencia, l.r.resto], [120000, 21000, true, mas(HOY, 1), 21000, 0]); assert.deepEqual([l.r.pasos.length, l.r.pasos[0], l.r.pasos.at(-1)], [14, { fecha: mas(HOY, 1), kg: 1500 }, { fecha: mas(HOY, 14), kg: 21000 }]);
+  assert.deepEqual([l.libera, l.parcial.r.con!.p.comprar, l.parcial.r.con!.compra.necesaria], [10500, 10500, mas(HOY, 8)], 'con la mitad, se compra la otra mitad y desde el octavo día');
+  for (const id of ['', P.sesamo]) { const t = tabla('abastecimiento', id, 'liberacion'), q = fila(t, P.sesamo); assert.deepEqual([celda(t, q, 'Pendiente de liberación').kg, celda(t, q, 'Mínimo que debe liberar').kg, celda(t, q, 'Disponible a más tardar').t, celda(t, q, 'Compra si la liberación es parcial').kg, celda(t, q, 'Compra si no libera nada').kg], [120000, 21000, '11/03/2027', 10500, 21000]); assert.match(celda(t, q, 'Disponible a más tardar').baja![0]!, /1\.500 kg; los 21\.000 kg completos, el 24\/03\/2027$/); }
+  const t = tabla('abastecimiento', P.sesamo, 'dias'), c = 'Liberado, sumado, para no comprar'; assert.deepEqual([celda(t, t.filas[0]!, c).kg, celda(t, t.filas[6]!, c).kg, celda(t, t.filas.at(-1)!, c).kg], [1500, 10500, 21000]);
+  assert.doesNotMatch(csvMat(tablasMat(m, 'resumen', ''), [], false) + csvMat(tablasMat(m, 'abastecimiento', ''), [], false), /si Calidad libera los 120\.000/);
+});
+test('6 · si lo pendiente no alcanza se dice cuánto faltaría comprar; sin nada pendiente no se pide liberar', () => {
+  const l = liberacionDe(de(P.expeller).base, SUPUESTOS)!; assert.deepEqual([l.r.minimo, l.r.alcanza, l.r.resto, l.r.contingencia, l.r.fecha], [22000, false, 20000, 42000, mas(HOY, 1)]); assert.deepEqual([l.libera, l.parcial.r.con!.p.comprar], [11000, 31000]);
+  const t = tabla('abastecimiento', '', 'liberacion'), q = fila(t, P.expeller), a = fila(t, P.soyaA), u = fila(t, P.mungo); assert.match(celda(t, q, 'Mínimo que debe liberar').baja![0]!, /no alcanza: faltaría comprar 20\.000 kg$/); assert.equal(celda(t, a, 'Mínimo que debe liberar').t, 'Nada por liberar'); assert.equal(liberacionDe(de(P.soyaA).base, SUPUESTOS), null); assert.equal(celda(t, u, 'Mínimo que debe liberar').t, 'Sin base');
+  const sin = tabla('abastecimiento', '', 'liberacion', materialesMP(x.panel({}, { detalle: { ...x.almacen.detalle!, decisiones: null } }))!); assert.equal(celda(sin, fila(sin, P.sesamo), 'Pendiente de liberación').t, 'No se pudo comprobar');
+});
+test('6 · respeta lo confirmado, el stock de seguridad, los arribos, los días intermedios y lo que falta declarar', () => {
+  const b = { ...de(P.sesamo).base }, con = (y: Partial<BaseEsc>, z: Partial<Supuestos> = {}) => liberacionDe({ ...b, ...y }, { ...SUPUESTOS, ...z })!;
+  assert.deepEqual([con({ confirmado: 6000 }).r.minimo, con({ confirmado: 6000 }).r.fecha], [15000, mas(HOY, 5)], 'lo confirmado cubre los primeros cuatro días'); assert.equal(con({ confirmado: 30000 }).r.minimo, 0); assert.equal(con({ confirmado: 30000 }).r.fecha, null);
+  assert.deepEqual([con({}, { seguridad: 5000 }).r.minimo, con({}, { seguridad: 5000 }).r.fecha, con({}, { seguridad: 5000 }).r.pasos[0]], [26000, HOY, { fecha: HOY, kg: 5000 }], 'el stock de seguridad ya falta hoy'); assert.equal(con({ seguridad: 5000 }).r.minimo, 26000, 'también el aprobado');
+  const llega = con({}, { ingreso: 50000, ingresoFecha: mas(HOY, 6) }); assert.deepEqual([llega.r.minimo, llega.r.pasos.at(-1)], [7500, { fecha: mas(HOY, 5), kg: 7500 }], 'hay que cubrir hasta que llegue, aunque al final sobre'); assert.equal(con({ programados: [{ fecha: mas(HOY, 6), kg: 50000 }] }).r.minimo, 21000, 'un arribo sin confirmar no cuenta solo'); assert.equal(con({ programados: [{ fecha: mas(HOY, 6), kg: 50000 }] }, { programados: true }).r.minimo, 7500);
+  const plan = con({ aprobado: [{ fecha: mas(HOY, 3), kg: 4000 }, { fecha: mas(HOY, 10), kg: 2000 }] }, { escenario: 'aprobado' }); assert.deepEqual(plan.r.pasos, [{ fecha: mas(HOY, 3), kg: 4000 }, { fecha: mas(HOY, 10), kg: 6000 }]);
+  const falta = con({ utilizable: 20000, pendiente: { min: 0, max: 6000 } }); assert.deepEqual([falta.r.puede, falta.r.minimo, falta.r.alcanza, falta.r.resto], [14000, 14000, false, 7000]); const alto = con({ prudente: 2000, inciertos: 5 }); assert.deepEqual([alto.r.minimo, alto.alto!.minimo], [21000, 28000]);
+  assert.deepEqual([con({}, { libera: 15000 }).parcial.r.con!.p.comprar, con({}, { libera: 21000 }).parcial.r.con!.p.comprar, con({}, { libera: 999999 }).libera], [6000, 0, 120000]);
+});
+test('6 · el mínimo es exacto: con esos kilos, puestos en sus fechas, ningún día baja del piso; con uno menos, sí', () => {
+  let n = 7; const azar = (k: number) => { n = (n * 16807) % 2147483647; return n % k; }, b = de(P.sesamo).base;
+  for (let i = 0; i < 300; i++) {
+    const S = azar(3) ? azar(4) * 1000 : 0, confirmado = azar(12) * 1000, y: BaseEsc = { ...b, confirmado, utilizable: confirmado + 1000 + azar(60) * 1000, seguridad: S || null, aprobado: Array.from({ length: 14 }, (_, k) => ({ fecha: mas(HOY, k + 1), kg: azar(4) * 1000 })), programados: [{ fecha: mas(HOY, 1 + azar(14)), kg: azar(15) * 1000 }] }; y.aprobado[0]!.kg += 500;
+    const s: Supuestos = { ...SUPUESTOS, escenario: 'aprobado', programados: true }, l = liberacionDe(y, s)!.r, dias = calcular(y, s).con!.dias, minimo = (menos: number) => Math.min(...dias.map((q) => q.saldo + Math.max(0, (l.pasos.filter((p) => p.fecha <= q.fecha).at(-1)?.kg ?? 0) - menos)));
+    if (l.alcanza) { assert.ok(minimo(0) >= S - 0.001, `caso ${i}`); if (l.minimo > 0) assert.ok(minimo(1) < S, `caso ${i}, con un kilo menos`); } else assert.equal(l.minimo, l.puede);
+    assert.equal(l.contingencia, l.minimo + l.resto); assert.ok(l.pasos.every((p, k) => !k || (p.kg > l.pasos[k - 1]!.kg && p.fecha > l.pasos[k - 1]!.fecha)), `caso ${i}, acumulado`);
+  }
 });

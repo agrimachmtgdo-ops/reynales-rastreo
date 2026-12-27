@@ -36,6 +36,8 @@ Panel gerencial → Inventarios y Calidad → Materiales. Solo consulta: no comp
 - **Proveedores.** Cada línea de orden se cumple con sus propias entregas (`completaEl`). El plazo hasta la recepción termina cuando la línea llegó completa; el plazo hasta poder usarlo, cuando Calidad la dejó disponible completa: manda la última decisión de una persona sobre el lote y, si no hay, la aceptación al recibir. La fecha acordada es una por orden. El precio propio sale de la compra aprobada de ese proveedor o, si no hay, de su orden firmada; el precio de otro se muestra como referencia general.
 - **Consumo desconocido.** Con días sin registro se dice «Sin consumo registrado» y cuántos días están pendientes de comprobación. Cero solo se muestra cuando todos los días están comprobados.
 
+- **Liberación mínima.** `liberacionDe` (`escenariosInv.ts`) dice cuánto de lo pendiente tiene que liberar Calidad para no comprar: lo que a lo confirmado le falta para cubrir cada día y mantener el stock de seguridad, con los arribos que se hayan elegido. No es todo lo pendiente. La fecha límite es la de una compra: el primer día que se incumple. `pasos` lleva los kilos acumulados por fecha. Si lo pendiente no alcanza, el mínimo es todo lo pendiente y se dice cuánto faltaría comprar. La compra con una liberación parcial vuelve a proyectar los días con esos kilos; sin un dato escrito, usa la mitad del mínimo. Con días sin registro, cada cifra va en rango.
+
 ### Dependencias de la base de datos (no incluidas: requieren migración y autorización)
 
 - `oc_lineas` no guarda el producto del catálogo. Hasta tenerlo, una orden sin recepción de planta queda sin clasificar.
