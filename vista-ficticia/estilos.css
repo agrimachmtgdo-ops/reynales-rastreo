@@ -11728,19 +11728,22 @@ tr.solo-pdf { display: none; }
 .ri-punto.g4, .ri-barra .g4 { background: var(--c-capa-nivel, #73d2b7); }
 .ri-punto.g5, .ri-barra .g5 { background: var(--c-capa-lleno, #fc9682); }
 .ri-punto.g6, .ri-barra .g6 { background: var(--ambar, #8a6500); }
+.ri-guia { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 6px 16px; border-bottom: 1px solid var(--c-linea, #e6dccb); }
+.ri-guia > .ri-detalles { border: 0; }
+.ri-guia > .pc-actualizar { margin: 0; }
 /* Categorías y terminados: cada fila abre su detalle. */
 .ri-filas { display: grid; margin: 0 0 4px; padding: 0; list-style: none; }
 .ri-filas > li { border-bottom: 1px solid var(--c-linea, #e6dccb); }
-.ri-filas > li > button { display: flex; align-items: center; justify-content: space-between; gap: 2px 10px; width: 100%; min-height: 46px; padding: 4px 0; border: 0; background: none; color: var(--c-texto, #2b1d10); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ri-filas > li > button { display: flex; align-items: center; justify-content: space-between; gap: 2px 10px; width: 100%; min-height: 44px; padding: 2px 0; border: 0; background: none; color: var(--c-texto, #2b1d10); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .ri-filas > li > button > span { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ri-filas > li > button:hover > span { text-decoration: underline; }
-.ri-filas b, .ri-producto b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ri .ri-filas b, .ri .ri-producto b { display: inline; height: auto; border-radius: 0; background: none; font-size: inherit; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ri-filas small, .ri-bajo { display: block; color: var(--c-suave, #5f5348); font-size: 12.5px; font-weight: 500; }
 .ri-filas small.pg-rojo { color: var(--rojo); }
 .ri-filas .ri-punto { flex: none; margin-right: 0; }
 .ri-caja .rg-renglon dt .ri-bajo { margin-left: 0; }
 .ri-terminados > li { padding-bottom: 6px; }
-.ri-terminados > li > button > b { color: var(--c-titulo, #075640); font-size: 18px; }
+.ri .ri-terminados > li > button > b { color: var(--c-titulo, #075640); font-size: 18px; }
 .ri-partes, .ri-clases { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ri-partes small { display: inline; margin-left: 5px; }
 .ri-partes span { margin-right: 5px; }
@@ -11787,6 +11790,9 @@ tr.solo-pdf { display: none; }
   .pc-accesos:not(.ri-detalles):has(~ .ri) { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .pc-accesos:not(.ri-detalles):has(~ .ri) a { flex: none; padding: 0 12px; }
   .ri .ri-detalles { display: none; }
+  /* En el teléfono la actualización va al final: primero las cifras. */
+  .ri-guia { display: contents; }
+  .ri-guia > .pc-actualizar { order: 1; }
   .ri .ri-seccion { display: grid; }
   .ri-filtros > * { flex: 1 1 100%; }
   .ri-filtros p { text-align: left; }
@@ -11799,7 +11805,7 @@ tr.solo-pdf { display: none; }
   .ri-sitios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print {
-  .ri-botones, header .ri-ver, .ri-historia, .ri :is(.rg-campos, .ri-seccion, .ri-detalles) { display: none; }
+  .ri-botones, header .ri-ver, .ri-historia, .ri :is(.rg-campos, .ri-seccion, .ri-guia) { display: none; }
   [data-ri-no-imprimir] .ri > * { display: none; }
   [data-ri-no-imprimir] .ri::before { content: 'Hoja sin saldos: el servidor no confirmó hace poco que esta persona puede verlos. Use el botón Imprimir.'; }
   .ri-impreso { display: block; margin: 0; font-size: 12px; }
