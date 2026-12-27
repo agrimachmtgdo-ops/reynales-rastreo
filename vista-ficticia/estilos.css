@@ -11837,7 +11837,7 @@ tr.solo-pdf { display: none; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
 @media (max-width: 760px) {
   .ri .pt-productos { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .ri .pg-apilable .pt-detalle > td { display: block; padding: 0 0 10px; background: none; }
+  .ri .pg-apilable .pt-detalle > td { display: block; padding: 0 0 10px; background: none; font-weight: 400; }
   .ri .pg-apilable .pt-detalle > td::before { content: none; }
   .pt-clase > .tabla-desplazable, .pt-clase > .pg-vacio { margin-left: 0; }
 }
