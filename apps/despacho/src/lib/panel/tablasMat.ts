@@ -18,7 +18,8 @@ const producto = (f: Pick<FilaMat, 'id' | 'nombre' | 'grupo'>): CeldaM => t(f.no
 /** Días completos, con el motivo cuando no se pueden dar. */
 export function diasDe(f: FilaMat): CeldaM {
   const h = f.historico; if (h.tipo !== 'dias') return h.tipo === 'sin-consumo' ? t('Sin consumo', { baja: ['No se usó en los últimos 30 días'] }) : t('Sin base', { baja: ['El ERP no tiene su consumo'] });
-  const d = Math.floor(h.dias), r = f.ritmo!, rango = f.posterior && r.diario > 0 ? `Entre ${num(Math.floor(f.posterior.min / r.diario))} y ${num(Math.floor(f.posterior.max / r.diario))} al declarar lo pendiente` : '';
+  const d = Math.floor(h.dias), r = f.ritmo!, q = r.diario > 0 ? f.posterior : null;
+  const a = q ? Math.floor(q.min / r.diario) : 0, b = q ? Math.floor(q.max / r.diario) : 0, rango = !q ? '' : a === b ? `Serían ${varios(a, 'día', 'días')} al declarar lo pendiente` : `Entre ${num(a)} y ${num(b)} al declarar lo pendiente`;
   return { t: varios(d, 'día', 'días'), n: d, tono: !f.compra ? undefined : d < 7 ? 'alerta' : d < 14 ? 'atencion' : 'bien', baja: [`A ${num(r.diario, 1)} kg por día, media de ${varios(r.dias, 'día', 'días')}`, ...(rango ? [rango] : [])] };
 }
 const utilizable = (f: FilaMat): CeldaM => k(f.utilizable, { fuerte: true, ...(f.provisional.length ? { tono: 'atencion' as const, baja: [`Por validar: ${f.provisional.map(frase).join('; ')}`, ...(f.posterior ? [`Quedarían entre ${K(f.posterior.min)} y ${K(f.posterior.max)}`] : [])] } : {}) });

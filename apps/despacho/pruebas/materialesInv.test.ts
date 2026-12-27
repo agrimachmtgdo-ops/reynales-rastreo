@@ -6,7 +6,7 @@ import { SUPUESTOS, calcular, type BaseEsc, type Supuestos } from '../src/lib/pa
 import { materialesMP, resumenInv, seccionesInv } from '../src/lib/panel/inventarios.ts';
 import { VER_MAT, leerMaterial, leerVerMat, type MaterialesVista } from '../src/lib/panel/materialesInv.ts';
 import { MIN_HISTORIA, desvio, proponerSeguridad, puntoReposicion, repartir, ritmoInsumo } from '../src/lib/panel/reglasInv.ts';
-import { SIN_FILTRO, csvMat, lotesFiltrados, tablasMat } from '../src/lib/panel/tablasMat.ts';
+import { diasDe, SIN_FILTRO, csvMat, lotesFiltrados, tablasMat } from '../src/lib/panel/tablasMat.ts';
 import { materialesFicticio } from './apoyo/materialesFicticio.ts';
 import { mas } from './apoyo/panelFicticio.ts';
 
@@ -28,6 +28,8 @@ test('ejemplo 3: lo pendiente se descuenta una sola vez entre la soya y el extra
   const r = repartir(6000, 6000.3, 30000); assert.equal(r.juntos, 30000.3); assert.deepEqual([r.deA, r.a, r.b], [{ min: 0, max: 6000 }, { min: 0.3, max: 6000.3 }, { min: 24000, max: 30000 }]); assert.equal(r.insuficiente, 0);
   const falta = repartir(10000, 3000, 5000); assert.deepEqual([falta.insuficiente, falta.juntos], [2000, 0], 'si no alcanza entre los dos, se dice cuánto'); assert.deepEqual(repartir(6000, 6000.3, 30000, 1000).deA, { min: 0, max: 1000 }, 'respeta el tope conocido');
   const e = de(P.ext), s = de(P.soyaA); assert.deepEqual(e.posterior, { min: 1000, max: 7000 }); assert.deepEqual(s.posterior, { min: 474000, max: 480000 }); assert.equal(m.his!.reparto!.juntos, 481000); assert.ok(e.provisional.includes('Hay consumo sin declarar'));
+  const pendiente = (min: number, max: number) => diasDe({ ...s, posterior: { min, max } }).baja!.at(-1), d = s.ritmo!.diario;
+  assert.equal(pendiente(d * 9.1, d * 9.9), 'Serían 9 días al declarar lo pendiente'); assert.equal(pendiente(d * 8.5, d * 9.9), 'Entre 8 y 9 al declarar lo pendiente');
   assert.equal(calcular(s.base, sup()).inicial, 474000); assert.equal(calcular(s.base, sup({ reparto: 'min' })).inicial, 480000);
 });
 test('ejemplo 4: lo retenido no es utilizable y la diferencia física es medido menos libros', () => {

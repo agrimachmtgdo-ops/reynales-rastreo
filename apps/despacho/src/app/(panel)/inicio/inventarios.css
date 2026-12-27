@@ -207,7 +207,9 @@
 .ma-elegir button:hover { border-color: var(--c-oro, #d6a52e); }
 .ma-elegir button[aria-pressed='true'] { border-color: var(--c-capa, #0b463b); background: var(--c-capa, #0b463b); color: #fff; }
 .ma-ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 24px; padding: 12px 16px; border-radius: 12px; background: var(--c-capa, #0b463b); color: #fff; }
-.ma-ficha h2 { margin: 2px 0 4px; color: #fff; font-size: 21px; overflow-wrap: anywhere; }
+.ma-ficha h2 { margin: 2px 0 4px; font-size: 21px; overflow-wrap: anywhere; }
+/* Gana a «.compacto .contenido h2», que pinta los títulos de oscuro en todo el ERP. */
+.pg .ma .ma-ficha h2 { color: #fff; }
 .ma-ficha p { margin: 0; font-size: 14px; }
 .ma-ficha :is(small, .ri-bajo) { color: var(--c-capa-suave, #d6e8e2); }
 .ma-ficha .pg-tono { color: #fff; }
@@ -260,7 +262,7 @@
 @media print {
   .ma-elegir, .ma .ri-filtros, #ri-ma-probar, .ma .pi-casilla { display: none; }
   .ma-ficha { border: 1px solid; background: transparent; }
-  .ma-ficha, .ma-ficha :is(h2, small, .ri-bajo, .pg-tono) { color: black; }
+  .pg .ma .ma-ficha, .pg .ma .ma-ficha :is(h2, small, .ri-bajo, .pg-tono) { color: black; }
   .ma-grafico rect, .ma-leyenda i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .ma .ri-caja { break-inside: auto; }
 }
