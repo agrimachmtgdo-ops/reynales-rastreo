@@ -7,7 +7,7 @@ import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/l
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { ACCESOS, LINEAS, PARTES_ACCESO, capacidadCentro, casos, casosPanel, leerAcceso, leerLinea, recortar, respaldo, seccionesCentro, supuestosHoy, tarjetasLinea, type AccesoCentro, type CodigoLinea } from '@/lib/panel/centro';
 import { leerFiltroPT, saldos, tablaSaldos, ubicaciones, type Sector } from '@/lib/panel/almacen';
-import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, cursoInv, indicadoresInv, leerAccesoInv, preparacion, respaldoInv, seccionesInv, type AccesoInv, type Busqueda } from '@/lib/panel/inventarios';
+import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cursoInv, indicadoresInv, leerAccesoInv, leerDetalle, marchaInv, resumenInv, seccionesInv, type AccesoInv, type Busqueda } from '@/lib/panel/inventarios';
 import { buscarCadena } from '@/lib/panel/inventariosServidor';
 import { lineasHoy } from '@/lib/panel/hoy';
 import { indicadorAutonomia, saldosOcultos } from '@/lib/panel/inventario';
@@ -25,7 +25,8 @@ import CapacidadHarina from './Capacidad';
 import FiltroPeriodo from './FiltroPeriodo';
 import Historial from './Historial';
 import Vistas from './Vistas';
-import { Asuntos, Buscador, Cuatro, FiltroTerminados, Mapa, TarjetaConteo } from './Inventarios';
+import { Buscador, FiltroTerminados, Mapa } from './Inventarios';
+import ResumenInv from './ResumenInv';
 import { Frescura, PantallaCompleta } from './Pantalla';
 import { EstadoInformacion, SeccionPanel } from './Piezas';
 import Planta from './Planta';
@@ -93,7 +94,7 @@ async function Contenido({ sp, supabase, acceso, vista, p, hoy, planta, monitor,
     const ai = leerAccesoInv(uno(sp.acceso)), d = await leerPanel(supabase, acceso, p, hoy, PARTES_INV[ai]), lote = uno(sp.lote);
     // La cadena de un lote lleva kilos: con un conteo a ciegas no se consulta.
     const b = ai === 'trazabilidad' && lote && d.inventario && !saldosOcultos(d.inventario) ? await buscarCadena(supabase, lote) : null;
-    return <Inventarios d={{ ...d, busqueda: b }} a={ai} b={b} sp={sp} p={p} fijos={fijos} />;
+    return <Inventarios d={{ ...d, busqueda: b }} a={ai} b={b} sp={sp} p={p} fijos={fijos} planta={planta} />;
   }
   const d = await leerPanel(supabase, acceso, p, hoy, deVista ? PARTES[vista] : PARTES.resumen);
   const decisiones = decisionesDe(d), ss = deVista ? secciones(vista, d) : [];
@@ -148,34 +149,31 @@ function Centro({ d: todo, a, linea, p, hoy }: { d: Awaited<ReturnType<typeof le
 
 const DE_MATERIALES: Sector[] = ['materia', 'ingredientes', 'otros'], TODOS: Sector[] = ['harina', 'materia', 'ingredientes', 'naves', 'otros'];
 /** Centro de control de Inventarios y Calidad (01.03): diez accesos con un solo corte. Los saldos son los de ahora, no los del período. */
-function Inventarios({ d, a, b, sp, p, fijos }: { d: Awaited<ReturnType<typeof leerPanel>>; a: AccesoInv; b: Busqueda | null; sp: Parametros; p: Periodo; fijos: Record<string, string> }) {
+function Inventarios({ d, a, b, sp, p, fijos, planta }: { d: Awaited<ReturnType<typeof leerPanel>>; a: AccesoInv; b: Busqueda | null; sp: Parametros; p: Periodo; fijos: Record<string, string>; planta: string }) {
   const ir = (x: AccesoInv, mas: Record<string, string | undefined> = {}) => conFiltros('/inicio', { vista: 'inventario', acceso: x === 'resumen' ? undefined : x, ...fijos, ...mas }), inv = d.inventario, visible = !!inv && !saldosOcultos(inv);
-  const filtro = leerFiltroPT(uno(sp.filtro)), lugar = uno(sp.lugar)?.slice(0, 40), ss = seccionesInv(a, d, { filtro, lugar, ir }), cap = visible && (a === 'resumen' || a === 'silos') ? capacidadInv(d) : null, us = visible && d.almacen?.lotes && (a === 'silos' || a === 'materiales') ? ubicaciones(d.almacen, inv) : null, cierres = cierresInv(d);
-  const errores = d.fuentes.filter((f) => f.estado === 'error').map((f) => `${f.nombre}: ${f.dato.toLowerCase()}.`), abierto = d.almacen?.conteo?.general?.find((x) => x.estado === 'abierto') ?? null;
+  const filtro = leerFiltroPT(uno(sp.filtro)), lugar = uno(sp.lugar)?.slice(0, 40), ss = seccionesInv(a, d, { filtro, lugar, ir }), cap = visible && a === 'silos' ? capacidadInv(d) : null, us = visible && d.almacen?.lotes && (a === 'silos' || a === 'materiales') ? ubicaciones(d.almacen, inv) : null, resumido = visible && a === 'resumen' ? resumenInv(d) : null, sinBase = cap ? marchaInv(d).sinBase : null;
+  const errores = d.fuentes.filter((f) => f.estado === 'error').map((f) => `${f.nombre}: ${f.dato.toLowerCase()}.`);
   return (
     <>
       <AvisoLectura />
       <Accesos de="Inventario y Calidad" actual={a} opciones={ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: ir(x.id) }))} />
       {errores.length > 0 && <p className="aviso-alerta" role="alert">{errores.join(' ')}</p>}
-      <Actualizacion leido={d.leido} corte={fechaHoraBo(d.leido).slice(11)} />
-      {a === 'resumen' && visible ? (
-        <>
-          <Cuatro xs={indicadoresInv(d)} />
-          <div className="rg-dos"><Asuntos xs={asuntosInv(d, ir, cierres)} />{cap ? <CapacidadHarina c={cap} ingrediente="Ver los silos" destino={ir('silos')} /> : <section className="rg-oscuro"><header><h2>Capacidad de harina</h2></header><p>No se pudo leer la capacidad de los silos.</p></section>}</div>
-          <div className="rg-dos"><TarjetaConteo filas={preparacion(d, cierres)} href={ir('conteo')} corte={abierto?.corte ?? null} /><Respaldo filas={respaldoInv(d)} href={ir('confianza')} abrir="Abrir Confianza" alcance="Son casos cumplidos sobre casos exigibles. No hay una nota general." /></div>
-          {d.almacen?.lotes && <SeccionPanel s={{ titulo: 'Los saldos, por separado', tablas: [tablaSaldos(saldos(d.almacen, inv, cursoInv(d)), cursoInv(d))] }} />}
-        </>
+      {!resumido && <Actualizacion leido={d.leido} corte={fechaHoraBo(d.leido).slice(11)} />}
+      {resumido ? (
+        <ResumenInv v={resumido} asuntos={asuntosInv(d, ir, resumido)} inicial={leerDetalle(uno(sp.detalle))} planta={planta} enlaces={{ silos: ir('silos'), calidad: ir('calidad'), compromisos: ir('compromisos'), conteo: ir('conteo'), trazabilidad: ir('trazabilidad'), pendientes: conFiltros('/inicio', { vista: 'pendientes' }) }}>
+          <SeccionPanel s={{ titulo: 'Los saldos, por separado', tablas: [tablaSaldos(saldos(d.almacen!, inv!, cursoInv(d)), cursoInv(d))] }} />
+        </ResumenInv>
       ) : (
         <>
           {a === 'trazabilidad' && visible && <Buscador b={b} fijos={fijos} ir={(lote) => ir('trazabilidad', { lote })} />}
           {a === 'terminados' && visible && <FiltroTerminados actual={filtro} lugar={lugar} ir={(f, l) => ir('terminados', { filtro: f === 'todo' ? undefined : f, lugar: l })} />}
-          {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { filtro: 'granel' })} />}
+          {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { filtro: 'granel' })} sinBase={sinBase?.motivo} />}
           {us && <Mapa us={us} sectores={a === 'silos' ? TODOS : DE_MATERIALES} verLotes={(u) => (u.sector === 'harina' || u.sector === 'naves' ? ir('terminados', { lugar: u.codigo }) : null)} />}
           {ss.map((s) => <SeccionPanel key={s.titulo} s={s} oculto={a === 'trazabilidad' && !b?.cadena && visible} />)}
           {a === 'conteo' && <PracticaConteo />}
         </>
       )}
-      <EstadoInformacion indicadores={a === 'resumen' && visible ? indicadoresInv(d) : ss.flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />
+      <EstadoInformacion indicadores={resumido ? indicadoresInv(d, resumido) : ss.flatMap((s) => s.indicadores ?? [])} fuentes={d.fuentes} p={p} />
     </>
   );
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { estadoCalidad, materiales, reposicion, ritmoConsumo, saldos, tablaMateriales, tablaSaldos, tablaTerminados, tablaUbicaciones, totalKg, ubicaciones } from '../src/lib/panel/almacen.ts';
 import { alCorte, anotar, abrirConteo, aprobar, brutos, conciliar, dentro, diferencia, discrepan, marcar, neto, practicaNueva, CAUSAS, PREVIOS } from '../src/lib/panel/conteoFisico.ts';
-import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, colaCalidad, cursoInv, dimensiones, horizontes, indicadoresInv, leerAccesoInv, preparacion, prueba, respaldoInv, respuestaCalidad, seccionesInv, seccionesInvTodas, valorizar } from '../src/lib/panel/inventarios.ts';
+import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, colaCalidad, cursoInv, dimensiones, horizontes, indicadoresInv, leerAccesoInv, marchaInv, prueba, respuestaCalidad, resumenInv, seccionesInv, seccionesInvTodas, valorizar } from '../src/lib/panel/inventarios.ts';
 import { llenado, textoLlenado } from '../src/lib/panel/capacidad.ts';
 import { disponibles, escalera } from '../src/lib/panel/inventario.ts';
 import type { Seccion } from '../src/lib/panel/modelo.ts';
@@ -16,8 +16,8 @@ test('01.03: el ejemplo del diseño da 5.000 kg libres y ningún kilo está dos 
   const e = escalera(inv.existencias!, inv.compromisos!, inv.bases, inv.nombres), sinLiberar = e.retenido + e.analisis + e.produccion + e.otros;
   assert.deepEqual([e.total, sinLiberar, e.granelLiberado, e.carga, e.reservado, e.asignado, e.libre], [90000, 32000, 32000, 1000, 4000, 16000, 5000]);
   assert.equal(e.total - sinLiberar - e.granelLiberado - e.carga - e.reservado - e.asignado, e.libre);
-  assert.equal(indicadoresInv(d).map((i) => i.id).join(), 'existencia,terminado,disponible,sin-liberar');
-  assert.deepEqual(indicadoresInv(d).map((i) => i.valor), [138200, 90000, 5000, 32000], 'la existencia suma todos los lotes; lo demás es solo terminado');
+  assert.equal(indicadoresInv(d).map((i) => i.id).join(), 'existencia,cobertura-fisica,terminado,restringido');
+  assert.deepEqual(indicadoresInv(d).map((i) => i.valor), [137200, (12000 / 137200) * 100, 89000, 43000], 'la existencia y lo restringido suman todas las categorías; la cobertura, solo lo medido y sin movimientos después');
 });
 test('01.03: una carga ya descontada, una reserva anulada y un pedido sin producto no cambian lo libre de otros', () => {
   const libre = (ex: object[], co: object[]) => disponibles(ex as never, co as never, inv.bases, inv.nombres)[0]!.libre;
@@ -43,18 +43,19 @@ test('01.03: los silos no compensan un exceso con el espacio de otro, y el llena
 });
 test('01.03: el turno abierto baja el espacio proyectado sin tocar los libros ni contarse dos veces', () => {
   const curso = cursoInv(d)!, c = capacidadInv(d)!, s = saldos(a, inv, curso)[0]!;
-  assert.ok(curso.kg > 0); assert.equal(c.registrada, 44000); assert.equal(c.proyectado, Math.max(0, c.libre - curso.kg));
+  assert.equal(curso.kg, 5.5 * 750 * 0.8); assert.equal(c.registrada, 44000); assert.equal(c.proyectado, Math.max(0, c.libre - curso.kg));
   assert.deepEqual([s.contable, s.estimado], [44000, 44000 + curso.kg]);
   const anotado = { ...d, planta: { ...d.planta!, anotado: new Map([...d.planta!.anotado!, [d.planta!.turnos!.find((t) => t.estado === 'abierto' && t.linea_id === x.c.ids.H)!.id, 1000]]) } };
   assert.equal(cursoInv(anotado)!.kg, curso.kg - 1000, 'lo que el turno ya anotó está en los libros');
+  const sin = marchaInv({ ...d, planta: { ...d.planta!, tramos: new Map() } }); assert.equal(sin.curso, null, 'un turno abierto no prueba que la línea haya corrido'); assert.match(sin.sinBase!.motivo, /arrancaron/);
 });
 test('01.03: seis saldos separados; lo que nadie contó no se presenta como físico', () => {
   const xs = saldos(a, inv, null), t = tablaSaldos(xs, null), sacos = xs.find((s) => s.grupo === 'Harina de ejemplo en sacos')!, mp = xs.find((s) => s.grupo === 'Materia prima')!;
   assert.deepEqual(['Contable', 'Físico contado', 'Estimado', 'Reservado', 'Pendiente de Calidad', 'Disponible'].filter((c) => !t.columnas.some((y) => y.t === c)), []);
-  assert.deepEqual([sacos.contable, sacos.fisico, sacos.reservado, sacos.calidad, sacos.detenido, sacos.disponible], [46000, null, 4000, 14000, 6000, 5000]);
+  assert.deepEqual([sacos.contable, sacos.fisico, sacos.reservado, sacos.calidad, sacos.detenido, sacos.disponible], [45000, null, 4000, 14000, 6000, 5000]);
   assert.deepEqual([mp.contable, mp.calidad, mp.disponible], [39000, 9000, 30000]);
   assert.equal(xs[0]!.disponible, null, 'el granel no se despacha: no se ofrece como disponible');
-  assert.equal(xs[0]!.fisico!.completo, false, 'uno de los tres silos con saldo no se contó');
+  assert.deepEqual([xs[0]!.fisico!.kg, xs[0]!.fisico!.completo], [11880, false], 'solo vale el silo que se contó y no se movió después');
 });
 test('01.03: el mapa suma lo mismo que los lotes; lo sin nave y lo virtual se dicen', () => {
   const us = ubicaciones(a, inv);
@@ -87,7 +88,7 @@ test('01.03 Calidad: sin análisis no es en análisis, lo detenido va primero y 
   assert.ok(q.every((y) => y.l.estado !== 'liberado')); assert.equal(q.find((y) => y.l.codigo === 'EJ-S3')!.fuera, 1);
   assert.deepEqual(respuestaCalidad(a.calidad!.cambios), { horas: 20, lotes: 3 }); assert.equal(respuestaCalidad([]), null);
   const ss = seccionesInv('calidad', d), b = JSON.stringify(tabla(ss, 'bloqueos').filas);
-  assert.match(b, /Solo avisa/); assert.match(b, /Entra liberada/); assert.equal(tabla(ss, 'tardias').filas.length, 1);
+  assert.match(b, /Solo avisa/); assert.match(b, /Entra liberada/); assert.deepEqual(tabla(ss, 'tardias').filas.map((f) => f[5]!.v), [0, 1200], 'lo anulado se ve, pero no cuenta');
   assert.match(JSON.stringify(tabla(seccionesInv('calidad', { ...d, almacen: { ...a, calidad: { ...a.calidad!, bloquea: null } } }), 'bloqueos').filas), /No se pudo leer/, 'si no se pudo leer no se dice que está apagado');
 });
 test('01.03 conteo: la medición va a la hora de corte con los movimientos, en los dos sentidos', () => {
@@ -118,10 +119,10 @@ test('01.03 práctica: preparación completa, dos equipos, sin promediar y con o
   const fin = aprobar(ok, 'Gerencia'); assert.equal(fin.paso, 4); assert.match(aprobar(fin, 'Administración').aviso!, /dos veces/); assert.equal(aprobar(fin, 'Administración').aprobo, 'Gerencia');
 });
 test('01.03 conteo: la preparación sale de los registros; un camión cargado se separa y uno en ruta no', () => {
-  const p = preparacion(d, cierresInv(d));
-  assert.equal(p.length, 5); assert.match(p[2]!.hoy, /1 viaje/); assert.equal(p[3]!.listo, false); assert.equal(p[4]!.hoy, '1 pendiente'); assert.equal(p[0]!.listo, false);
-  assert.ok(preparacion({ ...d, almacen: null }, []).slice(2).every((q) => q.listo === null), 'si no se pudo leer no se da por listo');
-  assert.ok(cierresInv(d).some((c) => c.situacion === 'vencido') && cierresInv(d).some((c) => c.situacion === 'por-aprobar'));
+  const p = resumenInv(d)!.checklist, de = (que: RegExp) => p.find((q) => que.test(q.que))!;
+  assert.match(de(/Camiones/).hoy, /1 viaje/); assert.equal(de(/Ajustes/).hoy, '1 pendiente'); assert.equal(de(/Turnos abiertos/).estado, 'pendiente'); assert.equal(de(/Teléfonos/).estado, 'sin-comprobar');
+  const falla = resumenInv({ ...d, almacen: { ...a, conteo: null }, inventario: { ...inv, confiabilidad: null } })!.checklist; assert.ok(falla.filter((q) => /Camiones|Ajustes|Turnos|Cierres|Documentos|repetidos/.test(q.que)).every((q) => q.estado === 'sin-comprobar'), 'si no se pudo leer no se da por listo');
+  assert.ok(cierresInv(d)!.some((c) => c.situacion === 'vencido') && cierresInv(d)!.some((c) => c.situacion === 'por-aprobar')); assert.equal(cierresInv({ ...d, planta: null }), null, 'sin lectura no es «ninguno»');
 });
 test('01.03 trazabilidad: dice cómo se sabe cada vínculo y dónde se corta', () => {
   const ss = seccionesInv('trazabilidad', { ...d, busqueda: { texto: 'EJ-S1', opciones: [], cadena: x.cadena, error: false, personas: [] } }), t = JSON.stringify(ss);
@@ -131,21 +132,21 @@ test('01.03 trazabilidad: dice cómo se sabe cada vínculo y dónde se corta', (
 test('01.03 valoración: sin costo queda sin valorizar y las monedas no se suman', () => {
   const v = valorizar(a), mp = v.find((y) => y.familia === 'Materia prima')!, pt = v.find((y) => y.familia === 'Producto terminado')!;
   assert.deepEqual([mp.conCosto, mp.valor.get('BOB')], [30000, 60000]); assert.deepEqual([pt.conCosto, pt.valor.size], [0, 0]);
-  const con = valorizar({ ...a, valor: { ...a.valor!, productos: [{ producto_id: x.P.harina, usd_t: 400, mes: '2027-02-01' }] } }); assert.equal(con.find((y) => y.familia === 'Producto terminado')!.valor.get('USD'), 36000);
+  const con = valorizar({ ...a, valor: { ...a.valor!, productos: [{ producto_id: x.P.harina, usd_t: 400, mes: '2027-02-01' }] } }); assert.equal(con.find((y) => y.familia === 'Producto terminado')!.valor.get('USD'), 35600);
   const ss = seccionesInv('valoracion', d); assert.match(JSON.stringify(tabla(ss, 'valor-pendiente').filas), /Rotación.*Sin base/); assert.equal(ss[0]!.indicadores![0]!.falta, undefined);
   assert.equal(seccionesInv('valoracion', { ...d, almacen: { ...a, valor: null } })[0]!.indicadores![0]!.falta, 'acceso', 'sin permiso de costos no hay cifra');
   assert.equal(tabla(ss, 'antiguedad').filas.length, 4);
 });
 test('01.03 confianza: casos sobre casos, sin nota general, y un bloqueo no queda tapado', () => {
   const ds = dimensiones(d); assert.equal(ds.reduce((s, y) => s + y.peso, 0), 100); assert.deepEqual(ds.map((y) => y.peso), [25, 25, 15, 15, 10, 10]);
-  assert.deepEqual([ds[0]!.conformes, ds[0]!.exigibles], [2, 10]); assert.deepEqual([ds[1]!.conformes, ds[1]!.exigibles], [1, 2]); assert.equal(ds[5]!.conformes, null);
+  assert.deepEqual([ds[0]!.conformes, ds[0]!.exigibles], [1, 10]); assert.deepEqual([ds[1]!.conformes, ds[1]!.exigibles], [1, 2]); assert.equal(ds[5]!.conformes, null);
   const ss = seccionesInv('confianza', d); assert.match(ss[0]!.titulo, /bloquea/); assert.match(ss[1]!.titulo, /sin calificación/); assert.doesNotMatch(JSON.stringify(ss), /índice general de|puntaje/i);
-  assert.equal(respaldoInv({ ...d, almacen: null })[0]!.v, 'Sin base');
+  assert.ok(resumenInv(d)!.respaldo.find((y) => y.que === 'Con dictamen aplicable')!.de === null, 'un análisis no acredita un dictamen aplicable');
 });
 test('01.03 asuntos: por impacto, con responsable, y diciendo si el ERP lo impide', () => {
-  const xs = asuntosInv(d, ir, cierresInv(d)), ids = xs.map((y) => y.id);
-  assert.deepEqual(ids.slice(0, 2), ['detenido', 'liberar']); assert.ok(ids.includes('espacio') && ids.includes('cobertura') && ids.includes('cierres') && ids.includes('contar'));
-  assert.ok(xs.every((y) => y.responsable && y.control && y.plazo)); assert.match(xs[0]!.control, /no impide/);
+  const xs = asuntosInv(d, ir), ids = xs.map((y) => y.id);
+  assert.equal(ids[0], 'restringido'); assert.deepEqual(xs.map((y) => y.nivel), xs.map((y) => y.nivel).sort(), 'uso y despacho, corte, documentos y ventas, en ese orden'); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.includes('espacio') && ids.includes('cobertura') && ids.includes('cierres') && ids.includes('contar'));
+  assert.ok(xs.every((y) => y.responsable && y.control && y.plazo)); assert.match(xs[0]!.control, /Solo avisa/);
 });
 test('01.03 a ciegas: ningún acceso muestra kilos, lotes, diferencias ni compromisos', () => {
   const c = { ...d, inventario: x.ciego, almacen: null, busqueda: null };
@@ -159,12 +160,12 @@ test('01.03: el servidor comprueba el conteo antes de leer lotes, y nada de esto
   const lee = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), s = lee('lib/panel/panelServidor.ts'), p = lee('app/(panel)/inicio/page.tsx');
   assert.match(s, /saldosOcultos\(\{ silos: await silos\(\), cuenta: puedeContar\(permisos\) \}\) \? null : leerAlmacen/); assert.match(s, /p\.operaPlanta \|\| p\.registraLotes/);
   assert.match(p, /!saldosOcultos\(d\.inventario\) \? await buscarCadena/);
-  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
-  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
+  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
+  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_reservas_lista', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
 });
 test('01.03: diez accesos, cada uno lee lo suyo y el informe los lleva sin repetir la búsqueda', () => {
   assert.equal(ACCESOS_INV.length, 10); assert.equal(leerAccesoInv('nada'), 'resumen'); assert.equal(leerAccesoInv('silos'), 'silos');
-  assert.ok(!PARTES_INV.compromisos.includes('almacen') && !PARTES_INV.terminados.includes('valor') && !PARTES_INV.resumen.includes('valor'));
+  assert.ok(!PARTES_INV.compromisos.includes('almacen') && !PARTES_INV.terminados.includes('valor') && PARTES_INV.resumen.includes('valor'), 'desde la revisión 2 el Resumen muestra el valor parcial');
   const ss = seccionesInvTodas(d); assert.ok(!ss.some((s) => /Trazabilidad/.test(s.titulo) && !/Confianza/.test(s.titulo))); assert.equal(new Set(ss.map((s) => s.titulo)).size, ss.length, 'ningún título se repite');
   for (const y of ACCESOS_INV) for (const s of seccionesInv(y.id, d)) for (const t of s.tablas ?? []) for (const f of t.filas) assert.equal(f.length, t.columnas.length, `${y.id}, ${t.id}: una fila no tiene todas sus columnas`);
   assert.doesNotMatch(JSON.stringify(ACCESOS_INV.map((y) => seccionesInv(y.id, d))), /undefined|NaN|\[object/);

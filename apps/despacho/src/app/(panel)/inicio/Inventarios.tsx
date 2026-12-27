@@ -1,38 +1,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ESTADO_CALIDAD, FILTROS_PT, SECTOR, totalKg, type FiltroPT, type Sector, type Ubicacion } from '@/lib/panel/almacen';
-import type { AsuntoInv, Busqueda } from '@/lib/panel/inventarios';
-import { CLASE_DECISION, cifra, type Indicador } from '@/lib/panel/modelo';
-import { fechaBo, fechaHoraBo } from '@/lib/fechas';
+import { ESTADO_CALIDAD, FILTROS_PT, SECTOR, textoEvidencia, totalKg, type FiltroPT, type Sector, type Ubicacion } from '@/lib/panel/almacen';
+import type { Busqueda } from '@/lib/panel/inventarios';
+import { cifra } from '@/lib/panel/modelo';
+import { fechaBo } from '@/lib/fechas';
 import { Ventana } from './Capacidad';
-import { Tarjeta } from './Piezas';
 
 /** Inventarios y Calidad (01.03). Solo dibuja: las cuentas vienen de lib/panel. Ningún enlace registra, libera, cuenta ni ajusta. */
-export const Cuatro = ({ xs }: { xs: Indicador[] }) => <section className="pg-tarjetas pi-cuatro" aria-label="El inventario ahora">{xs.map((i) => <Tarjeta key={i.id} i={i} />)}</section>;
-
-export function Asuntos({ xs }: { xs: AsuntoInv[] }) {
-  return (
-    <section className="rg-decidir" aria-labelledby="pi-asuntos">
-      <header><h2 id="pi-asuntos">Qué resolver primero</h2><Link className="pg-detalle" href="/inicio?vista=pendientes">Ver todos los pendientes</Link></header>
-      {!xs.length ? <p className="pg-vacio">Ningún asunto abierto en las cifras de inventario.</p> : (
-        <ol>{xs.slice(0, 5).map((x, i) => <li key={x.id}><Link href={x.enlace} className={x.clase}><b aria-hidden="true">{i + 1}</b><span className="rg-asunto"><strong>{x.titulo}</strong><small>{CLASE_DECISION[x.clase]} · {x.dato}</small><small><span className={x.vencido ? 'pg-rojo' : undefined}>{x.plazo}</span> · {x.responsable} · {x.control}</small></span><em aria-hidden="true">›</em></Link></li>)}</ol>
-      )}
-      {xs.length > 5 && <p className="pg-nota">Se muestran 5 de {xs.length}, por impacto.</p>}
-    </section>
-  );
-}
-
-export function TarjetaConteo({ filas, href, corte }: { filas: { t: string; hoy: string; listo: boolean | null }[]; href: string; corte: string | null }) {
-  const falta = filas.filter((x) => !x.listo).length;
-  return (
-    <section className="rg-decidir pc-respaldo" aria-labelledby="pi-conteo">
-      <header><h2 id="pi-conteo">Conteo físico</h2><Link className="pg-detalle" href={href}>Preparar el conteo</Link></header>
-      <dl>{filas.map((x) => <div key={x.t} className="rg-renglon"><dt>{x.t}</dt><dd className={x.listo ? undefined : 'atencion'}>{x.hoy}</dd></div>)}</dl>
-      <p className="pg-nota">{corte ? `Conteo con corte del ${fechaHoraBo(corte)}. ` : 'No hay ningún conteo abierto. '}{falta ? `Quedan ${falta} de ${filas.length} puntos por revisar antes del corte.` : 'Los puntos previos están listos.'} Quien cuenta no debe ver saldos.</p>
-    </section>
-  );
-}
-
 const Renglon = ({ t, children }: { t: string; children: ReactNode }) => <div className="rg-renglon"><dt>{t}</dt><dd>{children}</dd></div>;
 /** Esquema de la planta por sectores. No es un plano a escala: el ERP no guarda coordenadas. */
 export function Mapa({ us, sectores, verLotes }: { us: Ubicacion[]; sectores: Sector[]; verLotes: (u: Ubicacion) => string | null }) {
@@ -47,10 +21,10 @@ export function Mapa({ us, sectores, verLotes }: { us: Ubicacion[]; sectores: Se
           <ul>{xs.map((u) => { const espera = u.estados.filter((e) => e.estado !== 'liberado'), lotes = verLotes(u); return (
             <li key={u.id}>
               <Ventana titulo={u.nombre === u.codigo ? u.codigo : `${u.codigo}, ${u.nombre}`} clase={`pi-sitio${u.exceso > 0 ? ' lleno' : ''}`} etiqueta={`${u.codigo}: ${cifra(u.kg, 'kg')} en libros${u.pct === null ? '' : `, ${cifra(u.pct, '%')} de su capacidad`}${espera.length ? ', con producto sin liberar' : ''}`}
-                abrir={<>{u.pct === null ? <span className="pi-bulto" aria-hidden="true" /> : <span className="rg-tanque" aria-hidden="true"><i className={u.exceso > 0 ? 'alerta' : u.pct >= 90 ? 'atencion' : ''} style={{ height: `${Math.min(100, u.pct)}%` }} /></span>}<strong>{u.codigo}</strong><span>{cifra(u.kg, 'kg')}</span><small>{u.exceso > 0 ? '▲ Sobre su capacidad' : espera.length ? '! Sin liberar' : u.fisico ? `Contado hace ${cifra(u.fisico.dias, 'días')}` : u.kg ? 'Sin contar' : 'Sin saldo'}</small></>}>
+                abrir={<>{u.pct === null ? <span className="pi-bulto" aria-hidden="true" /> : <span className="rg-tanque" aria-hidden="true"><i className={u.exceso > 0 ? 'alerta' : u.pct >= 90 ? 'atencion' : ''} style={{ height: `${Math.min(100, u.pct)}%` }} /></span>}<strong>{u.codigo}</strong><span>{cifra(u.kg, 'kg')}</span><small>{u.exceso > 0 ? '▲ Sobre su capacidad' : espera.length ? '! Sin liberar' : !u.kg ? (u.cubierto ? 'Vacía, comprobada' : 'Sin saldo') : u.cubierto ? '✓ Medida' : 'Sin medición vigente'}</small></>}>
                 <dl>
                   <Renglon t="En libros">{cifra(u.kg, 'kg')}</Renglon>
-                  <Renglon t="Último control físico">{u.fisico ? `${cifra(u.fisico.kg, 'kg')}, ${u.fisico.que.toLowerCase()} el ${fechaHoraBo(u.fisico.en)}` : 'Nunca se contó'}</Renglon>
+                  <Renglon t="Último control físico">{textoEvidencia(u)}</Renglon>
                   <Renglon t="Capacidad nominal">{u.capacidad === null ? 'Sin cargar' : cifra(u.capacidad, 'kg')}</Renglon>
                   {u.libre !== null && <Renglon t="Espacio en libros">{cifra(u.libre, 'kg')}</Renglon>}
                   {u.exceso > 0 && <Renglon t="Sobre su capacidad">{cifra(u.exceso, 'kg')}. No se descuenta de otro silo</Renglon>}
