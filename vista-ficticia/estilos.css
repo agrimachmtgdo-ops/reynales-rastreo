@@ -11708,9 +11708,9 @@ tr.solo-pdf { display: none; }
 .ri-caja dl { margin: 0 0 6px; }
 .ri-caja .rg-renglon small { margin-left: 6px; color: var(--c-suave, #5f5348); font-weight: 500; }
 .ri-caja dd { overflow-wrap: anywhere; }
-.ri-ver { min-height: 44px; padding: 0; border: 0; background: none; color: var(--c-marca, #086648); font: inherit; font-size: 13.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ri-ver { min-width: 44px; min-height: 44px; text-align: left; padding: 0; border: 0; background: none; color: var(--c-marca, #086648); font: inherit; font-size: 13.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ri-caja > header { min-height: 44px; }
-.ri-caja td a { white-space: nowrap; }
+.ri-caja td a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 /* Los detalles son parte del Resumen: van subrayados para no confundirse con los diez accesos de arriba. */
 .ri .ri-detalles { gap: 0 4px; border-bottom: 1px solid var(--c-linea, #e6dccb); }
 .ri .ri-detalles button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
