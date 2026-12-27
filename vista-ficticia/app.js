@@ -8,12 +8,13 @@ const react_1 = require(5);
 const client_1 = require(8);
 const ResumenInv_1 = __importDefault(require(17));
 const EmpresaContexto_1 = require(20);
-const Produccion_1 = require(47);
-const Pantalla_1 = require(48);
+const Produccion_1 = require(50);
+const Pantalla_1 = require(51);
 const inventarios_1 = require(23);
-const TerminadosInv_1 = __importDefault(require(49));
-const resumenFicticio_ts_1 = require(50);
-const revisar_1 = require(54);
+const MaterialesInv_1 = __importDefault(require(52));
+const TerminadosInv_1 = __importDefault(require(53));
+const materialesFicticio_ts_1 = require(54);
+const revisar_1 = require(59);
 const G = globalThis;
 G.estado = { responde: 204, falla: '', modo: 'normal' };
 G.fetch = async () => { if (G.estado.responde === 0)
@@ -31,16 +32,16 @@ function App() {
         document.dispatchEvent(new Event('visibilitychange'));
     } if (m?.revisar)
         (0, revisar_1.revisar)().then((r) => parent.postMessage({ revision: r }, '*')); }; addEventListener('message', oir); parent.postMessage({ listo: true }, '*'); return () => removeEventListener('message', oir); }, []);
-    const [acceso, setAcceso] = (0, react_1.useState)(/terminados/.test(location.hash) ? 'terminados' : 'resumen');
+    const [acceso, setAcceso] = (0, react_1.useState)(/materiales/.test(location.hash) ? 'materiales' : /terminados/.test(location.hash) ? 'terminados' : 'resumen');
     G.acceso = setAcceso;
-    const { v, as, pt } = (0, react_1.useMemo)(() => {
-        const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), r = (0, resumenFicticio_ts_1.resumenFicticio)(hoy), ahora = new Date().toISOString(), p = r.panel(), a = p.almacen;
+    const { v, as, pt, mp } = (0, react_1.useMemo)(() => {
+        const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), r = (0, materialesFicticio_ts_1.materialesFicticio)(hoy), ahora = new Date().toISOString(), p = r.panel(), a = p.almacen;
         const d = { ...p, leido: ahora, inventario: { ...p.inventario, leido: ahora, silos: { ...p.inventario.silos, calculado_en: ahora }, confiabilidad: { ...p.inventario.confiabilidad, corte: ahora } } };
         if (modo === 'fallas')
             Object.assign(d, { almacen: { ...a, calidad: null, consumos: null, detalle: { ...a.detalle, recepciones: null, kardex: null } }, inventario: { ...d.inventario, compromisos: null } });
-        return { v: (0, inventarios_1.resumenInv)(d), as: (0, inventarios_1.asuntosInv)(d, (x) => x), pt: (0, inventarios_1.terminadosPT)(d) };
+        return { v: (0, inventarios_1.resumenInv)(d), as: (0, inventarios_1.asuntosInv)(d, (x) => x), pt: (0, inventarios_1.terminadosPT)(d), mp: (0, inventarios_1.materialesMP)(d) };
     }, [vez, modo]);
-    return (0, jsx_runtime_1.jsx)(EmpresaContexto_1.EmpresaProveedor, { empresa: { nombre_corto: 'Empresa de prueba', razon_social: 'Empresa de prueba' }, children: (0, jsx_runtime_1.jsxs)("div", { className: "pg", style: { padding: 12 }, children: [(0, jsx_runtime_1.jsxs)("header", { className: "pg-cabeza", children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("h1", { children: "Inventarios y Calidad" }), (0, jsx_runtime_1.jsx)("p", { children: "Planta de ejemplo \u00B7 datos ficticios" })] }), (0, jsx_runtime_1.jsx)("div", { className: "pg-accesos", children: (0, jsx_runtime_1.jsx)(Pantalla_1.PantallaCompleta, {}) })] }), (0, jsx_runtime_1.jsx)(Produccion_1.Accesos, { de: "Inventario y Calidad", actual: acceso, opciones: inventarios_1.ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: x.id })) }), modo === 'conteo' && vez > 1 ? (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", children: "Saldos ocultos por el conteo f\u00EDsico." }) : acceso === 'terminados' ? (0, jsx_runtime_1.jsx)(TerminadosInv_1.default, { v: pt, planta: "de ejemplo", compromisos: "co", inicial: { producto: '', filtro: {} } }) : (0, jsx_runtime_1.jsx)(ResumenInv_1.default, { v: v, asuntos: as, inicial: "resumen", planta: "de ejemplo", enlaces: { silos: 's', calidad: 'c', compromisos: 'co', conteo: 'con', trazabilidad: 't', pendientes: 'p' }, children: (0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Aqu\u00ED sigue la tabla \u00ABLos saldos, por separado\u00BB del acceso vigente." }) }), aviso && (0, jsx_runtime_1.jsx)("p", { role: "status", style: { position: 'fixed', bottom: 12, left: 12, right: 12, padding: 12, borderRadius: 9, background: 'var(--c-capa)', color: 'white', zIndex: 9 }, children: aviso })] }) });
+    return (0, jsx_runtime_1.jsx)(EmpresaContexto_1.EmpresaProveedor, { empresa: { nombre_corto: 'Empresa de prueba', razon_social: 'Empresa de prueba' }, children: (0, jsx_runtime_1.jsxs)("div", { className: "pg", style: { padding: 12 }, children: [(0, jsx_runtime_1.jsxs)("header", { className: "pg-cabeza", children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("h1", { children: "Inventarios y Calidad" }), (0, jsx_runtime_1.jsx)("p", { children: "Planta de ejemplo \u00B7 datos ficticios" })] }), (0, jsx_runtime_1.jsx)("div", { className: "pg-accesos", children: (0, jsx_runtime_1.jsx)(Pantalla_1.PantallaCompleta, {}) })] }), (0, jsx_runtime_1.jsx)(Produccion_1.Accesos, { de: "Inventario y Calidad", actual: acceso, opciones: inventarios_1.ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: x.id })) }), modo === 'conteo' && vez > 1 ? (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", children: "Saldos ocultos por el conteo f\u00EDsico." }) : acceso === 'materiales' ? (0, jsx_runtime_1.jsx)(MaterialesInv_1.default, { v: mp, planta: "de ejemplo", inicial: { producto: '', ver: 'resumen' } }) : acceso === 'terminados' ? (0, jsx_runtime_1.jsx)(TerminadosInv_1.default, { v: pt, planta: "de ejemplo", compromisos: "co", inicial: { producto: '', filtro: {} } }) : (0, jsx_runtime_1.jsx)(ResumenInv_1.default, { v: v, asuntos: as, inicial: "resumen", planta: "de ejemplo", enlaces: { silos: 's', calidad: 'c', compromisos: 'co', conteo: 'con', trazabilidad: 't', pendientes: 'p' }, children: (0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Aqu\u00ED sigue la tabla \u00ABLos saldos, por separado\u00BB del acceso vigente." }) }), aviso && (0, jsx_runtime_1.jsx)("p", { role: "status", style: { position: 'fixed', bottom: 12, left: 12, right: 12, padding: 12, borderRadius: 9, background: 'var(--c-capa)', color: 'white', zIndex: 9 }, children: aviso })] }) });
 }
 (0, client_1.createRoot)(document.getElementById('raiz')).render((0, jsx_runtime_1.jsx)(App, {}));
 
@@ -53781,10 +53782,10 @@ const fechas_1 = require(22);
 const inventarios_1 = require(23);
 const reglasInv_1 = require(34);
 const resumenInv_1 = require(40);
-const Capacidad_1 = require(42);
-const ComposicionInv_1 = require(43);
-const PiezasInv_1 = require(44);
-const Simulacion_1 = require(45);
+const Capacidad_1 = require(45);
+const ComposicionInv_1 = require(46);
+const PiezasInv_1 = require(47);
+const Simulacion_1 = require(48);
 /** Resumen de Inventarios y Calidad (01.03-A). Dibuja la instantánea que arma el servidor; los seis detalles son parte del Resumen. Ningún botón registra, libera, reserva, cuenta ni ajusta. */
 /** De dónde sale una tarjeta: cálculo, fuente, hora, método, confianza, lo que no entra y las excepciones. */
 function Origen({ filas, ver, texto }) {
@@ -54101,7 +54102,7 @@ function diaCortoBo(iso, zona = exports.ZONA_BOLIVIA) {
 },
 23:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.prueba = exports.HORIZONTES_INV = exports.textoImporte = exports.NIVEL_ASUNTO = exports.leerDetalle = exports.DETALLES_INV = exports.CIEGO_INV = exports.terminadosPT = exports.resumenInv = exports.cierresInv = exports.capacidadInv = exports.cursoInv = exports.marchaInv = exports.PARTES_INV_TODAS = exports.PARTES_INV = exports.leerAccesoInv = exports.ACCESOS_INV = void 0;
+exports.prueba = exports.HORIZONTES_INV = exports.textoImporte = exports.NIVEL_ASUNTO = exports.leerDetalle = exports.DETALLES_INV = exports.CIEGO_INV = exports.terminadosPT = exports.materialesMP = exports.resumenInv = exports.cierresInv = exports.capacidadInv = exports.cursoInv = exports.marchaInv = exports.PARTES_INV_TODAS = exports.PARTES_INV = exports.leerAccesoInv = exports.ACCESOS_INV = void 0;
 exports.indicadoresInv = indicadoresInv;
 exports.asuntosInv = asuntosInv;
 exports.textoRitmo = textoRitmo;
@@ -54128,8 +54129,10 @@ const enCurso_ts_1 = require(39);
 const inventario_ts_1 = require(26);
 const modelo_ts_1 = require(33);
 const resumenInv_ts_1 = require(40);
+const materialesInv_ts_1 = require(41);
 const reglasInv_ts_1 = require(34);
-const terminadosInv_ts_1 = require(41);
+const tablasMat_ts_1 = require(42);
+const terminadosInv_ts_1 = require(44);
 exports.ACCESOS_INV = [
     { id: 'resumen', texto: 'Resumen' }, { id: 'materiales', texto: 'Materiales' }, { id: 'terminados', texto: 'Terminados' }, { id: 'silos', texto: 'Silos' }, { id: 'calidad', texto: 'Calidad' },
     { id: 'compromisos', texto: 'Compromisos' }, { id: 'conteo', texto: 'Conteo' }, { id: 'trazabilidad', texto: 'Trazabilidad' }, { id: 'valoracion', texto: 'Valoración' }, { id: 'confianza', texto: 'Confianza' },
@@ -54139,7 +54142,7 @@ exports.leerAccesoInv = leerAccesoInv;
 const BASE = ['hoy', 'produccion', 'inventario', 'almacen'];
 /** Qué se lee en cada acceso: lo que no se va a mostrar no se consulta. */
 exports.PARTES_INV = {
-    resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: [...BASE, 'consumos'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
+    resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: ['inventario', 'almacen', 'consumos', 'calidad', 'valor', 'detalle', 'abasto'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
 };
 exports.PARTES_INV_TODAS = [...new Set(Object.values(exports.PARTES_INV).flat())];
 const lineaHarina = (d) => d.produccion?.lineas.find((x) => x.estimado);
@@ -54156,6 +54159,9 @@ exports.cierresInv = cierresInv;
 /** La instantánea del Resumen: la misma para la pantalla, el Excel y el PDF. */
 const resumenInv = (d) => (0, resumenInv_ts_1.vistaInv)(d, (0, exports.cierresInv)(d), (0, exports.marchaInv)(d));
 exports.resumenInv = resumenInv;
+/** Materiales y abastecimiento, sobre esa misma instantánea. */
+const materialesMP = (d) => (0, materialesInv_ts_1.materialesInv)(d, (0, exports.resumenInv)(d));
+exports.materialesMP = materialesMP;
 /** Terminados producto por producto, sobre esa misma instantánea. */
 const terminadosPT = (d) => (0, terminadosInv_ts_1.terminadosInv)(d, (0, exports.resumenInv)(d));
 exports.terminadosPT = terminadosPT;
@@ -54199,7 +54205,7 @@ function asuntosInv(d, ir, v = (0, exports.resumenInv)(d)) {
     // Un subproducto se genera en planta: que quede poco no es una compra atrasada.
     for (const m of v.insumos ?? [])
         if (m.grupo !== 'subproducto' && m.historico.tipo === 'dias' && m.historico.dias < 7)
-            r.push({ id: `material-${m.id}`, nivel: 1, clase: 'parada', titulo: `Asegurar ${enFrase(m.nombre)}`, dato: `${kg(m.utilizable)} utilizables: ${n(Math.floor(m.historico.dias), 'día', 'días')} al ritmo de los últimos ${m.ritmo.dias} días${m.fechas?.faltante ? `. Primer día con faltante: ${(0, fechas_ts_1.fechaBo)(m.fechas.faltante)}` : ''}`, consecuencia: 'Sin este material la línea para o cambia la mezcla.', responsable: 'Compras', enlace: ir('materiales'), control: avisa, ...sin, detalle: 'composicion' });
+            r.push({ id: `material-${m.id}`, nivel: 1, clase: 'parada', titulo: `Asegurar ${enFrase(m.nombre)}`, dato: `${kg(m.utilizable)} utilizables: ${n(Math.floor(m.historico.dias), 'día', 'días')} al ritmo de los últimos ${m.ritmo.dias} días${m.fechas?.faltante ? `. Primer día con faltante: ${(0, fechas_ts_1.fechaBo)(m.fechas.faltante)}` : ''}`, consecuencia: 'Sin este material la línea para o cambia la mezcla.', responsable: 'Compras', enlace: `${ir('materiales')}&producto=${m.id}`, control: avisa, ...sin, detalle: 'composicion' });
     if (c.pendientes)
         r.push({ id: 'contar', nivel: 2, clase: 'seguimiento', titulo: 'Contar lo que no tiene una medición vigente', dato: `${c.pendientes} de ${n(c.universo, 'ubicación', 'ubicaciones')} con saldo${c.vacias ? `, y ${`${c.vacias} sin saldo por comprobar`}` : ''}`, consecuencia: 'El saldo es de libros: puede no estar.', responsable: 'Coordinación del inventario, por designar', enlace: ir('conteo'), control: avisa, ...corte, detalle: 'corte' });
     if (!p || p.abiertos || p.acciones || p.vencidos)
@@ -54420,7 +54426,13 @@ function seccionesInv(acceso, d, o = {}) {
         return acceso === 'conteo' ? conteo(d, null) : [{ titulo: oc.falta === 'conteo' ? 'Saldos ocultos por el conteo físico' : 'Saldos sin mostrar', nota: `${oc.nota} ${oc.falta === 'conteo' ? exports.CIEGO_INV : ''}`.trim() }];
     const a = d.almacen, curso = (0, exports.cursoInv)(d), cap = (0, exports.capacidadInv)(d), l = lineaHarina(d), r = (0, capacidad_ts_1.ritmoHarina)(l);
     switch (acceso) {
-        case 'materiales': return [{ titulo: 'Autonomía', tablas: [(0, almacen_ts_1.tablaMateriales)(a ? (0, almacen_ts_1.materiales)(a, inv, d.hoy) : [], !!a?.lotes), ...(inv.materias ? [(0, inventario_ts_1.tablaMaterias)(inv.materias)] : [])] }, { titulo: 'Dónde está', tablas: a?.lotes ? [(0, almacen_ts_1.tablaUbicaciones)((0, almacen_ts_1.ubicaciones)(a, inv).filter((u) => u.sector === 'materia' || u.sector === 'ingredientes' || u.sector === 'otros')), tablaLotesMaterial(a)] : [] }, { titulo: 'Lo que falta registrar', tablas: [(0, almacen_ts_1.tablaSinRegistro)()] }];
+        case 'materiales': {
+            // El archivo lleva lo que se decide de todos los productos; el detalle de cada uno se baja desde su vista.
+            const m = (0, exports.materialesMP)(d), de = (ver, ...ids) => (m ? (0, tablasMat_ts_1.tablasMat)(m, ver).filter((x) => ids.includes(x.id)).map(tablasMat_ts_1.comoTabla) : []);
+            if (!m)
+                return [{ titulo: 'Materiales', nota: 'No se pudieron leer los lotes: sin dato, no es cero.' }];
+            return [{ titulo: 'Decisión por producto', tablas: [...de('resumen', 'decision'), ...de('existencias', 'saldos')] }, { titulo: 'Dónde está', tablas: [...de('mapa', 'sitios'), ...de('existencias', 'lotes')] }, { titulo: 'Consumo registrado', tablas: de('consumos', 'ventanas', 'lineas') }, { titulo: 'Abastecimiento', tablas: [...de('abastecimiento', 'necesidad'), ...de('compras', 'proveedores')] }, { titulo: 'Conciliación y lo que falta registrar', tablas: [...de('conciliacion', 'extraido'), ...de('existencias', 'auxiliares')] }];
+        }
         case 'terminados': {
             const t = (0, exports.terminadosPT)(d);
             return [{ titulo: 'Producto terminado', indicadores: [(0, inventario_ts_1.indicadorTerminado)(inv)], tablas: a ? [...(t ? (0, terminadosInv_ts_1.tablasProducto)(t) : []), (0, almacen_ts_1.tablaTerminados)(a, inv, d.hoy)] : [] }];
@@ -54437,10 +54449,6 @@ function seccionesInv(acceso, d, o = {}) {
             return [{ titulo: 'Inventario de la planta', indicadores: indicadoresInv(d, v), tablas: [tablaAsuntos(asuntosInv(d, o.ir ?? irBase, v)), ...(v ? tablasResumen(v) : []), ...(a?.lotes ? [(0, almacen_ts_1.tablaSaldos)((0, almacen_ts_1.saldos)(a, inv, curso), curso)] : [])] }];
         }
     }
-}
-function tablaLotesMaterial(a) {
-    const sitio = new Map(a.sitios.map((s) => [s.id, s.codigo])), ls = lotesCon(a).filter((l) => l.clase !== 'terminado');
-    return { id: 'lotes-material', titulo: 'Materiales y subproductos, lote por lote', plegada: true, columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Ubicación' }, { t: 'Kilos', der: true }, { t: 'Calidad' }, { t: 'Desde' }], vacio: 'Sin saldo.', enlace: { t: 'Abrir materia prima', href: '/produccion/materia-prima' }, filas: ls.sort((p, q) => p.producto.localeCompare(q.producto, 'es') || p.fecha.localeCompare(q.fecha)).map((l) => [{ t: l.codigo, enlace: `/lotes/${l.id}` }, { t: l.producto }, { t: (l.silo_id && sitio.get(l.silo_id)) || l.nave || 'Sin ubicación' }, (0, modelo_ts_1.kgCelda)(l.kg), (0, almacen_ts_1.celdaCalidad)((0, almacen_ts_1.estadoCalidad)(l)), { t: (0, fechas_ts_1.fechaBo)(l.fecha) }]) };
 }
 /** Para el Excel y el PDF: los accesos, uno detrás de otro. La trazabilidad es una búsqueda: no va. A ciegas queda una sola explicación. */
 function seccionesInvTodas(d) {
@@ -54512,7 +54520,7 @@ exports.formatoKg = formatoKg;
 },
 25:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tablaSinRegistro = exports.reposicion = exports.totalKg = exports.SECTOR = exports.celdaCalidad = exports.ESTADO_CALIDAD = exports.familia = exports.FAMILIA = void 0;
+exports.totalKg = exports.SECTOR = exports.celdaCalidad = exports.ESTADO_CALIDAD = exports.familia = exports.FAMILIA = void 0;
 exports.estadoCalidad = estadoCalidad;
 exports.ubicaciones = ubicaciones;
 exports.textoEvidencia = textoEvidencia;
@@ -54520,9 +54528,6 @@ exports.tablaUbicaciones = tablaUbicaciones;
 exports.saldos = saldos;
 exports.tablaSaldos = tablaSaldos;
 exports.tablaTerminados = tablaTerminados;
-exports.ritmoConsumo = ritmoConsumo;
-exports.materiales = materiales;
-exports.tablaMateriales = tablaMateriales;
 /**
  * Panel gerencial · Inventarios y Calidad (01.03): qué hay en cada ubicación, lote por lote. Reúne lo que ya llevan los módulos de lotes, silos, Calidad y conteo; no guarda, no
  * ajusta y no libera nada. Un kilo está en una sola ubicación y en un solo estado. Con un conteo a ciegas el servidor no lee nada de esto para quien cuenta.
@@ -54644,37 +54649,6 @@ function tablaTerminados(a, inv, hoy) {
         filas: orden.map((l) => { const d = edad(l.fecha, hoy), v = l.vence ? Math.round((Date.parse(l.vence) - Date.parse(hoy)) / DIA) : null, e = ex.get(l.id); return [{ t: l.codigo, enlace: `/lotes/${l.id}` }, { t: l.producto }, { t: (0, lotes_ts_1.nombrePresentacion)(l.presentacion) }, { t: donde(l), tono: donde(l) === 'Sin ubicación' ? 'atencion' : undefined }, l.presentacion === 'granel' || !l.unidades ? { t: '—', v: null } : { t: l.unidades.toLocaleString('es-BO'), v: l.unidades }, (0, modelo_ts_1.kgCelda)(l.kg), (0, exports.celdaCalidad)(estadoCalidad(l, a.calidad?.analisis)), e ? (0, modelo_ts_1.kgCelda)(e.disponible_kg) : { t: 'Sin dato', v: null }, { t: (0, modelo_ts_1.cifra)(d, 'días'), v: d }, l.vence ? { t: `${(0, fechas_ts_1.fechaBo)(l.vence)}${v < 0 ? ', vencido' : v <= 30 ? `, en ${(0, modelo_ts_1.cifra)(v, 'días')}` : ''}`, tono: v < 0 ? 'alerta' : v <= 30 ? 'atencion' : undefined } : { t: 'Sin fecha' }]; }),
     };
 }
-/** Consumo por día con lo registrado en los últimos `n` días. Si el registro empezó hace menos, divide por los días que hay: nunca por días sin registro. */
-function ritmoConsumo(cs, producto_id, hoy, n) {
-    const suyos = cs.filter((c) => c.producto_id === producto_id && c.fecha <= hoy);
-    if (!suyos.length)
-        return null;
-    const primero = cs.map((c) => c.fecha).sort()[0], desde = new Date(Date.parse(hoy) - (n - 1) * DIA).toISOString().slice(0, 10), ini = primero > desde ? primero : desde, dias = Math.round((Date.parse(hoy) - Date.parse(ini)) / DIA) + 1;
-    return { diario: Math.max(0, (0, modelo_ts_1.suma)(suyos.filter((c) => c.fecha >= ini).map((c) => c.kg)) / dias), dias };
-}
-/** Pedido de compra: lo que se gasta mientras llega, más el resguardo, menos lo que ya hay y lo que viene en camino. */
-const reposicion = (x) => (![x.diario, x.plazo, x.seguridad, x.disponible, x.enCamino].every((v) => Number.isFinite(v) && v >= 0) ? null : { punto: x.diario * x.plazo + x.seguridad, pedir: Math.max(0, x.diario * x.plazo + x.seguridad - x.disponible - x.enCamino) });
-exports.reposicion = reposicion;
-function materiales(a, inv, hoy) {
-    const cs = a.consumos ?? [], usados = new Set(cs.map((c) => c.producto_id)), ls = (a.lotes ?? []).filter((l) => (l.clase === 'materia_prima' || l.clase === 'aditivo' || (l.clase === 'subproducto' && usados.has(l.producto_id))) && l.kg > 0.05), nombres = new Map([...inv.nombres, ...ls.map((l) => [l.producto_id, l.producto])]), sitio = new Map(a.sitios.map((s) => [s.id, s.codigo]));
-    return [...new Set([...ls.map((l) => l.producto_id), ...cs.map((c) => c.producto_id)])].map((id) => {
-        const suyos = ls.filter((l) => l.producto_id === id), de = (f) => (0, modelo_ts_1.suma)(suyos.filter((l) => f(l.estado)).map((l) => l.kg)), liberado = de((e) => e === 'liberado'), ritmos = [7, 15, 30].map((n) => ({ n, r: ritmoConsumo(cs, id, hoy, n) })), d = ritmos[0].r?.diario || ritmos[1].r?.diario || 0;
-        return { producto_id: id, producto: nombres.get(id) ?? 'Sin nombre', familia: suyos[0] ? (0, exports.familia)(suyos[0]) : 'materia_prima', liberado, espera: de((e) => e === 'en_analisis' || e === 'en_produccion'), detenido: de((e) => ['retenido', 'rechazado', 'en_reproceso'].includes(e)), sitios: [...new Set(suyos.map((l) => (l.silo_id && sitio.get(l.silo_id)) || 'Sin ubicación'))].sort(), ritmos, alcanza: d > 0 ? liberado / d : null, arribos: (0, modelo_ts_1.suma)((inv.materias?.find((m) => m.productoId === id)?.arribos ?? []).map((x) => Number(x.kg))) };
-    }).sort((p, q) => (p.familia === q.familia ? 0 : p.familia === 'materia_prima' ? -1 : 1) || (p.alcanza ?? 1e9) - (q.alcanza ?? 1e9));
-}
-function tablaMateriales(ms, leidos) {
-    const r = (x) => (!x.r ? { t: 'Sin consumo', v: null } : { t: `${(0, modelo_ts_1.cifra)(x.r.diario, 'kg')}${x.r.dias < x.n ? `, con ${x.r.dias} días de registro` : ''}`, v: Math.round(x.r.diario) });
-    return {
-        id: 'materiales', titulo: 'Cuánto alcanza cada material', nota: 'Con el consumo de los últimos 7 días y solo lo liberado: lo retenido y lo que espera a Calidad no se cuenta. Un material no reemplaza a otro. El consumo de la harina se calcula con la receta en parte: la autonomía es una estimación.',
-        columnas: [{ t: 'Material' }, { t: 'Dónde está' }, { t: 'Liberado', der: true }, { t: 'Espera a Calidad', der: true }, { t: 'Detenido', der: true }, { t: 'Por día, 7 días', der: true }, { t: 'Por día, 15 días', der: true }, { t: 'Por día, 30 días', der: true }, { t: 'Alcanza', der: true }, { t: 'Arribos programados', der: true }], vacio: leidos ? 'No hay materiales con saldo.' : 'No se pudieron leer los materiales.', enlace: { t: 'Abrir materia prima', href: '/produccion/materia-prima' },
-        filas: ms.map((m) => [{ t: m.producto }, { t: m.sitios.join(', ') || 'Sin saldo' }, (0, modelo_ts_1.kgCelda)(m.liberado), (0, modelo_ts_1.kgCelda)(m.espera), { ...(0, modelo_ts_1.kgCelda)(m.detenido), tono: m.detenido > 0 ? 'atencion' : undefined }, ...m.ritmos.map(r), m.alcanza === null ? { t: 'Sin base', v: null } : { t: m.alcanza > 90 ? 'Más de 90 días' : (0, modelo_ts_1.cifra)(Math.floor(m.alcanza), 'días'), v: Math.floor(m.alcanza), tono: m.alcanza < 7 ? 'alerta' : m.alcanza < 14 ? 'atencion' : undefined }, m.arribos ? (0, modelo_ts_1.kgCelda)(m.arribos) : { t: 'Ninguno', v: null }]),
-    };
-}
-/** Lo que el diseño pide y el ERP todavía no lleva. Se dice, no se muestra un cero. */
-const tablaSinRegistro = () => ({ id: 'sin-registro', titulo: 'Materiales que el ERP no lleva por saldo', columnas: [{ t: 'Qué' }, { t: 'Hoy' }, { t: 'Qué haría falta' }], vacio: '', filas: [
-        [{ t: 'Envases vacíos' }, { t: 'Sin registro' }, { t: 'Entradas y salidas de sacos y big bags, en unidades' }], [{ t: 'Repuestos e insumos de mantenimiento' }, { t: 'Sin registro' }, { t: 'Un catálogo con su unidad: no se suman con los kilos' }], [{ t: 'Producto en limpieza, molienda y tolvas' }, { t: 'Solo si el turno lo anota' }, { t: 'Anotarlo al abrir y al cerrar cada turno' }], [{ t: 'Plazo de compra y stock de seguridad por material' }, { t: 'Sin cargar' }, { t: 'Que Compras los fije: sin ellos no se calcula cuándo pedir' }],
-    ] });
-exports.tablaSinRegistro = tablaSinRegistro;
 
 },
 26:(module,exports,require)=>{"use strict";
@@ -56131,7 +56105,7 @@ exports.sinCifra = sinCifra;
 },
 34:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fechasParejas = exports.parejo = exports.necesidad = exports.VENTANA_CONSUMO = exports.cuadre = exports.limpio = exports.contraNominal = exports.hasta = exports.desfase = exports.enCorte = exports.vigente = exports.PRECEDENCIA = exports.PORCION = exports.textoAutonomia = exports.espacioFisico = exports.espacio = exports.diferenciaDe = exports.EVIDENCIA = exports.VIGENCIA_DIAS = void 0;
+exports.desvio = exports.puntoReposicion = exports.MIN_HISTORIA = exports.fechasParejas = exports.proyectarInsumo = exports.parejo = exports.necesidad = exports.VENTANA_CONSUMO = exports.cuadre = exports.limpio = exports.contraNominal = exports.hasta = exports.desfase = exports.enCorte = exports.vigente = exports.PRECEDENCIA = exports.PORCION = exports.textoAutonomia = exports.espacioFisico = exports.espacio = exports.diferenciaDe = exports.EVIDENCIA = exports.VIGENCIA_DIAS = void 0;
 exports.evidencia = evidencia;
 exports.cobertura = cobertura;
 exports.rangoLibre = rangoLibre;
@@ -56145,9 +56119,11 @@ exports.porciones = porciones;
 exports.pendientesDe = pendientesDe;
 exports.ritmoInsumo = ritmoInsumo;
 exports.alcance = alcance;
-exports.proyectarInsumo = proyectarInsumo;
+exports.recorrerInsumo = recorrerInsumo;
 exports.compraDe = compraDe;
 exports.comprometidoPara = comprometidoPara;
+exports.repartir = repartir;
+exports.proponerSeguridad = proponerSeguridad;
 exports.valuar = valuar;
 /**
  * Panel gerencial · reglas de cálculo de Inventarios y Calidad (01.03-A, R01 a R26). Funciones puras, sin base de datos: cada una dice qué regla del documento aprobado cumple.
@@ -56318,20 +56294,23 @@ exports.necesidad = necesidad;
 const parejo = (diario, hoy, dias) => Array.from({ length: Math.max(0, Math.min(3650, Math.ceil(dias))) }, (_, i) => ({ fecha: dia(hoy, i + 1), kg: diario }));
 exports.parejo = parejo;
 /** Día por día: primero entra lo confirmado que llega ese día y después sale lo previsto. Un ingreso con fecha de hoy o anterior no cuenta: o ya está en libros o no llegó. */
-function proyectarInsumo(x) {
-    const hasta = x.demanda.map((p) => p.fecha).sort().at(-1) ?? null, entra = (x.ingresos ?? []).filter((p) => p.fecha > x.hoy && hasta !== null && p.fecha <= hasta), minimo = x.seguridad ?? 0, porDia = new Map();
+function recorrerInsumo(x) {
+    const hasta = x.demanda.map((p) => p.fecha).sort().at(-1) ?? null, vale = (ps = []) => ps.filter((p) => p.fecha > x.hoy && hasta !== null && p.fecha <= hasta), minimo = x.seguridad ?? 0, porDia = new Map();
     const anotar = (ps, k) => { for (const p of ps) {
-        const y = porDia.get(p.fecha) ?? { mas: 0, menos: 0 };
+        const y = porDia.get(p.fecha) ?? { entra: 0, genera: 0, sale: 0 };
         y[k] += p.kg;
         porDia.set(p.fecha, y);
     } };
-    anotar(entra, 'mas');
-    anotar(x.demanda, 'menos');
+    anotar(vale(x.ingresos), 'entra');
+    anotar(vale(x.genera), 'genera');
+    anotar(x.demanda, 'sale');
     let saldo = x.utilizable, seguridad = x.seguridad && saldo <= x.seguridad ? x.hoy : null, agota = saldo <= 0 ? x.hoy : null, faltante = null, falta = 0, comprar = 0;
+    const dias = [];
     for (const f of [...porDia.keys()].sort()) {
         const y = porDia.get(f);
-        saldo = (0, exports.limpio)(saldo + y.mas - y.menos);
-        if (!y.menos)
+        saldo = (0, exports.limpio)(saldo + y.entra + y.genera - y.sale);
+        dias.push({ fecha: f, ...y, saldo });
+        if (!y.sale)
             continue;
         if (x.seguridad && saldo <= x.seguridad)
             seguridad ??= f;
@@ -56343,10 +56322,12 @@ function proyectarInsumo(x) {
         }
         comprar = Math.max(comprar, minimo - saldo);
     }
-    return { necesidad: (0, exports.limpio)(sumar(x.demanda.map((p) => p.kg))), seguridad, agota, faltante, falta, comprar: (0, exports.limpio)(comprar), saldo, hasta };
+    return { p: { necesidad: (0, exports.limpio)(sumar(x.demanda.map((p) => p.kg))), seguridad, agota, faltante, falta, comprar: (0, exports.limpio)(comprar), saldo, hasta }, dias };
 }
+const proyectarInsumo = (x) => recorrerInsumo(x).p;
+exports.proyectarInsumo = proyectarInsumo;
 /** Las fechas con un consumo parejo, mirando tan lejos como alcance lo que hay y lo que entra. */
-const fechasParejas = (utilizable, diario, hoy, ingresos = [], seguridad = null) => proyectarInsumo({ utilizable, demanda: (0, exports.parejo)(diario, hoy, (Math.max(0, utilizable) + sumar(ingresos.map((i) => i.kg))) / diario + 2), ingresos, seguridad, hoy });
+const fechasParejas = (utilizable, diario, hoy, ingresos = [], seguridad = null) => (0, exports.proyectarInsumo)({ utilizable, demanda: (0, exports.parejo)(diario, hoy, (Math.max(0, utilizable) + sumar(ingresos.map((i) => i.kg))) / diario + 2), ingresos, seguridad, hoy });
 exports.fechasParejas = fechasParejas;
 /** La fecha límite sale de lo primero que se incumple, el stock de seguridad o la demanda, menos la entrega y el control al recibir. Sin plazo no se inventa. */
 function compraDe(p, x) {
@@ -56359,6 +56340,27 @@ function comprometidoPara(lotes, sinReservar) {
     const libre = sumar(lotes.map((l) => Math.max(0, l.libre))), reservado = sumar(lotes.map((l) => Math.min(Math.max(0, l.libre), Math.max(0, l.reserva)))), asignado = Math.min(Math.max(0, libre - reservado), Math.max(0, sinReservar));
     return { reservado: (0, exports.limpio)(reservado), asignado: (0, exports.limpio)(asignado), total: (0, exports.limpio)(reservado + asignado), enRiesgo: (0, exports.limpio)(sumar(lotes.map((l) => Math.max(0, l.reserva))) - reservado) };
 }
+// ───────── 01.03-B · Reparto, seguridad y reposición ─────────
+/** Un consumo que falta declarar y que salió de uno de dos saldos, o de los dos: es una sola cantidad y se descuenta una sola vez. `tope`: lo más que pudo salir de `a`, si se sabe. */
+function repartir(pendiente, a, b, tope = Infinity) {
+    const p = Math.max(0, pendiente), x = Math.max(0, a), y = Math.max(0, b), max = Math.min(p, x, Math.max(0, tope)), min = Math.min(max, Math.max(0, p - y)), queda = (de, saldo) => (0, exports.limpio)(Math.max(0, saldo - de));
+    return { deA: { min: (0, exports.limpio)(min), max: (0, exports.limpio)(max) }, a: { min: queda(max, x), max: queda(min, x) }, b: { min: queda(p - min, y), max: queda(p - max, y) }, juntos: (0, exports.limpio)(Math.max(0, x + y - p)), insuficiente: (0, exports.limpio)(Math.max(0, p - max - y)) };
+}
+/** Con cuántos días de registro se puede proponer un stock de seguridad. Con menos no se inventa uno. */
+exports.MIN_HISTORIA = 30;
+/** Lo que se gasta en los plazos malos por encima de uno normal: el percentil pedido de la demanda durante la entrega y el control, menos su media. null: historia insuficiente. */
+function proponerSeguridad(diario, plazo, servicio) {
+    if (!Number.isInteger(plazo) || plazo < 1 || !(servicio > 0 && servicio < 100) || diario.length < Math.max(exports.MIN_HISTORIA, plazo * 3) || !diario.every((x) => Number.isFinite(x)))
+        return null;
+    const vs = Array.from({ length: diario.length - plazo + 1 }, (_, i) => sumar(diario.slice(i, i + plazo))).sort((p, q) => p - q), alto = vs[Math.min(vs.length - 1, Math.ceil((servicio / 100) * vs.length) - 1)];
+    return { kg: (0, exports.limpio)(Math.max(0, alto - sumar(vs) / vs.length)), plazos: vs.length };
+}
+/** Desde qué saldo conviene pedir. Es una orientación: vale lo que valgan el plazo y el stock de seguridad. */
+const puntoReposicion = (diario, plazo, seguridad) => (0, exports.limpio)(Math.max(0, diario) * Math.max(0, plazo) + Math.max(0, seguridad));
+exports.puntoReposicion = puntoReposicion;
+/** Desvío del consumo contra su estándar. null: sin un estándar aprobado no hay con qué comparar. */
+const desvio = (real, estandar) => (real === null || estandar === null || !(estandar > 0) ? null : (100 * (real - estandar)) / estandar);
+exports.desvio = desvio;
 /** Solo costos aprobados. Un costo cero o ausente deja los kilos pendientes: no valen cero ni se les extiende el costo de otros. */
 function valuar(xs) {
     const m = new Map(), pos = xs.filter((x) => x.kg > 0), total = sumar(pos.map((x) => x.kg));
@@ -57249,9 +57251,12 @@ function cursoDeMarcha(d, linea_id, r) {
 },
 40:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.textoCorte = exports.textoCobertura = exports.textoMedido = exports.PASO = exports.grupoDe = exports.GRUPO = exports.CORTE_PREVISTO = exports.NOMBRE_LINEA = void 0;
+exports.textoCorte = exports.textoCobertura = exports.textoMedido = exports.restringidoDe = exports.PASO = exports.grupoDe = exports.GRUPO = exports.CORTE_PREVISTO = exports.NOMBRE_LINEA = void 0;
+exports.calidadDe = calidadDe;
 exports.porValidar = porValidar;
 exports.ventasDe = ventasDe;
+exports.comprometidoDe = comprometidoDe;
+exports.pedidoDelPlan = pedidoDelPlan;
 exports.vistaInv = vistaInv;
 /**
  * Panel gerencial · Resumen de Inventarios y Calidad (01.03-A). Una sola instantánea con lo que muestran sus seis detalles, el Excel y el PDF: así ninguna cifra sale de otro universo.
@@ -57283,6 +57288,7 @@ function calidadDe(l, d) {
     return (0, reglasInv_ts_1.porciones)({ estado: l.estado, kg: l.kg, vence: l.vence }, { hoy: d.hoy, conAnalisis: an ? !!an.get(l.id)?.n : null, retenido: (0, modelo_ts_1.suma)((c?.retenciones ?? []).filter((r) => r.lote_id === l.id).map((r) => Number(r.pendiente_kg))) });
 }
 const restringidoDe = (ps) => (0, modelo_ts_1.suma)(ps.filter((p) => RESTRINGE(p.estado)).map((p) => p.kg));
+exports.restringidoDe = restringidoDe;
 /** Qué hacer con una ubicación, según lo que se sabe de ella. */
 function accionDe(u) {
     if (!u.kg)
@@ -57310,8 +57316,8 @@ exports.textoCobertura = textoCobertura;
 function posicionesDe(us, d) {
     return us.map((u) => {
         const c = u.evidencia.valida ? u.evidencia.control : null, ultimo = u.evidencia.control, m = medidoDe([u], u.lotes), sin = u.codigo === 'Sin ubicación';
-        return { id: u.id, codigo: u.codigo, nombre: u.nombre, sector: u.sector, grupos: [...new Set(u.lotes.map(exports.grupoDe))], virtual: u.virtual, sinUbicar: sin, kg: u.kg, productos: u.productos.join(', '), evidencia: u.evidencia.estado, prueba: (0, almacen_ts_1.textoEvidencia)(u), motivo: u.evidencia.motivo, responsable: ultimo?.responsable ?? null, metodo: ultimo?.metodo ?? null, posteriores: u.evidencia.posteriores, cubierto: u.cubierto, verificada: u.evidencia.valida, fisico: u.lotes.length ? m.fisico : c ? c.kg : null, enParte: m.estado === 'parte', diferencia: u.lotes.length ? m.diferencia : (0, reglasInv_ts_1.diferenciaDe)(c ? c.kg : null, c?.libros ?? 0), restringido: (0, modelo_ts_1.suma)(u.lotes.map((l) => restringidoDe(calidadDe(l, d)))),
-            capacidad: u.capacidad, accion: accionDe(u), enlace: u.sector === 'naves' ? null : '/produccion/silos', lotes: u.lotes.map((l) => { const ps = calidadDe(l, d); return { id: l.id, codigo: l.codigo, producto: l.producto, kg: l.kg, estado: ps.map((p) => reglasInv_ts_1.PORCION[p.estado]).join(' y '), restringido: restringidoDe(ps) > 0, vence: l.vence }; }) };
+        return { id: u.id, codigo: u.codigo, nombre: u.nombre, sector: u.sector, grupos: [...new Set(u.lotes.map(exports.grupoDe))], virtual: u.virtual, sinUbicar: sin, kg: u.kg, productos: u.productos.join(', '), evidencia: u.evidencia.estado, prueba: (0, almacen_ts_1.textoEvidencia)(u), motivo: u.evidencia.motivo, responsable: ultimo?.responsable ?? null, metodo: ultimo?.metodo ?? null, posteriores: u.evidencia.posteriores, cubierto: u.cubierto, verificada: u.evidencia.valida, fisico: u.lotes.length ? m.fisico : c ? c.kg : null, enParte: m.estado === 'parte', diferencia: u.lotes.length ? m.diferencia : (0, reglasInv_ts_1.diferenciaDe)(c ? c.kg : null, c?.libros ?? 0), restringido: (0, modelo_ts_1.suma)(u.lotes.map((l) => (0, exports.restringidoDe)(calidadDe(l, d)))),
+            capacidad: u.capacidad, accion: accionDe(u), enlace: u.sector === 'naves' ? null : '/produccion/silos', lotes: u.lotes.map((l) => { const ps = calidadDe(l, d); return { id: l.id, codigo: l.codigo, producto: l.producto, kg: l.kg, estado: ps.map((p) => reglasInv_ts_1.PORCION[p.estado]).join(' y '), restringido: (0, exports.restringidoDe)(ps) > 0, vence: l.vence }; }) };
     });
 }
 function gruposDe(ls, us, d, total) {
@@ -57320,7 +57326,7 @@ function gruposDe(ls, us, d, total) {
         if (!suyos.length)
             return [];
         const kg = (0, modelo_ts_1.suma)(suyos.map((l) => l.kg)), m = medidoDe(us, suyos);
-        return [{ grupo: g, nombre: exports.GRUPO[g], kg, pct: total > 0 ? (kg / total) * 100 : null, lotes: suyos.length, fisico: m.fisico, base: m.base, diferencia: m.diferencia, calidad: (0, modelo_ts_1.suma)(suyos.map((l) => restringidoDe(calidadDe(l, d)))), metodo: m.estado === 'sin' ? (m.junto > 0 ? 'Silo medido con otra categoría' : 'Sin medición vigente') : `${m.estado === 'todo' ? reglasInv_ts_1.EVIDENCIA.medido : reglasInv_ts_1.EVIDENCIA.parcial}, ${m.enteras} de ${m.donde} ubicaciones completas`, fecha: m.fecha, medido: m }];
+        return [{ grupo: g, nombre: exports.GRUPO[g], kg, pct: total > 0 ? (kg / total) * 100 : null, lotes: suyos.length, fisico: m.fisico, base: m.base, diferencia: m.diferencia, calidad: (0, modelo_ts_1.suma)(suyos.map((l) => (0, exports.restringidoDe)(calidadDe(l, d)))), metodo: m.estado === 'sin' ? (m.junto > 0 ? 'Silo medido con otra categoría' : 'Sin medición vigente') : `${m.estado === 'todo' ? reglasInv_ts_1.EVIDENCIA.medido : reglasInv_ts_1.EVIDENCIA.parcial}, ${m.enteras} de ${m.donde} ubicaciones completas`, fecha: m.fecha, medido: m }];
     });
 }
 /** Qué le falta definir a un pedido para saber si un saco sirve. Un producto que se vende por clases no se da por compatible con cualquiera. */
@@ -57421,8 +57427,8 @@ function productosDe(ls, us, d, total) {
             y.ls.push(l);
             cs.set(c.clase, y);
         }
-        return { id, grupo, nombre, catalogo: nombre === catalogo ? null : catalogo, kg, pct: total > 0 ? (kg / total) * 100 : null, restringido: restringidoDe(ps), porEstado: Object.fromEntries(reglasInv_ts_1.PRECEDENCIA.map((p) => [p, (0, modelo_ts_1.suma)(ps.filter((q) => q.estado === p).map((q) => q.kg))]).filter(([, v]) => Number(v) > 0)), sinAnalisis: an ? (0, modelo_ts_1.suma)(xs.filter((l) => !an.get(l.id)?.n).flatMap((l) => calidadDe(l, d)).filter((q) => q.estado === 'liberado').map((q) => q.kg)) : null, presentaciones: presentacionesDe(xs), lotes: xs.map((l) => l.id), medido: medidoDe(us, xs),
-            clases: [...cs].map(([clase, y]) => ({ clase, falta: y.falta, kg: (0, modelo_ts_1.suma)(y.ls.map((l) => l.kg)), restringido: (0, modelo_ts_1.suma)(y.ls.map((l) => restringidoDe(calidadDe(l, d)))), presentaciones: presentacionesDe(y.ls) })).sort((a, b) => a.clase.localeCompare(b.clase, 'es', { numeric: true })) };
+        return { id, grupo, nombre, catalogo: nombre === catalogo ? null : catalogo, kg, pct: total > 0 ? (kg / total) * 100 : null, restringido: (0, exports.restringidoDe)(ps), porEstado: Object.fromEntries(reglasInv_ts_1.PRECEDENCIA.map((p) => [p, (0, modelo_ts_1.suma)(ps.filter((q) => q.estado === p).map((q) => q.kg))]).filter(([, v]) => Number(v) > 0)), sinAnalisis: an ? (0, modelo_ts_1.suma)(xs.filter((l) => !an.get(l.id)?.n).flatMap((l) => calidadDe(l, d)).filter((q) => q.estado === 'liberado').map((q) => q.kg)) : null, presentaciones: presentacionesDe(xs), lotes: xs.map((l) => l.id), medido: medidoDe(us, xs),
+            clases: [...cs].map(([clase, y]) => ({ clase, falta: y.falta, kg: (0, modelo_ts_1.suma)(y.ls.map((l) => l.kg)), restringido: (0, modelo_ts_1.suma)(y.ls.map((l) => (0, exports.restringidoDe)(calidadDe(l, d)))), presentaciones: presentacionesDe(y.ls) })).sort((a, b) => a.clase.localeCompare(b.clase, 'es', { numeric: true })) };
     }).sort((a, b) => GRUPOS.indexOf(a.grupo) - GRUPOS.indexOf(b.grupo) || orden(a) - orden(b) || b.kg - a.kg);
 }
 /** El costo de un lote: el precio aprobado de su propia compra. Un terminado sin eso toma el último costo de cierre aprobado de su producto, solo como referencia: ese cierre no se hizo para este lote. Nunca un precio de venta. */
@@ -57438,7 +57444,7 @@ function fichasDe(ls, us, productos, d) {
         const anulado = new Set((movs ?? []).flatMap((q) => (q.corrige ? [q.corrige] : []))), entradas = (movs ?? []).filter((q) => q.kg > 0 && !q.conteo && !q.corrige && !anulado.has(q.id)).map((q) => q.en).sort();
         return {
             id: l.id, codigo: l.codigo, producto_id: l.producto_id, producto: nombre.get(l.id) ?? l.producto, grupo: (0, exports.grupoDe)(l), clase: claseDe(l, conClases).clase, presentacion: (0, lotes_ts_1.nombrePresentacion)(l.presentacion), unidades: l.presentacion === 'granel' ? null : l.unidades, unidad: b?.unidad ?? 'unidades', nominal: b?.kg ?? null, diferencia: n && n.diferencia, kg: l.kg, donde: u?.codigo ?? 'Sin ubicación', posicion: u?.id ?? '', fecha: l.fecha, vence: l.vence,
-            estado: ps.map((p) => reglasInv_ts_1.PORCION[p.estado]).join(' y ') || 'Sin saldo', causas: [...new Set(ps.flatMap((p) => (p.motivos.length ? p.motivos : RESTRINGE(p.estado) ? [p.estado] : [])))].map((p) => reglasInv_ts_1.PORCION[p]), restringido: restringidoDe(ps),
+            estado: ps.map((p) => reglasInv_ts_1.PORCION[p.estado]).join(' y ') || 'Sin saldo', causas: [...new Set(ps.flatMap((p) => (p.motivos.length ? p.motivos : RESTRINGE(p.estado) ? [p.estado] : [])))].map((p) => reglasInv_ts_1.PORCION[p]), restringido: (0, exports.restringidoDe)(ps),
             origen: `${ORIGEN[l.origen] ?? 'Sin origen anotado'}${l.origen === 'produccion' ? (l.turno ? ', con su turno' : l.deLote ? ', envasado desde otro lote' : ', sin turno que lo respalde') : ''}`, recepciones: rs && rs.map((r) => ({ ...r, proveedor: r.proveedor ?? 'Sin dato' })),
             analisis: !c ? 'No se pudieron leer' : an?.ultimo ? `${an.n}, el último del ${(0, fechas_ts_1.fechaBo)(an.ultimo)}${an.fuera ? `; ${an.fuera} con valores fuera de límite` : ''}` : 'Ninguno', hayAnalisis: c ? !!an?.n : null, cubre: 'Sin dato: el ERP no guarda qué cantidad cubre un análisis',
             decision: dc ? { estado: dc.estado, en: dc.en, quien: dc.automatico ? 'El sistema, por regla' : dc.quien ?? 'Sin dato', motivo: dc.motivo } : null, ultimaEntrada: entradas.at(-1) ?? null,
@@ -57451,18 +57457,23 @@ function comprometidoDe(id, suyos, d) {
     const rs = d.almacen.detalle?.reservas, cs = d.inventario.compromisos;
     if (!rs || !cs)
         return null;
-    return (0, reglasInv_ts_1.comprometidoPara)(suyos.map((l) => ({ libre: l.kg - restringidoDe(calidadDe(l, d)), reserva: rs.get(l.id) ?? 0 })), (0, modelo_ts_1.suma)(cs.filter((c) => c.producto_id === id).map((c) => Math.max(0, Number(c.por_reservar_kg)))));
+    return (0, reglasInv_ts_1.comprometidoPara)(suyos.map((l) => ({ libre: l.kg - (0, exports.restringidoDe)(calidadDe(l, d)), reserva: rs.get(l.id) ?? 0 })), (0, modelo_ts_1.suma)(cs.filter((c) => c.producto_id === id).map((c) => Math.max(0, Number(c.por_reservar_kg)))));
+}
+/** Lo que pide el plan vigente de un insumo, día por día, con las fórmulas aprobadas. Vacío: `sinPlan` dice qué falta. */
+function pedidoDelPlan(d, id, usan) {
+    const x = d.almacen.detalle, plan = x?.plan, r = (l) => x?.lineas?.find((y) => y.id === l)?.rendimiento ?? null;
+    const pide = (plan?.formulas ?? []).flatMap((f) => { const p = f.partes.find((q) => q.producto_id === id), q = f.linea_id ? r(f.linea_id) : null; return p && q ? (0, reglasInv_ts_1.necesidad)(plan.dias.filter((y) => y.linea_id === f.linea_id && (!f.producto_id || y.producto_id === f.producto_id)), p.pct, q) : []; });
+    return { pide, sinPlan: pide.length ? null : !x || plan == null ? 'No se pudieron leer el plan o las fórmulas' : !plan.formulas.length ? 'No hay ninguna fórmula aprobada y vigente' : !plan.formulas.some((f) => usan.some((l) => l.id === f.linea_id)) ? 'No hay fórmula aprobada para su línea' : !plan.dias.length ? 'No hay un plan vigente desde mañana' : 'La fórmula vigente no lo usa o falta el rendimiento de la línea' };
 }
 /** Autonomía de cada insumo, con lo que pasó y con lo que pide el plan. Cuenta lo liberado que no está prometido a una venta. */
 function insumosDe(ls, us, d) {
     const a = d.almacen, inv = d.inventario, cs = a.consumos, x = a.detalle;
     if (!cs)
         return null;
-    const usados = new Set(cs.map((c) => c.producto_id)), xs = ls.filter((l) => { const g = (0, exports.grupoDe)(l); return g === 'materia_prima' || g === 'aditivo' || (g === 'subproducto' && usados.has(l.producto_id)); }), donde = dondeDe(us), lineas = x?.lineas ?? [], linea = new Map(lineas.map((l) => [l.id, l])), sitiosDe = (id) => new Set(us.filter((u) => u.lotes.some((l) => l.producto_id === id)).map((u) => u.id));
+    const usados = new Set(cs.map((c) => c.producto_id)), xs = ls.filter((l) => { const g = (0, exports.grupoDe)(l); return g === 'materia_prima' || g === 'aditivo' || (g === 'subproducto' && usados.has(l.producto_id)); }), donde = dondeDe(us), lineas = x?.lineas ?? [], sitiosDe = (id) => new Set(us.filter((u) => u.lotes.some((l) => l.producto_id === id)).map((u) => u.id));
     return [...new Set([...xs.map((l) => l.producto_id), ...cs.filter((c) => c.fecha < d.hoy).map((c) => c.producto_id)])].filter(Boolean).map((id) => {
-        const suyos = xs.filter((l) => l.producto_id === id), kg = (0, modelo_ts_1.suma)(suyos.map((l) => l.kg)), restringido = (0, modelo_ts_1.suma)(suyos.map((l) => restringidoDe(calidadDe(l, d)))), comprometido = comprometidoDe(id, suyos, d), utilizable = (0, reglasInv_ts_1.limpio)(kg - restringido - (comprometido?.total ?? 0)), mat = inv.materias?.find((m) => m.productoId === id), arribos = [...(mat?.arribos ?? []), ...(mat?.atrasados ?? [])].map((q) => ({ fecha: q.fecha, kg: Number(q.kg) })), ritmo = (0, reglasInv_ts_1.ritmoInsumo)(cs, id, d.hoy), sitios = sitiosDe(id), usan = lineas.filter((l) => l.materia_id === id || l.sitios.some((s) => sitios.has(s))), plan = x?.plan, r = (l) => linea.get(l)?.rendimiento ?? null;
-        const pide = (plan?.formulas ?? []).flatMap((f) => { const p = f.partes.find((q) => q.producto_id === id), q = f.linea_id ? r(f.linea_id) : null; return p && q ? (0, reglasInv_ts_1.necesidad)(plan.dias.filter((y) => y.linea_id === f.linea_id && (!f.producto_id || y.producto_id === f.producto_id)), p.pct, q) : []; });
-        const seguridad = suyos.find((l) => l.seguridad)?.seguridad ?? null, sinPlan = pide.length ? null : !x || plan == null ? 'No se pudieron leer el plan o las fórmulas' : !plan.formulas.length ? 'No hay ninguna fórmula aprobada y vigente' : !plan.formulas.some((f) => usan.some((l) => l.id === f.linea_id)) ? 'No hay fórmula aprobada para su línea' : !plan.dias.length ? 'No hay un plan vigente desde mañana' : 'La fórmula vigente no lo usa o falta el rendimiento de la línea';
+        const suyos = xs.filter((l) => l.producto_id === id), kg = (0, modelo_ts_1.suma)(suyos.map((l) => l.kg)), restringido = (0, modelo_ts_1.suma)(suyos.map((l) => (0, exports.restringidoDe)(calidadDe(l, d)))), comprometido = comprometidoDe(id, suyos, d), utilizable = (0, reglasInv_ts_1.limpio)(kg - restringido - (comprometido?.total ?? 0)), mat = inv.materias?.find((m) => m.productoId === id), arribos = [...(mat?.arribos ?? []), ...(mat?.atrasados ?? [])].map((q) => ({ fecha: q.fecha, kg: Number(q.kg) })), ritmo = (0, reglasInv_ts_1.ritmoInsumo)(cs, id, d.hoy), sitios = sitiosDe(id), usan = lineas.filter((l) => l.materia_id === id || l.sitios.some((s) => sitios.has(s)));
+        const { pide, sinPlan } = pedidoDelPlan(d, id, usan), seguridad = suyos.find((l) => l.seguridad)?.seguridad ?? null;
         const segunPlan = pide.length ? (0, reglasInv_ts_1.proyectarInsumo)({ utilizable, demanda: pide, seguridad, hoy: d.hoy }) : null, fechas = ritmo && ritmo.diario > 0 ? (0, reglasInv_ts_1.fechasParejas)(utilizable, ritmo.diario, d.hoy, [], seguridad) : null;
         return { id, nombre: inv.nombres.get(id) ?? suyos[0]?.producto ?? 'Sin nombre', grupo: suyos[0] ? (0, exports.grupoDe)(suyos[0]) : 'otro', usos: usan.map((l) => l.nombre), usado: lineas.filter((l) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(cs.filter((c) => c.producto_id === id && c.linea_id === l.id && c.fecha < d.hoy).map((c) => c.kg))) > 0).map((l) => l.nombre), sitios: [...new Set(suyos.map((l) => donde.get(l.id)?.codigo ?? 'Sin ubicación'))].sort(), proveedores: [...new Set(suyos.flatMap((l) => (x?.recepciones?.get(l.id) ?? []).flatMap((q) => q.proveedor ?? [])))].sort(), kg, restringido, comprometido, utilizable, medido: medidoDe(us, suyos),
             ritmo, historico: (0, reglasInv_ts_1.alcance)(utilizable, ritmo && ritmo.diario, d.hoy), fechas, plan: segunPlan, sinPlan, seguridad, compra: segunPlan || fechas ? (0, reglasInv_ts_1.compraDe)((segunPlan ?? fechas), { hoy: d.hoy, plazo: null, control: 0 }) : null, programados: arribos.filter((q) => q.fecha > d.hoy), atrasado: (0, modelo_ts_1.suma)(arribos.filter((q) => q.fecha <= d.hoy).map((q) => q.kg)) };
@@ -57541,6 +57552,369 @@ exports.textoCorte = textoCorte;
 
 },
 41:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.leerMaterial = exports.NIVEL_MAT = exports.leerVerMat = exports.VER_MAT = exports.DIAS_EXCESO = exports.VENTANAS = void 0;
+exports.materialesInv = materialesInv;
+const modelo_ts_1 = require(33);
+const reglasInv_ts_1 = require(34);
+const resumenInv_ts_1 = require(40);
+/**
+ * La pestaña Materiales (01.03-B): lo que no es producto terminado, primero por producto y después en ocho vistas, sobre la misma instantánea del Resumen (01.03-A).
+ * Los saldos, lo utilizable, el consumo de 30 días y sus fechas son los del Resumen: aquí no se vuelven a calcular. Solo consulta: no compra, libera, declara, cuenta ni ajusta.
+ */
+exports.VENTANAS = [7, 15, 30, 60, 90];
+/** Desde cuántos días de cobertura se señala un exceso. Es una referencia para revisar: Gerencia no fijó un máximo. */
+exports.DIAS_EXCESO = 90;
+exports.VER_MAT = [{ id: 'resumen', texto: 'Resumen' }, { id: 'existencias', texto: 'Existencias' }, { id: 'mapa', texto: 'Mapa de planta' }, { id: 'consumos', texto: 'Consumos' }, { id: 'abastecimiento', texto: 'Abastecimiento' }, { id: 'compras', texto: 'Compras y arribos' }, { id: 'calidad', texto: 'Calidad' }, { id: 'conciliacion', texto: 'Conciliación' }];
+const leerVerMat = (v) => (exports.VER_MAT.some((x) => x.id === v) ? v : 'resumen');
+exports.leerVerMat = leerVerMat;
+exports.NIVEL_MAT = { 1: 'Uso y paradas', 2: 'Compra fuera de plazo', 3: 'Diferencias por aclarar', 4: 'Exceso' };
+const DIA = 86_400_000, mas = (f, n) => new Date(Date.parse(f) + n * DIA).toISOString().slice(0, 10), diaBo = (iso) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10), entre = (a, b) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / DIA);
+const ESTADO = { abierto: 'Turno abierto', cerrado: 'Cerrado, por aprobar', aprobado: 'Aprobado' };
+const RANGOS = [['Hasta 30 días', 30], ['31 a 60 días', 60], ['61 a 90 días', 90], ['Más de 90 días', Infinity]], T = 0.0005;
+const porT = (kg, producido) => (producido > 0 ? (kg / producido) * 1000 : null);
+/** null: hay un conteo a ciegas o no se pudieron leer los lotes, igual que en el Resumen. */
+function materialesInv(d, v) {
+    if (!v || !d.almacen?.lotes)
+        return null;
+    const a = d.almacen, inv = d.inventario, ab = a.abasto, det = a.detalle, usos = ab?.usos ?? a.consumos ?? null, ls = a.lotes.filter((l) => l.kg > 0), propios = v.productos.filter((p) => p.grupo !== 'terminado'), insumo = new Map((v.insumos ?? []).map((x) => [x.id, x]));
+    const terminados = new Set(v.productos.filter((p) => p.grupo === 'terminado').map((p) => p.id)), ids = [...new Set([...(v.insumos ?? []).map((x) => x.id), ...propios.map((p) => p.id), ...v.fichas.filter((f) => f.kg < 0 && f.grupo !== 'terminado').map((f) => f.producto_id)])].filter((id) => !terminados.has(id) || insumo.has(id));
+    const suyas = (id) => v.fichas.filter((f) => f.producto_id === id && f.grupo !== 'terminado'), nombre = (id) => insumo.get(id)?.nombre ?? propios.find((p) => p.id === id)?.nombre ?? inv.nombres.get(id) ?? suyas(id)[0]?.producto ?? 'Sin nombre';
+    const linea = new Map((ab?.lineas ?? []).map((l) => [l.id, l])), nombreLinea = (id) => (id && (linea.get(id)?.nombre ?? det?.lineas?.find((l) => l.id === id)?.nombre)) || 'Sin línea', desde30 = mas(v.hoy, -30), ayer = mas(v.hoy, -1);
+    const estandar = (id, l) => { const f = det?.plan?.formulas.find((q) => q.linea_id === l && q.partes.some((p) => p.producto_id === id)), r = det?.lineas?.find((q) => q.id === l)?.rendimiento; return f && r ? (1000 / (r / 100)) * (f.partes.find((p) => p.producto_id === id).pct / 100) : null; };
+    const turno = new Map((ab?.turnos ?? []).map((t) => [t.id, t])), grupas = new Map();
+    for (const c of usos ?? []) {
+        if (c.fecha < desde30 || c.fecha > ayer || (c.clase && c.clase === 'terminado'))
+            continue;
+        const l = c.linea_id ?? '', t = !linea.get(l)?.porDia && c.turno_id ? c.turno_id : null, k = `${c.fecha}|${l}|${t ?? ''}`, g = grupas.get(k) ?? { fecha: c.fecha, linea: l, turno: t, kg: new Map(), total: 0, producido: !ab?.turnos ? null : t ? turno.get(t)?.producido ?? null : (0, modelo_ts_1.suma)(ab.turnos.filter((x) => x.fecha === c.fecha && x.linea_id === l).map((x) => x.producido)) };
+        const x = g.kg.get(c.producto_id) ?? { kg: 0, medido: 0 };
+        g.kg.set(c.producto_id, { kg: x.kg + c.kg, medido: x.medido + (c.estimado ? 0 : c.kg) });
+        g.total += c.kg;
+        grupas.set(k, g);
+    }
+    const gs = [...grupas.values()].sort((p, q) => q.fecha.localeCompare(p.fecha) || p.linea.localeCompare(q.linea) || (p.turno ?? '').localeCompare(q.turno ?? ''));
+    const turnosDe = (id) => gs.flatMap((g) => { const x = g.kg.get(id), ts = g.turno ? [turno.get(g.turno)] : (ab?.turnos ?? []).filter((t) => t.fecha === g.fecha && t.linea_id === g.linea), t = g.turno ? ts[0] : undefined; if (!x || Math.abs(x.kg) < T)
+        return []; return [{ fecha: g.fecha, linea: nombreLinea(g.linea), turno: t?.turno ?? null, jefe: t?.jefe ?? null, estado: t ? ESTADO[t.estado] ?? t.estado : ts.length ? (ts.every((y) => y?.estado === 'aprobado') ? 'Aprobado' : 'Por aprobar') : 'Sin turno', kg: (0, reglasInv_ts_1.limpio)(x.kg), medido: (0, reglasInv_ts_1.limpio)(x.medido), producido: g.producido, kgt: g.producido === null ? null : porT(x.kg, g.producido), mezcla: g.total > 0 ? (x.kg / g.total) * 100 : null, estandar: estandar(id, g.linea), lotes: ts.flatMap((y) => y?.lotes ?? []) }]; });
+    const lineasDe = (id) => [...new Set(gs.filter((g) => g.kg.has(id)).map((g) => g.linea))].flatMap((l) => {
+        // El denominador es lo producido en los turnos con consumo anotado: el mismo alcance que el numerador.
+        const xs = gs.filter((g) => g.linea === l && Math.abs(g.total) > T), kg = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((g) => g.kg.get(id)?.kg ?? 0))), medido = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((g) => g.kg.get(id)?.medido ?? 0))), producido = (0, modelo_ts_1.suma)(xs.map((g) => g.producido ?? 0)), total = (0, modelo_ts_1.suma)(xs.map((g) => g.total));
+        return kg <= T ? [] : [{ linea: nombreLinea(l), porDia: !!linea.get(l)?.porDia, kg, medido, estimado: (0, reglasInv_ts_1.limpio)(kg - medido), producido, kgt: ab?.turnos ? porT(kg, producido) : null, mezcla: total > 0 ? (kg / total) * 100 : null, estandar: estandar(id, l), sinProduccion: xs.filter((g) => !g.producido && (g.kg.get(id)?.kg ?? 0) > T).length }];
+    });
+    const his = hisDe(), compartida = his?.reparto ? his : null;
+    const filas = ids.map(filaDe), porId = new Map(filas.map((f) => [f.id, f])), codigo = new Map(v.fichas.map((f) => [f.id, f])), recepciones = ab?.recepciones?.map((r) => ({ ...r, material: r.producto_id, producto: nombre(r.producto_id), codigo: (r.lote_id && codigo.get(r.lote_id)?.codigo) || null, lote: (r.lote_id && codigo.get(r.lote_id)?.estado) || null })) ?? null;
+    const asuntos = asuntosDe();
+    for (const f of filas)
+        f.accion = accionDe(f);
+    const lotes = v.fichas.filter((f) => f.grupo !== 'terminado' && f.kg !== 0).map(loteDe), sitios = new Set(lotes.map((l) => l.f.posicion));
+    return {
+        hoy: v.hoy, leido: v.leido, corte: v.corte, veCostos: !!ab?.veCostos && !!v.valor?.acceso, bloquea: a.calidad?.bloquea ?? null, filas, lotes, asuntos, his, ordenes: ab?.ordenes ?? null, recepciones, bultos: ab?.bultos ?? null,
+        posiciones: v.posiciones.filter((p) => sitios.has(p.id) || (!p.kg && (p.sector === 'materia' || p.sector === 'ingredientes' || p.sector === 'otros'))), total: { kg: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(filas.map((f) => f.kg))), conciliado: (0, reglasInv_ts_1.limpio)(v.total - (0, modelo_ts_1.suma)(v.fichas.filter((f) => f.grupo === 'terminado').map((f) => f.kg))) },
+        // Un consumo de un día que se anotó dos o más días después: entra en su fecha, y se dice.
+        tardios: (usos ?? []).filter((c) => c.en && c.fecha >= desde30 && Math.abs(c.kg) > T && entre(c.fecha, diaBo(c.en)) > 1).map((c) => ({ material: c.producto_id, producto: nombre(c.producto_id), fecha: c.fecha, en: c.en, kg: (0, reglasInv_ts_1.limpio)(c.kg) })).sort((p, q) => q.en.localeCompare(p.en)),
+        sinLeer: [...new Set([...v.pendientes.filter((x) => !['Turnos y cierres', 'Conteo general', 'Existencias comerciales'].includes(x)), ...(!ab ? ['Abastecimiento'] : [...(!ab.usos ? ['Consumos'] : []), ...(!ab.turnos ? ['Producción por turno'] : []), ...(!ab.lineas ? ['Capacidad de las líneas'] : []), ...(!ab.arribos ? ['Arribos programados'] : []), ...(!ab.ordenes ? ['Órdenes de compra'] : []), ...(!ab.recepciones ? ['Recepciones'] : []), ...(ab.his && (!ab.his.movimientos || !ab.his.pendiente) ? ['Conciliación del extraído'] : []), ...(ab.veCostos && !ab.precios ? ['Precios de compra'] : []), ...(!ab.limites || !ab.resultados ? ['Resultados de laboratorio'] : [])])])],
+    };
+    /** Lo que se genera y se vuelve a usar. La apertura sale del saldo hacia atrás: así la cuenta cierra con los libros y no con una estimación. */
+    function hisDe() {
+        const h = ab?.his;
+        if (!h?.movimientos)
+            return null;
+        const saldo = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(suyas(h.producto_id).map((f) => f.kg))), ms = h.movimientos.filter((m) => m.fecha >= desde30), de = (f) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(ms.filter((m) => f(m.tipo)).map((m) => m.kg))), prod = (t) => t === 'produccion' || t === 'anulacion_produccion', uso = (t) => t === 'consumo' || t === 'anulacion_consumo', generado = de(prod), consumido = (0, reglasInv_ts_1.limpio)(-de(uso)), otros = de((t) => !prod(t) && !uso(t));
+        // Lo pendiente salió del extraído, de la soya del mismo turno o de los dos: es una sola cantidad.
+        const p = h.pendiente, otra = p?.silo_soya ? v.fichas.find((f) => f.donde === p.silo_soya && f.grupo === 'materia_prima' && f.kg > 0)?.producto_id ?? null : null;
+        return { id: h.producto_id, nombre: nombre(h.producto_id), desde: desde30, apertura: (0, reglasInv_ts_1.limpio)(saldo - generado + consumido - otros), generado, consumido, otros, saldo, pendiente: p && { total: p.total, tope: p.tope, turnos: p.turnos }, con: otra, reparto: p && p.total > T && otra ? (0, reglasInv_ts_1.repartir)(p.total, libre(h.producto_id), libre(otra), p.tope) : null };
+    }
+    function deLotes(id) { const suyos = ls.filter((l) => l.producto_id === id && l.clase !== 'terminado'), kg = (0, modelo_ts_1.suma)(suyos.map((l) => l.kg)), restringido = (0, modelo_ts_1.suma)(suyos.map((l) => (0, resumenInv_ts_1.restringidoDe)((0, resumenInv_ts_1.calidadDe)(l, d)))), comprometido = (0, resumenInv_ts_1.comprometidoDe)(id, suyos, d); return { suyos, kg, restringido, comprometido, utilizable: (0, reglasInv_ts_1.limpio)(kg - restringido - (comprometido?.total ?? 0)) }; }
+    function libre(id) { return insumo.get(id)?.utilizable ?? deLotes(id).utilizable; }
+    function filaDe(id) {
+        const x = insumo.get(id), q = x ?? deLotes(id), fs = suyas(id), p = propios.find((y) => y.id === id), grupo = x?.grupo ?? p?.grupo ?? fs[0]?.grupo ?? 'otro', positivos = fs.filter((f) => f.kg > 0), usan = (ab?.lineas ?? []).filter((l) => (x?.usos ?? []).includes(l.nombre) || (x?.usado ?? []).includes(l.nombre)), lineas = lineasDe(id);
+        const ritmo = x?.ritmo ?? (usos ? (0, reglasInv_ts_1.ritmoInsumo)(usos, id, v.hoy) : null), porDia = new Map(), registro = new Set((usos ?? []).map((c) => c.fecha));
+        for (const c of usos ?? [])
+            if (c.producto_id === id) {
+                const y = porDia.get(c.fecha) ?? { kg: 0, estimado: 0 };
+                porDia.set(c.fecha, { kg: y.kg + c.kg, estimado: y.estimado + (c.estimado ? c.kg : 0) });
+            }
+        const ventanas = exports.VENTANAS.map((n) => { const r = n === 30 ? ritmo : usos ? (0, reglasInv_ts_1.ritmoInsumo)(usos, id, v.hoy, n) : null, con = r ? [...porDia].filter(([f, y]) => f >= r.desde && f <= r.hasta && y.kg > T).length : 0; return { ventana: n, r, efectivos: con, operativa: r && con ? Math.max(0, r.kg) / con : null }; });
+        const largo = ventanas.at(-1).r, diario = largo ? Array.from({ length: largo.dias }, (_, i) => mas(largo.desde, i)).map((f) => ({ fecha: f, kg: (0, reglasInv_ts_1.limpio)(porDia.get(f)?.kg ?? 0), estimado: (0, reglasInv_ts_1.limpio)(porDia.get(f)?.estimado ?? 0), registro: registro.has(f) })) : [];
+        const r = compartida?.reparto, toca = r ? (id === compartida.id ? { de: r.deA, queda: r.a } : id === compartida.con ? { de: { min: (0, reglasInv_ts_1.limpio)(compartida.pendiente.total - r.insuficiente - r.deA.max), max: (0, reglasInv_ts_1.limpio)(compartida.pendiente.total - r.insuficiente - r.deA.min) }, queda: r.b } : null) : null;
+        const plan = det ? (0, resumenInv_ts_1.pedidoDelPlan)(d, id, usan) : { pide: [], sinPlan: 'No se pudieron leer el plan o las fórmulas' }, nombres = new Map((ab?.lineas ?? []).map((l) => [l.id, l.nombre])), generado = his?.id === id && ritmo ? Math.max(0, his.generado) / ritmo.dias : 0, valor = v.valor?.acceso && v.valor.leido ? (0, reglasInv_ts_1.valuar)(positivos) : null, precios = (ab?.precios ?? []).filter((y) => y.producto_id === id);
+        const materia = inv.materias?.find((m) => m.productoId === id), arribos = (ab?.arribos ?? [...(materia?.arribos ?? []), ...(materia?.atrasados ?? [])].map((y) => ({ producto_id: id, fecha: y.fecha, kg: Number(y.kg), proveedor: y.proveedor ?? null }))).filter((y) => y.producto_id === id), programados = arribos.filter((y) => y.fecha > v.hoy).map(({ fecha, kg, proveedor }) => ({ fecha, kg, proveedor }));
+        const provisional = [...(x?.comprometido === null || q.comprometido === null ? ['No se pudo leer lo comprometido'] : []), ...(a.calidad === null ? ['No se pudo leer Calidad'] : []), ...(toca ? ['Hay consumo sin declarar'] : []), ...(fs.some((f) => f.kg < 0) ? ['Tiene saldos negativos'] : [])];
+        return {
+            id, nombre: nombre(id), grupo, compra: grupo !== 'subproducto', lotes: positivos.length, kg: q.kg, negativos: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(fs.filter((f) => f.kg < 0).map((f) => f.kg))), restringido: q.restringido, comprometido: q.comprometido, utilizable: q.utilizable, posterior: toca && toca.queda, provisional,
+            usos: x?.usos ?? [], usado: x?.usado ?? [], sitios: x?.sitios ?? [...new Set(positivos.map((f) => f.donde))].sort(), proveedores: x?.proveedores ?? [...new Set(positivos.flatMap((f) => (f.recepciones ?? []).map((y) => y.proveedor)))].sort(), medido: x?.medido ?? p?.medido ?? { estado: 'sin', fisico: null, base: 0, cubre: 0, junto: 0, kg: 0, diferencia: null, fecha: null, enteras: 0, donde: 0 }, seguridad: x?.seguridad ?? null, ritmo, historico: x?.historico ?? (0, reglasInv_ts_1.alcance)(q.utilizable, ritmo && ritmo.diario, v.hoy), fechas: x?.fechas ?? null, ventanas, diario, lineas, turnos: turnosDe(id),
+            base: { hoy: v.hoy, utilizable: q.utilizable, diario: ritmo && ritmo.diario, dias: ritmo?.dias ?? 0, aprobado: plan.pide, sinPlan: plan.sinPlan, plan: (det?.plan?.dias ?? []).filter((y) => usan.some((l) => l.id === y.linea_id)).map((y) => ({ linea: nombres.get(y.linea_id), fecha: y.fecha, kg: y.kg })), lineas: usan.map((l) => ({ linea: l.nombre, kgt: lineas.find((y) => y.linea === l.nombre)?.kgt ?? null, nominal: l.nominal, factor: l.factor })), programados: programados.map(({ fecha, kg }) => ({ fecha, kg })), seguridad: x?.seguridad ?? null, genera: generado, serie: diario.map((y) => y.kg), pendiente: toca && toca.de },
+            suministro: proveedoresDe(id), programados, atrasado: (0, modelo_ts_1.suma)(arribos.filter((y) => y.fecha <= v.hoy).map((y) => y.kg)), valor, edades: RANGOS.map(([rango, tope], i) => { const de = i ? RANGOS[i - 1][1] : -Infinity, y = positivos.filter((f) => { const e = entre(f.fecha, v.hoy); return e > de && e <= tope; }); return { rango, kg: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(y.map((f) => f.kg))), importes: valor ? (0, reglasInv_ts_1.valuar)(y).importes : [] }; }),
+            precio: precios.find((y) => y.tipo === 'aprobado') ?? precios[0] ?? null, accion: { que: '', quien: '', tono: null },
+        };
+    }
+    function proveedoresDe(id) {
+        const rs = (ab?.recepciones ?? []).filter((r) => r.producto_id === id), total = (0, modelo_ts_1.suma)(rs.map((r) => (r.decision === 'rechazada' ? 0 : r.neto ?? 0)));
+        return [...new Set(rs.map((r) => r.proveedor_id ?? r.proveedor))].map((k) => {
+            const xs = rs.filter((r) => (r.proveedor_id ?? r.proveedor) === k), con = xs.filter((r) => r.decision && r.neto !== null), dictaminado = (0, modelo_ts_1.suma)(con.map((r) => r.neto)), aceptado = (0, modelo_ts_1.suma)(con.filter((r) => r.decision !== 'rechazada').map((r) => r.neto)), kg = (0, modelo_ts_1.suma)(xs.map((r) => (r.decision === 'rechazada' ? 0 : r.neto ?? 0))), tercero = xs.find((r) => r.tercero_id)?.tercero_id;
+            const os = ab?.ordenes?.filter((o) => tercero && o.tercero_id === tercero) ?? null, llenas = (os ?? []).filter((o) => o.ultima && o.lineas.length && o.lineas.every((l) => l.recibido >= l.pedido - T)), prometidas = (os ?? []).filter((o) => o.espera && (llenas.includes(o) || o.espera < v.hoy)), plazos = llenas.map((o) => entre(o.aprobada ? diaBo(o.aprobada) : o.fecha, o.ultima));
+            return { proveedor: xs[0].proveedor, entregas: xs.length, kg, sinPeso: xs.filter((r) => r.neto === null).length, parte: total > 0 ? (kg / total) * 100 : null, aceptado, dictaminado, aceptacion: dictaminado > 0 ? (aceptado / dictaminado) * 100 : null, ultima: xs.map((r) => r.fecha).sort().at(-1), ordenes: os && os.length, conPlazo: prometidas.length, aTiempo: prometidas.filter((o) => llenas.includes(o) && diaBo(`${o.ultima.slice(0, 10)}T12:00:00Z`) <= o.espera).length, plazo: plazos.length ? (0, modelo_ts_1.suma)(plazos) / plazos.length : null };
+        }).sort((p, q) => q.kg - p.kg);
+    }
+    function loteDe(f) {
+        const fila = porId.get(f.producto_id), pos = v.posiciones.find((p) => p.id === f.posicion), lim = (ab?.limites ?? []).filter((l) => l.producto_id === f.producto_id), res = ab?.resultados?.get(f.id), rec = (ab?.recepciones ?? []).filter((r) => r.lote_id === f.id && r.resultados.length)[0], c = (x) => x.toLocaleString('es-BO', { maximumFractionDigits: 3 });
+        return {
+            id: f.id, codigo: f.codigo, material: f.producto_id, producto: nombre(f.producto_id), grupo: f.grupo, usos: fila?.usos ?? [], proveedor: [...new Set((f.recepciones ?? []).map((r) => r.proveedor))].join(', ') || (f.recepciones === null ? 'No se pudo leer' : 'Sin proveedor anotado'), f, responsable: f.fisico !== null ? pos?.responsable ?? null : null, metodo: f.fisico !== null ? pos?.metodo ?? null : null,
+            especificacion: !ab?.limites ? 'No se pudo leer' : lim.length ? lim.map((l) => `${l.nombre}${l.minimo !== null ? ` desde ${c(l.minimo)}` : ''}${l.maximo !== null ? ` hasta ${c(l.maximo)}` : ''}${l.unidad ? ` ${l.unidad}` : ''}`).join('; ') : 'Sin especificación registrada',
+            resultados: !ab?.resultados ? 'No se pudo leer' : res ? res.valores.map((y) => `${y.que}: ${y.valor}`).join('; ') || 'Análisis sin valores anotados' : rec ? `Al recibir: ${rec.resultados.map((y) => `${y.que.toLowerCase()} ${c(y.valor)} %`).join(', ')}` : 'Sin resultados', resultadoEn: res?.en ?? rec?.fecha ?? null,
+        };
+    }
+    /** Lo que hay que resolver, en el orden de Gerencia: uso y paradas, compra fuera de plazo, diferencias y exceso. Cada asunto sale de un dato leído. */
+    function asuntosDe() {
+        const r = [], poner = (f, x, k) => r.push({ id: `${k}-${f.id}`, material: f.id, producto: f.nombre, ...x }), sin = 'Sin plazo fijado', dm = (f) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+        for (const f of filas) {
+            const dias = f.historico.tipo === 'dias' ? Math.floor(f.historico.dias) : null;
+            if (f.compra && dias !== null && dias < 14)
+                poner(f, { nivel: 1, que: dias < 1 ? 'No cubre un día completo' : `Alcanza ${dias} ${dias === 1 ? 'día completo' : 'días completos'}`, cantidad: f.utilizable, impacto: 'Sin este material la línea para o cambia la mezcla', plazo: f.fechas?.faltante ? `Falta desde el ${dm(f.fechas.faltante)}` : sin, responsable: 'Compras', accion: 'Confirmar cantidad y fecha de entrega', ver: 'abastecimiento', tono: dias < 7 ? 'alerta' : 'atencion' }, 'uso');
+            if (f.negativos < 0)
+                poner(f, { nivel: 1, que: 'Saldo negativo en libros', cantidad: f.negativos, impacto: 'Se consumió más de lo que figuraba: lo utilizable no es firme', plazo: 'Antes del próximo cierre', responsable: 'Almacenes', accion: 'Revisar los movimientos del lote', ver: 'conciliacion', tono: 'alerta' }, 'negativo');
+            if (f.restringido > 0)
+                poner(f, { nivel: 1, que: 'Sin liberar por Calidad', cantidad: f.restringido, impacto: a.calidad?.bloquea ? 'No se puede cargar hasta que Calidad decida' : 'El ERP avisa, pero no impide usarlo', plazo: 'Antes de usarlo', responsable: 'Calidad', accion: 'Dictaminar o separar', ver: 'calidad', tono: 'atencion' }, 'calidad');
+            if (f.comprometido && f.comprometido.enRiesgo > 0)
+                poner(f, { nivel: 1, que: 'Reservado sin producto libre que lo respalde', cantidad: f.comprometido.enRiesgo, impacto: 'La reserva cuenta con kilos que no pueden salir', plazo: sin, responsable: 'Planificación y Calidad', accion: 'Revisar la reserva', ver: 'existencias', tono: 'alerta' }, 'reserva');
+            if (f.atrasado > 0)
+                poner(f, { nivel: 2, que: 'Arribo programado que no figura recibido', cantidad: f.atrasado, impacto: 'No está en libros ni en la proyección', plazo: 'Vencido', responsable: 'Compras', accion: 'Confirmar una fecha nueva o darlo de baja', ver: 'compras', tono: 'alerta' }, 'arribo');
+            const dif = f.medido.diferencia;
+            if (dif && Math.abs(dif.kg) > T)
+                poner(f, { nivel: 3, que: 'Lo medido no coincide con los libros', cantidad: dif.kg, impacto: 'La diferencia es solo de lo que se midió', plazo: sin, responsable: 'Almacenes', accion: 'Recontar y documentar la causa', ver: 'conciliacion', tono: 'atencion' }, 'fisico');
+            const malos = suyas(f.id).filter((y) => y.cuadre !== null && y.cuadre !== 0);
+            if (malos.length)
+                poner(f, { nivel: 3, que: `${malos.length} ${malos.length === 1 ? 'lote no cuadra' : 'lotes no cuadran'} con sus movimientos`, cantidad: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(malos.map((y) => y.cuadre))), impacto: 'El saldo no se explica con lo registrado', plazo: sin, responsable: 'Administración del ERP', accion: 'Revisar el lote', ver: 'conciliacion', tono: 'alerta' }, 'cuadre');
+            if (f.compra && dias !== null && dias > exports.DIAS_EXCESO)
+                poner(f, { nivel: 4, que: `Cubre ${dias} días al consumo registrado`, cantidad: f.utilizable, impacto: 'Inmoviliza dinero y lugar', plazo: sin, responsable: 'Gerencia y Compras', accion: 'Revisar antes de volver a comprar', ver: 'existencias', tono: 'atencion' }, 'exceso');
+        }
+        if (his?.pendiente && his.pendiente.total > T)
+            poner({ id: his.id, nombre: his.nombre }, { nivel: 3, que: `${his.pendiente.turnos.length} ${his.pendiente.turnos.length === 1 ? 'turno no declaró' : 'turnos no declararon'} cuánto usó`, cantidad: his.pendiente.total, impacto: his.reparto && his.reparto.insuficiente > 0 ? 'Lo que falta declarar es más de lo que hay' : 'Salió del extraído o de la soya: se descuenta una sola vez', plazo: sin, responsable: 'Producción', accion: 'Declarar el consumo en su turno', ver: 'conciliacion', tono: 'atencion' }, 'declarar');
+        for (const o of ab?.ordenes ?? [])
+            if (o.espera && o.espera < v.hoy && o.estado !== 'cerrada' && o.lineas.some((l) => l.recibido < l.pedido - T))
+                r.push({ id: `orden-${o.id}`, nivel: 2, material: '', producto: o.lineas.map((l) => l.texto).join(', ') || o.numero, que: `Orden ${o.numero} sin completar`, cantidad: null, impacto: `${o.proveedor} no completó lo pedido`, plazo: `Venció el ${dm(o.espera)}`, responsable: 'Compras', accion: 'Pedir fecha al proveedor', ver: 'compras', tono: 'alerta' });
+        return r.sort((p, q) => p.nivel - q.nivel || (p.tono === q.tono ? 0 : p.tono === 'alerta' ? -1 : 1));
+    }
+    function accionDe(f) {
+        const x = asuntos.find((y) => y.material === f.id);
+        if (x)
+            return { que: `${x.accion}: ${x.que.charAt(0).toLowerCase()}${x.que.slice(1)}`, quien: x.responsable, tono: x.tono };
+        if (!f.compra)
+            return { que: f.id === his?.id ? 'Seguir usándolo en la mezcla autorizada' : 'Definir su destino', quien: f.id === his?.id ? 'Producción' : 'Gerencia', tono: null };
+        if (f.historico.tipo !== 'dias')
+            return { que: f.historico.tipo === 'sin-consumo' ? 'Confirmar si se seguirá usando' : 'Registrar su consumo', quien: 'Producción', tono: null };
+        return f.seguridad === null ? { que: 'Fijar stock de seguridad y plazo de entrega', quien: 'Gerencia y Compras', tono: null } : { que: 'Nada por ahora', quien: 'Compras', tono: null };
+    }
+}
+/** El producto que pide la dirección, si existe. */
+const leerMaterial = (x, v) => (x && v.filas.some((f) => f.id === x) ? x : '');
+exports.leerMaterial = leerMaterial;
+
+},
+42:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.nombreVer = exports.comoTabla = exports.textoPropuesta = exports.SIN_FILTRO = void 0;
+exports.diasDe = diasDe;
+exports.lotesFiltrados = lotesFiltrados;
+exports.tablasMat = tablasMat;
+exports.csvMat = csvMat;
+const fechas_ts_1 = require(22);
+const escenariosInv_ts_1 = require(43);
+const materialesInv_ts_1 = require(41);
+const reglasInv_ts_1 = require(34);
+const resumenInv_ts_1 = require(40);
+const almacen_ts_1 = require(25);
+exports.SIN_FILTRO = { grupo: '', uso: '', proveedor: '', lugar: '', estado: '' };
+const num = (x, d = 0) => x.toLocaleString('es-BO', { maximumFractionDigits: d }), t = (x, y = {}) => ({ t: x, ...y }), k = (x, y = {}) => ({ kg: x, ...y }), n = (x, d, u, falta = 'Sin base') => (x === null ? { t: falta, n: null } : { t: `${num(x, d)}${u}`, n: x }), izq = (...xs) => xs.map((x) => ({ t: x })), der = (...xs) => xs.map((x) => ({ t: x, der: true }));
+const varios = (x, uno, mas) => `${num(x)} ${x === 1 ? uno : mas}`, K = (x) => `${num(x, 3)} kg`, frase = (x) => x.charAt(0).toLowerCase() + x.slice(1), importe = (x) => `${x.moneda === 'BOB' ? 'Bs' : x.moneda} ${num(x.importe, 2)}`;
+const producto = (f) => t(f.nombre, { material: f.id, fuerte: true, baja: [resumenInv_ts_1.GRUPO[f.grupo]] });
+/** Días completos, con el motivo cuando no se pueden dar. */
+function diasDe(f) {
+    const h = f.historico;
+    if (h.tipo !== 'dias')
+        return h.tipo === 'sin-consumo' ? t('Sin consumo', { baja: ['No se usó en los últimos 30 días'] }) : t('Sin base', { baja: ['El ERP no tiene su consumo'] });
+    const d = Math.floor(h.dias), r = f.ritmo, rango = f.posterior && r.diario > 0 ? `Entre ${num(Math.floor(f.posterior.min / r.diario))} y ${num(Math.floor(f.posterior.max / r.diario))} al declarar lo pendiente` : '';
+    return { t: varios(d, 'día', 'días'), n: d, tono: !f.compra ? undefined : d < 7 ? 'alerta' : d < 14 ? 'atencion' : 'bien', baja: [`A ${num(r.diario, 1)} kg por día, media de ${varios(r.dias, 'día', 'días')}`, ...(rango ? [rango] : [])] };
+}
+const utilizable = (f) => k(f.utilizable, { fuerte: true, ...(f.provisional.length ? { tono: 'atencion', baja: [`Por validar: ${f.provisional.map(frase).join('; ')}`, ...(f.posterior ? [`Quedarían entre ${K(f.posterior.min)} y ${K(f.posterior.max)}`] : [])] } : {}) });
+function lotesFiltrados(v, id, x) {
+    return v.lotes.filter((l) => (!id || l.material === id) && (!x.grupo || l.grupo === x.grupo) && (!x.uso || l.usos.includes(x.uso)) && (!x.proveedor || l.proveedor.split(', ').includes(x.proveedor)) && (!x.lugar || l.f.donde === x.lugar) && (x.estado === 'libre' ? l.f.kg - l.f.restringido > 0 : x.estado === 'restringido' ? l.f.restringido > 0 : x.estado === 'comprometido' ? !!l.f.reservado : true));
+}
+const filasDe = (v, id) => (id ? v.filas.filter((f) => f.id === id) : v.filas);
+function resumen(v, id) {
+    const fs = filasDe(v, id), as = v.asuntos.filter((a) => !id || a.material === id);
+    return [
+        { id: 'decision', titulo: id ? 'Qué hacer con este producto' : 'Producto por producto', nota: 'Utilizable es lo liberado que no está prometido a una venta, el mismo cálculo del Resumen. Los días son completos y al consumo registrado, sin contar ningún arribo.', vacio: 'Ningún material con saldo ni consumo.', cols: [...izq('Producto'), ...der('Utilizable'), ...izq('Días completos', 'Primer día con faltante', 'Acción recomendada', 'Responsable')],
+            filas: fs.map((f) => [producto(f), utilizable(f), diasDe(f), f.fechas?.faltante ? t((0, fechas_ts_1.fechaBo)(f.fechas.faltante)) : t(f.historico.tipo === 'dias' ? 'No se prevé' : 'Sin base'), t(f.accion.que, { tono: f.accion.tono ?? undefined }), t(f.accion.quien)]) },
+        { id: 'asuntos', titulo: 'Qué resolver primero', nota: `En este orden: uso y paradas, compra fuera de plazo, diferencias y exceso. Se señala exceso desde ${materialesInv_ts_1.DIAS_EXCESO} días de cobertura, solo como referencia: Gerencia no fijó un máximo.`, vacio: 'Nada pendiente con los datos leídos.', cols: [...izq('Tipo', 'Producto', 'Qué pasa'), ...der('Cantidad'), ...izq('Qué impacto tiene', 'Plazo', 'Responsable', 'Acción')],
+            filas: as.map((a) => [t(materialesInv_ts_1.NIVEL_MAT[a.nivel]), t(a.producto, a.material ? { material: a.material, ver: a.ver } : { ver: a.ver }), t(a.que, { tono: a.tono }), k(a.cantidad, { falta: 'Sin dato' }), t(a.impacto), t(a.plazo), t(a.responsable), t(a.accion)]) },
+        ...(v.veCostos ? [valor(fs)] : []),
+    ];
+}
+/** Costo propio, promedio y referencia por separado. Una moneda no se suma con otra. */
+function valor(fs) {
+    const de = (f, tipo) => (f.valor?.importes ?? []).filter((x) => x.tipo === tipo), edad = (f, i) => k(f.edades[i].kg, { baja: f.edades[i].importes.map(importe) });
+    return { id: 'valor', titulo: 'Cuánto dinero hay en materiales', nota: 'Costo propio es el de la compra de ese mismo lote. Lo que no tiene costo queda sin valorar: no vale cero. La antigüedad se cuenta desde la fecha del lote.', vacio: 'Sin materiales.', cols: [...izq('Producto'), ...der('En libros', 'Con costo propio', 'Promedio documentado', 'Sin valorar', 'Costo de reposición', 'Hasta 30 días', '31 a 60', '61 a 90', 'Más de 90')],
+        filas: fs.filter((f) => f.kg > 0).map((f) => { const l = de(f, 'lote'); return [producto(f), k(f.kg), !f.valor ? t('Sin dato') : l.length ? t(l.map(importe).join(' y '), { baja: [K(f.valor.conLote)] }) : t('Ninguno'), l.length ? t(l.map((x) => `${x.moneda === 'BOB' ? 'Bs' : x.moneda} ${num((x.importe / x.kg) * 1000, 2)} por t`).join(' y ')) : t('Sin base'), k(f.valor?.pendiente ?? null, f.valor && f.valor.pendiente > 0 ? { tono: 'atencion' } : {}), f.precio ? t(importe({ tipo: 'lote', moneda: f.precio.moneda, importe: (f.kg / 1000) * f.precio.precio_t, kg: f.kg }), { baja: [`${f.precio.tipo === 'aprobado' ? 'Precio aprobado' : 'Precio de referencia'}: ${f.precio.de}`] }) : t('Sin precio cargado'), ...[0, 1, 2, 3].map((i) => edad(f, i))]; }) };
+}
+function existencias(v, id, x) {
+    const ls = lotesFiltrados(v, id, x), fs = filasDe(v, id).filter((f) => !x.grupo || f.grupo === x.grupo);
+    return [
+        { id: 'saldos', titulo: 'De los libros a lo utilizable', nota: 'Lo físico es solo lo medido que sigue vigente: no reemplaza a los libros. Lo pendiente compartido es consumo sin declarar: se descuenta una sola vez entre los dos productos.', vacio: 'Ningún material con saldo.', cols: [...izq('Producto'), ...der('En libros'), ...izq('Físico vigente'), ...der('Restringido', 'Comprometido', 'Utilizable'), ...izq('Después de lo pendiente')],
+            filas: fs.map((f) => [producto(f), k(f.kg, f.negativos < 0 ? { tono: 'alerta', baja: [`Aparte, saldos negativos por ${K(f.negativos)}`] } : {}), t((0, resumenInv_ts_1.textoMedido)(f.medido, K), f.medido.diferencia && f.medido.diferencia.kg ? { baja: [`Diferencia: ${K(f.medido.diferencia.kg)}`] } : {}), k(f.restringido, f.restringido > 0 ? { tono: 'alerta' } : {}), k(f.comprometido ? f.comprometido.total : null, f.comprometido ? (f.comprometido.total > 0 ? { baja: [`${K(f.comprometido.reservado)} reservados y ${K(f.comprometido.asignado)} vendidos sin reservar`] } : {}) : { falta: 'No se pudo leer', tono: 'atencion' }), utilizable(f), f.posterior ? t(`Entre ${K(f.posterior.min)} y ${K(f.posterior.max)}`) : t('Nada pendiente')]) },
+        { id: 'lotes', titulo: 'Lote por lote', nota: 'Toque un lote para ver su recepción, Calidad y movimientos.', vacio: 'Ningún lote con ese filtro.', cols: [...izq('Lote', 'Producto', 'Uso autorizado', 'Proveedor', 'Ubicación'), ...der('Unidades', 'En libros'), ...izq('Calidad', 'Desde')],
+            filas: ls.map((l) => [t(l.codigo, { lote: l.id }), t(l.producto, { baja: [resumenInv_ts_1.GRUPO[l.grupo]] }), t(l.usos.join(' y ') || 'Sin uso anotado', l.usos.length ? {} : { tono: 'atencion' }), t(l.proveedor), t(l.f.donde), l.f.unidades === null ? t('A granel') : { t: `${num(l.f.unidades)} ${l.f.unidad}`, n: l.f.unidades }, k(l.f.kg, l.f.kg < 0 ? { tono: 'alerta' } : {}), t(l.f.estado, l.f.restringido > 0 ? { tono: 'alerta' } : {}), t((0, fechas_ts_1.fechaBo)(l.f.fecha))]) },
+        ...(id ? [] : [{ id: 'auxiliares', titulo: 'Lo que el ERP no lleva por saldo', nota: 'No se suma con los kilos ni se muestra como cero.', vacio: '', cols: izq('Qué', 'Unidad', 'Hoy', 'Qué haría falta'), filas: [['Sacos y bolsas vacías', 'Unidades', 'Sin registro', 'Anotar entradas y salidas'], ['Big bags vacíos', 'Unidades', 'Sin registro', 'Anotar entradas y salidas'], ['Hilo, etiquetas y tarimas', 'Unidades', 'Sin registro', 'Un catálogo con su unidad'], ['Producto en proceso: limpieza, molienda y tolvas', 'Kilos', 'Sin registro de saldo', 'Anotarlo al abrir y al cerrar cada turno']].map((f) => izq(...f)) }]),
+    ];
+}
+function mapa(v, id) {
+    const ids = new Set(v.lotes.filter((l) => !id || l.material === id).map((l) => l.id)), ps = v.posiciones.filter((p) => !id || p.lotes.some((l) => ids.has(l.id))), codigo = new Map(v.lotes.map((l) => [l.id, l])), bs = (v.bultos ?? []).filter((b) => ids.has(b.lote_id));
+    return [
+        { id: 'sitios', titulo: 'Qué hay en cada lugar', nota: 'La capacidad es la del catálogo. Sin una medición vigente no se sabe cuánto lugar hay de verdad: compruébelo antes de recibir. Una ubicación virtual junta bolsas que están por la planta y no tiene capacidad propia.', vacio: 'Sin ubicaciones.', enlace: { t: 'Abrir silos', href: '/produccion/silos' }, cols: [...izq('Ubicación', 'Producto'), ...der('En libros', 'Capacidad nominal', 'Ocupación', 'Espacio en libros', 'Sobre su capacidad'), ...izq('Lugar comprobado', 'Fiabilidad', 'Qué hacer')],
+            filas: ps.map((p) => { const e = p.virtual ? null : (0, reglasInv_ts_1.espacio)(p.kg, p.capacidad); return [t(p.codigo, { fuerte: true, lugar: p.codigo, baja: [`${almacen_ts_1.SECTOR[p.sector]}${p.virtual ? ', virtual' : ''}`] }), t(p.productos || 'Vacía en libros'), k(p.kg), k(p.virtual ? null : p.capacidad, { falta: p.virtual ? 'No aplica' : 'Sin cargar' }), n(e && e.pct, 1, ' %'), k(e && e.libre, { falta: 'Sin base' }), k(e && e.exceso, { falta: 'Sin base', ...(e && e.exceso > 0 ? { tono: 'alerta' } : {}) }), t(p.virtual ? 'No aplica' : 'Verificar antes de recibir', p.virtual ? {} : { tono: 'atencion', baja: ['Falta la capacidad útil comprobada'] }), t(p.kg || p.verificada ? reglasInv_ts_1.EVIDENCIA[p.evidencia] : 'Sin saldo', { baja: [p.prueba] }), t(p.accion)]; }) },
+        ...(v.bultos && (bs.length || !id) ? [{ id: 'bultos', titulo: 'Bolsas identificadas y dónde están', vacio: 'Ninguna bolsa registrada una por una: el ERP lleva sus kilos, no cuántas son ni dónde está cada una.', cols: [...izq('Bolsa', 'Lote'), ...der('Peso'), ...izq('Lugar real', 'Aptitud')], filas: bs.map((b) => [t(b.codigo), t(codigo.get(b.lote_id)?.codigo ?? 'Sin dato', { lote: b.lote_id }), k(b.kg, { falta: 'Sin pesar' }), t(b.ubicacion ?? 'Sin anotar', b.ubicacion ? {} : { tono: 'atencion' }), t(b.aptitud ?? 'Sin definir')]) }] : []),
+    ];
+}
+function consumos(v, id) {
+    const fs = filasDe(v, id), con = fs.filter((f) => f.lineas.length), ventana = (f, w) => { const r = w.r; return !r ? [t('Sin registro'), t('—'), t('—'), t('—'), k(null), k(null), k(null), k(null), k(null)] : [t(`${(0, fechas_ts_1.fechaBo)(r.desde)} al ${(0, fechas_ts_1.fechaBo)(r.hasta)}`, r.dias < w.ventana ? { tono: 'atencion', baja: [`El registro cubre ${num(r.dias)} de ${w.ventana} días`] } : {}), n(r.dias, 0, ''), n(r.sinRegistro, 0, ''), n(w.efectivos, 0, ''), k(r.kg), k(r.medido), k(r.estimado), k(r.diario), k(w.operativa, { falta: 'Sin uso' })]; }, cols = [...izq('Del día al día'), ...der('Días cubiertos', 'Sin registro', 'Con uso', 'Consumo neto', 'Anotado por el turno', 'Calculado por receta', 'Media por día', 'Media en días con uso')];
+    return [
+        { id: 'ventanas', titulo: id ? 'Consumo en 7, 15, 30, 60 y 90 días' : 'Consumo de los últimos 30 días', nota: 'Días completos hasta ayer. Consumo neto: lo usado en producción menos sus anulaciones. No cuenta traslados, envasado, ventas ni ajustes. Un día sin registro no es un consumo de cero: puede ser una parada o un dato que falta.', vacio: 'No se pudieron leer los consumos.', cols: [{ t: id ? 'Ventana' : 'Producto' }, ...cols], filas: id ? fs.flatMap((f) => f.ventanas.map((w) => [t(`${w.ventana} días`, { fuerte: true }), ...ventana(f, w)])) : fs.map((f) => [producto(f), ...ventana(f, f.ventanas.find((w) => w.ventana === 30))]) },
+        { id: 'lineas', titulo: 'Por línea: kilos por tonelada producida', nota: 'La producción es la de los mismos turnos o días con consumo anotado. Los kilos por tonelada de una línea no se suman con los de otra. Con datos por receta o sin aprobar, es una orientación: no sirve para evaluar personas.', vacio: 'Sin consumo en los últimos 30 días.', cols: [...izq('Producto', 'Línea'), ...der('Consumo', 'Producción', 'kg por tonelada', 'Parte de la mezcla', 'Estándar aprobado', 'Desvío'), ...izq('Qué confianza tiene')],
+            filas: con.flatMap((f) => f.lineas.map((l) => [producto(f), t(l.linea, l.porDia ? { baja: ['Anota el consumo por día, no por turno'] } : {}), k(l.kg), k(l.producido), n(l.kgt, 1, ' kg/t'), n(l.mezcla, 2, ' %'), n(l.estandar, 1, ' kg/t', 'Sin fórmula aprobada'), n((0, reglasInv_ts_1.desvio)(l.kgt, l.estandar), 1, ' %'), t(l.kg > 0 && l.medido / l.kg >= 0.95 ? 'Anotado por el turno' : `${num((l.medido / l.kg) * 100)} % anotado, lo demás por receta`, { tono: l.medido / l.kg >= 0.95 && !l.sinProduccion ? undefined : 'atencion', ...(l.sinProduccion ? { baja: [`${varios(l.sinProduccion, 'turno o día', 'turnos o días')} con consumo y sin producción anotada`] } : {}) })])) },
+        ...(id ? fs.map((f) => ({ id: 'turnos', titulo: 'Día por día y turno por turno', nota: 'Últimos 30 días. El jefe es quien cerró el turno. Un turno sin aprobar todavía puede cambiar.', vacio: 'Sin consumo en los últimos 30 días.', enlace: { t: 'Abrir turnos', href: '/produccion/turnos' }, cols: [...izq('Día', 'Línea y turno', 'Jefe de turno'), ...der('Consumo', 'Producción', 'kg por tonelada', 'Parte de la mezcla', 'Desvío del estándar'), ...izq('Fórmula', 'Estado', 'Lotes producidos')],
+            filas: f.turnos.map((u) => [t((0, fechas_ts_1.fechaBo)(u.fecha)), t(`${u.linea}, ${u.turno ? frase(u.turno) : 'todo el día'}`), t(u.jefe ?? (u.turno ? 'Sin dato' : 'Varios')), k(u.kg, u.medido < u.kg - 0.0005 ? { baja: [`${K(Math.max(0, u.medido))} anotados; lo demás, por receta`] } : {}), k(u.producido), n(u.kgt, 1, ' kg/t'), n(u.mezcla, 2, ' %'), n((0, reglasInv_ts_1.desvio)(u.kgt, u.estandar), 1, ' %'), t(u.estandar === null ? 'Sin fórmula aprobada' : 'Aprobada'), t(u.estado, u.estado === 'Aprobado' ? {} : { tono: 'atencion' }), t(u.lotes.join(', ') || '—')]) })) : []),
+    ];
+}
+const compra = (r, lado) => { const x = r[lado]; return [k(r.diario), t(r.seguridad === null ? 'Sin fijar' : x.p.seguridad ? (0, fechas_ts_1.fechaBo)(x.p.seguridad) : 'No llega'), t(x.p.agota ? (0, fechas_ts_1.fechaBo)(x.p.agota) : 'No se agota'), t(x.p.faltante ? (0, fechas_ts_1.fechaBo)(x.p.faltante) : 'Ninguno', x.p.faltante ? { tono: 'alerta' } : {}), k(x.p.saldo, x.p.saldo < 0 ? { tono: 'alerta' } : {}), k(x.p.falta), k(x.p.comprar, r.seguridad === null ? { baja: ['Mínimo para no quedar en falta'] } : {})]; };
+const COLS_COMPRA = [...der('Por día'), ...izq('Llega a seguridad', 'Se agota', 'Primer faltante'), ...der('Saldo al final', 'Mayor faltante', 'Hay que sumar')];
+function abastecimiento(v, id, s) {
+    const fs = filasDe(v, id).filter((f) => f.compra), f = id ? fs[0] : undefined;
+    if (id && !f)
+        return [];
+    if (!f)
+        return [{ id: 'necesidad', titulo: `Qué falta en los próximos ${s.horizonte} días`, nota: 'Al consumo registrado, desde mañana y sin contar arribos. Elija un producto para comparar escenarios, plazos y stock de seguridad.', vacio: 'Ningún material de compra.', cols: [...izq('Producto'), ...der('Utilizable'), ...COLS_COMPRA],
+                filas: fs.map((y) => { const r = (0, escenariosInv_ts_1.calcular)(y.base, { ...escenariosInv_ts_1.SUPUESTOS, horizonte: s.horizonte }); return [producto(y), k(y.utilizable), ...(r.sin ? compra(r, 'sin') : [t('Sin base', { baja: [r.causa] }), ...Array.from({ length: 6 }, () => t('—'))])]; }) }];
+    const r = (0, escenariosInv_ts_1.calcular)(f.base, s);
+    return [
+        { id: 'escenarios', titulo: 'Los cinco escenarios, lado a lado', nota: `Mismo saldo inicial y mismos ${s.horizonte} días, desde mañana: lo que se gaste hoy todavía no está documentado. Un escenario marcado como hipótesis sirve para pensar, no para dar por hecho.`, vacio: '', cols: [...izq('Escenario'), ...COLS_COMPRA],
+            filas: escenariosInv_ts_1.ESCENARIOS.map((e) => { const y = (0, escenariosInv_ts_1.calcular)(f.base, { ...s, escenario: e.id }); return [t(e.texto, { fuerte: e.id === s.escenario, baja: [y.causa ?? `${e.hipotesis ? 'Hipótesis. ' : ''}${y.como}${y.corto ? `. El plan termina el ${(0, fechas_ts_1.fechaBo)(y.hasta)}: no se extiende` : ''}`] }), ...(y.con ? compra(y, 'con') : [t('Sin base'), ...Array.from({ length: 6 }, () => t('—'))])]; }) },
+        ...(r.con ? [{ id: 'dias', titulo: 'Día por día', nota: r.como, vacio: '', cols: [...izq('Día'), ...der('Se gasta', 'Entra', 'Se genera', 'Queda sin ingresos', 'Queda con ingresos')], filas: r.con.dias.map((y, i) => [t((0, fechas_ts_1.fechaBo)(y.fecha)), k(y.sale), k(y.entra), k(y.genera), k(r.sin.dias[i].saldo, r.sin.dias[i].saldo < 0 ? { tono: 'alerta' } : {}), k(y.saldo, y.saldo < 0 ? { tono: 'alerta' } : {})]) }] : []),
+    ];
+}
+const DECISION = { aceptada: 'Aceptada', condicion: 'Aceptada con condición', rechazada: 'Rechazada' }, OC = { por_firmar: 'Por firmar', aprobada: 'Aprobada', cerrada: 'Cerrada' };
+function compras(v, id) {
+    const fs = filasDe(v, id).filter((f) => f.compra), rs = v.recepciones?.filter((r) => !id || r.material === id) ?? null, tercero = new Set((rs ?? []).flatMap((r) => r.tercero_id ?? [])), os = v.ordenes?.filter((o) => !id || tercero.has(o.tercero_id)) ?? null;
+    return [
+        { id: 'flujo', titulo: 'En qué paso está cada compra', nota: 'Programado no quiere decir confirmado: el ERP no guarda la confirmación del proveedor ni el viaje. Por eso no se suma solo a la proyección.', vacio: 'Ningún material de compra.', cols: [...izq('Producto'), ...der('Necesidad a 14 días', 'Programado', 'Programado y no recibido', 'En planta', 'Sin peso neto', 'Sin decisión al recibir', 'Por liberar')],
+            filas: fs.map((f) => { const suyas = rs?.filter((r) => r.material === f.id), c = (0, escenariosInv_ts_1.calcular)(f.base, escenariosInv_ts_1.SUPUESTOS), cuenta = (y) => (y === undefined ? t('Sin dato') : { t: y ? varios(y, 'entrega', 'entregas') : 'Ninguna', n: y, tono: y ? 'atencion' : undefined }); return [producto(f), c.sin ? k(c.sin.p.comprar) : t('Sin base', { baja: [c.causa] }), k(f.programados.reduce((y, x) => y + x.kg, 0)), k(f.atrasado, f.atrasado > 0 ? { tono: 'alerta' } : {}), cuenta(suyas?.filter((r) => r.estado === 'en_planta').length), cuenta(suyas?.filter((r) => r.neto === null && r.estado !== 'rechazada').length), cuenta(suyas?.filter((r) => !r.decision).length), k(f.restringido)]; }) },
+        { id: 'ordenes', titulo: 'Órdenes de compra', nota: 'La orden describe el producto con texto libre y no lo vincula al catálogo: se muestra como está escrita. Con un producto elegido, son las órdenes de quienes ya lo entregaron.', vacio: os ? 'Ninguna orden de compra registrada.' : 'No se pudieron leer: su cargo no las ve o la lectura falló. No quiere decir que no haya.', enlace: { t: 'Abrir compras', href: '/finanzas/compras' }, cols: [...izq('Orden', 'Proveedor', 'Qué pide'), ...der('Pedido', 'Recibido', 'Falta'), ...izq('Entrega acordada', 'Estado')],
+            filas: (os ?? []).flatMap((o) => (o.lineas.length ? o.lineas : [{ texto: 'Sin detalle', unidad: '', pedido: 0, recibido: 0 }]).map((l) => { const falta = Math.max(0, l.pedido - l.recibido), tarde = !!o.espera && o.espera < v.hoy && falta > 0 && o.estado !== 'cerrada'; return [t(o.numero), t(o.proveedor), t(l.texto), n(l.pedido, 3, ` ${l.unidad}`), n(l.recibido, 3, ` ${l.unidad}`), n(falta, 3, ` ${l.unidad}`), t(o.espera ? (0, fechas_ts_1.fechaBo)(o.espera) : 'Sin fecha', tarde ? { tono: 'alerta', baja: ['Vencida'] } : {}), t(OC[o.estado] ?? o.estado)]; })) },
+        { id: 'arribos', titulo: 'Arribos programados', vacio: v.sinLeer.includes('Arribos programados') ? 'No se pudieron leer.' : 'Ninguno programado.', enlace: { t: 'Abrir materia prima', href: '/produccion/materia-prima' }, cols: [...izq('Producto', 'Día'), ...der('Cantidad'), ...izq('Proveedor', 'Situación')], filas: fs.flatMap((f) => f.programados.map((a) => [producto(f), t((0, fechas_ts_1.fechaBo)(a.fecha)), k(a.kg), t(a.proveedor ?? 'Sin anotar'), t('Programado, sin confirmar', { tono: 'atencion' })])) },
+        { id: 'recepciones', titulo: 'Recepciones', nota: 'Del último año, la más reciente primero. Lo recibido ya está en libros: no se vuelve a sumar.', vacio: rs ? 'Ninguna recepción registrada.' : 'No se pudieron leer.', enlace: { t: 'Abrir recepciones', href: '/produccion/recepciones' }, cols: [...izq('Día', 'Producto', 'Proveedor', 'Guía'), ...der('Peso neto'), ...izq('Decisión al recibir', 'Lote', 'Calidad hoy')],
+            filas: (rs ?? []).slice(0, 60).map((r) => [t((0, fechas_ts_1.fechaHoraBo)(r.fecha)), t(r.producto), t(r.proveedor), t(r.guia ?? 'Sin guía'), k(r.neto, { falta: 'Falta la tara', ...(r.neto === null ? { tono: 'atencion' } : {}) }), t(r.decision ? DECISION[r.decision] ?? r.decision : 'Sin decisión', r.decision ? {} : { tono: 'atencion' }), t(r.codigo ?? 'Sin saldo', r.codigo ? { lote: r.lote_id } : {}), t(r.lote ?? '—')]) },
+        { id: 'proveedores', titulo: 'Proveedores de cada material', nota: 'Aceptación: kilos aceptados sobre los que tuvieron una decisión. A tiempo: órdenes con fecha acordada que llegaron completas y dentro del plazo. Sin órdenes registradas no se puede medir y no se supone.', vacio: rs ? 'Sin recepciones registradas.' : 'No se pudieron leer.', cols: [...izq('Producto', 'Proveedor'), ...der('Entregado', 'Parte del total', 'Aceptación', 'A tiempo y completas', 'Plazo observado'), ...izq('Última recepción', 'Precio entregado')],
+            filas: fs.flatMap((f) => f.suministro.map((p) => [producto(f), t(p.proveedor), k(p.kg, { baja: [varios(p.entregas, 'entrega', 'entregas'), ...(p.sinPeso ? [`${num(p.sinPeso)} sin peso neto`] : [])] }), n(p.parte, 1, ' %'), { ...n(p.aceptacion, 1, ' %', 'Sin decisiones'), baja: p.dictaminado ? [`Sobre ${K(p.dictaminado)}`] : undefined }, p.conPlazo ? { t: `${num(p.aTiempo)} de ${num(p.conPlazo)}`, n: p.aTiempo / p.conPlazo } : t('Sin órdenes con fecha'), n(p.plazo, 1, ' días', 'Sin órdenes'), t((0, fechas_ts_1.fechaBo)(p.ultima)), t(!v.veCostos ? 'Sin acceso a costos' : f.precio?.tipo === 'aprobado' ? `${f.precio.moneda} ${num(f.precio.precio_t, 2)} por t` : 'Sin precio cargado')])) },
+    ];
+}
+function calidad(v, id) {
+    const ls = v.lotes.filter((l) => (!id || l.material === id) && l.f.kg > 0).sort((a, b) => (b.f.restringido > 0 ? 1 : 0) - (a.f.restringido > 0 ? 1 : 0)), efecto = v.bloquea === null ? 'No se pudo comprobar si el ERP lo impide' : v.bloquea ? 'El ERP impide cargarlo' : 'Es un aviso: el ERP no impide usarlo';
+    return [{ id: 'calidad', titulo: 'Qué dice Calidad de cada lote', nota: `Un aviso no es un bloqueo. ${efecto}. El ERP no guarda qué cantidad cubre un análisis.`, vacio: 'Ningún lote con saldo.', enlace: { t: 'Abrir lotes', href: '/lotes' }, cols: [...izq('Lote', 'Producto', 'Estado y motivo'), ...der('En libros', 'Sin liberar'), ...izq('Destino y especificación', 'Resultados', 'Fecha', 'Cantidad que cubre', 'Vigencia', 'Última decisión')],
+            filas: ls.map((l) => [t(l.codigo, { lote: l.id }), t(l.producto), t(l.f.estado, { ...(l.f.restringido > 0 ? { tono: 'alerta' } : {}), baja: [...(l.f.causas.length > 1 ? [l.f.causas.join(', ')] : []), ...(l.f.decision?.motivo ? [l.f.decision.motivo] : [])] }), k(l.f.kg), k(l.f.restringido), t(l.usos.join(' y ') || 'Sin uso anotado', { baja: [l.especificacion] }), t(l.resultados), t(l.resultadoEn ? (0, fechas_ts_1.fechaBo)(l.resultadoEn) : '—'), t('Sin dato'), t(l.f.vence ? `${(0, fechas_ts_1.fechaBo)(l.f.vence)}${l.f.vence < v.hoy ? ', vencido' : ''}` : 'Sin vencimiento anotado', l.f.vence && l.f.vence < v.hoy ? { tono: 'alerta' } : {}), t(l.f.decision ? `${(0, fechas_ts_1.fechaHoraBo)(l.f.decision.en)}, ${l.f.decision.quien}` : 'Ninguna: conserva el estado con que entró')]) }];
+}
+function conciliacion(v, id) {
+    const ids = new Set(v.lotes.filter((l) => !id || l.material === id).map((l) => l.id)), ps = v.posiciones.filter((p) => p.kg > 0 && p.lotes.some((l) => ids.has(l.id))), h = v.his && (!id || id === v.his.id || id === v.his.con) ? v.his : null, tar = v.tardios.filter((x) => !id || x.material === id);
+    return [
+        { id: 'medicion', titulo: 'Libros contra lo medido', nota: 'La diferencia es lo medido menos los libros de ese mismo momento, solo de lo que se midió. Una medición vieja o con movimientos después no vale.', vacio: 'Sin saldo que comparar.', enlace: { t: 'Abrir silos', href: '/produccion/silos' }, cols: [...izq('Ubicación', 'Producto'), ...der('En libros', 'Medido vigente', 'Diferencia'), ...izq('Último control', 'Responsable', 'Método', 'Qué hacer')],
+            filas: ps.map((p) => [t(p.codigo, { fuerte: true, lugar: p.codigo }), t(p.productos), k(p.kg), k(p.fisico, { falta: 'Sin medición', ...(p.enParte ? { baja: ['Solo de los lotes contados'] } : {}) }), k(p.diferencia ? p.diferencia.kg : null, { falta: 'Sin base', ...(p.diferencia && p.diferencia.kg ? { tono: 'atencion' } : {}) }), t(p.prueba, p.motivo ? { baja: [p.motivo] } : {}), t(p.responsable ?? 'Sin dato'), t(p.metodo ?? 'Sin dato'), t(p.accion)]) },
+        { id: 'cuadre', titulo: 'Cada lote contra sus movimientos', vacio: 'Sin lotes.', cols: [...izq('Lote', 'Producto', 'Ubicación'), ...der('En libros', 'No explicado por movimientos', 'Medido', 'Diferencia medida')], filas: v.lotes.filter((l) => ids.has(l.id)).map((l) => [t(l.codigo, { lote: l.id }), t(l.producto), t(l.f.donde), k(l.f.kg, l.f.kg < 0 ? { tono: 'alerta' } : {}), k(l.f.cuadre, { falta: 'No se pudo leer', ...(l.f.cuadre ? { tono: 'alerta' } : {}) }), k(l.f.fisico, { falta: 'Sin medición' }), k(l.f.diferenciaFisica ? l.f.diferenciaFisica.kg : null, { falta: 'Sin base' })]) },
+        ...(h ? [{ id: 'extraido', titulo: `${h.nombre}: lo generado y lo usado`, nota: `Desde el ${(0, fechas_ts_1.fechaBo)(h.desde)}. Se genera en planta: el rechazo que pasa a otra línea se cuenta al salir de una y al entrar a la otra, nunca como compra. Usarlo en lugar de otro material necesita una equivalencia aprobada, y hoy no hay ninguna registrada.`, vacio: '', cols: [...izq('Concepto'), ...der('Cantidad'), ...izq('Qué es')], filas: [
+                    [t('Saldo al empezar'), k(h.apertura), t('Sale del saldo de hoy hacia atrás, con sus movimientos')], [t('Generado y acreditado'), k(h.generado), t('Entradas de producción, netas de anulaciones')], [t('Consumido'), k(-h.consumido), t('Usado en las líneas, neto de anulaciones')], [t('Traslados y ajustes, neto'), k(h.otros), t('No son generación ni consumo')], [t('Saldo en libros', { fuerte: true }), k(h.saldo, { fuerte: true }), t('Suma de lo anterior')],
+                    [t('Por declarar'), k(h.pendiente ? h.pendiente.total : null, { falta: 'No se pudo leer', ...(h.pendiente && h.pendiente.total > 0 ? { tono: 'atencion' } : {}) }), t(h.pendiente ? (h.pendiente.turnos.length ? h.pendiente.turnos.map((x) => `${(0, fechas_ts_1.fechaBo)(x.fecha)}, ${frase(x.turno)}: ${K(x.kg)}${x.responsable ? `, ${x.responsable}` : ''}`).join('; ') : 'Todos los turnos declararon') : 'Sin dato, no es cero')],
+                    ...(h.reparto ? [[t('Saldo después de declarar'), t(`Entre ${K(h.reparto.a.min)} y ${K(h.reparto.a.max)}`), t(`La soya de la misma línea quedaría entre ${K(h.reparto.b.min)} y ${K(h.reparto.b.max)}. Los dos juntos, ${K(h.reparto.juntos)}`)], ...(h.reparto.insuficiente > 0 ? [[t('Sin saldo que lo cubra'), k(h.reparto.insuficiente, { tono: 'alerta' }), t('Lo pendiente es más de lo que hay entre los dos')]] : [])] : []),
+                ] }] : []),
+        { id: 'tardios', titulo: 'Consumos anotados dos o más días después', nota: 'Cuentan en el día en que ocurrieron. Se listan los de los últimos 30 días para que nadie se sorprenda si cambia una cifra pasada.', vacio: 'Ninguno en los últimos 30 días.', cols: [...izq('Día del consumo', 'Se anotó', 'Producto'), ...der('Cantidad')], filas: tar.slice(0, 40).map((x) => [t((0, fechas_ts_1.fechaBo)(x.fecha)), t((0, fechas_ts_1.fechaHoraBo)(x.en)), t(x.producto), k(x.kg)]) },
+    ];
+}
+function tablasMat(v, ver, id = '', x = exports.SIN_FILTRO, s = escenariosInv_ts_1.SUPUESTOS) {
+    switch (ver) {
+        case 'resumen': return resumen(v, id);
+        case 'existencias': return existencias(v, id, x);
+        case 'mapa': return mapa(v, id);
+        case 'consumos': return consumos(v, id);
+        case 'abastecimiento': return abastecimiento(v, id, s);
+        case 'compras': return compras(v, id);
+        case 'calidad': return calidad(v, id);
+        default: return conciliacion(v, id);
+    }
+}
+/** Por qué todavía no se propone un stock de seguridad. */
+const textoPropuesta = (r, s) => (r.propuesta ? `Con ${s.servicio} % de servicio y ${varios(r.propuesta.plazos, 'plazo observado', 'plazos observados')}, la propuesta es ${K(Math.ceil(r.propuesta.kg))}. La fija Gerencia` : s.entrega === null ? 'Escriba el plazo de entrega para calcular una propuesta' : `Falta historia: hacen falta al menos ${reglasInv_ts_1.MIN_HISTORIA} días con registro${r.faltanDias ? ` y faltan ${r.faltanDias}` : ''}. No se inventa una cifra`);
+exports.textoPropuesta = textoPropuesta;
+const texto = (c) => [c.t ?? (c.kg == null ? c.falta ?? 'Sin dato' : K(c.kg)), ...(c.baja ?? [])].join('. ');
+/** Para el Excel y el PDF. */
+const comoTabla = (x) => ({ id: `mat-${x.id}`, titulo: x.titulo, nota: x.nota, columnas: x.cols, vacio: x.vacio, enlace: x.enlace, filas: x.filas.map((f) => f.map((c) => ({ t: texto(c), ...('kg' in c ? { v: c.kg ?? null } : c.n !== undefined ? { v: c.n } : {}), ...(c.tono ? { tono: c.tono } : {}), ...(c.lote ? { enlace: `/lotes/${c.lote}` } : {}) }))) });
+exports.comoTabla = comoTabla;
+/** Un texto que empieza como fórmula se ejecutaría al abrir el archivo en Excel. */
+const campo = (y) => { const z = /^[=+\-@\t\r]/.test(y) && !/^-?[\d.,]+$/.test(y) ? `'${y}` : y; return /[";\n\r]/.test(z) ? `"${z.replaceAll('"', '""')}"` : z; }, plano = (y) => String(y).replace('.', ',');
+/** El archivo dice de dónde sale cada cifra: planta, corte, producto, filtros, supuestos y unidad. Punto y coma y coma decimal, como abre Excel en español. */
+function csvMat(ts, cab, enT) {
+    const celda = (c) => ('kg' in c ? (c.kg == null ? c.falta ?? 'Sin dato' : plano(enT ? Math.round(c.kg * 1000) / 1e6 : Math.round(c.kg * 1000) / 1000)) : c.n != null ? plano(Math.round(c.n * 1e6) / 1e6) : c.t ?? ''), linea = (xs) => xs.map(campo).join(';');
+    return `\uFEFF${[...cab.map((x) => linea(x)), linea(['Unidad de las cantidades', enT ? 'toneladas' : 'kilogramos']), ...ts.flatMap((x) => { const con = x.cols.map((_, i) => x.filas.some((f) => f[i]?.baja?.length)); return ['', linea([x.titulo]), linea(x.cols.flatMap((c, i) => (con[i] ? [c.t, `${c.t}: detalle`] : [c.t]))), ...(x.filas.length ? x.filas.map((f) => linea(f.flatMap((c, i) => (con[i] ? [celda(c), (c.baja ?? []).join('. ')] : [celda(c)])))) : [linea([x.vacio])])]; })].join('\r\n')}\r\n`;
+}
+const nombreVer = (x) => materialesInv_ts_1.VER_MAT.find((y) => y.id === x).texto;
+exports.nombreVer = nombreVer;
+
+},
+43:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.SUPUESTOS = exports.HORIZONTES = exports.ESCENARIOS = void 0;
+exports.demandaDe = demandaDe;
+exports.calcular = calcular;
+/**
+ * Panel gerencial · Materiales y abastecimiento (01.03-B): qué pasa con un material si se gasta de una u otra forma. Son cuentas de lectura: lo que se escribe en la pantalla es un
+ * supuesto y no se guarda. Usa las mismas fórmulas del Resumen (reglasInv.ts). Corre igual en el servidor, en la pantalla y en las pruebas.
+ */
+const reglasInv_ts_1 = require(34);
+exports.ESCENARIOS = [
+    { id: 'historico', texto: 'Consumo registrado', hipotesis: false }, { id: 'aprobado', texto: 'Plan con fórmula aprobada', hipotesis: false }, { id: 'vigente', texto: 'Plan vigente con el consumo registrado', hipotesis: true }, { id: 'maximo', texto: 'Capacidad máxima', hipotesis: true }, { id: 'manual', texto: 'Consumo que yo escriba', hipotesis: true },
+];
+exports.HORIZONTES = [14, 30, 60, 90];
+exports.SUPUESTOS = { escenario: 'historico', horizonte: 14, manual: null, epoca: 0, horas: 24, seguridad: null, entrega: null, control: 0, ingreso: 0, ingresoFecha: '', programados: false, genera: 0, reparto: 'max', servicio: 95, precio: null, moneda: 'USD' };
+const mas = (f, n) => new Date(Date.parse(f) + n * 86_400_000).toISOString().slice(0, 10);
+/** Lo que se gasta cada día desde mañana. Los días sin plan quedan en cero: son parte del plan. */
+function demandaDe(b, s) {
+    const no = (causa) => ({ dias: [], causa, como: '', corto: false }), h = Math.max(1, Math.min(365, Math.floor(s.horizonte))), fin = mas(b.hoy, h), k = 1 + (Number.isFinite(s.epoca) ? Math.max(-100, s.epoca) : 0) / 100, igual = (kg) => (0, reglasInv_ts_1.parejo)(kg * k, b.hoy, h);
+    const usan = b.lineas.filter((l) => l.kgt !== null && l.kgt > 0), delPlan = (ps) => { const ultimo = ps.map((p) => p.fecha).sort().at(-1), tope = ultimo < fin ? ultimo : fin, m = new Map(); for (const p of ps)
+        m.set(p.fecha, (m.get(p.fecha) ?? 0) + p.kg * k); return { dias: (0, reglasInv_ts_1.parejo)(0, b.hoy, h).filter((d) => d.fecha <= tope).map((d) => ({ fecha: d.fecha, kg: m.get(d.fecha) ?? 0 })), corto: ultimo < fin }; };
+    switch (s.escenario) {
+        case 'historico': return b.diario === null ? no('No hay consumos registrados en los últimos 30 días') : b.diario <= 0 ? no('No tuvo consumo en los últimos 30 días') : { dias: igual(b.diario), causa: null, como: `Media de ${b.dias} días con registro, la misma del Resumen`, corto: false };
+        case 'aprobado': return !b.aprobado.length ? no(b.sinPlan ?? 'Sin plan') : { ...delPlan(b.aprobado), causa: null, como: 'Producción del plan ÷ rendimiento × su parte en la fórmula aprobada' };
+        case 'vigente': {
+            const kgt = new Map(usan.map((l) => [l.linea, l.kgt])), ps = b.plan.filter((p) => kgt.has(p.linea)).map((p) => ({ fecha: p.fecha, kg: (p.kg / 1000) * kgt.get(p.linea) }));
+            return !b.plan.length ? no('No hay un plan vigente desde mañana para sus líneas') : !ps.length ? no('Falta el consumo registrado por tonelada de su línea') : { ...delPlan(ps), causa: null, como: 'Producción del plan × los kilos por tonelada que se registraron. No es la fórmula aprobada' };
+        }
+        case 'maximo': {
+            const con = usan.filter((l) => l.nominal);
+            if (!con.length)
+                return no(usan.length ? 'Su línea no tiene capacidad cargada' : 'Falta el consumo registrado por tonelada de su línea');
+            const hs = Math.max(0, Math.min(24, s.horas));
+            return { dias: igual(con.reduce((t, l) => t + (l.nominal * (l.factor ?? 1) * hs * l.kgt) / 1000, 0)), causa: null, como: `${con.map((l) => `${l.linea}: ${Math.round(l.nominal * (l.factor ?? 1)).toLocaleString('es-BO')} kg por hora`).join('; ')}, ${hs} horas al día. Capacidad de catálogo, sin validar`, corto: false };
+        }
+        default: return s.manual === null || !Number.isFinite(s.manual) || s.manual <= 0 ? no('Escriba los kilos por día') : { dias: igual(s.manual), causa: null, como: 'Consumo parejo que usted escribió', corto: false };
+    }
+}
+/** Con y sin lo que entra, sobre la misma serie de días: mismo saldo inicial, mismo consumo. */
+function calcular(b, s) {
+    const d = demandaDe(b, s), aprobada = s.seguridad === null && b.seguridad !== null, seguridad = s.seguridad ?? b.seguridad, inicial = (0, reglasInv_ts_1.limpio)(b.utilizable - (b.pendiente ? b.pendiente[s.reparto] : 0)), plazo = s.entrega, total = plazo === null ? null : plazo + s.control, propuesta = total ? (0, reglasInv_ts_1.proponerSeguridad)(b.serie, total, s.servicio) : null, faltanDias = Math.max(0, Math.max(reglasInv_ts_1.MIN_HISTORIA, (total ?? 0) * 3) - b.serie.length), hipotesis = exports.ESCENARIOS.find((e) => e.id === s.escenario).hipotesis || s.epoca !== 0;
+    const base = { id: s.escenario, causa: d.causa, como: d.como, hipotesis, inicial, corto: d.corto, seguridad, aprobada, propuesta, faltanDias };
+    if (d.causa || !d.dias.length)
+        return { ...base, causa: d.causa ?? 'Sin días que proyectar', diario: 0, hasta: null, sin: null, con: null, entra: 0, punto: null, fondos: null };
+    const hasta = d.dias.at(-1).fecha, diario = d.dias.reduce((t, x) => t + x.kg, 0) / d.dias.length, dentro = (x) => x.fecha > b.hoy && x.fecha <= hasta, ingresos = [...(s.programados ? b.programados : []), ...(s.ingreso > 0 && s.ingresoFecha ? [{ fecha: s.ingresoFecha, kg: s.ingreso }] : [])].filter(dentro), genera = s.genera > 0 ? (0, reglasInv_ts_1.parejo)(s.genera, b.hoy, d.dias.length) : [];
+    const ver = (y) => { const r = (0, reglasInv_ts_1.recorrerInsumo)({ utilizable: inicial, demanda: d.dias, ingresos: y, genera, seguridad, hoy: b.hoy }); return { ...r, compra: (0, reglasInv_ts_1.compraDe)(r.p, { hoy: b.hoy, plazo, control: s.control }) }; }, sin = ver([]), con = ver(ingresos);
+    return { ...base, diario, hasta, sin, con, entra: ingresos.reduce((t, x) => t + x.kg, 0), punto: total === null || seguridad === null ? null : (0, reglasInv_ts_1.puntoReposicion)(diario, total, seguridad), fondos: s.precio && s.precio > 0 ? (0, reglasInv_ts_1.limpio)((con.p.comprar / 1000) * s.precio) : null };
+}
+
+},
+44:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.textoLimite = exports.textoLibre = exports.leerProducto = void 0;
 exports.terminadosInv = terminadosInv;
@@ -57666,7 +58040,7 @@ function tablasProducto(t) {
 }
 
 },
-42:(module,exports,require)=>{'use client';
+45:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -57696,7 +58070,7 @@ function CapacidadHarina({ c, ingrediente, destino = '/inicio?vista=inventario',
 }
 
 },
-43:(module,exports,require)=>{'use client';
+46:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -57715,8 +58089,8 @@ const inventarios_1 = require(23);
 const almacen_1 = require(25);
 const reglasInv_1 = require(34);
 const resumenInv_1 = require(40);
-const Capacidad_1 = require(42);
-const PiezasInv_1 = require(44);
+const Capacidad_1 = require(45);
+const PiezasInv_1 = require(47);
 /** Composición del inventario (01.03-A, revisión 2): categoría, producto, clase, presentación, ubicación, lote y movimientos, siempre sobre el mismo corte. */
 const unidadesDe = (p) => (p.unidades === null ? 'A granel' : `${(0, PiezasInv_1.es)(p.unidades, 0)} ${p.unidad}`);
 exports.unidadesDe = unidadesDe;
@@ -57783,7 +58157,7 @@ function Composicion({ v, kg, foco, extra }) {
 }
 
 },
-44:(module,exports,require)=>{'use client';
+47:(module,exports,require)=>{'use client';
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AbrirLote = exports.COLOR = exports.diferencia = exports.Marca = exports.Caja = exports.Linea = exports.enUnidad = exports.formato = exports.n = exports.pct = exports.es = void 0;
@@ -57869,7 +58243,7 @@ function Retirado({ vigencia, reintentar }) {
 }
 
 },
-45:(module,exports,require)=>{'use client';
+48:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -57885,9 +58259,9 @@ const navigation_1 = require(19);
 const react_1 = require(5);
 const modelo_1 = require(33);
 const capacidad_1 = require(35);
-const proyeccion_1 = require(46);
+const proyeccion_1 = require(49);
 const fechas_1 = require(22);
-const Capacidad_1 = require(42);
+const Capacidad_1 = require(45);
 /** Lo que se prueba en la pantalla. Vive en la memoria de esta pestaña: no se guarda, no se envía y se borra al recargar. */
 const n = (t) => (t.trim() === '' ? NaN : Number(t)), opcional = (t) => (t.trim() === '' ? null : Number(t));
 const Dato = ({ t, children }) => (0, jsx_runtime_1.jsxs)("div", { className: "rg-renglon", children: [(0, jsx_runtime_1.jsx)("dt", { children: t }), (0, jsx_runtime_1.jsx)("dd", { children: children })] });
@@ -57941,7 +58315,7 @@ function Actualizacion({ leido, corte }) {
 }
 
 },
-46:(module,exports,require)=>{"use strict";
+49:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.enHoras = exports.ritmoRequerido = exports.horasRestantes = exports.LIMITE = void 0;
 exports.proyectar = proyectar;
@@ -57981,7 +58355,7 @@ function lectura(p, s) {
 }
 
 },
-47:(module,exports,require)=>{"use strict";
+50:(module,exports,require)=>{"use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -57993,7 +58367,7 @@ exports.Respaldo = Respaldo;
 const jsx_runtime_1 = require(2);
 const link_1 = __importDefault(require(18));
 const modelo_1 = require(33);
-const Simulacion_1 = require(45);
+const Simulacion_1 = require(48);
 /** Centro de control de producción (01.02). Solo dibuja: las cuentas vienen de lib/panel. Ningún enlace registra, aprueba ni corrige. */
 const SIGNO = { bien: '✓', atencion: '!', alerta: '▲', neutro: '' };
 const Hecho = ({ t, v, tono }) => (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: t }), (0, jsx_runtime_1.jsx)("dd", { className: tono === 'alerta' || tono === 'atencion' ? tono : undefined, children: v })] });
@@ -58017,7 +58391,7 @@ function Respaldo({ filas, href, alcance, abrir = 'Abrir Confiabilidad' }) {
 }
 
 },
-48:(module,exports,require)=>{'use client';
+51:(module,exports,require)=>{'use client';
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PantallaCompleta = PantallaCompleta;
@@ -58066,7 +58440,111 @@ function Frescura({ leido }) {
 }
 
 },
-49:(module,exports,require)=>{'use client';
+52:(module,exports,require)=>{'use client';
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = MaterialesInv;
+const jsx_runtime_1 = require(2);
+const link_1 = __importDefault(require(18));
+const navigation_1 = require(19);
+const react_1 = require(5);
+const EmpresaContexto_1 = require(20);
+const fechas_1 = require(22);
+const escenariosInv_1 = require(43);
+const materialesInv_1 = require(41);
+const resumenInv_1 = require(40);
+const tablasMat_1 = require(42);
+const ComposicionInv_1 = require(46);
+const PiezasInv_1 = require(47);
+/** Materiales y abastecimiento (01.03-B): primero el producto y la decisión, después ocho vistas. Solo consulta: los supuestos viven en esta pantalla y se borran al salir. */
+const ESTADOS = [['', 'Todos'], ['libre', 'Con kilos liberados'], ['restringido', 'Sin liberar'], ['comprometido', 'Con reserva']];
+function Celda({ c, kg, t, ir }) {
+    const de = (x) => (typeof c.n === 'number' ? x : (0, PiezasInv_1.enUnidad)(x, t)), dato = c.t !== undefined ? de(c.t) : kg(c.kg ?? null, c.falta), va = c.material !== undefined || c.ver || c.lugar;
+    const texto = c.lote ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Lote, { id: c.lote, children: dato }) : va ? (0, jsx_runtime_1.jsx)("button", { type: "button", className: "ri-ver", onClick: () => ir({ ...(c.material !== undefined ? { id: c.material } : {}), ...(c.ver ? { ver: c.ver } : {}), ...(c.lugar ? { ver: 'existencias', lugar: c.lugar } : {}) }), children: dato }) : c.enlace ? (0, jsx_runtime_1.jsx)(link_1.default, { href: c.enlace, children: dato }) : c.fuerte ? (0, jsx_runtime_1.jsx)("strong", { children: dato }) : dato;
+    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [c.tono ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Marca, { tono: c.tono, children: texto }) : texto, c.baja?.map((x) => (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: (0, PiezasInv_1.enUnidad)(x, t) }, x))] });
+}
+function Cuadro({ x, kg, t, ir, plegada }) {
+    const cuerpo = (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: x.titulo, vacio: x.vacio, cols: x.cols, filas: x.filas.map((f) => f.map((c, i) => (0, jsx_runtime_1.jsx)(Celda, { c: c, kg: kg, t: t, ir: ir }, i))) });
+    return (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: `ma-${x.id}`, titulo: x.titulo, nota: x.nota && (0, PiezasInv_1.enUnidad)(x.nota, t), ver: x.enlace && (0, jsx_runtime_1.jsx)(link_1.default, { className: "pg-detalle", href: x.enlace.href, children: x.enlace.t }), children: plegada && x.filas.length > 8 ? (0, jsx_runtime_1.jsxs)("details", { className: "ma-plegada", children: [(0, jsx_runtime_1.jsxs)("summary", { children: ["Ver las ", x.filas.length, " filas"] }), cuerpo] }) : cuerpo });
+}
+/** Lo que se decide de un producto, siempre a la vista mientras se recorren las ocho vistas. */
+function Producto({ f, v, kg, r }) {
+    const d = (0, tablasMat_1.diasDe)(f);
+    return ((0, jsx_runtime_1.jsxs)("section", { className: "ma-ficha", "aria-label": f.nombre, children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsxs)("small", { children: [resumenInv_1.GRUPO[f.grupo], f.sitios.length ? `, en ${f.sitios.join(', ')}` : ''] }), (0, jsx_runtime_1.jsx)("h2", { children: f.nombre }), (0, jsx_runtime_1.jsxs)("p", { children: [f.accion.tono ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Marca, { tono: f.accion.tono, children: f.accion.que }) : f.accion.que, (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: ["Responsable: ", f.accion.quien, ". Uso autorizado: ", f.usos.join(' y ') || 'sin anotar'] })] })] }), (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Utilizable" }), (0, jsx_runtime_1.jsxs)("dd", { children: [kg(f.utilizable), (0, jsx_runtime_1.jsx)("small", { children: f.posterior ? `Por validar: entre ${kg(f.posterior.min)} y ${kg(f.posterior.max)}` : `De ${kg(f.kg)} en libros` })] })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "D\u00EDas completos" }), (0, jsx_runtime_1.jsxs)("dd", { children: [d.t, (0, jsx_runtime_1.jsx)("small", { children: f.historico.tipo === 'dias' ? `A ${kg(Math.round(f.ritmo.diario * 10) / 10)} por día` : d.baja?.[0] })] })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Primer d\u00EDa con faltante" }), (0, jsx_runtime_1.jsxs)("dd", { children: [f.fechas?.faltante ? (0, fechas_1.fechaBo)(f.fechas.faltante) : f.historico.tipo === 'dias' ? 'No se prevé' : 'Sin base', (0, jsx_runtime_1.jsx)("small", { children: "Al consumo registrado" })] })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: f.compra ? 'Medido' : 'Origen' }), (0, jsx_runtime_1.jsxs)("dd", { children: [f.compra ? (f.medido.estado === 'sin' ? 'Sin medir' : kg(f.medido.fisico)) : 'Se genera en planta', (0, jsx_runtime_1.jsx)("small", { children: f.compra ? (0, resumenInv_1.textoMedido)(f.medido, kg) : f.id === v.his?.id ? `Generó ${kg(v.his.generado)} en 30 días` : 'No se compra' })] })] })] }), r?.con && (0, jsx_runtime_1.jsxs)("p", { className: "ma-supuesto", role: "status", children: [(0, jsx_runtime_1.jsx)("strong", { children: "Con sus supuestos" }), " (", escenariosInv_1.ESCENARIOS.find((e) => e.id === r.id)?.texto.toLowerCase(), "): ", r.con.p.faltante ? `falta desde el ${(0, fechas_1.fechaBo)(r.con.p.faltante)}` : 'sin faltante en el horizonte', ". No se guarda."] })] }));
+}
+/** Kilos por día: lo anotado y lo que calculó la receta. Un día sin ningún registro en la planta se marca, no se dibuja como cero. */
+function Barras({ f, kg }) {
+    const xs = f.diario.slice(-30), alto = Math.max(1, ...xs.map((x) => x.kg)), w = 600 / Math.max(1, xs.length), h = 120;
+    if (!xs.some((x) => x.kg > 0))
+        return null;
+    return ((0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "ma-barras", titulo: "Consumo d\u00EDa por d\u00EDa", nota: `El día más alto fue de ${kg(alto)}.`, children: [(0, jsx_runtime_1.jsxs)("svg", { className: "ma-grafico", viewBox: `0 0 600 ${h + 4}`, role: "img", "aria-label": `Consumo diario de ${f.nombre}, del ${(0, fechas_1.fechaBo)(xs[0].fecha)} al ${(0, fechas_1.fechaBo)(xs.at(-1).fecha)}. La tabla de abajo tiene las cifras.`, preserveAspectRatio: "none", children: [(0, jsx_runtime_1.jsx)("line", { x1: "0", x2: "600", y1: h, y2: h, className: "ma-eje" }), xs.map((x, i) => { const total = (Math.max(0, x.kg) / alto) * h, est = (Math.max(0, Math.min(x.kg, x.estimado)) / alto) * h, a = i * w + 1; return (0, jsx_runtime_1.jsxs)("g", { children: [(0, jsx_runtime_1.jsx)("title", { children: `${(0, fechas_1.fechaBo)(x.fecha)}: ${x.registro ? kg(x.kg) : 'sin registro en la planta'}` }), (0, jsx_runtime_1.jsx)("rect", { x: a, y: "0", width: Math.max(1, w - 2), height: h, className: x.registro ? 'ma-nada' : 'ma-hueco' }), (0, jsx_runtime_1.jsx)("rect", { x: a, y: h - est, width: Math.max(1, w - 2), height: est, className: "ma-receta" }), (0, jsx_runtime_1.jsx)("rect", { x: a, y: h - total, width: Math.max(1, w - 2), height: Math.max(0, total - est), className: "ma-anotado" })] }, x.fecha); })] }), (0, jsx_runtime_1.jsxs)("p", { className: "ma-pie", children: [(0, jsx_runtime_1.jsx)("span", { children: (0, fechas_1.fechaBo)(xs[0].fecha) }), (0, jsx_runtime_1.jsx)("span", { children: (0, fechas_1.fechaBo)(xs.at(-1).fecha) })] }), (0, jsx_runtime_1.jsxs)("ul", { className: "ma-leyenda", children: [(0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-anotado" }), "Anotado por el turno"] }), (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-receta" }), "Calculado por receta"] }), (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-hueco" }), "Sin registro en la planta"] })] })] }));
+}
+function Curva({ r, kg, nombre }) {
+    const a = r.sin.dias, b = r.con.dias, valores = [r.inicial, 0, r.seguridad ?? 0, ...a.map((x) => x.saldo), ...b.map((x) => x.saldo)], max = Math.max(...valores), min = Math.min(...valores), W = 600, H = 180, x = (i) => (i / Math.max(1, a.length)) * W, y = (s) => 6 + ((max - s) / (max - min || 1)) * (H - 12), via = (ds) => [`M0 ${y(r.inicial)}`, ...ds.map((d, i) => `L${x(i + 1)} ${y(d.saldo)}`)].join(' '), dos = r.entra > 0;
+    return ((0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("svg", { className: "ma-grafico alto", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Saldo proyectado de ${nombre}. Termina en ${kg(r.con.p.saldo)}. La tabla de abajo tiene cada día.`, preserveAspectRatio: "none", children: [min < 0 && (0, jsx_runtime_1.jsx)("rect", { x: "0", y: y(0), width: W, height: H - y(0), className: "ma-falta" }), (0, jsx_runtime_1.jsx)("line", { x1: "0", x2: W, y1: y(0), y2: y(0), className: "ma-eje" }), r.seguridad !== null && r.seguridad > 0 && (0, jsx_runtime_1.jsx)("line", { x1: "0", x2: W, y1: y(r.seguridad), y2: y(r.seguridad), className: "ma-seguridad" }), dos && (0, jsx_runtime_1.jsx)("path", { d: via(a), className: "ma-sin" }), (0, jsx_runtime_1.jsx)("path", { d: via(b), className: "ma-con" }), b.map((d, i) => (0, jsx_runtime_1.jsx)("rect", { x: x(i + 0.5), y: "0", width: W / b.length, height: H, className: "ma-nada", children: (0, jsx_runtime_1.jsx)("title", { children: `${(0, fechas_1.fechaBo)(d.fecha)}: quedan ${kg(d.saldo)}${dos ? `; sin ingresos, ${kg(a[i].saldo)}` : ''}` }) }, d.fecha))] }), (0, jsx_runtime_1.jsxs)("p", { className: "ma-pie", children: [(0, jsx_runtime_1.jsxs)("span", { children: ["Hoy: ", kg(r.inicial)] }), (0, jsx_runtime_1.jsxs)("span", { children: [(0, fechas_1.fechaBo)(r.hasta), ": ", kg(r.con.p.saldo)] })] }), (0, jsx_runtime_1.jsxs)("ul", { className: "ma-leyenda", children: [(0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-con" }), dos ? 'Con los ingresos' : 'Sin ingresos: no hay ninguno supuesto'] }), dos && (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-sin" }), "Sin ingresos"] }), r.seguridad ? (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-seguridad" }), "Stock de seguridad"] }) : null, min < 0 && (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsx)("i", { className: "ma-falta" }), "Faltante"] })] })] }));
+}
+/** Lo que el ERP no sabe se escribe aquí para probar. Nada de esto se guarda ni cambia un parámetro aprobado. */
+function Probar({ f, s, r, poner, kg, v }) {
+    const cifra = (t) => { const x = Number(t.replace(',', '.')); return t.trim() === '' || !Number.isFinite(x) ? null : Math.max(0, x); }, [crudo, setCrudo] = (0, react_1.useState)({});
+    const campo = (t, k, falta = '', paso = 'any') => (0, jsx_runtime_1.jsxs)("label", { children: [t, (0, jsx_runtime_1.jsx)("input", { type: "number", inputMode: "decimal", step: paso, min: k === 'epoca' ? -100 : 0, max: k === 'horas' ? 24 : undefined, placeholder: falta, value: crudo[k] ?? (s[k] === escenariosInv_1.SUPUESTOS[k] ? '' : String(s[k] ?? '')), onChange: (e) => { setCrudo({ ...crudo, [k]: e.target.value }); const x = k === 'epoca' ? (Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null) : cifra(e.target.value), entero = k === 'entrega' || k === 'control'; poner({ ...s, [k]: x === null ? escenariosInv_1.SUPUESTOS[k] : entero ? Math.round(x) : x }); } })] }, k);
+    const x = r.con, nada = f.programados.length === 0;
+    return ((0, jsx_runtime_1.jsxs)("div", { className: "rg-dos", children: [(0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "ma-probar", titulo: "Escenario y supuestos", nota: "Lo que escriba aqu\u00ED es un supuesto: no se guarda, no cambia par\u00E1metros y no hace una compra.", children: [(0, jsx_runtime_1.jsxs)("div", { className: "rg-campos", children: [(0, jsx_runtime_1.jsxs)("label", { children: ["Cu\u00E1nto se gasta", (0, jsx_runtime_1.jsx)("select", { value: s.escenario, onChange: (e) => poner({ ...s, escenario: e.target.value }), children: escenariosInv_1.ESCENARIOS.map((e) => (0, jsx_runtime_1.jsxs)("option", { value: e.id, children: [e.texto, e.hipotesis ? ' (hipótesis)' : ''] }, e.id)) })] }), (0, jsx_runtime_1.jsxs)("label", { children: ["D\u00EDas por delante", (0, jsx_runtime_1.jsx)("select", { value: s.horizonte, onChange: (e) => poner({ ...s, horizonte: Number(e.target.value) }), children: escenariosInv_1.HORIZONTES.map((h) => (0, jsx_runtime_1.jsxs)("option", { value: h, children: [h, " d\u00EDas"] }, h)) })] }), s.escenario === 'manual' && campo('Consumo por día, kg', 'manual', 'Escriba los kilos'), s.escenario === 'maximo' && campo('Horas por día', 'horas', '24'), campo('Ajuste por época, %', 'epoca', '0'), campo('Stock de seguridad, kg', 'seguridad', f.seguridad === null ? 'Sin fijar' : `${(0, PiezasInv_1.es)(f.seguridad, 0)}, aprobado`), campo('Plazo de entrega, días', 'entrega', 'Sin cargar', '1'), campo('Recepción y liberación, días', 'control', '0', '1'), campo('Ingreso supuesto, kg', 'ingreso', '0'), (0, jsx_runtime_1.jsxs)("label", { children: ["D\u00EDa del ingreso", (0, jsx_runtime_1.jsx)("input", { type: "date", min: v.hoy, value: s.ingresoFecha, onChange: (e) => poner({ ...s, ingresoFecha: e.target.value }) })] }), f.id === v.his?.id && campo('Generación interna por día, kg', 'genera', `Registrada: ${(0, PiezasInv_1.es)(f.base.genera, 0)}`), v.veCostos && campo('Precio por tonelada', 'precio', f.precio ? `${f.precio.moneda} ${(0, PiezasInv_1.es)(f.precio.precio_t, 2)}` : 'Sin cargar'), v.veCostos && (0, jsx_runtime_1.jsxs)("label", { children: ["Moneda", (0, jsx_runtime_1.jsxs)("select", { value: s.moneda, onChange: (e) => poner({ ...s, moneda: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "USD", children: "D\u00F3lares" }), (0, jsx_runtime_1.jsx)("option", { value: "BOB", children: "Bolivianos" })] })] }), f.base.pendiente && (0, jsx_runtime_1.jsxs)("label", { children: ["Lo que falta declarar", (0, jsx_runtime_1.jsxs)("select", { value: s.reparto, onChange: (e) => poner({ ...s, reparto: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "max", children: "Sali\u00F3 de aqu\u00ED lo m\u00E1s posible" }), (0, jsx_runtime_1.jsx)("option", { value: "min", children: "Sali\u00F3 de aqu\u00ED lo menos posible" })] })] })] }), (0, jsx_runtime_1.jsxs)("label", { className: "pi-casilla", children: [(0, jsx_runtime_1.jsx)("input", { type: "checkbox", checked: s.programados, disabled: nada, onChange: (e) => poner({ ...s, programados: e.target.checked }) }), " ", nada ? 'No hay arribos programados' : `Contar como seguros los ${kg(f.programados.reduce((t, p) => t + p.kg, 0))} programados`] }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => { setCrudo({}); poner({ ...escenariosInv_1.SUPUESTOS }); }, children: "Volver a los datos del ERP" })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "ma-resultado", titulo: r.hipotesis ? 'Resultado, bajo hipótesis' : 'Resultado', children: (0, jsx_runtime_1.jsx)("div", { "aria-live": "polite", children: !x ? (0, jsx_runtime_1.jsxs)("p", { className: "aviso-alerta", children: ["Sin base: ", r.causa.charAt(0).toLowerCase(), r.causa.slice(1), "."] }) : (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("p", { className: "ri-grande", children: x.p.comprar > 0 ? (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [r.seguridad === null ? 'Mínimo para no quedar en falta: ' : 'Hay que reponer ', kg(x.p.comprar)] }) : 'No hace falta reponer' }), (0, jsx_runtime_1.jsxs)("p", { className: "pg-nota", children: [(0, PiezasInv_1.enUnidad)(r.como, false), ". Desde ma\u00F1ana y hasta el ", (0, fechas_1.fechaBo)(r.hasta), r.corto ? ', donde termina el plan: no se extiende' : '', "."] }), (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Se empieza con", children: kg(r.inicial) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Se gasta en total", children: kg(x.p.necesidad) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Entra en ese tiempo", children: kg(r.entra) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Queda al final", tono: x.p.saldo < 0 ? 'alerta' : undefined, children: kg(x.p.saldo) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Llega al stock de seguridad", children: [r.seguridad === null ? 'Sin fijar' : x.p.seguridad ? (0, fechas_1.fechaBo)(x.p.seguridad) : 'No llega', r.seguridad !== null && !r.aprobada ? (0, jsx_runtime_1.jsx)("small", { children: "supuesto" }) : null] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Se agota", children: x.p.agota ? (0, fechas_1.fechaBo)(x.p.agota) : 'No se agota' }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Primer d\u00EDa con faltante", tono: x.p.faltante ? 'alerta' : undefined, children: x.p.faltante ? (0, fechas_1.fechaBo)(x.p.faltante) : 'Ninguno' }), r.entra > 0 && r.sin.p.faltante && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Sin los ingresos, faltar\u00EDa desde", children: (0, fechas_1.fechaBo)(r.sin.p.faltante) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "\u00DAltimo d\u00EDa para pedir", tono: x.compra.limite && x.compra.limite < v.hoy ? 'alerta' : undefined, children: !x.compra.necesaria ? 'No hace falta en ese tiempo' : x.compra.limite === null ? 'Falta el plazo de entrega' : `${(0, fechas_1.fechaBo)(x.compra.limite)}${x.compra.limite < v.hoy ? ', ya pasó' : ''}` }), x.compra.tarde > 0 && (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Aunque se pida hoy", tono: "alerta", children: [(0, PiezasInv_1.n)(x.compra.tarde, 'día', 'días'), " con faltante antes de que llegue"] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Pedir cuando el saldo baje a", children: r.punto === null ? 'Faltan el plazo o el stock de seguridad' : kg(r.punto) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Proveedores que ya lo entregaron", children: f.suministro.filter((p) => p.aceptado > 0 || !p.dictaminado).map((p) => p.proveedor).join(', ') || 'Ninguno registrado' }), v.veCostos && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Dinero que har\u00EDa falta", children: r.fondos !== null ? `${s.moneda === 'BOB' ? 'Bs' : 'USD'} ${(0, PiezasInv_1.es)(r.fondos, 2)}, con el precio que escribió` : f.precio ? `${f.precio.moneda === 'BOB' ? 'Bs' : f.precio.moneda} ${(0, PiezasInv_1.es)((x.p.comprar / 1000) * f.precio.precio_t, 2)}, ${f.precio.tipo === 'aprobado' ? 'con su último precio aprobado' : 'con un precio de referencia'}` : 'Sin precio cargado' })] }), (0, jsx_runtime_1.jsx)(Curva, { r: r, kg: kg, nombre: f.nombre })] }) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "ma-parametros", titulo: "Lo que falta fijar", children: (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Stock de seguridad aprobado", tono: f.seguridad === null ? 'atencion' : undefined, children: f.seguridad === null ? 'Sin fijar' : kg(f.seguridad) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Propuesta de stock de seguridad", children: (0, PiezasInv_1.enUnidad)((0, tablasMat_1.textoPropuesta)(r, s), false) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Cu\u00E1nto var\u00EDa el consumo", children: variacion(f) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Plazo de entrega", tono: "atencion", children: "El ERP no lo guarda" }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Criticidad", children: ["Sin clasificar. ", f.usos.length ? `Lo usa ${f.usos.join(' y ')}` : 'Sin uso anotado', f.suministro.length === 1 ? ', con un solo proveedor' : ''] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "\u00C9poca del a\u00F1o", children: "Sin historia de un a\u00F1o para calcularla" })] }) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "ma-mensaje", titulo: "Plan sugerido", nota: "Es una propuesta para revisar, no un plan aprobado.", children: [x && x.p.comprar > 0 ? (0, jsx_runtime_1.jsxs)("p", { children: ["Reponer ", kg(x.p.comprar), " de ", f.nombre, x.compra.necesaria ? `, disponibles antes del ${(0, fechas_1.fechaBo)(x.compra.necesaria)}` : '', ". ", r.seguridad === null ? 'Es el mínimo: falta sumar el stock de seguridad que fije Gerencia.' : r.aprobada ? 'Incluye el stock de seguridad aprobado.' : 'Incluye el stock de seguridad que usted supuso.', " ", x.compra.limite === null && x.compra.necesaria ? 'Sin plazo de entrega no se sabe hasta cuándo se puede pedir.' : ''] }) : (0, jsx_runtime_1.jsx)("p", { children: "Nada que reponer con estos supuestos." }), (0, jsx_runtime_1.jsx)(link_1.default, { className: "boton secundario", href: "/finanzas/compras", children: "Abrir compras" })] })] }));
+}
+function variacion(f) { const xs = f.base.serie.filter((x) => x > 0); if (xs.length < 7)
+    return 'Pocos días con uso para medirlo'; const m = xs.reduce((s, x) => s + x, 0) / xs.length, d = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length); return `${(0, PiezasInv_1.es)((d / m) * 100, 0)} % alrededor de su media, en ${xs.length} días con uso`; }
+function Mapa({ v, id, kg, ir }) {
+    const suyos = new Set(v.lotes.filter((l) => l.material === id).map((l) => l.id)), tipo = (p) => (p.virtual ? 'Ubicaciones virtuales' : p.sinUbicar ? 'Sin ubicación' : p.sector === 'materia' ? 'Silos' : p.sector === 'ingredientes' ? 'Galpones' : 'Otros depósitos'), tipos = [...new Set(v.posiciones.map(tipo))];
+    return (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "ma-plano", titulo: "Mapa de planta", nota: "Un esquema por tipo de lugar: el ERP no tiene coordenadas. El nivel sale de los libros y de la capacidad del cat\u00E1logo. Toque un lugar para ver sus lotes.", children: tipos.map((g) => (0, jsx_runtime_1.jsxs)("div", { className: "ma-zona", children: [(0, jsx_runtime_1.jsx)("h3", { children: g }), (0, jsx_runtime_1.jsx)("ul", { children: v.posiciones.filter((p) => tipo(p) === g).map((p) => { const lleno = p.virtual || !p.capacidad ? null : (p.kg / p.capacidad) * 100, si = !id || p.lotes.some((l) => suyos.has(l.id)); return (0, jsx_runtime_1.jsx)("li", { children: (0, jsx_runtime_1.jsxs)("button", { type: "button", className: `pi-sitio${si ? '' : ' ma-apagado'}`, onClick: () => ir({ ver: 'existencias', lugar: p.codigo }), children: [lleno === null ? (0, jsx_runtime_1.jsx)("span", { className: "pi-bulto", "aria-hidden": "true" }) : (0, jsx_runtime_1.jsx)("span", { className: "rg-tanque", "aria-hidden": "true", children: (0, jsx_runtime_1.jsx)("i", { className: lleno >= 99.95 ? 'alerta' : lleno >= 90 ? 'atencion' : '', style: { height: `${Math.min(100, lleno)}%` } }) }), (0, jsx_runtime_1.jsx)("strong", { children: p.codigo }), (0, jsx_runtime_1.jsx)("span", { children: kg(p.kg) }), (0, jsx_runtime_1.jsxs)("small", { children: [p.kg ? p.productos : 'Vacío en libros', lleno !== null ? `. ${(0, PiezasInv_1.es)(lleno, 1)} %` : '', p.verificada ? '. ✓ Medido' : ''] })] }) }, p.id); }) })] }, g)) });
+}
+function Filtros({ v, id, x, poner, kg }) {
+    const base = v.lotes.filter((l) => !id || l.material === id), ls = (0, tablasMat_1.lotesFiltrados)(v, id, x), ops = (xs) => [...new Set(xs)].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })), hay = Object.values(x).some(Boolean);
+    const elegir = (t, k, os) => (os.length > 1 || x[k] ? (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: [t, (0, jsx_runtime_1.jsxs)("select", { value: x[k], onChange: (e) => poner({ ...x, [k]: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todos" }), ops([...os, x[k]]).map((o) => (0, jsx_runtime_1.jsx)("option", { value: o, children: o }, o))] })] }) : null);
+    return ((0, jsx_runtime_1.jsxs)("div", { className: "ri-filtros", children: [!id && (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Categor\u00EDa", (0, jsx_runtime_1.jsxs)("select", { value: x.grupo, onChange: (e) => poner({ ...x, grupo: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todas" }), [...new Set(base.map((l) => l.grupo))].map((g) => (0, jsx_runtime_1.jsx)("option", { value: g, children: resumenInv_1.GRUPO[g] }, g))] })] }), elegir('Uso autorizado', 'uso', ops(base.flatMap((l) => l.usos))), elegir('Proveedor', 'proveedor', ops(base.flatMap((l) => l.proveedor.split(', ')))), elegir('Ubicación', 'lugar', ops(base.map((l) => l.f.donde))), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Estado", (0, jsx_runtime_1.jsx)("select", { value: x.estado, onChange: (e) => poner({ ...x, estado: e.target.value }), children: ESTADOS.map(([k, t]) => (0, jsx_runtime_1.jsx)("option", { value: k, children: t }, k)) })] }), (0, jsx_runtime_1.jsxs)("p", { "aria-live": "polite", children: [hay ? 'En los lotes de este filtro' : 'En libros', (0, jsx_runtime_1.jsx)("strong", { children: kg(Math.round(ls.reduce((s, l) => s + l.f.kg, 0) * 1e6) / 1e6) }), (0, jsx_runtime_1.jsx)("small", { children: (0, PiezasInv_1.n)(ls.length, 'lote', 'lotes') })] }), hay && (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => poner(tablasMat_1.SIN_FILTRO), children: "Quitar filtros" })] }));
+}
+function MaterialesInv({ v, inicial, planta }) {
+    const [id, setId] = (0, react_1.useState)(inicial.producto), [ver, setVer] = (0, react_1.useState)(inicial.ver), [x, setX] = (0, react_1.useState)({ ...tablasMat_1.SIN_FILTRO, lugar: inicial.lugar ?? '' }), [t, setT] = (0, react_1.useState)(false), [s, setS] = (0, react_1.useState)({}), [lote, setLote] = (0, react_1.useState)(null), [aviso, setAviso] = (0, react_1.useState)(''), empresa = (0, EmpresaContexto_1.useEmpresa)().nombre_corto, { refresh } = (0, navigation_1.useRouter)(), kg = (0, PiezasInv_1.formato)(t), { vigencia, comprobar, reciente } = (0, PiezasInv_1.useVigencia)(v.leido), retirado = vigencia === 'no';
+    // Sin permiso, o con un conteo a ciegas, se vuelve a pedir la página: el servidor responde lo que hoy corresponde ver.
+    (0, react_1.useEffect)(() => { if (retirado) {
+        setLote(null);
+        refresh();
+    } }, [retirado, refresh]);
+    (0, react_1.useEffect)(() => { const antes = () => document.documentElement.toggleAttribute('data-ri-no-imprimir', !reciente()), despues = () => document.documentElement.removeAttribute('data-ri-no-imprimir'); window.addEventListener('beforeprint', antes); window.addEventListener('afterprint', despues); return () => { despues(); window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', despues); }; }, [reciente]);
+    if (vigencia !== 'si')
+        return (0, jsx_runtime_1.jsx)(PiezasInv_1.Retirado, { vigencia: vigencia, reintentar: () => { void comprobar(); refresh(); } });
+    const f = v.filas.find((y) => y.id === id) ?? null, sup = (f && s[f.id]) || escenariosInv_1.SUPUESTOS, r = f?.compra || f?.id === v.his?.id ? (0, escenariosInv_1.calcular)(f.base, sup) : null, cambiado = !!f && !!s[f.id] && JSON.stringify(s[f.id]) !== JSON.stringify(escenariosInv_1.SUPUESTOS), xs = (0, tablasMat_1.tablasMat)(v, ver, f?.id ?? '', x, sup), grupos = [...new Set(v.filas.map((y) => y.grupo))];
+    // La dirección guarda producto y vista: al actualizar o compartir la página se abre lo mismo.
+    const ir = (y) => {
+        const p = y.id ?? id, w = y.ver ?? ver;
+        setId(p);
+        setVer(w);
+        if (y.id !== undefined || y.lugar)
+            setX({ ...tablasMat_1.SIN_FILTRO, lugar: y.lugar ?? '' });
+        const u = new URL(window.location.href);
+        u.searchParams.delete('lugar');
+        if (p)
+            u.searchParams.set('producto', p);
+        else
+            u.searchParams.delete('producto');
+        if (w === 'resumen')
+            u.searchParams.delete('ver');
+        else
+            u.searchParams.set('ver', w);
+        window.history.replaceState(null, '', u);
+    };
+    const filtros = ver === 'existencias' ? [x.grupo && resumenInv_1.GRUPO[x.grupo], x.uso, x.proveedor, x.lugar, x.estado && ESTADOS.find(([k]) => k === x.estado)[1]].filter(Boolean).join(', ') : '', conEscenario = ver === 'abastecimiento' && !!f, escenario = conEscenario ? `${escenariosInv_1.ESCENARIOS.find((e) => e.id === sup.escenario).texto}, ${sup.horizonte} días${cambiado ? ', con supuestos escritos en pantalla' : ''}` : 'Consumo registrado, 30 días';
+    const conPermiso = async (que, hacer) => { setAviso(''); if (await comprobar())
+        hacer();
+    else
+        setAviso(`No se ${que}: el servidor no confirmó su acceso.`); };
+    const bajar = () => { const cab = [['Empresa', empresa], ['Planta', planta], ['Vista', `Materiales, ${(0, tablasMat_1.nombreVer)(ver)}`], ['Producto', f?.nombre ?? 'Todos los productos'], ['Escenario', escenario], ...(conEscenario ? [['Supuestos', `Seguridad ${r?.seguridad ?? 'sin fijar'} kg; entrega ${sup.entrega ?? 'sin dato'} días; control ${sup.control} días; ingreso ${sup.ingreso} kg ${sup.ingresoFecha}; ajuste ${sup.epoca} %`]] : []), ['Filtros', filtros || 'Ninguno'], ['Libros al', `${(0, fechas_1.fechaHoraBo)(v.corte)}, hora de Bolivia`], ...(v.sinLeer.length ? [['Fuentes sin leer', v.sinLeer.join(', ')]] : []), ['Uso', 'Privado, de Gerencia. No reemplaza un conteo']], a = document.createElement('a'), url = URL.createObjectURL(new Blob([(0, tablasMat_1.csvMat)(xs, cab, t)], { type: 'text/csv;charset=utf-8' })); a.href = url; a.download = `materiales-${ver}-${v.hoy}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+    return ((0, jsx_runtime_1.jsx)(PiezasInv_1.AbrirLote, { value: setLote, children: (0, jsx_runtime_1.jsxs)("div", { className: "ri ma", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-estado", children: [(0, jsx_runtime_1.jsxs)("p", { children: [(0, jsx_runtime_1.jsxs)("strong", { children: ["Libros al ", (0, fechas_1.fechaHoraBo)(v.corte)] }), ", hora de Bolivia, planta ", planta, ". El mismo c\u00E1lculo del Resumen. ", v.sinLeer.length > 0 && (0, jsx_runtime_1.jsxs)("span", { className: "pg-rojo", children: ["Fuentes sin leer: ", v.sinLeer.join(', '), "."] })] }), (0, jsx_runtime_1.jsxs)("div", { className: "ri-botones", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-unidad", role: "group", "aria-label": "Unidad", children: [(0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": !t, onClick: () => setT(false), children: "kg" }), (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": t, onClick: () => setT(true), children: "t" })] }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('bajó', bajar), children: "Bajar CSV" }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('imprimió', () => window.print()), children: "Imprimir" })] })] }), aviso && (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", role: "alert", children: aviso }), (0, jsx_runtime_1.jsxs)("p", { className: "ri-impreso", children: [empresa, ", planta ", planta, ". Materiales, ", (0, tablasMat_1.nombreVer)(ver), ". ", f?.nombre ?? 'Todos los productos', ". Escenario: ", escenario, ". ", filtros ? `Filtros: ${filtros}. ` : '', "Libros al ", (0, fechas_1.fechaHoraBo)(v.corte), ", hora de Bolivia, en ", t ? 'toneladas' : 'kilos', ". ", v.sinLeer.length ? `Fuentes sin leer: ${v.sinLeer.join(', ')}. ` : '', "No reemplaza un conteo. Uso de Gerencia."] }), (0, jsx_runtime_1.jsxs)("div", { className: "ma-elegir", role: "group", "aria-label": "Producto", children: [(0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": !f, onClick: () => ir({ id: '' }), children: "Todos los productos" }), grupos.map((g) => (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("small", { children: resumenInv_1.GRUPO[g] }), v.filas.filter((y) => y.grupo === g).map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": f?.id === y.id, onClick: () => ir({ id: y.id }), children: y.nombre }, y.id))] }, g))] }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Producto", (0, jsx_runtime_1.jsxs)("select", { value: f?.id ?? '', onChange: (e) => ir({ id: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todos los productos" }), grupos.map((g) => (0, jsx_runtime_1.jsx)("optgroup", { label: resumenInv_1.GRUPO[g], children: v.filas.filter((y) => y.grupo === g).map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.nombre }, y.id)) }, g))] })] }), f && (0, jsx_runtime_1.jsx)(Producto, { f: f, v: v, kg: kg, r: cambiado ? r : null }), (0, jsx_runtime_1.jsx)("div", { className: "ri-guia", children: (0, jsx_runtime_1.jsx)("div", { className: "pc-accesos ri-detalles", role: "group", "aria-label": "Vistas de Materiales", children: materialesInv_1.VER_MAT.map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": ver === y.id, onClick: () => ir({ ver: y.id }), children: y.texto }, y.id)) }) }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Vista", (0, jsx_runtime_1.jsx)("select", { value: ver, onChange: (e) => ir({ ver: e.target.value }), children: materialesInv_1.VER_MAT.map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.texto }, y.id)) })] }), ver === 'mapa' && (0, jsx_runtime_1.jsx)(Mapa, { v: v, id: f?.id ?? '', kg: kg, ir: ir }), ver === 'consumos' && f && (0, jsx_runtime_1.jsx)(Barras, { f: f, kg: kg }), ver === 'abastecimiento' && f && (r ? (0, jsx_runtime_1.jsx)(Probar, { f: f, s: sup, r: r, v: v, kg: kg, poner: (y) => setS({ ...s, [f.id]: y }) }, f.id) : (0, jsx_runtime_1.jsxs)("p", { className: "aviso-alerta", children: [f.nombre, " no se compra: se genera en planta. No se sugiere una cantidad."] })), ver === 'abastecimiento' && f && !f.compra && r && (0, jsx_runtime_1.jsxs)("p", { className: "aviso-alerta", children: [f.nombre, " no se compra: se genera en planta. Lo de arriba solo dice cu\u00E1nto dura."] }), xs.map((y) => (0, jsx_runtime_1.jsxs)("div", { className: "ma-tabla", children: [y.id === 'lotes' && (0, jsx_runtime_1.jsx)(Filtros, { v: v, id: f?.id ?? '', x: x, poner: setX, kg: kg }), (0, jsx_runtime_1.jsx)(Cuadro, { x: y, kg: kg, t: t, ir: ir, plegada: y.id === 'dias' || (y.id === 'turnos' && y.filas.length > 20) || y.id === 'tardios' })] }, y.id)), (0, jsx_runtime_1.jsx)(ComposicionInv_1.Ficha, { f: v.lotes.find((y) => y.id === lote)?.f ?? null, kg: kg, planta: planta, cerrar: () => setLote(null), sinCosto: !v.veCostos })] }) }));
+}
+
+},
+53:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -58078,9 +58556,9 @@ const link_1 = __importDefault(require(18));
 const navigation_1 = require(19);
 const react_1 = require(5);
 const fechas_1 = require(22);
-const terminadosInv_1 = require(41);
-const ComposicionInv_1 = require(43);
-const PiezasInv_1 = require(44);
+const terminadosInv_1 = require(44);
+const ComposicionInv_1 = require(46);
+const PiezasInv_1 = require(47);
 /** Terminados, producto por producto, sobre el mismo corte del Resumen. Solo consulta: aquí no se libera, reserva, envasa ni ajusta nada. */
 const kg = (0, PiezasInv_1.formato)(false), TODOS = '';
 const ESTADOS = [{ id: '', texto: 'Todos' }, { id: 'liberado', texto: 'Liberado' }, { id: 'sin-liberar', texto: 'Sin liberar' }, { id: 'reservado', texto: 'Con reserva formal' }, { id: 'sin-reserva', texto: 'Liberado sin reserva formal' }];
@@ -58140,160 +58618,30 @@ function TerminadosInv({ v, inicial, planta, compromisos }) {
 }
 
 },
-50:(module,exports,require)=>{"use strict";
+54:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resumenFicticio = resumenFicticio;
-const almacenFicticio_ts_1 = require(51);
-const panelFicticio_ts_1 = require(53);
-const id = (n) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
-function resumenFicticio(hoy) {
-    const x = (0, almacenFicticio_ts_1.almacenFicticio)(hoy), ahora = x.ahora, P = { harina: x.P.harina, leche: id(1), c1: id(2), c12: id(3), c2: id(4), c21: id(5), c3: id(6), soyaA: id(7), soyaB: id(8), sesamo: id(9), mungo: id(10), expeller: id(11), ext: id(12), desc: id(13) }, H = x.c.ids.H, L = x.c.ids.L;
-    const sitio = (n, codigo, tipo, capacidad, y = {}) => ({ id: id(100 + n), codigo, nombre: null, tipo, capacidad, producto_id: null, producto: null, harina: false, virtual: false, ...y });
-    const sitios = [1, 2, 3, 4].map((n) => sitio(n, `TK-${n}`, 'silo', 21500, { harina: true })).concat([sitio(5, 'SOYA-A', 'silo', 500000), sitio(6, 'SOYA-B', 'silo', 500000), sitio(7, 'SOYA-C', 'silo', 500000), sitio(8, 'GAL-1', 'almacen', 200000), sitio(9, 'GAL-2', 'almacen', 200000), sitio(10, 'GAL-3', 'almacen', 200000), sitio(11, 'EXT-1', 'silo', null, { virtual: true }), sitio(12, 'DES-1', 'silo', null, { producto: 'Descarte de ejemplo' })]), S = (c) => sitios.find((s) => s.codigo === c).id;
-    const NOMBRE = { [P.harina]: 'Harina de catálogo', [P.leche]: 'Soya leche de catálogo', [P.c1]: 'Soya C-1', [P.c12]: 'Soya C-1:C-2', [P.c2]: 'Soya C-2', [P.c21]: 'Soya C-2:C-1', [P.c3]: 'Soya C-3', [P.soyaA]: 'Soya tipo industria', [P.soyaB]: 'Soya hilum claro', [P.sesamo]: 'Sésamo', [P.mungo]: 'Poroto mungo', [P.expeller]: 'Expeller de maní', [P.ext]: 'Extraído de soya', [P.desc]: 'Descarte de soya' };
-    let n = 200;
-    const l = (codigo, producto_id, clase, kg, y = {}) => { const fecha = y.fecha ?? (0, panelFicticio_ts_1.mas)(hoy, -(n % 12) - 1), presentacion = y.presentacion ?? 'granel', comercial = { [P.c1]: 'C-1', [P.c12]: 'C-1:C-2', [P.c2]: 'C-2', [P.c21]: 'C-2:C-1', [P.c3]: 'C-3' }[producto_id] ?? null; return { id: id(++n), codigo, producto_id, producto: NOMBRE[producto_id], clase, estado: 'liberado', origen: clase === 'materia_prima' || clase === 'aditivo' ? 'recepcion' : 'produccion', presentacion, kg, unidades: presentacion === 'granel' ? null : kg / Number(presentacion.slice(5)), silo_id: null, nave: null, fecha, vence: clase === 'terminado' ? (0, panelFicticio_ts_1.mas)(fecha, 180) : null, creado: `${fecha}T15:00:00Z`, turno: clase === 'terminado', deLote: false, material: clase, comercial, base_id: comercial ? P.leche : null, seguridad: null, ...y }; };
-    const T = 'terminado', saco = (kg, nave, y = {}) => ({ presentacion: 'saco_50', unidades: kg / 50, nave, deLote: true, ...y });
-    const lotes = [
-        l('EJ-A1', P.soyaA, 'materia_prima', 260000, { silo_id: S('SOYA-A'), seguridad: 60000 }), l('EJ-A2', P.soyaA, 'materia_prima', 220000, { silo_id: S('SOYA-B'), seguridad: 60000 }), l('EJ-B1', P.soyaB, 'materia_prima', 120000, { silo_id: S('SOYA-C') }),
-        l('EJ-SE1', P.sesamo, 'aditivo', 120000, { silo_id: S('GAL-1') }), l('EJ-MU1', P.mungo, 'aditivo', 38000, { silo_id: S('GAL-2') }), l('EJ-EX1', P.expeller, 'aditivo', 22000, { silo_id: S('GAL-3') }), l('EJ-EX2', P.expeller, 'aditivo', 20000, { silo_id: S('GAL-3'), estado: 'retenido' }),
-        l('EJ-HX1', P.ext, 'subproducto', 6999.6, { silo_id: S('EXT-1') }), l('EJ-HX2', P.ext, 'subproducto', 0.4, { silo_id: S('EXT-1') }), l('EJ-DE1', P.desc, 'subproducto', 8000, { silo_id: S('DES-1') }),
-        l('EJ-H1', P.harina, T, 22000, { silo_id: S('TK-1') }), l('EJ-H2', P.harina, T, 21000, { silo_id: S('TK-2') }), l('EJ-H3', P.harina, T, 21000, { silo_id: S('TK-3') }), l('EJ-H4', P.harina, T, 11000, { silo_id: S('TK-4'), estado: 'en_produccion', vence: null }), l('EJ-HS1', P.harina, T, 10000, saco(10000, 'Nave 2')),
-        l('EJ-L1', P.c1, T, 40000, saco(40000, 'Nave 1')), l('EJ-L2', P.c1, T, 12000, saco(12000, 'Nave 3')), l('EJ-L3', P.c12, T, 8000, saco(8000, 'Nave 1')), l('EJ-L4', P.c2, T, 14000, saco(14000, 'Nave 3')), l('EJ-L5', P.c3, T, 15200, saco(15200, 'Nave 2')), l('EJ-L6', P.c21, T, 800, saco(800, 'Nave 1', { estado: 'retenido', vence: (0, panelFicticio_ts_1.mas)(hoy, -5), fecha: (0, panelFicticio_ts_1.mas)(hoy, -185) })),
-    ], de = (c) => lotes.find((y) => y.codigo === c), hora = (d, h = 15) => `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${String(h).padStart(2, '0')}:00:00Z`;
-    const mov = (codigo, k, kg, en, y = {}) => ({ id: `${codigo}-${k}`, tipo: de(codigo).origen === 'recepcion' ? 'recepcion' : 'produccion', kg, unidades: null, en, corrige: null, conteo: false, ...y });
-    const kardex = new Map(lotes.map((y) => [y.id, y.origen === 'recepcion' ? [mov(y.codigo, 1, y.kg + 50000, y.creado), mov(y.codigo, 2, -50000, hora(1), { tipo: 'consumo' })] : [mov(y.codigo, 1, y.kg, y.creado)]]));
-    kardex.set(de('EJ-H1').id, [mov('EJ-H1', 1, 22000, hora(4)), mov('EJ-H1', 2, 1500, hora(2)), mov('EJ-H1', 3, -1500, hora(1), { corrige: 'EJ-H1-2' })]);
-    const dias = Array.from({ length: 30 }, (_, i) => (0, panelFicticio_ts_1.mas)(hoy, -i - 1)), consumos = dias.flatMap((fecha, i) => [{ producto_id: P.soyaA, fecha, kg: 20000, estimado: true, linea_id: H }, { producto_id: P.soyaA, fecha, kg: 10000, estimado: false, linea_id: H }, { producto_id: P.soyaB, fecha, kg: i % 7 === 6 ? 0 : 14000, estimado: false, linea_id: L }, { producto_id: P.sesamo, fecha, kg: 1500, estimado: false, linea_id: H }, { producto_id: P.expeller, fecha, kg: 3000, estimado: false, linea_id: H }]).filter((c) => c.kg);
-    const analizados = ['EJ-H1', 'EJ-H2', 'EJ-HS1', 'EJ-L1', 'EJ-L3', 'EJ-L4', 'EJ-L5', 'EJ-L6'], almacen = {
-        ...x.almacen, lotes, sitios, consumos, movimientos: [...kardex].flatMap(([k, ms]) => { const s = lotes.find((y) => y.id === k).silo_id; return s ? ms.filter((m) => Date.parse(m.en) > Date.parse(ahora) - 8 * 86_400_000).map((m) => ({ lugar: s, en: m.en, kg: m.kg })) : []; }), medidas: [{ lote_id: de('EJ-L1').id, en: hora(0, 13), kg: 39950, libros: 40000, metodo: 'Conteo de sacos', fisica: true, responsable: 'Persona de ejemplo' }],
-        controles: new Map([[S('DES-1'), [{ en: hora(0, 12), medido: null, responsable: 'Persona de ejemplo', metodo: 'Peso anotado en el conteo', aproximado: false }]]]),
-        calidad: { ...x.almacen.calidad, analisis: new Map(analizados.map((c) => [de(c).id, { n: 1, ultimo: hora(3), fuera: c === 'EJ-L6' ? 1 : 0 }])), certificados: new Map(), retenciones: [], tardias: [{ lote_id: de('EJ-H1').id, en: hora(2), kg: 1500, anulada: { en: hora(1), kg: 1500 } }], entradas: new Map() },
-        conteo: { ...x.almacen.conteo, semanal: [] },
-        valor: { lotes: [{ lote_id: de('EJ-A1').id, precio_t: 3000, moneda: 'BOB', de: 'Compra 1' }, { lote_id: de('EJ-SE1').id, precio_t: 700, moneda: 'USD', de: 'Compra 2' }], productos: [{ producto_id: P.c1, usd_t: 500, mes: `${(0, panelFicticio_ts_1.mas)(hoy, -40).slice(0, 7)}-01` }] },
-        detalle: { reservas: new Map([[de('EJ-MU1').id, 8000], [de('EJ-EX2').id, 5000]]), kardex, recepciones: new Map(lotes.filter((y) => y.origen === 'recepcion').map((y, i) => [y.id, [{ fecha: y.creado, proveedor: `Proveedor de ejemplo ${(i % 3) + 1}`, guia: `G-EJ-${i + 1}`, neto: y.kg + 50000, control: i % 2 === 0 }]])), decisiones: new Map([[de('EJ-EX2').id, { estado: 'retenido', en: hora(2), quien: 'Persona de Calidad', motivo: 'Humedad por revisar', automatico: false }], [de('EJ-H1').id, { estado: 'liberado', en: hora(3), quien: 'Persona de Calidad', motivo: null, automatico: false }]]),
-            lineas: [{ id: H, codigo: 'harina', nombre: 'Harina integral', producto_id: P.harina, materia_id: P.soyaA, sitios: [S('SOYA-A'), S('SOYA-B'), S('GAL-1'), S('GAL-2'), S('GAL-3')], rendimiento: 97 }, { id: L, codigo: 'leche', nombre: 'Soya para leche', producto_id: P.leche, materia_id: P.soyaB, sitios: [S('SOYA-C')], rendimiento: 98 }], plan: { formulas: [{ linea_id: L, producto_id: null, partes: [{ producto_id: P.soyaB, pct: 100 }] }], dias: Array.from({ length: 14 }, (_, i) => ({ linea_id: L, producto_id: P.leche, fecha: (0, panelFicticio_ts_1.mas)(hoy, i + 1), kg: 14700 })) } },
+exports.materialesFicticio = materialesFicticio;
+const panelFicticio_ts_1 = require(55);
+const resumenFicticio_ts_1 = require(56);
+function materialesFicticio(hoy) {
+    const r = (0, resumenFicticio_ts_1.resumenFicticio)(hoy), { P, almacen } = r, H = r.x.c.ids.H, L = r.x.c.ids.L, dias = Array.from({ length: 30 }, (_, i) => (0, panelFicticio_ts_1.mas)(hoy, -i - 1)), prov = (n) => `00000000-0000-4000-9000-0000000009${String(n).padStart(2, '0')}`;
+    const usos = almacen.consumos.map((c) => ({ ...c, clase: 'materia_prima', turno_id: c.linea_id === H ? `tH-${c.fecha}` : `tL-${c.fecha}`, en: `${c.fecha}T20:00:00Z` }));
+    const turnos = dias.flatMap((fecha, i) => [{ id: `tH-${fecha}`, fecha, linea_id: H, estado: i ? 'aprobado' : 'cerrado', turno: 'Noche', jefe: 'Jefatura de ejemplo', producido: 33000, lotes: ['EJ-H1'] }, { id: `tL-${fecha}`, fecha, linea_id: L, estado: 'aprobado', turno: 'Día', jefe: 'Jefatura de ejemplo 2', producido: 13720, lotes: [] }]);
+    const rec = (n, producto_id, p, neto, y = {}) => ({ id: `r${n}`, fecha: `${(0, panelFicticio_ts_1.mas)(hoy, -n)}T14:00:00Z`, producto_id, proveedor_id: prov(p), proveedor: `Proveedor de ejemplo ${p}`, tercero_id: `ter-${p}`, neto, estado: 'cerrada', decision: 'aceptada', guia: `G-EJ-${n}`, lote_id: null, resultados: [], ...y });
+    const abasto = {
+        usos, turnos, lineas: [{ id: H, nombre: 'Harina integral', producto_id: P.harina, materia_id: P.soyaA, porDia: false, nominal: 2000, factor: 0.8, rendimiento: 97, rechazo: null }, { id: L, nombre: 'Soya para leche', producto_id: P.leche, materia_id: P.soyaB, porDia: true, nominal: 1000, factor: null, rendimiento: 98, rechazo: 2 }],
+        arribos: [{ producto_id: P.soyaA, fecha: (0, panelFicticio_ts_1.mas)(hoy, 9), kg: 90000, proveedor: 'Proveedor de ejemplo 1' }, { producto_id: P.sesamo, fecha: (0, panelFicticio_ts_1.mas)(hoy, -2), kg: 5000, proveedor: null }],
+        ordenes: [{ id: 'o1', numero: 'OC-EJ-1', proveedor: 'Proveedor de ejemplo 1', tercero_id: 'ter-1', categoria: 'soya', fecha: (0, panelFicticio_ts_1.mas)(hoy, -20), espera: (0, panelFicticio_ts_1.mas)(hoy, -3), estado: 'aprobada', aprobada: `${(0, panelFicticio_ts_1.mas)(hoy, -19)}T15:00:00Z`, lineas: [{ texto: 'Soya a granel', unidad: 't', pedido: 100, recibido: 60 }], ultima: (0, panelFicticio_ts_1.mas)(hoy, -5) }, { id: 'o2', numero: 'OC-EJ-2', proveedor: 'Proveedor de ejemplo 2', tercero_id: 'ter-2', categoria: 'aditivos', fecha: (0, panelFicticio_ts_1.mas)(hoy, -15), espera: (0, panelFicticio_ts_1.mas)(hoy, -6), estado: 'cerrada', aprobada: null, lineas: [{ texto: 'Sésamo', unidad: 't', pedido: 20, recibido: 20 }], ultima: (0, panelFicticio_ts_1.mas)(hoy, -7) }],
+        recepciones: [rec(2, P.soyaA, 1, 30000, { lote_id: r.de('EJ-A1').id, resultados: [{ que: 'Humedad', valor: 12.5 }] }), rec(4, P.soyaA, 1, 30000), rec(6, P.soyaA, 2, 20000, { decision: 'rechazada', estado: 'rechazada' }), rec(8, P.soyaA, 2, null, { decision: null, estado: 'en_planta' }), rec(7, P.sesamo, 2, 20000, { decision: null })],
+        his: { producto_id: P.ext, movimientos: dias.flatMap((fecha) => [{ fecha, tipo: 'produccion', kg: 200 }, { fecha, tipo: 'consumo', kg: -150 }, { fecha, tipo: 'anulacion_consumo', kg: 50 }]), pendiente: { total: 6000, tope: 6000, silo: 'EXT-1', silo_soya: 'SOYA-A', soya: 260000, turnos: [{ id: 'p1', fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), turno: 'Noche', responsable: 'Jefatura de ejemplo', kg: 6000 }] } },
+        precios: [{ producto_id: P.soyaA, precio_t: 3000, moneda: 'BOB', tipo: 'aprobado', de: 'Compra 1', revisar: null }], veCostos: true, limites: [{ producto_id: P.soyaA, nombre: 'Humedad', unidad: '%', minimo: null, maximo: 13, retiene: true }], resultados: new Map(), bultos: [],
     };
-    const existencias = lotes.filter((y) => y.clase === T).map((y) => { const mal = y.estado !== 'liberado', reserva = y.codigo === 'EJ-L1' ? 5000 : 0; return { ...x.existencias[0], lote_id: y.id, codigo: y.codigo, producto_id: y.producto_id, producto: y.producto, presentacion: y.presentacion, kg_unidad: 50, nave: y.nave, vence: y.vence, impedimento: !mal ? null : y.estado === 'retenido' ? 'Retenido' : 'En producción', fisico_kg: y.kg, retenido_kg: mal ? y.kg : 0, reservado_kg: reserva, disponible_kg: mal ? 0 : y.kg - reserva, en_carga_kg: 0, sin_respaldo_kg: 0 }; });
-    const venta = (k, d, producto_id, y) => ({ ...x.compromisos[0], id: id(300 + k), linea_id: id(400 + k), venta: `PED-EJ-${k}`, cliente: `Cliente de ejemplo ${k}`, producto_id, producto: NOMBRE[producto_id], presentacion: 'saco_50', fecha: (0, panelFicticio_ts_1.mas)(hoy, d), reservado_kg: 0, por_reservar_kg: 0, disponible_kg: 0, faltante_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, ...y });
-    const compromisos = [venta(1, -2, P.c1, { reservado_kg: 5000, por_reservar_kg: 25000, disponible_kg: 25000 }), venta(2, 4, P.harina, { por_reservar_kg: 120000, disponible_kg: 10000, faltante_kg: 46000, por_liberar_kg: 11000, por_producir_kg: 35000 }), venta(3, 9, P.leche, { por_reservar_kg: 10000, disponible_kg: 10000 }), venta(4, 26, P.c3, { por_reservar_kg: 40000, disponible_kg: 15200, faltante_kg: 24800, por_producir_kg: 24800 })];
-    const silo = (c, kg) => ({ ...x.inventario.silos.silos[0], id: S(c), codigo: c, capacidad_kg: 21500, capacidad_nominal_kg: 21500, saldo_kg: kg, control: null }), control = (c, d, h, kg, libros, tipo) => ({ silo_id: S(c), codigo: c, contado_en: hora(d, h), fisico_kg: kg, libros_kg: libros, control: tipo });
-    const inventario = { ...x.inventario, silos: { ...x.inventario.silos, silos: [silo('TK-1', 22000), silo('TK-2', 21000), silo('TK-3', 21000), silo('TK-4', 11000)] }, confiabilidad: { ...x.inventario.confiabilidad, silos: [control('DES-1', 0, 12, 7985, 8000, 'conteo'), control('TK-1', 6, 12, 0, 0, 'cierre')] }, existencias, compromisos, materias: [{ productoId: P.soyaA, arribos: [{ id: id(501), producto_id: P.soyaA, fecha: (0, panelFicticio_ts_1.mas)(hoy, 9), kg: 90000, proveedor: 'Proveedor de ejemplo 1', nota: null }], atrasados: [] }], bases: new Map([[P.harina, P.harina], ...[P.leche, P.c1, P.c12, P.c2, P.c21, P.c3].map((q) => [q, P.leche])]), nombres: new Map(Object.entries(NOMBRE)), leido: ahora };
-    return { x, P, almacen, inventario, de, panel: (y = {}) => x.panel({ inventario, almacen, ...y }) };
+    const panel = (y = {}, a = {}, z = {}) => r.panel({ almacen: { ...almacen, ...a, abasto: { ...abasto, ...y } }, ...z });
+    return { ...r, abasto, panel, H, L };
 }
 
 },
-51:(module,exports,require)=>{"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.almacenFicticio = almacenFicticio;
-const centroFicticio_ts_1 = require(52);
-const panelFicticio_ts_1 = require(53);
-const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-function almacenFicticio(hoy) {
-    const c = (0, centroFicticio_ts_1.centroFicticio)(hoy), f = c.f, ahora = `${hoy}T21:00:00Z`, P = { harina: f.ids.P1, soya: id(701), adicion: id(702), segunda: id(703), his: id(704), descarte: id(705) }, S = { t1: id(711), t2: id(712), t3: id(713), soya1: id(714), soya2: id(715), gal: id(716), his: id(717), des: id(718) };
-    let n = 720;
-    const l = (codigo, producto_id, producto, clase, estado, kg, x = {}) => { const fecha = x.fecha ?? (0, panelFicticio_ts_1.mas)(hoy, -2), presentacion = x.presentacion ?? (clase === 'terminado' ? 'saco_50' : 'granel'); return { id: id(++n), codigo, producto_id, producto, clase, estado, origen: 'produccion', presentacion, kg, unidades: presentacion === 'saco_50' ? kg / 50 : null, silo_id: null, nave: null, fecha, vence: clase === 'terminado' ? (0, panelFicticio_ts_1.mas)(fecha, 180) : null, creado: `${fecha}T20:00:00Z`, turno: true, deLote: false, ...x }; };
-    const H = 'Harina de ejemplo', T = 'terminado', lotes = [
-        l('EJ-G1', P.harina, H, T, 'liberado', 22000, { presentacion: 'granel', silo_id: S.t1 }), l('EJ-G2', P.harina, H, T, 'liberado', 10000, { presentacion: 'granel', silo_id: S.t2 }), l('EJ-G3', P.harina, H, T, 'en_analisis', 12000, { presentacion: 'granel', silo_id: S.t3 }),
-        l('EJ-S1', P.harina, H, T, 'liberado', 19000, { nave: 'Nave 1', deLote: true, fecha: (0, panelFicticio_ts_1.mas)(hoy, -9) }), l('EJ-S2', P.harina, H, T, 'liberado', 6000, { nave: 'Nave 2', turno: false, vence: (0, panelFicticio_ts_1.mas)(hoy, 20), fecha: (0, panelFicticio_ts_1.mas)(hoy, -40) }), l('EJ-S3', P.harina, H, T, 'en_analisis', 14000, { nave: 'Nave 2' }), l('EJ-S4', P.harina, H, T, 'retenido', 6000, { vence: null, fecha: (0, panelFicticio_ts_1.mas)(hoy, -12) }),
-        l('EJ-MP1', P.soya, 'Soya de ejemplo', 'materia_prima', 'liberado', 30000, { origen: 'recepcion', silo_id: S.soya1, turno: false }), l('EJ-MP2', P.soya, 'Soya de ejemplo', 'materia_prima', 'en_analisis', 9000, { origen: 'recepcion', silo_id: S.soya1, turno: false }),
-        l('EJ-AD1', P.adicion, 'Adición de ejemplo', 'aditivo', 'liberado', 5000, { origen: 'recepcion', silo_id: S.gal, turno: false }), l('EJ-AD2', P.segunda, 'Segunda adición de ejemplo', 'aditivo', 'retenido', 2000, { origen: 'recepcion', silo_id: S.gal, turno: false }),
-        l('EJ-HIS', P.his, 'Extraído de ejemplo', 'subproducto', 'liberado', 1500, { silo_id: S.his }), l('EJ-DES', P.descarte, 'Descarte de ejemplo', 'subproducto', 'liberado', 700, { silo_id: S.des }), l('EJ-CERO', P.soya, 'Soya de ejemplo', 'materia_prima', 'liberado', 0, { silo_id: S.soya2 }),
-    ];
-    const de = (codigo) => lotes.find((x) => x.codigo === codigo), sitio = (i, codigo, tipo, capacidad, x = {}) => ({ id: i, codigo, nombre: null, tipo, capacidad, producto_id: null, producto: null, harina: false, virtual: false, ...x });
-    const almacen = {
-        lotes, sitios: [sitio(S.t1, 'SILO-1', 'silo', 20000, { harina: true }), sitio(S.t2, 'SILO-2', 'silo', 20000, { harina: true }), sitio(S.t3, 'SILO-3', 'silo', 20000, { harina: true }), sitio(S.soya1, 'SOYA-1', 'silo', 100000), sitio(S.soya2, 'SOYA-2', 'silo', 100000), sitio(S.gal, 'GALPON-1', 'almacen', 200000), sitio(S.his, 'HIS-1', 'silo', null, { virtual: true }), sitio(S.des, 'DESC-1', 'silo', null, { producto: 'Descarte de ejemplo' })],
-        consumos: [...[0, 1, 2, 3, 4].map((d) => ({ producto_id: P.soya, fecha: (0, panelFicticio_ts_1.mas)(hoy, -d), kg: 10000 })), { producto_id: P.soya, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), kg: -3000 }, ...[1, 3].map((d) => ({ producto_id: P.adicion, fecha: (0, panelFicticio_ts_1.mas)(hoy, -d), kg: 1000 })), { producto_id: P.his, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), kg: 500 }],
-        calidad: {
-            analisis: new Map([[de('EJ-G1').id, { n: 1, ultimo: ahora, fuera: 0 }], [de('EJ-G2').id, { n: 1, ultimo: ahora, fuera: 0 }], [de('EJ-S1').id, { n: 2, ultimo: ahora, fuera: 0 }], [de('EJ-S3').id, { n: 1, ultimo: ahora, fuera: 1 }]]), certificados: new Map([[de('EJ-S1').id, { numero: 'COA-EJ-1', emitido: ahora }]]),
-            cambios: [['a', 0, 10], ['b', 0, 30], ['c', 0, 20]].flatMap(([k, x, y]) => [{ lote_id: String(k), de: 'en_produccion', a: 'en_analisis', en: new Date(Date.parse(ahora) - 90 * 3_600_000 + Number(x)).toISOString(), automatico: true }, { lote_id: String(k), de: 'en_analisis', a: 'liberado', en: new Date(Date.parse(ahora) - 90 * 3_600_000 + Number(y) * 3_600_000).toISOString(), automatico: false }]),
-            retenciones: [], bloquea: false, cuarentena: false, semanas: [{ desde: (0, panelFicticio_ts_1.mas)(hoy, -7), n: 4, fuera: 1 }], tardias: [{ lote_id: de('EJ-G1').id, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T18:00:00Z`, kg: 3000, anulada: { en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:00:00Z`, kg: 3000 } }, { lote_id: de('EJ-G2').id, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:05:00Z`, kg: 1200, anulada: null }], entradas: new Map([[de('EJ-G2').id, `${hoy}T22:00:00Z`]]),
-        },
-        conteo: { general: [], semanal: [{ silo_id: S.t2, semana: (0, panelFicticio_ts_1.mas)(hoy, -7), estado: 'aprobado', en: `${(0, panelFicticio_ts_1.mas)(hoy, -3)}T12:00:00Z`, dif_pct: -1.5 }, { silo_id: S.t3, semana: (0, panelFicticio_ts_1.mas)(hoy, -7), estado: 'ok', en: `${(0, panelFicticio_ts_1.mas)(hoy, -3)}T12:00:00Z`, dif_pct: 0 }], ajustes: 1, respaldo: false, cierres: c.centro.cierresDia ?? null, cierreDesde: c.centro.cierreDesde ?? new Map(), cargas: [{ situacion: 'cargado', mision: 'VIAJE-EJ-1', kg: 5000 }, { situacion: 'transito', mision: 'VIAJE-EJ-2', kg: 25000 }] },
-        // SILO-3 se contó y no se movió. SILO-2 se contó y después entró producto. GALPON-1 solo se declaró vacío y volvió a recibir.
-        movimientos: [{ lugar: S.t2, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:05:00Z`, kg: 1200 }, { lugar: S.gal, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T12:00:00Z`, kg: 5000 }], medidas: [],
-        controles: new Map([[S.t2, 3], [S.t3, 3], [S.soya1, 20]].map(([s, dias]) => [String(s), [{ en: `${(0, panelFicticio_ts_1.mas)(hoy, -Number(dias))}T12:00:00Z`, medido: null, responsable: 'Persona de ejemplo', metodo: 'Altura medida en el silo', aproximado: false }]])),
-        valor: { lotes: [{ lote_id: de('EJ-MP1').id, precio_t: 2000, moneda: 'BOB', de: 'Compra 1' }], productos: [] },
-    };
-    const ex = (codigo, x) => { const y = de(codigo); return { lote_id: y.id, codigo, producto_id: y.producto_id, producto: y.producto, presentacion: y.presentacion, kg_unidad: 50, nave: y.nave, vence: y.vence, impedimento: null, fisico_kg: y.kg + (codigo === 'EJ-S1' ? 1000 : 0), retenido_kg: 0, reservado_kg: 0, disponible_kg: 0, en_carga_kg: 0, sin_respaldo_kg: 0, ...x }; };
-    const existencias = [ex('EJ-G1', { disponible_kg: 22000 }), ex('EJ-G2', { disponible_kg: 10000 }), ex('EJ-G3', { impedimento: 'En análisis', retenido_kg: 12000 }), ex('EJ-S1', { en_carga_kg: 1000, reservado_kg: 4000, disponible_kg: 15000 }), ex('EJ-S2', { disponible_kg: 6000 }), ex('EJ-S3', { impedimento: 'En análisis', retenido_kg: 14000 }), ex('EJ-S4', { impedimento: 'Retenido', retenido_kg: 6000 })];
-    const venta = (k, d, x) => ({ ...f.compromisos[0], id: id(760 + k), venta: `PED-EJ-${k}`, cliente: `Cliente de ejemplo ${k}`, producto_id: P.harina, producto: H, presentacion: 'saco_50', fecha: (0, panelFicticio_ts_1.mas)(hoy, d), tope_kg: 0, cargado_kg: 0, reservado_kg: 0, por_reservar_kg: 0, disponible_kg: 0, faltante_kg: 0, retenido_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, de_otros_kg: 0, ...x });
-    const compromisos = [venta(1, 3, { tope_kg: 14000, reservado_kg: 4000, por_reservar_kg: 10000, disponible_kg: 10000 }), venta(2, 10, { tope_kg: 14000, por_reservar_kg: 14000, disponible_kg: 6000, faltante_kg: 8000, por_liberar_kg: 8000 }), venta(3, 25, { tope_kg: 20000, por_reservar_kg: 20000, faltante_kg: 5000, por_producir_kg: 5000 })];
-    const control = (silo_id, codigo, dias, kg, libros, tipo = 'conteo') => ({ silo_id, codigo, contado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -dias)}T12:00:00Z`, fisico_kg: kg, libros_kg: libros, control: tipo });
-    const siloHarina = (i, sid, saldo) => ({ ...f.silos.silos[0], id: sid, codigo: `SILO-${i}`, capacidad_kg: 20000, saldo_kg: saldo, control: null });
-    const inventario = { silos: { ...f.silos, silos: [siloHarina(1, S.t1, 22000), siloHarina(2, S.t2, 10000), siloHarina(3, S.t3, 12000)] }, confiabilidad: { ...f.confiabilidad, silos: [control(S.t2, 'SILO-2', 3, 8600, 8800), control(S.t3, 'SILO-3', 3, 11880, 12000), control(S.soya1, 'SOYA-1', 20, 41000, 41000), control(S.gal, 'GALPON-1', 4, 0, 0, 'cierre')] }, existencias, compromisos, materias: [], bases: new Map([[P.harina, P.harina]]), nombres: new Map([[P.harina, H], [P.soya, 'Soya de ejemplo'], [P.adicion, 'Adición de ejemplo'], [P.his, 'Extraído de ejemplo']]), cuenta: false, leido: ahora };
-    const eslabon = (nivel, codigo, origen, kg, x = {}) => ({ nivel, lote_id: id(780 + nivel), codigo, producto: 'Soya de ejemplo', origen, fecha: (0, panelFicticio_ts_1.mas)(hoy, -5), kg, ...x });
-    const cadena = { lote: { id: de('EJ-S1').id, codigo: 'EJ-S1', producto: H, origen: 'produccion', estado: 'liberado', fecha: (0, panelFicticio_ts_1.mas)(hoy, -9), turno_id: null }, atras: [eslabon(1, 'EJ-G0', 'produccion', 20000, { para: ['EJ-S1'] }), eslabon(2, 'EJ-MP0', 'recepcion', 15000, { para: ['EJ-G0'] })], recepciones: [{ lote: 'EJ-MP0', fecha: (0, panelFicticio_ts_1.mas)(hoy, -12), proveedor: 'Proveedor de ejemplo', guia: 'G-EJ', placa: null, neto_kg: 15000 }], sin_origen: [{ codigo: 'EJ-INI', origen: 'inventario_inicial' }], adelante: [], despachos: [{ lote: 'EJ-S1', fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), mision: 'VIAJE-EJ-1', cliente: 'Cliente de ejemplo 1', placa: null, kg: 1000, por_texto: true }], ventas: null };
-    // Cada extrusora anotó su arranque a las 14:00 y la primera paró a las 16:30: a las 17:00 llevan 2,5 y 3 horas.
-    const { H: LH, E1, E2 } = c.ids, turno = c.turnosHoy(ahora).find((t) => t.linea_id === LH && t.estado === 'abierto').id, equipo = (e) => ({ equipo: e, desde: `${hoy}T18:00:00Z`, hasta: null, nominal: 750 });
-    const planta = { ...c.planta(ahora), tramos: new Map([[turno, [equipo(E1), equipo(E2)]]]), detenidas: new Map([[turno, [{ equipo: E1, desde: `${hoy}T20:30:00Z`, hasta: null }]]]), maquinas: [{ linea_id: LH, nombre: 'Extrusora de ejemplo 1', nominal: 750 }, { linea_id: LH, nombre: 'Extrusora de ejemplo 2', nominal: 750 }] };
-    const panel = (extra = {}) => ({ hoy, periodo: { clave: 'mes', comparar: 'anterior', desde: `${hoy.slice(0, 8)}01`, hasta: hoy, previo: null }, leido: ahora, planta, produccion: c.produccion(`${hoy.slice(0, 8)}01`, hoy), inventario, almacen, comercial: null, finanzas: null, pendientes: null, desempeno: null, fuentes: [], ...extra });
-    const ciego = { ...inventario, cuenta: true, silos: { ...inventario.silos, conteo_abierto: ahora } };
-    return { c, P, S, almacen, inventario, existencias, compromisos, cadena, panel, ciego, de, ahora, turno };
-}
-
-},
-52:(module,exports,require)=>{"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.centroFicticio = centroFicticio;
-const panelFicticio_ts_1 = require(53);
-const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-function centroFicticio(hoy) {
-    const f = (0, panelFicticio_ts_1.ficticio)(hoy), { H, L } = f.ids, E1 = id(801), E2 = id(802), S = { soya: id(811), a1: id(812), a2: id(813), his: id(814), t1: id(815) }, P = { harina: id(821), leche: id(822), c: [1, 2, 3, 4, 5, 6].map((n) => id(822 + n)), a1: id(831), a2: id(832) }, M = { partido: id(841), rechazo: id(842), granillo: id(843) };
-    const CLASES = ['Clase A', 'Clase A:B', 'Clase B', 'Clase B:A', 'Clase B:C', 'Clase C'], ultimo = (n) => id(100 + n);
-    const base = [
-        { n: 1, d: 0, l: 'H', kg: 0, estado: 'abierto', turno: 'Tarde', de: '14:00', a: '22:00' }, { n: 7, d: 0, l: 'H', kg: 9000, estado: 'cerrado', turno: 'Mañana', de: '06:00', a: '14:00' }, { n: 8, d: 0, l: 'L', kg: 0, estado: 'abierto', turno: 'Mañana', de: '08:00', a: '18:00' },
-        { n: 2, d: 1, l: 'H', kg: 16000, estado: 'aprobado', turno: 'Tarde', de: '14:00', a: '22:00' }, { n: 3, d: 1, l: 'L', kg: 6000, estado: 'aprobado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 4, d: 2, l: 'H', kg: 14000, estado: 'cerrado', turno: 'Noche', de: '22:00', a: '06:00' },
-        { n: 5, d: 2, l: 'L', kg: 6000, estado: 'aprobado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 6, d: 3, l: 'H', kg: 10000, estado: 'aprobado', turno: 'Mañana', de: '06:00', a: '14:00' }, { n: 9, d: 4, l: 'L', kg: 3000, estado: 'cerrado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 10, d: 4, l: 'H', kg: 0, estado: 'aprobado', turno: 'Mañana', de: '06:00', a: '14:00' },
-    ];
-    const lineaId = (l) => (l === 'H' ? H : L), nombre = (l) => (l === 'H' ? 'Harina integral' : 'Soya para leche'), directo = new Map([[10, 1200]]);
-    const turnos = base.map((t) => ({ ...f.turnos[0], id: ultimo(t.n), fecha: (0, panelFicticio_ts_1.mas)(hoy, -t.d), linea: nombre(t.l), linea_id: lineaId(t.l), codigo: t.l === 'H' ? 'harina' : 'leche', turno: t.turno, estado: t.estado, estimado: t.l === 'H', fuente: 'horario', horario_h: t.l === 'H' ? 8 : 10, marcha_h: t.l === 'H' ? 7 : 9, parada_min: t.n === 7 ? 35 : t.n === 3 ? 90 : 0, llenado_kg: t.l === 'H' ? t.kg : 0, envasado_kg: t.l === 'L' ? t.kg : directo.get(t.n) ?? 0 }));
-    const ev = (n, tipo, kg, x = {}) => ({ turno_id: ultimo(n), tipo, clase: null, destino: null, kg, estimada: false, peso_origen: tipo === 'envasado' ? 'nominal' : null, silo_id: null, lote_id: null, producto_id: null, motivo_id: null, ...x });
-    const harina = (n, kg) => [ev(n, 'consumo', kg * 0.72, { clase: 'materia_prima', silo_id: S.soya, estimada: true, asiento_estimado: true }), ev(n, 'consumo', kg * 0.12, { clase: 'aditivo', silo_id: S.a1 }), ev(n, 'consumo', kg * 0.05, { clase: 'aditivo', silo_id: S.a2 }), ev(n, 'consumo', n === 7 ? 1000 : kg * 0.13, { clase: 'subproducto', silo_id: S.his, estimada: true, asiento_estimado: true }), ev(n, 'llenado', kg, { silo_id: S.t1, estimada: true, lote_id: id(850 + n) })];
-    const leche = (n) => [ev(n, 'consumo', 9000, { clase: 'materia_prima', silo_id: S.soya }), ev(n, 'envasado', 3500, { producto_id: P.c[0], lote_id: id(850 + n) }), ev(n, 'envasado', 2000, { producto_id: P.c[2], lote_id: id(860 + n) }), ev(n, 'envasado', 500, { producto_id: P.c[2], lote_id: id(860 + n), peso_origen: 'pesado' }), ev(n, 'merma', 1700.2, { destino: 'his_ext', motivo_id: M.partido }), ev(n, 'merma', 850.1, { destino: 'his_ext', motivo_id: M.rechazo }), ev(n, 'merma', 449.7, { destino: 'descarte', motivo_id: M.granillo })];
-    const eventos = [...harina(7, 9000), ...harina(2, 16000), ...harina(4, 14000), ...harina(6, 10000), ev(10, 'consumo', 1250, { clase: 'materia_prima', silo_id: S.soya }), ev(10, 'envasado', 1200, { producto_id: P.harina, lote_id: id(870) }), ...leche(3), ...leche(5), ev(9, 'envasado', 3000, { producto_id: P.c[5], lote_id: id(869) })].map((e, i) => ({ ...e, id: id(900 + i) }));
-    // El silo ADIC-2 no tiene producto asignado: lo que salió de él se conoce por el lote que descontó cada registro. Uno tomó de dos lotes.
-    const deA2 = eventos.filter((e) => e.silo_id === S.a2), salidas = new Map(deA2.map((e, i) => [e.id, i ? [{ producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-1', kg: Number(e.kg) }] : [{ producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-1', kg: Number(e.kg) - 50 }, { producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-2', kg: 50 }]]));
-    /** Suma de los mismos registros, para cualquier tramo: así el día y el mes nunca salen de universos distintos. */
-    const resumen = (desde, hasta) => f.lineas.map((l) => {
-        const ts = turnos.filter((t) => t.linea_id === l.linea_id && t.fecha >= desde && t.fecha <= hasta), ids = new Set(ts.map((t) => t.id)), es = eventos.filter((e) => ids.has(e.turno_id)), kg = (g) => es.filter(g).reduce((s, e) => s + Number(e.kg), 0), aprobados = ts.filter((t) => t.estado === 'aprobado').length, dias = [...new Set(ts.map((t) => t.fecha))];
-        const sin = dias.filter((x) => { const d = ts.filter((t) => t.fecha === x && t.estado !== 'abierto'); return d.length > 0 && !es.some((e) => e.tipo === 'consumo' && d.some((t) => t.id === e.turno_id)); }).length;
-        return { ...l, turnos: ts.length, aprobados, provisionales: ts.length - aprobados, capacidad_kg_h: l.estimado ? 1500 : null, envasado_kg: kg((e) => e.tipo === 'envasado'), llenado_kg: kg((e) => e.tipo === 'llenado'), produccion_kg: kg((e) => e.tipo === (l.estimado ? 'llenado' : 'envasado')), materia_prima_kg: kg((e) => e.tipo === 'consumo'), soya_kg: kg((e) => e.tipo === 'consumo' && e.clase === 'materia_prima'), aditivos_kg: kg((e) => e.tipo === 'consumo' && e.clase === 'aditivo'),
-            his_ext_kg: kg((e) => e.tipo === 'merma' && e.destino === 'his_ext'), descarte_kg: kg((e) => e.tipo === 'merma' && e.destino === 'descarte'), merma_kg: kg((e) => e.tipo === 'merma'), dias_sin_cierre: l.estimado ? 0 : sin, rendimiento_pct: null, horas: { ...l.horas, fuente: 'horario', horario_h: ts.reduce((s, t) => s + Number(t.horario_h), 0), marcha_h: ts.filter((t) => t.estado !== 'abierto').reduce((s, t) => s + Number(t.marcha_h), 0), parada_min: ts.reduce((s, t) => s + Number(t.parada_min), 0) },
-            dias: dias.map((fecha) => ({ fecha, turnos: ts.filter((t) => t.fecha === fecha).length })), harina: l.estimado ? { ...l.harina, factor_en_uso: 0.8 } : null };
-    });
-    const lotesSueltos = [
-        { id: id(871), codigo: 'EJ-001', producto_id: P.harina, fecha_produccion: (0, panelFicticio_ts_1.mas)(hoy, -5), kg_producidos: 5000, creado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -5)}T19:00:00Z`, ajuste: 0, l: 'H' },
-        { id: id(872), codigo: 'EJ-002', producto_id: P.c[1], fecha_produccion: (0, panelFicticio_ts_1.mas)(hoy, -4), kg_producidos: 2500, creado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -4)}T15:00:00Z`, ajuste: 300, l: 'L' },
-    ];
-    const cumplir = (desde, hasta) => {
-        const en = (x) => x >= desde && x <= hasta, ts = turnos.filter((t) => en(t.fecha)).map((t) => { const real = eventos.filter((e) => e.turno_id === t.id && (e.tipo === 'envasado' || e.tipo === 'llenado')).reduce((s, e) => s + Number(e.kg), 0), b = base.find((x) => ultimo(x.n) === t.id); return { id: t.id, fecha: t.fecha, linea_id: t.linea_id, linea: t.linea, turno: t.turno, hora_inicio: b.de, hora_fin: b.a, estado: t.estado, meta_kg: b.d > 2 ? null : b.l === 'H' ? 10000 : 6000, real_kg: real }; });
-        const m = new Map(), sumar = (fecha, l, kg) => { const k = `${fecha}|${l}`, d = Math.round((Date.parse(hoy) - Date.parse(fecha)) / 86_400_000), x = m.get(k) ?? { fecha, linea_id: lineaId(l), linea: nombre(l), plan_kg: d > 2 ? null : l === 'H' ? 20000 : 6000, real_kg: 0 }; x.real_kg += kg; m.set(k, x); };
-        for (const t of ts)
-            sumar(t.fecha, t.linea_id === H ? 'H' : 'L', t.real_kg);
-        for (const x of lotesSueltos)
-            if (en(x.fecha_produccion))
-                sumar(x.fecha_produccion, x.l, x.kg_producidos);
-        return { dias: [...m.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)), turnos: ts, cambios: [] };
-    };
-    const par = (n, turno, motivo, tipo, d, de, a, x = {}) => { const t = turnos.find((y) => y.id === ultimo(turno)), inicio = `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${de}:00-04:00`, fin = `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${a}:00-04:00`; return { id: id(880 + n), turno_id: t.id, fecha: t.fecha, turno: t.turno, linea_id: t.linea_id, linea: t.linea, motivo, categoria: null, tipo, equipo_id: null, equipo: null, inicio, fin, abierta: false, minutos: (Date.parse(fin) - Date.parse(inicio)) / 60_000, nota: null, ...x }; };
-    const paradas = [par(1, 7, 'Falla eléctrica', 'no_planificada', 0, '10:00', '10:35', { equipo_id: E1, equipo: 'Extrusora de ejemplo 1' }), par(2, 2, 'Corte de energía', 'externa', 1, '16:00', '18:00'), par(3, 2, 'Falla mecánica', 'no_planificada', 1, '17:00', '17:30'), par(4, 6, 'Mantenimiento programado', 'planificada', 3, '08:00', '09:00'), par(5, 3, 'Cambio de clase', 'no_planificada', 1, '11:00', '12:30')];
-    const equipos = [{ id: E1, nombre: 'Extrusora de ejemplo 1' }, { id: E2, nombre: 'Extrusora de ejemplo 2' }].map((e) => ({ ...e, linea_id: H, capacidad: 750, enServicio: false, conHorometro: true, instalado: false }));
-    const productos = new Map([[P.harina, 'Harina de ejemplo'], [P.leche, 'Soya de ejemplo'], [P.a1, 'Adición de ejemplo'], [P.a2, 'Segunda adición de ejemplo'], ...P.c.map((x, i) => [x, CLASES[i]])]), silos = new Map([[S.soya, { codigo: 'SOYA-1', producto_id: null, producto: null }], [S.a1, { codigo: 'ADIC-1', producto_id: P.a1, producto: 'Adición de ejemplo' }], [S.a2, { codigo: 'ADIC-2', producto_id: null, producto: null }], [S.his, { codigo: 'HIS-1', producto_id: null, producto: null }], [S.t1, { codigo: 'SILO-1', producto_id: P.harina, producto: 'Harina de ejemplo' }]]);
-    const nombresLote = new Map([...new Set(eventos.map((e) => e.lote_id).filter((x) => !!x))].map((x, i) => [x, { codigo: `EJ-${101 + i}`, estado: i % 3 ? 'liberado' : 'en_analisis' }]));
-    const centro = { paradas, equipos, silos, nombresLote, productos, motivos: new Map([[M.partido, 'Grano partido'], [M.rechazo, 'Rechazo de selección'], [M.granillo, 'Granillo']]), clases: new Map([[H, []], [L, CLASES]]), formula: null, energia: 0, costos: [], cierres: new Map([[L, (0, panelFicticio_ts_1.mas)(hoy, -1)]]), salidas, iniciales: [{ codigo: 'EJ-INI', producto: 'Harina de ejemplo', linea_id: H, fecha: (0, panelFicticio_ts_1.mas)(hoy, -10), kg: 7000 }], cierreDesde: new Map([[L, (0, panelFicticio_ts_1.mas)(hoy, -20)]]),
-        // Ayer: hecho y por aprobar. Hace dos días: aprobado. Hace cuatro: nadie lo hizo. Hoy: todavía en plazo.
-        cierresDia: [{ linea_id: L, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), estado: 'registrado', registrado_en: `${hoy}T13:00:00Z` }, { linea_id: L, fecha: (0, panelFicticio_ts_1.mas)(hoy, -2), estado: 'aprobado', registrado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T13:00:00Z` }],
-        lotes: lotesSueltos.map((x) => ({ codigo: x.codigo, producto: productos.get(x.producto_id), linea_id: lineaId(x.l), fecha: x.fecha_produccion, kg: x.kg_producidos, registrado: x.creado_en, ajustes: x.ajuste })) };
-    const turnosHoy = (ahora) => base.map((t) => ({ id: ultimo(t.n), linea_id: lineaId(t.l), fecha: (0, panelFicticio_ts_1.mas)(hoy, -t.d), estado: t.estado, turno: t.turno, inicio: t.de, fin: t.a, abierto_en: `${(0, panelFicticio_ts_1.mas)(hoy, -t.d)}T${t.de}:00-04:00`, cerrado_en: t.estado === 'abierto' ? null : `${(0, panelFicticio_ts_1.mas)(hoy, t.a < t.de ? 1 - t.d : -t.d)}T${t.a}:00-04:00`, jefe: `Jefe de ejemplo ${t.n % 2 ? 1 : 2}`, devuelto: false, tardio: false })).filter((t) => Date.parse(t.abierto_en) <= Date.parse(ahora) || t.fecha < hoy);
-    const planta = (ahora) => ({ dia: hoy, ahora, resumen: resumen(hoy, hoy), turnos: turnosHoy(ahora), ultimos: new Map([[H, new Date(Date.parse(ahora) - 70 * 60_000).toISOString()], [L, new Date(Date.parse(ahora) - 5 * 3_600_000).toISOString()]]), plan: new Map([[H, 20000], [L, 6000]]), paradas: new Map([[ultimo(7), { min: 35, abierta: false }], [ultimo(1), { min: 30, abierta: true }]]), anotado: new Map(eventos.filter((e) => e.tipo === 'llenado').map((e) => [e.turno_id, Number(e.kg)])), marcha: new Map(), enPrueba: new Set([H]) });
-    const manoObra = turnos.map((t, i) => ({ ...f.manoObra.turnos[0], turno_id: t.id, fecha: t.fecha, estado: t.estado, linea_id: t.linea_id, linea: t.linea, estimado: t.estimado, horario: t.turno, equipo: `Grupo ${(i % 2) + 1}`, jefe: `Jefe de ejemplo ${(i % 2) + 1}` }));
-    const produccion = (desde, hasta) => ({ lineas: resumen(desde, hasta), previas: [], turnos: turnos.filter((t) => t.fecha >= desde && t.fecha <= hasta), eventos: eventos.filter((e) => turnos.some((t) => t.id === e.turno_id && t.fecha >= desde && t.fecha <= hasta)), proceso: [], cumplimiento: cumplir(desde, hasta), manoObra });
-    return { f, turnos, eventos, resumen, cumplir, paradas, equipos, centro, planta, produccion, manoObra, lotesSueltos, turnosHoy, ids: { H, L, E1, E2, S, P, M } };
-}
-
-},
-53:(module,exports,require)=>{"use strict";
+55:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mas = void 0;
 exports.ficticio = ficticio;
@@ -58369,7 +58717,160 @@ function ficticio(hoy) {
 }
 
 },
-54:(module,exports,require)=>{"use strict";
+56:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.resumenFicticio = resumenFicticio;
+const almacenFicticio_ts_1 = require(57);
+const panelFicticio_ts_1 = require(55);
+const id = (n) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
+function resumenFicticio(hoy) {
+    const x = (0, almacenFicticio_ts_1.almacenFicticio)(hoy), ahora = x.ahora, P = { harina: x.P.harina, leche: id(1), c1: id(2), c12: id(3), c2: id(4), c21: id(5), c3: id(6), soyaA: id(7), soyaB: id(8), sesamo: id(9), mungo: id(10), expeller: id(11), ext: id(12), desc: id(13) }, H = x.c.ids.H, L = x.c.ids.L;
+    const sitio = (n, codigo, tipo, capacidad, y = {}) => ({ id: id(100 + n), codigo, nombre: null, tipo, capacidad, producto_id: null, producto: null, harina: false, virtual: false, ...y });
+    const sitios = [1, 2, 3, 4].map((n) => sitio(n, `TK-${n}`, 'silo', 21500, { harina: true })).concat([sitio(5, 'SOYA-A', 'silo', 500000), sitio(6, 'SOYA-B', 'silo', 500000), sitio(7, 'SOYA-C', 'silo', 500000), sitio(8, 'GAL-1', 'almacen', 200000), sitio(9, 'GAL-2', 'almacen', 200000), sitio(10, 'GAL-3', 'almacen', 200000), sitio(11, 'EXT-1', 'silo', null, { virtual: true }), sitio(12, 'DES-1', 'silo', null, { producto: 'Descarte de ejemplo' })]), S = (c) => sitios.find((s) => s.codigo === c).id;
+    const NOMBRE = { [P.harina]: 'Harina de catálogo', [P.leche]: 'Soya leche de catálogo', [P.c1]: 'Soya C-1', [P.c12]: 'Soya C-1:C-2', [P.c2]: 'Soya C-2', [P.c21]: 'Soya C-2:C-1', [P.c3]: 'Soya C-3', [P.soyaA]: 'Soya tipo industria', [P.soyaB]: 'Soya hilum claro', [P.sesamo]: 'Sésamo', [P.mungo]: 'Poroto mungo', [P.expeller]: 'Expeller de maní', [P.ext]: 'Extraído de soya', [P.desc]: 'Descarte de soya' };
+    let n = 200;
+    const l = (codigo, producto_id, clase, kg, y = {}) => { const fecha = y.fecha ?? (0, panelFicticio_ts_1.mas)(hoy, -(n % 12) - 1), presentacion = y.presentacion ?? 'granel', comercial = { [P.c1]: 'C-1', [P.c12]: 'C-1:C-2', [P.c2]: 'C-2', [P.c21]: 'C-2:C-1', [P.c3]: 'C-3' }[producto_id] ?? null; return { id: id(++n), codigo, producto_id, producto: NOMBRE[producto_id], clase, estado: 'liberado', origen: clase === 'materia_prima' || clase === 'aditivo' ? 'recepcion' : 'produccion', presentacion, kg, unidades: presentacion === 'granel' ? null : kg / Number(presentacion.slice(5)), silo_id: null, nave: null, fecha, vence: clase === 'terminado' ? (0, panelFicticio_ts_1.mas)(fecha, 180) : null, creado: `${fecha}T15:00:00Z`, turno: clase === 'terminado', deLote: false, material: clase, comercial, base_id: comercial ? P.leche : null, seguridad: null, ...y }; };
+    const T = 'terminado', saco = (kg, nave, y = {}) => ({ presentacion: 'saco_50', unidades: kg / 50, nave, deLote: true, ...y });
+    const lotes = [
+        l('EJ-A1', P.soyaA, 'materia_prima', 260000, { silo_id: S('SOYA-A'), seguridad: 60000 }), l('EJ-A2', P.soyaA, 'materia_prima', 220000, { silo_id: S('SOYA-B'), seguridad: 60000 }), l('EJ-B1', P.soyaB, 'materia_prima', 120000, { silo_id: S('SOYA-C') }),
+        l('EJ-SE1', P.sesamo, 'aditivo', 120000, { silo_id: S('GAL-1') }), l('EJ-MU1', P.mungo, 'aditivo', 38000, { silo_id: S('GAL-2') }), l('EJ-EX1', P.expeller, 'aditivo', 22000, { silo_id: S('GAL-3') }), l('EJ-EX2', P.expeller, 'aditivo', 20000, { silo_id: S('GAL-3'), estado: 'retenido' }),
+        l('EJ-HX1', P.ext, 'subproducto', 6999.6, { silo_id: S('EXT-1') }), l('EJ-HX2', P.ext, 'subproducto', 0.4, { silo_id: S('EXT-1') }), l('EJ-DE1', P.desc, 'subproducto', 8000, { silo_id: S('DES-1') }),
+        l('EJ-H1', P.harina, T, 22000, { silo_id: S('TK-1') }), l('EJ-H2', P.harina, T, 21000, { silo_id: S('TK-2') }), l('EJ-H3', P.harina, T, 21000, { silo_id: S('TK-3') }), l('EJ-H4', P.harina, T, 11000, { silo_id: S('TK-4'), estado: 'en_produccion', vence: null }), l('EJ-HS1', P.harina, T, 10000, saco(10000, 'Nave 2')),
+        l('EJ-L1', P.c1, T, 40000, saco(40000, 'Nave 1')), l('EJ-L2', P.c1, T, 12000, saco(12000, 'Nave 3')), l('EJ-L3', P.c12, T, 8000, saco(8000, 'Nave 1')), l('EJ-L4', P.c2, T, 14000, saco(14000, 'Nave 3')), l('EJ-L5', P.c3, T, 15200, saco(15200, 'Nave 2')), l('EJ-L6', P.c21, T, 800, saco(800, 'Nave 1', { estado: 'retenido', vence: (0, panelFicticio_ts_1.mas)(hoy, -5), fecha: (0, panelFicticio_ts_1.mas)(hoy, -185) })),
+    ], de = (c) => lotes.find((y) => y.codigo === c), hora = (d, h = 15) => `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${String(h).padStart(2, '0')}:00:00Z`;
+    const mov = (codigo, k, kg, en, y = {}) => ({ id: `${codigo}-${k}`, tipo: de(codigo).origen === 'recepcion' ? 'recepcion' : 'produccion', kg, unidades: null, en, corrige: null, conteo: false, ...y });
+    const kardex = new Map(lotes.map((y) => [y.id, y.origen === 'recepcion' ? [mov(y.codigo, 1, y.kg + 50000, y.creado), mov(y.codigo, 2, -50000, hora(1), { tipo: 'consumo' })] : [mov(y.codigo, 1, y.kg, y.creado)]]));
+    kardex.set(de('EJ-H1').id, [mov('EJ-H1', 1, 22000, hora(4)), mov('EJ-H1', 2, 1500, hora(2)), mov('EJ-H1', 3, -1500, hora(1), { corrige: 'EJ-H1-2' })]);
+    const dias = Array.from({ length: 30 }, (_, i) => (0, panelFicticio_ts_1.mas)(hoy, -i - 1)), consumos = dias.flatMap((fecha, i) => [{ producto_id: P.soyaA, fecha, kg: 20000, estimado: true, linea_id: H }, { producto_id: P.soyaA, fecha, kg: 10000, estimado: false, linea_id: H }, { producto_id: P.soyaB, fecha, kg: i % 7 === 6 ? 0 : 14000, estimado: false, linea_id: L }, { producto_id: P.sesamo, fecha, kg: 1500, estimado: false, linea_id: H }, { producto_id: P.expeller, fecha, kg: 3000, estimado: false, linea_id: H }]).filter((c) => c.kg);
+    const analizados = ['EJ-H1', 'EJ-H2', 'EJ-HS1', 'EJ-L1', 'EJ-L3', 'EJ-L4', 'EJ-L5', 'EJ-L6'], almacen = {
+        ...x.almacen, lotes, sitios, consumos, movimientos: [...kardex].flatMap(([k, ms]) => { const s = lotes.find((y) => y.id === k).silo_id; return s ? ms.filter((m) => Date.parse(m.en) > Date.parse(ahora) - 8 * 86_400_000).map((m) => ({ lugar: s, en: m.en, kg: m.kg })) : []; }), medidas: [{ lote_id: de('EJ-L1').id, en: hora(0, 13), kg: 39950, libros: 40000, metodo: 'Conteo de sacos', fisica: true, responsable: 'Persona de ejemplo' }],
+        controles: new Map([[S('DES-1'), [{ en: hora(0, 12), medido: null, responsable: 'Persona de ejemplo', metodo: 'Peso anotado en el conteo', aproximado: false }]]]),
+        calidad: { ...x.almacen.calidad, analisis: new Map(analizados.map((c) => [de(c).id, { n: 1, ultimo: hora(3), fuera: c === 'EJ-L6' ? 1 : 0 }])), certificados: new Map(), retenciones: [], tardias: [{ lote_id: de('EJ-H1').id, en: hora(2), kg: 1500, anulada: { en: hora(1), kg: 1500 } }], entradas: new Map() },
+        conteo: { ...x.almacen.conteo, semanal: [] },
+        valor: { lotes: [{ lote_id: de('EJ-A1').id, precio_t: 3000, moneda: 'BOB', de: 'Compra 1' }, { lote_id: de('EJ-SE1').id, precio_t: 700, moneda: 'USD', de: 'Compra 2' }], productos: [{ producto_id: P.c1, usd_t: 500, mes: `${(0, panelFicticio_ts_1.mas)(hoy, -40).slice(0, 7)}-01` }] },
+        detalle: { reservas: new Map([[de('EJ-MU1').id, 8000], [de('EJ-EX2').id, 5000]]), kardex, recepciones: new Map(lotes.filter((y) => y.origen === 'recepcion').map((y, i) => [y.id, [{ fecha: y.creado, proveedor: `Proveedor de ejemplo ${(i % 3) + 1}`, guia: `G-EJ-${i + 1}`, neto: y.kg + 50000, control: i % 2 === 0 }]])), decisiones: new Map([[de('EJ-EX2').id, { estado: 'retenido', en: hora(2), quien: 'Persona de Calidad', motivo: 'Humedad por revisar', automatico: false }], [de('EJ-H1').id, { estado: 'liberado', en: hora(3), quien: 'Persona de Calidad', motivo: null, automatico: false }]]),
+            lineas: [{ id: H, codigo: 'harina', nombre: 'Harina integral', producto_id: P.harina, materia_id: P.soyaA, sitios: [S('SOYA-A'), S('SOYA-B'), S('GAL-1'), S('GAL-2'), S('GAL-3')], rendimiento: 97 }, { id: L, codigo: 'leche', nombre: 'Soya para leche', producto_id: P.leche, materia_id: P.soyaB, sitios: [S('SOYA-C')], rendimiento: 98 }], plan: { formulas: [{ linea_id: L, producto_id: null, partes: [{ producto_id: P.soyaB, pct: 100 }] }], dias: Array.from({ length: 14 }, (_, i) => ({ linea_id: L, producto_id: P.leche, fecha: (0, panelFicticio_ts_1.mas)(hoy, i + 1), kg: 14700 })) } },
+    };
+    const existencias = lotes.filter((y) => y.clase === T).map((y) => { const mal = y.estado !== 'liberado', reserva = y.codigo === 'EJ-L1' ? 5000 : 0; return { ...x.existencias[0], lote_id: y.id, codigo: y.codigo, producto_id: y.producto_id, producto: y.producto, presentacion: y.presentacion, kg_unidad: 50, nave: y.nave, vence: y.vence, impedimento: !mal ? null : y.estado === 'retenido' ? 'Retenido' : 'En producción', fisico_kg: y.kg, retenido_kg: mal ? y.kg : 0, reservado_kg: reserva, disponible_kg: mal ? 0 : y.kg - reserva, en_carga_kg: 0, sin_respaldo_kg: 0 }; });
+    const venta = (k, d, producto_id, y) => ({ ...x.compromisos[0], id: id(300 + k), linea_id: id(400 + k), venta: `PED-EJ-${k}`, cliente: `Cliente de ejemplo ${k}`, producto_id, producto: NOMBRE[producto_id], presentacion: 'saco_50', fecha: (0, panelFicticio_ts_1.mas)(hoy, d), reservado_kg: 0, por_reservar_kg: 0, disponible_kg: 0, faltante_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, ...y });
+    const compromisos = [venta(1, -2, P.c1, { reservado_kg: 5000, por_reservar_kg: 25000, disponible_kg: 25000 }), venta(2, 4, P.harina, { por_reservar_kg: 120000, disponible_kg: 10000, faltante_kg: 46000, por_liberar_kg: 11000, por_producir_kg: 35000 }), venta(3, 9, P.leche, { por_reservar_kg: 10000, disponible_kg: 10000 }), venta(4, 26, P.c3, { por_reservar_kg: 40000, disponible_kg: 15200, faltante_kg: 24800, por_producir_kg: 24800 })];
+    const silo = (c, kg) => ({ ...x.inventario.silos.silos[0], id: S(c), codigo: c, capacidad_kg: 21500, capacidad_nominal_kg: 21500, saldo_kg: kg, control: null }), control = (c, d, h, kg, libros, tipo) => ({ silo_id: S(c), codigo: c, contado_en: hora(d, h), fisico_kg: kg, libros_kg: libros, control: tipo });
+    const inventario = { ...x.inventario, silos: { ...x.inventario.silos, silos: [silo('TK-1', 22000), silo('TK-2', 21000), silo('TK-3', 21000), silo('TK-4', 11000)] }, confiabilidad: { ...x.inventario.confiabilidad, silos: [control('DES-1', 0, 12, 7985, 8000, 'conteo'), control('TK-1', 6, 12, 0, 0, 'cierre')] }, existencias, compromisos, materias: [{ productoId: P.soyaA, arribos: [{ id: id(501), producto_id: P.soyaA, fecha: (0, panelFicticio_ts_1.mas)(hoy, 9), kg: 90000, proveedor: 'Proveedor de ejemplo 1', nota: null }], atrasados: [] }], bases: new Map([[P.harina, P.harina], ...[P.leche, P.c1, P.c12, P.c2, P.c21, P.c3].map((q) => [q, P.leche])]), nombres: new Map(Object.entries(NOMBRE)), leido: ahora };
+    return { x, P, almacen, inventario, de, panel: (y = {}) => x.panel({ inventario, almacen, ...y }) };
+}
+
+},
+57:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.almacenFicticio = almacenFicticio;
+const centroFicticio_ts_1 = require(58);
+const panelFicticio_ts_1 = require(55);
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+function almacenFicticio(hoy) {
+    const c = (0, centroFicticio_ts_1.centroFicticio)(hoy), f = c.f, ahora = `${hoy}T21:00:00Z`, P = { harina: f.ids.P1, soya: id(701), adicion: id(702), segunda: id(703), his: id(704), descarte: id(705) }, S = { t1: id(711), t2: id(712), t3: id(713), soya1: id(714), soya2: id(715), gal: id(716), his: id(717), des: id(718) };
+    let n = 720;
+    const l = (codigo, producto_id, producto, clase, estado, kg, x = {}) => { const fecha = x.fecha ?? (0, panelFicticio_ts_1.mas)(hoy, -2), presentacion = x.presentacion ?? (clase === 'terminado' ? 'saco_50' : 'granel'); return { id: id(++n), codigo, producto_id, producto, clase, estado, origen: 'produccion', presentacion, kg, unidades: presentacion === 'saco_50' ? kg / 50 : null, silo_id: null, nave: null, fecha, vence: clase === 'terminado' ? (0, panelFicticio_ts_1.mas)(fecha, 180) : null, creado: `${fecha}T20:00:00Z`, turno: true, deLote: false, ...x }; };
+    const H = 'Harina de ejemplo', T = 'terminado', lotes = [
+        l('EJ-G1', P.harina, H, T, 'liberado', 22000, { presentacion: 'granel', silo_id: S.t1 }), l('EJ-G2', P.harina, H, T, 'liberado', 10000, { presentacion: 'granel', silo_id: S.t2 }), l('EJ-G3', P.harina, H, T, 'en_analisis', 12000, { presentacion: 'granel', silo_id: S.t3 }),
+        l('EJ-S1', P.harina, H, T, 'liberado', 19000, { nave: 'Nave 1', deLote: true, fecha: (0, panelFicticio_ts_1.mas)(hoy, -9) }), l('EJ-S2', P.harina, H, T, 'liberado', 6000, { nave: 'Nave 2', turno: false, vence: (0, panelFicticio_ts_1.mas)(hoy, 20), fecha: (0, panelFicticio_ts_1.mas)(hoy, -40) }), l('EJ-S3', P.harina, H, T, 'en_analisis', 14000, { nave: 'Nave 2' }), l('EJ-S4', P.harina, H, T, 'retenido', 6000, { vence: null, fecha: (0, panelFicticio_ts_1.mas)(hoy, -12) }),
+        l('EJ-MP1', P.soya, 'Soya de ejemplo', 'materia_prima', 'liberado', 30000, { origen: 'recepcion', silo_id: S.soya1, turno: false }), l('EJ-MP2', P.soya, 'Soya de ejemplo', 'materia_prima', 'en_analisis', 9000, { origen: 'recepcion', silo_id: S.soya1, turno: false }),
+        l('EJ-AD1', P.adicion, 'Adición de ejemplo', 'aditivo', 'liberado', 5000, { origen: 'recepcion', silo_id: S.gal, turno: false }), l('EJ-AD2', P.segunda, 'Segunda adición de ejemplo', 'aditivo', 'retenido', 2000, { origen: 'recepcion', silo_id: S.gal, turno: false }),
+        l('EJ-HIS', P.his, 'Extraído de ejemplo', 'subproducto', 'liberado', 1500, { silo_id: S.his }), l('EJ-DES', P.descarte, 'Descarte de ejemplo', 'subproducto', 'liberado', 700, { silo_id: S.des }), l('EJ-CERO', P.soya, 'Soya de ejemplo', 'materia_prima', 'liberado', 0, { silo_id: S.soya2 }),
+    ];
+    const de = (codigo) => lotes.find((x) => x.codigo === codigo), sitio = (i, codigo, tipo, capacidad, x = {}) => ({ id: i, codigo, nombre: null, tipo, capacidad, producto_id: null, producto: null, harina: false, virtual: false, ...x });
+    const almacen = {
+        lotes, sitios: [sitio(S.t1, 'SILO-1', 'silo', 20000, { harina: true }), sitio(S.t2, 'SILO-2', 'silo', 20000, { harina: true }), sitio(S.t3, 'SILO-3', 'silo', 20000, { harina: true }), sitio(S.soya1, 'SOYA-1', 'silo', 100000), sitio(S.soya2, 'SOYA-2', 'silo', 100000), sitio(S.gal, 'GALPON-1', 'almacen', 200000), sitio(S.his, 'HIS-1', 'silo', null, { virtual: true }), sitio(S.des, 'DESC-1', 'silo', null, { producto: 'Descarte de ejemplo' })],
+        consumos: [...[0, 1, 2, 3, 4].map((d) => ({ producto_id: P.soya, fecha: (0, panelFicticio_ts_1.mas)(hoy, -d), kg: 10000 })), { producto_id: P.soya, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), kg: -3000 }, ...[1, 3].map((d) => ({ producto_id: P.adicion, fecha: (0, panelFicticio_ts_1.mas)(hoy, -d), kg: 1000 })), { producto_id: P.his, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), kg: 500 }],
+        calidad: {
+            analisis: new Map([[de('EJ-G1').id, { n: 1, ultimo: ahora, fuera: 0 }], [de('EJ-G2').id, { n: 1, ultimo: ahora, fuera: 0 }], [de('EJ-S1').id, { n: 2, ultimo: ahora, fuera: 0 }], [de('EJ-S3').id, { n: 1, ultimo: ahora, fuera: 1 }]]), certificados: new Map([[de('EJ-S1').id, { numero: 'COA-EJ-1', emitido: ahora }]]),
+            cambios: [['a', 0, 10], ['b', 0, 30], ['c', 0, 20]].flatMap(([k, x, y]) => [{ lote_id: String(k), de: 'en_produccion', a: 'en_analisis', en: new Date(Date.parse(ahora) - 90 * 3_600_000 + Number(x)).toISOString(), automatico: true }, { lote_id: String(k), de: 'en_analisis', a: 'liberado', en: new Date(Date.parse(ahora) - 90 * 3_600_000 + Number(y) * 3_600_000).toISOString(), automatico: false }]),
+            retenciones: [], bloquea: false, cuarentena: false, semanas: [{ desde: (0, panelFicticio_ts_1.mas)(hoy, -7), n: 4, fuera: 1 }], tardias: [{ lote_id: de('EJ-G1').id, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T18:00:00Z`, kg: 3000, anulada: { en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:00:00Z`, kg: 3000 } }, { lote_id: de('EJ-G2').id, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:05:00Z`, kg: 1200, anulada: null }], entradas: new Map([[de('EJ-G2').id, `${hoy}T22:00:00Z`]]),
+        },
+        conteo: { general: [], semanal: [{ silo_id: S.t2, semana: (0, panelFicticio_ts_1.mas)(hoy, -7), estado: 'aprobado', en: `${(0, panelFicticio_ts_1.mas)(hoy, -3)}T12:00:00Z`, dif_pct: -1.5 }, { silo_id: S.t3, semana: (0, panelFicticio_ts_1.mas)(hoy, -7), estado: 'ok', en: `${(0, panelFicticio_ts_1.mas)(hoy, -3)}T12:00:00Z`, dif_pct: 0 }], ajustes: 1, respaldo: false, cierres: c.centro.cierresDia ?? null, cierreDesde: c.centro.cierreDesde ?? new Map(), cargas: [{ situacion: 'cargado', mision: 'VIAJE-EJ-1', kg: 5000 }, { situacion: 'transito', mision: 'VIAJE-EJ-2', kg: 25000 }] },
+        // SILO-3 se contó y no se movió. SILO-2 se contó y después entró producto. GALPON-1 solo se declaró vacío y volvió a recibir.
+        movimientos: [{ lugar: S.t2, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T19:05:00Z`, kg: 1200 }, { lugar: S.gal, en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T12:00:00Z`, kg: 5000 }], medidas: [],
+        controles: new Map([[S.t2, 3], [S.t3, 3], [S.soya1, 20]].map(([s, dias]) => [String(s), [{ en: `${(0, panelFicticio_ts_1.mas)(hoy, -Number(dias))}T12:00:00Z`, medido: null, responsable: 'Persona de ejemplo', metodo: 'Altura medida en el silo', aproximado: false }]])),
+        valor: { lotes: [{ lote_id: de('EJ-MP1').id, precio_t: 2000, moneda: 'BOB', de: 'Compra 1' }], productos: [] },
+    };
+    const ex = (codigo, x) => { const y = de(codigo); return { lote_id: y.id, codigo, producto_id: y.producto_id, producto: y.producto, presentacion: y.presentacion, kg_unidad: 50, nave: y.nave, vence: y.vence, impedimento: null, fisico_kg: y.kg + (codigo === 'EJ-S1' ? 1000 : 0), retenido_kg: 0, reservado_kg: 0, disponible_kg: 0, en_carga_kg: 0, sin_respaldo_kg: 0, ...x }; };
+    const existencias = [ex('EJ-G1', { disponible_kg: 22000 }), ex('EJ-G2', { disponible_kg: 10000 }), ex('EJ-G3', { impedimento: 'En análisis', retenido_kg: 12000 }), ex('EJ-S1', { en_carga_kg: 1000, reservado_kg: 4000, disponible_kg: 15000 }), ex('EJ-S2', { disponible_kg: 6000 }), ex('EJ-S3', { impedimento: 'En análisis', retenido_kg: 14000 }), ex('EJ-S4', { impedimento: 'Retenido', retenido_kg: 6000 })];
+    const venta = (k, d, x) => ({ ...f.compromisos[0], id: id(760 + k), venta: `PED-EJ-${k}`, cliente: `Cliente de ejemplo ${k}`, producto_id: P.harina, producto: H, presentacion: 'saco_50', fecha: (0, panelFicticio_ts_1.mas)(hoy, d), tope_kg: 0, cargado_kg: 0, reservado_kg: 0, por_reservar_kg: 0, disponible_kg: 0, faltante_kg: 0, retenido_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, de_otros_kg: 0, ...x });
+    const compromisos = [venta(1, 3, { tope_kg: 14000, reservado_kg: 4000, por_reservar_kg: 10000, disponible_kg: 10000 }), venta(2, 10, { tope_kg: 14000, por_reservar_kg: 14000, disponible_kg: 6000, faltante_kg: 8000, por_liberar_kg: 8000 }), venta(3, 25, { tope_kg: 20000, por_reservar_kg: 20000, faltante_kg: 5000, por_producir_kg: 5000 })];
+    const control = (silo_id, codigo, dias, kg, libros, tipo = 'conteo') => ({ silo_id, codigo, contado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -dias)}T12:00:00Z`, fisico_kg: kg, libros_kg: libros, control: tipo });
+    const siloHarina = (i, sid, saldo) => ({ ...f.silos.silos[0], id: sid, codigo: `SILO-${i}`, capacidad_kg: 20000, saldo_kg: saldo, control: null });
+    const inventario = { silos: { ...f.silos, silos: [siloHarina(1, S.t1, 22000), siloHarina(2, S.t2, 10000), siloHarina(3, S.t3, 12000)] }, confiabilidad: { ...f.confiabilidad, silos: [control(S.t2, 'SILO-2', 3, 8600, 8800), control(S.t3, 'SILO-3', 3, 11880, 12000), control(S.soya1, 'SOYA-1', 20, 41000, 41000), control(S.gal, 'GALPON-1', 4, 0, 0, 'cierre')] }, existencias, compromisos, materias: [], bases: new Map([[P.harina, P.harina]]), nombres: new Map([[P.harina, H], [P.soya, 'Soya de ejemplo'], [P.adicion, 'Adición de ejemplo'], [P.his, 'Extraído de ejemplo']]), cuenta: false, leido: ahora };
+    const eslabon = (nivel, codigo, origen, kg, x = {}) => ({ nivel, lote_id: id(780 + nivel), codigo, producto: 'Soya de ejemplo', origen, fecha: (0, panelFicticio_ts_1.mas)(hoy, -5), kg, ...x });
+    const cadena = { lote: { id: de('EJ-S1').id, codigo: 'EJ-S1', producto: H, origen: 'produccion', estado: 'liberado', fecha: (0, panelFicticio_ts_1.mas)(hoy, -9), turno_id: null }, atras: [eslabon(1, 'EJ-G0', 'produccion', 20000, { para: ['EJ-S1'] }), eslabon(2, 'EJ-MP0', 'recepcion', 15000, { para: ['EJ-G0'] })], recepciones: [{ lote: 'EJ-MP0', fecha: (0, panelFicticio_ts_1.mas)(hoy, -12), proveedor: 'Proveedor de ejemplo', guia: 'G-EJ', placa: null, neto_kg: 15000 }], sin_origen: [{ codigo: 'EJ-INI', origen: 'inventario_inicial' }], adelante: [], despachos: [{ lote: 'EJ-S1', fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), mision: 'VIAJE-EJ-1', cliente: 'Cliente de ejemplo 1', placa: null, kg: 1000, por_texto: true }], ventas: null };
+    // Cada extrusora anotó su arranque a las 14:00 y la primera paró a las 16:30: a las 17:00 llevan 2,5 y 3 horas.
+    const { H: LH, E1, E2 } = c.ids, turno = c.turnosHoy(ahora).find((t) => t.linea_id === LH && t.estado === 'abierto').id, equipo = (e) => ({ equipo: e, desde: `${hoy}T18:00:00Z`, hasta: null, nominal: 750 });
+    const planta = { ...c.planta(ahora), tramos: new Map([[turno, [equipo(E1), equipo(E2)]]]), detenidas: new Map([[turno, [{ equipo: E1, desde: `${hoy}T20:30:00Z`, hasta: null }]]]), maquinas: [{ linea_id: LH, nombre: 'Extrusora de ejemplo 1', nominal: 750 }, { linea_id: LH, nombre: 'Extrusora de ejemplo 2', nominal: 750 }] };
+    const panel = (extra = {}) => ({ hoy, periodo: { clave: 'mes', comparar: 'anterior', desde: `${hoy.slice(0, 8)}01`, hasta: hoy, previo: null }, leido: ahora, planta, produccion: c.produccion(`${hoy.slice(0, 8)}01`, hoy), inventario, almacen, comercial: null, finanzas: null, pendientes: null, desempeno: null, fuentes: [], ...extra });
+    const ciego = { ...inventario, cuenta: true, silos: { ...inventario.silos, conteo_abierto: ahora } };
+    return { c, P, S, almacen, inventario, existencias, compromisos, cadena, panel, ciego, de, ahora, turno };
+}
+
+},
+58:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.centroFicticio = centroFicticio;
+const panelFicticio_ts_1 = require(55);
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+function centroFicticio(hoy) {
+    const f = (0, panelFicticio_ts_1.ficticio)(hoy), { H, L } = f.ids, E1 = id(801), E2 = id(802), S = { soya: id(811), a1: id(812), a2: id(813), his: id(814), t1: id(815) }, P = { harina: id(821), leche: id(822), c: [1, 2, 3, 4, 5, 6].map((n) => id(822 + n)), a1: id(831), a2: id(832) }, M = { partido: id(841), rechazo: id(842), granillo: id(843) };
+    const CLASES = ['Clase A', 'Clase A:B', 'Clase B', 'Clase B:A', 'Clase B:C', 'Clase C'], ultimo = (n) => id(100 + n);
+    const base = [
+        { n: 1, d: 0, l: 'H', kg: 0, estado: 'abierto', turno: 'Tarde', de: '14:00', a: '22:00' }, { n: 7, d: 0, l: 'H', kg: 9000, estado: 'cerrado', turno: 'Mañana', de: '06:00', a: '14:00' }, { n: 8, d: 0, l: 'L', kg: 0, estado: 'abierto', turno: 'Mañana', de: '08:00', a: '18:00' },
+        { n: 2, d: 1, l: 'H', kg: 16000, estado: 'aprobado', turno: 'Tarde', de: '14:00', a: '22:00' }, { n: 3, d: 1, l: 'L', kg: 6000, estado: 'aprobado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 4, d: 2, l: 'H', kg: 14000, estado: 'cerrado', turno: 'Noche', de: '22:00', a: '06:00' },
+        { n: 5, d: 2, l: 'L', kg: 6000, estado: 'aprobado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 6, d: 3, l: 'H', kg: 10000, estado: 'aprobado', turno: 'Mañana', de: '06:00', a: '14:00' }, { n: 9, d: 4, l: 'L', kg: 3000, estado: 'cerrado', turno: 'Mañana', de: '08:00', a: '18:00' }, { n: 10, d: 4, l: 'H', kg: 0, estado: 'aprobado', turno: 'Mañana', de: '06:00', a: '14:00' },
+    ];
+    const lineaId = (l) => (l === 'H' ? H : L), nombre = (l) => (l === 'H' ? 'Harina integral' : 'Soya para leche'), directo = new Map([[10, 1200]]);
+    const turnos = base.map((t) => ({ ...f.turnos[0], id: ultimo(t.n), fecha: (0, panelFicticio_ts_1.mas)(hoy, -t.d), linea: nombre(t.l), linea_id: lineaId(t.l), codigo: t.l === 'H' ? 'harina' : 'leche', turno: t.turno, estado: t.estado, estimado: t.l === 'H', fuente: 'horario', horario_h: t.l === 'H' ? 8 : 10, marcha_h: t.l === 'H' ? 7 : 9, parada_min: t.n === 7 ? 35 : t.n === 3 ? 90 : 0, llenado_kg: t.l === 'H' ? t.kg : 0, envasado_kg: t.l === 'L' ? t.kg : directo.get(t.n) ?? 0 }));
+    const ev = (n, tipo, kg, x = {}) => ({ turno_id: ultimo(n), tipo, clase: null, destino: null, kg, estimada: false, peso_origen: tipo === 'envasado' ? 'nominal' : null, silo_id: null, lote_id: null, producto_id: null, motivo_id: null, ...x });
+    const harina = (n, kg) => [ev(n, 'consumo', kg * 0.72, { clase: 'materia_prima', silo_id: S.soya, estimada: true, asiento_estimado: true }), ev(n, 'consumo', kg * 0.12, { clase: 'aditivo', silo_id: S.a1 }), ev(n, 'consumo', kg * 0.05, { clase: 'aditivo', silo_id: S.a2 }), ev(n, 'consumo', n === 7 ? 1000 : kg * 0.13, { clase: 'subproducto', silo_id: S.his, estimada: true, asiento_estimado: true }), ev(n, 'llenado', kg, { silo_id: S.t1, estimada: true, lote_id: id(850 + n) })];
+    const leche = (n) => [ev(n, 'consumo', 9000, { clase: 'materia_prima', silo_id: S.soya }), ev(n, 'envasado', 3500, { producto_id: P.c[0], lote_id: id(850 + n) }), ev(n, 'envasado', 2000, { producto_id: P.c[2], lote_id: id(860 + n) }), ev(n, 'envasado', 500, { producto_id: P.c[2], lote_id: id(860 + n), peso_origen: 'pesado' }), ev(n, 'merma', 1700.2, { destino: 'his_ext', motivo_id: M.partido }), ev(n, 'merma', 850.1, { destino: 'his_ext', motivo_id: M.rechazo }), ev(n, 'merma', 449.7, { destino: 'descarte', motivo_id: M.granillo })];
+    const eventos = [...harina(7, 9000), ...harina(2, 16000), ...harina(4, 14000), ...harina(6, 10000), ev(10, 'consumo', 1250, { clase: 'materia_prima', silo_id: S.soya }), ev(10, 'envasado', 1200, { producto_id: P.harina, lote_id: id(870) }), ...leche(3), ...leche(5), ev(9, 'envasado', 3000, { producto_id: P.c[5], lote_id: id(869) })].map((e, i) => ({ ...e, id: id(900 + i) }));
+    // El silo ADIC-2 no tiene producto asignado: lo que salió de él se conoce por el lote que descontó cada registro. Uno tomó de dos lotes.
+    const deA2 = eventos.filter((e) => e.silo_id === S.a2), salidas = new Map(deA2.map((e, i) => [e.id, i ? [{ producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-1', kg: Number(e.kg) }] : [{ producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-1', kg: Number(e.kg) - 50 }, { producto_id: P.a2, producto: 'Segunda adición de ejemplo', lote: 'EJ-A2-2', kg: 50 }]]));
+    /** Suma de los mismos registros, para cualquier tramo: así el día y el mes nunca salen de universos distintos. */
+    const resumen = (desde, hasta) => f.lineas.map((l) => {
+        const ts = turnos.filter((t) => t.linea_id === l.linea_id && t.fecha >= desde && t.fecha <= hasta), ids = new Set(ts.map((t) => t.id)), es = eventos.filter((e) => ids.has(e.turno_id)), kg = (g) => es.filter(g).reduce((s, e) => s + Number(e.kg), 0), aprobados = ts.filter((t) => t.estado === 'aprobado').length, dias = [...new Set(ts.map((t) => t.fecha))];
+        const sin = dias.filter((x) => { const d = ts.filter((t) => t.fecha === x && t.estado !== 'abierto'); return d.length > 0 && !es.some((e) => e.tipo === 'consumo' && d.some((t) => t.id === e.turno_id)); }).length;
+        return { ...l, turnos: ts.length, aprobados, provisionales: ts.length - aprobados, capacidad_kg_h: l.estimado ? 1500 : null, envasado_kg: kg((e) => e.tipo === 'envasado'), llenado_kg: kg((e) => e.tipo === 'llenado'), produccion_kg: kg((e) => e.tipo === (l.estimado ? 'llenado' : 'envasado')), materia_prima_kg: kg((e) => e.tipo === 'consumo'), soya_kg: kg((e) => e.tipo === 'consumo' && e.clase === 'materia_prima'), aditivos_kg: kg((e) => e.tipo === 'consumo' && e.clase === 'aditivo'),
+            his_ext_kg: kg((e) => e.tipo === 'merma' && e.destino === 'his_ext'), descarte_kg: kg((e) => e.tipo === 'merma' && e.destino === 'descarte'), merma_kg: kg((e) => e.tipo === 'merma'), dias_sin_cierre: l.estimado ? 0 : sin, rendimiento_pct: null, horas: { ...l.horas, fuente: 'horario', horario_h: ts.reduce((s, t) => s + Number(t.horario_h), 0), marcha_h: ts.filter((t) => t.estado !== 'abierto').reduce((s, t) => s + Number(t.marcha_h), 0), parada_min: ts.reduce((s, t) => s + Number(t.parada_min), 0) },
+            dias: dias.map((fecha) => ({ fecha, turnos: ts.filter((t) => t.fecha === fecha).length })), harina: l.estimado ? { ...l.harina, factor_en_uso: 0.8 } : null };
+    });
+    const lotesSueltos = [
+        { id: id(871), codigo: 'EJ-001', producto_id: P.harina, fecha_produccion: (0, panelFicticio_ts_1.mas)(hoy, -5), kg_producidos: 5000, creado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -5)}T19:00:00Z`, ajuste: 0, l: 'H' },
+        { id: id(872), codigo: 'EJ-002', producto_id: P.c[1], fecha_produccion: (0, panelFicticio_ts_1.mas)(hoy, -4), kg_producidos: 2500, creado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -4)}T15:00:00Z`, ajuste: 300, l: 'L' },
+    ];
+    const cumplir = (desde, hasta) => {
+        const en = (x) => x >= desde && x <= hasta, ts = turnos.filter((t) => en(t.fecha)).map((t) => { const real = eventos.filter((e) => e.turno_id === t.id && (e.tipo === 'envasado' || e.tipo === 'llenado')).reduce((s, e) => s + Number(e.kg), 0), b = base.find((x) => ultimo(x.n) === t.id); return { id: t.id, fecha: t.fecha, linea_id: t.linea_id, linea: t.linea, turno: t.turno, hora_inicio: b.de, hora_fin: b.a, estado: t.estado, meta_kg: b.d > 2 ? null : b.l === 'H' ? 10000 : 6000, real_kg: real }; });
+        const m = new Map(), sumar = (fecha, l, kg) => { const k = `${fecha}|${l}`, d = Math.round((Date.parse(hoy) - Date.parse(fecha)) / 86_400_000), x = m.get(k) ?? { fecha, linea_id: lineaId(l), linea: nombre(l), plan_kg: d > 2 ? null : l === 'H' ? 20000 : 6000, real_kg: 0 }; x.real_kg += kg; m.set(k, x); };
+        for (const t of ts)
+            sumar(t.fecha, t.linea_id === H ? 'H' : 'L', t.real_kg);
+        for (const x of lotesSueltos)
+            if (en(x.fecha_produccion))
+                sumar(x.fecha_produccion, x.l, x.kg_producidos);
+        return { dias: [...m.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)), turnos: ts, cambios: [] };
+    };
+    const par = (n, turno, motivo, tipo, d, de, a, x = {}) => { const t = turnos.find((y) => y.id === ultimo(turno)), inicio = `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${de}:00-04:00`, fin = `${(0, panelFicticio_ts_1.mas)(hoy, -d)}T${a}:00-04:00`; return { id: id(880 + n), turno_id: t.id, fecha: t.fecha, turno: t.turno, linea_id: t.linea_id, linea: t.linea, motivo, categoria: null, tipo, equipo_id: null, equipo: null, inicio, fin, abierta: false, minutos: (Date.parse(fin) - Date.parse(inicio)) / 60_000, nota: null, ...x }; };
+    const paradas = [par(1, 7, 'Falla eléctrica', 'no_planificada', 0, '10:00', '10:35', { equipo_id: E1, equipo: 'Extrusora de ejemplo 1' }), par(2, 2, 'Corte de energía', 'externa', 1, '16:00', '18:00'), par(3, 2, 'Falla mecánica', 'no_planificada', 1, '17:00', '17:30'), par(4, 6, 'Mantenimiento programado', 'planificada', 3, '08:00', '09:00'), par(5, 3, 'Cambio de clase', 'no_planificada', 1, '11:00', '12:30')];
+    const equipos = [{ id: E1, nombre: 'Extrusora de ejemplo 1' }, { id: E2, nombre: 'Extrusora de ejemplo 2' }].map((e) => ({ ...e, linea_id: H, capacidad: 750, enServicio: false, conHorometro: true, instalado: false }));
+    const productos = new Map([[P.harina, 'Harina de ejemplo'], [P.leche, 'Soya de ejemplo'], [P.a1, 'Adición de ejemplo'], [P.a2, 'Segunda adición de ejemplo'], ...P.c.map((x, i) => [x, CLASES[i]])]), silos = new Map([[S.soya, { codigo: 'SOYA-1', producto_id: null, producto: null }], [S.a1, { codigo: 'ADIC-1', producto_id: P.a1, producto: 'Adición de ejemplo' }], [S.a2, { codigo: 'ADIC-2', producto_id: null, producto: null }], [S.his, { codigo: 'HIS-1', producto_id: null, producto: null }], [S.t1, { codigo: 'SILO-1', producto_id: P.harina, producto: 'Harina de ejemplo' }]]);
+    const nombresLote = new Map([...new Set(eventos.map((e) => e.lote_id).filter((x) => !!x))].map((x, i) => [x, { codigo: `EJ-${101 + i}`, estado: i % 3 ? 'liberado' : 'en_analisis' }]));
+    const centro = { paradas, equipos, silos, nombresLote, productos, motivos: new Map([[M.partido, 'Grano partido'], [M.rechazo, 'Rechazo de selección'], [M.granillo, 'Granillo']]), clases: new Map([[H, []], [L, CLASES]]), formula: null, energia: 0, costos: [], cierres: new Map([[L, (0, panelFicticio_ts_1.mas)(hoy, -1)]]), salidas, iniciales: [{ codigo: 'EJ-INI', producto: 'Harina de ejemplo', linea_id: H, fecha: (0, panelFicticio_ts_1.mas)(hoy, -10), kg: 7000 }], cierreDesde: new Map([[L, (0, panelFicticio_ts_1.mas)(hoy, -20)]]),
+        // Ayer: hecho y por aprobar. Hace dos días: aprobado. Hace cuatro: nadie lo hizo. Hoy: todavía en plazo.
+        cierresDia: [{ linea_id: L, fecha: (0, panelFicticio_ts_1.mas)(hoy, -1), estado: 'registrado', registrado_en: `${hoy}T13:00:00Z` }, { linea_id: L, fecha: (0, panelFicticio_ts_1.mas)(hoy, -2), estado: 'aprobado', registrado_en: `${(0, panelFicticio_ts_1.mas)(hoy, -1)}T13:00:00Z` }],
+        lotes: lotesSueltos.map((x) => ({ codigo: x.codigo, producto: productos.get(x.producto_id), linea_id: lineaId(x.l), fecha: x.fecha_produccion, kg: x.kg_producidos, registrado: x.creado_en, ajustes: x.ajuste })) };
+    const turnosHoy = (ahora) => base.map((t) => ({ id: ultimo(t.n), linea_id: lineaId(t.l), fecha: (0, panelFicticio_ts_1.mas)(hoy, -t.d), estado: t.estado, turno: t.turno, inicio: t.de, fin: t.a, abierto_en: `${(0, panelFicticio_ts_1.mas)(hoy, -t.d)}T${t.de}:00-04:00`, cerrado_en: t.estado === 'abierto' ? null : `${(0, panelFicticio_ts_1.mas)(hoy, t.a < t.de ? 1 - t.d : -t.d)}T${t.a}:00-04:00`, jefe: `Jefe de ejemplo ${t.n % 2 ? 1 : 2}`, devuelto: false, tardio: false })).filter((t) => Date.parse(t.abierto_en) <= Date.parse(ahora) || t.fecha < hoy);
+    const planta = (ahora) => ({ dia: hoy, ahora, resumen: resumen(hoy, hoy), turnos: turnosHoy(ahora), ultimos: new Map([[H, new Date(Date.parse(ahora) - 70 * 60_000).toISOString()], [L, new Date(Date.parse(ahora) - 5 * 3_600_000).toISOString()]]), plan: new Map([[H, 20000], [L, 6000]]), paradas: new Map([[ultimo(7), { min: 35, abierta: false }], [ultimo(1), { min: 30, abierta: true }]]), anotado: new Map(eventos.filter((e) => e.tipo === 'llenado').map((e) => [e.turno_id, Number(e.kg)])), marcha: new Map(), enPrueba: new Set([H]) });
+    const manoObra = turnos.map((t, i) => ({ ...f.manoObra.turnos[0], turno_id: t.id, fecha: t.fecha, estado: t.estado, linea_id: t.linea_id, linea: t.linea, estimado: t.estimado, horario: t.turno, equipo: `Grupo ${(i % 2) + 1}`, jefe: `Jefe de ejemplo ${(i % 2) + 1}` }));
+    const produccion = (desde, hasta) => ({ lineas: resumen(desde, hasta), previas: [], turnos: turnos.filter((t) => t.fecha >= desde && t.fecha <= hasta), eventos: eventos.filter((e) => turnos.some((t) => t.id === e.turno_id && t.fecha >= desde && t.fecha <= hasta)), proceso: [], cumplimiento: cumplir(desde, hasta), manoObra });
+    return { f, turnos, eventos, resumen, cumplir, paradas, equipos, centro, planta, produccion, manoObra, lotesSueltos, turnosHoy, ids: { H, L, E1, E2, S, P, M } };
+}
+
+},
+59:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.revisar = revisar;
 // Recorre los seis detalles y mide lo que un ojo pasa por alto. Devuelve lo que no cumple.
