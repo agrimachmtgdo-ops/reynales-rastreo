@@ -59,12 +59,12 @@ function Curva({ r, kg, nombre }: { r: Resultado; kg: Kg; nombre: string }) {
   const a = r.sin!.dias, b = r.con!.dias, valores = [r.inicial, 0, r.seguridad ?? 0, ...a.map((x) => x.saldo), ...b.map((x) => x.saldo)], max = Math.max(...valores), min = Math.min(...valores), W = 600, H = 180, x = (i: number) => (i / Math.max(1, a.length)) * W, y = (s: number) => 6 + ((max - s) / (max - min || 1)) * (H - 12), via = (ds: typeof a) => [`M0 ${y(r.inicial)}`, ...ds.map((d, i) => `L${x(i + 1)} ${y(d.saldo)}`)].join(' '), dos = r.entra > 0;
   return (
     <>
-      <svg className="ma-grafico alto" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Saldo proyectado de ${nombre}. Termina en ${kg(r.con!.p.saldo)}. La tabla de abajo tiene cada día.`} preserveAspectRatio="none">
+      <svg className="ma-grafico alto" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Saldo proyectado de ${nombre}. Termina en ${kg(d1(r.con!.p.saldo))}. La tabla de abajo tiene cada día.`} preserveAspectRatio="none">
         {min < 0 && <rect x="0" y={y(0)} width={W} height={H - y(0)} className="ma-falta" />}<line x1="0" x2={W} y1={y(0)} y2={y(0)} className="ma-eje" />{r.seguridad !== null && r.seguridad > 0 && <line x1="0" x2={W} y1={y(r.seguridad)} y2={y(r.seguridad)} className="ma-seguridad" />}
         {dos && <path d={via(a)} className="ma-sin" />}<path d={via(b)} className="ma-con" />
-        {b.map((d, i) => <rect key={d.fecha} x={x(i + 0.5)} y="0" width={W / b.length} height={H} className="ma-nada"><title>{`${fechaBo(d.fecha)}: quedan ${kg(d.saldo)}${dos ? `; sin ingresos, ${kg(a[i]!.saldo)}` : ''}`}</title></rect>)}
+        {b.map((d, i) => <rect key={d.fecha} x={x(i + 0.5)} y="0" width={W / b.length} height={H} className="ma-nada"><title>{`${fechaBo(d.fecha)}: quedan ${kg(d1(d.saldo))}${dos ? `; sin ingresos, ${kg(d1(a[i]!.saldo))}` : ''}`}</title></rect>)}
       </svg>
-      <p className="ma-pie"><span>Hoy: {kg(r.inicial)}</span><span>{fechaBo(r.hasta!)}: {kg(r.con!.p.saldo)}</span></p>
+      <p className="ma-pie"><span>Hoy: {kg(r.inicial)}</span><span>{fechaBo(r.hasta!)}: {kg(d1(r.con!.p.saldo))}</span></p>
       <ul className="ma-leyenda"><li><i className="ma-con" />{dos ? 'Con los ingresos' : 'Sin ingresos: no hay ninguno supuesto'}</li>{dos && <li><i className="ma-sin" />Sin ingresos</li>}{r.seguridad ? <li><i className="ma-seguridad" />Stock de seguridad</li> : null}{min < 0 && <li><i className="ma-falta" />Faltante</li>}</ul>
     </>
   );
@@ -73,7 +73,7 @@ function Curva({ r, kg, nombre }: { r: Resultado; kg: Kg; nombre: string }) {
 function Probar({ f, s, r, poner, kg, v }: { f: FilaMat; s: Supuestos; r: Resultado; poner: (x: Supuestos) => void; kg: Kg; v: MaterialesVista }) {
   const cifra = (t: string) => { const x = Number(t.replace(',', '.')); return t.trim() === '' || !Number.isFinite(x) ? null : Math.max(0, x); }, [crudo, setCrudo] = useState<Record<string, string>>({});
   const campo = (t: string, k: 'manual' | 'epoca' | 'horas' | 'seguridad' | 'entrega' | 'control' | 'ingreso' | 'genera' | 'precio', falta = '', paso = 'any') => <label key={k}>{t}<input type="number" inputMode="decimal" step={paso} min={k === 'epoca' ? -100 : 0} max={k === 'horas' ? 24 : undefined} placeholder={falta} value={crudo[k] ?? (s[k] === SUPUESTOS[k] ? '' : String(s[k] ?? ''))} onChange={(e) => { setCrudo({ ...crudo, [k]: e.target.value }); const x = k === 'epoca' ? (Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null) : cifra(e.target.value), entero = k === 'entrega' || k === 'control'; poner({ ...s, [k]: x === null ? SUPUESTOS[k] : entero ? Math.round(x) : x }); }} /></label>;
-  const x = r.con, nada = f.programados.length === 0;
+  const x = r.con && { ...r.con, p: { ...r.con.p, comprar: d1(r.con.p.comprar), saldo: d1(r.con.p.saldo), necesidad: d1(r.con.p.necesidad) } }, nada = f.programados.length === 0;
   return (
     <div className="rg-dos">
       <Caja id="ma-probar" titulo="Escenario y supuestos" nota="Lo que escriba aquí es un supuesto: no se guarda, no cambia parámetros y no hace una compra.">
@@ -94,7 +94,7 @@ function Probar({ f, s, r, poner, kg, v }: { f: FilaMat; s: Supuestos; r: Result
         <p className="pg-nota">{enUnidad(r.como, false)}. Desde mañana y hasta el {fechaBo(r.hasta!)}{r.corto ? ', donde termina el plan: no se extiende' : ''}.</p>
         <dl><Linea t="Se empieza con">{kg(r.inicial)}</Linea><Linea t="Se gasta en total">{kg(x.p.necesidad)}</Linea><Linea t="Entra en ese tiempo">{kg(r.entra)}</Linea><Linea t="Queda al final" tono={x.p.saldo < 0 ? 'alerta' : undefined}>{kg(x.p.saldo)}</Linea>
           <Linea t="Llega al stock de seguridad">{r.seguridad === null ? 'Sin fijar' : x.p.seguridad ? fechaBo(x.p.seguridad) : 'No llega'}{r.seguridad !== null && !r.aprobada ? <small>supuesto</small> : null}</Linea><Linea t="Se agota">{x.p.agota ? fechaBo(x.p.agota) : 'No se agota'}</Linea><Linea t="Primer día con faltante" tono={x.p.faltante ? 'alerta' : undefined}>{x.p.faltante ? fechaBo(x.p.faltante) : 'Ninguno'}</Linea>{r.entra > 0 && r.sin!.p.faltante && <Linea t="Sin los ingresos, faltaría desde">{fechaBo(r.sin!.p.faltante)}</Linea>}
-          <Linea t="Último día para pedir" tono={x.compra.limite && x.compra.limite < v.hoy ? 'alerta' : undefined}>{!x.compra.necesaria ? 'No hace falta en ese tiempo' : x.compra.limite === null ? 'Falta el plazo de entrega' : `${fechaBo(x.compra.limite)}${x.compra.limite < v.hoy ? ', ya pasó' : ''}`}</Linea>{x.compra.tarde > 0 && <Linea t="Aunque se pida hoy" tono="alerta">{n(x.compra.tarde, 'día', 'días')} con faltante antes de que llegue</Linea>}<Linea t="Pedir cuando el saldo baje a">{r.punto === null ? 'Faltan el plazo o el stock de seguridad' : kg(r.punto)}</Linea>
+          <Linea t="Último día para pedir" tono={x.compra.limite && x.compra.limite < v.hoy ? 'alerta' : undefined}>{!x.compra.necesaria ? 'No hace falta en ese tiempo' : x.compra.limite === null ? 'Falta el plazo de entrega' : `${fechaBo(x.compra.limite)}${x.compra.limite < v.hoy ? ', ya pasó' : ''}`}</Linea>{x.compra.tarde > 0 && <Linea t="Aunque se pida hoy" tono="alerta">{n(x.compra.tarde, 'día', 'días')} con faltante antes de que llegue</Linea>}<Linea t="Pedir cuando el saldo baje a">{r.punto === null ? 'Faltan el plazo o el stock de seguridad' : kg(d1(r.punto))}</Linea>
           <Linea t="Proveedores que ya lo entregaron">{f.suministro.filter((p) => p.aceptado > 0 || !p.dictaminado).map((p) => p.proveedor).join(', ') || 'Ninguno registrado'}</Linea>{v.veCostos && <Linea t="Dinero que haría falta">{r.fondos !== null ? `${s.moneda === 'BOB' ? 'Bs' : 'USD'} ${es(r.fondos, 2)}, con el precio que escribió` : f.precio ? `${f.precio.moneda === 'BOB' ? 'Bs' : f.precio.moneda} ${es((x.p.comprar / 1000) * f.precio.precio_t, 2)}, ${f.precio.tipo === 'aprobado' ? 'con su último precio aprobado' : 'con un precio de referencia'}` : 'Sin precio cargado'}</Linea>}</dl>
         <Curva r={r} kg={kg} nombre={f.nombre} /></>}</div></Caja>
       <Caja id="ma-parametros" titulo="Lo que falta fijar"><dl>
@@ -103,6 +103,7 @@ function Probar({ f, s, r, poner, kg, v }: { f: FilaMat; s: Supuestos; r: Result
     </div>
   );
 }
+const d1 = (x: number) => Math.round(x * 10) / 10 || 0;
 function variacion(f: FilaMat): string { const xs = f.base.serie.filter((x) => x > 0); if (xs.length < 7) return 'Pocos días con uso para medirlo'; const m = xs.reduce((s, x) => s + x, 0) / xs.length, d = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length); return `${es((d / m) * 100, 0)} % alrededor de su media, en ${xs.length} días con uso`; }
 
 function Mapa({ v, id, kg, ir }: { v: MaterialesVista; id: string; kg: Kg; ir: Ir }) {
