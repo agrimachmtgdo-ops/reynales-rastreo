@@ -137,14 +137,24 @@ export const cuadre = (saldo: number, movs: { kg: number }[] | null): number | n
 /** Días completos que mira el promedio. Es una propuesta: Gerencia puede cambiarla. */
 export const VENTANA_CONSUMO = 30;
 const dia = (f: string, n: number) => new Date(Date.parse(f) + n * DIA).toISOString().slice(0, 10), entre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DIA) + 1;
-export interface SalidaInsumo { producto_id: string; fecha: string; /** Neto: una anulación resta. */ kg: number; estimado?: boolean }
-export interface Ritmo { desde: string; hasta: string; /** Días pedidos. */ ventana: number; /** Días que el ERP alcanza a cubrir. */ dias: number; /** De esos, días sin ningún consumo anotado en toda la planta. */ sinRegistro: number; kg: number; medido: number; estimado: number; diario: number }
+export interface SalidaInsumo { producto_id: string; fecha: string; /** Neto: una anulación resta. */ kg: number; estimado?: boolean; linea_id?: string | null }
+/** Un día que la planta declaró parado. */
+export interface Parada { fecha: string; /** null: toda la planta. */ linea_id: string | null }
+export interface Ritmo { desde: string; hasta: string; /** Días pedidos. */ ventana: number; /** Días que el ERP alcanza a cubrir. */ dias: number; /** De esos, días sin ningún consumo anotado en toda la planta. */ sinRegistro: number; kg: number; medido: number; estimado: number; /** Kilos por día calendario: los días sin registro cuentan sin consumo, así que es el mínimo. */ diario: number;
+  /** Días en que se usó este material. */ efectivos: number; /** Días que su línea declaró parados. */ paradas: number; /** Días en que se sabe cuánto se usó: con uso, sin uso comprobado o parados. */ validos: number; /** Su línea no anotó nada ni declaró una parada: no se sabe si hubo consumo. */ inciertos: number; /** Kilos por día válido: lo que se gastaría si los días sin registro fueron como los demás. */ prudente: number }
 /** Consumo neto entre días completos: hoy no entra porque no terminó. Si el registro empezó después, divide por los días que hay y lo dice. null: el ERP no tiene consumos en ese tiempo. */
-export function ritmoInsumo(cs: SalidaInsumo[], producto_id: string, hoy: string, ventana = VENTANA_CONSUMO): Ritmo | null {
+export function ritmoInsumo(cs: SalidaInsumo[], producto_id: string, hoy: string, ventana = VENTANA_CONSUMO, paradas: Parada[] = []): Ritmo | null {
   const hasta = dia(hoy, -1), pedido = dia(hoy, -ventana), dentro = cs.filter((c) => c.fecha >= pedido && c.fecha <= hasta); if (!dentro.length) return null;
   // Con consumos anteriores a la ventana, el registro ya existía y la ventana está completa.
   const desde = cs.some((c) => c.fecha < pedido) ? pedido : dentro.map((c) => c.fecha).sort()[0]!, dias = entre(desde, hasta), suyos = dentro.filter((c) => c.producto_id === producto_id), de = (e: boolean) => limpio(sumar(suyos.filter((c) => !!c.estimado === e).map((c) => c.kg))), medido = de(false), estimado = de(true), kg = limpio(medido + estimado);
-  return { desde, hasta, ventana, dias, sinRegistro: dias - new Set(dentro.map((c) => c.fecha)).size, kg, medido, estimado, diario: Math.max(0, kg) / dias };
+  // Un día sin nada anotado solo es cero si su línea trabajó con otros materiales o si se declaró parada. Si no, no se sabe.
+  const porLinea = new Map<string, number>(), propio = new Map<string, number>(), lineas = new Set<string>(), T = 0.0005;
+  for (const c of dentro) { const l = c.linea_id ?? '', k = `${c.fecha}|${l}`; porLinea.set(k, (porLinea.get(k) ?? 0) + c.kg); if (c.producto_id === producto_id) { propio.set(c.fecha, (propio.get(c.fecha) ?? 0) + c.kg); lineas.add(l); } }
+  const activas = lineas.size ? [...lineas] : [...new Set(dentro.map((c) => c.linea_id ?? ''))], paro = (f: string, l: string) => paradas.some((p) => p.fecha === f && (p.linea_id === null || p.linea_id === l)), conDato = new Set(dentro.map((c) => c.fecha));
+  let efectivos = 0, paradosSuyos = 0, inciertos = 0, sinNada = 0;
+  for (let i = 0; i < dias; i += 1) { const f = dia(desde, i); if (!conDato.has(f) && !paro(f, '')) sinNada += 1; if ((propio.get(f) ?? 0) > T) efectivos += 1; else if (activas.every((l) => paro(f, l))) paradosSuyos += 1; else if (!activas.every((l) => paro(f, l) || (porLinea.get(`${f}|${l}`) ?? 0) > T)) inciertos += 1; }
+  const validos = dias - inciertos, neto = Math.max(0, kg);
+  return { desde, hasta, ventana, dias, sinRegistro: sinNada, kg, medido, estimado, diario: neto / dias, efectivos, paradas: paradosSuyos, validos, inciertos, prudente: validos > 0 ? neto / validos : neto / dias };
 }
 export type Alcance = { tipo: 'dias'; dias: number; fecha: string } | { tipo: 'sin-consumo' | 'sin-base' };
 /** Días de cobertura con una tasa pareja. Sin tasa no se inventa una fecha. */

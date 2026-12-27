@@ -41,7 +41,12 @@ export interface FichaLote {
   analisis: string; hayAnalisis: boolean | null; cubre: string; decision: { estado: string; en: string; quien: string; motivo: string | null } | null; ultimaEntrada: string | null;
   fisico: number | null; prueba: string; diferenciaFisica: { kg: number; pct: number | null } | null; movimientos: MovVista[] | null; /** Saldo menos la suma de sus movimientos. */ cuadre: number | null; costo: (Costo & { de: string }) | null; reservado: number | null;
 }
+/** Aptitud para producir. Lo utilizable según libros no alcanza: hace falta un uso autorizado y un dictamen de ese lote. */
+export interface Aptitud { /** Kilos con uso autorizado y dictamen, sin lo comprometido. */ confirmado: number; porValidar: number; /** Qué falta, con sus kilos. */ motivos: { que: string; kg: number }[] }
+/** Cuánto alcanza si los días sin registro tuvieron un consumo como los demás. */
+export interface Prudente { diario: number; dias: number; faltante: string | null }
 export interface Insumo {
+  aptitud: Aptitud; /** null: ningún día quedó sin registro. */ prudente: Prudente | null;
   id: string; nombre: string; grupo: Grupo; /** Líneas para las que está autorizado, según su configuración. */ usos: string[]; /** Líneas que lo consumieron en el período, neto de anulaciones: lo anotado y anulado no es un uso. */ usado: string[]; sitios: string[]; proveedores: string[]; kg: number; restringido: number; /** Prometido a ventas: producir no puede usarlo. null: no se pudo leer y no está descontado. */ comprometido: Comprometido | null; /** Libros menos lo restringido y lo comprometido, cada kilo una vez. */ utilizable: number; medido: Medido;
   ritmo: Ritmo | null; historico: Alcance; /** Las tres fechas al ritmo registrado. */ fechas: Proyeccion | null; plan: Proyeccion | null; /** Por qué no hay autonomía según el plan. */ sinPlan: string | null; seguridad: number | null; /** Cuándo tiene que estar en planta, según el plan o, sin plan, según el ritmo. */ compra: Compra | null; /** Arribos anotados para después de hoy. El ERP no guarda si están confirmados: se muestran y no se cuentan solos. */ programados: { fecha: string; kg: number }[]; /** Kilos programados para hoy o antes que no figuran recibidos. */ atrasado: number;
 }
@@ -239,6 +244,32 @@ export function comprometidoDe(id: string, suyos: LoteStock[], d: DatosPanel): C
   const rs = d.almacen!.detalle?.reservas, cs = d.inventario!.compromisos; if (!rs || !cs) return null;
   return comprometidoPara(suyos.map((l) => ({ libre: l.kg - restringidoDe(calidadDe(l, d)), reserva: rs.get(l.id) ?? 0 })), suma(cs.filter((c) => c.producto_id === id).map((c) => Math.max(0, Number(c.por_reservar_kg)))));
 }
+/** Qué respalda usar un lote. Un estado «liberado» con el que el lote entró al ERP no es un dictamen. */
+export function dictamenDe(l: Pick<LoteStock, 'id'>, d: DatosPanel): { ok: boolean; que: string } {
+  const x = d.almacen?.detalle; if (!x?.decisiones || !x.recepciones) return { ok: false, que: 'No se pudo leer el dictamen' };
+  const de = x.decisiones.get(l.id), rs = x.recepciones.get(l.id) ?? []; if (de && !de.automatico && de.estado === 'liberado') return { ok: true, que: 'Liberado por Calidad' };
+  if (rs.some((r) => r.decision === 'condicion')) return { ok: false, que: 'Aceptado con condición' };
+  return rs.length && rs.every((r) => r.decision === 'aceptada') ? { ok: true, que: 'Aceptado al recibir' } : { ok: false, que: rs.length ? 'Recibido sin dictamen' : 'Sin dictamen de Calidad' };
+}
+export function aptitudDe(suyos: LoteStock[], usos: string[], utilizable: number, comprometido: Comprometido | null, d: DatosPanel): Aptitud {
+  const libres = suyos.filter((l) => l.kg > 0).map((l) => ({ kg: limpio(l.kg - restringidoDe(calidadDe(l, d))), r: dictamenDe(l, d) })).filter((x) => x.kg > 0), m = new Map<string, number>();
+  for (const x of libres) if (!usos.length || !x.r.ok) { const q = !usos.length ? (x.r.ok ? 'Sin uso autorizado' : `Sin uso autorizado y ${x.r.que.charAt(0).toLowerCase()}${x.r.que.slice(1)}`) : x.r.que; m.set(q, (m.get(q) ?? 0) + x.kg); }
+  // Lo prometido se descuenta de lo confirmado: no se sabe de qué lote saldrá.
+  const tope = Math.max(0, utilizable), confirmado = !usos.length || !comprometido ? 0 : limpio(Math.min(tope, Math.max(0, suma(libres.filter((x) => x.r.ok).map((x) => x.kg)) - comprometido.total)));
+  if (!comprometido && tope > 0 && usos.length) m.set('No se pudo leer lo comprometido', tope);
+  return { confirmado, porValidar: limpio(tope - confirmado), motivos: [...m].map(([que, kg]) => ({ que, kg: limpio(kg) })) };
+}
+export function prudenteDe(utilizable: number, ritmo: Ritmo | null, seguridad: number | null, hoy: string): Prudente | null {
+  return ritmo && ritmo.inciertos > 0 && ritmo.diario > 0 ? { diario: ritmo.prudente, dias: Math.max(0, utilizable) / ritmo.prudente, faltante: fechasParejas(utilizable, ritmo.prudente, hoy, [], seguridad).faltante } : null;
+}
+type ConDias = Pick<Insumo, 'historico' | 'prudente' | 'fechas'>;
+/** Hasta dónde llega solo lo confirmado para producir. null: todo está confirmado o no hay consumo con qué medirlo. */
+export const diasConfirmados = (m: ConDias & Pick<Insumo, 'aptitud' | 'ritmo'>): number | null => (m.aptitud.porValidar > 0 && m.historico.tipo === 'dias' && m.ritmo ? Math.floor(m.aptitud.confirmado / Math.max(m.ritmo.diario, m.prudente?.diario ?? 0)) : null);
+/** Días completos en el peor de los dos casos. null: no se puede calcular. */
+export const diasSeguros = (m: ConDias): number | null => (m.historico.tipo === 'dias' ? Math.floor(Math.min(m.historico.dias, m.prudente?.dias ?? Infinity)) : null);
+/** La misma frase en el Resumen y en Materiales: un rango mientras haya días sin registro. */
+export function textoDias(m: ConDias): string { const a = diasSeguros(m); if (a === null || m.historico.tipo !== 'dias') return m.historico.tipo === 'sin-consumo' ? 'Sin consumo registrado' : 'Sin base'; const b = Math.floor(m.historico.dias); return a === b ? `${a.toLocaleString('es-BO')} ${a === 1 ? 'día' : 'días'}` : `Entre ${a.toLocaleString('es-BO')} y ${b.toLocaleString('es-BO')} días`; }
+export function textoFaltante(m: ConDias): string { const a = m.prudente?.faltante ?? null, b = m.fechas?.faltante ?? null; return m.historico.tipo !== 'dias' ? 'Sin base' : !b ? (a ? `Desde el ${fechaBo(a)}, si hubo consumo sin registrar` : 'No se prevé') : a && a !== b ? `Entre el ${fechaBo(a)} y el ${fechaBo(b)}` : fechaBo(b); }
 /** Lo que pide el plan vigente de un insumo, día por día, con las fórmulas aprobadas. Vacío: `sinPlan` dice qué falta. */
 export function pedidoDelPlan(d: DatosPanel, id: string, usan: { id: string }[]): { pide: Previsto[]; sinPlan: string | null } {
   const x = d.almacen!.detalle, plan = x?.plan, r = (l: string) => x?.lineas?.find((y) => y.id === l)?.rendimiento ?? null;
@@ -250,10 +281,10 @@ function insumosDe(ls: LoteStock[], us: Ubicacion[], d: DatosPanel): Insumo[] | 
   const a = d.almacen!, inv = d.inventario!, cs = a.consumos, x = a.detalle; if (!cs) return null;
   const usados = new Set(cs.map((c) => c.producto_id)), xs = ls.filter((l) => { const g = grupoDe(l); return g === 'materia_prima' || g === 'aditivo' || (g === 'subproducto' && usados.has(l.producto_id)); }), donde = dondeDe(us), lineas = x?.lineas ?? [], sitiosDe = (id: string) => new Set(us.filter((u) => u.lotes.some((l) => l.producto_id === id)).map((u) => u.id));
   return [...new Set([...xs.map((l) => l.producto_id), ...cs.filter((c) => c.fecha < d.hoy).map((c) => c.producto_id)])].filter(Boolean).map((id): Insumo => {
-    const suyos = xs.filter((l) => l.producto_id === id), kg = suma(suyos.map((l) => l.kg)), restringido = suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), comprometido = comprometidoDe(id, suyos, d), utilizable = limpio(kg - restringido - (comprometido?.total ?? 0)), mat = inv.materias?.find((m) => m.productoId === id), arribos = [...(mat?.arribos ?? []), ...(mat?.atrasados ?? [])].map((q) => ({ fecha: q.fecha, kg: Number(q.kg) })), ritmo = ritmoInsumo(cs, id, d.hoy), sitios = sitiosDe(id), usan = lineas.filter((l) => l.materia_id === id || l.sitios.some((s) => sitios.has(s)));
+    const suyos = xs.filter((l) => l.producto_id === id), kg = suma(suyos.map((l) => l.kg)), restringido = suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), comprometido = comprometidoDe(id, suyos, d), utilizable = limpio(kg - restringido - (comprometido?.total ?? 0)), mat = inv.materias?.find((m) => m.productoId === id), arribos = [...(mat?.arribos ?? []), ...(mat?.atrasados ?? [])].map((q) => ({ fecha: q.fecha, kg: Number(q.kg) })), ritmo = ritmoInsumo(cs, id, d.hoy, undefined, a.paradas ?? []), sitios = sitiosDe(id), usan = lineas.filter((l) => l.materia_id === id || l.sitios.some((s) => sitios.has(s)));
     const { pide, sinPlan } = pedidoDelPlan(d, id, usan), seguridad = suyos.find((l) => l.seguridad)?.seguridad ?? null;
     const segunPlan = pide.length ? proyectarInsumo({ utilizable, demanda: pide, seguridad, hoy: d.hoy }) : null, fechas = ritmo && ritmo.diario > 0 ? fechasParejas(utilizable, ritmo.diario, d.hoy, [], seguridad) : null;
-    return { id, nombre: inv.nombres.get(id) ?? suyos[0]?.producto ?? 'Sin nombre', grupo: suyos[0] ? grupoDe(suyos[0]) : 'otro', usos: usan.map((l) => l.nombre), usado: lineas.filter((l) => limpio(suma(cs.filter((c) => c.producto_id === id && c.linea_id === l.id && c.fecha < d.hoy).map((c) => c.kg))) > 0).map((l) => l.nombre), sitios: [...new Set(suyos.map((l) => donde.get(l.id)?.codigo ?? 'Sin ubicación'))].sort(), proveedores: [...new Set(suyos.flatMap((l) => (x?.recepciones?.get(l.id) ?? []).flatMap((q) => q.proveedor ?? [])))].sort(), kg, restringido, comprometido, utilizable, medido: medidoDe(us, suyos),
+    return { id, aptitud: aptitudDe(suyos, usan.map((l) => l.nombre), utilizable, comprometido, d), prudente: prudenteDe(utilizable, ritmo, seguridad, d.hoy), nombre: inv.nombres.get(id) ?? suyos[0]?.producto ?? 'Sin nombre', grupo: suyos[0] ? grupoDe(suyos[0]) : 'otro', usos: usan.map((l) => l.nombre), usado: lineas.filter((l) => limpio(suma(cs.filter((c) => c.producto_id === id && c.linea_id === l.id && c.fecha < d.hoy).map((c) => c.kg))) > 0).map((l) => l.nombre), sitios: [...new Set(suyos.map((l) => donde.get(l.id)?.codigo ?? 'Sin ubicación'))].sort(), proveedores: [...new Set(suyos.flatMap((l) => (x?.recepciones?.get(l.id) ?? []).flatMap((q) => q.proveedor ?? [])))].sort(), kg, restringido, comprometido, utilizable, medido: medidoDe(us, suyos),
       ritmo, historico: alcance(utilizable, ritmo && ritmo.diario, d.hoy), fechas, plan: segunPlan, sinPlan, seguridad, compra: segunPlan || fechas ? compraDe((segunPlan ?? fechas)!, { hoy: d.hoy, plazo: null, control: 0 }) : null, programados: arribos.filter((q) => q.fecha > d.hoy), atrasado: suma(arribos.filter((q) => q.fecha <= d.hoy).map((q) => q.kg)) };
   }).sort((p, q) => GRUPOS.indexOf(p.grupo) - GRUPOS.indexOf(q.grupo) || (p.historico.tipo === 'dias' ? p.historico.dias : 1e9) - (q.historico.tipo === 'dias' ? q.historico.dias : 1e9));
 }

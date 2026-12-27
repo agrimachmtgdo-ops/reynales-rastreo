@@ -5,7 +5,7 @@ import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { textoImporte, textoRitmo } from '@/lib/panel/inventarios';
 import { SECTOR } from '@/lib/panel/almacen';
 import { EVIDENCIA, alcance, compraDe, fechasParejas, parejo, proyectarInsumo, type Proyeccion, type TipoCosto, type Valuado } from '@/lib/panel/reglasInv';
-import { GRUPO, textoCobertura, textoMedido, type FichaLote, type Grupo, type Insumo, type PosicionVista, type PresentacionVista, type VistaInv } from '@/lib/panel/resumenInv';
+import { diasConfirmados, GRUPO, diasSeguros, textoCobertura, textoDias, textoMedido, type FichaLote, type Grupo, type Insumo, type PosicionVista, type PresentacionVista, type VistaInv } from '@/lib/panel/resumenInv';
 import { Ventana } from './Capacidad';
 import { COLOR, Caja, Linea, Lote, Marca, Tabla, diferencia, es, n, pct, type Foco, type Kg, type Propio } from './PiezasInv';
 
@@ -77,7 +77,7 @@ const Fechas = ({ p, seguridad }: { p: Proyeccion; seguridad: number | null }) =
 );
 /** Autonomía y reposición. El cálculo del ERP va arriba; lo que se escriba abajo es una suposición. */
 function Abastecimiento({ v, kg }: { v: VistaInv; kg: Kg }) {
-  const xs = v.insumos, [id, setId] = useState(xs?.[0]?.id ?? ''), m = xs?.find((x) => x.id === id) ?? xs?.[0];
+  const xs = v.insumos, comprados = xs?.filter((x) => x.grupo !== 'subproducto') ?? [], [id, setId] = useState(comprados[0]?.id ?? ''), m = comprados.find((x) => x.id === id) ?? comprados[0];
   if (!xs) return <Caja id="abastecimiento" titulo="Abastecimiento"><p className="pg-vacio">No se pudieron leer los consumos: sin dato, no es cero.</p></Caja>;
   return (
     <>
@@ -85,12 +85,12 @@ function Abastecimiento({ v, kg }: { v: VistaInv; kg: Kg }) {
         <Tabla titulo="Abastecimiento de insumos" vacio="Ningún insumo con saldo ni consumo." cols={[{ t: 'Insumo' }, { t: 'Uso autorizado' }, { t: 'Proveedor' }, { t: 'Restringido', der: true }, { t: 'Comprometido', der: true }, { t: 'Utilizable', der: true }, { t: 'Por día', der: true }, { t: 'Al ritmo registrado' }, { t: 'Según el plan' }, { t: 'Compra' }]}
           filas={xs.map((x) => [<><strong>{x.nombre}</strong><small className="ri-bajo">{x.sitios.join(', ') || 'Sin saldo'}</small><small className="ri-bajo">En libros: {kg(x.kg)}</small></>, <>{x.usos.join(' y ') || <Marca tono="atencion">Sin uso anotado</Marca>}{x.usado.some((u) => !x.usos.includes(u)) && <small className="ri-bajo">En los últimos 30 días también lo usó: {x.usado.filter((u) => !x.usos.includes(u)).join(', ')}</small>}</>, x.proveedores.join(', ') || 'Sin dato', kg(x.restringido),
             !x.comprometido ? <Marca tono="atencion">No se pudo leer: no está descontado</Marca> : <>{kg(x.comprometido.total)}{x.comprometido.total > 0 && <small className="ri-bajo">{kg(x.comprometido.reservado)} reservados y {kg(x.comprometido.asignado)} vendidos sin reservar</small>}{x.comprometido.enRiesgo > 0 && <small className="ri-bajo"><Marca tono="alerta">{kg(x.comprometido.enRiesgo)} reservados que no están libres</Marca></small>}</>,
-            <>{kg(x.utilizable)}<small className="ri-bajo">{textoMedido(x.medido, kg)}</small></>, x.ritmo ? <>{kg(Math.round(x.ritmo.diario * 10) / 10)}<small className="ri-bajo">{x.ritmo.kg > 0 ? `${es((x.ritmo.medido / x.ritmo.kg) * 100, 0)} % anotado por el turno, ${es((x.ritmo.estimado / x.ritmo.kg) * 100, 0)} % por receta` : 'Sin consumo'}</small></> : 'Sin registro',
-            x.historico.tipo === 'dias' && x.fechas ? <><Marca tono={x.historico.dias < 7 ? 'alerta' : x.historico.dias < 14 ? 'atencion' : 'bien'}>Alcanza {n(Math.floor(x.historico.dias), 'día', 'días')}</Marca><Fechas p={x.fechas} seguridad={x.seguridad} /></> : x.historico.tipo === 'sin-consumo' ? 'Sin consumo registrado' : 'Sin base',
+            <>{kg(x.utilizable)}{x.aptitud.porValidar > 0 && <small className="ri-bajo"><Marca tono="atencion">Por validar para producir: {kg(x.aptitud.porValidar)}</Marca></small>}<small className="ri-bajo">{textoMedido(x.medido, kg)}</small></>, x.ritmo ? <>{kg(Math.round(x.ritmo.diario * 10) / 10)}<small className="ri-bajo">{x.ritmo.kg > 0 ? `${es((x.ritmo.medido / x.ritmo.kg) * 100, 0)} % anotado por el turno, ${es((x.ritmo.estimado / x.ritmo.kg) * 100, 0)} % por receta` : 'Sin consumo'}</small></> : 'Sin registro',
+            x.historico.tipo === 'dias' && x.fechas ? <><Marca tono={diasSeguros(x)! < 7 ? 'alerta' : diasSeguros(x)! < 14 || diasConfirmados(x) !== null ? 'atencion' : 'bien'}>{textoDias(x)}</Marca>{diasConfirmados(x) !== null && <small className="ri-bajo">Solo con lo confirmado para producir: {n(diasConfirmados(x)!, 'día', 'días')}</small>}<Fechas p={x.fechas} seguridad={x.seguridad} />{x.prudente && <small className="ri-bajo">Si hubo consumo en {n(x.ritmo!.inciertos, 'día sin registro', 'días sin registro')}, primer faltante: {x.prudente.faltante ? fechaBo(x.prudente.faltante) : 'ninguno'}</small>}</> : x.historico.tipo === 'sin-consumo' ? 'Sin consumo registrado' : 'Sin base',
             x.plan ? <>{x.plan.falta > 0 ? <Marca tono="alerta">Faltan {kg(x.plan.falta)}</Marca> : `Cubierto hasta el ${fechaBo(x.plan.hasta!)}`}<Fechas p={x.plan} seguridad={x.seguridad} /></> : <>Sin plan<small className="ri-bajo">{x.sinPlan}</small></>,
             x.grupo === 'subproducto' ? 'No se compra: sale de la planta' : !x.compra ? 'Sin base' : !x.compra.necesaria ? 'No hace falta en ese plazo' : <>{x.plan && kg(x.plan.comprar)}<small className="ri-bajo">Liberado en planta el {fechaBo(x.compra.necesaria)} a más tardar</small></>])} />
       </Caja>
-      {m && <Reposicion key={`${m.id}${v.leido}`} m={m} xs={xs} elegir={setId} kg={kg} hoy={v.hoy} />}
+      {m && <Reposicion key={`${m.id}${v.leido}`} m={m} xs={comprados} elegir={setId} kg={kg} hoy={v.hoy} />}
     </>
   );
 }

@@ -9,7 +9,7 @@ import type { AnalisisLote, CambioCalidad, Consumo, ControlSilo, CostoLote, Dato
 import type { CierreRegistrado } from './cierres';
 import type { Busqueda, Cadena } from './inventarios';
 import { num } from './modelo';
-import { VIGENCIA_DIAS, vigente, type Entrada, type MovInv } from './reglasInv';
+import { VIGENCIA_DIAS, vigente, type Entrada, type MovInv, type Parada } from './reglasInv';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 type Uno<T> = T | T[] | null;
@@ -93,7 +93,7 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
     const ids = (lotes ?? []).map((l) => l.id), juntar = <T extends { lote_id: string }, U>(q: { data: unknown[] | null; error: unknown }[], de: (x: T) => U): Map<string, U[]> | null => { if (q.some((x) => x.error)) return null; const m = new Map<string, U[]>(); for (const x of q.flatMap((y) => (y.data ?? []) as T[])) m.set(x.lote_id, [...(m.get(x.lote_id) ?? []), de(x)]); return m; };
     const [ka, rp, de, ln, fo, pl, rs, pt] = await Promise.all([
       Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('movimientos_lote').select('id, lote_id, tipo, unidades, kg, creado_en, corrige_id, conteo_silo_id').in('lote_id', b).order('creado_en').order('id').range(x, y)))),
-      Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('recepciones_planta').select('id, lote_id, fecha, guia, neto_kg, humedad_pct, proveedor:proveedores(nombre)').is('anulada_en', null).in('lote_id', b).order('id').range(x, y)))),
+      Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('recepciones_planta').select('id, lote_id, fecha, guia, neto_kg, humedad_pct, decision, proveedor:proveedores(nombre)').is('anulada_en', null).in('lote_id', b).order('id').range(x, y)))),
       Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('cambios_estado_lote').select('id, lote_id, estado_nuevo, motivo, automatico, creado_en, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre)').in('lote_id', b).order('creado_en').order('id').range(x, y)))),
       supabase.from('lineas_planta').select('id, codigo, nombre, producto_id, materia_prima_id, silo_materia_prima_id, silos_materia_prima, silos_aditivos, rendimiento_plan_pct').eq('activo', true).order('orden'),
       supabase.from('formulacion_versiones').select('id, vigente_desde, formulacion:formulaciones!inner(id, linea_id, producto_id, activo), partes:formulacion_ingredientes(producto_id, pct)').eq('estado', 'aprobada').eq('formulacion.activo', true).lte('vigente_desde', hoy).order('vigente_desde', { ascending: false }).limit(50),
@@ -103,14 +103,14 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
     // La función entrega hasta 500 reservas: si vino llena puede faltar alguna, y entonces no se descuenta a medias.
     const activas = rs.error || !Array.isArray(rs.data) || rs.data.length >= 500 ? null : (rs.data as { lote_id: string; pendiente_kg: number }[]), reservas = activas && new Map<string, number>(); for (const x of activas ?? []) reservas!.set(x.lote_id, (reservas!.get(x.lote_id) ?? 0) + Number(x.pendiente_kg));
     type Mv = { id: string; lote_id: string; tipo: string; unidades: number | null; kg: number; creado_en: string; corrige_id: string | null; conteo_silo_id: string | null };
-    type Rp = { lote_id: string; fecha: string; guia: string | null; neto_kg: number | null; humedad_pct: number | null; proveedor: Uno<{ nombre: string }> };
+    type Rp = { lote_id: string; fecha: string; guia: string | null; neto_kg: number | null; humedad_pct: number | null; decision: string | null; proveedor: Uno<{ nombre: string }> };
     type Dc = { lote_id: string; estado_nuevo: string; motivo: string | null; automatico: boolean; creado_en: string; usuario: Uno<{ nombre: string }> };
     type Ln = { id: string; codigo: string | null; nombre: string; producto_id: string | null; materia_prima_id: string | null; silo_materia_prima_id: string | null; silos_materia_prima: string[] | null; silos_aditivos: string[] | null; rendimiento_plan_pct: number | null };
     type Fo = { formulacion: Uno<{ id: string; linea_id: string | null; producto_id: string | null }>; partes: { producto_id: string; pct: number }[] | null };
     const decisiones = juntar<Dc, DecisionLote>(de, (x) => ({ estado: x.estado_nuevo, en: x.creado_en, quien: uno(x.usuario)?.nombre ?? null, motivo: x.motivo, automatico: x.automatico })), vistas = new Set<string>();
     return {
       reservas, kardex: juntar<Mv, MovLote>(ka, (x) => ({ id: x.id, tipo: x.tipo, kg: Number(x.kg), unidades: x.unidades, en: x.creado_en, corrige: x.corrige_id, conteo: !!x.conteo_silo_id })),
-      recepciones: juntar<Rp, RecepcionLote>(rp, (x) => ({ fecha: x.fecha, proveedor: uno(x.proveedor)?.nombre ?? null, guia: x.guia, neto: num(x.neto_kg), control: x.humedad_pct !== null })),
+      recepciones: juntar<Rp, RecepcionLote>(rp, (x) => ({ fecha: x.fecha, proveedor: uno(x.proveedor)?.nombre ?? null, guia: x.guia, neto: num(x.neto_kg), control: x.humedad_pct !== null, decision: x.decision })),
       decisiones: decisiones && new Map([...decisiones].map(([k, xs]) => [k, xs.at(-1)!])),
       terminados: pt.error ? null : ((pt.data ?? []) as { id: string; nombre: string }[]).map(({ id, nombre }) => ({ id, nombre })),
       lineas: ln.error ? null : ((ln.data ?? []) as Ln[]).map((x): LineaUso => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, producto_id: x.producto_id, materia_id: x.materia_prima_id, sitios: [...new Set([...(x.silo_materia_prima_id ? [x.silo_materia_prima_id] : []), ...(x.silos_materia_prima ?? []), ...(x.silos_aditivos ?? [])])], rendimiento: num(x.rendimiento_plan_pct) })),
@@ -119,8 +119,10 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
     };
   };
   const usos = con('consumos') || largo ? consumos() : nada;
-  const [cs, ca, ct, va, dt, ab] = await Promise.all([usos, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada, largo ? leerAbasto(supabase, hoy, (lotes ?? []).filter((l) => l.clase !== 'terminado').map((l) => l.id), veCostos) : nada]);
-  return { lotes, sitios, movimientos, controles, medidas, consumos: cs && cs.filter((c) => !largo || Date.parse(c.en!) >= Date.parse(limite)), calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}), ...(largo ? { abasto: ab && { ...ab, usos: cs } } : {}) };
+  // Los días que la planta declaró parados. Una parada de horas no deja el día sin consumo.
+  const paradas = async (): Promise<Parada[] | null> => { const q = await supabase.from('paradas_planta').select('fecha, linea_id, horas').gte('fecha', sumarDias(hoy, -DIAS_HISTORIA)).lte('fecha', hoy).order('fecha').limit(500); return q.error ? null : ((q.data ?? []) as { fecha: string; linea_id: string | null; horas: number | null }[]).filter((x) => x.horas === null || Number(x.horas) >= 24).map((x) => ({ fecha: x.fecha, linea_id: x.linea_id })); };
+  const [cs, pa, ca, ct, va, dt, ab] = await Promise.all([usos, con('consumos') || largo ? paradas() : nada, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada, largo ? leerAbasto(supabase, hoy, (lotes ?? []).filter((l) => l.clase !== 'terminado').map((l) => l.id), veCostos, [...new Set((lotes ?? []).filter((l) => l.clase === 'subproducto').map((l) => l.producto_id))]) : nada]);
+  return { lotes, sitios, movimientos, controles, medidas, consumos: cs && cs.filter((c) => !largo || Date.parse(c.en!) >= Date.parse(limite)), paradas: pa, calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}), ...(largo ? { abasto: ab && { ...ab, usos: cs } } : {}) };
 }
 
 /** Lotes contados en el último conteo general, solo si ya se cerró: con uno abierto nadie ve lo contado. Vale el reconteo si lo hubo. */

@@ -2,7 +2,7 @@ import 'server-only';
 import { sumarDias } from '@/lib/planProduccion';
 import { completas } from '@/lib/paginar';
 import type { crearClienteServidor } from '@/lib/supabase/server';
-import type { DatosAbasto, HisAbasto, LineaAbasto, OrdenAbasto, PrecioAbasto, RecepcionAbasto, TurnoAbasto } from './almacen';
+import type { DatosAbasto, HisAbasto, LineaAbasto, InternoAbasto, OrdenAbasto, PrecioAbasto, RecepcionAbasto, TurnoAbasto } from './almacen';
 import { num } from './modelo';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -14,7 +14,7 @@ const bloques = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 100)
 export const DIAS_HISTORIA = 90;
 
 /** Lo propio de Materiales y abastecimiento (01.03-B). Lo llama `leerAlmacen`, que ya comprobó el permiso y que no haya un conteo a ciegas. Solo lecturas. */
-export async function leerAbasto(supabase: Cliente, hoy: string, lotes: string[], veCostos: boolean): Promise<Omit<DatosAbasto, 'usos'>> {
+export async function leerAbasto(supabase: Cliente, hoy: string, lotes: string[], veCostos: boolean, generados: string[] = []): Promise<Omit<DatosAbasto, 'usos'>> {
   const desde = sumarDias(hoy, -DIAS_HISTORIA), si = (r: { data: unknown; error: unknown }) => !r.error && r.data === true;
   const [tu, ev, pt, li, ar, tes, re, mo, hc, pr, pa, an, bb] = await Promise.all([
     completas((x, y) => supabase.from('turnos_planta').select('id, linea_id, fecha, estado, plantilla:turnos_plantilla!turnos_planta_turno_id_fkey(nombre), abre:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), cierra:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)').gte('fecha', desde).order('id').range(x, y)),
@@ -45,19 +45,24 @@ export async function leerAbasto(supabase: Cliente, hoy: string, lotes: string[]
   };
   const ordenes = async (): Promise<OrdenAbasto[] | null> => {
     if (!si(tes)) return null;
-    const [o, r] = await Promise.all([supabase.from('ordenes_compra').select('id, numero, tercero_id, categoria, fecha, entrega_esperada, estado, aprobada_en, tercero:terceros(nombre), lineas:oc_lineas(id, numero, descripcion, unidad, cantidad)').in('categoria', ['soya', 'aditivos', 'sacos', 'insumos']).neq('estado', 'anulada').order('fecha', { ascending: false }).limit(300), completas((x, y) => supabase.from('oc_recepciones').select('id, orden_id, linea_id, fecha, cantidad').eq('estado', 'vigente').order('id').range(x, y))]);
+    const [o, r] = await Promise.all([supabase.from('ordenes_compra').select('id, numero, tercero_id, categoria, fecha, entrega_esperada, estado, aprobada_en, tercero:terceros(nombre), lineas:oc_lineas(id, numero, descripcion, unidad, cantidad)').in('categoria', ['soya', 'aditivos', 'sacos', 'insumos']).neq('estado', 'anulada').order('fecha', { ascending: false }).limit(300), completas((x, y) => supabase.from('oc_recepciones').select('id, orden_id, linea_id, fecha, cantidad, planta:recepciones_planta(producto_id)').eq('estado', 'vigente').order('id').range(x, y))]);
     if (o.error || r.error) return null;
     type Oc = { id: string; numero: string; tercero_id: string; categoria: string; fecha: string; entrega_esperada: string | null; estado: string; aprobada_en: string | null; tercero: Uno<{ nombre: string }>; lineas: { id: string; numero: number; descripcion: string; unidad: string; cantidad: number }[] | null };
-    const rs = (r.data ?? []) as unknown as { orden_id: string; linea_id: string; fecha: string; cantidad: number }[];
-    return ((o.data ?? []) as unknown as Oc[]).map((x) => ({ id: x.id, numero: x.numero, proveedor: uno(x.tercero)?.nombre ?? 'Sin dato', tercero_id: x.tercero_id, categoria: x.categoria, fecha: x.fecha, espera: x.entrega_esperada, estado: x.estado, aprobada: x.aprobada_en, ultima: rs.filter((y) => y.orden_id === x.id).map((y) => y.fecha).sort().at(-1) ?? null, lineas: [...(x.lineas ?? [])].sort((p, q) => p.numero - q.numero).map((l) => ({ texto: l.descripcion, unidad: l.unidad, pedido: Number(l.cantidad), recibido: rs.filter((y) => y.linea_id === l.id).reduce((s, y) => s + Number(y.cantidad), 0) })) }));
+    const rs = (r.data ?? []) as unknown as { orden_id: string; linea_id: string; fecha: string; cantidad: number; planta: Uno<{ producto_id: string }> }[];
+    return ((o.data ?? []) as unknown as Oc[]).map((x) => ({ id: x.id, numero: x.numero, proveedor: uno(x.tercero)?.nombre ?? 'Sin dato', tercero_id: x.tercero_id, categoria: x.categoria, fecha: x.fecha, espera: x.entrega_esperada, estado: x.estado, aprobada: x.aprobada_en, ultima: rs.filter((y) => y.orden_id === x.id).map((y) => y.fecha).sort().at(-1) ?? null, lineas: [...(x.lineas ?? [])].sort((p, q) => p.numero - q.numero).map((l) => ({ texto: l.descripcion, unidad: l.unidad, pedido: Number(l.cantidad), recibido: rs.filter((y) => y.linea_id === l.id).reduce((s, y) => s + Number(y.cantidad), 0), productos: [...new Set(rs.filter((y) => y.linea_id === l.id).flatMap((y) => uno(y.planta)?.producto_id ?? []))] })) }));
   };
-  const his = async (): Promise<HisAbasto | null> => {
-    const id = ((mo.data ?? []) as { producto_id: string }[])[0]?.producto_id; if (mo.error) return { producto_id: '', movimientos: null, pendiente: null }; if (!id) return null;
-    const m = await completas((x, y) => supabase.from('movimientos_lote').select('id, tipo, kg, creado_en, lote:lotes_producidos!inner(producto_id), evento:eventos_turno(turno:turnos_planta(fecha))').eq('lote.producto_id', id).gte('creado_en', `${sumarDias(desde, -3)}T00:00:00Z`).order('id').range(x, y));
-    type Mv = { tipo: string; kg: number; creado_en: string; evento: Uno<{ turno: Uno<{ fecha: string }> }> };
+  const idHis = ((mo.data ?? []) as { producto_id: string }[])[0]?.producto_id, propios = [...new Set([...generados, ...(idHis ? [idHis] : [])])];
+  /** Lo que entra y sale de cada material que genera la planta, con el día de su turno. */
+  const internos = async (): Promise<InternoAbasto[] | null> => {
+    if (!propios.length) return []; const m = await completas((x, y) => supabase.from('movimientos_lote').select('id, tipo, kg, creado_en, lote:lotes_producidos!inner(producto_id), evento:eventos_turno(turno:turnos_planta(fecha))').in('lote.producto_id', propios).gte('creado_en', `${sumarDias(desde, -3)}T00:00:00Z`).order('id').range(x, y));
+    type Mv = { tipo: string; kg: number; creado_en: string; lote: Uno<{ producto_id: string }>; evento: Uno<{ turno: Uno<{ fecha: string }> }> };
+    return m.error ? null : propios.map((p) => ({ producto_id: p, movimientos: ((m.data ?? []) as unknown as Mv[]).filter((x) => uno(x.lote)?.producto_id === p).map((x) => ({ fecha: uno(uno(x.evento)?.turno ?? null)?.fecha ?? diaBo(x.creado_en), tipo: x.tipo, kg: Number(x.kg) })) }));
+  };
+  const his = (xs: InternoAbasto[] | null): HisAbasto | null => {
+    if (mo.error) return { producto_id: '', movimientos: null, pendiente: null }; const id = idHis; if (!id) return null;
     type Hc = { total_kg: number; his_max_kg: number; his: { silo: string | null }; soya: { silo: string | null; saldo_kg: number }; turnos: { turno_id: string; fecha: string; turno: string | null; responsable: string | null; pendiente_kg: number }[] };
     const c = hc.error ? null : (hc.data as Hc | null);
-    return { producto_id: id, movimientos: m.error ? null : ((m.data ?? []) as unknown as Mv[]).map((x) => ({ fecha: uno(uno(x.evento)?.turno ?? null)?.fecha ?? diaBo(x.creado_en), tipo: x.tipo, kg: Number(x.kg) })), pendiente: c && { total: Number(c.total_kg) || 0, tope: Number(c.his_max_kg) || 0, silo: c.his?.silo ?? null, silo_soya: c.soya?.silo ?? null, soya: Number(c.soya?.saldo_kg) || 0, turnos: (c.turnos ?? []).map((t) => ({ id: t.turno_id, fecha: t.fecha, turno: t.turno ?? 'Turno', responsable: t.responsable, kg: Number(t.pendiente_kg) })) } };
+    return { producto_id: id, movimientos: xs?.find((x) => x.producto_id === id)?.movimientos ?? null, pendiente: c && { total: Number(c.total_kg) || 0, tope: Number(c.his_max_kg) || 0, silo: c.his?.silo ?? null, silo_soya: c.soya?.silo ?? null, soya: Number(c.soya?.saldo_kg) || 0, turnos: (c.turnos ?? []).map((t) => ({ id: t.turno_id, fecha: t.fecha, turno: t.turno ?? 'Turno', responsable: t.responsable, kg: Number(t.pendiente_kg) })) } };
   };
   const precios = (): PrecioAbasto[] | null => {
     if (!pr || pr.error) return null;
@@ -78,9 +83,9 @@ export async function leerAbasto(supabase: Cliente, hoy: string, lotes: string[]
     for (const x of an.flatMap((q) => (q.data ?? []) as unknown as { lote_id: string; creado_en: string; valores: Record<string, unknown> | null; fuera_limite: string[] | null }[])) m.set(x.lote_id, { en: x.creado_en, valores: Object.entries(x.valores ?? {}).flatMap(([k, v]) => { const p = nombre.get(k); return p && v !== null && v !== '' ? [{ que: p.nombre, valor: typeof v === 'boolean' ? (v ? 'Sí' : 'No') : `${String(v).replace('.', ',')}${p.unidad ? ` ${p.unidad}` : ''}` }] : []; }), fuera: x.fuera_limite ?? [] });
     return m;
   };
-  const [oc, hi] = await Promise.all([ordenes(), his()]);
+  const [oc, it] = await Promise.all([ordenes(), internos()]);
   return {
-    turnos: turnos(), lineas, arribos: ar.error ? null : ((ar.data ?? []) as { producto_id: string; fecha: string; kg: number; proveedor: string | null }[]).map((x) => ({ ...x, kg: Number(x.kg) })), ordenes: oc, recepciones: recepciones(), his: hi, precios: precios(), veCostos,
+    turnos: turnos(), lineas, arribos: ar.error ? null : ((ar.data ?? []) as { producto_id: string; fecha: string; kg: number; proveedor: string | null }[]).map((x) => ({ ...x, kg: Number(x.kg) })), ordenes: oc, recepciones: recepciones(), his: his(it), internos: it, precios: precios(), veCostos,
     limites: pa.error ? null : ps.map((p) => ({ producto_id: p.producto_id, nombre: p.nombre, unidad: p.unidad, minimo: num(p.minimo), maximo: num(p.maximo), retiene: p.retiene })), resultados: resultados(), bultos: bb.error ? null : ((bb.data ?? []) as { codigo: string; lote_id: string; kg_neto: number | null; ubicacion: string | null; aptitud: string | null }[]).map((x) => ({ codigo: x.codigo, lote_id: x.lote_id, kg: num(x.kg_neto), ubicacion: x.ubicacion, aptitud: x.aptitud })),
   };
 }
