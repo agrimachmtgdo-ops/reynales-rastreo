@@ -11826,6 +11826,8 @@ tr.solo-pdf { display: none; }
 .pt-corte { margin: 0; font-size: 13.5px; }
 .pt-tabla :is(th, td) { padding-right: 8px; padding-left: 8px; vertical-align: top; }
 .pt-tabla td:first-child { min-width: 150px; }
+.pt-tabla .der > .pg-tono { white-space: nowrap; }
+.pt-detalle .boton { margin-top: 8px; }
 .pt-abrir::before { content: '›'; display: inline-block; width: 14px; }
 .pt-abrir[aria-expanded='true']::before { transform: rotate(90deg); }
 .pt-detalle > td { padding: 0 8px 14px 22px; background: var(--c-palido, #eaf4ef); }
