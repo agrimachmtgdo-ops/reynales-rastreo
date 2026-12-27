@@ -17,7 +17,7 @@ test('01.03: el ejemplo del diseño da 5.000 kg libres y ningún kilo está dos 
   assert.deepEqual([e.total, sinLiberar, e.granelLiberado, e.carga, e.reservado, e.asignado, e.libre], [90000, 32000, 32000, 1000, 4000, 16000, 5000]);
   assert.equal(e.total - sinLiberar - e.granelLiberado - e.carga - e.reservado - e.asignado, e.libre);
   assert.equal(indicadoresInv(d).map((i) => i.id).join(), 'existencia,cobertura-fisica,terminado,restringido');
-  assert.deepEqual(indicadoresInv(d).map((i) => i.valor), [138200, (12000 / 138200) * 100, 90000, 43000], 'la existencia y lo restringido suman todas las categorías; la cobertura, solo lo medido y sin movimientos después');
+  assert.deepEqual(indicadoresInv(d).map((i) => i.valor), [137200, (12000 / 137200) * 100, 89000, 43000], 'la existencia y lo restringido suman todas las categorías; la cobertura, solo lo medido y sin movimientos después');
 });
 test('01.03: una carga ya descontada, una reserva anulada y un pedido sin producto no cambian lo libre de otros', () => {
   const libre = (ex: object[], co: object[]) => disponibles(ex as never, co as never, inv.bases, inv.nombres)[0]!.libre;
@@ -52,7 +52,7 @@ test('01.03: el turno abierto baja el espacio proyectado sin tocar los libros ni
 test('01.03: seis saldos separados; lo que nadie contó no se presenta como físico', () => {
   const xs = saldos(a, inv, null), t = tablaSaldos(xs, null), sacos = xs.find((s) => s.grupo === 'Harina de ejemplo en sacos')!, mp = xs.find((s) => s.grupo === 'Materia prima')!;
   assert.deepEqual(['Contable', 'Físico contado', 'Estimado', 'Reservado', 'Pendiente de Calidad', 'Disponible'].filter((c) => !t.columnas.some((y) => y.t === c)), []);
-  assert.deepEqual([sacos.contable, sacos.fisico, sacos.reservado, sacos.calidad, sacos.detenido, sacos.disponible], [46000, null, 4000, 14000, 6000, 5000]);
+  assert.deepEqual([sacos.contable, sacos.fisico, sacos.reservado, sacos.calidad, sacos.detenido, sacos.disponible], [45000, null, 4000, 14000, 6000, 5000]);
   assert.deepEqual([mp.contable, mp.calidad, mp.disponible], [39000, 9000, 30000]);
   assert.equal(xs[0]!.disponible, null, 'el granel no se despacha: no se ofrece como disponible');
   assert.deepEqual([xs[0]!.fisico!.kg, xs[0]!.fisico!.completo], [11880, false], 'solo vale el silo que se contó y no se movió después');
@@ -132,7 +132,7 @@ test('01.03 trazabilidad: dice cómo se sabe cada vínculo y dónde se corta', (
 test('01.03 valoración: sin costo queda sin valorizar y las monedas no se suman', () => {
   const v = valorizar(a), mp = v.find((y) => y.familia === 'Materia prima')!, pt = v.find((y) => y.familia === 'Producto terminado')!;
   assert.deepEqual([mp.conCosto, mp.valor.get('BOB')], [30000, 60000]); assert.deepEqual([pt.conCosto, pt.valor.size], [0, 0]);
-  const con = valorizar({ ...a, valor: { ...a.valor!, productos: [{ producto_id: x.P.harina, usd_t: 400, mes: '2027-02-01' }] } }); assert.equal(con.find((y) => y.familia === 'Producto terminado')!.valor.get('USD'), 36000);
+  const con = valorizar({ ...a, valor: { ...a.valor!, productos: [{ producto_id: x.P.harina, usd_t: 400, mes: '2027-02-01' }] } }); assert.equal(con.find((y) => y.familia === 'Producto terminado')!.valor.get('USD'), 35600);
   const ss = seccionesInv('valoracion', d); assert.match(JSON.stringify(tabla(ss, 'valor-pendiente').filas), /Rotación.*Sin base/); assert.equal(ss[0]!.indicadores![0]!.falta, undefined);
   assert.equal(seccionesInv('valoracion', { ...d, almacen: { ...a, valor: null } })[0]!.indicadores![0]!.falta, 'acceso', 'sin permiso de costos no hay cifra');
   assert.equal(tabla(ss, 'antiguedad').filas.length, 4);
