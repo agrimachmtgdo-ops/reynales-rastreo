@@ -156,22 +156,42 @@ export function alcance(utilizable: number, diario: number | null, hoy: string):
 export interface Previsto { fecha: string; kg: number }
 /** Lo que pide el plan aprobado de un insumo: producción ÷ rendimiento × su parte en la fórmula. El rendimiento entra una sola vez. */
 export const necesidad = (plan: Previsto[], pct: number, rendimientoPct: number): Previsto[] => plan.map((p) => ({ fecha: p.fecha, kg: (p.kg / (rendimientoPct / 100)) * (pct / 100) }));
-export interface Agotamiento { necesidad: number; /** Primer día en que no alcanza. null: no dentro del plan. */ agota: string | null; /** Primer día por debajo del stock de seguridad. */ quiebre: string | null; faltante: number; saldo: number; hasta: string | null }
-/** Con un plan que cambia por día se descuenta fecha por fecha, y un ingreso cuenta desde el día en que llega. */
-export function agotamiento(utilizable: number, plan: Previsto[], ingresos: Previsto[] = [], seguridad: number | null = null): Agotamiento {
-  let saldo = utilizable, agota: string | null = null, quiebre: string | null = null, faltante = 0;
-  const fechas = [...new Set([...plan, ...ingresos].map((x) => x.fecha))].sort(), de = (xs: Previsto[], f: string) => sumar(xs.filter((x) => x.fecha === f).map((x) => x.kg));
-  for (const f of fechas) { saldo += de(ingresos, f) - de(plan, f); if (saldo < 0) agota ??= f; if (seguridad !== null && saldo < seguridad) quiebre ??= f; faltante = Math.max(faltante, -saldo); }
-  return { necesidad: sumar(plan.map((p) => p.kg)), agota, quiebre, faltante, saldo, hasta: plan.map((p) => p.fecha).sort().at(-1) ?? null };
+/** Las tres fechas no son la misma. Al final de un día se llega al stock de seguridad; al final de otro queda en cero; el primer faltante es el día en que lo previsto ya no se cubre entero. */
+export interface Proyeccion { necesidad: number; /** Primer día que cierra en el stock de seguridad o por debajo. null: no se fijó o no ocurre en el horizonte. */ seguridad: string | null; /** Primer día que cierra en cero. */ agota: string | null; /** Primer día con faltante. */ faltante: string | null; /** El faltante acumulado más grande. */ falta: number; /** Lo que hay que sumar para que ningún día baje del stock de seguridad: mira también los días intermedios, no solo el último. */ comprar: number; saldo: number; hasta: string | null }
+/** Consumo parejo desde mañana. Hoy no entra: el día ya empezó. */
+export const parejo = (diario: number, hoy: string, dias: number): Previsto[] => Array.from({ length: Math.max(0, Math.min(3650, Math.ceil(dias))) }, (_, i) => ({ fecha: dia(hoy, i + 1), kg: diario }));
+/** Día por día: primero entra lo confirmado que llega ese día y después sale lo previsto. Un ingreso con fecha de hoy o anterior no cuenta: o ya está en libros o no llegó. */
+export function proyectarInsumo(x: { utilizable: number; demanda: Previsto[]; ingresos?: Previsto[]; seguridad?: number | null; hoy: string }): Proyeccion {
+  const hasta = x.demanda.map((p) => p.fecha).sort().at(-1) ?? null, entra = (x.ingresos ?? []).filter((p) => p.fecha > x.hoy && hasta !== null && p.fecha <= hasta), minimo = x.seguridad ?? 0, porDia = new Map<string, { mas: number; menos: number }>();
+  const anotar = (ps: Previsto[], k: 'mas' | 'menos') => { for (const p of ps) { const y = porDia.get(p.fecha) ?? { mas: 0, menos: 0 }; y[k] += p.kg; porDia.set(p.fecha, y); } }; anotar(entra, 'mas'); anotar(x.demanda, 'menos');
+  let saldo = x.utilizable, seguridad: string | null = x.seguridad && saldo <= x.seguridad ? x.hoy : null, agota: string | null = saldo <= 0 ? x.hoy : null, faltante: string | null = null, falta = 0, comprar = 0;
+  for (const f of [...porDia.keys()].sort()) { const y = porDia.get(f)!; saldo = limpio(saldo + y.mas - y.menos); if (!y.menos) continue; if (x.seguridad && saldo <= x.seguridad) seguridad ??= f; if (saldo <= 0) agota ??= f; if (saldo < 0) { faltante ??= f; falta = Math.max(falta, -saldo); } comprar = Math.max(comprar, minimo - saldo); }
+  return { necesidad: limpio(sumar(x.demanda.map((p) => p.kg))), seguridad, agota, faltante, falta, comprar: limpio(comprar), saldo, hasta };
 }
-export const reponer = (x: { necesidad: number; seguridad: number; utilizable: number; ingresos: number }): number | null => (Object.values(x).every((v) => Number.isFinite(v) && v >= 0) ? Math.max(0, x.necesidad + x.seguridad - x.utilizable - x.ingresos) : null);
+/** Las fechas con un consumo parejo, mirando tan lejos como alcance lo que hay y lo que entra. */
+export const fechasParejas = (utilizable: number, diario: number, hoy: string, ingresos: Previsto[] = [], seguridad: number | null = null): Proyeccion => proyectarInsumo({ utilizable, demanda: parejo(diario, hoy, (Math.max(0, utilizable) + sumar(ingresos.map((i) => i.kg))) / diario + 2), ingresos, seguridad, hoy });
+export interface Compra { /** Día en que el producto tiene que estar en planta y apto. */ necesaria: string | null; /** Último día para pedirlo. null: no hace falta o falta el plazo de entrega. */ limite: string | null; /** Cuándo estaría apto si se pide hoy. */ llegada: string | null; /** Días con faltante aunque se pida hoy. */ tarde: number }
+/** La fecha límite sale de lo primero que se incumple, el stock de seguridad o la demanda, menos la entrega y el control al recibir. Sin plazo no se inventa. */
+export function compraDe(p: Proyeccion, x: { hoy: string; plazo: number | null; control: number }): Compra {
+  const necesaria = [p.seguridad, p.faltante].filter((f): f is string => !!f).sort()[0] ?? null, demora = x.plazo === null || !Number.isFinite(x.plazo) || x.plazo < 0 ? null : x.plazo + Math.max(0, x.control || 0);
+  const llegada = demora === null ? null : dia(x.hoy, demora); return { necesaria, limite: necesaria && demora !== null ? dia(necesaria, -demora) : null, llegada, tarde: p.faltante && llegada && llegada > p.faltante ? entre(p.faltante, llegada) - 1 : 0 };
+}
+
+/** Lo que ya se prometió para otro uso. Primero la reserva de cada lote, solo hasta lo que ese lote tiene libre; después lo vendido sin reservar, solo hasta lo que queda. Lo restringido no se vuelve a restar. */
+export function comprometidoPara(lotes: { libre: number; reserva: number }[], sinReservar: number): { reservado: number; asignado: number; total: number; /** Reservado sobre kilos restringidos o que no están. */ enRiesgo: number } {
+  const libre = sumar(lotes.map((l) => Math.max(0, l.libre))), reservado = sumar(lotes.map((l) => Math.min(Math.max(0, l.libre), Math.max(0, l.reserva)))), asignado = Math.min(Math.max(0, libre - reservado), Math.max(0, sinReservar));
+  return { reservado: limpio(reservado), asignado: limpio(asignado), total: limpio(reservado + asignado), enRiesgo: limpio(sumar(lotes.map((l) => Math.max(0, l.reserva))) - reservado) };
+}
 
 // ───────── R25 · Valor ─────────
-export interface Valuado { /** Un subtotal por moneda: no se convierten ni se suman. */ importes: { moneda: string; importe: number; kg: number }[]; valorada: number; pendiente: number; /** null: no hay kilos que valorar. */ cobertura: number | null }
+/** El costo de la compra de ese mismo lote, o el último costo aprobado de su producto usado como referencia: no son la misma prueba. */
+export type TipoCosto = 'lote' | 'referencia';
+export interface Costo { precio_t: number; moneda: string; tipo: TipoCosto }
+export interface Valuado { /** Un subtotal por moneda y por tipo de costo: ni se convierten ni se suman. */ importes: { tipo: TipoCosto; moneda: string; importe: number; kg: number }[]; /** Kilos con el costo de su propio lote. */ conLote: number; /** Kilos con un costo de referencia. */ conReferencia: number; pendiente: number; /** % de kilos con costo de su lote. null: no hay kilos que valorar. */ pctLote: number | null; pctReferencia: number | null }
 /** Solo costos aprobados. Un costo cero o ausente deja los kilos pendientes: no valen cero ni se les extiende el costo de otros. */
-export function valuar(xs: { kg: number; costo: { precio_t: number; moneda: string } | null }[]): Valuado {
-  const m = new Map<string, { importe: number; kg: number }>(), pos = xs.filter((x) => x.kg > 0), total = sumar(pos.map((x) => x.kg));
-  for (const x of pos) if (x.costo && x.costo.precio_t > 0) { const y = m.get(x.costo.moneda) ?? { importe: 0, kg: 0 }; m.set(x.costo.moneda, { importe: y.importe + x.kg * (x.costo.precio_t / 1000), kg: y.kg + x.kg }); }
-  const importes = [...m].map(([moneda, y]) => ({ moneda, ...y })).sort((a, b) => a.moneda.localeCompare(b.moneda)), valorada = sumar(importes.map((i) => i.kg));
-  return { importes, valorada, pendiente: limpio(total - valorada), cobertura: total > 0 ? (valorada / total) * 100 : null };
+export function valuar(xs: { kg: number; costo: Costo | null }[]): Valuado {
+  const m = new Map<string, Valuado['importes'][number]>(), pos = xs.filter((x) => x.kg > 0), total = sumar(pos.map((x) => x.kg));
+  for (const x of pos) if (x.costo && x.costo.precio_t > 0) { const c = x.costo, k = `${c.tipo} ${c.moneda}`, y = m.get(k) ?? { tipo: c.tipo, moneda: c.moneda, importe: 0, kg: 0 }; m.set(k, { ...y, importe: y.importe + x.kg * (c.precio_t / 1000), kg: y.kg + x.kg }); }
+  const importes = [...m.values()].sort((a, b) => a.tipo.localeCompare(b.tipo) || a.moneda.localeCompare(b.moneda)), de = (t: TipoCosto) => limpio(sumar(importes.filter((i) => i.tipo === t).map((i) => i.kg))), conLote = de('lote'), conReferencia = de('referencia'), pct = (x: number) => (total > 0 ? (x / total) * 100 : null);
+  return { importes, conLote, conReferencia, pendiente: limpio(total - conLote - conReferencia), pctLote: pct(conLote), pctReferencia: pct(conReferencia) };
 }

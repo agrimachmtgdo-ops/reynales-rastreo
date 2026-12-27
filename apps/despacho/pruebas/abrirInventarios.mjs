@@ -20,7 +20,7 @@ const tablas = {
   empresa: () => [{ ciudad: 'Yacuiba, Tarija' }], configuracion_modulos: () => [],
 };
 const funciones = {
-  perfiles_actuales: () => [caso.perfil], erp_cargo: () => caso.cargo, fin_yo: () => ({ restringido: false }), conteo_corte_ver: () => ({ conteo: null, anteriores: [], aparte: [] }), exi_politica_ver: () => ({ calidad_obligatoria: false }), exi_retenciones_lista: () => [],
+  perfiles_actuales: () => [caso.perfil], erp_cargo: () => caso.cargo, fin_yo: () => ({ restringido: false }), conteo_corte_ver: () => ({ conteo: null, anteriores: [], aparte: [] }), exi_politica_ver: () => ({ calidad_obligatoria: false }), exi_retenciones_lista: () => [], exi_reservas_lista: () => [],
   existencias_silos_harina: () => (caso.conteo ? { ...x.inventario.silos, conteo_abierto: YO, silos: null } : { ...x.inventario.silos, calculado_en: ahora }), confiabilidad_planta: () => ({ ...x.inventario.confiabilidad, corte: ahora }), exi_existencias: () => x.existencias, exi_compromisos: () => x.compromisos, resumen_produccion: () => [], datos_plan_produccion: () => f.plan,
 };
 const falla = (n) => (caso.sinRespuesta.includes(n) ? { data: null, error: { code: 'XX000', message: 'Falla simulada' } } : null);

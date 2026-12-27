@@ -35,7 +35,7 @@ export interface LineaUso { id: string; codigo: string | null; nombre: string; p
 /** Fórmulas aprobadas y plan vigente. Con las dos se sabe cuánto pide cada insumo por día. */
 export interface PlanInsumos { formulas: { linea_id: string | null; producto_id: string | null; partes: { producto_id: string; pct: number }[] }[]; dias: { linea_id: string; producto_id: string; fecha: string; kg: number }[] }
 /** El detalle de cada lote con saldo. Cada parte que falla queda en null y se dice. */
-export interface DatosDetalle { kardex: Map<string, MovLote[]> | null; recepciones: Map<string, RecepcionLote[]> | null; decisiones: Map<string, DecisionLote> | null; lineas: LineaUso[] | null; plan: PlanInsumos | null }
+export interface DatosDetalle { /** Kilos con reserva activa de lotes que no son producto terminado: el módulo de existencias solo reparte los terminados. null: no se pudo leer. */ reservas?: Map<string, number> | null; kardex: Map<string, MovLote[]> | null; recepciones: Map<string, RecepcionLote[]> | null; decisiones: Map<string, DecisionLote> | null; lineas: LineaUso[] | null; plan: PlanInsumos | null }
 export interface DatosAlmacen { /** Responsable y método de los conteos de silo recientes, por silo. null: no se pudo leer. */ controles?: Map<string, ControlSilo[]> | null; detalle?: DatosDetalle | null; /** null: no se pudo leer. */ lotes: LoteStock[] | null; sitios: Sitio[]; /** Entradas y salidas de cada silo en los días que vale un conteo. null: no se pudo leer. */ movimientos?: MovInv[] | null; medidas?: MedidaLote[] | null; consumos?: Consumo[] | null; calidad?: DatosCalidad | null; conteo?: DatosConteo | null; valor?: DatosValor | null }
 
 export type Familia = 'materia_prima' | 'aditivo' | 'terminado' | 'subproducto' | 'en_proceso';

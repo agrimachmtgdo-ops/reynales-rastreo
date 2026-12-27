@@ -26,7 +26,7 @@ test('Con un conteo a ciegas abierto, o sin saber si lo hay, ni Gerencia recibe 
   }));
 });
 test('Una fuente que falla queda sin dato y se nombra; las demás se muestran', async () => {
-  const de: [string, string][] = [['exi_compromisos', 'Pedidos'], ['confiabilidad_planta', 'Controles físicos'], ['analisis_lote', 'Calidad'], ['recepciones_planta', 'Recepciones y proveedores'], ['lineas_planta', 'Líneas de producción'], ['costos_cierre', 'Costos']];
+  const de: [string, string][] = [['exi_compromisos', 'Pedidos'], ['confiabilidad_planta', 'Controles físicos'], ['analisis_lote', 'Calidad'], ['recepciones_planta', 'Recepciones y proveedores'], ['lineas_planta', 'Líneas de producción'], ['costos_cierre', 'Costos'], ['exi_reservas_lista', 'Reservas de insumos']];
   await Promise.all(de.map(async ([fuente, nombre]) => { const s = await abrir({ sinRespuesta: [fuente] }); assert.deepEqual(s.errores, [], fuente); assert.ok(s.contenido.includes('EJ-MP1'), `${fuente}: lo demás se ve`); assert.match(s.contenido, new RegExp(`"pendientes":\\[[^\\]]*"${nombre}"`), `${fuente}: se nombra`); }));
   const sin = await abrir({ sinRespuesta: ['lotes_producidos'] }); assert.deepEqual(sin.errores, []); assert.doesNotMatch(sin.contenido, /"fichas"/, 'sin lotes no hay instantánea: no se muestra un total en cero');
 });

@@ -161,7 +161,7 @@ test('01.03: el servidor comprueba el conteo antes de leer lotes, y nada de esto
   assert.match(s, /saldosOcultos\(\{ silos: await silos\(\), cuenta: puedeContar\(permisos\) \}\) \? null : leerAlmacen/); assert.match(s, /p\.operaPlanta \|\| p\.registraLotes/);
   assert.match(p, /!saldosOcultos\(d\.inventario\) \? await buscarCadena/);
   for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
-  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
+  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_reservas_lista', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
 });
 test('01.03: diez accesos, cada uno lee lo suyo y el informe los lleva sin repetir la búsqueda', () => {
   assert.equal(ACCESOS_INV.length, 10); assert.equal(leerAccesoInv('nada'), 'resumen'); assert.equal(leerAccesoInv('silos'), 'silos');

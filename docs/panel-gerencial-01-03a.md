@@ -25,6 +25,13 @@ Orden: cuatro tarjetas, composición y terminados, riesgo inmediato, qué resolv
 | D9 Autonomía | Historia y plan por separado, agotamiento y simulador de reposición | B07 |
 | D10 Interfaz | Paleta del ERP, textos junto al color, 44 px, foco, pantalla completa e impresión | B10 y revisión en navegador |
 
+## Cuatro ajustes de Gerencia sobre la revisión 2
+
+1. **Comprometido.** Utilizable = libros − restringido − comprometido. Comprometido es la reserva activa de cada lote, solo hasta lo que ese lote tiene libre, más lo vendido sin reservar, solo hasta lo que queda (`comprometidoPara()`). Una reserva sobre producto restringido se avisa y no se resta otra vez. Consumirlo en su línea no es otro uso. Si no se leen las reservas o los pedidos, no se descuenta a medias y la pantalla lo dice.
+2. **Fechas y compra.** `proyectarInsumo()` recorre día por día y separa cuándo se llega al stock de seguridad, cuándo se agota y el primer día con faltante. La cantidad a comprar evita que cualquier día, también los intermedios, baje del stock de seguridad. `compraDe()` toma lo primero que se incumple y le resta la entrega y el control al recibir.
+3. **Medición parcial.** Un solo criterio, `medidoDe()`, para Resumen, Composición y Abastecimiento: respalda sus propios kilos y ninguno más. El peso de un silo con dos productos no se reparte; esos kilos cuentan en la cobertura de la planta y se rotulan aparte.
+4. **Costo.** Tres grupos que no se suman: costo de la compra del propio lote, último cierre aprobado del producto como referencia, con su mes, y pendiente de valorar.
+
 ## Veintiséis reglas
 
 Fórmulas en `src/lib/panel/reglasInv.ts`; instantánea en `resumenInv.ts`; lecturas en `inventariosServidor.ts` y `almacen.ts`; asuntos, tarjetas y tablas en `inventarios.ts`. Pruebas en `pruebas/inventarios0103a.test.ts` (A), `inventarios0103aV2.test.ts` (B) e `inventariosServidor.test.ts` (servidor).
@@ -33,8 +40,8 @@ Fórmulas en `src/lib/panel/reglasInv.ts`; instantánea en `resumenInv.ts`; lect
 | --- | --- | --- | --- | --- |
 | R01 Contable | `lotes_producidos.saldo_kg`; `movimientos_lote.kg` | planta, saldo distinto de 0 | suma de saldos; `cuadre()` compara cada saldo con sus movimientos | A1, A13, B12 |
 | R02 Alcance | mismo universo | una fila por lote y ubicación | lo que no entra se lista aparte | A1, B03 |
-| R03 Evidencia | `confiabilidad_planta`, `conteos_silo`, `conteo_corte_ver` | hasta 7 días, sin movimientos después | `evidencia()` | A2, B05 |
-| R04 Cobertura | R03 sobre ubicaciones con saldo | saldo positivo | kilos en libros respaldados ÷ kilos en libros | A2, B05 |
+| R03 Evidencia | `confiabilidad_planta`, `conteos_silo`, `conteo_corte_ver` | hasta 7 días, sin movimientos después | `evidencia()`, `medidoDe()` | A2, B05, ajuste 3 |
+| R04 Cobertura | R03 sobre ubicaciones con saldo | saldo positivo | kilos en libros respaldados ÷ kilos en libros | A2, B05, ajuste 3 |
 | R05 Diferencia | control y libros de ese momento | solo lo contado | físico − libros; % sobre el valor absoluto | A3 |
 | R06 Terminado | `lotes_producidos.presentacion`, `unidades` | tipo de material terminado | granel + envasado | A1, B01, B02 |
 | R07 Elegibilidad | estado, `exi_retenciones_lista` | en sacos y liberado | por porción de lote | A9 |
@@ -54,8 +61,8 @@ Fórmulas en `src/lib/panel/reglasInv.ts`; instantánea en `resumenInv.ts`; lect
 | R21 Preparación | quince comprobaciones | cuatro estados | sin promediar | ensayo |
 | R22 Identidad | `productos.tipo_material`, clase del lote | una categoría por posición | las partes suman el total; lo contradictorio queda «Por clasificar» | R22, B01 a B04 |
 | R23 Estados | R03 y R16 | fecha, responsable y método válidos | varias causas: «Múltiples restricciones» | B05, B11, R23 |
-| R24 Consumo | `movimientos_lote` (consumo y su anulación), `formulacion_versiones`, `plan_produccion_dias` | 30 días completos, neto de anulaciones | `ritmoInsumo()`, `alcance()`, `agotamiento()`, `reponer()` | B07 |
-| R25 Valor | `costos_cierre` y `erp_lotes_soya`, solo aprobados | costo vigente y con moneda | `valuar()`, un importe por moneda | B08 |
+| R24 Consumo | `movimientos_lote` (consumo y su anulación), `formulacion_versiones`, `plan_produccion_dias`, `exi_reservas_lista`, `exi_compromisos` | 30 días completos, neto de anulaciones y de lo comprometido | `ritmoInsumo()`, `comprometidoPara()`, `proyectarInsumo()`, `compraDe()` | B07, ajustes 1 y 2 |
+| R25 Valor | `costos_cierre` y `erp_lotes_soya`, solo aprobados | costo vigente y con moneda | `valuar()`, un importe por moneda y por tipo de costo | B08, ajuste 4 |
 | R26 Capacidad y corte | R11 | silos comparables | margen neto = espacio − exceso; el físico exige nivel y capacidad comprobados | B06, B10 |
 
 ## Estados de lo que falta
@@ -64,7 +71,8 @@ Fórmulas en `src/lib/panel/reglasInv.ts`; instantánea en `resumenInv.ts`; lect
 | --- | --- |
 | Costo aprobado | «Pendiente de valorar». El precio de venta no se usa |
 | Fórmula aprobada | «Sin plan: no hay fórmula aprobada para su línea». Se ve la cobertura por historia |
-| Stock de seguridad y plazo de entrega | No se calcula fecha de compra; solo simulación con datos escritos por Gerencia |
+| Stock de seguridad | «Sin fijar». La compra se guía por el primer faltante |
+| Plazo de entrega y confirmación de arribos | El ERP no los guarda. La fecha para pedir solo sale en la simulación, con el plazo escrito por Gerencia; los arribos programados se muestran y no se cuentan solos |
 | Arranque declarado del turno | «Sin base». Ni la hora programada ni la apertura cuentan como marcha. Los horómetros en prueba no se leen |
 | Capacidad útil comprobada | Espacio «provisional» y espacio físico «Sin base» |
 | Alcance del dictamen y cantidad que cubre | «Sin dato»: el ERP no los guarda |
