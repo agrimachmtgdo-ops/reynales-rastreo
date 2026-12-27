@@ -65,7 +65,14 @@
 .ri-caja dl { margin: 0 0 6px; }
 .ri-caja .rg-renglon small { margin-left: 6px; color: var(--c-suave, #5f5348); font-weight: 500; }
 .ri-caja dd { overflow-wrap: anywhere; }
-.ri-ver { border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ri-ver { min-height: 44px; padding: 0; border: 0; background: none; color: var(--c-marca, #086648); font: inherit; font-size: 13.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ri-caja > header { min-height: 44px; }
+.ri-caja td a { white-space: nowrap; }
+/* Los detalles son parte del Resumen: van subrayados para no confundirse con los diez accesos de arriba. */
+.ri .ri-detalles { gap: 0 4px; border-bottom: 1px solid var(--c-linea, #e6dccb); }
+.ri .ri-detalles button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+.ri .ri-detalles button:hover { color: var(--c-marca, #086648); }
+.ri .ri-detalles button[aria-pressed='true'] { border-bottom-color: var(--c-oro, #d6a52e); background: none; color: var(--c-titulo, #075640); }
 .ri-asuntos .pc-caso b { display: grid; place-items: center; height: 32px; border-radius: 8px; background: var(--c-relleno, #edf2f0); font-size: 14px; }
 .ri-asuntos .pc-caso:is(.calidad, .parada, .seguridad) b { background: var(--rojo-suave, #fdf1ef); color: var(--rojo); }
 .ri-asuntos .pc-caso.comercial b { background: var(--ambar-suave, #fff1d0); color: var(--aviso-texto); }
