@@ -29,6 +29,13 @@ Panel gerencial → Inventarios y Calidad → Materiales. Solo consulta: no comp
 - **Tabla principal.** Una fila por producto con los once datos que pidió Gerencia. Sin plazo de entrega, precio o consumo, la celda dice qué falta.
 - **Valor por antigüedad.** Solo con costo respaldado. La masa sin costo se muestra aparte, como pendiente de valorar.
 
+### Observaciones de la auditoría sobre el PR 594
+
+- **Dos escenarios.** `dosEscenarios` (`escenariosInv.ts`) hace la misma cuenta con dos saldos iniciales: lo confirmado para producir (necesidad de contingencia) y todo lo utilizable (necesidad mínima condicionada, si Calidad libera lo pendiente). Lo retenido no entra en ninguno. Los supuestos de la pantalla parten de lo confirmado. La diferencia no se recomienda como compra: antes va la decisión de Calidad. `Insumo.firme` lleva las mismas fechas al Resumen.
+- **Prioridad.** Con consumo registrado y menos de un día confirmado (`sinConfirmar`), el asunto «Riesgo inmediato» va primero. Si no se pudo leer Calidad, las líneas o lo comprometido (`Aptitud.comprobado` en falso), se dice que no se pudo comprobar: no es un cero.
+- **Proveedores.** Cada línea de orden se cumple con sus propias entregas (`completaEl`). El plazo hasta la recepción termina cuando la línea llegó completa; el plazo hasta poder usarlo, cuando Calidad la dejó disponible completa: manda la última decisión de una persona sobre el lote y, si no hay, la aceptación al recibir. La fecha acordada es una por orden. El precio propio sale de la compra aprobada de ese proveedor o, si no hay, de su orden firmada; el precio de otro se muestra como referencia general.
+- **Consumo desconocido.** Con días sin registro se dice «Sin consumo registrado» y cuántos días están pendientes de comprobación. Cero solo se muestra cuando todos los días están comprobados.
+
 ### Dependencias de la base de datos (no incluidas: requieren migración y autorización)
 
 - `oc_lineas` no guarda el producto del catálogo. Hasta tenerlo, una orden sin recepción de planta queda sin clasificar.

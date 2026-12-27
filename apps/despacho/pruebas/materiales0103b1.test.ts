@@ -5,7 +5,7 @@ import { SUPUESTOS, calcular, calcularPrudente } from '../src/lib/panel/escenari
 import { asuntosInv, materialesMP, resumenInv, seccionesInv, tablasResumen } from '../src/lib/panel/inventarios.ts';
 import { VER_MAT, type MaterialesVista } from '../src/lib/panel/materialesInv.ts';
 import { ritmoInsumo, type Parada } from '../src/lib/panel/reglasInv.ts';
-import { aptitudDe, diasConfirmados, diasSeguros, textoDias, textoFaltante } from '../src/lib/panel/resumenInv.ts';
+import { aptitudDe, diasSeguros, sinConfirmar, textoDias, textoFaltante } from '../src/lib/panel/resumenInv.ts';
 import { SIN_FILTRO, csvMat, tablasMat } from '../src/lib/panel/tablasMat.ts';
 import { materialesFicticio } from './apoyo/materialesFicticio.ts';
 import { mas } from './apoyo/panelFicticio.ts';
@@ -21,7 +21,7 @@ test('1 · lo que genera la planta no se compra: ni precio, ni capital, ni fecha
     const w = tabla('resumen', id, 'valor'); assert.equal(fila(w, id)[col(w, 'Costo de reposición')]!.t, 'No aplica');
   }
   const t = tabla('abastecimiento', '', 'internos'), e = fila(t, P.ext), n = (c: string) => e[col(t, c)]!; assert.deepEqual(t.filas.map((f) => f[0]!.material).sort(), [P.ext, P.desc].sort());
-  assert.deepEqual([n('Generado').kg, n('Generado por día').kg, n('Consumido').kg, n('Consumido por día').kg, n('Déficit por día').kg], [6000, 200, de(P.ext).ritmo!.kg, Math.round(de(P.ext).ritmo!.diario * 10) / 10, Math.round(Math.max(0, de(P.ext).ritmo!.diario - 200) * 10) / 10]); assert.equal(n('Sustitución autorizada').t, 'Ninguna registrada');
+  assert.deepEqual([n('Generado').kg, n('Generado por día').kg, n('Consumido').t, n('Consumido').baja, n('Déficit por día').kg], [6000, 200, 'Sin consumo registrado', ['4 días pendientes de comprobación'], 0]); assert.equal(n('Sustitución autorizada').t, 'Ninguna registrada');
   assert.equal(fila(t, P.desc)[col(t, 'Generado')]!.kg, 270, 'neto de anulaciones');
   const con = materialesMP(x.panel({}, { detalle: { ...x.almacen.detalle!, plan: { formulas: [{ linea_id: x.H, producto_id: P.harina, partes: [{ producto_id: P.ext, pct: 4 }, { producto_id: P.soyaA, pct: 96 }] }], dias: [] } } }))!; assert.match(fila(tabla('abastecimiento', '', 'internos', con), P.ext).at(-1)!.t!, /Harina integral: 4 %/);
   const sin = materialesMP(x.panel({ internos: null, his: null }))!; assert.equal(de(P.desc, sin).interna, null); assert.equal(fila(tabla('abastecimiento', '', 'internos', sin), P.desc)[col(t, 'Generado')]!.kg, null, 'una lectura fallida no es cero');
@@ -33,7 +33,7 @@ test('2 · libros, liberación y aptitud son tres cosas: sin uso o sin dictamen 
   const detalle = { ...x.almacen.detalle!, recepciones: null }, y = materialesMP(x.panel({}, { detalle }))!; assert.equal(de(P.soyaA, y).aptitud.confirmado, 0); assert.match(de(P.soyaA, y).aptitud.motivos[0]!.que, /No se pudo leer/);
   const automatico = { ...x.almacen.detalle!, recepciones: new Map(), decisiones: new Map(lote.map((l) => [l.id, { estado: 'liberado', en: `${HOY}T10:00:00Z`, quien: null, motivo: null, automatico: true }])) }; assert.equal(de(P.soyaA, materialesMP(x.panel({}, { detalle: automatico }))!).aptitud.confirmado, 0, 'un estado puesto solo no es un dictamen');
   const t = tabla('existencias', '', 'saldos'); for (const c of ['En libros', 'Restringido por Calidad', 'Utilizable según libros', 'Confirmado para producir', 'Por validar', 'Qué falta']) col(t, c);
-  const w = tabla('resumen', '', 'decision'), dias = (id: string) => fila(w, id)[col(w, 'Cobertura')]!; assert.equal(diasConfirmados(de(P.sesamo)), 0); assert.equal(dias(P.sesamo).tono, 'atencion', 'lo que falta validar no se da por bueno'); assert.equal(dias(P.sesamo).baja![0], 'Solo con lo confirmado para producir: 0 días'); assert.equal(diasConfirmados(de(P.soyaA)), null); assert.equal(fila(w, P.mungo)[col(w, 'Consumo por día')]!.t, 'Sin uso anotado', 'con días sin registro no se afirma cero');
+  const w = tabla('resumen', '', 'decision'), dias = (id: string) => fila(w, id)[col(w, 'Cobertura')]!; assert.ok(sinConfirmar(de(P.sesamo))); assert.deepEqual([dias(P.sesamo).t, dias(P.sesamo).tono], ['0 días', 'alerta'], 'lo que falta validar no se da por bueno'); assert.equal(dias(P.sesamo).baja![1], 'Si Calidad libera lo pendiente: 80 días'); assert.equal(de(P.soyaA).firme, null); assert.equal(fila(w, P.mungo)[col(w, 'Consumo por día')]!.t, 'Sin consumo registrado', 'con días sin registro no se afirma cero');
   for (const i of v.insumos!) assert.deepEqual(de(i.id).aptitud, i.aptitud, 'la misma en el Resumen');
 });
 test('3 · calendario, válidos, sin registro y con uso: lo desconocido no es cero', () => {
@@ -52,7 +52,7 @@ test('4 · participación sobre lo recibido, dependencia solo sobre lo aceptado'
   const base = x.abasto.recepciones!, y = materialesMP(x.panel({ recepciones: [...base, { ...base[0]!, id: 'r90', proveedor_id: 'p9', proveedor: 'Proveedor de ejemplo 9', neto: 20000, decision: null, lote_id: null }, { ...base[0]!, id: 'r91', proveedor_id: 'p8', proveedor: 'Proveedor de ejemplo 8', neto: 20000, decision: 'condicion', lote_id: null }] }))!, q = (n: number) => de(P.soyaA, y).suministro.find((p) => p.proveedor.endsWith(` ${n}`))!; assert.deepEqual([q(1).parte, q(9).parte], [50, (20000 / 120000) * 100]); assert.deepEqual([q(1).dependencia, q(8).dependencia, q(9).dependencia, q(9).aceptacion], [75, 25, 0, null]);
 });
 test('5 · una orden es de un producto solo si una recepción de planta la enlaza', () => {
-  const o1 = x.abasto.ordenes![0]!, sin = { ...o1, id: 'o9', numero: 'OC-EJ-9', lineas: [{ texto: 'Soya a granel', unidad: 't', pedido: 50, recibido: 0, productos: [] as string[] }] }, dos = { ...sin, id: 'o8', numero: 'OC-EJ-8', lineas: [{ ...sin.lineas[0]!, productos: [P.soyaA, P.soyaB] }] }, y = materialesMP(x.panel({ ordenes: [...x.abasto.ordenes!, sin, dos] }))!;
+  const o1 = x.abasto.ordenes![0]!, sin = { ...o1, id: 'o9', numero: 'OC-EJ-9', lineas: [{ texto: 'Soya a granel', unidad: 't', pedido: 50, recibido: 0, entregas: [], productos: [] as string[] }] }, dos = { ...sin, id: 'o8', numero: 'OC-EJ-8', lineas: [{ ...sin.lineas[0]!, productos: [P.soyaA, P.soyaB] }] }, y = materialesMP(x.panel({ ordenes: [...x.abasto.ordenes!, sin, dos] }))!;
   assert.deepEqual(tabla('compras', P.soyaA, 'ordenes', y).filas.map((f) => f[1]!.t), ['OC-EJ-1'], 'el mismo proveedor no alcanza'); assert.match(tabla('compras', P.soyaA, 'ordenes', y).nota!, /2 líneas de orden sin clasificar/); assert.deepEqual(tabla('compras', '', 'sin-clasificar', y).filas.map((f) => [f[0]!.t, f.at(-1)!.t]), [['OC-EJ-9', 'Sin recepción de planta enlazada'], ['OC-EJ-8', `Recibió productos distintos: ${de(P.soyaA).nombre}, ${de(P.soyaB).nombre}`]]);
   assert.equal(de(P.soyaA, y).suministro[0]!.conPlazo, 1, 'la puntualidad usa solo las enlazadas'); const a = y.asuntos.find((q) => q.id === 'orden-o9')!; assert.equal(a.material, ''); assert.match(a.producto, /^Sin clasificar/); assert.equal(y.asuntos.find((q) => q.id === 'orden-o1')!.material, P.soyaA);
 });
