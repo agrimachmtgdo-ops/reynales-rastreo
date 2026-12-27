@@ -11729,7 +11729,11 @@ tr.solo-pdf { display: none; }
 .ri-punto.g6, .ri-barra .g6 { background: var(--ambar, #8a6500); }
 .ri-guia { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 6px 16px; border-bottom: 1px solid var(--c-linea, #e6dccb); }
 .ri-guia > .ri-detalles { border: 0; }
-.ri-guia > .pc-actualizar { margin: 0; }
+.ri-guia > .pc-actualizar { flex-wrap: nowrap; margin: 0 0 0 auto; }
+.ri-guia > .pc-actualizar .boton { white-space: nowrap; }
+.ri td { vertical-align: middle; }
+.ri td:is(:has(> .ri-ver), :has(> a)) { padding-block: 0; }
+.ri-caja > .pg-nota { margin-bottom: 8px; }
 /* Categorías y terminados: cada fila abre su detalle. */
 .ri-filas { display: grid; margin: 0 0 4px; padding: 0; list-style: none; }
 .ri-filas > li { border-bottom: 1px solid var(--c-linea, #e6dccb); }
