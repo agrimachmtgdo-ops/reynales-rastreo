@@ -165,7 +165,7 @@ test('01.03: el servidor comprueba el conteo antes de leer lotes, y nada de esto
 });
 test('01.03: diez accesos, cada uno lee lo suyo y el informe los lleva sin repetir la búsqueda', () => {
   assert.equal(ACCESOS_INV.length, 10); assert.equal(leerAccesoInv('nada'), 'resumen'); assert.equal(leerAccesoInv('silos'), 'silos');
-  assert.ok(!PARTES_INV.compromisos.includes('almacen') && !PARTES_INV.terminados.includes('valor') && !PARTES_INV.resumen.includes('valor'));
+  assert.ok(!PARTES_INV.compromisos.includes('almacen') && !PARTES_INV.terminados.includes('valor') && PARTES_INV.resumen.includes('valor'), 'desde la revisión 2 el Resumen muestra el valor parcial');
   const ss = seccionesInvTodas(d); assert.ok(!ss.some((s) => /Trazabilidad/.test(s.titulo) && !/Confianza/.test(s.titulo))); assert.equal(new Set(ss.map((s) => s.titulo)).size, ss.length, 'ningún título se repite');
   for (const y of ACCESOS_INV) for (const s of seccionesInv(y.id, d)) for (const t of s.tablas ?? []) for (const f of t.filas) assert.equal(f.length, t.columnas.length, `${y.id}, ${t.id}: una fila no tiene todas sus columnas`);
   assert.doesNotMatch(JSON.stringify(ACCESOS_INV.map((y) => seccionesInv(y.id, d))), /undefined|NaN|\[object/);

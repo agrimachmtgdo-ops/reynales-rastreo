@@ -16,24 +16,25 @@ const HOY = '2027-03-10', x = almacenFicticio(HOY), d = x.panel(), v = resumenIn
 let k = 0; const lote = (clase: string, kg: number, y: Partial<LoteStock> = {}): LoteStock => ({ ...x.almacen.lotes![0]!, id: `inv-${++k}`, codigo: `INV-${k}`, clase, kg, presentacion: 'granel', estado: 'liberado', silo_id: null, nave: null, vence: null, unidades: null, ...y });
 const con = (lotes: LoteStock[], y: Partial<DatosAlmacen> = {}, inv: Partial<DatosInventario> = {}) => ({ ...d, almacen: { ...x.almacen, lotes, ...y }, inventario: { ...x.inventario, ...inv } as DatosInventario });
 
-test('A1 · el total suma las cinco categorías y lo retenido ya está adentro', () => {
+test('A1 · el total suma las categorías y lo retenido ya está adentro', () => {
   const y = vistaInv(con([lote('materia_prima', 600000), lote('aditivo', 180000), lote('aditivo', 20000, { estado: 'retenido' }), lote('subproducto', 15000), lote('terminado', 64000), lote('terminado', 11000, { estado: 'en_produccion' }), lote('terminado', 100000, { presentacion: 'saco_50', unidades: 2000 })]), null, NADA)!;
-  assert.equal(y.total, 990000); assert.equal(y.calidad.total, 31000); assert.deepEqual(y.grupos.map((g) => g.kg), [600000, 200000, 15000, 75000, 100000]); cerca(sum(y.grupos.map((g) => g.pct!)), 100);
+  assert.equal(y.total, 990000); assert.equal(y.calidad.total, 31000); assert.deepEqual(y.grupos.map((g) => g.kg), [600000, 200000, 15000, 175000]); assert.deepEqual([y.terminado.granel, y.terminado.envasado, y.conciliacion.categorias, y.conciliacion.ubicaciones], [75000, 100000, 0, 0]); cerca(sum(y.grupos.map((g) => g.pct!)), 100);
   assert.deepEqual([y.terminado.total, y.terminado.liberado, y.terminado.pendiente], [175000, 164000, 11000]); assert.equal(sum(y.posiciones.map((p) => p.kg)), y.total, 'tarjeta, composición y ubicaciones parten del mismo universo');
 });
+const QUIEN = { responsable: 'Persona de ejemplo', metodo: 'Altura medida' };
 test('A2 · quince posiciones con saldo, tres vacíos recargados y dos en cero: 0 de 15', () => {
   const c = cobertura([...Array.from({ length: 15 }, () => ({ kg: 1000, cubierto: 0, verificada: false })), { kg: 0, cubierto: 0, verificada: false }, { kg: 0, cubierto: 0, verificada: false }]);
   assert.deepEqual([c.verificadas, c.universo, c.pctUbicaciones, c.pctKg, c.pendientes, c.vacias], [0, 15, 0, 0, 15, 2]);
   const vacio = evidencia({ en: '2027-03-05T12:00:00Z', kg: 0, tipo: 'cierre', libros: 0 }, [{ lugar: 'a', en: '2027-03-06T12:00:00Z', kg: 500 }], '2027-03-10T12:00:00Z'); assert.deepEqual([vacio.estado, vacio.valida], ['declarado', false]);
-  const recargado = evidencia({ en: '2027-03-05T12:00:00Z', kg: 0, tipo: 'conteo', libros: 0 }, [{ lugar: 'a', en: '2027-03-06T12:00:00Z', kg: 500 }], '2027-03-10T12:00:00Z'); assert.deepEqual([recargado.estado, recargado.valida, recargado.reconciliado], ['reconciliado', false, 500]);
-  assert.equal(evidencia({ en: '2027-03-05T12:00:00Z', kg: 0, tipo: 'conteo', libros: 0 }, [], '2027-03-10T12:00:00Z').valida, true, 'un cero medido sí vale');
-  assert.equal(evidencia({ en: '2027-03-05T12:00:00Z', kg: 5, tipo: 'conteo', libros: 5 }, null, '2027-03-10T12:00:00Z').estado, 'sin-dato', 'sin leer los movimientos no se da por vigente');
+  const recargado = evidencia({ en: '2027-03-05T12:00:00Z', kg: 0, tipo: 'conteo', libros: 0, ...QUIEN }, [{ lugar: 'a', en: '2027-03-06T12:00:00Z', kg: 500 }], '2027-03-10T12:00:00Z'); assert.deepEqual([recargado.estado, recargado.valida, recargado.reconciliado], ['reconciliado', false, 500]);
+  assert.equal(evidencia({ en: '2027-03-05T12:00:00Z', kg: 0, tipo: 'conteo', libros: 0, ...QUIEN }, [], '2027-03-10T12:00:00Z').valida, true, 'un cero medido sí vale');
+  assert.equal(evidencia({ en: '2027-03-05T12:00:00Z', kg: 5, tipo: 'conteo', libros: 5, ...QUIEN }, null, '2027-03-10T12:00:00Z').estado, 'sin-dato', 'sin leer los movimientos no se da por vigente');
   const sinMedir = vistaInv(con(x.almacen.lotes!, {}, { confiabilidad: { ...x.inventario.confiabilidad!, silos: [] } }), null, NADA)!; assert.equal(sinMedir.cobertura.pctKg, 0); assert.ok(sinMedir.grupos.every((g) => g.fisico === null && g.diferencia === null), 'sin conteo no hay físico ni diferencia');
   assert.equal(sinMedir.cobertura.pendientes, Number(asuntosInv(con(x.almacen.lotes!, {}, { confiabilidad: { ...x.inventario.confiabilidad!, silos: [] } }), String).find((q) => q.id === 'contar')!.dato.match(/^\d+/)![0]), 'la alerta cuenta lo mismo que la tarjeta');
 });
 test('A3 · la diferencia compara lo contado con sus libros; sin libros no hay porcentaje', () => {
   assert.deepEqual(diferenciaDe(980, 1000), { kg: -20, pct: -2 }); assert.deepEqual(diferenciaDe(15, 0), { kg: 15, pct: null }); assert.equal(diferenciaDe(null, 1000), null); assert.deepEqual(diferenciaDe(-5, -10), { kg: 5, pct: 50 });
-  const g = v.grupos.find((y) => y.grupo === 'granel')!; assert.deepEqual([g.fisico, g.base, g.diferencia!.kg], [11880, 12000, -120], 'solo el silo contado: no se extrapola a los demás'); assert.equal(g.diferencia!.pct, -1);
+  const g = v.grupos.find((y) => y.grupo === 'terminado')!; assert.deepEqual([g.fisico, g.base, g.diferencia!.kg], [11880, 12000, -120], 'solo el silo contado: no se extrapola a los demás'); assert.equal(g.diferencia!.pct, -1);
 });
 const maquinas = [{ horas: 4, nominal: 1000 }, { horas: 4, nominal: 1000 }];
 test('A4 · producción pendiente, saldo proyectado, margen y tiempo teórico', () => {
@@ -60,7 +61,7 @@ test('A8 · un cierre del día aprueba sus turnos: dos turnos y un cierre son do
   const p = pendientesDe([y('turno', 'harina', 'por-aprobar'), y('turno', 'leche', 'por-aprobar'), y('dia', 'leche', 'por-aprobar'), y('turno', 'harina', 'en-plazo')]); assert.deepEqual([p.turnos, p.cierres, p.acciones, p.abiertos, p.conCierre], [2, 1, 2, 1, 1]); assert.deepEqual([p.vencidos, p.sinCierre], [0, 0], 'esperar aprobación no es estar vencido');
 });
 test('A9 · un lote retenido y vencido cuenta una vez; su reserva queda en riesgo', () => {
-  const p = porciones({ estado: 'retenido', kg: 800, vence: '2027-03-01' }, { hoy: HOY, conAnalisis: true, retenido: 0 }); assert.deepEqual(p, [{ estado: 'vencido', kg: 800, motivos: ['retenido'] }]);
+  const p = porciones({ estado: 'retenido', kg: 800, vence: '2027-03-01' }, { hoy: HOY, conAnalisis: true, retenido: 0 }); assert.deepEqual(p, [{ estado: 'multiple', kg: 800, motivos: ['vencido', 'retenido'] }]);
   assert.deepEqual(porciones({ estado: 'liberado', kg: 1000, vence: null }, { hoy: HOY, conAnalisis: true, retenido: 300 }).map((q) => [q.estado, q.kg]), [['retenido', 300], ['liberado', 700]], 'una retención parcial separa solo su parte');
   const l = lote('terminado', 800, { estado: 'retenido', vence: '2027-03-01', presentacion: 'saco_50', unidades: 16, nave: 'Nave 1' }), ex = [{ ...x.existencias[0]!, lote_id: l.id, codigo: l.codigo, presentacion: 'saco_50', impedimento: 'Retenido', fisico_kg: 800, retenido_kg: 800, reservado_kg: 0, disponible_kg: 0, en_carga_kg: 0, sin_respaldo_kg: 100 }], y = vistaInv(con([l], {}, { existencias: ex as never, compromisos: [] }), null, NADA)!;
   assert.deepEqual([y.calidad.total, y.calidad.lotes.length, y.ventas!.total.restringido, y.ventas!.total.enRiesgo, y.ventas!.total.libre.max], [800, 1, 800, 100, 0]); assert.ok(asuntosInv(con([l], {}, { existencias: ex as never, compromisos: [] }), String).some((q) => q.id === 'reserva-riesgo' && q.nivel === 1));

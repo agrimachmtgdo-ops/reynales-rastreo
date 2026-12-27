@@ -5,50 +5,73 @@
  */
 import { fechaBo, fechaHoraBo } from '../fechas.ts';
 import type { Compromiso } from '../existencias.ts';
-import { nombrePresentacion } from '../lotes.ts';
-import { familia, textoEvidencia, ubicaciones, type LoteStock, type Sector, type Ubicacion } from './almacen.ts';
+import { PRESENTACIONES, nombrePresentacion } from '../lotes.ts';
+import { TIPOS_MOVIMIENTO } from '../lotesProducidos.ts';
+import { familia, textoEvidencia, ubicaciones, type DatosAlmacen, type LoteStock, type Sector, type Ubicacion } from './almacen.ts';
 import { ritmoHarina } from './capacidad.ts';
 import type { CierrePendiente } from './cierres.ts';
 import { saldosOcultos } from './inventario.ts';
 import { num, suma, type Fuente } from './modelo.ts';
-import { EVIDENCIA, PORCION, PRECEDENCIA, VIGENCIA_DIAS, brechas, cobertura, desfase, diferenciaDe, espacio, hasta, pendientesDe, porciones, rangoLibre, vigente, type Cobertura, type EstadoEvidencia, type Parte, type Pendientes, type Porcion } from './reglasInv.ts';
+import { EVIDENCIA, PORCION, PRECEDENCIA, VIGENCIA_DIAS, agotamiento, alcance, brechas, cobertura, contraNominal, cuadre, desfase, diferenciaDe, espacio, espacioFisico, hasta, limpio, margen, necesidad, pendientesDe, porciones, rangoLibre, ritmoInsumo, valuar, vigente, type Agotamiento, type Alcance, type Cobertura, type EstadoEvidencia, type Parte, type Pendientes, type Porcion, type Ritmo, type Valuado } from './reglasInv.ts';
 import type { DatosPanel } from './vistas.ts';
 import type { EnCurso, SinMarcha } from './enCurso.ts';
 
+/** Los dos terminados que Gerencia sigue por separado. El nombre sale de la línea que los produce, no de adivinar por el texto del producto. */
+export const NOMBRE_LINEA: Record<string, string> = { harina: 'Harina integral de soya extrusada', leche: 'Soya en grano para leche' };
 /** Corte que fijó Gerencia para el inventario físico general. Es una fecha de referencia: esta pantalla no abre el conteo. */
 export const CORTE_PREVISTO = '2026-12-28T15:00:00-04:00';
 
-export type Grupo = 'materia_prima' | 'aditivo' | 'subproducto' | 'granel' | 'envasado' | 'otro';
-export const GRUPO: Record<Grupo, string> = { materia_prima: 'Materia prima', aditivo: 'Ingredientes', subproducto: 'Subproductos y descartes', granel: 'Terminado a granel', envasado: 'Terminado envasado', otro: 'Sin clasificar' };
+export type Grupo = 'materia_prima' | 'aditivo' | 'subproducto' | 'terminado' | 'otro';
+export const GRUPO: Record<Grupo, string> = { materia_prima: 'Materias primas', aditivo: 'Ingredientes', subproducto: 'Subproductos y descartes', terminado: 'Productos terminados', otro: 'Por clasificar' };
 const GRUPOS = Object.keys(GRUPO) as Grupo[];
-export const grupoDe = (l: Pick<LoteStock, 'clase' | 'presentacion'>): Grupo => { const f = familia(l); return f === 'terminado' ? (l.presentacion === 'granel' ? 'granel' : 'envasado') : f === 'en_proceso' ? 'otro' : f; };
+/** La categoría la define el catálogo vigente. Si el lote dice otra cosa, o el catálogo no dice nada, queda por clasificar: no se elige una de las dos (R22). */
+export const grupoDe = (l: Pick<LoteStock, 'clase' | 'material'>): Grupo => { const f = familia(l); return f === 'en_proceso' || (l.material !== undefined && l.material !== l.clase) ? 'otro' : f; };
 
 export interface FilaGrupo { grupo: Grupo; nombre: string; kg: number; pct: number | null; lotes: number; /** Peso contado que sigue vigente. null: no hay. */ fisico: number | null; /** Kilos en libros de lo que se contó: la diferencia es solo sobre esto. */ base: number; diferencia: { kg: number; pct: number | null } | null; calidad: number; metodo: string; fecha: string | null }
+export interface PresentacionVista { presentacion: string; kg: number; lotes: number; /** null: a granel o sin unidades anotadas. */ unidades: number | null; unidad: string; /** Peso nominal de cada bulto. */ nominal: number | null; /** Libros menos unidades por nominal. */ diferencia: number | null }
+export interface ClaseVista { clase: string; /** Hay clases en el catálogo y este lote no dice cuál. */ falta: boolean; kg: number; restringido: number; presentaciones: PresentacionVista[] }
+export interface ProductoVista { id: string; grupo: Grupo; nombre: string; /** Nombre del catálogo, si se muestra otro. */ catalogo: string | null; kg: number; /** Parte del inventario. */ pct: number | null; restringido: number; porEstado: Partial<Record<Porcion, number>>; /** Liberado sin ningún análisis propio. null: no se leyeron. */ sinAnalisis: number | null; presentaciones: PresentacionVista[]; clases: ClaseVista[]; lotes: string[] }
+export interface MovVista { en: string; que: string; kg: number; corrige: boolean }
+/** Todo lo de un lote, para abrirlo desde cualquier parte con el mismo corte. */
+export interface FichaLote {
+  id: string; codigo: string; producto_id: string; producto: string; grupo: Grupo; clase: string; presentacion: string; unidades: number | null; unidad: string; nominal: number | null; diferencia: number | null; kg: number; donde: string; posicion: string; fecha: string; vence: string | null;
+  estado: string; causas: string[]; restringido: number; origen: string; recepciones: { fecha: string; proveedor: string; guia: string | null; neto: number | null; control: boolean }[] | null;
+  analisis: string; hayAnalisis: boolean | null; cubre: string; decision: { estado: string; en: string; quien: string; motivo: string | null } | null; ultimaEntrada: string | null;
+  fisico: number | null; prueba: string; diferenciaFisica: { kg: number; pct: number | null } | null; movimientos: MovVista[] | null; /** Saldo menos la suma de sus movimientos. */ cuadre: number | null; costo: { precio_t: number; moneda: string; de: string } | null; reservado: number | null;
+}
+export interface Insumo {
+  id: string; nombre: string; grupo: Grupo; /** Líneas para las que está autorizado, según su configuración. */ usos: string[]; /** Líneas que lo consumieron en el período. */ usado: string[]; sitios: string[]; proveedores: string[]; kg: number; utilizable: number; restringido: number; fisico: number;
+  ritmo: Ritmo | null; historico: Alcance; plan: Agotamiento | null; /** Por qué no hay autonomía según el plan. */ sinPlan: string | null; seguridad: number | null; programado: number;
+}
+export interface ValorVista { /** false: su cargo no ve costos. */ acceso: boolean; leido: boolean; total: Valuado | null; filas: { producto: string; grupo: string; kg: number; valorada: number; pendiente: number; importes: Valuado['importes']; de: string }[] }
 export interface LoteVista { id: string; codigo: string; producto: string; kg: number; estado: string; restringido: boolean; vence: string | null }
 export interface PosicionVista {
-  id: string; codigo: string; nombre: string; sector: Sector; grupos: Grupo[]; virtual: boolean; sinUbicar: boolean; kg: number; productos: string; evidencia: EstadoEvidencia; prueba: string; verificada: boolean; fisico: number | null; diferencia: { kg: number; pct: number | null } | null; restringido: number;
+  id: string; codigo: string; nombre: string; sector: Sector; grupos: Grupo[]; virtual: boolean; sinUbicar: boolean; kg: number; productos: string; evidencia: EstadoEvidencia; prueba: string; motivo: string | null; responsable: string | null; metodo: string | null; posteriores: number | null; /** Kilos en libros con medición vigente. */ cubierto: number; verificada: boolean; fisico: number | null; /** El físico y la diferencia son solo de los lotes contados: el resto sigue sin comprobar. */ enParte: boolean; diferencia: { kg: number; pct: number | null } | null; restringido: number;
   capacidad: number | null; accion: string; lotes: LoteVista[]; enlace: string | null;
 }
-export interface SiloVista { codigo: string; kg: number | null; nominal: number | null; /** null: nadie la comprobó. */ util: number | null; libre: number | null; exceso: number; pct: number | null; fisico: number | null; prueba: string; compatible: string | null; restringido: number; accion: string }
+export interface SiloVista { codigo: string; kg: number | null; nominal: number | null; /** null: nadie la comprobó. */ util: number | null; /** Lugar que de verdad se puede usar. */ utilizable: number | null; libre: number | null; exceso: number; pct: number | null; fisico: number | null; prueba: string; compatible: string | null; restringido: number; accion: string }
 export interface PedidoVista {
   id: string; venta: string; cliente: string | null; producto: string; presentacion: string | null; fecha: string; vencida: boolean; enlace: string | null; /** Qué falta definir en el pedido. */ porValidar: string[];
   demanda: number; reserva: number; /** Sacos asignados sin reserva formal. */ asignado: number; envasar: number; espera: number; producir: number; conLiberado: number;
 }
+export interface ClaseVenta { producto: string; clase: string; sacos: number; restringido: number; reserva: number; asignado: number; sinAsignar: number; envasar: number; espera: number; producir: number; primera: string | null }
 export interface ProductoVenta { producto: string; sacos: number; restringido: number; carga: number; reserva: number; asignado: number; condicionado: number; libre: { min: number; max: number }; enRiesgo: number }
 export interface Escenario { ventas: number; kg: number; primera: string | null; vencidas: number; proxima: string | null }
 export interface HorizonteVenta { dias: number; ventas: number; demanda: number; conLiberado: Escenario; condicionado: Escenario }
-export interface Ventas { productos: ProductoVenta[]; total: Omit<ProductoVenta, 'producto'>; granel: { liberado: number; pendiente: number; asignado: number }; pedidos: PedidoVista[]; demanda: number; cubierto: number; brecha: { conLiberado: number; condicionado: number }; incompatible: { conLiberado: number; condicionado: number }; horizontes: HorizonteVenta[]; conLiberado: Escenario; condicionado: Escenario }
+export interface Ventas { productos: ProductoVenta[]; clases: ClaseVenta[]; total: Omit<ProductoVenta, 'producto'>; granel: { liberado: number; pendiente: number; asignado: number }; pedidos: PedidoVista[]; demanda: number; cubierto: number; brecha: { conLiberado: number; condicionado: number }; incompatible: { conLiberado: number; condicionado: number }; horizontes: HorizonteVenta[]; conLiberado: Escenario; condicionado: Escenario }
 export type Paso = 'listo' | 'pendiente' | 'sin-comprobar' | 'no-aplica';
 export const PASO: Record<Paso, string> = { listo: 'Listo', pendiente: 'Pendiente', 'sin-comprobar': 'Pendiente de confirmar', 'no-aplica': 'No aplica' };
 export interface Comprobacion { quien: string; que: string; hoy: string; estado: Paso; enlace?: string }
 export interface Respaldado { que: string; conformes: number | null; de: number | null; nota: string }
 export interface AdicionVista { lote: string; id: string; en: string; kg: number; anulada: { en: string; kg: number } | null; vigente: number; que: string }
+/** Los libros por tres caminos: lotes, categorías y movimientos. */
+export interface Conciliacion { positivos: number; negativos: { lotes: number; kg: number }; /** Total menos categorías. */ categorias: number; /** Total menos ubicaciones. */ ubicaciones: number; /** Total menos movimientos. null: no se leyeron. */ movimientos: number | null; descuadrados: string[]; decimales: number }
 export interface VistaInv {
-  leido: string; corte: string; /** Segundos entre la primera y la última lectura. */ desfase: number; fuentes: Fuente[]; pendientes: string[];
-  total: number; lotes: number; negativos: number | null; grupos: FilaGrupo[]; aparte: { que: string; hoy: string }[]; posiciones: PosicionVista[]; cobertura: Cobertura; vigencia: number;
+  hoy: string; leido: string; corte: string; /** Segundos entre la primera y la última lectura. */ desfase: number; fuentes: Fuente[]; pendientes: string[];
+  total: number; lotes: number; negativos: number | null; conciliacion: Conciliacion; grupos: FilaGrupo[]; productos: ProductoVista[]; fichas: FichaLote[]; insumos: Insumo[] | null; valor: ValorVista | null; aparte: { que: string; hoy: string }[]; posiciones: PosicionVista[]; cobertura: Cobertura; vigencia: number;
   terminado: { total: number; granel: number; envasado: number; liberado: number; pendiente: number; unidades: { presentacion: string; unidades: number; kg: number }[] };
-  calidad: { total: number; terminado: number; matriz: { grupo: Grupo; nombre: string; porEstado: Partial<Record<Porcion, number>>; restringido: number }[]; lotes: (LoteVista & { donde: string; grupo: string; motivos: string[]; analisis: string; amparo: string })[]; bloqueos: { que: string; hoy: string; tono: 'bien' | 'atencion' | 'alerta'; nota: string }[]; adiciones: AdicionVista[] | null };
-  silos: { lista: SiloVista[]; contable: number; nominal: number; libre: number; exceso: number; limite: string[]; curso: EnCurso | null; sinBase: SinMarcha | null; nominalHora: number | null; factor: number | null; maquinas: { nombre: string; nominal: number }[]; provisional: boolean } | null;
+  calidad: { total: number; terminado: number; /** Liberado sin ningún análisis propio. null: no se leyeron. */ sinAnalisis: number | null; matriz: { grupo: Grupo; nombre: string; porEstado: Partial<Record<Porcion, number>>; restringido: number }[]; lotes: (LoteVista & { donde: string; grupo: string; motivos: string[]; analisis: string; amparo: string })[]; bloqueos: { que: string; hoy: string; tono: 'bien' | 'atencion' | 'alerta'; nota: string }[]; adiciones: AdicionVista[] | null };
+  silos: { lista: SiloVista[]; contable: number; nominal: number; /** Solo en silos que sirven para esa harina. */ libre: number; positivo: number; exceso: number; neto: number; utilizable: number | null; limite: string[]; curso: EnCurso | null; sinBase: SinMarcha | null; nominalHora: number | null; factor: number | null; maquinas: { nombre: string; nominal: number }[]; provisional: boolean } | null;
   ventas: Ventas | null; pasos: Pendientes | null; previsto: string | null; abierto: string | null; checklist: Comprobacion[]; respaldo: Respaldado[];
 }
 
@@ -70,8 +93,8 @@ function accionDe(u: Ubicacion): string {
 }
 function posicionesDe(us: Ubicacion[], d: DatosPanel): PosicionVista[] {
   return us.map((u) => {
-    const c = u.evidencia.valida ? u.evidencia.control : null, libros = c?.libros ?? u.kg, sin = u.codigo === 'Sin ubicación';
-    return { id: u.id, codigo: u.codigo, nombre: u.nombre, sector: u.sector, grupos: [...new Set(u.lotes.map(grupoDe))], virtual: u.virtual, sinUbicar: sin, kg: u.kg, productos: u.productos.join(', '), evidencia: u.evidencia.estado, prueba: textoEvidencia(u), verificada: u.evidencia.valida, fisico: c ? c.kg : null, diferencia: diferenciaDe(c ? c.kg : null, libros), restringido: suma(u.lotes.map((l) => restringidoDe(calidadDe(l, d)))),
+    const c = u.evidencia.valida ? u.evidencia.control : null, ultimo = u.evidencia.control, libros = c?.libros ?? u.kg, parte = !u.evidencia.valida && u.medidos?.length ? u.medidos : null, sin = u.codigo === 'Sin ubicación';
+    return { id: u.id, codigo: u.codigo, nombre: u.nombre, sector: u.sector, grupos: [...new Set(u.lotes.map(grupoDe))], virtual: u.virtual, sinUbicar: sin, kg: u.kg, productos: u.productos.join(', '), evidencia: u.evidencia.estado, prueba: textoEvidencia(u), motivo: u.evidencia.motivo, responsable: ultimo?.responsable ?? null, metodo: ultimo?.metodo ?? null, posteriores: u.evidencia.posteriores, cubierto: u.cubierto, verificada: u.evidencia.valida, fisico: parte ? suma(parte.map((m) => m.kg)) : c ? c.kg : null, enParte: !!parte, diferencia: parte ? diferenciaDe(suma(parte.map((m) => m.kg)), suma(parte.map((m) => m.libros))) : diferenciaDe(c ? c.kg : null, libros), restringido: suma(u.lotes.map((l) => restringidoDe(calidadDe(l, d)))),
       capacidad: u.capacidad, accion: accionDe(u), enlace: u.sector === 'naves' ? null : '/produccion/silos', lotes: u.lotes.map((l): LoteVista => { const ps = calidadDe(l, d); return { id: l.id, codigo: l.codigo, producto: l.producto, kg: l.kg, estado: ps.map((p) => PORCION[p.estado]).join(' y '), restringido: restringidoDe(ps) > 0, vence: l.vence }; }) };
   });
 }
@@ -79,8 +102,8 @@ function posicionesDe(us: Ubicacion[], d: DatosPanel): PosicionVista[] {
 function gruposDe(ls: LoteStock[], us: Ubicacion[], d: DatosPanel, total: number): FilaGrupo[] {
   return GRUPOS.flatMap((g): FilaGrupo[] => {
     const suyos = ls.filter((l) => grupoDe(l) === g); if (!suyos.length) return [];
-    const con = us.filter((u) => u.lotes.length && u.evidencia.valida && u.lotes.every((l) => grupoDe(l) === g)), kg = suma(suyos.map((l) => l.kg)), fisico = con.length ? suma(con.map((u) => u.evidencia.control!.kg)) : null, base = suma(con.map((u) => u.evidencia.control!.libros ?? u.kg)), donde = us.filter((u) => u.lotes.some((l) => grupoDe(l) === g));
-    return [{ grupo: g, nombre: GRUPO[g], kg, pct: total > 0 ? (kg / total) * 100 : null, lotes: suyos.length, fisico, base, diferencia: diferenciaDe(fisico, base), calidad: suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), metodo: con.length ? `${EVIDENCIA.medido}, ${con.length} de ${donde.length} ubicaciones` : 'Sin medición vigente', fecha: con.map((u) => u.evidencia.control!.en).sort()[0] ?? null }];
+    const con = us.filter((u) => u.lotes.length && u.evidencia.valida && !u.medidos && u.lotes.every((l) => grupoDe(l) === g)), ids = new Set(suyos.map((l) => l.id)), sueltos = us.flatMap((u) => (u.medidos ?? []).filter((m) => ids.has(m.id))), hay = [...con.map((u) => ({ kg: u.evidencia.control!.kg, libros: u.evidencia.control!.libros ?? u.kg, en: u.evidencia.control!.en })), ...sueltos], kg = suma(suyos.map((l) => l.kg)), fisico = hay.length ? suma(hay.map((m) => m.kg)) : null, base = suma(hay.map((m) => m.libros)), enteras = con.length + us.filter((u) => u.medidos && u.evidencia.valida && u.lotes.some((l) => grupoDe(l) === g)).length, donde = us.filter((u) => u.lotes.some((l) => grupoDe(l) === g));
+    return [{ grupo: g, nombre: GRUPO[g], kg, pct: total > 0 ? (kg / total) * 100 : null, lotes: suyos.length, fisico, base, diferencia: diferenciaDe(fisico, base), calidad: suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), metodo: hay.length ? `${enteras ? EVIDENCIA.medido : EVIDENCIA.parcial}, ${enteras} de ${donde.length} ubicaciones completas` : 'Sin medición vigente', fecha: hay.map((m) => m.en).sort()[0] ?? null }];
   });
 }
 
@@ -88,9 +111,12 @@ function gruposDe(ls: LoteStock[], us: Ubicacion[], d: DatosPanel, total: number
 export function porValidar(c: Pick<Compromiso, 'producto_id' | 'presentacion'>, bases: Map<string, string>): string[] {
   return [...(!c.producto_id ? ['el producto'] : [...bases].some(([id, base]) => base === c.producto_id && id !== c.producto_id) ? ['la clase'] : []), ...(!c.presentacion ? ['la presentación'] : [])];
 }
+/** Los terminados que Gerencia sigue por separado, con el nombre que les dio. */
+const propiosDe = (d: DatosPanel) => new Map((d.almacen?.detalle?.lineas ?? []).flatMap((l) => (l.producto_id && l.codigo && NOMBRE_LINEA[l.codigo] ? [[l.producto_id, NOMBRE_LINEA[l.codigo]!] as const] : [])));
 const escenario = (ps: PedidoVista[], f: (p: PedidoVista) => number, hoy: string): Escenario => { const xs = ps.filter((p) => f(p) > 0.05), fs = xs.map((p) => p.fecha).sort(); return { ventas: xs.length, kg: suma(xs.map(f)), primera: fs[0] ?? null, vencidas: xs.filter((p) => p.vencida).length, proxima: fs.find((x) => x >= hoy) ?? null }; };
 export function ventasDe(d: DatosPanel): Ventas | null {
   const inv = d.inventario, ex = inv?.existencias, co = inv?.compromisos; if (!inv || !ex || !co) return null;
+  const propio = propiosDe(d);
   const n = (v: unknown) => Number(v) || 0, base = (id: string) => inv.bases.get(id) ?? id, sacos = ex.filter((e) => e.presentacion !== 'granel'), granel = ex.filter((e) => e.presentacion === 'granel');
   const pedidos = co.map((c): PedidoVista => {
     const porReservar = n(c.por_reservar_kg), falta = n(c.faltante_kg), reserva = n(c.reservado_kg), aGranel = c.presentacion === 'granel', asignado = aGranel ? 0 : n(c.disponible_kg), envasar = aGranel ? 0 : Math.max(0, porReservar - n(c.disponible_kg) - falta), espera = n(c.por_liberar_kg), producir = n(c.por_producir_kg);
@@ -102,11 +128,17 @@ export function ventasDe(d: DatosPanel): Ventas | null {
     // Lo que ya está en un camión se descontó del lote: no se vuelve a restar, solo se dice.
     return { sacos: s('fisico_kg') - s('en_carga_kg'), restringido: s('retenido_kg'), carga: s('en_carga_kg'), reserva, asignado: firme, condicionado: cond, libre: rangoLibre({ sacos: s('disponible_kg') + reserva, reservado: reserva, asignado: firme, condicionado: cond }), enRiesgo: s('sin_respaldo_kg') };
   };
-  const productos = [...new Set(sacos.map((e) => base(e.producto_id)))].map((b): ProductoVenta => ({ producto: inv.nombres.get(b) ?? sacos.find((e) => base(e.producto_id) === b)!.producto, ...armar(sacos.filter((e) => base(e.producto_id) === b), pedidos.filter((p) => deBase.get(p.id) === b)) })).sort((a, b) => b.sacos - a.sacos), t = armar(sacos, pedidos);
+  const productos = [...new Set(sacos.map((e) => base(e.producto_id)))].map((b): ProductoVenta => ({ producto: propio.get(b) ?? inv.nombres.get(b) ?? sacos.find((e) => base(e.producto_id) === b)!.producto, ...armar(sacos.filter((e) => base(e.producto_id) === b), pedidos.filter((p) => deBase.get(p.id) === b)) })).sort((a, b) => b.sacos - a.sacos), t = armar(sacos, pedidos);
   // El total es la suma de los productos: lo que sobra de uno no cubre lo que falta de otro.
   const total = { ...t, libre: { min: suma(productos.map((p) => p.libre.min)), max: suma(productos.map((p) => p.libre.max)) } };
+  // Lo mismo, clase por clase: una no cubre a otra. Un pedido sin clase queda en su propia fila, no se reparte entre las que hay.
+  const comercial = new Map((d.almacen?.lotes ?? []).flatMap((l) => (l.comercial ? [[l.producto_id, l.comercial] as const] : [])));
+  const clases = [...new Set([...sacos.map((e) => e.producto_id), ...co.filter((c) => c.producto_id && c.presentacion !== 'granel').map((c) => c.producto_id!)])].map((id): ClaseVenta & { base: string } => {
+    const es = sacos.filter((e) => e.producto_id === id), ids = new Set(co.filter((c) => c.producto_id === id).map((c) => c.linea_id ?? c.id)), ps = pedidos.filter((p) => ids.has(p.id)), s = (k: 'fisico_kg' | 'retenido_kg' | 'reservado_kg' | 'disponible_kg' | 'en_carga_kg') => suma(es.map((e) => n(e[k]))), b = base(id), conClases = [...inv.bases].some(([x, y]) => y === b && x !== b);
+    return { base: b, producto: propio.get(b) ?? inv.nombres.get(b) ?? es[0]?.producto ?? 'Sin nombre', clase: !conClases ? 'Única' : id === b ? 'Sin clase definida' : comercial.get(id) ?? inv.nombres.get(id) ?? es[0]?.producto ?? 'Sin nombre', sacos: s('fisico_kg') - s('en_carga_kg'), restringido: s('retenido_kg'), reserva: s('reservado_kg'), asignado: suma(ps.map((p) => p.asignado)), sinAsignar: s('disponible_kg'), envasar: suma(ps.map((p) => p.envasar)), espera: suma(ps.map((p) => p.espera)), producir: suma(ps.map((p) => p.producir)), primera: ps.filter((p) => p.conLiberado > 0.05).map((p) => p.fecha).sort()[0] ?? null };
+  }).filter((x) => x.sacos || x.asignado || x.reserva || x.envasar || x.espera || x.producir).sort((a, b) => Number(propio.has(b.base)) - Number(propio.has(a.base)) || a.producto.localeCompare(b.producto, 'es') || a.clase.localeCompare(b.clase, 'es', { numeric: true })).map(({ base: _, ...x }) => x);
   const demanda = suma(pedidos.map((p) => p.demanda)), cubierto = suma(pedidos.map((p) => p.reserva + p.asignado)), x = { demanda, sacos: cubierto, granel: suma(pedidos.map((p) => p.envasar)) + suma(co.filter((c) => c.presentacion === 'granel').map((c) => n(c.disponible_kg))), pendiente: suma(pedidos.map((p) => p.espera)) };
-  return { productos, total, granel: { liberado: suma(granel.map((e) => n(e.disponible_kg) + n(e.reservado_kg))), pendiente: suma(granel.filter((e) => dentro(e.impedimento)).map((e) => n(e.retenido_kg))), asignado: x.granel }, pedidos, demanda, cubierto, brecha: brechas(x), incompatible: brechas({ ...x, incompatible: total.condicionado }), conLiberado: escenario(pedidos, (p) => p.conLiberado, d.hoy), condicionado: escenario(pedidos, (p) => p.producir, d.hoy),
+  return { productos, clases, total, granel: { liberado: suma(granel.map((e) => n(e.disponible_kg) + n(e.reservado_kg))), pendiente: suma(granel.filter((e) => dentro(e.impedimento)).map((e) => n(e.retenido_kg))), asignado: x.granel }, pedidos, demanda, cubierto, brecha: brechas(x), incompatible: brechas({ ...x, incompatible: total.condicionado }), conLiberado: escenario(pedidos, (p) => p.conLiberado, d.hoy), condicionado: escenario(pedidos, (p) => p.producir, d.hoy),
     horizontes: [7, 15, 30].map((dias) => { const ps = pedidos.filter((p) => p.fecha <= hasta(d.hoy, dias)); return { dias, ventas: ps.length, demanda: suma(ps.map((p) => p.demanda)), conLiberado: escenario(ps, (p) => p.conLiberado, d.hoy), condicionado: escenario(ps, (p) => p.producir, d.hoy) }; }) };
 }
 
@@ -116,10 +148,10 @@ function silosDe(d: DatosPanel, us: Ubicacion[], ps: PosicionVista[], m: { curso
   const cuenta = new Map<string, number>(); for (const u of harina) for (const q of u.productos) cuenta.set(q, (cuenta.get(q) ?? 0) + 1);
   const principal = [...cuenta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
   const lista = harina.map((u): SiloVista => {
-    const s = saldos.get(u.id), p = ps.find((x) => x.id === u.id)!, comprobada = s?.capacidad_tipo === 'comprobada' ? num(s.capacidad_kg) : null, nominal = num(s?.capacidad_nominal_kg) ?? u.capacidad, e = espacio(u.kg, comprobada ?? nominal), otro = u.productos.find((q) => principal && q !== principal), detenido = suma(u.lotes.flatMap((x) => calidadDe(x, d)).filter((q) => ['retenido', 'rechazado', 'vencido', 'reproceso'].includes(q.estado)).map((q) => q.kg));
-    return { codigo: u.codigo, kg: u.kg, nominal, util: comprobada, libre: e?.libre ?? null, exceso: e?.exceso ?? 0, pct: e?.pct ?? null, fisico: p.fisico, prueba: p.prueba, compatible: !e ? 'Sin capacidad cargada' : otro ? `Guarda ${otro.toLowerCase()}` : detenido > 0 ? 'Tiene harina detenida por Calidad' : null, restringido: p.restringido, accion: e && e.libre <= 0 ? 'No descargar aquí hasta medir el nivel' : p.accion };
-  }).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })), cuentan = lista.filter((x) => !x.compatible);
-  return { lista, contable: suma(lista.map((x) => x.kg)), nominal: suma(lista.map((x) => x.util ?? x.nominal)), libre: suma(cuentan.map((x) => x.libre)), exceso: suma(lista.map((x) => x.exceso)), limite: lista.filter((x) => x.pct !== null && x.pct >= 99.95).map((x) => x.codigo), ...m, nominalHora: r.nominal, factor: r.ritmo && r.nominal ? r.ritmo / r.nominal : null, maquinas: (d.planta?.maquinas ?? []).filter((x) => x.linea_id === l?.linea_id).map(({ nombre, nominal }) => ({ nombre, nominal })), provisional: lista.some((x) => x.util === null) };
+    const s = saldos.get(u.id), p = ps.find((x) => x.id === u.id)!, comprobada = s?.capacidad_tipo === 'comprobada' ? num(s.capacidad_kg) : null, nominal = num(s?.capacidad_nominal_kg) ?? u.capacidad, e = espacio(u.kg, comprobada ?? nominal), otro = u.productos.find((q) => principal && q !== principal), detenido = suma(u.lotes.flatMap((x) => calidadDe(x, d)).filter((q) => [q.estado, ...q.motivos].some((e) => ['retenido', 'rechazado', 'vencido', 'reproceso'].includes(e))).map((q) => q.kg));
+    return { codigo: u.codigo, kg: u.kg, nominal, util: comprobada, utilizable: espacioFisico({ util: comprobada, fisico: p.fisico, compatible: !(otro || detenido > 0) }), libre: e?.libre ?? null, exceso: e?.exceso ?? 0, pct: e?.pct ?? null, fisico: p.fisico, prueba: p.prueba, compatible: !e ? 'Sin capacidad cargada' : otro ? `Guarda ${otro.toLowerCase()}` : detenido > 0 ? 'Tiene harina detenida por Calidad' : null, restringido: p.restringido, accion: e && e.libre <= 0 ? 'No descargar aquí hasta medir el nivel' : p.accion };
+  }).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })), cuentan = lista.filter((x) => !x.compatible), m3 = margen(lista.map((x) => ({ saldo: x.kg ?? 0, capacidad: x.util ?? x.nominal }))), medidos = lista.filter((x) => x.utilizable !== null);
+  return { lista, contable: suma(lista.map((x) => x.kg)), nominal: suma(lista.map((x) => x.util ?? x.nominal)), libre: suma(cuentan.map((x) => x.libre)), positivo: m3.positivo, exceso: m3.exceso, neto: m3.neto, utilizable: medidos.length ? suma(medidos.map((x) => x.utilizable)) : null, limite: lista.filter((x) => x.pct !== null && x.pct >= 99.95).map((x) => x.codigo), ...m, nominalHora: r.nominal, factor: r.ritmo && r.nominal ? r.ritmo / r.nominal : null, maquinas: (d.planta?.maquinas ?? []).filter((x) => x.linea_id === l?.linea_id).map(({ nombre, nominal }) => ({ nombre, nominal })), provisional: lista.some((x) => x.util === null) };
 }
 
 function calidad(d: DatosPanel, ls: LoteStock[], us: Ubicacion[]): VistaInv['calidad'] {
@@ -128,7 +160,7 @@ function calidad(d: DatosPanel, ls: LoteStock[], us: Ubicacion[]): VistaInv['cal
   const lotes = partes.flatMap(({ l, ps }) => ps.filter((p) => RESTRINGE(p.estado)).map((p) => { const a = c?.analisis.get(l.id); return { id: l.id, codigo: l.codigo, producto: l.producto, kg: p.kg, estado: PORCION[p.estado], restringido: true, vence: l.vence, donde: donde.get(l.id) ?? 'Sin ubicación', grupo: GRUPO[grupoDe(l)], motivos: p.motivos.map((m) => PORCION[m]), analisis: !c ? 'No se pudo leer' : a?.ultimo ? `${a.n}, el último del ${fechaBo(a.ultimo)}` : 'Ninguno', amparo: p.kg < l.kg - 0.05 ? 'Una parte del lote' : 'Todo el lote' }; })).sort((a, b) => b.kg - a.kg);
   const b = c?.bloquea, q = c?.cuarentena, sin = { hoy: 'Control sin verificar', tono: 'atencion' as const };
   return {
-    total: suma(matriz.map((m) => m.restringido)), terminado: suma(matriz.filter((m) => m.grupo === 'granel' || m.grupo === 'envasado').map((m) => m.restringido)), matriz, lotes,
+    total: suma(matriz.map((m) => m.restringido)), terminado: suma(matriz.filter((m) => m.grupo === 'terminado').map((m) => m.restringido)), sinAnalisis: c ? suma(partes.filter((x) => !c.analisis.get(x.l.id)?.n).flatMap((x) => x.ps).filter((q) => q.estado === 'liberado').map((q) => q.kg)) : null, matriz, lotes,
     bloqueos: [
       { que: 'Cargar o usar un lote rechazado o en reproceso', hoy: 'El sistema bloquea', tono: 'bien', nota: 'El ERP no lo permite' },
       { que: 'Cargar a un camión un lote retenido, en análisis o vencido', ...(b == null ? sin : b ? { hoy: 'El sistema bloquea', tono: 'bien' as const } : { hoy: 'Solo avisa', tono: 'alerta' as const }), nota: b === false ? 'El camión se puede cargar igual: hay que separar el producto en planta' : b ? 'Hace falta que Calidad lo libere' : 'No se pudo leer la configuración' },
@@ -137,6 +169,75 @@ function calidad(d: DatosPanel, ls: LoteStock[], us: Ubicacion[]): VistaInv['cal
     ],
     adiciones: c ? c.tardias.map((t) => { const l = nombre.get(t.lote_id), v = vigente(t); return { lote: l?.codigo ?? 'Lote sin saldo', id: t.lote_id, en: t.en, kg: t.kg, anulada: t.anulada, vigente: v, que: v <= 0 ? 'Se anuló con su mismo registro: no es producto que haya entrado' : 'Calidad revisa si el análisis la cubre' }; }) : null,
   };
+}
+
+const dondeDe = (us: Ubicacion[]) => new Map(us.flatMap((u) => u.lotes.map((l) => [l.id, u] as const)));
+const bulto = (p: string) => PRESENTACIONES.find((x) => x.id === p);
+function presentacionesDe(ls: LoteStock[]): PresentacionVista[] {
+  return [...new Set(ls.map((l) => l.presentacion))].map((p): PresentacionVista => {
+    const xs = ls.filter((l) => l.presentacion === p), b = bulto(p), kg = suma(xs.map((l) => l.kg)), sin = p === 'granel' || xs.some((l) => l.unidades === null), unidades = sin ? null : suma(xs.map((l) => l.unidades)), q = contraNominal(kg, unidades, b?.kg ?? null);
+    return { presentacion: nombrePresentacion(p), kg, lotes: xs.length, unidades, unidad: b?.unidad ?? 'unidades', nominal: b?.kg ?? null, diferencia: q && q.diferencia };
+  }).sort((a, b) => b.kg - a.kg);
+}
+/** La clase comercial es la del catálogo. No se deduce del nombre, del silo ni del pedido, y C-1:C-2 no es C-2:C-1. */
+const claseDe = (l: LoteStock, conClases: Set<string>): { clase: string; falta: boolean } => (l.comercial ? { clase: l.comercial, falta: false } : conClases.has(l.base_id ?? l.producto_id) ? { clase: 'Sin clase registrada', falta: true } : { clase: 'Única', falta: false });
+const conClasesDe = (ls: LoteStock[], bases: Map<string, string>) => new Set([...ls.flatMap((l) => (l.base_id && l.base_id !== l.producto_id ? [l.base_id] : [])), ...[...bases].flatMap(([id, b]) => (id !== b ? [b] : []))]);
+const baseDe = (l: LoteStock, bases: Map<string, string>) => l.base_id ?? bases.get(l.producto_id) ?? l.producto_id;
+
+/** Producto por producto dentro de su categoría. Los dos terminados que sigue Gerencia aparecen siempre, aunque no tengan saldo. */
+function productosDe(ls: LoteStock[], d: DatosPanel, total: number): ProductoVista[] {
+  const inv = d.inventario!, an = d.almacen?.calidad?.analisis, conClases = conClasesDe(ls, inv.bases), propio = propiosDe(d);
+  const seguidos = Object.values(NOMBRE_LINEA), orden = (p: { id: string }) => { const n = seguidos.indexOf(propio.get(p.id) ?? ''); return n < 0 ? seguidos.length : n; };
+  const claves = new Map<string, { id: string; grupo: Grupo; ls: LoteStock[] }>(); for (const [id] of propio) claves.set(`terminado|${id}`, { id, grupo: 'terminado', ls: [] });
+  for (const l of ls) { const id = baseDe(l, inv.bases), g = grupoDe(l), k = `${g}|${id}`, x = claves.get(k) ?? { id, grupo: g, ls: [] }; x.ls.push(l); claves.set(k, x); }
+  return [...claves.values()].map(({ id, grupo, ls: xs }): ProductoVista => {
+    const kg = suma(xs.map((l) => l.kg)), ps = xs.flatMap((l) => calidadDe(l, d)), catalogo = inv.nombres.get(id) ?? xs.find((l) => l.producto_id === id)?.producto ?? xs[0]?.producto ?? 'Sin nombre', nombre = grupo === 'terminado' ? propio.get(id) ?? catalogo : catalogo, cs = new Map<string, { falta: boolean; ls: LoteStock[] }>();
+    for (const l of xs) { const c = claseDe(l, conClases), y = cs.get(c.clase) ?? { falta: c.falta, ls: [] }; y.ls.push(l); cs.set(c.clase, y); }
+    return { id, grupo, nombre, catalogo: nombre === catalogo ? null : catalogo, kg, pct: total > 0 ? (kg / total) * 100 : null, restringido: restringidoDe(ps), porEstado: Object.fromEntries(PRECEDENCIA.map((p) => [p, suma(ps.filter((q) => q.estado === p).map((q) => q.kg))]).filter(([, v]) => Number(v) > 0)) as Partial<Record<Porcion, number>>, sinAnalisis: an ? suma(xs.filter((l) => !an.get(l.id)?.n).flatMap((l) => calidadDe(l, d)).filter((q) => q.estado === 'liberado').map((q) => q.kg)) : null, presentaciones: presentacionesDe(xs), lotes: xs.map((l) => l.id),
+      clases: [...cs].map(([clase, y]): ClaseVista => ({ clase, falta: y.falta, kg: suma(y.ls.map((l) => l.kg)), restringido: suma(y.ls.map((l) => restringidoDe(calidadDe(l, d)))), presentaciones: presentacionesDe(y.ls) })).sort((a, b) => a.clase.localeCompare(b.clase, 'es', { numeric: true })) };
+  }).sort((a, b) => GRUPOS.indexOf(a.grupo) - GRUPOS.indexOf(b.grupo) || orden(a) - orden(b) || b.kg - a.kg);
+}
+
+/** El costo de un lote: el precio aprobado de su compra o, si es terminado, el último costo de cierre aprobado. Nunca un precio de venta. */
+function costosDe(a: DatosAlmacen): (l: LoteStock) => FichaLote['costo'] {
+  const v = a.valor, deLote = new Map((v?.lotes ?? []).map((x) => [x.lote_id, x])), deProducto = new Map((v?.productos ?? []).map((x) => [x.producto_id, x]));
+  return (l) => { const c = deLote.get(l.id), p = l.clase === 'terminado' ? deProducto.get(l.producto_id) : undefined; return c ? { precio_t: c.precio_t, moneda: c.moneda, de: c.de } : p ? { precio_t: p.usd_t, moneda: 'USD', de: `Cierre de costos de ${p.mes.slice(5, 7)}/${p.mes.slice(0, 4)}` } : null; };
+}
+const ORIGEN: Record<string, string> = { recepcion: 'Llegó de un proveedor', produccion: 'Se produjo en planta', inventario_inicial: 'Ya estaba al empezar el ERP' };
+function fichasDe(ls: LoteStock[], us: Ubicacion[], productos: ProductoVista[], d: DatosPanel): FichaLote[] {
+  const a = d.almacen!, inv = d.inventario!, x = a.detalle, c = a.calidad, donde = dondeDe(us), conClases = conClasesDe(ls, inv.bases), nombre = new Map(productos.flatMap((p) => p.lotes.map((id) => [id, p.nombre] as const))), costo = costosDe(a), ex = new Map((inv.existencias ?? []).map((e) => [e.lote_id, e]));
+  return ls.map((l): FichaLote => {
+    const ps = calidadDe(l, d), u = donde.get(l.id), b = bulto(l.presentacion), n = contraNominal(l.kg, l.presentacion === 'granel' ? null : l.unidades, b?.kg ?? null), movs = x?.kardex ? x.kardex.get(l.id) ?? [] : null, an = c?.analisis.get(l.id), dc = x?.decisiones?.get(l.id), rs = x?.recepciones ? x.recepciones.get(l.id) ?? [] : null, m = u?.medidos?.find((q) => q.id === l.id), solo = u?.lotes.length === 1, fisico = m ? m.kg : u?.evidencia.valida && !u.medidos && solo ? u.evidencia.control!.kg : null, libros = m?.libros ?? u?.evidencia.control?.libros ?? l.kg;
+    const anulado = new Set((movs ?? []).flatMap((q) => (q.corrige ? [q.corrige] : []))), entradas = (movs ?? []).filter((q) => q.kg > 0 && !q.conteo && !q.corrige && !anulado.has(q.id)).map((q) => q.en).sort();
+    return {
+      id: l.id, codigo: l.codigo, producto_id: l.producto_id, producto: nombre.get(l.id) ?? l.producto, grupo: grupoDe(l), clase: claseDe(l, conClases).clase, presentacion: nombrePresentacion(l.presentacion), unidades: l.presentacion === 'granel' ? null : l.unidades, unidad: b?.unidad ?? 'unidades', nominal: b?.kg ?? null, diferencia: n && n.diferencia, kg: l.kg, donde: u?.codigo ?? 'Sin ubicación', posicion: u?.id ?? '', fecha: l.fecha, vence: l.vence,
+      estado: ps.map((p) => PORCION[p.estado]).join(' y ') || 'Sin saldo', causas: [...new Set(ps.flatMap((p) => (p.motivos.length ? p.motivos : RESTRINGE(p.estado) ? [p.estado] : [])))].map((p) => PORCION[p]), restringido: restringidoDe(ps),
+      origen: `${ORIGEN[l.origen] ?? 'Sin origen anotado'}${l.origen === 'produccion' ? (l.turno ? ', con su turno' : l.deLote ? ', envasado desde otro lote' : ', sin turno que lo respalde') : ''}`, recepciones: rs && rs.map((r) => ({ ...r, proveedor: r.proveedor ?? 'Sin dato' })),
+      analisis: !c ? 'No se pudieron leer' : an?.ultimo ? `${an.n}, el último del ${fechaBo(an.ultimo)}${an.fuera ? `; ${an.fuera} con valores fuera de límite` : ''}` : 'Ninguno', hayAnalisis: c ? !!an?.n : null, cubre: 'Sin dato: el ERP no guarda qué cantidad cubre un análisis',
+      decision: dc ? { estado: dc.estado, en: dc.en, quien: dc.automatico ? 'El sistema, por regla' : dc.quien ?? 'Sin dato', motivo: dc.motivo } : null, ultimaEntrada: entradas.at(-1) ?? null,
+      fisico, prueba: u ? textoEvidencia(u) : 'Sin medición', diferenciaFisica: diferenciaDe(fisico, libros), movimientos: movs && [...movs].reverse().map((q) => ({ en: q.en, que: `${TIPOS_MOVIMIENTO[q.tipo] ?? q.tipo}${q.conteo ? ' de conteo' : ''}`, kg: q.kg, corrige: !!q.corrige || anulado.has(q.id) })), cuadre: cuadre(l.kg, movs), costo: costo(l), reservado: inv.existencias ? Number(ex.get(l.id)?.reservado_kg ?? 0) : null,
+    };
+  });
+}
+
+/** Autonomía de cada insumo, con lo que pasó y con lo que pide el plan. Solo cuenta lo liberado: el ERP no registra cesiones a otro uso. */
+function insumosDe(ls: LoteStock[], us: Ubicacion[], d: DatosPanel): Insumo[] | null {
+  const a = d.almacen!, inv = d.inventario!, cs = a.consumos, x = a.detalle; if (!cs) return null;
+  const usados = new Set(cs.map((c) => c.producto_id)), xs = ls.filter((l) => { const g = grupoDe(l); return g === 'materia_prima' || g === 'aditivo' || (g === 'subproducto' && usados.has(l.producto_id)); }), donde = dondeDe(us), lineas = x?.lineas ?? [], linea = new Map(lineas.map((l) => [l.id, l])), nombreLinea = (id: string) => linea.get(id)?.nombre ?? 'Línea sin nombre', sitiosDe = (id: string) => new Set(us.filter((u) => u.lotes.some((l) => l.producto_id === id)).map((u) => u.id));
+  return [...new Set([...xs.map((l) => l.producto_id), ...cs.filter((c) => c.fecha < d.hoy).map((c) => c.producto_id)])].filter(Boolean).map((id): Insumo => {
+    const suyos = xs.filter((l) => l.producto_id === id), kg = suma(suyos.map((l) => l.kg)), restringido = suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), utilizable = limpio(kg - restringido), ritmo = ritmoInsumo(cs, id, d.hoy), sitios = sitiosDe(id), usan = lineas.filter((l) => l.materia_id === id || l.sitios.some((s) => sitios.has(s))), plan = x?.plan, r = (l: string) => linea.get(l)?.rendimiento ?? null;
+    const pide = (plan?.formulas ?? []).flatMap((f) => { const p = f.partes.find((q) => q.producto_id === id), q = f.linea_id ? r(f.linea_id) : null; return p && q ? necesidad(plan!.dias.filter((y) => y.linea_id === f.linea_id && (!f.producto_id || y.producto_id === f.producto_id)), p.pct, q) : []; });
+    const seguridad = suyos.find((l) => l.seguridad)?.seguridad ?? null, sinPlan = pide.length ? null : !x || plan == null ? 'No se pudieron leer el plan o las fórmulas' : !plan.formulas.length ? 'No hay ninguna fórmula aprobada y vigente' : !plan.formulas.some((f) => usan.some((l) => l.id === f.linea_id)) ? 'No hay fórmula aprobada para su línea' : !plan.dias.length ? 'No hay un plan vigente desde mañana' : 'La fórmula vigente no lo usa o falta el rendimiento de la línea';
+    return { id, nombre: inv.nombres.get(id) ?? suyos[0]?.producto ?? 'Sin nombre', grupo: suyos[0] ? grupoDe(suyos[0]) : 'otro', usos: usan.map((l) => l.nombre), usado: [...new Set(cs.filter((c) => c.producto_id === id && c.linea_id && c.kg > 0).map((c) => nombreLinea(c.linea_id!)))], sitios: [...new Set(suyos.map((l) => donde.get(l.id)?.codigo ?? 'Sin ubicación'))].sort(), proveedores: [...new Set(suyos.flatMap((l) => (x?.recepciones?.get(l.id) ?? []).flatMap((q) => q.proveedor ?? [])))].sort(), kg, utilizable, restringido, fisico: suma(us.filter((u) => u.evidencia.valida).flatMap((u) => u.lotes).filter((l) => l.producto_id === id).map((l) => l.kg)),
+      ritmo, historico: alcance(utilizable, ritmo && ritmo.diario, d.hoy), plan: pide.length ? agotamiento(utilizable, pide, [], seguridad) : null, sinPlan, seguridad, programado: suma((inv.materias?.find((m) => m.productoId === id)?.arribos ?? []).map((q) => Number(q.kg))) };
+  }).sort((p, q) => GRUPOS.indexOf(p.grupo) - GRUPOS.indexOf(q.grupo) || (p.historico.tipo === 'dias' ? p.historico.dias : 1e9) - (q.historico.tipo === 'dias' ? q.historico.dias : 1e9));
+}
+
+function valorDe(fichas: FichaLote[], productos: ProductoVista[], d: DatosPanel): ValorVista | null {
+  const v = d.almacen?.valor; if (v === undefined) return null;
+  if (v === null) return { acceso: false, leido: false, total: null, filas: [] };
+  if (!v.lotes && !v.productos) return { acceso: true, leido: false, total: null, filas: [] };
+  return { acceso: true, leido: !!v.lotes && !!v.productos, total: valuar(fichas), filas: productos.filter((p) => p.kg > 0).map((p) => { const fs = fichas.filter((f) => p.lotes.includes(f.id)), x = valuar(fs); return { producto: p.nombre, grupo: GRUPO[p.grupo], kg: p.kg, valorada: x.valorada, pendiente: x.pendiente, importes: x.importes, de: [...new Set(fs.flatMap((f) => f.costo?.de ?? []))].join(', ') || (v.lotes && v.productos ? 'Sin costo aprobado' : 'No se pudo leer todo') }; }) };
 }
 
 function checklistDe(d: DatosPanel, v: Pick<VistaInv, 'posiciones' | 'pasos' | 'calidad' | 'abierto'>): Comprobacion[] {
@@ -176,12 +277,15 @@ function respaldoDe(d: DatosPanel, ls: LoteStock[]): Respaldado[] {
 /** null: no se puede mostrar o no se pudieron leer los lotes. */
 export function vistaInv(d: DatosPanel, cierres: CierrePendiente[] | null, m: { curso: EnCurso | null; sinBase: SinMarcha | null }): VistaInv | null {
   const inv = d.inventario, a = d.almacen; if (!inv || saldosOcultos(inv) || !a?.lotes) return null;
-  const ls = a.lotes.filter((l) => l.kg > 0), us = ubicaciones({ ...a, lotes: ls }, inv), posiciones = posicionesDe(us, d), total = suma(ls.map((l) => l.kg)), pt = ls.filter((l) => l.clase === 'terminado'), granel = suma(pt.filter((l) => l.presentacion === 'granel').map((l) => l.kg)), c = calidad(d, ls, us), corte = inv.silos?.calculado_en ?? inv.leido, abierto = a.conteo?.general?.find((x) => x.estado === 'abierto')?.corte ?? null;
+  // Un saldo negativo es un error por corregir: baja el total, se señala y no se tapa con lo que hay en otro lote.
+  const todos = a.lotes.filter((l) => l.kg !== 0), ls = todos.filter((l) => l.kg > 0), malos = todos.filter((l) => l.kg < 0), us = ubicaciones({ ...a, lotes: ls }, inv), posiciones = posicionesDe(us, d), total = limpio(suma(todos.map((l) => l.kg))), pt = ls.filter((l) => grupoDe(l) === 'terminado'), granel = suma(pt.filter((l) => l.presentacion === 'granel').map((l) => l.kg)), c = calidad(d, ls, us), corte = inv.silos?.calculado_en ?? inv.leido, abierto = a.conteo?.general?.find((x) => x.estado === 'abierto')?.corte ?? null;
   const unidades = new Map<string, { unidades: number; kg: number }>(); for (const l of pt) if (l.presentacion !== 'granel') { const x = unidades.get(l.presentacion) ?? { unidades: 0, kg: 0 }; unidades.set(l.presentacion, { unidades: x.unidades + (l.unidades ?? 0), kg: x.kg + l.kg }); }
   const cargas = a.conteo?.cargas, viajes = (s: string) => { const xs = cargas?.filter((x) => x.situacion === s); return !xs ? 'Sin dato' : xs.length ? `${xs.length} ${xs.length === 1 ? 'viaje' : 'viajes'}, ya descontado de los lotes` : 'Ninguno'; };
-  const pendientes = [...d.fuentes.filter((f) => f.estado === 'error').map((f) => f.nombre), ...(!inv.confiabilidad ? ['Controles físicos'] : []), ...(a.movimientos === null ? ['Movimientos de silos'] : []), ...(a.medidas === null ? ['Conteo general'] : []), ...(!inv.existencias ? ['Existencias comerciales'] : []), ...(!inv.compromisos ? ['Pedidos'] : []), ...(a.calidad === null ? ['Calidad'] : []), ...(!cierres ? ['Turnos y cierres'] : [])];
+  const pendientes = [...d.fuentes.filter((f) => f.estado === 'error').map((f) => f.nombre), ...(!inv.confiabilidad ? ['Controles físicos'] : []), ...(a.movimientos === null ? ['Movimientos de silos'] : []), ...(a.medidas === null ? ['Conteo general'] : []), ...(!inv.existencias ? ['Existencias comerciales'] : []), ...(!inv.compromisos ? ['Pedidos'] : []), ...(a.calidad === null ? ['Calidad'] : []), ...(a.detalle && !a.detalle.kardex ? ['Movimientos de cada lote'] : []), ...(a.detalle && !a.detalle.recepciones ? ['Recepciones y proveedores'] : []), ...(a.detalle && !a.detalle.lineas ? ['Líneas de producción'] : []), ...(a.consumos === null ? ['Consumos'] : []), ...(a.valor && (!a.valor.lotes || !a.valor.productos) ? ['Costos'] : []), ...(!cierres ? ['Turnos y cierres'] : [])];
+  const productos = productosDe(ls, d, total), fichas = fichasDe(todos, us, productos, d), grupos = gruposDe(ls, us, d, total), sinCuadrar = fichas.filter((f) => f.cuadre !== null && f.cuadre !== 0), negativo = suma(malos.map((l) => l.kg));
   const v: VistaInv = {
-    leido: d.leido, corte, desfase: desfase([d.leido, inv.silos?.calculado_en, inv.confiabilidad?.corte]), fuentes: d.fuentes, pendientes: [...new Set(pendientes)], total, lotes: ls.length, negativos: inv.confiabilidad?.controles.find((x) => x.clave === 'existencia_negativa')?.casos ?? null, grupos: gruposDe(ls, us, d, total), posiciones, cobertura: cobertura(us.map((u) => ({ kg: u.kg, cubierto: u.cubierto, verificada: u.evidencia.valida }))), vigencia: VIGENCIA_DIAS,
+    hoy: d.hoy, leido: d.leido, corte, desfase: desfase([d.leido, inv.silos?.calculado_en, inv.confiabilidad?.corte]), fuentes: d.fuentes, pendientes: [...new Set(pendientes)], total, lotes: ls.length, negativos: inv.confiabilidad?.controles.find((x) => x.clave === 'existencia_negativa')?.casos ?? null, conciliacion: { positivos: limpio(total - negativo), negativos: { lotes: malos.length, kg: negativo }, categorias: limpio(total - negativo - suma(grupos.map((g) => g.kg))), ubicaciones: limpio(total - negativo - suma(posiciones.map((p) => p.kg))), movimientos: a.detalle?.kardex ? limpio(suma(fichas.map((f) => f.cuadre))) : null, descuadrados: sinCuadrar.map((f) => f.codigo), decimales: ls.filter((l) => l.kg !== Math.round(l.kg)).length },
+    grupos, productos, fichas, insumos: insumosDe(ls, us, d), valor: valorDe(fichas, productos, d), posiciones, cobertura: cobertura(us.map((u) => ({ kg: u.kg, cubierto: u.cubierto, verificada: u.evidencia.valida }))), vigencia: VIGENCIA_DIAS,
     aparte: [{ que: 'Cargado en camiones que siguen en planta', hoy: viajes('cargado') }, { que: 'En camino', hoy: viajes('transito') }, { que: 'Producto en limpieza, tolvas, molienda y enfriamiento', hoy: 'Sin registro de saldo' }, { que: 'Envases vacíos', hoy: 'Sin registro de saldo' }, { que: 'Repuestos e insumos', hoy: 'Sin registro de saldo' }],
     terminado: { total: suma(pt.map((l) => l.kg)), granel, envasado: suma(pt.map((l) => l.kg)) - granel, liberado: suma(pt.flatMap((l) => calidadDe(l, d)).filter((p) => p.estado === 'liberado').map((p) => p.kg)), pendiente: c.terminado, unidades: [...unidades].map(([p, x]) => ({ presentacion: nombrePresentacion(p), ...x })) },
     calidad: c, silos: silosDe(d, us, posiciones, m), ventas: ventasDe(d), pasos: cierres && pendientesDe(cierres), previsto: Date.parse(d.leido) < Date.parse(CORTE_PREVISTO) + DIA ? CORTE_PREVISTO : null, abierto, checklist: [], respaldo: respaldoDe(d, ls),
