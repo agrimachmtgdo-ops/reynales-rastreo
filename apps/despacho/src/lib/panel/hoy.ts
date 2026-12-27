@@ -2,6 +2,7 @@
  * Panel gerencial · las dos líneas hoy (01.01). Junta el turno vigente, lo producido en el día de planta y el plan del mismo día. Tres hechos distintos que nunca
  * se reemplazan entre sí: que haya un turno abierto, que la máquina esté en marcha y que se haya anotado producción.
  */
+import type { Tramo } from './reglasInv.ts';
 import { fechaBo, fechaHoraBo } from '../fechas.ts';
 import { ventanaTurno } from '../maquina.ts';
 import type { ResumenLinea } from '../resumenProduccion.ts';
@@ -19,8 +20,11 @@ export interface DatosHoy {
   /** null: no se pudo leer. */
   resumen: ResumenLinea[] | null; turnos: TurnoHoy[] | null; ultimos: Map<string, string> | null; plan: Map<string, number> | null;
   /** Por turno: minutos parados sin contar dos veces lo simultáneo, y si una parada sigue. null: no se pudo leer. */ paradas?: Map<string, { min: number; abierta: boolean }> | null; /** Harina que cada turno ya anotó en silos. */ anotado?: Map<string, number> | null;
+  /** Marcha declarada de los turnos abiertos: arranque y parada de cada máquina, o desde qué hora corrió la línea. La hora programada no cuenta. null: no se pudo leer. */ tramos?: Map<string, TramoMarcha[]> | null; /** Máquinas con capacidad cargada, para el simulador. */ maquinas?: { linea_id: string; nombre: string; nominal: number }[]; /** Paradas de cada turno con su máquina. */ detenidas?: Map<string, Tramo[]> | null;
   marcha: Map<string, Senal>; /** Líneas con un horómetro que todavía está en prueba. */ enPrueba: Set<string>;
 }
+/** `nominal`: capacidad cargada de esa máquina o de la línea. */
+export interface TramoMarcha extends Tramo { nominal: number | null }
 export interface Hecho { t: string; tono?: Tono }
 export interface LineaHoy {
   id: string; nombre: string; estimado: boolean;

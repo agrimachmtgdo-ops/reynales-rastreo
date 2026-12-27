@@ -9,6 +9,7 @@ import type { CierreRegistrado } from './cierres.ts';
 import type { EnCurso } from './enCurso.ts';
 import { disponibles, type DatosInventario } from './inventario.ts';
 import { cifra, kgCelda, num, suma, type CeldaTabla, type Tabla, type Tono } from './modelo.ts';
+import { EVIDENCIA, evidencia, type Control, type Entrada, type EstadoEvidencia, type Evidencia, type MovInv } from './reglasInv.ts';
 
 export interface LoteStock { id: string; codigo: string; producto_id: string; producto: string; clase: string; estado: string; origen: string; presentacion: string; kg: number; unidades: number | null; silo_id: string | null; nave: string | null; fecha: string; vence: string | null; creado: string; turno: boolean; deLote: boolean }
 export interface Sitio { id: string; codigo: string; nombre: string | null; tipo: string; capacidad: number | null; producto_id: string | null; producto: string | null; /** Es de la línea de harina. */ harina: boolean; /** Recibe HIS-EXT de los turnos: junta lo que está en big bags por la planta, no es un lugar físico. */ virtual: boolean }
@@ -18,12 +19,14 @@ export interface CambioCalidad { lote_id: string; de: string; a: string; en: str
 export interface DatosCalidad {
   analisis: Map<string, AnalisisLote>; certificados: Map<string, { numero: string; emitido: string | null }>; cambios: CambioCalidad[]; retenciones: Retencion[] | null;
   /** ¿El ERP impide cargar lo que Calidad no liberó? null: no se pudo leer. */ bloquea: boolean | null; /** Materia prima en espera de laboratorio al recibirla. */ cuarentena: boolean | null;
-  /** Análisis de los últimos 30 días, por semana. */ semanas: { desde: string; n: number; fuera: number }[]; /** Kilos que entraron a un lote después de su última liberación. */ tardias: { lote_id: string; en: string; kg: number }[];
+  /** Análisis de los últimos 30 días, por semana. */ semanas: { desde: string; n: number; fuera: number }[]; /** Kilos que entraron a un lote después de su última liberación, con la reversión de su mismo registro si la hubo. */ tardias: Entrada[]; /** Última entrada vigente de cada lote liberado: para saber si su análisis es posterior. */ entradas?: Map<string, string>;
 }
 export interface DatosConteo { general: { id: string; corte: string; estado: string }[] | null; semanal: { silo_id: string; semana: string; estado: string; en: string | null; dif_pct: number | null }[] | null; ajustes: number | null; respaldo: boolean | null; cierres: CierreRegistrado[] | null; cierreDesde: Map<string, string | null>; /** Camiones con lote asignado que no salieron, y los que van en camino. */ cargas: { situacion: string; mision: string; kg: number }[] | null }
 export interface CostoLote { lote_id: string; precio_t: number; moneda: string; de: string }
 export interface DatosValor { /** null: su cargo no ve costos o no se pudo leer. */ lotes: CostoLote[] | null; productos: { producto_id: string; usd_t: number; mes: string }[] | null }
-export interface DatosAlmacen { /** null: no se pudo leer. */ lotes: LoteStock[] | null; sitios: Sitio[]; consumos?: Consumo[] | null; calidad?: DatosCalidad | null; conteo?: DatosConteo | null; valor?: DatosValor | null }
+/** Un lote en sacos contado en el último conteo general cerrado. */
+export interface MedidaLote { lote_id: string; en: string; kg: number; libros: number | null; metodo: string; fisica: boolean; responsable: string }
+export interface DatosAlmacen { /** null: no se pudo leer. */ lotes: LoteStock[] | null; sitios: Sitio[]; /** Entradas y salidas de cada silo en los días que vale un conteo. null: no se pudo leer. */ movimientos?: MovInv[] | null; medidas?: MedidaLote[] | null; consumos?: Consumo[] | null; calidad?: DatosCalidad | null; conteo?: DatosConteo | null; valor?: DatosValor | null }
 
 export type Familia = 'materia_prima' | 'aditivo' | 'terminado' | 'subproducto' | 'en_proceso';
 export const FAMILIA: Record<Familia, string> = { materia_prima: 'Materia prima', aditivo: 'Ingredientes', terminado: 'Producto terminado', subproducto: 'Subproductos y descarte', en_proceso: 'Producto en proceso' };
@@ -41,17 +44,30 @@ export type Sector = 'harina' | 'materia' | 'ingredientes' | 'naves' | 'otros';
 export const SECTOR: Record<Sector, string> = { harina: 'Silos de harina', materia: 'Silos de soya', ingredientes: 'Galpones de ingredientes', naves: 'Naves, producto en sacos', otros: 'Subproductos y otros depósitos' };
 export interface Ubicacion {
   id: string; codigo: string; nombre: string; sector: Sector; virtual: boolean; capacidad: number | null; kg: number; pct: number | null; libre: number | null; exceso: number; lotes: LoteStock[]; productos: string[]; estados: { estado: EstadoCalidad; kg: number }[];
-  /** Último control físico: cuándo, cuánto y hace cuántos días. null: nunca se contó. */ fisico: { en: string; kg: number; dias: number; que: string } | null;
+  /** Último control físico: cuándo, cuánto y hace cuántos días. null: nunca se contó. Es historia: si vale hoy lo dice `evidencia`. */ fisico: { en: string; kg: number; dias: number; que: string } | null;
+  evidencia: Evidencia; /** Kilos en libros con una medición vigente. */ cubierto: number;
 }
 const DIA = 86_400_000;
+/** Una nave está comprobada cuando se contó cada uno de sus lotes y ninguno cambió después: contar una parte no acredita el resto. */
+function deLotes(ls: LoteStock[], medidas: Map<string, MedidaLote>, leidas: boolean, ahora: string): { e: Evidencia; kg: number } {
+  const es = ls.map((l) => { const m = medidas.get(l.id), e = evidencia(m ? { en: m.en, kg: m.kg, tipo: m.fisica ? 'conteo' : 'a la vista', libros: m.libros, metodo: m.metodo, responsable: m.responsable } : null, m?.libros != null && Math.abs(m.libros - l.kg) > 0.05 ? [{ lugar: l.id, en: ahora, kg: l.kg - m.libros }] : [], ahora); return { l, e }; });
+  const ok = es.filter((x) => x.e.valida), kg = suma(ok.map((x) => x.l.kg)), nada: Evidencia = { estado: 'nunca', control: null, posteriores: null, ultimo: null, reconciliado: null, valida: false };
+  if (!leidas) return { e: { ...nada, estado: 'sin-dato' }, kg: 0 };
+  const con = es.filter((x) => x.e.control), peor = con[0]?.e ?? nada, total = suma(con.map((x) => x.e.control!.kg));
+  if (!con.length) return { e: nada, kg: 0 };
+  const estado: EstadoEvidencia = ok.length === ls.length ? 'medido' : ok.length ? 'parcial' : peor.estado;
+  return { e: { ...peor, estado, control: { ...peor.control!, kg: total, libros: suma(con.map((x) => x.e.control!.libros)) }, valida: estado === 'medido' }, kg };
+}
 /** Cada ubicación con lo suyo. Lo que está en sacos se agrupa por nave; sin nave anotada queda «Sin ubicación», no se le inventa una. */
 export function ubicaciones(a: DatosAlmacen, inv: Pick<DatosInventario, 'confiabilidad' | 'leido'>): Ubicacion[] {
-  const lotes = (a.lotes ?? []).filter((l) => l.kg > 0.05), control = new Map((inv.confiabilidad?.silos ?? []).map((s) => [s.silo_id, s])), ahora = Date.parse(inv.leido);
+  const lotes = (a.lotes ?? []).filter((l) => l.kg > 0), control = new Map((inv.confiabilidad?.silos ?? []).map((s) => [s.silo_id, s])), ahora = Date.parse(inv.leido);
+  const medidas = new Map((a.medidas ?? []).map((m) => [m.lote_id, m]));
   const armar = (id: string, codigo: string, nombre: string, sector: Sector, ls: LoteStock[], x: { capacidad?: number | null; virtual?: boolean } = {}): Ubicacion => {
     const kg = suma(ls.map((l) => l.kg)), cap = x.capacidad ?? null, m = new Map<EstadoCalidad, number>(), c = control.get(id);
     for (const l of ls) { const e = estadoCalidad(l, a.calidad?.analisis); m.set(e, (m.get(e) ?? 0) + l.kg); }
-    return { id, codigo, nombre, sector, virtual: !!x.virtual, capacidad: cap, kg, pct: cap ? (kg / cap) * 100 : null, libre: cap === null ? null : Math.max(0, cap - kg), exceso: cap === null ? 0 : Math.max(0, kg - cap), lotes: [...ls].sort((p, q) => p.fecha.localeCompare(q.fecha) || p.codigo.localeCompare(q.codigo)), productos: [...new Set(ls.map((l) => l.producto))].sort((p, q) => p.localeCompare(q, 'es')), estados: [...m].map(([estado, v]) => ({ estado, kg: v })),
-      fisico: c?.contado_en && num(c.fisico_kg) !== null ? { en: c.contado_en, kg: Number(c.fisico_kg), dias: Math.max(0, Math.floor((ahora - Date.parse(c.contado_en)) / DIA)), que: c.control === 'cierre' ? 'Declarado vacío' : 'Conteo' } : null };
+    const fisico = c?.contado_en && num(c.fisico_kg) !== null ? { en: c.contado_en, kg: Number(c.fisico_kg), dias: Math.max(0, Math.floor((ahora - Date.parse(c.contado_en)) / DIA)), que: c.control === 'cierre' ? 'Declarado vacío' : 'Conteo' } : null;
+    const prueba = sector === 'naves' ? deLotes(ls, medidas, a.medidas !== undefined && a.medidas !== null, inv.leido) : { e: evidencia(fisico && ({ en: fisico.en, kg: fisico.kg, tipo: c!.control ?? 'conteo', libros: num(c!.libros_kg) } satisfies Control), a.movimientos ? a.movimientos.filter((q) => q.lugar === id) : null, inv.leido), kg: null };
+    return { id, codigo, nombre, sector, virtual: !!x.virtual, capacidad: cap, kg, pct: cap ? (kg / cap) * 100 : null, libre: cap === null ? null : Math.max(0, cap - kg), exceso: cap === null ? 0 : Math.max(0, kg - cap), lotes: [...ls].sort((p, q) => p.fecha.localeCompare(q.fecha) || p.codigo.localeCompare(q.codigo)), productos: [...new Set(ls.map((l) => l.producto))].sort((p, q) => p.localeCompare(q, 'es')), estados: [...m].map(([estado, v]) => ({ estado, kg: v })), fisico, evidencia: prueba.e, cubierto: prueba.kg ?? (prueba.e.valida ? kg : 0) };
   };
   const sectorDe = (s: Sitio, ls: LoteStock[]): Sector => (s.harina ? 'harina' : s.virtual ? 'otros' : ls.some((l) => l.clase === 'aditivo') ? 'ingredientes' : ls.some((l) => l.clase === 'subproducto') || /descarte/i.test(s.producto ?? '') ? 'otros' : s.tipo === 'almacen' ? 'ingredientes' : 'materia');
   const enSitio = a.sitios.map((s) => { const ls = lotes.filter((l) => l.silo_id === s.id); return armar(s.id, s.codigo, s.nombre ?? s.codigo, sectorDe(s, ls), ls, { capacidad: s.capacidad, virtual: s.virtual }); });
@@ -59,7 +75,14 @@ export function ubicaciones(a: DatosAlmacen, inv: Pick<DatosInventario, 'confiab
   return [...enSitio, ...naves.map((n) => armar(`nave-${n || 'sin'}`, n || 'Sin ubicación', n ? 'Producto en sacos' : 'Lotes sin nave anotada', 'naves', sueltos.filter((l) => (l.nave ?? '') === n)))];
 }
 export const totalKg = (us: Ubicacion[]) => suma(us.map((u) => u.kg));
-const medido = (u: Ubicacion): CeldaTabla => (u.fisico ? { t: `${u.fisico.que}, ${cifra(u.fisico.kg, 'kg')}, hace ${cifra(u.fisico.dias, 'días')}`, v: Math.round(u.fisico.kg), tono: u.fisico.dias > 7 ? 'atencion' : undefined } : { t: 'Nunca se contó', v: null, tono: 'atencion' });
+/** El último control y si vale hoy. Uno que ya no vale se ve con su fecha, pero no lleva kilos al Excel. */
+export function textoEvidencia(u: Pick<Ubicacion, 'evidencia' | 'kg'>): string {
+  const { control: c, estado, posteriores: n } = u.evidencia;
+  if (!c) return EVIDENCIA[estado];
+  const que = c.tipo === 'cierre' ? `Se declaró vacío el ${fechaBo(c.en)}` : `${EVIDENCIA[estado]}: ${cifra(c.kg, 'kg')} el ${fechaBo(c.en)}`;
+  return `${que}${n ? `; después hubo ${n} ${n === 1 ? 'movimiento' : 'movimientos'}` : ''}`;
+}
+const medido = (u: Ubicacion): CeldaTabla => ({ t: textoEvidencia(u), v: u.evidencia.valida ? Math.round(u.evidencia.control!.kg) : null, tono: u.evidencia.valida ? undefined : 'atencion' });
 export function tablaUbicaciones(us: Ubicacion[]): Tabla {
   return {
     id: 'ubicaciones', titulo: 'Qué hay en cada ubicación', nota: 'Un esquema por sectores: el ERP no tiene coordenadas. Una ubicación virtual junta lo que está en big bags por la planta: se cuenta una sola vez, donde esté la bolsa. Un almacén con capacidad cargada en cientos de toneladas es un tope del catálogo, no una medición.',
@@ -72,7 +95,7 @@ export function tablaUbicaciones(us: Ubicacion[]): Tabla {
 /** Los seis saldos que pidió separar Gerencia (26/12). Cada columna es otra pregunta: no se suman ni se reemplazan. */
 export interface Saldos { grupo: string; contable: number; fisico: { kg: number; de: string; completo: boolean } | null; estimado: number | null; reservado: number | null; calidad: number; detenido: number; disponible: number | null; que: string }
 export function saldos(a: DatosAlmacen, inv: DatosInventario, curso: EnCurso | null): Saldos[] {
-  const us = ubicaciones(a, inv), r: Saldos[] = [], contar = (xs: Ubicacion[]): Saldos['fisico'] => { const con = xs.filter((u) => u.fisico), viejo = con.map((u) => u.fisico!.en).sort()[0]; return con.length ? { kg: suma(con.map((u) => u.fisico!.kg)), completo: con.length === xs.filter((u) => u.kg > 0).length, de: `${con.length} de ${xs.length} ${xs.length === 1 ? 'ubicación' : 'ubicaciones'}, desde el ${fechaBo(viejo)}` } : null; };
+  const us = ubicaciones(a, inv), r: Saldos[] = [], contar = (xs: Ubicacion[]): Saldos['fisico'] => { const con = xs.filter((u) => u.evidencia.valida), viejo = con.map((u) => u.evidencia.control!.en).sort()[0]; return con.length ? { kg: suma(con.map((u) => u.evidencia.control!.kg)), completo: con.length === xs.filter((u) => u.kg > 0).length, de: `${con.length} de ${xs.length} ${xs.length === 1 ? 'ubicación' : 'ubicaciones'}, desde el ${fechaBo(viejo)}` } : null; };
   const espera = (ls: LoteStock[]) => suma(ls.filter((l) => l.estado === 'en_produccion' || l.estado === 'en_analisis').map((l) => l.kg)), parado = (ls: LoteStock[]) => suma(ls.filter((l) => ['retenido', 'rechazado', 'en_reproceso'].includes(l.estado)).map((l) => l.kg)), libre = (ls: LoteStock[]) => suma(ls.filter((l) => l.estado === 'liberado').map((l) => l.kg));
   const lotes = (a.lotes ?? []).filter((l) => l.kg > 0.05), granel = lotes.filter((l) => l.clase === 'terminado' && l.presentacion === 'granel'), harina = us.filter((u) => u.sector === 'harina');
   if (granel.length || harina.length) { const kg = suma(granel.map((l) => l.kg)), ex = (inv.existencias ?? []).filter((e) => e.presentacion === 'granel'); r.push({ grupo: 'Producto terminado a granel', contable: kg, fisico: contar(harina), estimado: curso ? kg + curso.kg : null, reservado: inv.existencias && suma(ex.map((e) => Number(e.reservado_kg))), calidad: espera(granel), detenido: parado(granel), disponible: null, que: `${cifra(libre(granel), 'kg')} liberados que primero hay que envasar` }); }
@@ -86,9 +109,9 @@ export function saldos(a: DatosAlmacen, inv: DatosInventario, curso: EnCurso | n
 export function tablaSaldos(xs: Saldos[], curso: EnCurso | null): Tabla {
   const nada: CeldaTabla = { t: 'No aplica', v: null };
   return {
-    id: 'saldos', titulo: 'Seis saldos distintos', nota: `Contable es lo que dicen los libros. Físico, lo último que alguien contó, con su fecha. Estimado, los libros más lo que hizo el turno abierto y nadie anotó${curso ? ` desde las ${fechaHoraBo(curso.desde).slice(11)}` : ''}. Reservado tiene un lote apartado. Pendiente de Calidad espera un dictamen. Disponible se puede usar hoy. No se suman entre sí.`,
+    id: 'saldos', titulo: 'Seis saldos distintos', nota: `Contable es lo que dicen los libros. Físico, lo que se contó y no se movió después; un vacío declarado no es un conteo. Estimado, los libros más lo que hizo el turno abierto según sus horas de marcha${curso ? ` desde las ${fechaHoraBo(curso.desde).slice(11)}` : ''}. Reservado tiene un lote apartado. Pendiente de Calidad espera un dictamen. Disponible se puede usar hoy. No se suman entre sí.`,
     columnas: [{ t: 'Grupo' }, { t: 'Contable', der: true }, { t: 'Físico contado', der: true }, { t: 'Estimado', der: true }, { t: 'Reservado', der: true }, { t: 'Pendiente de Calidad', der: true }, { t: 'Detenido por Calidad', der: true }, { t: 'Disponible', der: true }, { t: 'Qué es lo disponible' }], vacio: 'No se pudieron leer los saldos.', enlace: { t: 'Abrir existencias', href: '/existencias' },
-    filas: xs.map((x) => [{ t: x.grupo }, kgCelda(x.contable), x.fisico ? { t: `${kgCelda(x.fisico.kg).t}, ${x.fisico.de}`, v: Math.round(x.fisico.kg), tono: x.fisico.completo ? undefined : 'atencion' } : { t: 'Sin conteo', v: null, tono: 'atencion' }, x.estimado === null ? nada : kgCelda(x.estimado), x.reservado === null ? nada : kgCelda(x.reservado), kgCelda(x.calidad), { ...kgCelda(x.detenido), tono: x.detenido > 0 ? 'alerta' : undefined }, x.disponible === null ? nada : kgCelda(x.disponible), { t: x.que }]),
+    filas: xs.map((x) => [{ t: x.grupo }, kgCelda(x.contable), x.fisico ? { t: `${kgCelda(x.fisico.kg).t}, ${x.fisico.de}`, v: Math.round(x.fisico.kg), tono: x.fisico.completo ? undefined : 'atencion' } : { t: 'Sin medición vigente', v: null, tono: 'atencion' }, x.estimado === null ? nada : kgCelda(x.estimado), x.reservado === null ? nada : kgCelda(x.reservado), kgCelda(x.calidad), { ...kgCelda(x.detenido), tono: x.detenido > 0 ? 'alerta' : undefined }, x.disponible === null ? nada : kgCelda(x.disponible), { t: x.que }]),
   };
 }
 
