@@ -30,3 +30,9 @@ test('Una fuente que falla queda sin dato y se nombra; las demás se muestran', 
   await Promise.all(de.map(async ([fuente, nombre]) => { const s = await abrir({ sinRespuesta: [fuente] }); assert.deepEqual(s.errores, [], fuente); assert.ok(s.contenido.includes('EJ-MP1'), `${fuente}: lo demás se ve`); assert.match(s.contenido, new RegExp(`"pendientes":\\[[^\\]]*"${nombre}"`), `${fuente}: se nombra`); }));
   const sin = await abrir({ sinRespuesta: ['lotes_producidos'] }); assert.deepEqual(sin.errores, []); assert.doesNotMatch(sin.contenido, /"fichas"/, 'sin lotes no hay instantánea: no se muestra un total en cero');
 });
+test('Terminados lee lo suyo con el mismo permiso y la misma protección del conteo que el Resumen', async () => {
+  const caso = { acceso: 'terminados' }, [s, otro, ciego, sin] = await Promise.all([abrir(caso), abrir({ ...caso, perfil: 'comercial', cargo: null }), abrir({ ...caso, conteo: true }), abrir({ ...caso, sinRespuesta: ['exi_compromisos'] })]);
+  assert.deepEqual(s.errores, []); assert.ok(s.contenido.includes('"filas"') && s.contenido.includes('Harina integral de soya extrusada')); assert.ok(!s.contenido.includes('EJ-MP1'), 'no viaja materia prima'); assert.ok(!s.leidas.includes('costos_cierre'), 'no lee costos');
+  sinSaldos(otro, 'otro perfil'); assert.doesNotMatch(ciego.contenido, /EJ-[A-Z]|"fichas"|"filas"/); assert.ok(!ciego.leidas.includes('lotes_producidos'));
+  assert.deepEqual(sin.errores, []); assert.match(sin.contenido, /"validar":true/); assert.match(sin.contenido, /No se pudieron leer los pedidos/, 'sin pedidos nada se da por libre');
+});

@@ -104,3 +104,15 @@ Con datos inventados, a 1366, 1024, 768 y 390 px: sin desplazamiento horizontal,
 ## Cómo volver atrás
 
 Revertir el PR. No hay datos, migraciones ni permisos que deshacer.
+
+## Terminados, producto por producto
+
+La pestaña Terminados usa la misma instantánea del Resumen (`resumenInv`) y no vuelve a sumar lotes ni a repartir pedidos. `lib/panel/terminadosInv.ts` solo ordena lo ya calculado.
+
+- **Filas:** una por producto base. Harina integral y soya en grano para leche van siempre separadas. Los demás terminados activos entran solos desde el catálogo, tengan o no saldo. Un pedido que no dice su producto queda en su propia fila.
+- **Libre para ventas nuevas:** lo envasado y liberado que ninguna reserva ni pedido tiene apartado. «Por validar» muestra el rango y su causa cuando un pedido no dice clase, presentación o producto, cuando falta leer existencias o pedidos, y cuando los lotes y las existencias comerciales no coinciden.
+- **Falta contra pedidos:** lo que espera dictamen, lo que espera que Comercial defina el pedido y lo que hay que producir. Las tres partes suman el faltante. Lo que falta envasar va aparte, porque ese producto ya existe.
+- **Detalle:** harina abre sus presentaciones; soya, sus clases y dentro de cada una sus presentaciones. C-1:C-2 y C-2:C-1 son clases distintas. Pedidos, lotes, ubicación, Calidad, reservas y movimientos se ven al elegir el producto, donde quedan los filtros de estado.
+- **Protección:** mismos permisos y mismo conteo a ciegas que el Resumen, con la misma comprobación periódica de acceso. No se leen costos.
+
+Límites: cada clase muestra su propio mínimo, pero un pedido sin especificar puede tomar de cualquiera, así que esos mínimos no se suman. El libre sale de los libros: no reemplaza una medición física.

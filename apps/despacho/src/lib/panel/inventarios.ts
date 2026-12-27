@@ -5,7 +5,7 @@
 import { fechaBo, fechaHoraBo } from '../fechas.ts';
 import type { Compromiso } from '../existencias.ts';
 import { nombrePresentacion } from '../lotes.ts';
-import { ESTADO_CALIDAD, celdaCalidad, estadoCalidad, familia, FAMILIA, materiales, saldos, tablaMateriales, tablaSaldos, tablaSinRegistro, tablaTerminados, tablaUbicaciones, ubicaciones, type DatosAlmacen, type EstadoCalidad, type FiltroPT, type LoteStock } from './almacen.ts';
+import { ESTADO_CALIDAD, celdaCalidad, estadoCalidad, familia, FAMILIA, materiales, saldos, tablaMateriales, tablaSaldos, tablaSinRegistro, tablaTerminados, tablaUbicaciones, ubicaciones, type DatosAlmacen, type EstadoCalidad, type LoteStock } from './almacen.ts';
 import { alLimite, capacidadHarina, ritmoHarina, tablaCapacidad, tablaRitmos, type Capacidad } from './capacidad.ts';
 import { cierresPendientes, contarCierres, type CierrePendiente } from './cierres.ts';
 import { cursoDeMarcha, type EnCurso, type SinMarcha } from './enCurso.ts';
@@ -13,6 +13,7 @@ import { disponibles, indicadorCobertura, indicadorDisponible, indicadorTerminad
 import { cifra, kgCelda, kgExacto, sinCifra, suma, type CeldaTabla, type ClaseDecision, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 import { GRUPO, PASO, textoCobertura, textoMedido, vistaInv, type VistaInv } from './resumenInv.ts';
 import { vigente } from './reglasInv.ts';
+import { tablasProducto, terminadosInv, type TerminadosVista } from './terminadosInv.ts';
 import type { DatosPanel, Parte } from './vistas.ts';
 
 export const ACCESOS_INV = [
@@ -24,7 +25,7 @@ export const leerAccesoInv = (v: string | undefined): AccesoInv => (ACCESOS_INV.
 const BASE: Parte[] = ['hoy', 'produccion', 'inventario', 'almacen'];
 /** Qué se lee en cada acceso: lo que no se va a mostrar no se consulta. */
 export const PARTES_INV: Record<AccesoInv, Parte[]> = {
-  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: [...BASE, 'consumos'], terminados: ['inventario', 'almacen', 'calidad'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
+  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: [...BASE, 'consumos'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
 };
 export const PARTES_INV_TODAS: Parte[] = [...new Set(Object.values(PARTES_INV).flat())];
 
@@ -37,6 +38,8 @@ export const capacidadInv = (d: DatosPanel): Capacidad | null => (d.inventario ?
 export const cierresInv = (d: DatosPanel): CierrePendiente[] | null => { const ts = d.planta?.turnos, c = d.almacen?.conteo; return d.produccion && !d.produccion.error && ts && c?.cierres ? cierresPendientes(d.produccion.lineas, ts, ts, c.cierres, d.planta!.ahora, c.cierreDesde) : null; };
 /** La instantánea del Resumen: la misma para la pantalla, el Excel y el PDF. */
 export const resumenInv = (d: DatosPanel): VistaInv | null => vistaInv(d, cierresInv(d), marchaInv(d));
+/** Terminados producto por producto, sobre esa misma instantánea. */
+export const terminadosPT = (d: DatosPanel): TerminadosVista | null => terminadosInv(d, resumenInv(d));
 const lotesCon = (a: DatosAlmacen | null | undefined) => (a?.lotes ?? []).filter((l) => l.kg > 0.05), enEspera = (l: LoteStock) => l.estado === 'en_analisis' || l.estado === 'en_produccion', parado = (l: LoteStock) => ['retenido', 'rechazado', 'en_reproceso'].includes(l.estado);
 /** Un nombre dentro de una frase: baja la primera letra y respeta las siglas y las clases. */
 const enFrase = (x: string) => x.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
@@ -262,7 +265,7 @@ function confianza(d: DatosPanel): Seccion[] {
 }
 
 // ───────── Todo junto ─────────
-export interface OpcionesInv { filtro?: FiltroPT; lugar?: string; ir?: (a: AccesoInv) => string }
+export interface OpcionesInv { ir?: (a: AccesoInv) => string }
 const irBase = (a: AccesoInv) => `/inicio?vista=inventario${a === 'resumen' ? '' : `&acceso=${a}`}`;
 export function seccionesInv(acceso: AccesoInv, d: DatosPanel, o: OpcionesInv = {}): Seccion[] {
   const inv = d.inventario;
@@ -273,7 +276,7 @@ export function seccionesInv(acceso: AccesoInv, d: DatosPanel, o: OpcionesInv = 
   const a = d.almacen, curso = cursoInv(d), cap = capacidadInv(d), l = lineaHarina(d), r = ritmoHarina(l);
   switch (acceso) {
     case 'materiales': return [{ titulo: 'Autonomía', tablas: [tablaMateriales(a ? materiales(a, inv, d.hoy) : [], !!a?.lotes), ...(inv.materias ? [tablaMaterias(inv.materias)] : [])] }, { titulo: 'Dónde está', tablas: a?.lotes ? [tablaUbicaciones(ubicaciones(a, inv).filter((u) => u.sector === 'materia' || u.sector === 'ingredientes' || u.sector === 'otros')), tablaLotesMaterial(a)] : [] }, { titulo: 'Lo que falta registrar', tablas: [tablaSinRegistro()] }];
-    case 'terminados': return [{ titulo: 'Producto terminado', indicadores: [indicadorTerminado(inv)], tablas: a ? [tablaTerminados(a, inv, d.hoy, o.filtro, o.lugar)] : [] }];
+    case 'terminados': { const t = terminadosPT(d); return [{ titulo: 'Producto terminado', indicadores: [indicadorTerminado(inv)], tablas: a ? [...(t ? tablasProducto(t) : []), tablaTerminados(a, inv, d.hoy)] : [] }]; }
     case 'silos': return [{ titulo: 'Capacidad y llenado', nota: 'El espacio en libros es geométrico: no dice a qué silo se puede descargar. El exceso de un silo no se descuenta de otro.', tablas: [...(cap ? [tablaCapacidad(cap)] : []), tablaRitmos(r.ritmo, r.nominal)] }, { titulo: 'Todas las ubicaciones', tablas: a?.lotes ? [tablaUbicaciones(ubicaciones(a, inv))] : [], nota: a?.lotes ? undefined : 'No se pudieron leer los lotes.' }];
     case 'calidad': return calidad(d); case 'compromisos': return compromisos(d); case 'conteo': return conteo(d, resumenInv(d)); case 'trazabilidad': return trazabilidad(d); case 'valoracion': return valoracion(d); case 'confianza': return confianza(d);
     default: { const v = resumenInv(d); return [{ titulo: 'Inventario de la planta', indicadores: indicadoresInv(d, v), tablas: [tablaAsuntos(asuntosInv(d, o.ir ?? irBase, v)), ...(v ? tablasResumen(v) : []), ...(a?.lotes ? [tablaSaldos(saldos(a, inv, curso), curso)] : [])] }]; }

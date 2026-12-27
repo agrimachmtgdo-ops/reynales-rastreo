@@ -6,9 +6,12 @@ import { conFiltros } from '@/lib/carteras';
 import { CONTENIDOS, MAX_PREGUNTA, TEMAS, mensajeWhatsApp, responder } from '@/lib/panel/asistente';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { ACCESOS, LINEAS, PARTES_ACCESO, capacidadCentro, casos, casosPanel, leerAcceso, leerLinea, recortar, respaldo, seccionesCentro, supuestosHoy, tarjetasLinea, type AccesoCentro, type CodigoLinea } from '@/lib/panel/centro';
-import { leerFiltroPT, saldos, tablaSaldos, ubicaciones, type Sector } from '@/lib/panel/almacen';
-import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cursoInv, indicadoresInv, leerAccesoInv, leerDetalle, marchaInv, resumenInv, seccionesInv, type AccesoInv, type Busqueda } from '@/lib/panel/inventarios';
+import { saldos, tablaSaldos, ubicaciones, type Sector } from '@/lib/panel/almacen';
+import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cursoInv, indicadoresInv, leerAccesoInv, leerDetalle, marchaInv, resumenInv, seccionesInv, terminadosPT, type AccesoInv, type Busqueda } from '@/lib/panel/inventarios';
 import { buscarCadena } from '@/lib/panel/inventariosServidor';
+import { NOMBRE_LINEA } from '@/lib/panel/resumenInv';
+import { leerProducto } from '@/lib/panel/terminadosInv';
+import { nombrePresentacion } from '@/lib/lotes';
 import { lineasHoy } from '@/lib/panel/hoy';
 import { indicadorAutonomia, saldosOcultos } from '@/lib/panel/inventario';
 import { textoValor, type Seccion } from '@/lib/panel/modelo';
@@ -25,8 +28,9 @@ import CapacidadHarina from './Capacidad';
 import FiltroPeriodo from './FiltroPeriodo';
 import Historial from './Historial';
 import Vistas from './Vistas';
-import { Buscador, FiltroTerminados, Mapa } from './Inventarios';
+import { Buscador, Mapa } from './Inventarios';
 import ResumenInv from './ResumenInv';
+import TerminadosInv from './TerminadosInv';
 import { Frescura, PantallaCompleta } from './Pantalla';
 import { EstadoInformacion, SeccionPanel } from './Piezas';
 import Planta from './Planta';
@@ -151,7 +155,7 @@ const DE_MATERIALES: Sector[] = ['materia', 'ingredientes', 'otros'], TODOS: Sec
 /** Centro de control de Inventarios y Calidad (01.03): diez accesos con un solo corte. Los saldos son los de ahora, no los del período. */
 function Inventarios({ d, a, b, sp, p, fijos, planta }: { d: Awaited<ReturnType<typeof leerPanel>>; a: AccesoInv; b: Busqueda | null; sp: Parametros; p: Periodo; fijos: Record<string, string>; planta: string }) {
   const ir = (x: AccesoInv, mas: Record<string, string | undefined> = {}) => conFiltros('/inicio', { vista: 'inventario', acceso: x === 'resumen' ? undefined : x, ...fijos, ...mas }), inv = d.inventario, visible = !!inv && !saldosOcultos(inv);
-  const filtro = leerFiltroPT(uno(sp.filtro)), lugar = uno(sp.lugar)?.slice(0, 40), ss = seccionesInv(a, d, { filtro, lugar, ir }), cap = visible && a === 'silos' ? capacidadInv(d) : null, us = visible && d.almacen?.lotes && (a === 'silos' || a === 'materiales') ? ubicaciones(d.almacen, inv) : null, resumido = visible && a === 'resumen' ? resumenInv(d) : null, sinBase = cap ? marchaInv(d).sinBase : null;
+  const pt = visible && a === 'terminados' ? terminadosPT(d) : null, ss = pt ? [] : seccionesInv(a, d, { ir }), cap = visible && a === 'silos' ? capacidadInv(d) : null, us = visible && d.almacen?.lotes && (a === 'silos' || a === 'materiales') ? ubicaciones(d.almacen, inv) : null, resumido = visible && a === 'resumen' ? resumenInv(d) : null, sinBase = cap ? marchaInv(d).sinBase : null;
   const errores = d.fuentes.filter((f) => f.estado === 'error').map((f) => `${f.nombre}: ${f.dato.toLowerCase()}.`);
   return (
     <>
@@ -166,8 +170,8 @@ function Inventarios({ d, a, b, sp, p, fijos, planta }: { d: Awaited<ReturnType<
       ) : (
         <>
           {a === 'trazabilidad' && visible && <Buscador b={b} fijos={fijos} ir={(lote) => ir('trazabilidad', { lote })} />}
-          {a === 'terminados' && visible && <FiltroTerminados actual={filtro} lugar={lugar} ir={(f, l) => ir('terminados', { filtro: f === 'todo' ? undefined : f, lugar: l })} />}
-          {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { filtro: 'granel' })} sinBase={sinBase?.motivo} />}
+          {pt && <TerminadosInv key={JSON.stringify(sp)} v={pt} planta={planta} compromisos={ir('compromisos')} inicial={{ producto: leerProducto(uno(sp.producto), pt, NOMBRE_LINEA), filtro: { lugar: uno(sp.lugar)?.slice(0, 40) ?? '', presentacion: uno(sp.presentacion) === 'granel' ? nombrePresentacion('granel') : '' } }} />}
+          {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { producto: 'harina', presentacion: 'granel' })} sinBase={sinBase?.motivo} />}
           {us && <Mapa us={us} sectores={a === 'silos' ? TODOS : DE_MATERIALES} verLotes={(u) => (u.sector === 'harina' || u.sector === 'naves' ? ir('terminados', { lugar: u.codigo }) : null)} />}
           {ss.map((s) => <SeccionPanel key={s.titulo} s={s} oculto={a === 'trazabilidad' && !b?.cadena && visible} />)}
           {a === 'conteo' && <PracticaConteo />}

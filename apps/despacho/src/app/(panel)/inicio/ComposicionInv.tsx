@@ -39,7 +39,7 @@ export function Terminados({ v, kg, ir }: Pick<Propio, 'v' | 'kg' | 'ir'>) {
 }
 
 /** La ficha de un lote. Una sola para toda la pantalla: al cerrar, el foco vuelve a donde se abrió. */
-export function Ficha({ f, kg, cerrar, planta }: { f: FichaLote | null; kg: Kg; cerrar: () => void; planta: string }) {
+export function Ficha({ f, kg, cerrar, planta, sinCosto }: { f: FichaLote | null; kg: Kg; cerrar: () => void; planta: string; /** Quien la abre no leyó costos: no se dice nada de ellos. */ sinCosto?: boolean }) {
   const d = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (f && !d.current?.open) d.current?.showModal(); }, [f]);
   return (
@@ -51,7 +51,7 @@ export function Ficha({ f, kg, cerrar, planta }: { f: FichaLote | null; kg: Kg; 
           <Linea t="Origen">{f.origen}</Linea>{f.recepciones === null ? <Linea t="Recepción">No se pudo leer</Linea> : f.recepciones.map((r, i) => <Linea key={i} t={`Recepción del ${fechaHoraBo(r.fecha)}`}>{r.proveedor}{r.neto !== null ? `, ${kg(r.neto)} netos` : ''}{r.guia ? `, guía ${r.guia}` : ''}{r.control ? '' : '. Sin control de entrada anotado'}</Linea>)}
           <Linea t="Estado registrado" tono={f.restringido > 0 ? 'alerta' : undefined}>{f.estado}{f.causas.length > 1 ? `: ${f.causas.join(', ').toLowerCase()}` : ''}</Linea>{f.restringido > 0 && f.restringido < f.kg && <Linea t="De eso, sin liberar">{kg(f.restringido)}</Linea>}<Linea t="Análisis" tono={f.hayAnalisis === false ? 'atencion' : undefined}>{f.analisis}</Linea><Linea t="Cantidad que cubre">{f.cubre}</Linea><Linea t="Última decisión">{f.decision ? `${fechaHoraBo(f.decision.en)}, ${f.decision.quien}${f.decision.motivo ? `. ${f.decision.motivo}` : ''}` : 'Ninguna: conserva el estado con que entró'}</Linea><Linea t="Última entrada vigente">{f.ultimaEntrada ? fechaHoraBo(f.ultimaEntrada) : 'Sin dato'}</Linea>
           <Linea t="Medición vigente">{kg(f.fisico, 'Ninguna')}</Linea><Linea t="Control de su ubicación">{f.prueba}</Linea>{f.diferenciaFisica && <Linea t="Diferencia">{diferencia(f.diferenciaFisica, kg)}</Linea>}{!!f.reservado && <Linea t="Con reserva formal">{kg(f.reservado)}</Linea>}
-          <Linea t={f.costo?.tipo === 'referencia' ? 'Costo de referencia' : 'Costo'}>{f.costo && f.costo.precio_t > 0 ? `${textoImporte({ moneda: f.costo.moneda, importe: f.costo.precio_t / 1000 })} por kilo. ${f.costo.de}${f.costo.tipo === 'referencia' ? '. No es el costo de este lote' : ', de este lote'}` : 'Pendiente de valorar'}</Linea>
+          {!sinCosto && <Linea t={f.costo?.tipo === 'referencia' ? 'Costo de referencia' : 'Costo'}>{f.costo && f.costo.precio_t > 0 ? `${textoImporte({ moneda: f.costo.moneda, importe: f.costo.precio_t / 1000 })} por kilo. ${f.costo.de}${f.costo.tipo === 'referencia' ? '. No es el costo de este lote' : ', de este lote'}` : 'Pendiente de valorar'}</Linea>}
         </dl>
         <h4>Movimientos</h4>
         {f.movimientos === null ? <p className="pg-vacio">No se pudieron leer: sin dato, no es ninguno.</p> : <><ul className="pi-lotes" aria-label="Movimientos">{f.movimientos.slice(0, 40).map((m, i) => <li key={i}><span>{fechaHoraBo(m.en)}</span><span>{m.que}{m.corrige ? ', con su corrección' : ''}</span><span>{m.kg > 0 ? '+' : ''}{kg(m.kg)}</span></li>)}</ul>{f.movimientos.length > 40 && <p className="pg-nota">Y {f.movimientos.length - 40} más antiguos en la ficha del lote.</p>}<p className="pg-nota">{f.cuadre ? <span className="pg-rojo">El saldo difiere en {kg(f.cuadre)} de la suma de sus movimientos.</span> : 'La suma de sus movimientos da el saldo en libros.'}</p></>}

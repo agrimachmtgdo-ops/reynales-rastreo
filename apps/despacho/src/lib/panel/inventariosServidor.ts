@@ -88,13 +88,14 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
   };
   const detalle = async (): Promise<DatosDetalle> => {
     const ids = (lotes ?? []).map((l) => l.id), juntar = <T extends { lote_id: string }, U>(q: { data: unknown[] | null; error: unknown }[], de: (x: T) => U): Map<string, U[]> | null => { if (q.some((x) => x.error)) return null; const m = new Map<string, U[]>(); for (const x of q.flatMap((y) => (y.data ?? []) as T[])) m.set(x.lote_id, [...(m.get(x.lote_id) ?? []), de(x)]); return m; };
-    const [ka, rp, de, ln, fo, pl, rs] = await Promise.all([
+    const [ka, rp, de, ln, fo, pl, rs, pt] = await Promise.all([
       Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('movimientos_lote').select('id, lote_id, tipo, unidades, kg, creado_en, corrige_id, conteo_silo_id').in('lote_id', b).order('creado_en').order('id').range(x, y)))),
       Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('recepciones_planta').select('id, lote_id, fecha, guia, neto_kg, humedad_pct, proveedor:proveedores(nombre)').is('anulada_en', null).in('lote_id', b).order('id').range(x, y)))),
       Promise.all(bloques(ids).map((b) => completas((x, y) => supabase.from('cambios_estado_lote').select('id, lote_id, estado_nuevo, motivo, automatico, creado_en, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre)').in('lote_id', b).order('creado_en').order('id').range(x, y)))),
       supabase.from('lineas_planta').select('id, codigo, nombre, producto_id, materia_prima_id, silo_materia_prima_id, silos_materia_prima, silos_aditivos, rendimiento_plan_pct').eq('activo', true).order('orden'),
       supabase.from('formulacion_versiones').select('id, vigente_desde, formulacion:formulaciones!inner(id, linea_id, producto_id, activo), partes:formulacion_ingredientes(producto_id, pct)').eq('estado', 'aprobada').eq('formulacion.activo', true).lte('vigente_desde', hoy).order('vigente_desde', { ascending: false }).limit(50),
       supabase.from('plan_produccion_dias').select('linea_id, producto_id, fecha, kg, plan:planes_produccion!inner(estado)').eq('plan.estado', 'vigente').gt('fecha', hoy).order('fecha').limit(1000), supabase.rpc('exi_reservas_lista', { p_estado: 'activa' }),
+      supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).is('producto_base_id', null).order('nombre').limit(200),
     ]);
     // La función entrega hasta 500 reservas: si vino llena puede faltar alguna, y entonces no se descuenta a medias.
     const activas = rs.error || !Array.isArray(rs.data) || rs.data.length >= 500 ? null : (rs.data as { lote_id: string; pendiente_kg: number }[]), reservas = activas && new Map<string, number>(); for (const x of activas ?? []) reservas!.set(x.lote_id, (reservas!.get(x.lote_id) ?? 0) + Number(x.pendiente_kg));
@@ -108,6 +109,7 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
       reservas, kardex: juntar<Mv, MovLote>(ka, (x) => ({ id: x.id, tipo: x.tipo, kg: Number(x.kg), unidades: x.unidades, en: x.creado_en, corrige: x.corrige_id, conteo: !!x.conteo_silo_id })),
       recepciones: juntar<Rp, RecepcionLote>(rp, (x) => ({ fecha: x.fecha, proveedor: uno(x.proveedor)?.nombre ?? null, guia: x.guia, neto: num(x.neto_kg), control: x.humedad_pct !== null })),
       decisiones: decisiones && new Map([...decisiones].map(([k, xs]) => [k, xs.at(-1)!])),
+      terminados: pt.error ? null : ((pt.data ?? []) as { id: string; nombre: string }[]).map(({ id, nombre }) => ({ id, nombre })),
       lineas: ln.error ? null : ((ln.data ?? []) as Ln[]).map((x): LineaUso => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, producto_id: x.producto_id, materia_id: x.materia_prima_id, sitios: [...new Set([...(x.silo_materia_prima_id ? [x.silo_materia_prima_id] : []), ...(x.silos_materia_prima ?? []), ...(x.silos_aditivos ?? [])])], rendimiento: num(x.rendimiento_plan_pct) })),
       // De cada fórmula vale la última versión aprobada que ya rige.
       plan: fo.error || pl.error ? null : ({ formulas: ((fo.data ?? []) as unknown as Fo[]).flatMap((x) => { const f = uno(x.formulacion); return !f || vistas.has(f.id) || !vistas.add(f.id) ? [] : [{ linea_id: f.linea_id, producto_id: f.producto_id, partes: (x.partes ?? []).map((p) => ({ producto_id: p.producto_id, pct: Number(p.pct) })) }]; }), dias: ((pl.data ?? []) as unknown as PlanInsumos['dias']).map((x) => ({ linea_id: x.linea_id, producto_id: x.producto_id, fecha: x.fecha, kg: Number(x.kg) })) } satisfies PlanInsumos),
