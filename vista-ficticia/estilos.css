@@ -11791,6 +11791,9 @@ tr.solo-pdf { display: none; }
 @media (max-width: 1100px) { .ri-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .ri .rg-dos { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
+  /* La aclaración va bajo su dato, no bajo el nombre de la columna. */
+  .ri .pg-apilable td:not(:first-child) { row-gap: 2px; }
+  .ri .pg-apilable td:not(:first-child) > * { grid-column: 2; }
   /* En el teléfono los diez accesos van en una fila que se desliza: así las cuatro cifras entran en la primera pantalla. */
   .pc-accesos:not(.ri-detalles):has(~ .ri) { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .pc-accesos:not(.ri-detalles):has(~ .ri) a { flex: none; padding: 0 12px; }
