@@ -5,14 +5,16 @@
 import { fechaBo, fechaHoraBo } from '../fechas.ts';
 import type { Compromiso } from '../existencias.ts';
 import { nombrePresentacion } from '../lotes.ts';
-import { ESTADO_CALIDAD, celdaCalidad, estadoCalidad, familia, FAMILIA, materiales, saldos, tablaMateriales, tablaSaldos, tablaSinRegistro, tablaTerminados, tablaUbicaciones, ubicaciones, type DatosAlmacen, type EstadoCalidad, type LoteStock } from './almacen.ts';
+import { ESTADO_CALIDAD, celdaCalidad, estadoCalidad, familia, FAMILIA, saldos, tablaSaldos, tablaTerminados, tablaUbicaciones, ubicaciones, type DatosAlmacen, type EstadoCalidad, type LoteStock } from './almacen.ts';
 import { alLimite, capacidadHarina, ritmoHarina, tablaCapacidad, tablaRitmos, type Capacidad } from './capacidad.ts';
 import { cierresPendientes, contarCierres, type CierrePendiente } from './cierres.ts';
 import { cursoDeMarcha, type EnCurso, type SinMarcha } from './enCurso.ts';
-import { disponibles, indicadorCobertura, indicadorDisponible, indicadorTerminado, saldosOcultos, tablaCalculo, tablaControles, tablaDesglose, tablaMaterias, type DatosInventario } from './inventario.ts';
+import { disponibles, indicadorCobertura, indicadorDisponible, indicadorTerminado, saldosOcultos, tablaCalculo, tablaControles, tablaDesglose, type DatosInventario } from './inventario.ts';
 import { cifra, kgCelda, kgExacto, sinCifra, suma, type CeldaTabla, type ClaseDecision, type Indicador, type Seccion, type Tabla } from './modelo.ts';
 import { GRUPO, PASO, textoCobertura, textoMedido, vistaInv, type VistaInv } from './resumenInv.ts';
+import { materialesInv, type MaterialesVista, type VerMat } from './materialesInv.ts';
 import { vigente } from './reglasInv.ts';
+import { comoTabla, tablasMat } from './tablasMat.ts';
 import { tablasProducto, terminadosInv, type TerminadosVista } from './terminadosInv.ts';
 import type { DatosPanel, Parte } from './vistas.ts';
 
@@ -25,7 +27,7 @@ export const leerAccesoInv = (v: string | undefined): AccesoInv => (ACCESOS_INV.
 const BASE: Parte[] = ['hoy', 'produccion', 'inventario', 'almacen'];
 /** Qué se lee en cada acceso: lo que no se va a mostrar no se consulta. */
 export const PARTES_INV: Record<AccesoInv, Parte[]> = {
-  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: [...BASE, 'consumos'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
+  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: ['inventario', 'almacen', 'consumos', 'calidad', 'valor', 'detalle', 'abasto'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
 };
 export const PARTES_INV_TODAS: Parte[] = [...new Set(Object.values(PARTES_INV).flat())];
 
@@ -38,6 +40,8 @@ export const capacidadInv = (d: DatosPanel): Capacidad | null => (d.inventario ?
 export const cierresInv = (d: DatosPanel): CierrePendiente[] | null => { const ts = d.planta?.turnos, c = d.almacen?.conteo; return d.produccion && !d.produccion.error && ts && c?.cierres ? cierresPendientes(d.produccion.lineas, ts, ts, c.cierres, d.planta!.ahora, c.cierreDesde) : null; };
 /** La instantánea del Resumen: la misma para la pantalla, el Excel y el PDF. */
 export const resumenInv = (d: DatosPanel): VistaInv | null => vistaInv(d, cierresInv(d), marchaInv(d));
+/** Materiales y abastecimiento, sobre esa misma instantánea. */
+export const materialesMP = (d: DatosPanel): MaterialesVista | null => materialesInv(d, resumenInv(d));
 /** Terminados producto por producto, sobre esa misma instantánea. */
 export const terminadosPT = (d: DatosPanel): TerminadosVista | null => terminadosInv(d, resumenInv(d));
 const lotesCon = (a: DatosAlmacen | null | undefined) => (a?.lotes ?? []).filter((l) => l.kg > 0.05), enEspera = (l: LoteStock) => l.estado === 'en_analisis' || l.estado === 'en_produccion', parado = (l: LoteStock) => ['retenido', 'rechazado', 'en_reproceso'].includes(l.estado);
@@ -75,7 +79,7 @@ export function asuntosInv(d: DatosPanel, ir: (a: AccesoInv) => string, v: Vista
   if (ve && ve.total.enRiesgo > 0) r.push({ id: 'reserva-riesgo', nivel: 1, clase: 'calidad', titulo: 'Revisar reservas sin producto que las respalde', dato: `${kg(ve.total.enRiesgo)} reservados sobre lotes que no se pueden entregar`, consecuencia: 'El pedido cuenta con producto que no puede salir.', responsable: 'Planificación y Calidad', enlace: ir('compromisos'), control: avisa, ...sin, detalle: 'disponibilidad' });
   if (s?.limite.length || (s && s.exceso > 0)) r.push({ id: 'espacio', nivel: 1, clase: 'parada', titulo: 'Medir los silos antes de descargar harina', dato: `${s.limite.join(' y ')} al límite en libros. Espacio en libros: ${kg(s.libre)}, ${s.lista.some((x) => x.fisico !== null) ? 'medido en parte' : 'sin medición vigente'}`, consecuencia: 'Si no hay lugar real, la línea para o la harina se derrama.', responsable: 'Jefe de turno y Almacenes', enlace: ir('silos'), control: avisa, plazo: 'Antes de la próxima descarga', vencido: false, detalle: 'silos' });
   // Un subproducto se genera en planta: que quede poco no es una compra atrasada.
-  for (const m of v.insumos ?? []) if (m.grupo !== 'subproducto' && m.historico.tipo === 'dias' && m.historico.dias < 7) r.push({ id: `material-${m.id}`, nivel: 1, clase: 'parada', titulo: `Asegurar ${enFrase(m.nombre)}`, dato: `${kg(m.utilizable)} utilizables: ${n(Math.floor(m.historico.dias), 'día', 'días')} al ritmo de los últimos ${m.ritmo!.dias} días${m.fechas?.faltante ? `. Primer día con faltante: ${fechaBo(m.fechas.faltante)}` : ''}`, consecuencia: 'Sin este material la línea para o cambia la mezcla.', responsable: 'Compras', enlace: ir('materiales'), control: avisa, ...sin, detalle: 'composicion' });
+  for (const m of v.insumos ?? []) if (m.grupo !== 'subproducto' && m.historico.tipo === 'dias' && m.historico.dias < 7) r.push({ id: `material-${m.id}`, nivel: 1, clase: 'parada', titulo: `Asegurar ${enFrase(m.nombre)}`, dato: `${kg(m.utilizable)} utilizables: ${n(Math.floor(m.historico.dias), 'día', 'días')} al ritmo de los últimos ${m.ritmo!.dias} días${m.fechas?.faltante ? `. Primer día con faltante: ${fechaBo(m.fechas.faltante)}` : ''}`, consecuencia: 'Sin este material la línea para o cambia la mezcla.', responsable: 'Compras', enlace: `${ir('materiales')}&producto=${m.id}`, control: avisa, ...sin, detalle: 'composicion' });
   if (c.pendientes) r.push({ id: 'contar', nivel: 2, clase: 'seguimiento', titulo: 'Contar lo que no tiene una medición vigente', dato: `${c.pendientes} de ${n(c.universo, 'ubicación', 'ubicaciones')} con saldo${c.vacias ? `, y ${`${c.vacias} sin saldo por comprobar`}` : ''}`, consecuencia: 'El saldo es de libros: puede no estar.', responsable: 'Coordinación del inventario, por designar', enlace: ir('conteo'), control: avisa, ...corte, detalle: 'corte' });
   if (!p || p.abiertos || p.acciones || p.vencidos) r.push({ id: 'cierres', nivel: 2, clase: 'seguimiento', titulo: 'Resolver turnos y cierres', dato: !p ? 'No se pudieron leer: no se sabe si hay pendientes' : [p.abiertos && n(p.abiertos, 'turno abierto', 'turnos abiertos'), p.vencidos && n(p.vencidos, 'cierre vencido', 'cierres vencidos'), p.acciones && n(p.acciones, 'documento por aprobar', 'documentos por aprobar')].filter(Boolean).join(', '), consecuencia: 'Sus kilos todavía pueden cambiar: el conteo daría una diferencia que no existe.', responsable: 'Producción y Gerencia', enlace: ir('conteo'), control: avisa, ...(p?.vencidos ? { plazo: 'Vencido', vencido: true } : corte), detalle: 'corte' });
   const sueltos = v.posiciones.filter((x) => x.sinUbicar && x.kg > 0);
@@ -275,16 +279,16 @@ export function seccionesInv(acceso: AccesoInv, d: DatosPanel, o: OpcionesInv = 
   if (oc) return acceso === 'conteo' ? conteo(d, null) : [{ titulo: oc.falta === 'conteo' ? 'Saldos ocultos por el conteo físico' : 'Saldos sin mostrar', nota: `${oc.nota} ${oc.falta === 'conteo' ? CIEGO_INV : ''}`.trim() }];
   const a = d.almacen, curso = cursoInv(d), cap = capacidadInv(d), l = lineaHarina(d), r = ritmoHarina(l);
   switch (acceso) {
-    case 'materiales': return [{ titulo: 'Autonomía', tablas: [tablaMateriales(a ? materiales(a, inv, d.hoy) : [], !!a?.lotes), ...(inv.materias ? [tablaMaterias(inv.materias)] : [])] }, { titulo: 'Dónde está', tablas: a?.lotes ? [tablaUbicaciones(ubicaciones(a, inv).filter((u) => u.sector === 'materia' || u.sector === 'ingredientes' || u.sector === 'otros')), tablaLotesMaterial(a)] : [] }, { titulo: 'Lo que falta registrar', tablas: [tablaSinRegistro()] }];
+    case 'materiales': {
+      // El archivo lleva lo que se decide de todos los productos; el detalle de cada uno se baja desde su vista.
+      const m = materialesMP(d), de = (ver: VerMat, ...ids: string[]) => (m ? tablasMat(m, ver).filter((x) => ids.includes(x.id)).map(comoTabla) : []); if (!m) return [{ titulo: 'Materiales', nota: 'No se pudieron leer los lotes: sin dato, no es cero.' }];
+      return [{ titulo: 'Decisión por producto', tablas: [...de('resumen', 'decision'), ...de('existencias', 'saldos')] }, { titulo: 'Dónde está', tablas: [...de('mapa', 'sitios'), ...de('existencias', 'lotes')] }, { titulo: 'Consumo registrado', tablas: de('consumos', 'ventanas', 'lineas') }, { titulo: 'Abastecimiento', tablas: [...de('abastecimiento', 'necesidad'), ...de('compras', 'proveedores')] }, { titulo: 'Conciliación y lo que falta registrar', tablas: [...de('conciliacion', 'extraido'), ...de('existencias', 'auxiliares')] }];
+    }
     case 'terminados': { const t = terminadosPT(d); return [{ titulo: 'Producto terminado', indicadores: [indicadorTerminado(inv)], tablas: a ? [...(t ? tablasProducto(t) : []), tablaTerminados(a, inv, d.hoy)] : [] }]; }
     case 'silos': return [{ titulo: 'Capacidad y llenado', nota: 'El espacio en libros es geométrico: no dice a qué silo se puede descargar. El exceso de un silo no se descuenta de otro.', tablas: [...(cap ? [tablaCapacidad(cap)] : []), tablaRitmos(r.ritmo, r.nominal)] }, { titulo: 'Todas las ubicaciones', tablas: a?.lotes ? [tablaUbicaciones(ubicaciones(a, inv))] : [], nota: a?.lotes ? undefined : 'No se pudieron leer los lotes.' }];
     case 'calidad': return calidad(d); case 'compromisos': return compromisos(d); case 'conteo': return conteo(d, resumenInv(d)); case 'trazabilidad': return trazabilidad(d); case 'valoracion': return valoracion(d); case 'confianza': return confianza(d);
     default: { const v = resumenInv(d); return [{ titulo: 'Inventario de la planta', indicadores: indicadoresInv(d, v), tablas: [tablaAsuntos(asuntosInv(d, o.ir ?? irBase, v)), ...(v ? tablasResumen(v) : []), ...(a?.lotes ? [tablaSaldos(saldos(a, inv, curso), curso)] : [])] }]; }
   }
-}
-function tablaLotesMaterial(a: DatosAlmacen): Tabla {
-  const sitio = new Map(a.sitios.map((s) => [s.id, s.codigo])), ls = lotesCon(a).filter((l) => l.clase !== 'terminado');
-  return { id: 'lotes-material', titulo: 'Materiales y subproductos, lote por lote', plegada: true, columnas: [{ t: 'Lote' }, { t: 'Producto' }, { t: 'Ubicación' }, { t: 'Kilos', der: true }, { t: 'Calidad' }, { t: 'Desde' }], vacio: 'Sin saldo.', enlace: { t: 'Abrir materia prima', href: '/produccion/materia-prima' }, filas: ls.sort((p, q) => p.producto.localeCompare(q.producto, 'es') || p.fecha.localeCompare(q.fecha)).map((l) => [{ t: l.codigo, enlace: `/lotes/${l.id}` }, { t: l.producto }, { t: (l.silo_id && sitio.get(l.silo_id)) || l.nave || 'Sin ubicación' }, kgCelda(l.kg), celdaCalidad(estadoCalidad(l)), { t: fechaBo(l.fecha) }]) };
 }
 /** Para el Excel y el PDF: los accesos, uno detrás de otro. La trazabilidad es una búsqueda: no va. A ciegas queda una sola explicación. */
 export function seccionesInvTodas(d: DatosPanel): Seccion[] {

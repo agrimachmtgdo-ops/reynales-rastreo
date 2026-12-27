@@ -4,7 +4,8 @@ import type { DetalleLote, Politica, Retencion } from '@/lib/existencias';
 import { diaPlanta, sumarDias } from '@/lib/planProduccion';
 import { completas } from '@/lib/paginar';
 import type { crearClienteServidor } from '@/lib/supabase/server';
-import type { AnalisisLote, CambioCalidad, ControlSilo, CostoLote, DatosAlmacen, DatosDetalle, DecisionLote, LineaUso, MovLote, PlanInsumos, RecepcionLote, DatosCalidad, DatosConteo, DatosValor, LoteStock, MedidaLote } from './almacen';
+import { DIAS_HISTORIA, leerAbasto } from './abastoServidor';
+import type { AnalisisLote, CambioCalidad, Consumo, ControlSilo, CostoLote, DatosAlmacen, DatosDetalle, DecisionLote, LineaUso, MovLote, PlanInsumos, RecepcionLote, DatosCalidad, DatosConteo, DatosValor, LoteStock, MedidaLote } from './almacen';
 import type { CierreRegistrado } from './cierres';
 import type { Busqueda, Cadena } from './inventarios';
 import { num } from './modelo';
@@ -14,7 +15,7 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 type Uno<T> = T | T[] | null;
 const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 const diaBo = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
-export type ParteInv = 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle';
+export type ParteInv = 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle' | 'abasto';
 /** Las listas largas de ids van de a cien: así la dirección de la consulta no se corta. */
 const bloques = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 100) }, (_, i) => xs.slice(i * 100, i * 100 + 100));
 
@@ -40,11 +41,13 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
   const virtuales = new Set(((hx.data ?? []) as { silo_id: string }[]).map((x) => x.silo_id));
   const sitios = ((si.data ?? []) as unknown as Silo[]).map((x) => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, tipo: x.tipo, capacidad: num(x.capacidad_kg), producto_id: x.producto_id, producto: uno(x.producto)?.nombre ?? null, harina: !!x.linea_id, virtual: virtuales.has(x.id) }));
 
-  const consumos = async (): Promise<DatosAlmacen['consumos']> => {
-    const q = await completas((x, y) => supabase.from('movimientos_lote').select('id, kg, creado_en, lote:lotes_producidos!inner(producto_id, clase), evento:eventos_turno(estimada, asiento_estimado, turno:turnos_planta(fecha, linea_id))').in('tipo', ['consumo', 'anulacion_consumo']).neq('lote.clase', 'terminado').gte('creado_en', `${sumarDias(hace30, -3)}T00:00:00Z`).order('id').range(x, y));
-    type Mov = { kg: number; creado_en: string; lote: Uno<{ producto_id: string }>; evento: Uno<{ estimada: boolean | null; asiento_estimado: boolean | null; turno: Uno<{ fecha: string; linea_id: string | null }> }> };
+  // Tres días de margen: un turno se puede cargar después de su fecha. Materiales pide más historia; el Resumen usa la misma lectura, cortada donde siempre.
+  const largo = con('abasto'), limite = `${sumarDias(hace30, -3)}T00:00:00Z`;
+  const consumos = async (): Promise<Consumo[] | null> => {
+    const q = await completas((x, y) => supabase.from('movimientos_lote').select('id, kg, creado_en, lote:lotes_producidos!inner(producto_id, clase), evento:eventos_turno(turno_id, estimada, asiento_estimado, turno:turnos_planta(fecha, linea_id))').in('tipo', ['consumo', 'anulacion_consumo']).neq('lote.clase', 'terminado').gte('creado_en', largo ? `${sumarDias(hoy, -DIAS_HISTORIA - 3)}T00:00:00Z` : limite).order('id').range(x, y));
+    type Mov = { kg: number; creado_en: string; lote: Uno<{ producto_id: string; clase: string }>; evento: Uno<{ turno_id: string | null; estimada: boolean | null; asiento_estimado: boolean | null; turno: Uno<{ fecha: string; linea_id: string | null }> }> };
     // El consumo es del día de su turno, aunque se haya cargado después. Una anulación resta en el mismo día.
-    return q.error ? null : ((q.data ?? []) as unknown as Mov[]).map((x) => ({ producto_id: uno(x.lote)?.producto_id ?? '', fecha: uno(uno(x.evento)?.turno ?? null)?.fecha ?? diaBo(x.creado_en), kg: -Number(x.kg), estimado: !!(uno(x.evento)?.estimada || uno(x.evento)?.asiento_estimado), linea_id: uno(uno(x.evento)?.turno ?? null)?.linea_id ?? null }));
+    return q.error ? null : ((q.data ?? []) as unknown as Mov[]).map((x) => ({ producto_id: uno(x.lote)?.producto_id ?? '', clase: uno(x.lote)?.clase, fecha: uno(uno(x.evento)?.turno ?? null)?.fecha ?? diaBo(x.creado_en), kg: -Number(x.kg), estimado: !!(uno(x.evento)?.estimada || uno(x.evento)?.asiento_estimado), linea_id: uno(uno(x.evento)?.turno ?? null)?.linea_id ?? null, turno_id: uno(x.evento)?.turno_id ?? null, en: x.creado_en }));
   };
   const calidad = async (): Promise<DatosCalidad | null> => {
     const ids = (lotes ?? []).map((l) => l.id), liberados = (lotes ?? []).filter((l) => l.estado === 'liberado').map((l) => l.id), desde30 = `${hace30}T04:00:00Z`;
@@ -115,8 +118,9 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
       plan: fo.error || pl.error ? null : ({ formulas: ((fo.data ?? []) as unknown as Fo[]).flatMap((x) => { const f = uno(x.formulacion); return !f || vistas.has(f.id) || !vistas.add(f.id) ? [] : [{ linea_id: f.linea_id, producto_id: f.producto_id, partes: (x.partes ?? []).map((p) => ({ producto_id: p.producto_id, pct: Number(p.pct) })) }]; }), dias: ((pl.data ?? []) as unknown as PlanInsumos['dias']).map((x) => ({ linea_id: x.linea_id, producto_id: x.producto_id, fecha: x.fecha, kg: Number(x.kg) })) } satisfies PlanInsumos),
     };
   };
-  const [cs, ca, ct, va, dt] = await Promise.all([con('consumos') ? consumos() : nada, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada]);
-  return { lotes, sitios, movimientos, controles, medidas, consumos: cs, calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}) };
+  const usos = con('consumos') || largo ? consumos() : nada;
+  const [cs, ca, ct, va, dt, ab] = await Promise.all([usos, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada, largo ? leerAbasto(supabase, hoy, (lotes ?? []).filter((l) => l.clase !== 'terminado').map((l) => l.id), veCostos) : nada]);
+  return { lotes, sitios, movimientos, controles, medidas, consumos: cs && cs.filter((c) => !largo || Date.parse(c.en!) >= Date.parse(limite)), calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}), ...(largo ? { abasto: ab && { ...ab, usos: cs } } : {}) };
 }
 
 /** Lotes contados en el último conteo general, solo si ya se cerró: con uno abierto nadie ve lo contado. Vale el reconteo si lo hubo. */
