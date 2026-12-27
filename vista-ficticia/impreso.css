@@ -11821,3 +11821,20 @@ tr.solo-pdf { display: none; }
   .ri-barra i, .ri-punto { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .ri-caja, .ri-tarjeta { break-inside: avoid; }
 }
+
+/* Terminados: una fila por producto. El detalle se abre debajo de su fila. */
+.pt-corte { margin: 0; font-size: 13.5px; }
+.pt-tabla :is(th, td) { padding-right: 8px; padding-left: 8px; vertical-align: top; }
+.pt-tabla td:first-child { min-width: 150px; }
+.pt-abrir::before { content: '›'; display: inline-block; width: 14px; }
+.pt-abrir[aria-expanded='true']::before { transform: rotate(90deg); }
+.pt-detalle > td { padding: 0 8px 14px 22px; background: var(--c-palido, #eaf4ef); }
+.pt-total > td { border-top: 2px solid var(--c-capa, #0b463b); }
+.pt-clase > .tabla-desplazable, .pt-clase > .pg-vacio { margin-left: 20px; }
+.pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
+@media (max-width: 760px) {
+  .ri .pt-productos { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ri .pg-apilable .pt-detalle > td { display: block; padding: 0 0 10px; background: none; }
+  .ri .pg-apilable .pt-detalle > td::before { content: none; }
+  .pt-clase > .tabla-desplazable, .pt-clase > .pg-vacio { margin-left: 0; }
+}
