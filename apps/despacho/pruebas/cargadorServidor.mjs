@@ -13,7 +13,8 @@ const exportados = (texto) => [...texto.matchAll(/^export (?:async )?(?:function
 const BASE = `
   export const crearClienteServidor = async () => globalThis.basePrueba;
   export const lecturasDeLaPagina = () => ({ codigos: [] });
-  export const hayLecturasFallidas = () => false;`;
+  export const hayLecturasFallidas = () => false;
+  export const descarga = (generar) => generar;`;
 
 export async function resolve(especificador, contexto, siguiente) {
   if (especificador === '@/lib/supabase/server') return { url: 'prueba:base', shortCircuit: true };

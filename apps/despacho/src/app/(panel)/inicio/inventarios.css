@@ -181,23 +181,26 @@
 }
 
 /* Terminados: una fila por producto. El detalle se abre debajo de su fila. */
-.pt-corte { margin: 0; font-size: 13.5px; }
-.pt-tabla :is(th, td) { padding-right: 8px; padding-left: 8px; vertical-align: top; }
-.pt-tabla td:first-child { min-width: 150px; }
-.pt-tabla .der > .pg-tono { white-space: nowrap; }
-.pt-detalle .boton { margin-top: 8px; }
-.pt-abrir::before { content: '›'; display: inline-block; width: 14px; }
-.pt-abrir[aria-expanded='true']::before { transform: rotate(90deg); }
-.pt-detalle > td { padding: 0 8px 14px 22px; background: var(--c-palido, #eaf4ef); }
-.pt-total > td { border-top: 2px solid var(--c-capa, #0b463b); }
-.pt-clase > .tabla-desplazable, .pt-clase > .pg-vacio { margin-left: 20px; }
+.pt-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.pt-tarjetas > section { display: grid; align-content: start; gap: 8px; }
+.pt-tarjetas > section > p { margin: 0; color: var(--c-suave, #5f5348); font-weight: 600; }
+.pt-tarjetas dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin: 0; }
+.pt-tarjetas dt { color: var(--c-suave, #5f5348); font-size: 13px; font-weight: 600; }
+.pt-tarjetas dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.pt-tarjetas dl > div:nth-child(-n + 2) dd { font-size: 19px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.pt :is(.pt-tarjetas, .ma-ficha) dd .ri-bajo { display: block; font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+.pt-tarjetas .boton { justify-self: start; min-height: 44px; }
+.pt .ma-ficha dl > div:nth-child(n + 3) dd { font-size: 14.5px; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
-@media (max-width: 760px) {
-  .ri .pt-productos { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .ri .pg-apilable .pt-detalle > td { display: block; padding: 0 0 10px; background: none; font-weight: 400; }
-  .ri .pg-apilable .pt-detalle > td::before { content: none; }
-  .pt-clase > .tabla-desplazable, .pt-clase > .pg-vacio { margin-left: 0; }
-}
+.pt-catalogo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
+.pt-catalogo > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.pt-catalogo :is(input, button) { min-height: 44px; }
+.pt-tramos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.pt-tramos button { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 9px; background: var(--superficie); color: var(--c-texto, #2b1d10); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pt-tramos button[aria-pressed='true'] { border-color: var(--c-capa, #0b463b); background: var(--c-capa, #0b463b); color: #fff; }
+#pt-vista { scroll-margin-top: 12px; }
+@media (max-width: 760px) { .pt-tarjetas dl { grid-template-columns: minmax(0, 1fr); } }
+@media print { .pt-catalogo, .pt-tramos, .pt-tarjetas .boton { display: none; } .pt-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Materiales y abastecimiento (01.03-B): producto primero, ocho vistas después. */
 .ma-elegir { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 18px; }

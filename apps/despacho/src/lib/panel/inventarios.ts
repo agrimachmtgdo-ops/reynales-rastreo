@@ -11,11 +11,12 @@ import { cierresPendientes, contarCierres, type CierrePendiente } from './cierre
 import { cursoDeMarcha, type EnCurso, type SinMarcha } from './enCurso.ts';
 import { disponibles, indicadorCobertura, indicadorDisponible, indicadorTerminado, saldosOcultos, tablaCalculo, tablaControles, tablaDesglose, type DatosInventario } from './inventario.ts';
 import { cifra, kgCelda, kgExacto, sinCifra, suma, type CeldaTabla, type ClaseDecision, type Indicador, type Seccion, type Tabla } from './modelo.ts';
-import { GRUPO, PASO, diasSeguros, sinConfirmar, textoCobertura, textoDias, textoFaltante, textoMedido, vistaInv, type VistaInv } from './resumenInv.ts';
+import { GRUPO, PASO, diasSeguros, sinConfirmar, textoCobertura, textoDias, textoFaltante, textoMedido, ventasDe, vistaInv, type VistaInv } from './resumenInv.ts';
 import { materialesInv, type MaterialesVista, type VerMat } from './materialesInv.ts';
 import { vigente } from './reglasInv.ts';
 import { comoTabla, tablasMat } from './tablasMat.ts';
-import { tablasProducto, terminadosInv, type TerminadosVista } from './terminadosInv.ts';
+import { comoTablaPT, tablasPT } from './tablasPT.ts';
+import { terminadosInv, type TerminadosVista, type VerPT } from './terminadosInv.ts';
 import type { DatosPanel, Parte } from './vistas.ts';
 
 export const ACCESOS_INV = [
@@ -27,7 +28,7 @@ export const leerAccesoInv = (v: string | undefined): AccesoInv => (ACCESOS_INV.
 const BASE: Parte[] = ['hoy', 'produccion', 'inventario', 'almacen'];
 /** Qué se lee en cada acceso: lo que no se va a mostrar no se consulta. */
 export const PARTES_INV: Record<AccesoInv, Parte[]> = {
-  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle'], materiales: ['inventario', 'almacen', 'consumos', 'calidad', 'valor', 'detalle', 'abasto'], terminados: ['inventario', 'almacen', 'calidad', 'detalle'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
+  resumen: [...BASE, 'consumos', 'calidad', 'conteo', 'valor', 'detalle', 'terminados'], materiales: ['inventario', 'almacen', 'consumos', 'calidad', 'valor', 'detalle', 'abasto'], terminados: ['inventario', 'almacen', 'calidad', 'detalle', 'terminados'], silos: [...BASE, 'calidad'], calidad: ['inventario', 'almacen', 'calidad'], compromisos: ['inventario', 'almacen', 'calidad', 'detalle', 'terminados'], conteo: [...BASE, 'conteo'], trazabilidad: ['inventario'], valoracion: ['inventario', 'almacen', 'valor'], confianza: ['inventario', 'almacen', 'calidad', 'conteo'],
 };
 export const PARTES_INV_TODAS: Parte[] = [...new Set(Object.values(PARTES_INV).flat())];
 
@@ -163,28 +164,16 @@ function calidad(d: DatosPanel): Seccion[] {
 }
 
 // ───────── Compromisos ─────────
-export const HORIZONTES_INV = [7, 15, 30] as const;
-export interface Horizonte { producto: string; clase: string; hasta: number; pide: number; sacos: number; envasar: number; liberar: number; producir: number }
-/** Lo que piden los pedidos hasta cada fecha y de dónde saldría. Es acumulado: el de 30 días incluye al de 7. Una clase no cubre a otra. Lo vencido entra en todos. */
-export function horizontes(cs: Compromiso[], hoy: string, inv: Pick<DatosInventario, 'bases' | 'nombres'>): Horizonte[] {
-  const m = new Map<string, Horizonte>();
-  for (const n of HORIZONTES_INV) { const lim = new Date(Date.parse(hoy) + n * DIA).toISOString().slice(0, 10);
-    for (const c of cs.filter((x) => x.fecha <= lim)) {
-      const base = c.producto_id ? inv.bases.get(c.producto_id) ?? c.producto_id : c.producto, k = `${n}|${c.producto}`, x = m.get(k) ?? { producto: inv.nombres.get(base) ?? c.producto, clase: c.producto, hasta: n, pide: 0, sacos: 0, envasar: 0, liberar: 0, producir: 0 };
-      const pide = Number(c.por_reservar_kg) + Number(c.reservado_kg), falta = Number(c.faltante_kg) || 0, listo = c.presentacion === 'granel' ? 0 : Number(c.disponible_kg) || 0;
-      x.pide += pide; x.sacos += Number(c.reservado_kg) + listo; x.liberar += Number(c.por_liberar_kg) || 0; x.producir += Number(c.por_producir_kg) || 0; x.envasar += Math.max(0, (Number(c.por_reservar_kg) || 0) - listo - falta); m.set(k, x);
-    } }
-  return [...m.values()].sort((x, y) => x.producto.localeCompare(y.producto, 'es') || x.clase.localeCompare(y.clase, 'es', { numeric: true }) || x.hasta - y.hasta);
-}
+/** Lo que piden las ventas y de dónde saldría, con el mismo reparto del Resumen y de Terminados: no hay otra cuenta de lo libre. */
 function compromisos(d: DatosPanel): Seccion[] {
-  const inv = d.inventario!, cs = inv.compromisos, ex = inv.existencias;
-  if (!cs || !ex) return [{ titulo: 'Compromisos', nota: 'No se pudieron leer las existencias o los compromisos.' }];
-  const ds = disponibles(ex, cs, inv.bases, inv.nombres), deficit = suma(ds.map((q) => Math.max(0, q.comprometido - q.liberado))), hs = horizontes(cs, d.hoy, inv), kgo = (v: number, tono?: CeldaTabla['tono']): CeldaTabla => (v > 0.5 ? { ...kgCelda(v), tono } : { t: 'Nada', v: 0 });
+  const inv = d.inventario!, cs = inv.compromisos, ex = inv.existencias, ve = ventasDe(d);
+  if (!cs || !ex || !ve) return [{ titulo: 'Compromisos', nota: 'No se pudieron leer las existencias o los compromisos.' }];
+  const t = terminadosPT(d), falta = suma(ve.pedidos.map((p) => p.conLiberado)), libre = { min: ve.total.libre.min, dudas: [...new Set(ve.productos.flatMap((p) => p.dudas.map((x) => x.que)))] };
   return [
-    { titulo: 'Libre para ventas nuevas', nota: 'Liberado sin reserva no es lo mismo que libre: puede tener un pedido asignado por fecha, aunque nadie le haya apartado un lote.', indicadores: [{ ...indicadorDisponible(inv), nombre: 'Libre para ventas nuevas' }], tablas: [tablaCalculo(inv)] },
-    { titulo: 'Por producto y clase', nota: deficit > 0 ? `Hay ${cifra(deficit, 'kg')} asignados por encima de lo que está liberado en sacos: es un faltante, no un cero.` : undefined, tablas: [tablaDesglose(inv)] },
-    { titulo: 'Demanda a 7, 15 y 30 días', tablas: [{ id: 'horizontes', titulo: 'De dónde saldría cada pedido', nota: 'Acumulado: el de 30 días incluye al de 7, y lo vencido entra en todos. El reparto por fecha es el del módulo de existencias; cada kilo va a una sola venta.', columnas: [{ t: 'Clase' }, { t: 'Hasta' }, { t: 'Piden', der: true }, { t: 'En sacos', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera a Calidad', der: true }, { t: 'Falta producir', der: true }], vacio: 'Ningún pedido en 30 días.', enlace: { t: 'Abrir compromisos', href: '/existencias/compromisos' }, filas: hs.map((h) => [{ t: h.clase }, { t: `${h.hasta} días` }, kgCelda(h.pide), kgo(h.sacos), kgo(h.envasar), kgo(h.liberar, 'atencion'), kgo(h.producir, 'alerta')]) },
-      { id: 'pedidos-inventario', titulo: 'Pedido por pedido', plegada: true, nota: 'Por fecha de entrega.', columnas: [{ t: 'Venta' }, { t: 'Cliente' }, { t: 'Producto' }, { t: 'Entrega' }, { t: 'Reservado con lote', der: true }, { t: 'Falta reservar', der: true }, { t: 'Falta producto', der: true }], vacio: 'Sin ventas abiertas.', filas: [...cs].sort((p, q) => p.fecha.localeCompare(q.fecha)).map((c) => [{ t: c.venta, enlace: c.tipo === 'pedido' ? `/pedidos/${c.id}` : undefined }, { t: c.cliente ?? 'Sin dato' }, { t: `${c.producto}${c.presentacion ? `, ${nombrePresentacion(c.presentacion).toLowerCase()}` : ', sin presentación definida'}` }, { t: fechaBo(c.fecha), tono: c.fecha < d.hoy ? 'alerta' as const : undefined }, kgo(Number(c.reservado_kg)), kgo(Number(c.por_reservar_kg)), kgo(Number(c.faltante_kg), 'alerta')]) }] },
+    { titulo: 'Libre para ventas nuevas', nota: 'Liberado sin reserva no es lo mismo que libre: puede tener un pedido asignado por fecha, aunque nadie le haya apartado un lote. Es el mismo cálculo del Resumen y de Terminados.', indicadores: [{ ...indicadorDisponible(inv, libre), nombre: 'Libre para ventas nuevas' }], tablas: [tablaCalculo(inv, libre)] },
+    { titulo: 'Por producto y clase', nota: falta > 0.05 ? `A los pedidos les faltan ${cifra(falta, 'kg')} contra lo que está liberado: es un faltante, no un cero.` : undefined, tablas: [tablaDesglose(inv, new Map(ve.productos.map((p) => [p.base, p.libre.min])))] },
+    // La hora del corte, el producto y los kilos salen de la misma instantánea: por eso son las mismas tablas de Terminados.
+    t ? { titulo: 'Demanda a 7, 15 y 30 días', enlace: { t: 'Abrir compromisos', href: '/existencias/compromisos' }, tablas: [comoTablaPT(tablasPT(t, 'proyeccion', '').find((x) => x.id === 'horizontes')!, 'horizontes'), { ...comoTablaPT(tablasPT(t, 'pedidos', '').find((x) => x.id === 'entregas')!, 'pedidos-inventario'), plegada: true }] } : { titulo: 'Demanda a 7, 15 y 30 días', nota: 'No se pudieron leer los lotes: sin dato, no es cero.' },
   ];
 }
 
@@ -288,7 +277,11 @@ export function seccionesInv(acceso: AccesoInv, d: DatosPanel, o: OpcionesInv = 
       const m = materialesMP(d), de = (ver: VerMat, ...ids: string[]) => (m ? tablasMat(m, ver).filter((x) => ids.includes(x.id)).map(comoTabla) : []); if (!m) return [{ titulo: 'Materiales', nota: 'No se pudieron leer los lotes: sin dato, no es cero.' }];
       return [{ titulo: 'Decisión por producto', tablas: [...de('resumen', 'decision'), ...de('existencias', 'saldos')] }, { titulo: 'Dónde está', tablas: [...de('mapa', 'sitios'), ...de('existencias', 'lotes')] }, { titulo: 'Consumo registrado', tablas: de('consumos', 'ventanas', 'impacto', 'lineas', 'excepciones') }, { titulo: 'Abastecimiento', tablas: [...de('abastecimiento', 'internos'), ...de('compras', 'sin-clasificar', 'proveedores'), ...de('resumen', 'antiguedad')] }, { titulo: 'Conciliación y lo que falta registrar', tablas: [...de('conciliacion', 'extraido'), ...de('existencias', 'auxiliares')] }];
     }
-    case 'terminados': { const t = terminadosPT(d); return [{ titulo: 'Producto terminado', indicadores: [indicadorTerminado(inv)], tablas: a ? [...(t ? tablasProducto(t) : []), tablaTerminados(a, inv, d.hoy)] : [] }]; }
+    case 'terminados': {
+      // Aquí va lo que se decide de todos los productos; los pedidos van en Compromisos y el libro completo de cada uno se baja desde su pestaña.
+      const t = terminadosPT(d), de = (ver: VerPT, ...ids: string[]) => { const xs = t ? tablasPT(t, ver, '') : []; return ids.flatMap((id) => xs.filter((x) => x.id === id).map((x) => comoTablaPT(x))); };
+      return [{ titulo: 'Producto terminado', indicadores: [indicadorTerminado(inv)], tablas: [...de('decisiones', 'matriz', 'prioridades'), ...de('existencias', 'presentaciones'), ...(a ? [tablaTerminados(a, inv, d.hoy)] : [])] }];
+    }
     case 'silos': return [{ titulo: 'Capacidad y llenado', nota: 'El espacio en libros es geométrico: no dice a qué silo se puede descargar. El exceso de un silo no se descuenta de otro.', tablas: [...(cap ? [tablaCapacidad(cap)] : []), tablaRitmos(r.ritmo, r.nominal)] }, { titulo: 'Todas las ubicaciones', tablas: a?.lotes ? [tablaUbicaciones(ubicaciones(a, inv))] : [], nota: a?.lotes ? undefined : 'No se pudieron leer los lotes.' }];
     case 'calidad': return calidad(d); case 'compromisos': return compromisos(d); case 'conteo': return conteo(d, resumenInv(d)); case 'trazabilidad': return trazabilidad(d); case 'valoracion': return valoracion(d); case 'confianza': return confianza(d);
     default: { const v = resumenInv(d); return [{ titulo: 'Inventario de la planta', indicadores: indicadoresInv(d, v), tablas: [tablaAsuntos(asuntosInv(d, o.ir ?? irBase, v)), ...(v ? tablasResumen(v) : []), ...(a?.lotes ? [tablaSaldos(saldos(a, inv, curso), curso)] : [])] }]; }

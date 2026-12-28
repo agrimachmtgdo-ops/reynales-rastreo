@@ -53,8 +53,8 @@ test('A6 · lo libre es un rango mientras falte confirmar la clase', () => {
 });
 test('A7 · lo que falta con lo liberado y si se libera lo pendiente, con y sin compatibilidad', () => {
   const q = { demanda: 500000, sacos: 100000, granel: 64000, pendiente: 11000 }; assert.deepEqual(brechas(q), { conLiberado: 336000, condicionado: 325000 }); assert.deepEqual(brechas({ ...q, incompatible: 10000 }), { conLiberado: 346000, condicionado: 335000 }); assert.deepEqual(brechas({ ...q, demanda: 100 }), { conLiberado: 0, condicionado: 0 });
-  const w = v.ventas!; assert.deepEqual([w.demanda, w.brecha.conLiberado, w.brecha.condicionado], [48000, 13000, 5000]); assert.equal(w.demanda, sum(w.pedidos.map((p) => p.reserva + p.asignado + p.envasar + p.espera + p.producir)), 'cada kilo pedido está en un solo lugar');
-  assert.deepEqual(w.horizontes.map((h) => [h.dias, h.ventas, h.demanda]), [[7, 1, 14000], [15, 2, 28000], [30, 3, 48000]], 'acumulados'); assert.deepEqual([w.conLiberado.ventas, w.condicionado.ventas, w.conLiberado.vencidas], [2, 1, 0]);
+  const w = v.ventas!; assert.deepEqual([w.demanda, w.brecha.conLiberado, w.brecha.condicionado], [72000, 20000, 8000]); assert.equal(w.demanda, sum(w.pedidos.map((p) => p.reserva + p.asignado + p.envasar + p.espera + p.producir)), 'cada kilo pedido está en un solo lugar');
+  assert.deepEqual(w.horizontes.map((h) => [h.dias, h.ventas, h.demanda]), [[7, 1, 14000], [15, 2, 20000], [30, 3, 72000]], 'acumulados'); assert.deepEqual([w.conLiberado.ventas, w.condicionado.ventas, w.conLiberado.vencidas], [1, 1, 0]);
 });
 test('A8 · un cierre del día aprueba sus turnos: dos turnos y un cierre son dos documentos', () => {
   const y = (que: 'dia' | 'turno', linea_id: string, situacion: CierrePendiente['situacion']): CierrePendiente => ({ que, linea_id, linea: linea_id, fecha: HOY, turno: que === 'turno' ? 'Tarde' : null, situacion, limite: null, desde: null });

@@ -19,6 +19,8 @@ export interface Hoja {
   anchos?: number[];
   /** Columnas (desde 0) con formato Texto: Excel no cambia el orden de una fecha escrita ni quita los ceros de un número de cheque. */
   texto?: number[];
+  /** Pone el filtro de Excel en el encabezado. */
+  filtro?: boolean;
 }
 
 const escapar = escaparXml;
@@ -59,7 +61,7 @@ function hojaXml(h: Hoja): string {
   const cols = `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${h.texto?.includes(i) ? ' style="3"' : ''}/>`).join('')}</cols>`;
   const fijar = `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${filaEncabezado}" topLeftCell="A${filaEncabezado + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fijar}${cols}<sheetData>${filas.join('')}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fijar}${cols}<sheetData>${filas.join('')}</sheetData>${h.filtro ? `<autoFilter ref="A${filaEncabezado}:${columna(h.encabezado.length - 1)}${filaEncabezado + h.filas.length}"/>` : ''}</worksheet>`;
 }
 
 const nombreHoja = (n: string, i: number) => (n.replace(/[:\\/?*[\]]/g, ' ').slice(0, 31).trim() || `Hoja ${i + 1}`);

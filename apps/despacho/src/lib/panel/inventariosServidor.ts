@@ -1,11 +1,12 @@
 import 'server-only';
 import type { ConteoCorte } from '@/lib/confiabilidad';
-import type { DetalleLote, Politica, Retencion } from '@/lib/existencias';
+import type { DetalleLote, Politica, Reserva, Retencion } from '@/lib/existencias';
 import { diaPlanta, sumarDias } from '@/lib/planProduccion';
 import { completas } from '@/lib/paginar';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { DIAS_HISTORIA, leerAbasto } from './abastoServidor';
-import type { AnalisisLote, CambioCalidad, Consumo, ControlSilo, CostoLote, DatosAlmacen, DatosDetalle, DecisionLote, LineaUso, MovLote, PlanInsumos, RecepcionLote, DatosCalidad, DatosConteo, DatosValor, LoteStock, MedidaLote } from './almacen';
+import type { FilaFactura } from '@/lib/facturacion';
+import type { AnalisisLote, CambioCalidad, Consumo, ControlSilo, CostoLote, DatosAlmacen, DatosDetalle, DatosTerminados, DecisionLote, LineaUso, MovLote, PlanInsumos, PedidoPT, RecepcionLote, DatosCalidad, DatosConteo, DatosValor, LoteStock, MedidaLote } from './almacen';
 import type { CierreRegistrado } from './cierres';
 import type { Busqueda, Cadena } from './inventarios';
 import { num } from './modelo';
@@ -15,12 +16,14 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 type Uno<T> = T | T[] | null;
 const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 const diaBo = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
-export type ParteInv = 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle' | 'abasto';
+/** Días de salidas que se miran para la rotación. */
+const DIAS_SALIDAS = 90;
+export type ParteInv = 'consumos' | 'calidad' | 'conteo' | 'valor' | 'detalle' | 'abasto' | 'terminados';
 /** Las listas largas de ids van de a cien: así la dirección de la consulta no se corta. */
 const bloques = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 100) }, (_, i) => xs.slice(i * 100, i * 100 + 100));
 
 /** Lo que hay en planta, lote por lote, y lo que cada acceso agrega. Quien cuenta a ciegas no llega hasta aquí. Solo lecturas. */
-export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boolean, leido: string, veCostos: boolean): Promise<DatosAlmacen> {
+export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boolean, leido: string, veCostos: boolean, veFacturas = false): Promise<DatosAlmacen> {
   const hoy = diaPlanta(leido), hace30 = sumarDias(hoy, -29), nada = Promise.resolve(null);
   const [lo, si, hx, mv, cg, cs1] = await Promise.all([
     completas((x, y) => supabase.from('lotes_producidos').select('id, codigo, producto_id, clase, estado, origen, presentacion, saldo_kg, saldo_unidades, silo_id, nave, fecha_produccion, vence, creado_en, turno_id, lote_origen_id, producto:productos(nombre, tipo_material, clase_tamano, producto_base_id, stock_seguridad_kg)').neq('saldo_kg', 0).order('id').range(x, y)),
@@ -118,11 +121,33 @@ export async function leerAlmacen(supabase: Cliente, con: (x: ParteInv) => boole
       plan: fo.error || pl.error ? null : ({ formulas: ((fo.data ?? []) as unknown as Fo[]).flatMap((x) => { const f = uno(x.formulacion); return !f || vistas.has(f.id) || !vistas.add(f.id) ? [] : [{ linea_id: f.linea_id, producto_id: f.producto_id, partes: (x.partes ?? []).map((p) => ({ producto_id: p.producto_id, pct: Number(p.pct) })) }]; }), dias: ((pl.data ?? []) as unknown as PlanInsumos['dias']).map((x) => ({ linea_id: x.linea_id, producto_id: x.producto_id, fecha: x.fecha, kg: Number(x.kg) })) } satisfies PlanInsumos),
     };
   };
+  /** Cronograma, destino, reservas y salidas del producto terminado. Solo lecturas de lo que ya guardan Pedidos, Existencias y Facturación. */
+  const terminados = async (): Promise<DatosTerminados> => {
+    const desde = sumarDias(hoy, -DIAS_SALIDAS), [pe, re, mo, fa] = await Promise.all([
+      completas((x, y) => supabase.from('pedidos').select('id, codigo, toneladas, entrega_hasta, orden_compra, destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), comercial:usuarios!pedidos_comercial_id_fkey(nombre), envios:programa_envios(numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado)').in('estado', ['confirmado', 'en_ejecucion']).order('id').range(x, y)),
+      supabase.rpc('exi_reservas_lista', { p_estado: 'activa' }),
+      completas((x, y) => supabase.from('movimientos_lote').select('id, lote_id, tipo, kg, creado_en, lote:lotes_producidos!inner(producto_id, clase)').eq('lote.clase', 'terminado').gte('creado_en', `${desde}T04:00:00Z`).order('id').range(x, y)),
+      veFacturas ? supabase.rpc('erp_facturacion', { p_desde: desde, p_hasta: hoy }) : null,
+    ]);
+    type Pe = { id: string; codigo: string; toneladas: number; entrega_hasta: string; orden_compra: string | null; destino: Uno<{ nombre: string | null; pais: string | null }>; comercial: Uno<{ nombre: string }>; envios: { numero: number; toneladas: number; fecha_carga_planificada: string | null; entrega_comprometida: string; entrega_vigente: string | null; estado: string }[] | null };
+    type Mo = { lote_id: string; tipo: string; kg: number; creado_en: string; lote: Uno<{ producto_id: string }> };
+    // Una factura no dice el producto: sale de su pedido o de los renglones de su nota de venta.
+    const facturas = !fa || fa.error ? null : ((fa.data ?? []) as FilaFactura[]).filter((x) => x.estado === 'emitida' && num(x.kg)), codigos = [...new Set((facturas ?? []).flatMap((x) => x.pedido ?? []))], notas = [...new Set((facturas ?? []).flatMap((x) => (x.pedido ? [] : x.nota_id ?? [])))];
+    const [cp, nl] = await Promise.all([Promise.all(bloques(codigos).map((b) => supabase.from('pedidos').select('codigo, producto_id').in('codigo', b))), Promise.all(bloques(notas).map((b) => supabase.from('vl_lineas').select('nota_id, producto_id, kg_unidad, sacos').in('nota_id', b)))]);
+    const deCodigo = new Map(cp.flatMap((q) => (q.data ?? []) as { codigo: string; producto_id: string | null }[]).map((x) => [x.codigo, x.producto_id])), deNota = nl.flatMap((q) => (q.data ?? []) as { nota_id: string; producto_id: string; kg_unidad: number; sacos: number }[]);
+    return {
+      pedidos: pe.error ? null : new Map(((pe.data ?? []) as unknown as Pe[]).map((x): [string, PedidoPT] => { const d = uno(x.destino); return [x.id, { codigo: x.codigo, contrato: Number(x.toneladas) * 1000, final: x.entrega_hasta, referencia: x.orden_compra, destino: d ? [d.nombre, d.pais].filter(Boolean).join(', ') || null : null, encargado: uno(x.comercial)?.nombre ?? null, cuotas: (x.envios ?? []).filter((e) => e.estado !== 'cancelado').map((e) => ({ numero: e.numero, kg: Number(e.toneladas) * 1000, carga: e.fecha_carga_planificada, entrega: e.entrega_vigente ?? e.entrega_comprometida })).sort((a, b) => a.numero - b.numero) }]; })),
+      // La función entrega hasta 500 reservas: si vino llena puede faltar alguna.
+      reservas: re.error || !Array.isArray(re.data) || re.data.length >= 500 ? null : (re.data as Reserva[]).map((x) => ({ numero: x.numero, pedido: x.pedido_id, nota: x.nota_id, venta: x.venta, lote_id: x.lote_id, lote: x.lote, kg: Number(x.pendiente_kg), desde: x.registrado_en })),
+      movimientos: mo.error ? null : ((mo.data ?? []) as unknown as Mo[]).map((x) => ({ lote_id: x.lote_id, producto_id: uno(x.lote)?.producto_id ?? '', tipo: x.tipo, kg: Number(x.kg), en: x.creado_en })),
+      ...(fa ? { facturado: fa.error || [...cp, ...nl].some((q) => q.error) ? null : facturas!.flatMap((x) => { const fecha = x.emision ?? x.fecha_venta, p = x.pedido ? deCodigo.get(x.pedido) : null; return p ? [{ producto_id: p, fecha, kg: Number(x.kg) }] : deNota.filter((y) => y.nota_id === x.nota_id).map((y) => ({ producto_id: y.producto_id, fecha, kg: Number(y.kg_unidad) * Number(y.sacos) })); }) } : {}),
+    };
+  };
   const usos = con('consumos') || largo ? consumos() : nada;
   // Los días que la planta declaró parados. Una parada de horas no deja el día sin consumo.
   const paradas = async (): Promise<Parada[] | null> => { const q = await supabase.from('paradas_planta').select('fecha, linea_id, horas').gte('fecha', sumarDias(hoy, -DIAS_HISTORIA)).lte('fecha', hoy).order('fecha').limit(500); return q.error ? null : ((q.data ?? []) as { fecha: string; linea_id: string | null; horas: number | null }[]).filter((x) => x.horas === null || Number(x.horas) >= 24).map((x) => ({ fecha: x.fecha, linea_id: x.linea_id })); };
-  const [cs, pa, ca, ct, va, dt, ab] = await Promise.all([usos, con('consumos') || largo ? paradas() : nada, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada, largo ? leerAbasto(supabase, hoy, (lotes ?? []).filter((l) => l.clase !== 'terminado').map((l) => l.id), veCostos, [...new Set((lotes ?? []).filter((l) => l.clase === 'subproducto').map((l) => l.producto_id))]) : nada]);
-  return { lotes, sitios, movimientos, controles, medidas, consumos: cs && cs.filter((c) => !largo || Date.parse(c.en!) >= Date.parse(limite)), paradas: pa, calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}), ...(largo ? { abasto: ab && { ...ab, usos: cs } } : {}) };
+  const [cs, pa, ca, ct, va, dt, pt, ab] = await Promise.all([usos, con('consumos') || largo ? paradas() : nada, con('calidad') ? calidad() : nada, con('conteo') ? leerConteo(supabase, leido, general) : nada, con('valor') ? valor() : nada, con('detalle') ? detalle() : nada, con('terminados') ? terminados() : nada, largo ? leerAbasto(supabase, hoy, (lotes ?? []).filter((l) => l.clase !== 'terminado').map((l) => l.id), veCostos, [...new Set((lotes ?? []).filter((l) => l.clase === 'subproducto').map((l) => l.producto_id))]) : nada]);
+  return { lotes, sitios, movimientos, controles, medidas, consumos: cs && cs.filter((c) => !largo || Date.parse(c.en!) >= Date.parse(limite)), paradas: pa, calidad: ca, conteo: ct, valor: va, ...(con('detalle') ? { detalle: dt } : {}), ...(con('terminados') ? { terminados: pt } : {}), ...(largo ? { abasto: ab && { ...ab, usos: cs } } : {}) };
 }
 
 /** Lotes contados en el último conteo general, solo si ya se cerró: con uno abierto nadie ve lo contado. Vale el reconteo si lo hubo. */

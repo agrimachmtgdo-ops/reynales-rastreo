@@ -1,104 +1,117 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
-import { textoLimite, type ClasePT, type FaltaPT, type FilaPT, type PresentacionPT, type TerminadosVista } from '@/lib/panel/terminadosInv';
-import { Ficha, unidadesDe } from './ComposicionInv';
-import { AbrirLote, Caja, Linea, Lote, Marca, Retirado, Tabla, es, formato, n, useVigencia } from './PiezasInv';
+import { ESTADOS_PT, SIN_FILTRO_PT, despachoDe, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
+import { TRAMOS_PT, VER_PT, conActividad, proyectar, textoLimite, type FilaPT, type TerminadosVista, type VerPT } from '@/lib/panel/terminadosInv';
+import { Ficha } from './ComposicionInv';
+import { AbrirLote, Caja, Linea, Lote, Marca, Retirado, Tabla, enUnidad, formato, n, useVigencia, type Kg } from './PiezasInv';
 
-/** Terminados, producto por producto, sobre el mismo corte del Resumen. Solo consulta: aquí no se libera, reserva, envasa ni ajusta nada. */
-const kg = formato(false), TODOS = '';
-const ESTADOS = [{ id: '', texto: 'Todos' }, { id: 'liberado', texto: 'Liberado' }, { id: 'sin-liberar', texto: 'Sin liberar' }, { id: 'reservado', texto: 'Con reserva formal' }, { id: 'sin-reserva', texto: 'Liberado sin reserva formal' }] as const;
-export interface Filtro { estado: string; clase: string; presentacion: string; lugar: string }
-const LIMPIO: Filtro = { estado: '', clase: '', presentacion: '', lugar: '' };
+/** Terminados (01.03-C): primero el producto base y después seis vistas, sobre el mismo corte del Resumen. Solo consulta: aquí no se libera, reserva, envasa ni ajusta nada. */
+interface Ir { (x: { id?: string; ver?: VerPT; filtro?: Partial<FiltroPT> }): void }
+interface Pinta { kg: Kg; t: boolean; ir: Ir }
 
-function Libre({ f }: { f: Pick<FilaPT, 'libre' | 'validar'> }) {
-  return f.validar ? <><Marca tono="atencion">Por validar</Marca><small className="ri-bajo">Entre {kg(f.libre.min)} y {kg(f.libre.max)}</small></> : <>{kg(f.libre.min)}</>;
+function Celda({ c, kg, t, ir }: { c: CeldaPT } & Pinta) {
+  const dato = c.t !== undefined ? (typeof c.n === 'number' ? c.t : enUnidad(c.t, t)) : kg(c.kg ?? null, c.falta), va = c.base !== undefined || c.ver || c.filtro;
+  const texto: ReactNode = c.lote ? <Lote id={c.lote}>{dato}</Lote> : va ? <button type="button" className="ri-ver" onClick={() => ir({ ...(c.base !== undefined ? { id: c.base } : {}), ...(c.ver ? { ver: c.ver } : {}), ...(c.filtro ? { filtro: c.filtro } : {}) })}>{dato}</button> : c.enlace ? <Link className="ri-ver" href={c.enlace}>{dato}</Link> : c.fuerte ? <strong>{dato}</strong> : dato;
+  return <>{c.tono ? <Marca tono={c.tono}>{texto}</Marca> : texto}{c.baja?.map((x) => <small key={x} className="ri-bajo">{enUnidad(x, t)}</small>)}</>;
 }
-function Falta({ f }: { f: FaltaPT | null }) {
-  if (!f) return <>Sin dato</>;
-  return <>{f.total > 0 ? <strong>{kg(f.total)}</strong> : 'Nada'}{f.calidad > 0 && <small className="ri-bajo">Espera dictamen: {kg(f.calidad)}</small>}{f.comercial > 0 && <small className="ri-bajo">Espera que Comercial defina el pedido: {kg(f.comercial)}</small>}{f.firme > 0 && <small className="ri-bajo">Hay que producir: {kg(f.firme)}</small>}{f.posible > 0 && <small className="ri-bajo">Subiría {kg(f.posible)} si lo asignado no le sirve al pedido sin especificar</small>}{f.envasar > 0 && <small className="ri-bajo">Aparte, por envasar: {kg(f.envasar)}</small>}</>;
-}
-const Decision = ({ f }: { f: FilaPT }) => (f.pasos[0] ? <><strong>{f.pasos[0].quien}</strong><small className="ri-bajo">{f.pasos[0].que}{f.pasos[0].fecha ? `. Entrega del ${fechaBo(f.pasos[0].fecha)}` : ''}</small></> : <>Ninguna</>);
-const Limitacion = ({ f }: { f: FilaPT }) => (f.limites[0] ? <>{textoLimite(f.limites[0], kg)}<small className="ri-bajo">Responsable: {f.limites[0].quien}</small></> : <>{f.kg > 0 ? 'Nada lo limita' : 'Sin saldo en libros'}</>);
+const Cuadro = ({ x, ver, ...p }: { x: TablaPT; ver?: ReactNode } & Pinta) => <Caja id={`pt-${x.id}`} titulo={enUnidad(x.titulo, p.t)} nota={x.nota && enUnidad(x.nota, p.t)} ver={ver}><Tabla titulo={x.titulo} vacio={x.vacio} cols={x.cols} filas={x.filas.map((f) => f.map((c, i) => <Celda key={i} c={c} {...p} />))} /></Caja>;
 
-function Presentaciones({ xs, titulo, ver }: { xs: PresentacionPT[]; titulo: string; ver: (p: string) => void }) {
-  return <Tabla titulo={titulo} vacio="Sin saldo en libros." cols={[{ t: 'Presentación' }, { t: 'Unidades', der: true }, { t: 'En libros', der: true }, { t: 'Sin liberar', der: true }, { t: 'Con reserva formal', der: true }, { t: 'Detalle' }]}
-    filas={xs.map((y) => [y.presentacion, <>{y.nominal === null ? 'Sin envasar' : y.unidades === null ? <Marca tono="atencion">Faltan las unidades</Marca> : unidadesDe(y)}{!!y.diferencia && <small className="ri-bajo">{kg(y.diferencia)} frente al nominal</small>}</>, kg(y.kg), y.sinLiberar > 0 ? <Marca tono="alerta">{kg(y.sinLiberar)}</Marca> : kg(0), kg(y.reserva), <button key="v" type="button" className="ri-ver" onClick={() => ver(y.presentacion)}>Ver {n(y.lotes, 'lote', 'lotes')}</button>])} />;
+/** Las cuatro respuestas de un producto: qué se puede vender, qué se puede cargar hoy, qué lo impide y qué sigue. */
+function Respuestas({ f, ...p }: { f: FilaPT } & Pinta) {
+  const l = f.limites[0], s = f.pasos[0];
+  return <dl><div><dt>Libre confirmado</dt><dd><Celda c={libreDe(f)} {...p} /></dd></div><div><dt>Despacho verificable hoy</dt><dd><Celda c={despachoDe(f.hoy)} {...p} /></dd></div><div><dt>Principal impedimento</dt><dd>{l ? <>{enUnidad(textoLimite(l), p.t)}<small className="ri-bajo">Responsable: {l.quien}</small></> : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros'}</dd></div><div><dt>Siguiente acción</dt><dd>{s ? <>{enUnidad(s.que, p.t)}<small className="ri-bajo">{s.quien}{s.fecha ? `. Entrega del ${fechaBo(s.fecha)}` : ''}</small></> : 'Ninguna'}</dd></div></dl>;
 }
-/** Harina abre sus presentaciones; un producto con clases abre primero cada clase. Un pedido sin clase queda aparte: no se reparte. */
-function Desglose({ f, ver }: { f: FilaPT; ver: (x: Partial<Filtro>) => void }) {
-  if (!f.clases.some((c) => c.kg > 0)) return <p className="pg-vacio">Sin saldo en libros.</p>;
-  if (!f.conClases) return <Presentaciones titulo={`${f.nombre}, por presentación`} xs={f.clases.flatMap((c) => c.presentaciones)} ver={(presentacion) => ver({ presentacion })} />;
-  const pide = (c: ClasePT) => [c.faltante > 0 && `faltan ${kg(c.faltante)} para pedidos`, c.envasar > 0 && `${kg(c.envasar)} por envasar`].filter(Boolean).join('; ');
+/** El producto elegido queda a la vista mientras se recorren las seis vistas. */
+const Producto = ({ f, ...p }: { f: FilaPT } & Pinta) => <section className="ma-ficha" aria-label={f.nombre}><div><small>{f.catalogo ? `En el catálogo: ${f.catalogo}` : 'Producto terminado'}</small><h2>{f.nombre}</h2><p><strong>{p.kg(f.kg)}</strong> en libros. Sin liberar: {p.kg(f.sinLiberar)}</p></div><Respuestas f={f} {...p} /></section>;
+const Tarjetas = ({ fs, ...p }: { fs: FilaPT[] } & Pinta) => <div className="pt-tarjetas">{fs.map((f) => <section key={f.id} className="rg-decidir" aria-label={f.nombre}><header><h2>{f.nombre}</h2></header><p>{p.kg(f.kg)} en libros</p><Respuestas f={f} {...p} /><button type="button" className="boton secundario" aria-label={`Ver ${f.nombre}`} onClick={() => p.ir({ id: f.id })}>Ver el producto</button></section>)}</div>;
+
+/** De los libros a lo libre, sin repetir kilos, y qué decide cada área. */
+function Cuenta({ f, ...p }: { f: FilaPT } & Pinta) {
+  const c = f.cuenta, { kg, t } = p;
   return (
-    <div>{f.clases.filter((c) => c.kg > 0 || c.faltante > 0 || c.envasar > 0).map((c) => (
-      <details key={c.clase} className="ri-producto pt-clase">
-        <summary><span><strong>{c.falta && !c.kg ? 'Pedidos sin clase' : c.clase}</strong><small>{c.kg > 0 && <>Libre: {c.validar ? `por validar, entre ${kg(c.libre.min)} y ${kg(c.libre.max)}` : kg(c.libre.min)}{c.sinLiberar > 0 ? `; ${kg(c.sinLiberar)} sin liberar` : ''}</>}{pide(c) && `${c.kg > 0 ? '; ' : ''}${pide(c)}`}</small></span><b>{kg(c.kg)}</b></summary>
-        <Presentaciones titulo={`${f.nombre}, ${c.clase}, por presentación`} xs={c.presentaciones} ver={(presentacion) => ver({ clase: c.clase, presentacion })} />
-      </details>
-    ))}{f.validar && <p className="pg-nota">El mismo pedido sin especificar puede tomar de cualquiera: los mínimos de cada clase no se suman. Una clase no cubre a otra.</p>}</div>
+    <div className="rg-dos">
+      <Caja id="pt-cuenta" titulo="De los libros a lo libre">{c ? <dl><Linea t="En libros">{kg(f.kg)}</Linea><Linea t="Sin liberar">− {kg(f.sinLiberar)}</Linea><Linea t="A granel, liberado y por envasar">− {kg(c.granel)}</Linea><Linea t="Con reserva formal">− {kg(c.reserva)}</Linea><Linea t="Asignado a pedidos definidos">− {kg(c.asignado)}</Linea>{c.condicionado > 0 && <Linea t="Lo que podría tomar un pedido sin especificar" tono="atencion">− {kg(c.condicionado)}</Linea>}<Linea t={<strong>Libre para ventas nuevas</strong>}><Celda c={libreDe(f)} {...p} /></Linea>{c.carga > 0 && <Linea t="Aparte, ya en un camión">{kg(c.carga)}</Linea>}</dl> : <p className="pg-vacio">No se puede separar: faltan las existencias o los pedidos.</p>}</Caja>
+      <Caja id="pt-pasos" titulo="Qué lo limita y qué decidir">{!f.limites.length && !f.pasos.length && <p className="pg-vacio">Nada por decidir.</p>}<dl>{f.limites.map((x) => <Linea key={x.que} t={x.quien}>{enUnidad(textoLimite(x), t)}</Linea>)}</dl>{f.pasos.length > 0 && <><p className="pg-nota">Decisiones, la entrega más próxima primero</p><ol className="pt-pasos">{f.pasos.map((x) => <li key={x.que}><strong>{x.quien}:</strong> {enUnidad(x.que, t)}{x.fecha ? `. Entrega del ${fechaBo(x.fecha)}` : ''}</li>)}</ol></>}</Caja>
+    </div>
   );
 }
 
-function Lotes({ v, id, x, poner }: { v: TerminadosVista; id: string; x: Filtro; poner: (x: Filtro) => void }) {
-  const suyas = v.fichas.filter((f) => !id || f.base === id), de = (k: 'clase' | 'presentacion' | 'donde') => [...new Set(suyas.map((f) => f[k]))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
-  const xs = suyas.filter((f) => (!x.clase || f.clase === x.clase) && (!x.presentacion || f.presentacion === x.presentacion) && (!x.lugar || f.donde === x.lugar) && (x.estado === 'liberado' ? f.kg - f.restringido > 0 : x.estado === 'sin-liberar' ? f.restringido > 0 : x.estado === 'reservado' ? !!f.reservado : x.estado === 'sin-reserva' ? f.kg - f.restringido - (f.reservado ?? 0) > 0 : true)).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9') || a.fecha.localeCompare(b.fecha) || a.codigo.localeCompare(b.codigo));
-  const elegir = (t: string, k: keyof Filtro, ops: string[]) => (ops.length > 1 || x[k] ? <label className="ri-elegir">{t}<select value={x[k]} onChange={(e) => poner({ ...x, [k]: e.target.value })}><option value="">Todas</option>{[...new Set([...ops, ...(x[k] ? [x[k]] : [])])].map((o) => <option key={o} value={o}>{o}</option>)}</select></label> : null), filtrado = Object.values(x).some(Boolean);
+/** El plazo y dos supuestos. Nada de esto se guarda ni cambia un pedido o un dictamen. */
+function Probar({ v, f, x, poner, kg, t }: { v: TerminadosVista; f: FilaPT | null; x: TramoPT; poner: (x: TramoPT) => void } & Pinta) {
+  const s = supuestoDe(v, x), max = f && proyectar(f, { ...s, libera: null, acepta: Infinity }), r = f && proyectar(f, s), [crudo, setCrudo] = useState<Record<string, string>>({}), u = t ? 1000 : 1;
+  const campo = (titulo: string, k: 'libera' | 'acepta', tope: number, vacio: string) => <label>{titulo}<input type="number" inputMode="decimal" min={0} max={tope / u} step="any" placeholder={vacio} value={crudo[k] ?? (k === 'libera' ? (x.libera === null ? '' : String(x.libera / u)) : x.acepta ? String(x.acepta / u) : '')} onChange={(e) => { setCrudo({ ...crudo, [k]: e.target.value }); const y = e.target.value.trim() === '' || !Number.isFinite(e.target.valueAsNumber) ? null : Math.max(0, e.target.valueAsNumber * u); poner({ ...x, [k]: k === 'acepta' ? y ?? 0 : y }); }} /></label>;
   return (
-    <Caja id="pt-lotes" titulo="Lote por lote" nota="Toque un lote para ver Calidad, reservas, movimientos y dónde está. Sin reserva formal no quiere decir libre para vender: puede estar asignado a un pedido.">
-      <div className="ri-filtros"><label className="ri-elegir">Estado<select value={x.estado} onChange={(e) => poner({ ...x, estado: e.target.value })}>{ESTADOS.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}</select></label>{elegir('Clase', 'clase', de('clase'))}{elegir('Presentación', 'presentacion', de('presentacion'))}{elegir('Ubicación', 'lugar', de('donde'))}
-        <p aria-live="polite">{filtrado ? 'En los lotes de este filtro' : 'En libros'}<strong>{kg(xs.reduce((s, f) => s + f.kg, 0))}</strong><small>{n(xs.length, 'lote', 'lotes')}</small></p>{filtrado && <button type="button" className="boton secundario" onClick={() => poner(LIMPIO)}>Quitar filtros</button>}</div>
-      <Tabla titulo="Lote por lote" vacio="Ningún lote con ese filtro." cols={[{ t: 'Lote' }, { t: 'Clase y presentación' }, { t: 'Unidades', der: true }, { t: 'Ubicación' }, { t: 'En libros', der: true }, { t: 'Calidad' }, { t: 'Reserva formal', der: true }, { t: 'Vence' }]}
-        filas={xs.map((f) => [<Lote key="l" id={f.id}>{f.codigo}</Lote>, <>{f.clase === 'Única' ? f.presentacion : `${f.clase}, ${f.presentacion.toLowerCase()}`}{!id && <small className="ri-bajo">{f.producto}</small>}</>, f.unidades === null ? '—' : `${es(f.unidades, 0)} ${f.unidad}`, f.donde, kg(f.kg), f.restringido > 0 ? <Marca tono="alerta">{f.estado}</Marca> : f.hayAnalisis === false ? <Marca tono="atencion">{f.estado}, sin análisis</Marca> : f.estado, kg(f.reservado), !f.vence ? 'Sin fecha' : f.vence < v.hoy ? <Marca tono="alerta">{fechaBo(f.vence)}, vencido</Marca> : fechaBo(f.vence)])} />
+    <Caja id="pt-plazo" titulo={`Plazo: ${textoTramoPT(v, x)}`} nota={`Los supuestos viven en esta pantalla: no se guardan ni cambian un pedido o un dictamen.${f ? '' : ' Elija un producto para probar una liberación parcial.'}`}>
+      <div className="pt-tramos" role="group" aria-label="Plazo">{[...TRAMOS_PT, { id: 'rango' as const, texto: 'Rango' }].map((y) => <button key={y.id} type="button" aria-pressed={x.clave === y.id} onClick={() => poner({ ...x, clave: y.id, ...(y.id === 'rango' ? { desde: s.desde, hasta: s.hasta } : {}) })}>{y.texto}</button>)}</div>
+      {(x.clave === 'rango' || (max && (max.espera > 0 || max.posible > 0))) && <div className="rg-campos">
+        {x.clave === 'rango' && <><label>Desde<input type="date" value={x.desde} max={x.hasta} onChange={(e) => e.target.value && poner({ ...x, desde: e.target.value, hasta: e.target.value > x.hasta ? e.target.value : x.hasta })} /></label><label>Hasta<input type="date" value={x.hasta} min={x.desde} onChange={(e) => e.target.value && e.target.value >= x.desde && poner({ ...x, hasta: e.target.value })} /></label></>}
+        {max && max.espera > 0 && campo(`Calidad libera, ${t ? 't' : 'kg'}`, 'libera', max.espera, `Todo: ${kg(max.espera)}`)}{max && max.posible > 0 && campo(`El pedido sin especificar acepta, ${t ? 't' : 'kg'}`, 'acepta', max.posible, '0')}
+      </div>}
+      {r && r.acumulado > 0 && <dl aria-live="polite"><Linea t="Se debe hasta esa fecha">{kg(r.acumulado)}{r.anterior > 0 && <small className="ri-bajo">{kg(r.anterior)} ya vencidos o de antes</small>}</Linea><Linea t="Preparado para pedidos definidos">{kg(r.preparado)}</Linea><Linea t="Ya existe: falta envasar">{kg(r.envasar)}</Linea><Linea t="Se usa de lo que liberaría Calidad" tono={r.liberado > 0 ? 'atencion' : undefined}>{kg(r.liberado)}</Linea><Linea t={<strong>Hay que producir</strong>} tono={r.requerida > 0 ? 'alerta' : undefined}>{kg(r.requerida)}<small className="ri-bajo">{r.plan === null ? 'No se pudo leer el plan' : `En el plan vigente: ${kg(r.plan)}. Falta programar: ${kg(r.brecha)}`}</small></Linea>
+        {r.sinEspecificar > 0 && <><Linea t="Del pedido sin especificar, sin cubrir" tono="atencion">{kg(r.sinCubrir)}<small className="ri-bajo">Va aparte: no se sabe qué producir</small></Linea><Linea t="Quedaría libre para otros">{kg(r.libre)}</Linea></>}</dl>}
     </Caja>
   );
 }
-function Producto({ f }: { f: FilaPT }) {
-  const c = f.cuenta, cubierto = (p: FilaPT['pedidos'][number]) => p.demanda - p.envasar - p.espera - p.producir;
+
+function Filtros({ v, id, x, poner, kg }: { v: TerminadosVista; id: string; x: FiltroPT; poner: (x: FiltroPT) => void; kg: Kg }) {
+  const suyos = v.fichas.filter((l) => !id || l.base === id), xs = lotesPT(v, id, x), hay = Object.values(x).some(Boolean);
+  const elegir = (t: string, k: 'clase' | 'presentacion' | 'lugar', de: 'clase' | 'presentacion' | 'donde') => { const ops = [...new Set([...suyos.map((l) => l[de]), x[k]])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); return ops.length > 1 || x[k] ? <label className="ri-elegir">{t}<select value={x[k]} onChange={(e) => poner({ ...x, [k]: e.target.value })}><option value="">Todas</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</select></label> : null; };
   return (
-    <>
-      <div className="rg-dos">
-        <Caja id="pt-cuenta" titulo="De los libros a lo libre">{c ? <dl><Linea t="En libros">{kg(f.kg)}</Linea><Linea t="Sin liberar">− {kg(f.sinLiberar)}</Linea><Linea t="A granel, liberado y por envasar">− {kg(c.granel)}</Linea><Linea t="Con reserva formal">− {kg(c.reserva)}</Linea><Linea t="Asignado a pedidos definidos">− {kg(c.asignado)}</Linea>{c.condicionado > 0 && <Linea t="Asignado a pedidos por validar" tono="atencion">{kg(c.condicionado)}</Linea>}<Linea t={<strong>Libre para ventas nuevas</strong>}><Libre f={f} /></Linea></dl> : <p className="pg-vacio">No se puede separar: faltan las existencias o los pedidos.</p>}</Caja>
-        <Caja id="pt-pasos" titulo="Qué lo limita y qué decidir"><dl>{f.limites.map((x) => <Linea key={x.que} t={x.quien}>{textoLimite(x, kg)}</Linea>)}</dl>{f.pasos.length > 0 && <><p className="pg-nota">Decisiones, la entrega más próxima primero</p><ol className="pt-pasos">{f.pasos.map((p) => <li key={p.que}><strong>{p.quien}:</strong> {p.que}{p.fecha ? `. Entrega del ${fechaBo(p.fecha)}` : ''}</li>)}</ol></>}</Caja>
-      </div>
-      <Caja id="pt-pedidos" titulo="Pedidos de este producto" nota="La fecha es la carga planificada o, si no hay, la entrega acordada."><Tabla titulo="Pedidos de este producto" vacio={f.falta ? 'Sin pedidos abiertos.' : 'No se pudieron leer los pedidos: sin dato, no es ninguno.'} cols={[{ t: 'Pedido' }, { t: 'Entrega' }, { t: 'Pide' }, { t: 'Por entregar', der: true }, { t: 'Cubierto', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }]}
-        filas={f.pedidos.map((p) => [p.enlace ? <Link key="v" href={p.enlace}>{p.venta}</Link> : p.venta, p.vencida ? <Marca key="f" tono="alerta">{fechaBo(p.fecha)}, vencida</Marca> : fechaBo(p.fecha), p.porValidar.length ? <Marca key="e" tono="atencion">Falta {p.porValidar.join(' y ')}</Marca> : [p.clase !== 'Única' && p.clase, p.presentacion?.toLowerCase()].filter(Boolean).join(', '), kg(p.demanda), <>{kg(cubierto(p))}{p.reserva > 0 && <small className="ri-bajo">{kg(p.reserva)} con reserva formal</small>}</>, kg(p.envasar), kg(p.espera), kg(p.producir)])} /></Caja>
-    </>
+    <div className="ri-filtros">{elegir('Clase', 'clase', 'clase')}{elegir('Presentación', 'presentacion', 'presentacion')}{elegir('Ubicación', 'lugar', 'donde')}<label className="ri-elegir">Calidad y reservas<select value={x.estado} onChange={(e) => poner({ ...x, estado: e.target.value })}>{ESTADOS_PT.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}</select></label>
+      <p aria-live="polite">{hay ? 'En los lotes de este filtro' : 'En libros'}<strong>{kg(Math.round(xs.reduce((s, l) => s + l.kg, 0) * 1e6) / 1e6)}</strong><small>{n(xs.length, 'lote', 'lotes')}</small></p>{hay && <button type="button" className="boton secundario" onClick={() => poner(SIN_FILTRO_PT)}>Quitar filtros</button>}</div>
   );
 }
+const plano = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Los que no tienen saldo ni pedidos no ocupan la barra: se buscan aquí. */
+function Catalogo({ xs, elegir }: { xs: FilaPT[]; elegir: (id: string) => void }) {
+  const [q, setQ] = useState(''), hay = plano(q.trim()).length > 1 ? xs.filter((f) => plano(`${f.nombre} ${f.catalogo ?? ''}`).includes(plano(q.trim()))).slice(0, 8) : [];
+  return <div className="pt-catalogo"><label className="ri-elegir">Buscar en el catálogo<input type="search" value={q} placeholder="Otro producto terminado" onChange={(e) => setQ(e.target.value)} /></label><div aria-live="polite">{hay.map((f) => <button key={f.id} type="button" className="boton secundario" onClick={() => { setQ(''); elegir(f.id); }}>{f.nombre}{conActividad(f) ? '' : ', sin saldo ni pedidos'}</button>)}{plano(q.trim()).length > 1 && !hay.length && <p className="pg-vacio">Ningún terminado con ese nombre.</p>}</div></div>;
+}
 
-export default function TerminadosInv({ v, inicial, planta, compromisos }: { v: TerminadosVista; inicial: { producto: string; filtro: Partial<Filtro> }; planta: string; compromisos: string }) {
-  const [id, setId] = useState(inicial.producto), [abiertos, setAbiertos] = useState<string[]>([]), [x, setX] = useState<Filtro>({ ...LIMPIO, ...inicial.filtro }), [lote, setLote] = useState<string | null>(null), { refresh } = useRouter(), { vigencia, comprobar } = useVigencia(v.leido), retirado = vigencia === 'no';
+export interface InicialPT { producto: string; ver: VerPT; filtro: Partial<FiltroPT>; enT: boolean; tramo: TramoPT }
+export default function TerminadosInv({ v, inicial, planta, compromisos }: { v: TerminadosVista; inicial: InicialPT; planta: string; compromisos: string }) {
+  const [id, setId] = useState(inicial.producto), [ver, setVer] = useState<VerPT>(inicial.ver), [x, setX] = useState<FiltroPT>({ ...SIN_FILTRO_PT, ...inicial.filtro }), [t, setT] = useState(inicial.enT), [tramo, setTramo] = useState(inicial.tramo), [lote, setLote] = useState<string | null>(null), [aviso, setAviso] = useState(''), empresa = useEmpresa().nombre_corto, { refresh } = useRouter(), kg = formato(t), { vigencia, comprobar, reciente } = useVigencia(v.leido), retirado = vigencia === 'no';
   // Sin permiso, o con un conteo a ciegas, se vuelve a pedir la página: el servidor responde lo que hoy corresponde ver.
   useEffect(() => { if (retirado) { setLote(null); refresh(); } }, [retirado, refresh]);
+  useEffect(() => { const antes = () => document.documentElement.toggleAttribute('data-ri-no-imprimir', !reciente()), despues = () => document.documentElement.removeAttribute('data-ri-no-imprimir'); window.addEventListener('beforeprint', antes); window.addEventListener('afterprint', despues); return () => { despues(); window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', despues); }; }, [reciente]);
   if (vigencia !== 'si') return <Retirado vigencia={vigencia} reintentar={() => { void comprobar(); refresh(); }} />;
-  const f = v.filas.find((y) => y.id === id) ?? null, filas = f ? [f] : v.filas, elegibles = v.filas.filter((y) => y.id !== 'sin-producto');
-  // La dirección guarda el producto elegido: al actualizar o compartir la página se abre el mismo.
-  const elegir = (y: string, filtro: Partial<Filtro> = {}) => { setId(y); setX({ ...LIMPIO, ...filtro }); const u = new URL(window.location.href); for (const k of ['producto', 'presentacion', 'lugar', 'filtro']) u.searchParams.delete(k); if (y) u.searchParams.set('producto', y); window.history.replaceState(null, '', u); };
-  const ver = (y: string, filtro: Partial<Filtro>) => { elegir(y, filtro); requestAnimationFrame(() => document.getElementById('ri-pt-lotes')?.scrollIntoView({ block: 'start' })); }, cambiar = (y: string) => setAbiertos((xs) => (xs.includes(y) ? xs.filter((z) => z !== y) : [...xs, y])), t = v.total, cols = ['Producto', 'En libros', 'Sin liberar', 'Libre para ventas nuevas', 'Qué lo limita', 'Falta contra pedidos', 'Siguiente decisión'], der = (k: number) => (k > 0 && k < 4 ? 'der' : undefined);
-  const celdas = (c: ReactNode[]) => c.map((y, k) => <td key={k} data-t={cols[k]} className={der(k)}>{y}</td>);
+  const f = v.filas.find((y) => y.id === id) ?? null, elegibles = v.filas.filter((y) => y.id !== 'sin-producto'), activos = elegibles.filter((y) => conActividad(y) || y.id === id), parametros = (p: string, w: VerPT, enT: boolean, y: TramoPT): Record<string, string> => ({ ...(p ? { producto: p } : {}), ...(w !== 'decisiones' ? { ver: w } : {}), ...(enT ? { unidad: 't' } : {}), ...(y.clave !== tramoInicial(v.hoy).clave ? { tramo: y.clave } : {}), ...(y.clave === 'rango' ? { tdesde: y.desde, thasta: y.hasta } : {}), ...(y.libera !== null ? { libera: String(y.libera) } : {}), ...(y.acepta ? { acepta: String(y.acepta) } : {}) });
+  // La dirección guarda producto, vista, unidad y plazo: al actualizar o volver se abre lo mismo.
+  const anotar = (p: string, w: VerPT, enT: boolean, y: TramoPT) => { const u = new URL(window.location.href); for (const k of ['producto', 'ver', 'unidad', 'tramo', 'tdesde', 'thasta', 'libera', 'acepta', 'presentacion', 'lugar', 'filtro']) u.searchParams.delete(k); for (const [k, q] of Object.entries(parametros(p, w, enT, y))) u.searchParams.set(k, q); window.history.replaceState(null, '', u); };
+  const ir: Ir = (y) => {
+    const p = y.id ?? id, w = y.ver ?? ver, otro = p !== id, suyos = v.fichas.filter((l) => !p || l.base === p), sirve = (z: string, k: 'clase' | 'presentacion' | 'donde') => (suyos.some((l) => l[k] === z) ? z : ''), plazo = otro ? { ...tramo, libera: null, acepta: 0 } : tramo;
+    setId(p); setVer(w); setTramo(plazo); anotar(p, w, t, plazo);
+    // Al cambiar de producto se van los filtros que no existen en el nuevo; los demás siguen.
+    if (y.filtro) setX({ ...SIN_FILTRO_PT, ...y.filtro }); else if (otro) setX({ estado: x.estado, clase: sirve(x.clase, 'clase'), presentacion: sirve(x.presentacion, 'presentacion'), lugar: sirve(x.lugar, 'donde') });
+    if (y.filtro || (y.ver && y.id !== undefined)) requestAnimationFrame(() => document.getElementById('pt-vista')?.scrollIntoView({ block: 'start' }));
+  };
+  const unidad = (enT: boolean) => { setT(enT); anotar(id, ver, enT, tramo); }, plazo = (y: TramoPT) => { setTramo(y); anotar(id, ver, t, y); }, filtros = ver === 'rotacion' ? [x.clase, x.presentacion, x.lugar, x.estado && ESTADOS_PT.find((o) => o.id === x.estado)?.texto].filter(Boolean).join(', ') : '', p: Pinta = { kg, t, ir }, xs = tablasPT(v, ver, f?.id ?? '', x, tramo);
+  const conPermiso = async (que: string, hacer: () => void) => { setAviso(''); if (await comprobar()) hacer(); else setAviso(`No se ${que}: el servidor no confirmó su acceso.`); };
+  const bajar = () => { const a = document.createElement('a'); a.href = `/inicio/excel/terminados?${new URLSearchParams(parametros(f?.id === 'sin-producto' ? '' : f?.id ?? '', ver, t, tramo))}`; a.download = ''; a.click(); };
   return (
-    <AbrirLote value={setLote}><div className="ri">
-      <p className="pt-corte"><strong>Libros al {fechaHoraBo(v.corte)}</strong>, hora de Bolivia, el mismo cálculo del Resumen. {v.sinLeer.length > 0 && <span className="pg-rojo">Fuentes sin leer: {v.sinLeer.join(', ')}.</span>}</p>
-      <div className="pc-accesos pt-productos" role="group" aria-label="Producto">{[{ id: TODOS, nombre: 'Todos los productos' }, ...elegibles].map((y) => <button key={y.id} type="button" aria-pressed={id === y.id} onClick={() => elegir(y.id)}>{y.nombre}</button>)}</div>
-      <Caja id="pt-resumen" titulo={f ? f.nombre : 'Producto por producto'} ver={<Link className="pg-detalle" href={compromisos}>Abrir Compromisos</Link>} nota="Libre es lo envasado y liberado que ningún pedido ni reserva tiene apartado, según los libros.">
-        <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Terminados por producto"><table className="pg-tabla pg-apilable pt-tabla">
-          <thead><tr>{cols.map((c, k) => <th key={c} scope="col" className={der(k)}>{c}</th>)}</tr></thead>
-          <tbody>{filas.map((y) => { const abierto = !!f || abiertos.includes(y.id), hay = y.id !== 'sin-producto'; return (
-            <Fragment key={y.id}>
-              <tr>{celdas([!f && hay ? <button key="b" type="button" className="ri-ver pt-abrir" aria-expanded={abierto} aria-controls={`pt-${y.id}`} onClick={() => cambiar(y.id)}>{y.nombre}</button> : <strong key="s">{y.nombre}</strong>, kg(y.kg), y.sinLiberar > 0 ? <Marca tono="alerta">{kg(y.sinLiberar)}</Marca> : kg(0), <Libre key="l" f={y} />, <Limitacion key="m" f={y} />, <Falta key="f" f={y.falta} />, <Decision key="d" f={y} />])}</tr>
-              {hay && abierto && <tr id={`pt-${y.id}`} className="pt-detalle"><td colSpan={cols.length}><Desglose f={y} ver={(z) => ver(y.id, z)} />{!f && <button type="button" className="boton secundario" onClick={() => elegir(y.id)}>Abrir pedidos y lotes</button>}</td></tr>}
-            </Fragment>
-          ); })}
-            {!f && <tr className="pt-total">{celdas([<strong key="t">Total general</strong>, <strong key="k">{kg(t.kg)}</strong>, kg(t.sinLiberar), <Libre key="l" f={t} />, 'Lo que sobra de un producto no cubre a otro', <Falta key="f" f={t.falta} />, '—'])}</tr>}
-          </tbody>
-        </table></div>
-        {!f && v.negativos > 0 && <p className="aviso-alerta">{n(v.negativos, 'lote tiene', 'lotes tienen')} saldo negativo por corregir y no entra en estos kilos.</p>}
-      </Caja>
-      {f && <Producto f={f} />}
-      {(f || Object.values(x).some(Boolean)) && <Lotes v={v} id={id} x={x} poner={setX} />}
+    <AbrirLote value={setLote}><div className="ri ma pt">
+      <div className="ri-estado">
+        <p><strong>Libros al {fechaHoraBo(v.corte)}</strong>, hora de Bolivia, planta {planta}. El mismo cálculo del Resumen y de <Link href={compromisos}>Compromisos</Link>. {v.sinLeer.length > 0 ? <span className="pg-rojo">Fuentes sin leer: {v.sinLeer.join(', ')}.</span> : 'Sus fuentes se leyeron completas.'}</p>
+        <div className="ri-botones"><div className="ri-unidad" role="group" aria-label="Unidad"><button type="button" aria-pressed={!t} onClick={() => unidad(false)}>kg</button><button type="button" aria-pressed={t} onClick={() => unidad(true)}>t</button></div><button type="button" className="boton secundario" onClick={() => conPermiso('bajó', bajar)}>Bajar Excel</button><button type="button" className="boton secundario" onClick={() => conPermiso('imprimió', () => window.print())}>Imprimir</button></div>
+      </div>
+      {aviso && <p className="aviso-alerta" role="alert">{aviso}</p>}
+      <p className="ri-impreso">{empresa}, planta {planta}. Terminados, {nombreVerPT(ver)}. {f?.nombre ?? 'Todos los productos'}. {ver === 'proyeccion' ? `Plazo: ${textoTramoPT(v, tramo)}. ` : ''}{filtros ? `Filtros: ${filtros}. ` : ''}Libros al {fechaHoraBo(v.corte)}, hora de Bolivia, en {t ? 'toneladas' : 'kilos'}. {v.sinLeer.length ? `Fuentes sin leer: ${v.sinLeer.join(', ')}. ` : ''}No reemplaza un conteo ni un dictamen. Uso de Gerencia.</p>
+      <div className="ma-elegir" role="group" aria-label="Producto">{[{ id: '', nombre: 'Todos los productos' }, ...activos].map((y) => <button key={y.id} type="button" aria-pressed={(f?.id ?? '') === y.id} onClick={() => ir({ id: y.id })}>{y.nombre}</button>)}</div>
+      <label className="ri-elegir ri-seccion">Producto<select value={f?.id ?? ''} onChange={(e) => ir({ id: e.target.value })}><option value="">Todos los productos</option>{activos.map((y) => <option key={y.id} value={y.id}>{y.nombre}</option>)}</select></label>
+      {elegibles.length > activos.length && <Catalogo xs={elegibles} elegir={(y) => ir({ id: y })} />}
+      {f && <Producto f={f} {...p} />}
+      <div id="pt-vista" className="ri-guia"><div className="pc-accesos ri-detalles" role="group" aria-label="Vistas de Terminados">{VER_PT.map((y) => <button key={y.id} type="button" aria-pressed={ver === y.id} onClick={() => ir({ ver: y.id })}>{y.texto}</button>)}</div></div>
+      <label className="ri-elegir ri-seccion">Vista<select value={ver} onChange={(e) => ir({ ver: e.target.value as VerPT })}>{VER_PT.map((y) => <option key={y.id} value={y.id}>{y.texto}</option>)}</select></label>
+      {f && !conActividad(f) && <p className="pg-vacio" role="status">{f.nombre} no tiene saldo en libros{f.falta ? ' ni pedidos abiertos' : '. No se pudieron leer los pedidos'}.</p>}
+      {ver === 'decisiones' && !f && <Tarjetas fs={activos} {...p} />}
+      {ver === 'decisiones' && f && <Cuenta f={f} {...p} />}
+      {ver === 'proyeccion' && <Probar key={`${id}|${t}`} v={v} f={f} x={tramo} poner={plazo} {...p} />}
+      {xs.map((y) => <div key={y.id} className="ma-tabla">{y.id === 'lotes' && <Filtros v={v} id={f?.id ?? ''} x={x} poner={setX} kg={kg} />}<Cuadro x={y} {...p} /></div>)}
+      {v.negativos > 0 && !f && (ver === 'decisiones' || ver === 'existencias') && <p className="aviso-alerta">{n(v.negativos, 'lote tiene', 'lotes tienen')} saldo negativo por corregir y no entra en estos kilos.</p>}
       <Ficha f={v.fichas.find((y) => y.id === lote) ?? null} kg={kg} planta={planta} cerrar={() => setLote(null)} sinCosto />
     </div></AbrirLote>
   );

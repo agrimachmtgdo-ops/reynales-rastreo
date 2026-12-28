@@ -160,15 +160,17 @@ test('turnos: jefe faltante y turno en marcha se dicen; ninguna celda inventa un
   assert.ok(t.filas.every((x) => x[8]!.v !== 0));
 });
 
+/** Las mismas ventas, pero la segunda pide justo lo que hay en sacos. */
+const justo = { ...inventario, compromisos: inventario.compromisos!.map((c, i) => (i ? { ...c, por_reservar_kg: 4000, faltante_kg: 0, por_producir_kg: 0 } : c)) };
 test('disponible: suma variantes en su base, descuenta cada compromiso una vez y deja el granel aparte', () => {
-  const a = disponibles(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres).find((x) => x.producto === 'Producto A')!;
+  const a = disponibles(inventario.existencias!, justo.compromisos!, inventario.bases, inventario.nombres).find((x) => x.producto === 'Producto A')!;
   assert.deepEqual([a.liberado, a.comprometido, a.libre, a.granel], [9000, 7000, 2000, 17000]);
-  const i = indicadorDisponible(inventario);
+  const i = indicadorDisponible(justo);
   assert.deepEqual([i.valor, i.falta], [2000, 'validacion']);
-  assert.equal(disponibles(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres).find((x) => x.producto === 'Producto B')!.libre, 0, 'lo retenido no se vende');
+  assert.equal(disponibles(inventario.existencias!, justo.compromisos!, inventario.bases, inventario.nombres).find((x) => x.producto === 'Producto B')!.libre, 0, 'lo retenido no se vende');
 });
 test('disponible: la cuenta completa cierra y cada kilo está en un solo estado', () => {
-  const e = escalera(inventario.existencias!, inventario.compromisos!, inventario.bases, inventario.nombres);
+  const e = escalera(inventario.existencias!, justo.compromisos!, inventario.bases, inventario.nombres);
   assert.equal(e.total, 33000);
   assert.equal(e.total, e.retenido + e.analisis + e.produccion + e.otros + e.carga + e.reservado + e.sinReserva);
   assert.equal(e.sinReserva - e.granelLiberado - e.asignado, e.libre);
