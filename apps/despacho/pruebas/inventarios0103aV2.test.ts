@@ -119,7 +119,10 @@ test('Caso cerrado de 990.000 kg · todo el Resumen cuadra a la vez', () => {
 test('Avisos de insumos · solo lo que se compra, con su nombre tal como es', () => {
   const dia = (n: number) => new Date(Date.parse(HOY) - n * 86_400_000).toISOString().slice(0, 10), cs = ['hilum', 'ext'].flatMap((producto_id) => Array.from({ length: 30 }, (_, i) => ({ producto_id, fecha: dia(i + 1), kg: 1000, linea_id: 'lh' })));
   const as = asuntosInv(con([lote('materia_prima', 3000, { producto_id: 'hilum', producto: 'Soya ABC clara' }), lote('subproducto', 1500, { producto_id: 'ext', producto: 'Extraído de ejemplo' })], { consumos: cs }), String).filter((a) => a.id.startsWith('material-'));
-  assert.deepEqual(as.map((a) => a.titulo), ['Asegurar soya ABC clara']); assert.match(as[0]!.dato, /3 días al ritmo/);
+  // Sin dictamen ni uso autorizado no hay nada confirmado: es una decisión de Calidad, nunca una compra.
+  assert.deepEqual(as.map((a) => a.titulo), ['Decidir sobre soya ABC clara: nada confirmado para producir', 'Decidir sobre extraído de ejemplo: nada confirmado para producir']); assert.match(as[0]!.dato, /0 días con lo confirmado.*Si Calidad libera lo pendiente, 3 días/); assert.ok(as.every((a) => !a.responsable.includes('Compras')));
+  const sin = asuntosInv(con([lote('materia_prima', 3000, { producto_id: 'hilum', producto: 'Soya ABC clara' }), lote('subproducto', 1500, { producto_id: 'ext', producto: 'Extraído de ejemplo' })], { consumos: cs, detalle: null }), String).filter((a) => a.id.startsWith('material-'));
+  assert.deepEqual(sin.map((a) => a.titulo), ['Asegurar soya ABC clara'], 'si no se pudo leer Calidad, no se afirma que falte'); assert.match(sin[0]!.dato, /3 días al ritmo/);
 });
 
 // ───────── Ajustes de Gerencia sobre la revisión 2 ─────────
