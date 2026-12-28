@@ -6,6 +6,8 @@ Panel gerencial → Inventarios y Calidad → Terminados. Solo consulta: no libe
 
 - `repartoPT.ts`: el único reparto. Resumen, Terminados y Compromisos toman de `repartir` lo reservado, lo asignado, lo que falta envasar, lo que espera a Calidad y lo que falta producir.
 - `terminadosInv.ts`: una fila por producto base, sus entregas, sitios, lotes, asuntos y `proyectar`.
+- `respaldoPT.ts`: qué respalda a un lote y qué documentos pide su salida.
+- `planPT.ts`: el plan vigente contra cada entrega.
 - `rotacionPT.ts`: salidas netas, inventario medio y cobertura histórica.
 - `tablasPT.ts`: cada tabla una sola vez, para la pantalla, la impresión y el Excel (`/inicio/excel/terminados`).
 - `almacen.ts` e `inventariosServidor.ts`: la lectura. Con un conteo a ciegas, o sin saber si hay uno, no se consulta nada.
@@ -19,10 +21,14 @@ Producto base del catálogo → clase exacta, si tiene → presentación → ubi
 - **Reparto.** Primero las reservas formales, con su lote. Después los pedidos definidos, por fecha, prioridad y número. Los pedidos sin clase o presentación van al final y solo como escenario. Un kilo está en un solo lugar.
 - **Clases.** Solo sirve la clase pedida. C-1:C-2 y C-2:C-1 son distintas.
 - **Libre.** Confirmado es lo que nadie puede reclamar. Lo que podría tomar un pedido sin especificar deja el libre en un rango, con su causa. No se suma el máximo de dos clases.
-- **Despacho.** Asignado en libros no es despachable: pide análisis registrado, certificado emitido y conteo físico vigente. Lo que falta se nombra.
-- **Fechas.** Si la fecha del pedido en el módulo de Existencias es la primera carga, el pedido se reparte por su cronograma. Si es el fin del plazo, se respeta esa fecha y se avisa lo que el cronograma pide antes. Lo ya cargado cubre las primeras entregas.
+- **Fechas.** Manda el cronograma vigente del pedido, entrega por entrega. El vencimiento contractual va en su propia columna y vale como fecha solo si el pedido no tiene cronograma. Cada camión descuenta la entrega a la que pertenece, una sola vez: una entrega cargada antes que otra no tapa a la que sigue pendiente. Lo que el pedido debe por encima de su cronograma queda «Sin fecha» y no entra en ningún plazo.
+- **Alertas.** Una por pedido, fecha de entrega y área, con los kilos de esa entrega. La siguiente acción dice los kilos de su fecha y aparte los de las otras. Definir un pedido se hace una vez: van sus entregas que ya se deben y la próxima; las demás se nombran, sin sumarlas.
+- **Despacho.** Dice «Por comprobar» mientras falte algo. Pide: conteo físico vigente, solo hasta lo contado, y el mismo saco no respalda a dos entregas; un análisis que cubra el último ingreso; el certificado, si el pedido lo exige; y los documentos de salida que pide su expediente. Es una lectura: no bloquea ni libera.
+- **Respaldo de Calidad.** Análisis propio posterior al último ingreso; análisis propio que puede no cubrirlo; análisis de origen aceptado; análisis de origen por aceptar; y sin respaldo. El de origen vale solo con la cadena completa, vigente, y la aceptación expresa de Calidad.
 - **Plazos.** N días es hoy y los N−1 siguientes. Lo vencido va aparte y también se debe.
-- **Producir.** Lo que falta después de envasar y de lo que libere Calidad. El plan no se resta de esa cifra: solo de lo que falta programar. Un pedido sin especificar no entra, porque no se sabe qué producir.
+- **Producir.** Lo que falta después de envasar y de lo que libere Calidad. Un pedido sin especificar no entra, porque no se sabe qué producir.
+- **Plan.** Cubre una entrega solo si es del mismo producto, de la misma clase y de un día anterior. Lo del mismo día queda por confirmar, porque el plan no guarda la hora; lo posterior llega tarde; y lo que no dice la clase se nombra sin contarlo. Cada kilo del plan se usa una vez. La producción de hoy no se cuenta: una parte ya puede estar en el saldo.
+- **Filtros.** Producto, clase, presentación, ubicación, Calidad, unidad y período viven en la dirección y viajan al Excel. Un cuadro que no cambia con un filtro lo dice en su nota. Un pedido que no dice su clase se queda en la lista, marcado.
 - **Envasar.** Solo lo liberado a granel. Bultos completos; el remanente queda a granel. El ERP no tiene capacidad de envasado: no se muestran horas ni brecha.
 - **Calidad.** Pendiente de dictamen y liberado sin análisis visible son dos cifras. Dictamen, análisis, certificado, restricciones y vigencia van por separado.
 - **Silos.** Uno por uno. El exceso de uno no se compensa con el espacio de otro. Una capacidad del catálogo se rotula de referencia.
@@ -33,7 +39,8 @@ Producto base del catálogo → clase exacta, si tiene → presentación → ubi
 
 - Capacidad de envasado y sus turnos.
 - Cantidad que cubre un análisis.
-- Hora de llegada de la producción planificada.
+- La aceptación expresa de Calidad del análisis de un lote de origen: por eso esos lotes quedan «Por comprobar».
+- La hora y la presentación de la producción planificada, y el tiempo de dictamen y de envasado.
 - Constancia de que un día sin salidas fue comprobado.
 - Un umbral aprobado para llamar inmovilizado a un lote: se ordenan por días y no se clasifican.
 - Capacidad de silos comprobada en planta.

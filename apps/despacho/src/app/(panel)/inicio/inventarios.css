@@ -193,6 +193,8 @@
 .pt .ma-ficha dl > div:nth-child(n + 3) dd { font-size: 14.5px; }
 /* Un nombre largo baja de renglón: en una columna angosta no tapa a la siguiente. */
 .pt td .ri-ver { white-space: normal; text-align: inherit; }
+/* La cifra no se parte antes de su unidad: la columna toma el ancho de «11.500 kg». */
+.ma.pt td > .pg-tono { overflow-wrap: break-word; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
 .pt-catalogo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
 .pt-catalogo > div { display: flex; flex-wrap: wrap; gap: 8px; }

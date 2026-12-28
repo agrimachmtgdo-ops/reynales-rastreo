@@ -4,6 +4,7 @@
  * Orden: cada kilo se usa una vez; primero las entregas definidas, por fecha, prioridad y documento; después, sobre lo que queda, lo que podrían tomar las que no están definidas.
  */
 import type { Compromiso, Existencia } from '../existencias.ts';
+import type { CuotaPT } from './almacen.ts';
 
 const k = (v: unknown) => Math.max(0, Number(v) || 0), T = 0.0005;
 /** Los decimales de la base son exactos; los de la máquina no. */
@@ -46,8 +47,8 @@ export function repartir(ex: Existencia[], cs: Compromiso[], bases: Map<string, 
   };
   const pedidos = cs.filter((c) => k(c.reservado_kg) + k(c.por_reservar_kg) > T).map((c): Repartido => {
     const clave = claveDe(c), pide = limpio(k(c.reservado_kg) + k(c.por_reservar_kg)), cuotas = x.cuotas?.get(clave), malo = Math.min(k(c.reservado_kg), x.riesgo?.get(clave) ?? 0), ts: Tramo[] = [];
-    // Las cuotas cubren lo pendiente en orden. Lo que pasa de ellas no tiene fecha: queda por calendarizar.
-    if (cuotas?.length) { let queda = pide; for (const q of cuotas) { const kg = limpio(Math.min(queda, q.kg)); if (kg > T) ts.push({ ...q, kg }); queda = limpio(queda - kg); } if (queda > T) ts.push({ fecha: null, kg: queda }); } else ts.push({ fecha: c.fecha, kg: pide });
+    // Las entregas del cronograma cubren lo pendiente en orden. Lo que pasa de ellas no tiene fecha: queda por calendarizar.
+    if (cuotas) { let queda = pide; for (const q of cuotas) { const kg = limpio(Math.min(queda, q.kg)); if (kg > T) ts.push({ ...q, kg }); queda = limpio(queda - kg); } if (queda > T) ts.push({ fecha: null, kg: queda }); } else ts.push({ fecha: c.fecha, kg: pide });
     let buena = limpio(k(c.reservado_kg) - malo), mala = malo;
     return { clave, c, definido: !porValidar(c, bases).length, tramos: ts.map((t): Parcial => { const reserva = limpio(Math.min(t.kg, buena)); buena = limpio(buena - reserva); const riesgo = limpio(Math.min(t.kg - reserva, mala)); mala = limpio(mala - riesgo); return { ...t, reserva, riesgo, listo: [], granel: [], espera: [], producir: limpio(t.kg - reserva - riesgo) }; }) };
   });
@@ -87,13 +88,11 @@ export function repartir(ex: Existencia[], cs: Compromiso[], bases: Map<string, 
 }
 export const kgDe = total;
 
-/** Lo que falta de cada entrega del cronograma: lo ya cargado cubre las primeras. */
-export function cuotasPendientes(cuotas: { numero: number; kg: number; carga: string | null; entrega: string }[], cargado: number): Required<Tramo>[] {
-  let queda = cargado;
-  return cuotas.flatMap((q) => { const usa = Math.min(queda, q.kg), kg = limpio(q.kg - usa); queda = limpio(queda - usa); return kg > T ? [{ numero: q.numero, kg, carga: q.carga, fecha: q.entrega }] : []; }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero);
-}
 /**
- * El módulo de existencias pone una sola fecha por pedido: la primera carga pendiente o, si no hay ninguna planificada, el fin del plazo.
- * Con la primera, el contrato entero parecería vencer ese día, así que se reparte por el cronograma. Con el fin del plazo se deja, y las entregas que el cronograma pide antes se avisan aparte.
+ * Lo que falta de cada entrega vigente del cronograma. Cada camión descuenta la suya, una sola vez: una entrega cargada antes que otra no tapa a la que sigue pendiente.
+ * `cargado` es lo cargado de todo el pedido: lo que no dice a qué entrega corresponde cubre las primeras.
  */
-export const usaCronograma = (fecha: string, final: string, pendientes: Tramo[]) => fecha !== final && pendientes.length > 0;
+export function cuotasPendientes(cuotas: Pick<CuotaPT, 'numero' | 'kg' | 'carga' | 'entrega' | 'cargado' | 'cumplida'>[], cargado: number): Required<Tramo>[] {
+  let suelto = Math.max(0, limpio(cargado - cuotas.reduce((s, q) => s + q.cargado, 0)));
+  return [...cuotas].sort((a, b) => a.entrega.localeCompare(b.entrega) || a.numero - b.numero).flatMap((q) => { const debe = q.cumplida ? 0 : Math.max(0, limpio(q.kg - q.cargado)), usa = Math.min(suelto, debe), kg = limpio(debe - usa); suelto = limpio(suelto - usa); return kg > T ? [{ numero: q.numero, kg, carga: q.carga, fecha: q.entrega }] : []; });
+}

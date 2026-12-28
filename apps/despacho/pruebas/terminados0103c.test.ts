@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Compromiso, Existencia } from '../src/lib/existencias.ts';
 import { resumenInv, seccionesInv, terminadosPT } from '../src/lib/panel/inventarios.ts';
-import { cuotasPendientes, kgDe, repartir } from '../src/lib/panel/repartoPT.ts';
+import { kgDe, repartir } from '../src/lib/panel/repartoPT.ts';
 import { NOMBRE_LINEA } from '../src/lib/panel/resumenInv.ts';
 import { SIN_FILTRO_PT, hojasPT, leerTramo, lotesPT, tablasPT, tramoInicial } from '../src/lib/panel/tablasPT.ts';
 import { VER_PT, bultos, leerVerPT, proyectar, topeDe, type FilaPT } from '../src/lib/panel/terminadosInv.ts';
@@ -31,35 +31,34 @@ test('cada kilo de un pedido está en un solo lugar y ningún lote se reparte do
 test('harina: preparado, por envasar y pendiente por fecha; producir depende de cuánto libere Calidad', () => {
   const f = de(H), e = (v: string) => f.entregas.find((x) => x.venta === v)!; assert.deepEqual([e('PED-EP-1').reserva, e('PED-EP-2').listo, e('PED-EP-2').envasar, e('PED-EP-3').envasar], [1000, 500, 39500, 40500]);
   assert.deepEqual([pr(f, { libera: 0 }).requerida, pr(f).requerida, pr(f, { libera: 12000 }).requerida, pr(f, { libera: 999999 }).requerida], [49500, 29500, 37500, 29500], 'sin liberar, liberando todo y en parte');
-  const p = pr(f); assert.deepEqual([p.anterior, p.tramo, p.acumulado, p.preparado, p.envasar], [1000, 130000, 131000, 1500, 80000]); assert.deepEqual([p.plan, p.brecha], [18000, 11500], 'el plan solo baja lo que falta programar'); assert.equal(p.cierta, '2027-03-12');
+  const p = pr(f); assert.deepEqual([p.anterior, p.tramo, p.acumulado, p.preparado, p.envasar], [1000, 130000, 131000, 1500, 80000]); assert.deepEqual([p.plan!.aTiempo, p.brecha], [18000, 11500], 'el plan solo baja lo que falta programar'); assert.equal(p.cierta, '2027-03-12');
   assert.equal(f.cuenta!.reserva, 1000, 'lo que ya se cargó no vuelve a restarse'); assert.equal(f.entregas.find((x) => x.venta === 'PED-EP-1')!.cargado, 4000);
 });
-test('soya: una clase no cubre a otra, tampoco la inversa; una entrega fuera de 7 días entra en 15', () => {
+test('soya: una clase no cubre a otra, tampoco la inversa; sus entregas parciales entran cada una en su fecha', () => {
   const f = de(L), k = (n: string) => f.clases.find((x) => x.clase === n)!; assert.deepEqual([k('C-1:C-2').kg, k('C-2:C-1').kg, k('C-3').faltante, k('C-1').faltante], [5000, 9000, 56000, 0]);
-  assert.deepEqual([pr(f).producir, proyectar(f, a15).producir], [0, 56000]); assert.equal(topeDe(HOY, 1), HOY, 'hoy es un día'); assert.equal(topeDe(HOY, 7), '2027-03-16', 'siete días son hoy y los seis que siguen');
+  assert.deepEqual([pr(f, { hasta: HOY }).producir, pr(f).producir, proyectar(f, a15).producir], [16000, 56000, 56000]); assert.equal(topeDe(HOY, 1), HOY, 'hoy es un día'); assert.equal(topeDe(HOY, 7), '2027-03-16', 'siete días son hoy y los seis que siguen');
 });
 test('un pedido sin clase ni presentación deja lo libre en un rango, con su causa, y no entra en lo que hay que producir', () => {
   const f = de(L); assert.deepEqual([f.libre, f.validar], [{ min: 0, max: 44000 }, true]); assert.match(f.limites[0]!.que, /PED-EP-5 no dice la clase ni la presentación/);
   for (const x of f.clases.filter((y) => !y.falta)) assert.ok(x.libre.min === 0 && x.libre.max <= x.kg); const cero = proyectar(f, a15), veinte = proyectar(f, { ...a15, acepta: 20000 }); assert.deepEqual([cero.sinEspecificar, cero.posible, cero.sinCubrir, cero.libre], [45000, 44000, 45000, 44000]); assert.deepEqual([veinte.sinCubrir, veinte.libre, veinte.requerida], [25000, 24000, cero.requerida]);
   assert.equal(proyectar(f, { ...a15, acepta: 1e9 }).sinCubrir, 1000, 'nunca acepta más de lo que hay preparado');
 });
-test('el contrato no se atribuye entero a la primera carga; si la fecha es el fin del plazo, se avisa lo que el cronograma pide antes', () => {
+test('el contrato no se atribuye entero a la primera carga: manda el cronograma, y el vencimiento contractual va aparte', () => {
   const f = de(L); assert.deepEqual(f.entregas.filter((e) => e.venta === 'PED-EP-5').map((e) => [e.fecha, e.kg]), [['2027-03-05', 15000], ['2027-03-10', 15000], ['2027-03-11', 15000], ['2027-04-09', 105000]]);
-  const p = f.pedidos.find((x) => x.venta === 'PED-EP-4')!; assert.deepEqual([p.entregas.length, p.fecha, p.antes.map((x) => x.kg)], [1, '2027-03-18', [20000, 40000]]); assert.ok(t.asuntos.some((x) => x.id.startsWith('cronograma-') && x.nivel === 2));
-  assert.deepEqual(cuotasPendientes([{ numero: 1, kg: 100, carga: null, entrega: '2027-01-01' }, { numero: 2, kg: 100, carga: null, entrega: '2027-01-02' }], 130).map((x) => [x.numero, x.kg]), [[2, 70]], 'lo cargado cubre las primeras entregas');
+  const p = f.pedidos.find((x) => x.venta === 'PED-EP-4')!; assert.deepEqual([p.entregas.map((e) => [e.fecha, e.kg, e.segun]), p.final], [[['2027-03-08', 20000, 'cronograma'], ['2027-03-12', 40000, 'cronograma']], '2027-03-18']);
 });
 test('despachar hoy exige respaldo: asignado en libros no es comprobado', () => {
-  const h = de(H).hoy!; assert.deepEqual([h.debe, h.kg, h.comprobado], [41000, 1500, 0]); assert.deepEqual(h.faltan, ['análisis registrado', 'certificado emitido', 'conteo físico vigente']);
-  const s = de(L); assert.deepEqual([s.hoy!.debe, s.hoy!.sinDefinir], [30000, 30000]); assert.deepEqual(s.entregas.find((e) => e.venta === 'PED-EP-4')!.evidencia, { kg: 4000, comprobado: 4000, faltan: [] }, 'con análisis, certificado y conteo sí');
-  const cal = c.almacen.calidad!, papel = con({ calidad: { ...cal, certificados: new Map([[c.lote('EP-HS').id, { numero: 'CC-EP-2', emitido: null }]]) } }); assert.deepEqual(de(H, papel).hoy!.faltan, ['análisis registrado', 'conteo físico vigente'], 'un certificado solo no libera');
+  const h = de(H).hoy!; assert.deepEqual([h.debe, h.kg, h.comprobado], [41000, 1500, 0]); assert.deepEqual([h.faltan, h.docs], [['conteo físico vigente', 'que Calidad acepte el análisis de origen'], ['factura']]);
+  const s = de(L); assert.deepEqual([s.hoy!.debe, s.hoy!.sinDefinir], [50000, 30000]); assert.deepEqual(s.entregas.find((e) => e.venta === 'PED-EP-4')!.evidencia, { kg: 4000, producto: 3950, comprobado: 3950, corto: 50, docs: [], faltan: [] }, 'solo lo contado');
+  const cal = c.almacen.calidad!, papel = con({ calidad: { ...cal, certificados: new Map([[c.lote('EP-HS').id, { numero: 'CC-EP-2', emitido: null }]]) } }); assert.deepEqual(de(H, papel).hoy!.faltan, h.faltan, 'un certificado solo no libera');
 });
 test('Calidad: liberado sin análisis y pendiente de dictamen son dos cifras; un silo no compensa a otro', () => {
-  assert.deepEqual([de(H).sinAnalisis, de(H).sinLiberar], [1500, 20000]); const ts = tablasPT(t, 'calidad', de(H).id), silos = ts.find((x) => x.id === 'silos')!, total = silos.filas.at(-1)!; assert.deepEqual([total[1]!.kg, total[4]!.kg, total[5]!.kg], [100000, 28500, 14500]); assert.match(ts.find((x) => x.id === 'dictamenes')!.nota!, /1\.500 kg están liberados sin un análisis registrado: es otra cosa que los 20\.000 kg/);
+  assert.deepEqual([de(H).sinAnalisis, de(H).sinLiberar], [1500, 20000]); const ts = tablasPT(t, 'calidad', de(H).id), silos = ts.find((x) => x.id === 'silos')!, total = silos.filas.at(-1)!; assert.deepEqual([total[1]!.kg, total[4]!.kg, total[5]!.kg], [100000, 28500, 14500]); assert.match(ts.find((x) => x.id === 'dictamenes')!.nota!, /1\.500 kg están liberados sin un análisis propio: es otra cosa que los 20\.000 kg/);
   assert.ok(ts.some((x) => x.id === 'politica' && x.filas.length >= 2)); assert.deepEqual(t.asuntos.slice(0, 2).map((x) => x.id.split('-')[0]), ['exceso', 'sin']); assert.ok(t.asuntos.every((x, i) => !i || x.nivel >= t.asuntos[i - 1]!.nivel));
 });
 test('envasado: bultos completos y remanente; sin capacidad de envasado no se inventan horas', () => {
   assert.deepEqual([bultos(12030, 50), bultos(2500, 1200), bultos(10, null), bultos(0.3 * 3, 0.3)], [{ completos: 240, resto: 30 }, { completos: 2, resto: 100 }, null, { completos: 3, resto: 0 }]);
-  const x = tablasPT(t, 'pedidos', '').find((y) => y.id === 'envasado')!; assert.deepEqual(x.filas.map((f) => [f[0]!.t, f[4]!.kg, f[5]!.kg]), [['PED-EP-2', 39500, 39500], ['PED-EP-3', 90000, 40500], ['PED-EP-4', 56000, 0]]); assert.ok(x.filas.every((f) => f.at(-1)!.t === 'Sin capacidad verificada'));
+  const x = tablasPT(t, 'pedidos', '').find((y) => y.id === 'envasado')!; assert.deepEqual(x.filas.map((f) => [f[0]!.t, f[4]!.kg, f[5]!.kg]), [['PED-EP-4', 16000, 0], ['PED-EP-2', 39500, 39500], ['PED-EP-3', 90000, 40500], ['PED-EP-4', 40000, 0]]); assert.ok(x.filas.every((f) => f.at(-1)!.t === 'Sin capacidad verificada'));
 });
 test('rotación: salidas netas de devoluciones, desde el día siguiente al inventario inicial; edad y turno por vencimiento', () => {
   const q = de(L).rotacion!, z = q.find((x) => x.clase === null)!, uno = q.find((x) => x.clase === 'C-1')!; assert.deepEqual([z.desde, z.hasta, z.dias, z.despachado, z.conSalida, z.facturado], ['2027-02-09', '2027-03-09', 29, 10000, 1, 12000]); assert.equal(uno.facturado, null); assert.ok(Math.abs(uno.cobertura! - 87) < 1e-9);
@@ -67,7 +66,7 @@ test('rotación: salidas netas de devoluciones, desde el día siguiente al inven
   assert.equal(de(H, con({ terminados: { ...c.almacen.terminados!, movimientos: null } })).rotacion, null);
 });
 test('una fuente que falta se nombra y no se vuelve cero', () => {
-  const sin = con({ terminados: { pedidos: null, reservas: null, movimientos: null, facturado: null } }); assert.deepEqual(sin.sinLeer.slice(-4), ['Cronograma de los pedidos', 'Reservas formales', 'Salidas de producto terminado', 'Facturación']); assert.match(tablasPT(sin, 'pedidos', '').find((x) => x.id === 'reservas')!.vacio, /sin dato, no es ninguna/); assert.match(tablasPT(sin, 'rotacion', '').find((x) => x.id === 'rotacion')!.vacio, /no es cero/);
+  const sin = con({ terminados: { pedidos: null, reservas: null, movimientos: null, facturado: null, origenes: null } }); assert.deepEqual(sin.sinLeer.slice(-5), ['Cronograma de los pedidos', 'Reservas formales', 'Salidas de producto terminado', 'Facturación', 'Origen de los lotes envasados']); assert.match(tablasPT(sin, 'pedidos', '').find((x) => x.id === 'reservas')!.vacio, /sin dato, no es ninguna/); assert.match(tablasPT(sin, 'rotacion', '').find((x) => x.id === 'rotacion')!.vacio, /no es cero/);
   const ciega = con({}, { compromisos: null }); assert.deepEqual([de(H, ciega).hoy, de(H, ciega).falta, ciega.total.validar], [null, null, true]); assert.match(tablasPT(ciega, 'pedidos', '')[0]!.vacio, /No se pudieron leer los pedidos/);
   assert.equal(de('Otro terminado de ejemplo').kg, 0, 'el que no tiene actividad se puede consultar'); assert.ok(!tablasPT(t, 'decisiones', '').some((x) => JSON.stringify(x).includes('Otro terminado')));
 });

@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useEmpresa } from '@/componentes/EmpresaContexto';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
-import { ESTADOS_PT, SIN_FILTRO_PT, despachoDe, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
-import { TRAMOS_PT, VER_PT, conActividad, proyectar, textoLimite, type FilaPT, type TerminadosVista, type VerPT } from '@/lib/panel/terminadosInv';
+import { ESTADOS_PT, SIN_FILTRO_PT, despachoDe, filtrosPT, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
+import { TRAMOS_PT, VER_PT, conActividad, proyectar, textoLimite, textoPaso, type FilaPT, type TerminadosVista, type VerPT } from '@/lib/panel/terminadosInv';
 import { Ficha } from './ComposicionInv';
 import { AbrirLote, Caja, Linea, Lote, Retirado, Tabla, enUnidad as conUnidad, formato, n, useVigencia, type Kg } from './PiezasInv';
 
@@ -26,7 +26,7 @@ const Cuadro = ({ x, ver, ...p }: { x: TablaPT; ver?: ReactNode } & Pinta) => <C
 /** Las cuatro respuestas de un producto: qué se puede vender, qué se puede cargar hoy, qué lo impide y qué sigue. */
 function Respuestas({ f, ...p }: { f: FilaPT } & Pinta) {
   const l = f.limites[0], s = f.pasos[0];
-  return <dl><div><dt>Libre confirmado</dt><dd><Celda c={libreDe(f)} {...p} /></dd></div><div><dt>Despacho verificable hoy</dt><dd><Celda c={despachoDe(f.hoy)} {...p} /></dd></div><div><dt>Principal impedimento</dt><dd>{l ? <>{enUnidad(textoLimite(l), p.t)}<small className="ri-bajo">Responsable: {l.quien}</small></> : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros'}</dd></div><div><dt>Siguiente acción</dt><dd>{s ? <>{enUnidad(s.que, p.t)}<small className="ri-bajo">{s.quien}{s.fecha ? `. Entrega del ${fechaBo(s.fecha)}` : ''}</small></> : 'Ninguna'}</dd></div></dl>;
+  return <dl><div><dt>Libre confirmado</dt><dd><Celda c={libreDe(f)} {...p} /></dd></div><div><dt>Despacho verificable hoy</dt><dd><Celda c={despachoDe(f.hoy)} {...p} /></dd></div><div><dt>Principal impedimento</dt><dd>{l ? <>{enUnidad(textoLimite(l), p.t)}<small className="ri-bajo">Responsable: {l.quien}</small></> : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros'}</dd></div><div><dt>Siguiente acción</dt><dd>{s ? <>{enUnidad(textoPaso(s), p.t)}<small className="ri-bajo">{s.quien}</small></> : 'Ninguna'}</dd></div></dl>;
 }
 /** El producto elegido queda a la vista mientras se recorren las seis vistas. */
 const Producto = ({ f, ...p }: { f: FilaPT } & Pinta) => <section className="ma-ficha" aria-label={f.nombre}><div><small>{f.catalogo ? `En el catálogo: ${f.catalogo}` : 'Producto terminado'}</small><h2>{f.nombre}</h2><p><strong>{p.kg(f.kg)}</strong> en libros. Sin liberar: {p.kg(f.sinLiberar)}</p></div><Respuestas f={f} {...p} /></section>;
@@ -38,7 +38,7 @@ function Cuenta({ f, ...p }: { f: FilaPT } & Pinta) {
   return (
     <div className="rg-dos">
       <Caja id="pt-cuenta" titulo="De los libros a lo libre">{c ? <dl><Linea t="En libros">{kg(f.kg)}</Linea><Linea t="Sin liberar">− {kg(f.sinLiberar)}</Linea><Linea t="A granel, liberado y por envasar">− {kg(c.granel)}</Linea><Linea t="Con reserva formal">− {kg(c.reserva)}</Linea><Linea t="Asignado a pedidos definidos">− {kg(c.asignado)}</Linea>{c.condicionado > 0 && <Linea t="Lo que podría tomar un pedido sin especificar" tono="atencion">− {kg(c.condicionado)}</Linea>}<Linea t={<strong>Libre para ventas nuevas</strong>}><Celda c={libreDe(f)} {...p} /></Linea>{c.carga > 0 && <Linea t="Aparte, ya en un camión">{kg(c.carga)}</Linea>}</dl> : <p className="pg-vacio">No se puede separar: faltan las existencias o los pedidos.</p>}</Caja>
-      <Caja id="pt-pasos" titulo="Qué lo limita y qué decidir">{!f.limites.length && !f.pasos.length && <p className="pg-vacio">Nada por decidir.</p>}<dl>{f.limites.map((x) => <Linea key={x.que} t={x.quien}>{enUnidad(textoLimite(x), t)}</Linea>)}</dl>{f.pasos.length > 0 && <><p className="pg-nota">Decisiones, la entrega más próxima primero</p><ol className="pt-pasos">{f.pasos.map((x) => <li key={x.que}><strong>{x.quien}:</strong> {enUnidad(x.que, t)}{x.fecha ? `. Entrega del ${fechaBo(x.fecha)}` : ''}</li>)}</ol></>}</Caja>
+      <Caja id="pt-pasos" titulo="Qué lo limita y qué decidir">{!f.limites.length && !f.pasos.length && <p className="pg-vacio">Nada por decidir.</p>}<dl>{f.limites.map((x) => <Linea key={x.que} t={x.quien}>{enUnidad(textoLimite(x), t)}</Linea>)}</dl>{f.pasos.length > 0 && <><p className="pg-nota">Decisiones, la entrega más próxima primero</p><ol className="pt-pasos">{f.pasos.map((x) => <li key={x.que}><strong>{x.quien}:</strong> {enUnidad(textoPaso(x), t)}</li>)}</ol></>}</Caja>
     </div>
   );
 }
@@ -54,17 +54,19 @@ function Probar({ v, f, x, poner, kg, t }: { v: TerminadosVista; f: FilaPT | nul
         {x.clave === 'rango' && <><label>Desde<input type="date" value={x.desde} max={x.hasta} onChange={(e) => e.target.value && poner({ ...x, desde: e.target.value, hasta: e.target.value > x.hasta ? e.target.value : x.hasta })} /></label><label>Hasta<input type="date" value={x.hasta} min={x.desde} onChange={(e) => e.target.value && e.target.value >= x.desde && poner({ ...x, hasta: e.target.value })} /></label></>}
         {max && max.espera > 0 && campo(`Calidad libera, ${t ? 't' : 'kg'}`, 'libera', max.espera, `Todo: ${kg(max.espera)}`)}{max && max.posible > 0 && campo(`El pedido sin especificar acepta, ${t ? 't' : 'kg'}`, 'acepta', max.posible, '0')}
       </div>}
-      {r && r.acumulado > 0 && <dl aria-live="polite"><Linea t="Se debe hasta esa fecha">{kg(r.acumulado)}{r.anterior > 0 && <small className="ri-bajo">{kg(r.anterior)} ya vencidos o de antes</small>}</Linea><Linea t="Preparado para pedidos definidos">{kg(r.preparado)}</Linea><Linea t="Ya existe: falta envasar">{kg(r.envasar)}</Linea><Linea t="Se usa de lo que liberaría Calidad" tono={r.liberado > 0 ? 'atencion' : undefined}>{kg(r.liberado)}</Linea><Linea t={<strong>Hay que producir</strong>} tono={r.requerida > 0 ? 'alerta' : undefined}>{kg(r.requerida)}<small className="ri-bajo">{r.plan === null ? 'No se pudo leer el plan' : `En el plan vigente: ${kg(r.plan)}. Falta programar: ${kg(r.brecha)}`}</small></Linea>
+      {r && r.acumulado > 0 && <dl aria-live="polite"><Linea t="Se debe hasta esa fecha">{kg(r.acumulado)}{r.anterior > 0 && <small className="ri-bajo">{kg(r.anterior)} ya vencidos o de antes</small>}</Linea><Linea t="Preparado para pedidos definidos">{kg(r.preparado)}</Linea><Linea t="Ya existe: falta envasar">{kg(r.envasar)}</Linea><Linea t="Se usa de lo que liberaría Calidad" tono={r.liberado > 0 ? 'atencion' : undefined}>{kg(r.liberado)}</Linea><Linea t={<strong>Hay que producir</strong>} tono={r.requerida > 0 ? 'alerta' : undefined}>{kg(r.requerida)}<small className="ri-bajo">{r.plan === null ? 'No se pudo leer el plan' : `El plan trae antes de cada entrega: ${kg(r.plan.aTiempo)}. Sin cubrir a tiempo: ${kg(r.brecha)}`}</small></Linea>
         {r.sinEspecificar > 0 && <><Linea t="Del pedido sin especificar, sin cubrir" tono="atencion">{kg(r.sinCubrir)}<small className="ri-bajo">Va aparte: no se sabe qué producir</small></Linea><Linea t="Quedaría libre para otros">{kg(r.libre)}</Linea></>}</dl>}
     </Caja>
   );
 }
 
+/** Las clases y presentaciones que hay o que alguien pide. */
+const opciones = (v: TerminadosVista, id: string, k: 'clase' | 'presentacion' | 'lugar') => { const ls = v.fichas.filter((l) => !id || l.base === id), es = v.filas.filter((f) => !id || f.id === id).flatMap((f) => f.entregas); return [...new Set(k === 'lugar' ? ls.map((l) => l.donde) : k === 'clase' ? [...ls.map((l) => l.clase), ...es.flatMap((e) => (e.definido ? [e.clase] : []))] : [...ls.map((l) => l.presentacion), ...es.flatMap((e) => e.presentacion ?? [])])].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); };
 function Filtros({ v, id, x, poner, kg }: { v: TerminadosVista; id: string; x: FiltroPT; poner: (x: FiltroPT) => void; kg: Kg }) {
-  const suyos = v.fichas.filter((l) => !id || l.base === id), xs = lotesPT(v, id, x), hay = Object.values(x).some(Boolean);
-  const elegir = (t: string, k: 'clase' | 'presentacion' | 'lugar', de: 'clase' | 'presentacion' | 'donde') => { const ops = [...new Set([...suyos.map((l) => l[de]), x[k]])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); return ops.length > 1 || x[k] ? <label className="ri-elegir">{t}<select value={x[k]} onChange={(e) => poner({ ...x, [k]: e.target.value })}><option value="">Todas</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</select></label> : null; };
+  const xs = lotesPT(v, id, x), hay = filtrosPT(x).length > 0;
+  const elegir = (t: string, k: 'clase' | 'presentacion' | 'lugar') => { const ops = [...new Set([...opciones(v, id, k), x[k]])].filter(Boolean); return ops.length > 1 || x[k] ? <label className="ri-elegir">{t}<select value={x[k]} onChange={(e) => poner({ ...x, [k]: e.target.value })}><option value="">Todas</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</select></label> : null; };
   return (
-    <div className="ri-filtros">{elegir('Clase', 'clase', 'clase')}{elegir('Presentación', 'presentacion', 'presentacion')}{elegir('Ubicación', 'lugar', 'donde')}<label className="ri-elegir">Calidad y reservas<select value={x.estado} onChange={(e) => poner({ ...x, estado: e.target.value })}>{ESTADOS_PT.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}</select></label>
+    <div className="ri-filtros">{elegir('Clase', 'clase')}{elegir('Presentación', 'presentacion')}{elegir('Ubicación', 'lugar')}<label className="ri-elegir">Calidad y reservas<select value={x.estado} onChange={(e) => poner({ ...x, estado: e.target.value })}>{ESTADOS_PT.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}</select></label>
       <p aria-live="polite">{hay ? 'En los lotes de este filtro' : 'En libros'}<strong>{kg(Math.round(xs.reduce((s, l) => s + l.kg, 0) * 1e6) / 1e6)}</strong><small>{n(xs.length, 'lote', 'lotes')}</small></p>{hay && <button type="button" className="boton secundario" onClick={() => poner(SIN_FILTRO_PT)}>Quitar filtros</button>}</div>
   );
 }
@@ -82,19 +84,19 @@ export default function TerminadosInv({ v, inicial, planta, compromisos }: { v: 
   useEffect(() => { if (retirado) { setLote(null); refresh(); } }, [retirado, refresh]);
   useEffect(() => { const antes = () => document.documentElement.toggleAttribute('data-ri-no-imprimir', !reciente()), despues = () => document.documentElement.removeAttribute('data-ri-no-imprimir'); window.addEventListener('beforeprint', antes); window.addEventListener('afterprint', despues); return () => { despues(); window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', despues); }; }, [reciente]);
   if (vigencia !== 'si') return <Retirado vigencia={vigencia} reintentar={() => { void comprobar(); refresh(); }} />;
-  const f = v.filas.find((y) => y.id === id) ?? null, elegibles = v.filas.filter((y) => y.id !== 'sin-producto'), activos = elegibles.filter((y) => conActividad(y) || y.id === id), parametros = (p: string, w: VerPT, enT: boolean, y: TramoPT): Record<string, string> => ({ ...(p ? { producto: p } : {}), ...(w !== 'decisiones' ? { ver: w } : {}), ...(enT ? { unidad: 't' } : {}), ...(y.clave !== tramoInicial(v.hoy).clave ? { tramo: y.clave } : {}), ...(y.clave === 'rango' ? { tdesde: y.desde, thasta: y.hasta } : {}), ...(y.libera !== null ? { libera: String(y.libera) } : {}), ...(y.acepta ? { acepta: String(y.acepta) } : {}) });
-  // La dirección guarda producto, vista, unidad y plazo: al actualizar o volver se abre lo mismo.
-  const anotar = (p: string, w: VerPT, enT: boolean, y: TramoPT) => { const u = new URL(window.location.href); for (const k of ['producto', 'ver', 'unidad', 'tramo', 'tdesde', 'thasta', 'libera', 'acepta', 'presentacion', 'lugar', 'filtro']) u.searchParams.delete(k); for (const [k, q] of Object.entries(parametros(p, w, enT, y))) u.searchParams.set(k, q); window.history.replaceState(null, '', u); };
+  const f = v.filas.find((y) => y.id === id) ?? null, elegibles = v.filas.filter((y) => y.id !== 'sin-producto'), activos = elegibles.filter((y) => conActividad(y) || y.id === id), parametros = (p: string, w: VerPT, enT: boolean, y: TramoPT, q: FiltroPT): Record<string, string> => ({ ...(p ? { producto: p } : {}), ...(w !== 'decisiones' || filtrosPT(q).length ? { ver: w } : {}), ...(q.clase ? { clase: q.clase } : {}), ...(q.presentacion ? { presentacion: q.presentacion } : {}), ...(q.lugar ? { lugar: q.lugar } : {}), ...(q.estado ? { calidad: q.estado } : {}), ...(enT ? { unidad: 't' } : {}), ...(y.clave !== tramoInicial(v.hoy).clave ? { tramo: y.clave } : {}), ...(y.clave === 'rango' ? { tdesde: y.desde, thasta: y.hasta } : {}), ...(y.libera !== null ? { libera: String(y.libera) } : {}), ...(y.acepta ? { acepta: String(y.acepta) } : {}) });
+  // La dirección guarda producto, vista, filtros, unidad y plazo: al actualizar o volver se abre lo mismo.
+  const anotar = (p: string, w: VerPT, enT: boolean, y: TramoPT, q: FiltroPT) => { const u = new URL(window.location.href); for (const k of ['producto', 'ver', 'unidad', 'tramo', 'tdesde', 'thasta', 'libera', 'acepta', 'clase', 'presentacion', 'lugar', 'calidad']) u.searchParams.delete(k); for (const [k, z] of Object.entries(parametros(p, w, enT, y, q))) u.searchParams.set(k, z); window.history.replaceState(null, '', u); };
   const ir: Ir = (y) => {
-    const p = y.id ?? id, w = y.ver ?? ver, otro = p !== id, suyos = v.fichas.filter((l) => !p || l.base === p), sirve = (z: string, k: 'clase' | 'presentacion' | 'donde') => (suyos.some((l) => l[k] === z) ? z : ''), plazo = otro ? { ...tramo, libera: null, acepta: 0 } : tramo;
-    setId(p); setVer(w); setTramo(plazo); anotar(p, w, t, plazo);
+    const p = y.id ?? id, w = y.ver ?? ver, otro = p !== id, sirve = (z: string, k: 'clase' | 'presentacion' | 'lugar') => (opciones(v, p, k).includes(z) ? z : ''), plazo = otro ? { ...tramo, libera: null, acepta: 0 } : tramo;
     // Al cambiar de producto se van los filtros que no existen en el nuevo; los demás siguen.
-    if (y.filtro) setX({ ...SIN_FILTRO_PT, ...y.filtro }); else if (otro) setX({ estado: x.estado, clase: sirve(x.clase, 'clase'), presentacion: sirve(x.presentacion, 'presentacion'), lugar: sirve(x.lugar, 'donde') });
+    const q = y.filtro ? { ...SIN_FILTRO_PT, ...y.filtro } : otro ? { estado: x.estado, clase: sirve(x.clase, 'clase'), presentacion: sirve(x.presentacion, 'presentacion'), lugar: sirve(x.lugar, 'lugar') } : x;
+    setId(p); setVer(w); setTramo(plazo); setX(q); anotar(p, w, t, plazo, q);
     if (y.filtro || (y.ver && y.id !== undefined)) requestAnimationFrame(() => document.getElementById('pt-vista')?.scrollIntoView({ block: 'start' }));
   };
-  const unidad = (enT: boolean) => { setT(enT); anotar(id, ver, enT, tramo); }, plazo = (y: TramoPT) => { setTramo(y); anotar(id, ver, t, y); }, filtros = ver === 'rotacion' ? [x.clase, x.presentacion, x.lugar, x.estado && ESTADOS_PT.find((o) => o.id === x.estado)?.texto].filter(Boolean).join(', ') : '', p: Pinta = { kg, t, ir }, xs = tablasPT(v, ver, f?.id ?? '', x, tramo);
+  const unidad = (enT: boolean) => { setT(enT); anotar(id, ver, enT, tramo, x); }, plazo = (y: TramoPT) => { setTramo(y); anotar(id, ver, t, y, x); }, filtrar = (y: FiltroPT) => { setX(y); anotar(id, ver, t, tramo, y); }, filtros = filtrosPT(x).join(', '), p: Pinta = { kg, t, ir }, xs = tablasPT(v, ver, f?.id ?? '', x, tramo);
   const conPermiso = async (que: string, hacer: () => void) => { setAviso(''); if (await comprobar()) hacer(); else setAviso(`No se ${que}: el servidor no confirmó su acceso.`); };
-  const bajar = () => { const a = document.createElement('a'); a.href = `/inicio/excel/terminados?${new URLSearchParams(parametros(f?.id === 'sin-producto' ? '' : f?.id ?? '', ver, t, tramo))}`; a.download = ''; a.click(); };
+  const bajar = () => { const a = document.createElement('a'); a.href = `/inicio/excel/terminados?${new URLSearchParams(parametros(f?.id === 'sin-producto' ? '' : f?.id ?? '', ver, t, tramo, x))}`; a.download = ''; a.click(); };
   return (
     <AbrirLote value={setLote}><div className="ri ma pt">
       <div className="ri-estado">
@@ -113,7 +115,9 @@ export default function TerminadosInv({ v, inicial, planta, compromisos }: { v: 
       {ver === 'decisiones' && !f && <Tarjetas fs={activos} {...p} />}
       {ver === 'decisiones' && f && <Cuenta f={f} {...p} />}
       {ver === 'proyeccion' && <Probar key={`${id}|${t}`} v={v} f={f} x={tramo} poner={plazo} {...p} />}
-      {xs.map((y) => <div key={y.id} className="ma-tabla">{y.id === 'lotes' && <Filtros v={v} id={f?.id ?? ''} x={x} poner={setX} kg={kg} />}<Cuadro x={y} {...p} /></div>)}
+      {ver !== 'decisiones' && <Filtros v={v} id={f?.id ?? ''} x={x} poner={filtrar} kg={kg} />}
+      {ver === 'decisiones' && filtros && <div className="ri-filtros"><p role="status">Filtros activos en las otras vistas y en el Excel: {filtros}. Las decisiones son del producto entero.</p><button type="button" className="boton secundario" onClick={() => filtrar(SIN_FILTRO_PT)}>Quitar filtros</button></div>}
+      {xs.map((y) => <div key={y.id} className="ma-tabla"><Cuadro x={y} {...p} /></div>)}
       {v.negativos > 0 && !f && (ver === 'decisiones' || ver === 'existencias') && <p className="aviso-alerta">{n(v.negativos, 'lote tiene', 'lotes tienen')} saldo negativo por corregir y no entra en estos kilos.</p>}
       <Ficha f={v.fichas.find((y) => y.id === lote) ?? null} kg={kg} planta={planta} cerrar={() => setLote(null)} sinCosto />
     </div></AbrirLote>

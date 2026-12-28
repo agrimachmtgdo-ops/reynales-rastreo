@@ -11,9 +11,8 @@ import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cursoInv, indicadore
 import { buscarCadena } from '@/lib/panel/inventariosServidor';
 import { NOMBRE_LINEA } from '@/lib/panel/resumenInv';
 import { leerMaterial, leerVerMat } from '@/lib/panel/materialesInv';
-import { leerTramo } from '@/lib/panel/tablasPT';
+import { leerFiltroPT, leerTramo } from '@/lib/panel/tablasPT';
 import { leerProducto, leerVerPT } from '@/lib/panel/terminadosInv';
-import { nombrePresentacion } from '@/lib/lotes';
 import { lineasHoy } from '@/lib/panel/hoy';
 import { indicadorAutonomia, saldosOcultos } from '@/lib/panel/inventario';
 import { textoValor, type Seccion } from '@/lib/panel/modelo';
@@ -173,7 +172,7 @@ function Inventarios({ d, a, b, sp, p, fijos, planta }: { d: Awaited<ReturnType<
       ) : (
         <>
           {a === 'trazabilidad' && visible && <Buscador b={b} fijos={fijos} ir={(lote) => ir('trazabilidad', { lote })} />}
-          {pt && <TerminadosInv key={JSON.stringify(sp)} v={pt} planta={planta} compromisos={ir('compromisos')} inicial={{ producto: leerProducto(uno(sp.producto), pt, NOMBRE_LINEA), ver: sp.lugar || sp.presentacion ? 'rotacion' : leerVerPT(uno(sp.ver)), enT: uno(sp.unidad) === 't', tramo: leerTramo((k) => uno(sp[k]), pt.hoy), filtro: { lugar: uno(sp.lugar)?.slice(0, 40) ?? '', presentacion: uno(sp.presentacion) === 'granel' ? nombrePresentacion('granel') : '' } }} />}
+          {pt && <TerminadosInv key={JSON.stringify(sp)} v={pt} planta={planta} compromisos={ir('compromisos')} inicial={{ producto: leerProducto(uno(sp.producto), pt, NOMBRE_LINEA), ver: !sp.ver && (sp.lugar || sp.presentacion) ? 'rotacion' : leerVerPT(uno(sp.ver)), enT: uno(sp.unidad) === 't', tramo: leerTramo((k) => uno(sp[k]), pt.hoy), filtro: leerFiltroPT((k) => uno(sp[k])) }} />}
           {mp && <MaterialesInv key={JSON.stringify(sp)} v={mp} planta={planta} inicial={{ producto: leerMaterial(uno(sp.producto), mp), ver: leerVerMat(uno(sp.ver)), lugar: uno(sp.lugar)?.slice(0, 40) }} />}
           {cap && <CapacidadHarina c={cap} ingrediente="Ver los terminados" destino={ir('terminados', { producto: 'harina', presentacion: 'granel' })} sinBase={sinBase?.motivo} />}
           {us && <Mapa us={us} sectores={TODOS} verLotes={(u) => (u.sector === 'harina' || u.sector === 'naves' ? ir('terminados', { lugar: u.codigo }) : null)} />}
