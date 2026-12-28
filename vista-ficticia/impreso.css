@@ -11833,6 +11833,8 @@ tr.solo-pdf { display: none; }
 .pt :is(.pt-tarjetas, .ma-ficha) dd .ri-bajo { display: block; font-size: 12.5px; font-weight: 500; line-height: 1.35; }
 .pt-tarjetas .boton { justify-self: start; min-height: 44px; }
 .pt .ma-ficha dl > div:nth-child(n + 3) dd { font-size: 14.5px; }
+/* Un nombre largo baja de renglón: en una columna angosta no tapa a la siguiente. */
+.pt td .ri-ver { white-space: normal; text-align: inherit; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
 .pt-catalogo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
 .pt-catalogo > div { display: flex; flex-wrap: wrap; gap: 8px; }
