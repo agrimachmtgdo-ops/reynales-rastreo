@@ -7,10 +7,13 @@ import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { ESTADOS_PT, SIN_FILTRO_PT, despachoDe, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
 import { TRAMOS_PT, VER_PT, conActividad, proyectar, textoLimite, type FilaPT, type TerminadosVista, type VerPT } from '@/lib/panel/terminadosInv';
 import { Ficha } from './ComposicionInv';
-import { AbrirLote, Caja, Linea, Lote, Marca, Retirado, Tabla, enUnidad, formato, n, useVigencia, type Kg } from './PiezasInv';
+import { AbrirLote, Caja, Linea, Lote, Retirado, Tabla, enUnidad as conUnidad, formato, n, useVigencia, type Kg } from './PiezasInv';
 
 /** Terminados (01.03-C): primero el producto base y después seis vistas, sobre el mismo corte del Resumen. Solo consulta: aquí no se libera, reserva, envasa ni ajusta nada. */
 interface Ir { (x: { id?: string; ver?: VerPT; filtro?: Partial<FiltroPT> }): void }
+// La cifra no se separa de su unidad, ni la señal de su texto.
+const enUnidad = (s: string, t: boolean) => conUnidad(s, t).replace(/(\d) (kg|t|días?|bultos?|sacos?)(?![\p{L}\d])/gu, '$1\u00a0$2');
+const Marca = ({ tono, children }: { tono: 'bien' | 'atencion' | 'alerta'; children: ReactNode }) => <span className={`pg-tono ${tono}`}><span aria-hidden="true">{tono === 'bien' ? '✓' : tono === 'alerta' ? '▲' : '!'}</span>{'\u00a0'}{children}</span>;
 interface Pinta { kg: Kg; t: boolean; ir: Ir }
 
 function Celda({ c, kg, t, ir }: { c: CeldaPT } & Pinta) {
@@ -95,8 +98,8 @@ export default function TerminadosInv({ v, inicial, planta, compromisos }: { v: 
   return (
     <AbrirLote value={setLote}><div className="ri ma pt">
       <div className="ri-estado">
-        <p><strong>Libros al {fechaHoraBo(v.corte)}</strong>, hora de Bolivia, planta {planta}. El mismo cálculo del Resumen y de <Link href={compromisos}>Compromisos</Link>. {v.sinLeer.length > 0 ? <span className="pg-rojo">Fuentes sin leer: {v.sinLeer.join(', ')}.</span> : 'Sus fuentes se leyeron completas.'}</p>
-        <div className="ri-botones"><div className="ri-unidad" role="group" aria-label="Unidad"><button type="button" aria-pressed={!t} onClick={() => unidad(false)}>kg</button><button type="button" aria-pressed={t} onClick={() => unidad(true)}>t</button></div><button type="button" className="boton secundario" onClick={() => conPermiso('bajó', bajar)}>Bajar Excel</button><button type="button" className="boton secundario" onClick={() => conPermiso('imprimió', () => window.print())}>Imprimir</button></div>
+        <p><strong>Libros al {fechaHoraBo(v.corte)}</strong>, hora de Bolivia, planta {planta}. El mismo cálculo del Resumen y de Compromisos. {v.sinLeer.length > 0 ? <span className="pg-rojo">Fuentes sin leer: {v.sinLeer.join(', ')}.</span> : 'Sus fuentes se leyeron completas.'}</p>
+        <div className="ri-botones"><div className="ri-unidad" role="group" aria-label="Unidad"><button type="button" aria-pressed={!t} onClick={() => unidad(false)}>kg</button><button type="button" aria-pressed={t} onClick={() => unidad(true)}>t</button></div><Link className="boton secundario" href={compromisos}>Compromisos</Link><button type="button" className="boton secundario" onClick={() => conPermiso('bajó', bajar)}>Bajar Excel</button><button type="button" className="boton secundario" onClick={() => conPermiso('imprimió', () => window.print())}>Imprimir</button></div>
       </div>
       {aviso && <p className="aviso-alerta" role="alert">{aviso}</p>}
       <p className="ri-impreso">{empresa}, planta {planta}. Terminados, {nombreVerPT(ver)}. {f?.nombre ?? 'Todos los productos'}. {ver === 'proyeccion' ? `Plazo: ${textoTramoPT(v, tramo)}. ` : ''}{filtros ? `Filtros: ${filtros}. ` : ''}Libros al {fechaHoraBo(v.corte)}, hora de Bolivia, en {t ? 'toneladas' : 'kilos'}. {v.sinLeer.length ? `Fuentes sin leer: ${v.sinLeer.join(', ')}. ` : ''}No reemplaza un conteo ni un dictamen. Uso de Gerencia.</p>
