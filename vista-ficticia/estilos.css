@@ -11836,6 +11836,8 @@ tr.solo-pdf { display: none; }
 .pt .ma-ficha dl > div:nth-child(n + 3) dd { font-size: 14.5px; }
 /* Un nombre largo baja de renglón: en una columna angosta no tapa a la siguiente. */
 .pt td .ri-ver { white-space: normal; text-align: inherit; }
+/* La cifra no se parte antes de su unidad: la columna toma el ancho de «11.500 kg». */
+.pt td > .pg-tono { overflow-wrap: break-word; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
 .pt-catalogo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
 .pt-catalogo > div { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -11869,7 +11871,7 @@ tr.solo-pdf { display: none; }
 .ma-tabla { display: grid; gap: 10px; min-width: 0; }
 .ma-tabla > .ri-filtros { margin: 0; padding: 10px 14px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 12px; background: var(--superficie); }
 .ma td { vertical-align: top; }
-.ma td > .pg-tono { overflow-wrap: anywhere; }
+.ma:not(.pt) td > .pg-tono { overflow-wrap: anywhere; }
 .ma td .ri-ver { padding: 0; }
 .ma .rg-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ma .rg-campos select { width: 100%; min-height: 44px; }
