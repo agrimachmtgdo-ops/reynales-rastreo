@@ -8,16 +8,16 @@ const react_1 = require(5);
 const client_1 = require(8);
 const ResumenInv_1 = __importDefault(require(17));
 const EmpresaContexto_1 = require(20);
-const Produccion_1 = require(53);
-const Pantalla_1 = require(54);
+const Produccion_1 = require(55);
+const Pantalla_1 = require(56);
 const inventarios_1 = require(23);
-const MaterialesInv_1 = __importDefault(require(55));
-const TerminadosInv_1 = __importDefault(require(56));
-const materialesFicticio_ts_1 = require(57);
-const terminadosFicticio_ts_1 = require(62);
-const Piezas_1 = require(63);
+const MaterialesInv_1 = __importDefault(require(57));
+const TerminadosInv_1 = __importDefault(require(58));
+const materialesFicticio_ts_1 = require(59);
+const terminadosFicticio_ts_1 = require(64);
+const Piezas_1 = require(65);
 const tablasPT_1 = require(45);
-const revisar_1 = require(65);
+const revisar_1 = require(67);
 const G = globalThis;
 G.estado = { responde: 204, falla: '', modo: 'normal' };
 G.fetch = async () => { if (G.estado.responde === 0)
@@ -53,7 +53,7 @@ function App() {
             }
         return { co: (0, inventarios_1.seccionesInv)('compromisos', e, { ir: (x) => x }), v: (0, inventarios_1.resumenInv)(e), as: (0, inventarios_1.asuntosInv)(e, (x) => x), pt: (0, inventarios_1.terminadosPT)(e), mp: (0, inventarios_1.materialesMP)(mat) };
     }, [vez, modo]);
-    return (0, jsx_runtime_1.jsx)(EmpresaContexto_1.EmpresaProveedor, { empresa: { nombre_corto: 'Empresa de prueba', razon_social: 'Empresa de prueba' }, children: (0, jsx_runtime_1.jsx)("div", { className: "compacto", children: (0, jsx_runtime_1.jsx)("div", { className: "contenido", children: (0, jsx_runtime_1.jsxs)("div", { className: "pg", style: { padding: 12 }, children: [(0, jsx_runtime_1.jsxs)("header", { className: "pg-cabeza", children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("h1", { children: "Inventarios y Calidad" }), (0, jsx_runtime_1.jsxs)("p", { children: ["Planta de ejemplo, datos ficticios. Origen: etapa 01.03-C, revisi\u00F3n ", "763b5d5"] })] }), (0, jsx_runtime_1.jsx)("div", { className: "pg-accesos", children: (0, jsx_runtime_1.jsx)(Pantalla_1.PantallaCompleta, {}) })] }), (0, jsx_runtime_1.jsx)(Produccion_1.Accesos, { de: "Inventario y Calidad", actual: acceso, opciones: inventarios_1.ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: x.id })) }), modo === 'conteo' && vez > 1 ? (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", children: "Saldos ocultos por el conteo f\u00EDsico." }) : acceso === 'materiales' ? (0, jsx_runtime_1.jsx)(MaterialesInv_1.default, { v: mp, planta: "de ejemplo", inicial: { producto: '', ver: 'resumen' } }) : acceso === 'terminados' ? (0, jsx_runtime_1.jsx)(TerminadosInv_1.default, { v: pt, planta: "de ejemplo", compromisos: "co", inicial: { producto: '', ver: 'decisiones', filtro: {}, enT: false, tramo: (0, tablasPT_1.tramoInicial)(pt.hoy) } }) : acceso === 'compromisos' ? (0, jsx_runtime_1.jsx)(jsx_runtime_1.Fragment, { children: co.map((x) => (0, jsx_runtime_1.jsx)(Piezas_1.SeccionPanel, { s: x }, x.titulo)) }) : (0, jsx_runtime_1.jsx)(ResumenInv_1.default, { v: v, asuntos: as, inicial: "resumen", planta: "de ejemplo", enlaces: { silos: 's', calidad: 'c', compromisos: 'co', conteo: 'con', trazabilidad: 't', pendientes: 'p' }, children: (0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Aqu\u00ED sigue la tabla \u00ABLos saldos, por separado\u00BB del acceso vigente." }) }), aviso && (0, jsx_runtime_1.jsx)("p", { role: "status", style: { position: 'fixed', bottom: 12, left: 12, right: 12, padding: 12, borderRadius: 9, background: 'var(--c-capa)', color: 'white', zIndex: 9 }, children: aviso })] }) }) }) });
+    return (0, jsx_runtime_1.jsx)(EmpresaContexto_1.EmpresaProveedor, { empresa: { nombre_corto: 'Empresa de prueba', razon_social: 'Empresa de prueba' }, children: (0, jsx_runtime_1.jsx)("div", { className: "compacto", children: (0, jsx_runtime_1.jsx)("div", { className: "contenido", children: (0, jsx_runtime_1.jsxs)("div", { className: "pg", style: { padding: 12 }, children: [(0, jsx_runtime_1.jsxs)("header", { className: "pg-cabeza", children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("h1", { children: "Inventarios y Calidad" }), (0, jsx_runtime_1.jsxs)("p", { children: ["Planta de ejemplo, datos ficticios. Origen: etapa 01.03-C, revisi\u00F3n ", "2bf024b"] })] }), (0, jsx_runtime_1.jsx)("div", { className: "pg-accesos", children: (0, jsx_runtime_1.jsx)(Pantalla_1.PantallaCompleta, {}) })] }), (0, jsx_runtime_1.jsx)(Produccion_1.Accesos, { de: "Inventario y Calidad", actual: acceso, opciones: inventarios_1.ACCESOS_INV.map((x) => ({ id: x.id, texto: x.texto, href: x.id })) }), modo === 'conteo' && vez > 1 ? (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", children: "Saldos ocultos por el conteo f\u00EDsico." }) : acceso === 'materiales' ? (0, jsx_runtime_1.jsx)(MaterialesInv_1.default, { v: mp, planta: "de ejemplo", inicial: { producto: '', ver: 'resumen' } }) : acceso === 'terminados' ? (0, jsx_runtime_1.jsx)(TerminadosInv_1.default, { v: pt, planta: "de ejemplo", compromisos: "co", inicial: { producto: '', ver: 'decisiones', filtro: {}, enT: false, tramo: (0, tablasPT_1.tramoInicial)(pt.hoy) } }) : acceso === 'compromisos' ? (0, jsx_runtime_1.jsx)(jsx_runtime_1.Fragment, { children: co.map((x) => (0, jsx_runtime_1.jsx)(Piezas_1.SeccionPanel, { s: x }, x.titulo)) }) : (0, jsx_runtime_1.jsx)(ResumenInv_1.default, { v: v, asuntos: as, inicial: "resumen", planta: "de ejemplo", enlaces: { silos: 's', calidad: 'c', compromisos: 'co', conteo: 'con', trazabilidad: 't', pendientes: 'p' }, children: (0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Aqu\u00ED sigue la tabla \u00ABLos saldos, por separado\u00BB del acceso vigente." }) }), aviso && (0, jsx_runtime_1.jsx)("p", { role: "status", style: { position: 'fixed', bottom: 12, left: 12, right: 12, padding: 12, borderRadius: 9, background: 'var(--c-capa)', color: 'white', zIndex: 9 }, children: aviso })] }) }) }) });
 }
 (0, client_1.createRoot)(document.getElementById('raiz')).render((0, jsx_runtime_1.jsx)(App, {}));
 
@@ -53794,10 +53794,10 @@ const fechas_1 = require(22);
 const inventarios_1 = require(23);
 const reglasInv_1 = require(35);
 const resumenInv_1 = require(41);
-const Capacidad_1 = require(48);
-const ComposicionInv_1 = require(49);
-const PiezasInv_1 = require(50);
-const Simulacion_1 = require(51);
+const Capacidad_1 = require(50);
+const ComposicionInv_1 = require(51);
+const PiezasInv_1 = require(52);
+const Simulacion_1 = require(53);
 /** Resumen de Inventarios y Calidad (01.03-A). Dibuja la instantánea que arma el servidor; los seis detalles son parte del Resumen. Ningún botón registra, libera, reserva, cuenta ni ajusta. */
 /** De dónde sale una tarjeta: cálculo, fuente, hora, método, confianza, lo que no entra y las excepciones. */
 function Origen({ filas, ver, texto }) {
@@ -53846,7 +53846,7 @@ function Disponibilidad({ v, kg, enlace }) {
     if (!ve)
         return (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", role: "alert", children: "No se pudieron leer las existencias o los pedidos: sin dato, no es cero." });
     const t = ve.total, x = { demanda: ve.demanda, sacos: ve.cubierto, granel: ve.granel.asignado, pendiente: ve.pedidos.reduce((s, p) => s + p.espera, 0) }, b = (0, reglasInv_1.brechas)({ ...x, incompatible: h === 'no' ? t.condicionado : 0 }), fila = (e) => (e.ventas ? `${kg(e.kg)} en ${(0, PiezasInv_1.n)(e.ventas, 'venta', 'ventas')}` : 'Nada');
-    return ((0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("div", { className: "rg-dos", children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "recorrido", titulo: "Del terminado a los sacos libres", ver: (0, jsx_runtime_1.jsx)(link_1.default, { className: "pg-detalle", href: enlace, children: "Abrir Compromisos" }), children: (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Terminado en libros", children: kg(v.terminado.total) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "A granel: primero hay que envasarlo", children: ["\u2212 ", kg(v.terminado.granel)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "En sacos, pendiente o restringido", children: ["\u2212 ", kg(t.restringido)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Con reserva formal", children: ["\u2212 ", kg(t.reserva)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "En sacos, liberado y sin reserva", children: kg(t.sacos - t.restringido - t.reserva) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Asignado a pedidos definidos", children: ["\u2212 ", kg(t.asignado)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Asignado a pedidos por validar", tono: t.condicionado > 0 ? 'atencion' : undefined, children: kg(t.condicionado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Libre confirmado", children: kg(t.libre.min) }), t.carga > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Cargado y sin salir, ya descontado", children: kg(t.carga) }), t.enRiesgo > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Reserva en riesgo", tono: "alerta", children: kg(t.enRiesgo) })] }) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "hipotesis", titulo: "Si los pedidos sin especificar aceptan ese producto", nota: "Es una hip\u00F3tesis: no cambia pedidos ni reservas. La especificaci\u00F3n la confirma Comercial en el pedido.", children: [(0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Compatibilidad", (0, jsx_runtime_1.jsxs)("select", { value: h, onChange: (e) => setH(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "sin", children: "Sin confirmar" }), (0, jsx_runtime_1.jsx)("option", { value: "si", children: "Les sirve" }), (0, jsx_runtime_1.jsx)("option", { value: "no", children: "No les sirve" })] })] }), (0, jsx_runtime_1.jsxs)("div", { "aria-live": "polite", children: [(0, jsx_runtime_1.jsx)("p", { className: "ri-grande", children: h === 'sin' ? rango(t.libre, kg) : kg(h === 'si' ? t.libre.min : t.libre.max) }), (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Libre para ventas nuevas", children: h === 'sin' ? (t.condicionado > 0 ? 'No prometer hasta validar' : 'Confirmado') : 'Bajo esta hipótesis' }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Falta producir o liberar", children: kg(b.conLiberado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Falta producir, si se libera lo pendiente", children: kg(b.condicionado) })] })] })] })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "productos", titulo: "Por producto, en sacos", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Por producto, en sacos", vacio: "No hay producto en sacos.", cols: [{ t: 'Producto' }, { t: 'En libros', der: true }, { t: 'Restringido', der: true }, { t: 'Reserva formal', der: true }, { t: 'Asignado', der: true }, { t: 'Por validar', der: true }, { t: 'Libre', der: true }], filas: ve.productos.map((p) => [p.producto, kg(p.sacos), kg(p.restringido), kg(p.reserva), kg(p.asignado), kg(p.condicionado), rango(p.libre, kg)]) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "clases", titulo: "Por clase, en sacos", nota: "Una clase no cubre a otra. Un pedido sin clase queda en su propia fila hasta que Comercial la defina.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Por clase, en sacos", vacio: "Sin sacos ni pedidos.", cols: [{ t: 'Producto' }, { t: 'Clase' }, { t: 'Liberado sin reserva', der: true }, { t: 'Reserva formal', der: true }, { t: 'Comprometido además', der: true }, { t: 'Restringido', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Primera entrega afectada' }], filas: ve.clases.map((c) => [c.producto, c.clase === 'Sin clase definida' ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Marca, { tono: "atencion", children: c.clase }, "c") : c.clase, kg(c.sinAsignar), kg(c.reserva), kg(c.asignado), kg(c.restringido), kg(c.envasar), kg(c.espera), kg(c.producir), c.primera ? (0, fechas_1.fechaBo)(c.primera) : '—']) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "horizontes", titulo: "Demanda por fecha", nota: "Acumulado: el de 30 d\u00EDas incluye al de 7 y lo vencido entra en todos. No se suman.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Demanda por fecha", cols: [{ t: 'Hasta' }, { t: 'Ventas', der: true }, { t: 'Por entregar', der: true }, { t: 'Falta producir o liberar', der: true }, { t: 'Falta producir, si se libera', der: true }, { t: 'Primera afectada' }, { t: 'Próxima afectada' }], filas: ve.horizontes.map((q) => [`${q.dias} días`, q.ventas, kg(q.demanda), fila(q.conLiberado), fila(q.condicionado), q.conLiberado.primera ? `${(0, fechas_1.fechaBo)(q.conLiberado.primera)}${q.conLiberado.vencidas ? ', vencida' : ''}` : '—', q.conLiberado.proxima ? (0, fechas_1.fechaBo)(q.conLiberado.proxima) : '—']) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "pedidos", titulo: "Pedido por pedido", nota: "La fecha es la carga planificada o, si no hay, la entrega acordada. El reparto lo hace el m\u00F3dulo de existencias: cada kilo va a una sola venta.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Pedido por pedido", vacio: "Sin ventas abiertas.", cols: [{ t: 'Entrega' }, { t: 'Venta' }, { t: 'Cliente' }, { t: 'Producto' }, { t: 'Por entregar', der: true }, { t: 'En sacos', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Especificación' }], filas: ve.pedidos.map((p) => [p.vencida ? (0, jsx_runtime_1.jsxs)(PiezasInv_1.Marca, { tono: "alerta", children: [(0, fechas_1.fechaBo)(p.fecha), ", vencida"] }, "f") : (0, fechas_1.fechaBo)(p.fecha), p.enlace ? (0, jsx_runtime_1.jsx)(link_1.default, { href: p.enlace, children: p.venta }, "v") : p.venta, p.cliente ?? 'Sin dato', `${p.producto}${p.presentacion ? `, ${p.presentacion.toLowerCase()}` : ''}`, kg(p.demanda), `${kg(p.reserva + p.asignado)}${p.reserva ? `, ${kg(p.reserva)} con reserva` : ''}`, kg(p.envasar), kg(p.espera), kg(p.producir), p.porValidar.length ? (0, jsx_runtime_1.jsxs)(PiezasInv_1.Marca, { tono: "atencion", children: ["Falta ", p.porValidar.join(' y ')] }, "e") : 'Definida']) }) })] }));
+    return ((0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("div", { className: "rg-dos", children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "recorrido", titulo: "Del terminado a los sacos libres", ver: (0, jsx_runtime_1.jsx)(link_1.default, { className: "pg-detalle", href: enlace, children: "Abrir Compromisos" }), children: (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Terminado en libros", children: kg(v.terminado.total) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "A granel: primero hay que envasarlo", children: ["\u2212 ", kg(v.terminado.granel)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "En sacos, pendiente o restringido", children: ["\u2212 ", kg(t.restringido)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Con reserva formal", children: ["\u2212 ", kg(t.reserva)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "En sacos, liberado y sin reserva", children: kg(t.sacos - t.restringido - t.reserva) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Asignado a pedidos definidos", children: ["\u2212 ", kg(t.asignado)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Asignado a pedidos por validar", tono: t.condicionado > 0 ? 'atencion' : undefined, children: kg(t.condicionado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Libre confirmado", children: kg(t.libre.min) }), t.carga > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Cargado y sin salir, ya descontado", children: kg(t.carga) }), t.enRiesgo > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Reserva en riesgo", tono: "alerta", children: kg(t.enRiesgo) })] }) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "hipotesis", titulo: "Si los pedidos sin especificar aceptan ese producto", nota: "Es una hip\u00F3tesis: no cambia pedidos ni reservas. La especificaci\u00F3n la confirma Comercial en el pedido.", children: [(0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Compatibilidad", (0, jsx_runtime_1.jsxs)("select", { value: h, onChange: (e) => setH(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "sin", children: "Sin confirmar" }), (0, jsx_runtime_1.jsx)("option", { value: "si", children: "Les sirve" }), (0, jsx_runtime_1.jsx)("option", { value: "no", children: "No les sirve" })] })] }), (0, jsx_runtime_1.jsxs)("div", { "aria-live": "polite", children: [(0, jsx_runtime_1.jsx)("p", { className: "ri-grande", children: h === 'sin' ? rango(t.libre, kg) : kg(h === 'si' ? t.libre.min : t.libre.max) }), (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Libre para ventas nuevas", children: h === 'sin' ? (t.condicionado > 0 ? 'No prometer hasta validar' : 'Confirmado') : 'Bajo esta hipótesis' }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Falta producir o liberar", children: kg(b.conLiberado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Falta producir, si se libera lo pendiente", children: kg(b.condicionado) })] })] })] })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "productos", titulo: "Por producto, en sacos", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Por producto, en sacos", vacio: "No hay producto en sacos.", cols: [{ t: 'Producto' }, { t: 'En libros', der: true }, { t: 'Restringido', der: true }, { t: 'Reserva formal', der: true }, { t: 'Asignado', der: true }, { t: 'Por validar', der: true }, { t: 'Libre', der: true }], filas: ve.productos.map((p) => [p.producto, kg(p.sacos), kg(p.restringido), kg(p.reserva), kg(p.asignado), kg(p.condicionado), rango(p.libre, kg)]) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "clases", titulo: "Por clase, en sacos", nota: "Una clase no cubre a otra. Un pedido sin clase queda en su propia fila hasta que Comercial la defina. Los kilos son de todas las fechas; la \u00FAltima columna dice cu\u00E1l es la primera entrega afectada.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Por clase, en sacos", vacio: "Sin sacos ni pedidos.", cols: [{ t: 'Producto' }, { t: 'Clase' }, { t: 'Liberado sin reserva', der: true }, { t: 'Reserva formal', der: true }, { t: 'Comprometido además', der: true }, { t: 'Restringido', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Primera entrega afectada' }], filas: ve.clases.map((c) => [c.producto, c.clase === 'Sin clase definida' ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Marca, { tono: "atencion", children: c.clase }, "c") : c.clase, kg(c.sinAsignar), kg(c.reserva), kg(c.asignado), kg(c.restringido), kg(c.envasar), kg(c.espera), kg(c.producir), c.primera ? (0, fechas_1.fechaBo)(c.primera) : '—']) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "horizontes", titulo: "Demanda por fecha", nota: "Acumulado: el de 30 d\u00EDas incluye al de 7 y lo vencido entra en todos. No se suman.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Demanda por fecha", cols: [{ t: 'Hasta' }, { t: 'Ventas', der: true }, { t: 'Por entregar', der: true }, { t: 'Falta producir o liberar', der: true }, { t: 'Falta producir, si se libera', der: true }, { t: 'Primera afectada' }, { t: 'Próxima afectada' }], filas: ve.horizontes.map((q) => [`${q.dias} días`, q.ventas, kg(q.demanda), fila(q.conLiberado), fila(q.condicionado), q.conLiberado.primera ? `${(0, fechas_1.fechaBo)(q.conLiberado.primera)}${q.conLiberado.vencidas ? ', vencida' : ''}` : '—', q.conLiberado.proxima ? (0, fechas_1.fechaBo)(q.conLiberado.proxima) : '—']) }) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "pedidos", titulo: "Pedido por pedido, entrega por entrega", nota: "Cada fila es una entrega vigente del cronograma, despu\u00E9s de descontar sus propios camiones. El vencimiento contractual es una referencia aparte. Cada kilo va a una sola entrega.", children: (0, jsx_runtime_1.jsx)(PiezasInv_1.Tabla, { titulo: "Pedido por pedido, entrega por entrega", vacio: "Sin ventas abiertas.", cols: [{ t: 'Entrega' }, { t: 'Venta' }, { t: 'Cliente' }, { t: 'Producto' }, { t: 'Vencimiento contractual' }, { t: 'Por entregar', der: true }, { t: 'Preparado', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Especificación' }], filas: (0, resumenInv_1.entregasVista)(ve).map(({ p, e }) => [!e.fecha ? (0, jsx_runtime_1.jsx)(PiezasInv_1.Marca, { tono: "atencion", children: "Sin fecha" }, "f") : e.fecha < v.hoy ? (0, jsx_runtime_1.jsxs)(PiezasInv_1.Marca, { tono: "alerta", children: [(0, fechas_1.fechaBo)(e.fecha), ", vencida"] }, "f") : (0, fechas_1.fechaBo)(e.fecha), p.enlace ? (0, jsx_runtime_1.jsx)(link_1.default, { href: p.enlace, children: p.venta }, "v") : p.venta, p.cliente ?? 'Sin dato', `${p.producto}${p.presentacion ? `, ${p.presentacion.toLowerCase()}` : ''}`, p.final ? (0, fechas_1.fechaBo)(p.final) : 'Sin dato', kg(e.kg), `${kg(e.reserva + e.riesgo + e.listo)}${e.reserva + e.riesgo > 0 ? `, ${kg(e.reserva + e.riesgo)} con reserva` : ''}`, kg(e.envasar), kg(e.espera), kg(e.producir), p.porValidar.length ? (0, jsx_runtime_1.jsxs)(PiezasInv_1.Marca, { tono: "atencion", children: ["Falta ", p.porValidar.join(' y ')] }, "e") : 'Definida']) }) })] }));
 }
 function Calidad({ v, kg, enlace }) {
     const c = v.calidad, usados = reglasInv_1.PRECEDENCIA.filter((p) => p !== 'liberado' && v.productos.some((m) => m.porEstado[p])), de = (p) => v.productos.reduce((a, m) => a + (m.porEstado[p] ?? 0), 0), sinAnalisis = v.fichas.filter((f) => f.kg > 0 && f.hayAnalisis === false && f.restringido < f.kg);
@@ -54144,7 +54144,7 @@ const materialesInv_ts_1 = require(42);
 const reglasInv_ts_1 = require(35);
 const tablasMat_ts_1 = require(43);
 const tablasPT_ts_1 = require(45);
-const terminadosInv_ts_1 = require(47);
+const terminadosInv_ts_1 = require(48);
 exports.ACCESOS_INV = [
     { id: 'resumen', texto: 'Resumen' }, { id: 'materiales', texto: 'Materiales' }, { id: 'terminados', texto: 'Terminados' }, { id: 'silos', texto: 'Silos' }, { id: 'calidad', texto: 'Calidad' },
     { id: 'compromisos', texto: 'Compromisos' }, { id: 'conteo', texto: 'Conteo' }, { id: 'trazabilidad', texto: 'Trazabilidad' }, { id: 'valoracion', texto: 'Valoración' }, { id: 'confianza', texto: 'Confianza' },
@@ -54267,8 +54267,8 @@ function tablasResumen(v) {
         ...(v.valor?.acceso ? [{ id: 'valor-parcial', titulo: 'Valor parcial del inventario', nota: 'Solo costos aprobados. El costo del lote es el de su propia compra; el de referencia es del último cierre aprobado de su producto y no es el de esos lotes: no se suman. Lo pendiente no vale cero. Las monedas tampoco se suman.', columnas: [{ t: 'Producto' }, { t: 'Categoría' }, { t: 'En libros', der: true }, { t: 'Con costo de su lote', der: true }, { t: 'Importe, costo del lote', der: true }, { t: 'Con costo de referencia', der: true }, { t: 'Importe, de referencia', der: true }, { t: 'Pendiente de valorar', der: true }, { t: 'De dónde sale' }], vacio: 'Sin saldos.', filas: v.valor.filas.map((x) => { const de = (t) => { const i = x.importes.filter((y) => y.tipo === t); return { t: i.map((y) => (0, exports.textoImporte)(y)).join('; ') || '—', v: i.length === 1 ? Math.round(i[0].importe * 100) / 100 : null }; }; return [{ t: x.producto }, { t: x.grupo }, kg(x.kg), kg(x.conLote), de('lote'), kg(x.conReferencia), de('referencia'), { ...kg(x.pendiente), tono: x.pendiente > 0 ? 'atencion' : undefined }, { t: [x.deLote, x.deReferencia].filter(Boolean).join('; ') || 'Sin costo aprobado' }]; }) }] : []),
         ...(ve && l ? [
             { id: 'recorrido-sacos', titulo: 'Del terminado en sacos a lo libre', nota: 'Libre es un rango mientras haya pedidos sin clase o presentación: si esos sacos no les sirven, quedan libres.', columnas: [{ t: 'Paso' }, { t: 'Kilos', der: true }], vacio: '', filas: [['En sacos, según libros', l.sacos], ['Pendiente o restringido por Calidad', l.restringido], ['Con reserva formal', l.reserva], ['Asignado a pedidos definidos', l.asignado], ['Asignado a pedidos por validar', l.condicionado], ['Libre confirmado', l.libre.min], ['Libre como máximo', l.libre.max]].map(([t, x]) => [{ t }, kg(x)]) },
-            { id: 'clases-venta', titulo: 'En sacos, clase por clase', nota: 'Una clase no cubre a otra. Un pedido sin clase queda en su propia fila hasta que Comercial la defina.', columnas: [{ t: 'Producto' }, { t: 'Clase' }, { t: 'Liberado sin reserva', der: true }, { t: 'Reserva formal', der: true }, { t: 'Comprometido además', der: true }, { t: 'Restringido', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Primera entrega afectada' }], vacio: 'Sin producto en sacos ni pedidos.', filas: ve.clases.map((c) => [{ t: c.producto }, { t: c.clase, tono: c.clase === 'Sin clase definida' ? 'atencion' : undefined }, kg(c.sinAsignar), kg(c.reserva), kg(c.asignado), kg(c.restringido), kg(c.envasar), kg(c.espera), kg(c.producir), { t: c.primera ? (0, fechas_ts_1.fechaBo)(c.primera) : '—' }]) },
-            { id: 'cobertura-pedidos', titulo: 'De los pedidos a su cobertura', nota: `Pide ${(0, modelo_ts_1.kgExacto)(ve.demanda).t}. Falta producir o liberar ${(0, modelo_ts_1.kgExacto)(ve.brecha.conLiberado).t} en ${ve.conLiberado.ventas} ventas; si se libera lo pendiente, falta producir ${(0, modelo_ts_1.kgExacto)(ve.brecha.condicionado).t} en ${ve.condicionado.ventas}. La fecha es la carga planificada o, si no hay, la entrega acordada.`, columnas: [{ t: 'Entrega' }, { t: 'Venta' }, { t: 'Producto' }, { t: 'Por entregar', der: true }, { t: 'Reserva formal', der: true }, { t: 'Asignado', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Por validar' }], vacio: 'Sin ventas abiertas.', filas: ve.pedidos.map((p) => [{ t: (0, fechas_ts_1.fechaBo)(p.fecha), tono: p.vencida ? 'alerta' : undefined }, { t: p.venta, enlace: p.enlace ?? undefined }, { t: `${p.producto}${p.presentacion ? `, ${p.presentacion.toLowerCase()}` : ''}` }, kg(p.demanda), kg(p.reserva), kg(p.asignado), kg(p.envasar), kg(p.espera), kg(p.producir), { t: p.porValidar.length ? `Falta ${p.porValidar.join(' y ')}` : '—', tono: p.porValidar.length ? 'atencion' : undefined }]) },
+            { id: 'clases-venta', titulo: 'En sacos, clase por clase', nota: 'Una clase no cubre a otra. Un pedido sin clase queda en su propia fila hasta que Comercial la defina. Los kilos son de todas las fechas; la última columna dice cuál es la primera entrega afectada.', columnas: [{ t: 'Producto' }, { t: 'Clase' }, { t: 'Liberado sin reserva', der: true }, { t: 'Reserva formal', der: true }, { t: 'Comprometido además', der: true }, { t: 'Restringido', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Primera entrega afectada' }], vacio: 'Sin producto en sacos ni pedidos.', filas: ve.clases.map((c) => [{ t: c.producto }, { t: c.clase, tono: c.clase === 'Sin clase definida' ? 'atencion' : undefined }, kg(c.sinAsignar), kg(c.reserva), kg(c.asignado), kg(c.restringido), kg(c.envasar), kg(c.espera), kg(c.producir), { t: c.primera ? (0, fechas_ts_1.fechaBo)(c.primera) : '—' }]) },
+            { id: 'cobertura-pedidos', titulo: 'De los pedidos a su cobertura', nota: `Pide ${(0, modelo_ts_1.kgExacto)(ve.demanda).t}. Falta producir o liberar ${(0, modelo_ts_1.kgExacto)(ve.brecha.conLiberado).t} en ${ve.conLiberado.ventas} ventas; si se libera lo pendiente, falta producir ${(0, modelo_ts_1.kgExacto)(ve.brecha.condicionado).t} en ${ve.condicionado.ventas}. Cada fila es una entrega vigente del cronograma; el vencimiento contractual es solo una referencia, salvo que el pedido no tenga cronograma.`, columnas: [{ t: 'Entrega' }, { t: 'Venta' }, { t: 'Producto' }, { t: 'Vencimiento contractual' }, { t: 'Por entregar', der: true }, { t: 'Reserva formal', der: true }, { t: 'Asignado', der: true }, { t: 'Falta envasar', der: true }, { t: 'Espera dictamen', der: true }, { t: 'Falta producir', der: true }, { t: 'Por validar' }], vacio: 'Sin ventas abiertas.', filas: (0, resumenInv_ts_1.entregasVista)(ve).map(({ p, e }) => [{ t: e.fecha ? (0, fechas_ts_1.fechaBo)(e.fecha) : 'Sin fecha en el cronograma', tono: !e.fecha ? 'atencion' : e.fecha < v.hoy ? 'alerta' : undefined }, { t: p.venta, enlace: p.enlace ?? undefined }, { t: `${p.producto}${p.presentacion ? `, ${p.presentacion.toLowerCase()}` : ''}` }, { t: p.final ? (0, fechas_ts_1.fechaBo)(p.final) : 'Sin dato' }, kg(e.kg), kg(e.reserva + e.riesgo), kg(e.listo), kg(e.envasar), kg(e.espera), kg(e.producir), { t: p.porValidar.length ? `Falta ${p.porValidar.join(' y ')}` : '—', tono: p.porValidar.length ? 'atencion' : undefined }]) },
         ] : []),
     ];
 }
@@ -56106,7 +56106,7 @@ exports.sinCifra = sinCifra;
 },
 34:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.usaCronograma = exports.kgDe = exports.claveDe = void 0;
+exports.kgDe = exports.claveDe = void 0;
 exports.porValidar = porValidar;
 exports.repartir = repartir;
 exports.cuotasPendientes = cuotasPendientes;
@@ -56149,8 +56149,8 @@ function repartir(ex, cs, bases, x = {}) {
     };
     const pedidos = cs.filter((c) => k(c.reservado_kg) + k(c.por_reservar_kg) > T).map((c) => {
         const clave = (0, exports.claveDe)(c), pide = limpio(k(c.reservado_kg) + k(c.por_reservar_kg)), cuotas = x.cuotas?.get(clave), malo = Math.min(k(c.reservado_kg), x.riesgo?.get(clave) ?? 0), ts = [];
-        // Las cuotas cubren lo pendiente en orden. Lo que pasa de ellas no tiene fecha: queda por calendarizar.
-        if (cuotas?.length) {
+        // Las entregas del cronograma cubren lo pendiente en orden. Lo que pasa de ellas no tiene fecha: queda por calendarizar.
+        if (cuotas) {
             let queda = pide;
             for (const q of cuotas) {
                 const kg = limpio(Math.min(queda, q.kg));
@@ -56238,17 +56238,14 @@ function repartir(ex, cs, bases, x = {}) {
     }
 }
 exports.kgDe = total;
-/** Lo que falta de cada entrega del cronograma: lo ya cargado cubre las primeras. */
-function cuotasPendientes(cuotas, cargado) {
-    let queda = cargado;
-    return cuotas.flatMap((q) => { const usa = Math.min(queda, q.kg), kg = limpio(q.kg - usa); queda = limpio(queda - usa); return kg > T ? [{ numero: q.numero, kg, carga: q.carga, fecha: q.entrega }] : []; }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero);
-}
 /**
- * El módulo de existencias pone una sola fecha por pedido: la primera carga pendiente o, si no hay ninguna planificada, el fin del plazo.
- * Con la primera, el contrato entero parecería vencer ese día, así que se reparte por el cronograma. Con el fin del plazo se deja, y las entregas que el cronograma pide antes se avisan aparte.
+ * Lo que falta de cada entrega vigente del cronograma. Cada camión descuenta la suya, una sola vez: una entrega cargada antes que otra no tapa a la que sigue pendiente.
+ * `cargado` es lo cargado de todo el pedido: lo que no dice a qué entrega corresponde cubre las primeras.
  */
-const usaCronograma = (fecha, final, pendientes) => fecha !== final && pendientes.length > 0;
-exports.usaCronograma = usaCronograma;
+function cuotasPendientes(cuotas, cargado) {
+    let suelto = Math.max(0, limpio(cargado - cuotas.reduce((s, q) => s + q.cargado, 0)));
+    return [...cuotas].sort((a, b) => a.entrega.localeCompare(b.entrega) || a.numero - b.numero).flatMap((q) => { const debe = q.cumplida ? 0 : Math.max(0, limpio(q.kg - q.cargado)), usa = Math.min(suelto, debe), kg = limpio(debe - usa); suelto = limpio(suelto - usa); return kg > T ? [{ numero: q.numero, kg, carga: q.carga, fecha: q.entrega }] : []; });
+}
 
 },
 35:(module,exports,require)=>{"use strict";
@@ -57423,7 +57420,7 @@ function cursoDeMarcha(d, linea_id, r) {
 },
 41:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.textoCorte = exports.diasSeguros = exports.sinConfirmar = exports.queFalta = exports.ultimoDia = exports.HORIZONTES = exports.textoCobertura = exports.textoMedido = exports.restringidoDe = exports.PASO = exports.grupoDe = exports.GRUPO = exports.CORTE_PREVISTO = exports.NOMBRE_LINEA = exports.porValidar = void 0;
+exports.textoCorte = exports.diasSeguros = exports.sinConfirmar = exports.queFalta = exports.ultimoDia = exports.HORIZONTES = exports.entregasVista = exports.textoCobertura = exports.textoMedido = exports.restringidoDe = exports.PASO = exports.SEGUN = exports.grupoDe = exports.GRUPO = exports.CORTE_PREVISTO = exports.NOMBRE_LINEA = exports.porValidar = void 0;
 exports.calidadDe = calidadDe;
 exports.ventasDe = ventasDe;
 exports.comprometidoDe = comprometidoDe;
@@ -57460,6 +57457,7 @@ const GRUPOS = Object.keys(exports.GRUPO);
 /** La categoría la define el catálogo vigente. Si el lote dice otra cosa, o el catálogo no dice nada, queda por clasificar: no se elige una de las dos (R22). */
 const grupoDe = (l) => { const f = (0, almacen_ts_1.familia)(l); return f === 'en_proceso' || (l.material !== undefined && l.material !== l.clase) ? 'otro' : f; };
 exports.grupoDe = grupoDe;
+exports.SEGUN = { cronograma: 'Cronograma', 'sin-fecha': 'Sin fecha en el cronograma', contrato: 'Vencimiento contractual: no tiene cronograma', nota: 'Fecha de la nota de venta', 'sin-leer': 'No se pudo leer el cronograma' };
 exports.PASO = { listo: 'Listo', pendiente: 'Pendiente', 'sin-comprobar': 'Pendiente de confirmar', 'no-aplica': 'No aplica' };
 const DIA = 86_400_000, dentro = (e) => e === 'En análisis' || e === 'En producción';
 const RESTRINGE = (p) => p !== 'liberado';
@@ -57537,19 +57535,19 @@ function ventasDe(d) {
     const inv = d.inventario, ex = inv?.existencias, co = inv?.compromisos;
     if (!inv || !ex || !co)
         return null;
-    const propio = propiosDe(d), fichas = d.almacen?.terminados?.pedidos ?? null, cuotasDe = new Map(co.flatMap((c) => { const p = c.tipo === 'pedido' ? fichas?.get(c.id) : undefined; return p ? [[(0, repartoPT_ts_2.claveDe)(c), (0, repartoPT_ts_2.cuotasPendientes)(p.cuotas, Number(c.cargado_kg) || 0)]] : []; })), riesgo = reservasEnRiesgo(d, ex, co);
+    const propio = propiosDe(d), fichas = d.almacen?.terminados?.pedidos ?? null, cuotasDe = new Map(co.flatMap((c) => { const p = c.tipo === 'pedido' ? fichas?.get(c.id) : undefined; return p?.cuotas.length ? [[(0, repartoPT_ts_2.claveDe)(c), (0, repartoPT_ts_2.cuotasPendientes)(p.cuotas, Number(c.cargado_kg) || 0)]] : []; })), riesgo = reservasEnRiesgo(d, ex, co);
     const n = (v) => Number(v) || 0, base = (id) => inv.bases.get(id) ?? id, sacos = ex.filter((e) => e.presentacion !== 'granel'), granel = ex.filter((e) => e.presentacion === 'granel');
     const comercial = new Map((d.almacen?.lotes ?? []).flatMap((l) => (l.comercial ? [[l.producto_id, l.comercial]] : [])));
     const claseDeVenta = (id, nombre) => { const b = base(id); return ![...inv.bases].some(([x, y]) => y === b && x !== b) ? 'Única' : id === b ? 'Sin clase definida' : comercial.get(id) ?? inv.nombres.get(id) ?? nombre ?? 'Sin nombre'; };
-    const reparto = (0, repartoPT_ts_2.repartir)(ex, co, inv.bases, { riesgo: new Map([...riesgo].map(([k, x]) => [k, x.kg])), cuotas: new Map([...cuotasDe].filter(([k, xs]) => { const c = co.find((q) => (0, repartoPT_ts_2.claveDe)(q) === k); return (0, repartoPT_ts_2.usaCronograma)(c.fecha, fichas.get(c.id).final, xs); })) });
+    const reparto = (0, repartoPT_ts_2.repartir)(ex, co, inv.bases, { riesgo: new Map([...riesgo].map(([k, x]) => [k, x.kg])), cuotas: cuotasDe });
     const pedidos = reparto.pedidos.map(({ clave, c, tramos }) => {
         const x = riesgo.get(clave), malo = x && x.kg > 0 ? x.perdida / x.kg : 0, aGranel = c.presentacion === 'granel', f = c.tipo === 'pedido' ? fichas?.get(c.id) ?? null : null;
         // Una reserva sobre un lote detenido no está lista: espera el dictamen o, si el lote ya se descartó, hay que producirla.
-        const entregas = tramos.map((t) => ({ fecha: t.fecha, numero: t.numero ?? null, carga: t.carga ?? null, kg: t.kg, reserva: t.reserva, riesgo: t.riesgo, listo: (0, repartoPT_ts_2.kgDe)(t.listo), envasar: (0, repartoPT_ts_2.kgDe)(t.granel), espera: (0, reglasInv_ts_1.limpio)((0, repartoPT_ts_2.kgDe)(t.espera) + t.riesgo * (1 - malo)), producir: (0, reglasInv_ts_1.limpio)(t.producir + t.riesgo * malo), lotes: [...t.listo.map((q) => ({ ...q, que: 'listo' })), ...t.granel.map((q) => ({ ...q, que: 'granel' })), ...t.espera.map((q) => ({ ...q, que: 'espera' }))] }));
-        const s = (k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(entregas.map((t) => t[k]))), fecha = fechaMin(entregas.map((t) => t.fecha)) ?? c.fecha, espera = s('espera'), producir = s('producir');
-        return { id: c.linea_id ?? c.id, base: c.producto_id ? base(c.producto_id) : '', clase: c.producto_id ? claseDeVenta(c.producto_id, c.producto) : 'Sin producto definido', venta: c.venta, cliente: c.cliente, producto: c.producto, presentacion: c.presentacion && (0, lotes_ts_1.nombrePresentacion)(c.presentacion), formato: c.presentacion, fecha, vencida: fecha < d.hoy, enlace: c.tipo === 'pedido' ? `/pedidos/${c.id}` : null, porValidar: (0, repartoPT_ts_2.porValidar)(c, inv.bases), demanda: s('kg'), reserva: s('reserva') + s('riesgo'), riesgo: s('riesgo'), asignado: aGranel ? 0 : s('listo'), directo: aGranel ? s('listo') : 0, envasar: s('envasar'), espera, producir, conLiberado: espera + producir,
-            entregas, cargado: n(c.cargado_kg), contrato: f?.contrato ?? (n(c.tope_kg) || null), final: f?.final ?? null, referencia: f?.referencia ?? null, destino: f?.destino ?? null, encargado: f?.encargado ?? null, prioridad: c.prioridad,
-            antes: f && !entregas.some((t) => t.numero !== null) ? (cuotasDe.get(clave) ?? []).filter((q) => q.fecha < c.fecha).map((q) => ({ fecha: q.fecha, kg: q.kg })) : [], modulo: { listo: n(c.disponible_kg), espera: n(c.por_liberar_kg), producir: n(c.por_producir_kg) } };
+        const segun = (t) => (c.tipo !== 'pedido' ? 'nota' : !f ? 'sin-leer' : !f.cuotas.length ? 'contrato' : t.numero === undefined ? 'sin-fecha' : 'cronograma');
+        const entregas = tramos.map((t) => ({ segun: segun(t), fecha: t.fecha, numero: t.numero ?? null, carga: t.carga ?? null, kg: t.kg, reserva: t.reserva, riesgo: t.riesgo, listo: (0, repartoPT_ts_2.kgDe)(t.listo), envasar: (0, repartoPT_ts_2.kgDe)(t.granel), espera: (0, reglasInv_ts_1.limpio)((0, repartoPT_ts_2.kgDe)(t.espera) + t.riesgo * (1 - malo)), producir: (0, reglasInv_ts_1.limpio)(t.producir + t.riesgo * malo), lotes: [...t.listo.map((q) => ({ ...q, que: 'listo' })), ...t.granel.map((q) => ({ ...q, que: 'granel' })), ...t.espera.map((q) => ({ ...q, que: 'espera' }))] }));
+        const s = (k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(entregas.map((t) => t[k]))), fecha = fechaMin(entregas.map((t) => t.fecha)) ?? f?.final ?? c.fecha, espera = s('espera'), producir = s('producir');
+        return { id: c.linea_id ?? c.id, producto_id: c.producto_id, base: c.producto_id ? base(c.producto_id) : '', clase: c.producto_id ? claseDeVenta(c.producto_id, c.producto) : 'Sin producto definido', venta: c.venta, cliente: c.cliente, producto: c.producto, presentacion: c.presentacion && (0, lotes_ts_1.nombrePresentacion)(c.presentacion), formato: c.presentacion, fecha, vencida: fecha < d.hoy, enlace: c.tipo === 'pedido' ? `/pedidos/${c.id}` : null, porValidar: (0, repartoPT_ts_2.porValidar)(c, inv.bases), demanda: s('kg'), reserva: s('reserva') + s('riesgo'), riesgo: s('riesgo'), asignado: aGranel ? 0 : s('listo'), directo: aGranel ? s('listo') : 0, envasar: s('envasar'), espera, producir, conLiberado: espera + producir,
+            entregas, cargado: n(c.cargado_kg), contrato: f?.contrato ?? (n(c.tope_kg) || null), final: f?.final ?? null, referencia: f?.referencia ?? null, destino: f?.destino ?? null, encargado: f?.encargado ?? null, prioridad: c.prioridad, modulo: { listo: n(c.disponible_kg), espera: n(c.por_liberar_kg), producir: n(c.por_producir_kg) } };
     }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.venta.localeCompare(b.venta));
     const armar = (es, ps) => {
         const s = (k) => (0, modelo_ts_1.suma)(es.map((e) => n(e[k]))), firme = (0, modelo_ts_1.suma)(ps.filter((p) => !p.porValidar.length).map((p) => p.asignado)), cond = (0, modelo_ts_1.suma)(ps.filter((p) => p.porValidar.length).map((p) => p.asignado)), reserva = s('reservado_kg');
@@ -57570,6 +57568,9 @@ function ventasDe(d) {
     return { productos, clases, total, granel: { liberado: (0, modelo_ts_1.suma)(granel.map((e) => n(e.disponible_kg) + n(e.reservado_kg))), pendiente: (0, modelo_ts_1.suma)(granel.filter((e) => dentro(e.impedimento)).map((e) => n(e.retenido_kg))), asignado: x.granel }, pedidos, demanda, cubierto, brecha: (0, reglasInv_ts_1.brechas)(x), incompatible: (0, reglasInv_ts_1.brechas)({ ...x, incompatible: total.condicionado }), conLiberado: escenario(pedidos, conLiberado, d.hoy), condicionado: escenario(pedidos, (t) => t.producir, d.hoy), sinCalendario: (0, modelo_ts_1.suma)(pedidos.flatMap((p) => p.entregas.filter((t) => t.fecha === null).map((t) => t.kg))),
         horizontes: exports.HORIZONTES.map((dias) => { const tope = (0, exports.ultimoDia)(d.hoy, dias), todas = escenario(pedidos, (t) => t.kg, d.hoy, tope); return { dias, ventas: todas.ventas, demanda: todas.kg, conLiberado: escenario(pedidos, conLiberado, d.hoy, tope), condicionado: escenario(pedidos, (t) => t.producir, d.hoy, tope) }; }) };
 }
+/** Cada entrega con su pedido, la más próxima primero. */
+const entregasVista = (ve) => ve.pedidos.flatMap((p) => p.entregas.map((e) => ({ p, e }))).sort((a, b) => (a.e.fecha ?? '9').localeCompare(b.e.fecha ?? '9') || a.p.venta.localeCompare(b.p.venta));
+exports.entregasVista = entregasVista;
 exports.HORIZONTES = [7, 15, 30];
 /** N días son hoy y los N − 1 que siguen. */
 const ultimoDia = (hoy, dias) => (0, reglasInv_ts_1.hasta)(hoy, dias - 1);
@@ -58382,7 +58383,7 @@ function liberacionDe(b, s) {
 },
 45:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.comoTablaPT = exports.nombreVerPT = exports.textoTramoPT = exports.supuestoDe = exports.tramoInicial = exports.filasPT = exports.ESTADOS_PT = exports.SIN_FILTRO_PT = void 0;
+exports.comoTablaPT = exports.nombreVerPT = exports.textoTramoPT = exports.supuestoDe = exports.tramoInicial = exports.filasPT = exports.pasaPT = exports.leerFiltroPT = exports.filtrosPT = exports.ESTADOS_PT = exports.SIN_FILTRO_PT = void 0;
 exports.libreDe = libreDe;
 exports.despachoDe = despachoDe;
 exports.riesgoDe = riesgoDe;
@@ -58394,10 +58395,21 @@ exports.hojasPT = hojasPT;
 const fechas_ts_1 = require(22);
 const reglasInv_ts_1 = require(35);
 const resumenInv_ts_1 = require(41);
-const rotacionPT_ts_1 = require(46);
-const terminadosInv_ts_1 = require(47);
+const respaldoPT_ts_1 = require(46);
+const rotacionPT_ts_1 = require(47);
+const terminadosInv_ts_1 = require(48);
 exports.SIN_FILTRO_PT = { estado: '', clase: '', presentacion: '', lugar: '' };
 exports.ESTADOS_PT = [{ id: '', texto: 'Todos' }, { id: 'liberado', texto: 'Liberado' }, { id: 'sin-liberar', texto: 'Sin liberar' }, { id: 'sin-analisis', texto: 'Liberado sin análisis' }, { id: 'reservado', texto: 'Con reserva formal' }, { id: 'sin-reserva', texto: 'Liberado sin reserva formal' }];
+/** Los filtros activos, dichos igual en la pantalla, la impresión y el Excel. */
+const filtrosPT = (x) => [x.clase && `Clase: ${x.clase}`, x.presentacion && `Presentación: ${x.presentacion}`, x.lugar && `Ubicación: ${x.lugar}`, x.estado && `Calidad y reservas: ${exports.ESTADOS_PT.find((o) => o.id === x.estado)?.texto ?? x.estado}`].filter((y) => !!y);
+exports.filtrosPT = filtrosPT;
+/** Los filtros que trae la dirección. Un estado que no existe no filtra. */
+const leerFiltroPT = (de) => { const y = (k) => (de(k) ?? '').trim().slice(0, 60), e = y('calidad'); return { clase: y('clase'), presentacion: y('presentacion') === 'granel' ? GRANEL : y('presentacion'), lugar: y('lugar'), estado: exports.ESTADOS_PT.some((o) => o.id === e) ? e : '' }; };
+exports.leerFiltroPT = leerFiltroPT;
+const NOMBRE_FILTRO = { clase: 'clase', presentacion: 'presentación', lugar: 'ubicación', estado: 'Calidad y reservas' }, TODOS = ['clase', 'presentacion', 'lugar', 'estado'], PIDE = ['clase', 'presentacion'];
+/** Lo que pide una entrega contra el filtro. Un pedido que no dice su clase o su presentación se queda: podría ser de esa. */
+const pasaPT = (x) => (e) => (!x.clase || e.clase === x.clase || e.porValidar.some((q) => q !== 'la presentación')) && (!x.presentacion || !e.presentacion || e.presentacion === x.presentacion);
+exports.pasaPT = pasaPT;
 const T = 0.05, GRANEL = 'Granel', SIN_CAPACIDAD = 'Sin capacidad verificada';
 const num = (x, d = 0) => x.toLocaleString('es-BO', { maximumFractionDigits: d }), K = (x) => `${num(x, 3)} kg`, t = (x, y = {}) => ({ t: x, ...y }), k = (x, y = {}) => ({ kg: x, ...y }), n = (x, u, d = 0, y = {}) => (x === null ? { t: 'Sin base', n: null, ...y } : { t: `${num(x, d)}${u}`, n: x, ...y }), izq = (...xs) => xs.map((x) => ({ t: x })), der = (...xs) => xs.map((x) => ({ t: x, der: true }));
 const varios = (x, uno, mas) => `${num(x)} ${x === 1 ? uno : mas}`, frase = (x) => x.charAt(0).toLowerCase() + x.slice(1), suma = (xs) => (0, reglasInv_ts_1.limpio)(xs.reduce((s, x) => s + x, 0));
@@ -58420,16 +58432,17 @@ function despachoDe(h) {
     const aparte = h.sinDefinir > T ? [`Aparte, ${K(h.sinDefinir)} de pedidos sin especificar`] : [], debe = (0, reglasInv_ts_1.limpio)(h.debe - h.sinDefinir);
     if (h.kg <= T)
         return k(0, { tono: 'alerta', baja: [`Se deben ${K(debe)} y nada está preparado`, ...aparte] });
-    return h.faltan.length ? t('Por comprobar', { tono: 'atencion', baja: [`${K(h.kg)} asignados en libros, de ${K(debe)} que se deben`, ...(h.comprobado > T ? [`Comprobado: ${K(h.comprobado)}`] : []), `Falta ${h.faltan.join(', ')}`, ...aparte] }) : k(h.comprobado, { tono: 'bien', baja: [`De ${K(debe)} que se deben`, ...aparte] });
+    const falta = (0, terminadosInv_ts_1.faltaPT)(h);
+    return falta.length ? t('Por comprobar', { tono: 'atencion', baja: [`${K(h.kg)} asignados en libros, de ${K(debe)} que se deben`, ...(h.comprobado > T ? [`Comprobado: ${K(h.comprobado)}`] : h.producto > T ? [`Producto comprobado, sin sus documentos: ${K(h.producto)}`] : []), `Falta ${falta.join('; ')}`, ...aparte] }) : k(h.comprobado, { tono: 'bien', baja: [`De ${K(debe)} que se deben`, ...aparte] });
 }
 const faltaDe = (f) => { const x = f.falta; return !x ? t('Sin dato', { tono: 'atencion' }) : k(x.total, { ...(x.total > T ? { tono: x.firme > T ? 'alerta' : 'atencion' } : {}), baja: [x.firme > T && `Hay que producir: ${K(x.firme)}`, x.calidad > T && `Espera dictamen: ${K(x.calidad)}`, x.comercial > T && `Espera que Comercial defina el pedido: ${K(x.comercial)}`, x.posible > T && `Subiría ${K(x.posible)} si lo que hay no le sirve al pedido sin especificar`, x.envasar > T && `Aparte, por envasar: ${K(x.envasar)}`].filter((y) => !!y) }); };
 function decisiones(v, id) {
     const fs = (0, exports.filasPT)(v, id), as = v.asuntos.filter((a) => !id || a.base === id), z = v.total;
     return [
-        { id: 'prioridades', titulo: 'Qué resolver primero', nota: 'Dos asuntos pueden hablar de los mismos kilos: no se suman. Cada área resuelve en su módulo; aquí no se registra nada.', cols: [...izq('Prioridad', 'Qué hacer', ...(id ? [] : ['Producto'])), ...der('Cantidad'), ...izq('Plazo', 'Responsable', 'Dónde verlo')], vacio: 'Nada por resolver con lo que se leyó.',
+        { id: 'prioridades', titulo: 'Qué resolver primero', nota: 'Una fila por pedido y fecha de entrega: los kilos son solo los de esa fecha. Dos asuntos pueden hablar de los mismos kilos: no se suman. Cada área resuelve en su módulo; aquí no se registra nada.', cols: [...izq('Prioridad', 'Qué hacer', ...(id ? [] : ['Producto'])), ...der('Cantidad'), ...izq('Plazo', 'Responsable', 'Dónde verlo')], con: [], vacio: 'Nada por resolver con lo que se leyó.',
             filas: as.map((a) => [t(terminadosInv_ts_1.NIVEL_PT[a.nivel], { tono: a.tono }), t(a.que, { fuerte: true, baja: [a.causa] }), ...(id ? [] : [t(a.producto)]), k(a.kg, { falta: 'Sin medir' }), t(a.plazo, a.nivel === 2 && a.plazo !== 'Hoy' ? { tono: 'alerta' } : {}), t(a.quien), t(terminadosInv_ts_1.VER_PT.find((x) => x.id === a.ver).texto, { ver: a.ver, ...(a.base && a.base !== 'sin-producto' ? { base: a.base } : {}) })]) },
-        { id: 'matriz', titulo: 'Producto por producto', nota: 'Libre es lo envasado y liberado que ningún pedido ni reserva tiene apartado. Lo que se puede despachar de un pedido es otra cuenta. Lo que sobra de un producto no cubre a otro.', cols: [...izq('Producto'), ...der('En libros', 'Sin liberar', 'Libre para ventas nuevas'), ...izq('Qué lo limita'), ...der('Despachable hoy', 'Falta contra pedidos'), ...izq('Siguiente decisión')], vacio: 'Sin productos terminados.',
-            filas: [...fs.map((f) => [elegir(f), k(f.kg), si(f.sinLiberar, 'atencion'), libreDe(f), f.limites[0] ? t((0, terminadosInv_ts_1.textoLimite)(f.limites[0]), { baja: [`Responsable: ${f.limites[0].quien}`, ...f.limites.slice(1, 3).map((x) => (0, terminadosInv_ts_1.textoLimite)(x))] }) : t(f.kg > T ? 'Nada lo limita' : 'Sin saldo en libros'), f.id === 'sin-producto' ? t('Por definir', { tono: 'atencion' }) : despachoDe(f.hoy), faltaDe(f), f.pasos[0] ? t(f.pasos[0].quien, { fuerte: true, baja: [`${f.pasos[0].que}${f.pasos[0].fecha ? `. Entrega del ${(0, fechas_ts_1.fechaBo)(f.pasos[0].fecha)}` : ''}`] }) : t('Ninguna')]),
+        { id: 'matriz', titulo: 'Producto por producto', nota: 'Libre es lo envasado y liberado que ningún pedido ni reserva tiene apartado. Lo que se puede despachar de un pedido es otra cuenta. Lo que sobra de un producto no cubre a otro.', cols: [...izq('Producto'), ...der('En libros', 'Sin liberar', 'Libre para ventas nuevas'), ...izq('Qué lo limita'), ...der('Despachable hoy', 'Falta contra pedidos'), ...izq('Siguiente decisión')], con: [], vacio: 'Sin productos terminados.',
+            filas: [...fs.map((f) => [elegir(f), k(f.kg), si(f.sinLiberar, 'atencion'), libreDe(f), f.limites[0] ? t((0, terminadosInv_ts_1.textoLimite)(f.limites[0]), { baja: [`Responsable: ${f.limites[0].quien}`, ...f.limites.slice(1, 3).map((x) => (0, terminadosInv_ts_1.textoLimite)(x))] }) : t(f.kg > T ? 'Nada lo limita' : 'Sin saldo en libros'), f.id === 'sin-producto' ? t('Por definir', { tono: 'atencion' }) : despachoDe(f.hoy), faltaDe(f), f.pasos[0] ? t(f.pasos[0].quien, { fuerte: true, baja: [(0, terminadosInv_ts_1.textoPaso)(f.pasos[0], K)] }) : t('Ninguna')]),
                 ...(id ? [] : [[t('Total', { fuerte: true }), k(z.kg, { fuerte: true }), k(z.sinLiberar), libreDe(z), t('Suma de los productos'), t('Por producto'), faltaDe(z), t('')]])] },
     ];
 }
@@ -58446,14 +58459,18 @@ const medidoDe = (v, f) => {
 };
 const equivalente = (kg, nominal) => { const b = (0, terminadosInv_ts_1.bultos)(kg, nominal); return !b ? t('No aplica') : t(num(b.completos), { n: b.completos, ...(b.resto > T ? { baja: [`y sobran ${K(b.resto)}`] } : {}) }); };
 const lugarDe = (s) => t(s.codigo, { fuerte: true, filtro: { lugar: s.codigo }, ver: 'rotacion', baja: s.provisional ? [s.provisional] : [] }), pruebaDe = (s) => t(s.kg > T ? reglasInv_ts_1.EVIDENCIA[s.evidencia] : 'Sin saldo', { ...(s.kg <= T ? {} : { tono: s.evidencia === 'medido' ? 'bien' : 'atencion' }), baja: [...(s.kg > T && s.prueba === reglasInv_ts_1.EVIDENCIA[s.evidencia] ? [] : [s.prueba]), ...(s.metodo ? [s.metodo] : []), ...(s.responsable ? [s.responsable] : [])] });
-function existencias(v, id) {
-    const fs = (0, exports.filasPT)(v, id).filter((f) => f.id !== 'sin-producto'), clases = fs.filter((f) => f.conClases), sitios = v.sitios.filter((s) => s.terminado > T && (!id || s.productos.includes(id))), dentro = (s) => suma(v.fichas.filter((l) => l.donde === s.codigo && (!id || l.base === id)).map((l) => l.kg));
+/** Las presentaciones de lo que deja el filtro, con la misma cuenta de unidades. */
+function presentacionesDe(ls) {
+    return [...new Set(ls.map((l) => l.presentacion))].map((presentacion) => { const xs = ls.filter((l) => l.presentacion === presentacion), { nominal, unidad } = xs[0], kg = suma(xs.map((l) => l.kg)), unidades = nominal === null || xs.some((l) => l.unidades === null) ? null : suma(xs.map((l) => l.unidades)); return { presentacion, kg, lotes: xs.length, unidades, unidad, nominal, diferencia: unidades === null ? null : (0, reglasInv_ts_1.limpio)(kg - unidades * nominal), sinLiberar: suma(xs.map((l) => l.restringido)), reserva: suma(xs.map((l) => l.reservado ?? 0)) }; }).sort((a, b) => b.kg - a.kg);
+}
+function existencias(v, id, x) {
+    const ls = lotesPT(v, id, x), hay = (0, exports.filtrosPT)(x).length > 0, fs = (0, exports.filasPT)(v, id).filter((f) => f.id !== 'sin-producto'), clases = fs.filter((f) => f.conClases), dentro = (s) => suma(ls.filter((l) => l.donde === s.codigo).map((l) => l.kg)), sitios = v.sitios.filter((s) => s.terminado > T && dentro(s) > T);
     return [
-        { id: 'saldos', titulo: 'Libros y físico', nota: 'La diferencia es solo sobre lo que se contó. Lo que nadie contó queda sin verificar: no es una diferencia de cero.', cols: [...izq('Producto'), ...der('En libros', 'Físico al corte', 'Diferencia', 'Cobertura física'), ...izq('Fecha', 'Método y responsable')], vacio: 'Sin saldo de producto terminado.', filas: fs.map((f) => [elegir(f), k(f.kg, { baja: f.medido && f.kg > T ? [(0, resumenInv_ts_1.textoMedido)(f.medido, K)] : [] }), ...medidoDe(v, f)]) },
-        { id: 'presentaciones', titulo: 'Presentación por presentación', nota: 'Las unidades son las que anotó planta. Las que darían los kilos son una cuenta: no reemplazan un conteo de bultos.', cols: [...(id ? [] : izq('Producto')), ...(clases.length ? izq('Clase') : []), ...izq('Presentación'), ...der('Unidades anotadas', 'Las que darían los kilos', 'En libros', 'Sin liberar', 'Con reserva formal')], vacio: 'Sin saldo en libros.',
-            filas: fs.flatMap((f) => f.clases.flatMap((c) => c.presentaciones.map((y) => [...(id ? [] : [t(f.nombre)]), ...(clases.length ? [t(f.conClases ? c.clase : 'No aplica', c.falta ? { tono: 'atencion' } : {})] : []), t(y.presentacion, { ver: 'rotacion', base: f.id, filtro: { presentacion: y.presentacion, ...(f.conClases ? { clase: c.clase } : {}) } }), y.nominal === null ? t('Sin envasar') : y.unidades === null ? t('Faltan', { tono: 'atencion' }) : t(`${num(y.unidades)} ${y.unidad}`, { n: y.unidades, baja: y.diferencia ? [`${K(y.diferencia)} frente al nominal`] : [] }), equivalente(y.kg, y.nominal), k(y.kg), si(y.sinLiberar, 'atencion'), k(y.reserva)]))) },
-        ...(clases.length ? [{ id: 'clases', titulo: 'Clase por clase', nota: 'Una clase no cubre a otra, tampoco la inversa. El mismo pedido sin especificar puede tomar de cualquiera: ni los mínimos ni los máximos de dos clases se suman.', cols: [...(id ? [] : izq('Producto')), ...izq('Clase'), ...der('En libros', 'Sin liberar', 'Piden', 'Con reserva formal', 'Asignado por fecha', 'Libre', 'Falta')], vacio: 'Sin clases.', filas: clases.flatMap((f) => f.clases.map((c) => [...(id ? [] : [t(f.nombre)]), t(c.falta && c.kg <= T ? 'Pedidos sin clase' : c.clase, c.falta ? { tono: 'atencion' } : { fuerte: true, ver: 'rotacion', base: f.id, filtro: { clase: c.clase } }), k(c.kg), si(c.sinLiberar, 'atencion'), k(c.demanda), k(c.reserva), k(c.asignado), c.falta && c.kg <= T ? t('No aplica') : libreDe(c), si(c.faltante, c.falta ? 'atencion' : 'alerta', c.falta ? ['Falta que Comercial defina la clase'] : [])])) }] : []),
-        { id: 'ubicaciones', titulo: 'Dónde está', cols: [...izq('Ubicación'), ...der('En libros', 'Físico al corte', 'Diferencia'), ...izq('Medición')], vacio: 'Sin ubicaciones con saldo.', filas: sitios.map((s) => [lugarDe(s), k(dentro(s), s.kg - dentro(s) > T ? { baja: [`Guarda ${K(s.kg)} en total`] } : {}), k(s.fisico, { falta: 'Sin medir', ...(s.enParte ? { baja: ['Solo de lo contado'] } : {}) }), k(s.diferencia?.kg ?? null, { falta: 'Sin verificar' }), pruebaDe(s)]) },
+        { id: 'saldos', titulo: 'Libros y físico', nota: 'La diferencia es solo sobre lo que se contó. Lo que nadie contó queda sin verificar: no es una diferencia de cero.', cols: [...izq('Producto'), ...der('En libros', 'Físico al corte', 'Diferencia', 'Cobertura física'), ...izq('Fecha', 'Método y responsable')], con: [], vacio: 'Sin saldo de producto terminado.', filas: fs.map((f) => [elegir(f), k(f.kg, { baja: f.medido && f.kg > T ? [(0, resumenInv_ts_1.textoMedido)(f.medido, K)] : [] }), ...medidoDe(v, f)]) },
+        { id: 'presentaciones', titulo: 'Presentación por presentación', nota: 'Las unidades son las que anotó planta. Las que darían los kilos son una cuenta: no reemplazan un conteo de bultos.', cols: [...(id ? [] : izq('Producto')), ...(clases.length ? izq('Clase') : []), ...izq('Presentación'), ...der('Unidades anotadas', 'Las que darían los kilos', 'En libros', 'Sin liberar', 'Con reserva formal')], con: TODOS, vacio: hay ? 'Nada con esos filtros.' : 'Sin saldo en libros.',
+            filas: fs.flatMap((f) => f.clases.flatMap((c) => (hay ? presentacionesDe(ls.filter((l) => l.base === f.id && l.clase === c.clase)) : c.presentaciones).map((y) => [...(id ? [] : [t(f.nombre)]), ...(clases.length ? [t(f.conClases ? c.clase : 'No aplica', c.falta ? { tono: 'atencion' } : {})] : []), t(y.presentacion, { ver: 'rotacion', base: f.id, filtro: { presentacion: y.presentacion, ...(f.conClases ? { clase: c.clase } : {}) } }), y.nominal === null ? t('Sin envasar') : y.unidades === null ? t('Faltan', { tono: 'atencion' }) : t(`${num(y.unidades)} ${y.unidad}`, { n: y.unidades, baja: y.diferencia ? [`${K(y.diferencia)} frente al nominal`] : [] }), equivalente(y.kg, y.nominal), k(y.kg), si(y.sinLiberar, 'atencion'), k(y.reserva)]))) },
+        ...(clases.length ? [{ id: 'clases', titulo: 'Clase por clase', nota: 'Una clase no cubre a otra, tampoco la inversa. El mismo pedido sin especificar puede tomar de cualquiera: ni los mínimos ni los máximos de dos clases se suman.', cols: [...(id ? [] : izq('Producto')), ...izq('Clase'), ...der('En libros', 'Sin liberar', 'Piden', 'Con reserva formal', 'Asignado por fecha', 'Libre', 'Falta')], con: ['clase'], vacio: 'Sin clases.', filas: clases.flatMap((f) => f.clases.filter((c) => !x.clase || c.clase === x.clase).map((c) => [...(id ? [] : [t(f.nombre)]), t(c.falta && c.kg <= T ? 'Pedidos sin clase' : c.clase, c.falta ? { tono: 'atencion' } : { fuerte: true, ver: 'rotacion', base: f.id, filtro: { clase: c.clase } }), k(c.kg), si(c.sinLiberar, 'atencion'), k(c.demanda), k(c.reserva), k(c.asignado), c.falta && c.kg <= T ? t('No aplica') : libreDe(c), si(c.faltante, c.falta ? 'atencion' : 'alerta', c.falta ? ['Falta que Comercial defina la clase'] : [])])) }] : []),
+        { id: 'ubicaciones', titulo: 'Dónde está', con: TODOS, ...(hay ? { nota: 'En libros es lo que deja el filtro. El físico, la diferencia y la medición son de todo lo contado en esa ubicación.' } : {}), cols: [...izq('Ubicación'), ...der('En libros', 'Físico al corte', 'Diferencia'), ...izq('Medición')], vacio: 'Sin ubicaciones con saldo.', filas: sitios.map((s) => [lugarDe(s), k(dentro(s), s.kg - dentro(s) > T ? { baja: [`Guarda ${K(s.kg)} en total`] } : {}), k(s.fisico, { falta: 'Sin medir', ...(s.enParte ? { baja: ['Solo de lo contado'] } : {}) }), k(s.diferencia?.kg ?? null, { falta: 'Sin verificar' }), pruebaDe(s)]) },
     ];
 }
 /** Con qué se cumple una entrega y qué tan seguro es. */
@@ -58466,7 +58483,8 @@ function riesgoDe(e) {
         return t('Depende de Calidad', { tono: 'atencion' });
     if (e.envasar > T)
         return t('Falta envasar', { tono: 'atencion' });
-    return e.evidencia.faltan.length ? t('Cubierto en libros', { tono: 'atencion', baja: [`Falta ${e.evidencia.faltan.join(', ')}`] }) : t('Cubierto y comprobado', { tono: 'bien' });
+    const falta = (0, terminadosInv_ts_1.faltaPT)(e.evidencia);
+    return falta.length ? t('Por comprobar', { tono: 'atencion', baja: ['Asignado en libros', ...(e.evidencia.producto > T ? [`Producto comprobado: ${K(e.evidencia.producto)}`] : []), `Falta ${falta.join('; ')}`] }) : t('Cubierto y comprobado', { tono: 'bien' });
 }
 /** Lo que todavía hay que poner en bultos: lo que ya está en sacos y espera dictamen no se envasa otra vez. */
 function envasadoDe(e, lotes) {
@@ -58475,18 +58493,18 @@ function envasadoDe(e, lotes) {
     const aGranel = suma(e.lotes.filter((x) => x.que === 'espera' && lotes.get(x.lote)?.presentacion === GRANEL).map((x) => x.kg)), total = (0, reglasInv_ts_1.limpio)(e.envasar + aGranel + e.producir);
     return total > T ? { ahora: e.envasar, despues: (0, reglasInv_ts_1.limpio)(aGranel + e.producir), total } : null;
 }
-const cuando = (e) => (e.fecha === null ? t('Sin fecha', { tono: 'atencion', baja: ['Pasa de lo que dice el cronograma'] }) : t((0, fechas_ts_1.fechaBo)(e.fecha), { ...(e.vencida ? { tono: 'alerta' } : {}), baja: [...(e.vencida ? ['Vencida'] : []), ...(e.numero !== null ? [`Entrega ${e.numero} del cronograma`] : [])] })), pedido = (e) => t(e.venta, { fuerte: true, ...(e.enlace ? { enlace: e.enlace } : {}), baja: e.cliente ? [e.cliente] : [] }), pideDe = (e) => (e.definido ? t([e.clase !== 'Única' && e.clase, e.presentacion].filter(Boolean).join(', ')) : t(`Falta ${e.porValidar.join(' y ')}`, { tono: 'atencion' }));
-function pedidos(v, id) {
-    const fs = (0, exports.filasPT)(v, id), es = fs.flatMap((f) => f.entregas).sort((a, b) => (a.fecha ?? '9').localeCompare(b.fecha ?? '9') || a.venta.localeCompare(b.venta)), lotes = new Map(v.fichas.map((l) => [l.id, l])), p = id ? [] : izq('Producto'), de = (e) => (id ? [] : [t(e.producto)]), unicos = [...new Map(es.map((e) => [e.pedido, e])).values()];
-    const env = es.flatMap((e) => { const x = envasadoDe(e, lotes); return x ? [{ e, x }] : []; }), rs = v.reservas?.filter((r) => !id || r.base === id) ?? null;
+const cuando = (e) => (e.fecha === null ? t('Sin fecha', { tono: 'atencion', baja: ['Pasa de lo que dice el cronograma'] }) : t((0, fechas_ts_1.fechaBo)(e.fecha), { ...(e.vencida ? { tono: 'alerta' } : {}), baja: [...(e.vencida ? ['Vencida'] : []), e.numero !== null ? `Entrega ${e.numero} del cronograma` : resumenInv_ts_1.SEGUN[e.segun]] })), contractual = (e, hoy) => (!e.final ? t('Sin dato') : t((0, fechas_ts_1.fechaBo)(e.final), e.final < hoy ? { tono: 'alerta', baja: ['Vencido'] } : e.fueraDePlazo ? { tono: 'atencion', baja: ['La entrega es posterior'] } : {})), pedido = (e) => t(e.venta, { fuerte: true, ...(e.enlace ? { enlace: e.enlace } : {}), baja: e.cliente ? [e.cliente] : [] }), pideDe = (e) => (e.definido ? t([e.clase !== 'Única' && e.clase, e.presentacion].filter(Boolean).join(', ')) : t(`Falta ${e.porValidar.join(' y ')}`, { tono: 'atencion' }));
+function pedidos(v, id, x) {
+    const fs = (0, exports.filasPT)(v, id), es = fs.flatMap((f) => f.entregas).filter((0, exports.pasaPT)(x)).sort((a, b) => (a.fecha ?? '9').localeCompare(b.fecha ?? '9') || a.venta.localeCompare(b.venta)), lotes = new Map(v.fichas.map((l) => [l.id, l])), p = id ? [] : izq('Producto'), de = (e) => (id ? [] : [t(e.producto)]), unicos = [...new Map(es.map((e) => [e.pedido, e])).values()];
+    const env = es.flatMap((e) => { const x = envasadoDe(e, lotes); return x ? [{ e, x }] : []; }), suyos = new Set(lotesPT(v, id, x).map((l) => l.id)), rs = v.reservas?.filter((r) => suyos.has(r.lote_id)) ?? null;
     return [
-        { id: 'entregas', titulo: 'Entrega por entrega', nota: `La reserva formal aparta un lote. Lo asignado es una cuenta por fecha: no aparta nada. Lo de un pedido sin especificar es un escenario, no una asignación.${v.difiere ? ' El módulo de Existencias también le asigna producto a ese pedido: por eso allí el reparto puede diferir.' : ''}`, cols: [...izq('Pedido', ...p.map((x) => x.t), 'Entrega', 'Pide'), ...der('Por entregar', 'Reserva formal', 'Asignado por fecha', 'Por envasar', 'Espera dictamen', 'Falta producir'), ...izq('Cobertura')], vacio: v.filas.some((f) => f.falta) ? 'Sin pedidos abiertos.' : 'No se pudieron leer los pedidos: sin dato, no es ninguno.',
-            filas: es.map((e) => [pedido(e), ...de(e), cuando(e), pideDe(e), k(e.kg), k((0, reglasInv_ts_1.limpio)(e.reserva + e.riesgo), e.riesgo > T ? { tono: 'alerta', baja: [`${K(e.riesgo)} sobre producto detenido`] } : {}), e.definido ? k(e.listo) : k(0, e.listo > T ? { baja: [`Podría tomar ${K(e.listo)}`] } : {}), k(e.envasar), si(e.espera, 'atencion'), si(e.producir, e.definido ? 'alerta' : 'atencion', e.definido ? [] : ['Si le sirve lo que hay']), riesgoDe(e)]) },
-        { id: 'contratos', titulo: 'Datos de cada pedido', nota: 'La entrega sale de la carga planificada o, si no hay, del fin del plazo.', cols: [...izq('Pedido', ...p.map((x) => x.t), 'Destino', 'Referencia', 'Fin del plazo'), ...der('Contratado', 'Despachado', 'Por entregar'), ...izq('Cargas planificadas', 'Encargado')], vacio: 'Sin pedidos abiertos.',
-            filas: unicos.map((e) => { const suyas = es.filter((x) => x.pedido === e.pedido), cargas = suyas.flatMap((x) => (x.carga ? [`${(0, fechas_ts_1.fechaBo)(x.carga)}: ${K(x.kg)}`] : [])); return [pedido(e), ...de(e), t(e.destino ?? 'Sin anotar'), t(e.referencia ?? 'Sin anotar'), t(e.final ? (0, fechas_ts_1.fechaBo)(e.final) : 'Sin dato'), k(e.contrato), k(e.cargado), k(suma(suyas.map((x) => x.kg))), cargas.length || e.antes.length ? t(cargas.length ? varios(cargas.length, 'carga', 'cargas') : 'Pide antes del plazo', { ...(e.antes.length ? { tono: 'atencion' } : {}), baja: cargas.length ? cargas : e.antes.map((x) => `${(0, fechas_ts_1.fechaBo)(x.fecha)}: ${K(x.kg)}`) }) : t('Ninguna'), t(e.encargado ?? 'Sin anotar')]; }) },
-        { id: 'envasado', titulo: 'Qué envasar, por pedido y fecha', nota: 'Solo se puede envasar ya lo liberado a granel. Un pedido en sacos no se cumple con una fracción: el remanente queda a granel. El ERP guarda la capacidad de las extrusoras, no la de envasado: por eso no hay horas ni brecha.', cols: [...izq('Pedido', ...p.map((x) => x.t), 'Entrega', 'Formato'), ...der('Por envasar', 'Se puede ya', 'Bultos completos ya', 'Remanente', 'Después'), ...izq('Horas, capacidad y brecha')], vacio: 'Nada por envasar para pedidos definidos.',
+        { id: 'entregas', titulo: 'Entrega por entrega', con: PIDE, nota: `Cada fila es una entrega vigente del cronograma, con lo que le falta después de descontar sus propios camiones. El vencimiento contractual es una referencia aparte: vale como fecha solo si el pedido no tiene cronograma. La reserva formal aparta un lote. Lo asignado es una cuenta por fecha: no aparta nada. Lo de un pedido sin especificar es un escenario, no una asignación.${v.difiere ? ' El módulo de Existencias también le asigna producto a ese pedido: por eso allí el reparto puede diferir.' : ''}`, cols: [...izq('Pedido', ...p.map((x) => x.t), 'Entrega', 'Vencimiento contractual', 'Pide'), ...der('Por entregar', 'Reserva formal', 'Asignado por fecha', 'Por envasar', 'Espera dictamen', 'Falta producir'), ...izq('Cobertura')], vacio: v.filas.some((f) => f.falta) ? 'Sin pedidos abiertos.' : 'No se pudieron leer los pedidos: sin dato, no es ninguno.',
+            filas: es.map((e) => [pedido(e), ...de(e), cuando(e), contractual(e, v.hoy), pideDe(e), k(e.kg), k((0, reglasInv_ts_1.limpio)(e.reserva + e.riesgo), e.riesgo > T ? { tono: 'alerta', baja: [`${K(e.riesgo)} sobre producto detenido`] } : {}), e.definido ? k(e.listo) : k(0, e.listo > T ? { baja: [`Podría tomar ${K(e.listo)}`] } : {}), k(e.envasar), si(e.espera, 'atencion'), si(e.producir, e.definido ? 'alerta' : 'atencion', e.definido ? [] : ['Si le sirve lo que hay']), riesgoDe(e)]) },
+        { id: 'contratos', titulo: 'Datos de cada pedido', con: PIDE, nota: 'Las entregas pendientes son las vigentes del cronograma, con la fecha en que se planificó su carga.', cols: [...izq('Pedido', ...p.map((x) => x.t), 'Destino', 'Referencia', 'Vencimiento contractual'), ...der('Contratado', 'Despachado', 'Por entregar'), ...izq('Entregas pendientes', 'Encargado')], vacio: 'Sin pedidos abiertos.',
+            filas: unicos.map((e) => { const suyas = es.filter((x) => x.pedido === e.pedido), con = suyas.filter((x) => x.fecha !== null), resto = suyas.filter((x) => x.fecha === null); return [pedido(e), ...de(e), t(e.destino ?? 'Sin anotar'), t(e.referencia ?? 'Sin anotar'), contractual(con.at(-1) ?? e, v.hoy), k(e.contrato), k(e.cargado), k(suma(suyas.map((x) => x.kg))), e.segun === 'contrato' ? t('Sin cronograma', { tono: 'atencion' }) : e.segun === 'sin-leer' ? t('No se pudo leer', { tono: 'atencion' }) : t(varios(con.length, 'entrega', 'entregas'), { ...(resto.length ? { tono: 'atencion' } : {}), baja: [...con.map((x) => `${(0, fechas_ts_1.fechaBo)(x.fecha)}: ${K(x.kg)}${x.carga ? `, carga el ${(0, fechas_ts_1.fechaBo)(x.carga)}` : ''}`), ...resto.map((x) => `Sin fecha: ${K(x.kg)}`)] }), t(e.encargado ?? 'Sin anotar')]; }) },
+        { id: 'envasado', titulo: 'Qué envasar, por pedido y fecha', con: PIDE, nota: 'Solo se puede envasar ya lo liberado a granel. Un pedido en sacos no se cumple con una fracción: el remanente queda a granel. El ERP guarda la capacidad de las extrusoras, no la de envasado: por eso no hay horas ni brecha.', cols: [...izq('Pedido', ...p.map((x) => x.t), 'Entrega', 'Formato'), ...der('Por envasar', 'Se puede ya', 'Bultos completos ya', 'Remanente', 'Después'), ...izq('Horas, capacidad y brecha')], vacio: 'Nada por envasar para pedidos definidos.',
             filas: env.map(({ e, x }) => { const b = (0, terminadosInv_ts_1.bultos)(x.ahora, e.peso); return [pedido(e), ...de(e), cuando(e), t(e.presentacion), k(x.total, { baja: (() => { const c = (0, terminadosInv_ts_1.bultos)(x.total, e.peso); return c ? [`${varios(c.completos, 'bulto', 'bultos')}${c.resto > T ? ` y ${K(c.resto)}` : ''}`] : []; })() }), k(x.ahora), b ? n(b.completos, '') : t('No aplica'), b ? k(b.resto) : t('No aplica'), k(x.despues, x.despues > T ? { baja: ['Cuando Calidad libere o se produzca'] } : {}), t(SIN_CAPACIDAD, { tono: 'atencion' })]; }) },
-        { id: 'reservas', titulo: 'Reservas formales', cols: [...izq('Reserva', 'Pedido', 'Lote'), ...der('Apartado'), ...izq('Desde', 'Calidad del lote')], vacio: rs ? 'Ninguna reserva activa.' : 'No se pudieron leer: sin dato, no es ninguna.', filas: (rs ?? []).map((r) => { const l = lotes.get(r.lote_id); return [t(`N.º ${r.numero}`), t(r.venta, r.pedido ? { enlace: `/pedidos/${r.pedido}` } : {}), t(r.lote, { lote: r.lote_id }), k(r.kg), t((0, fechas_ts_1.fechaHoraBo)(r.desde)), l.restringido > T ? t(l.estado, { tono: 'alerta', baja: ['La reserva no lo vuelve apto'] }) : t(l.estado)]; }) },
+        { id: 'reservas', titulo: 'Reservas formales', con: TODOS, cols: [...izq('Reserva', 'Pedido', 'Lote'), ...der('Apartado'), ...izq('Desde', 'Calidad del lote')], vacio: rs ? ((0, exports.filtrosPT)(x).length ? 'Ninguna con esos filtros.' : 'Ninguna reserva activa.') : 'No se pudieron leer: sin dato, no es ninguna.', filas: (rs ?? []).map((r) => { const l = lotes.get(r.lote_id); return [t(`N.º ${r.numero}`), t(r.venta, r.pedido ? { enlace: `/pedidos/${r.pedido}` } : {}), t(r.lote, { lote: r.lote_id }), k(r.kg), t((0, fechas_ts_1.fechaHoraBo)(r.desde)), l.restringido > T ? t(l.estado, { tono: 'alerta', baja: ['La reserva no lo vuelve apto'] }) : t(l.estado)]; }) },
     ];
 }
 const tramoInicial = (hoy) => ({ clave: '7', desde: hoy, hasta: (0, terminadosInv_ts_1.topeDe)(hoy, 7), libera: null, acepta: 0 });
@@ -58501,17 +58519,21 @@ const supuestoDe = (v, x) => ({ desde: x.clave === 'rango' ? x.desde : v.hoy, ha
 exports.supuestoDe = supuestoDe;
 const textoTramoPT = (v, x) => { const s = (0, exports.supuestoDe)(v, x); return x.clave === 'rango' ? `del ${(0, fechas_ts_1.fechaBo)(s.desde)} al ${(0, fechas_ts_1.fechaBo)(s.hasta)}` : x.clave === 'hoy' ? `hoy, ${(0, fechas_ts_1.fechaBo)(v.hoy)}` : `${terminadosInv_ts_1.TRAMOS_PT.find((y) => y.id === x.clave).dias} días, hasta el ${(0, fechas_ts_1.fechaBo)(s.hasta)}`; };
 exports.textoTramoPT = textoTramoPT;
-function proyeccion(v, id, x) {
-    const fs = (0, exports.filasPT)(v, id).filter((f) => f.pedidos.length), p = id ? [] : izq('Producto'), s = (0, exports.supuestoDe)(v, x), tramos = [...terminadosInv_ts_1.TRAMOS_PT.map((y) => ({ texto: y.texto, s: { ...s, desde: v.hoy, hasta: (0, terminadosInv_ts_1.topeDe)(v.hoy, y.dias) } })), ...(x.clave === 'rango' ? [{ texto: 'Rango elegido', s }] : [])], elegido = (0, exports.textoTramoPT)(v, x);
+const dePlan = (q, tarde) => (q ? [k(q.aTiempo), si(q.mismoDia, 'atencion'), si(q.despues, 'alerta', tarde ? [`Desde el ${(0, fechas_ts_1.fechaBo)(tarde)}`] : undefined), si(q.sinProgramar, 'alerta')] : [1, 2, 3, 4].map(() => k(null, { falta: 'No se pudo leer' })));
+function proyeccion(v, id, x, fi) {
+    const cual = (0, exports.pasaPT)(fi), ver = (f, y) => (0, terminadosInv_ts_1.proyectar)(f, y, cual), fs = (0, exports.filasPT)(v, id).filter((f) => f.entregas.some(cual)), p = id ? [] : izq('Producto'), s = (0, exports.supuestoDe)(v, x), tramos = [...terminadosInv_ts_1.TRAMOS_PT.map((y) => ({ texto: y.texto, s: { ...s, desde: v.hoy, hasta: (0, terminadosInv_ts_1.topeDe)(v.hoy, y.dias) } })), ...(x.clave === 'rango' ? [{ texto: 'Rango elegido', s }] : [])], elegido = (0, exports.textoTramoPT)(v, x);
+    const sinFecha = suma(fs.flatMap((f) => f.entregas.filter((e) => e.fecha === null && cual(e)).map((e) => e.kg))), sinClase = suma(fs.map((f) => ver(f, s).planSinClase)), detalle = fs.flatMap((f) => ver(f, s).detalle), leido = fs.some((f) => f.plan), solo = ' Solo cuenta la producción del mismo producto y de la misma clase, y cada kilo del plan una vez. No suma el tiempo de dictamen ni de envasado: el ERP no los guarda. Tampoco la producción de hoy, porque una parte ya puede estar en el saldo.';
     const fecha = (f, tono) => (f ? t((0, fechas_ts_1.fechaBo)(f), { tono }) : t('Ninguna'));
     return [
-        { id: 'horizontes', titulo: 'Qué se debe y con qué se cumple', nota: 'Cada plazo empieza hoy e incluye a los más cortos: no se suman entre sí. Lo vencido va aparte y también se debe. Las columnas de cobertura son solo de pedidos definidos.', cols: [...p, ...izq('Plazo'), ...der('Vencido o anterior', 'En el plazo', 'Se debe en total', 'Preparado', 'Existe, falta envasar', 'Depende de dictamen', 'Producto nuevo', 'Sin especificar'), ...izq('Primera entrega sin cubrir')], vacio: 'Sin pedidos con fecha.',
-            filas: fs.flatMap((f) => tramos.map((y) => { const r = (0, terminadosInv_ts_1.proyectar)(f, y.s); return [...(id ? [] : [elegir(f)]), t(y.texto, { fuerte: y.s.hasta === s.hasta && y.s.desde === s.desde, baja: [`Hasta el ${(0, fechas_ts_1.fechaBo)(y.s.hasta)}`] }), si(r.anterior, 'alerta'), k(r.tramo), k(r.acumulado), k(r.preparado), k(r.envasar), si(r.espera, 'atencion'), si(r.producir, 'alerta'), si(r.sinEspecificar, 'atencion'), r.cierta ? fecha(r.cierta, 'alerta') : r.condicionada ? { ...fecha(r.condicionada, 'atencion'), baja: ['Si Calidad no libera'] } : r.sinEspecificar > T ? t('Por definir', { tono: 'atencion' }) : t('Ninguna')]; })) },
-        { id: 'escenarios', titulo: `Cuánto producir según lo que libere Calidad, ${elegido}`, nota: 'El plan no se resta de lo que hay que producir, solo de lo que falta programar. Cuenta la producción terminada fechada dentro del plazo; no dice si llega a tiempo a cada entrega.', cols: [...p, ...izq('Escenario'), ...der('Se libera y se usa', 'Hay que producir', 'En el plan vigente', 'Falta programar')], vacio: 'Sin pedidos definidos en este plazo.',
-            filas: fs.flatMap((f) => { const max = (0, terminadosInv_ts_1.proyectar)(f, { ...s, libera: null }); if (max.sinLiberar <= T)
-                return []; const casos = [['No libera nada', 0], ...(id && x.libera !== null && x.libera > T && x.libera < max.espera - T ? [[`Libera ${K(x.libera)}`, x.libera]] : []), ...(max.espera > T ? [[`Libera todo lo que sirve`, null]] : [])]; return casos.map(([q, l]) => { const r = (0, terminadosInv_ts_1.proyectar)(f, { ...s, libera: l }); return [...(id ? [] : [elegir(f)]), t(q, l !== null && l > 0 ? { fuerte: true } : {}), k(r.liberado), si(r.requerida, 'alerta'), k(r.plan, { falta: 'No se pudo leer' }), k(r.brecha, { falta: 'Sin base' })]; }); }) },
-        { id: 'abiertos', titulo: `Pedidos sin especificar, ${elegido}`, nota: 'Hasta que Comercial los defina no se sabe con qué se cumplen. Por eso no entran en lo que hay que producir ni se dan por cubiertos.', cols: [...p, ...der('Se debe', 'Podría tomar de lo preparado', 'Quedaría sin cubrir'), ...izq('Libre para otros')], vacio: 'Todos los pedidos de este plazo dicen qué piden.',
-            filas: fs.flatMap((f) => { const r = (0, terminadosInv_ts_1.proyectar)(f, s); return r.sinEspecificar <= T ? [] : [[...(id ? [] : [elegir(f)]), k(r.sinEspecificar), k(r.posible), t(`Entre ${K((0, reglasInv_ts_1.limpio)(r.sinEspecificar - r.posible))} y ${K(r.sinEspecificar)}`), t(`Entre ${K(f.libre.min)} y ${K(f.libre.max)}`, { baja: ['Según cuánto acepte'] })]]; }) },
+        { id: 'horizontes', titulo: 'Qué se debe y con qué se cumple', con: PIDE, nota: `Cuenta cada entrega en su fecha del cronograma. Cada plazo empieza hoy e incluye a los más cortos: no se suman entre sí. Lo vencido va aparte y también se debe. Las columnas de cobertura son solo de pedidos definidos.${sinFecha > T ? ` Aparte, ${K(sinFecha)} no tienen fecha en su cronograma y no entran en ningún plazo.` : ''}`, cols: [...p, ...izq('Plazo'), ...der('Vencido o anterior', 'En el plazo', 'Se debe en total', 'Preparado', 'Existe, falta envasar', 'Depende de dictamen', 'Producto nuevo', 'Sin especificar'), ...izq('Primera entrega sin cubrir')], vacio: 'Sin pedidos con fecha.',
+            filas: fs.flatMap((f) => tramos.map((y) => { const r = ver(f, y.s); return [...(id ? [] : [elegir(f)]), t(y.texto, { fuerte: y.s.hasta === s.hasta && y.s.desde === s.desde, baja: [`Hasta el ${(0, fechas_ts_1.fechaBo)(y.s.hasta)}`] }), si(r.anterior, 'alerta'), k(r.tramo), k(r.acumulado), k(r.preparado), k(r.envasar), si(r.espera, 'atencion'), si(r.producir, 'alerta'), si(r.sinEspecificar, 'atencion'), r.cierta ? fecha(r.cierta, 'alerta') : r.condicionada ? { ...fecha(r.condicionada, 'atencion'), baja: ['Si Calidad no libera'] } : r.sinEspecificar > T ? t('Por definir', { tono: 'atencion' }) : t('Ninguna')]; })) },
+        { id: 'escenarios', titulo: `Cuánto producir según lo que libere Calidad, ${elegido}`, con: PIDE, nota: `Las cuatro columnas del plan suman lo que hay que producir. Solo lo que se produce antes de la entrega la cubre a tiempo.${solo}`, cols: [...p, ...izq('Escenario'), ...der('Se libera y se usa', 'Hay que producir', 'El plan lo trae antes', 'El mismo día, sin hora', 'Llega después', 'Sin programar')], vacio: 'Sin pedidos definidos en este plazo.',
+            filas: fs.flatMap((f) => { const max = ver(f, { ...s, libera: null }); if (max.sinLiberar <= T)
+                return []; const casos = [['No libera nada', 0], ...(id && x.libera !== null && x.libera > T && x.libera < max.espera - T ? [[`Libera ${K(x.libera)}`, x.libera]] : []), ...(max.espera > T ? [[`Libera todo lo que sirve`, null]] : [])]; return casos.map(([q, l]) => { const r = ver(f, { ...s, libera: l }); return [...(id ? [] : [elegir(f)]), t(q, l !== null && l > 0 ? { fuerte: true } : {}), k(r.liberado), si(r.requerida, 'alerta'), ...dePlan(r.plan)]; }); }) },
+        { id: 'plan', titulo: `El plan contra cada entrega, ${elegido}`, con: PIDE, nota: `${x.libera === null ? 'Supone que Calidad libera todo lo que sirve.' : `Supone que Calidad libera ${K(x.libera)}.`}${solo}${sinClase > T ? ` En el plan hay ${K(sinClase)} sin la clase: no se sabe qué entrega cubren y no se cuentan.` : ''}`, cols: [...izq('Pedido', ...p.map((q) => q.t), 'Entrega', 'Pide'), ...der('Hay que producir', 'El plan lo trae antes', 'El mismo día, sin hora', 'Llega después', 'Sin programar'), ...izq('Resultado')], vacio: leido ? 'Nada por producir en este plazo.' : 'No se pudo leer el plan: sin dato, no es cero.',
+            filas: detalle.map(({ e, kg, plan: q }) => [pedido(e), ...(id ? [] : [t(e.producto)]), cuando(e), pideDe(e), k(kg), ...dePlan(q, q?.tarde), !q ? t('Sin leer el plan', { tono: 'atencion' }) : q.aTiempo >= kg - T ? t('Cubierta si se cumple el plan') : q.aTiempo + q.mismoDia >= kg - T ? t('Por confirmar', { tono: 'atencion', baja: ['El plan no guarda la hora'] }) : t('No alcanza a tiempo', { tono: 'alerta' })]) },
+        { id: 'abiertos', titulo: `Pedidos sin especificar, ${elegido}`, con: PIDE, nota: 'Hasta que Comercial los defina no se sabe con qué se cumplen. Por eso no entran en lo que hay que producir ni se dan por cubiertos.', cols: [...p, ...der('Se debe', 'Podría tomar de lo preparado', 'Quedaría sin cubrir'), ...izq('Libre para otros')], vacio: 'Todos los pedidos de este plazo dicen qué piden.',
+            filas: fs.flatMap((f) => { const r = ver(f, s); return r.sinEspecificar <= T ? [] : [[...(id ? [] : [elegir(f)]), k(r.sinEspecificar), k(r.posible), t(`Entre ${K((0, reglasInv_ts_1.limpio)(r.sinEspecificar - r.posible))} y ${K(r.sinEspecificar)}`), t(`Entre ${K(f.libre.min)} y ${K(f.libre.max)}`, { baja: ['Según cuánto acepte'] })]]; }) },
     ];
 }
 const vigencia = (l) => (l.restan === null ? t('Sin fecha', { tono: 'atencion' }) : l.restan < 0 ? t(`Vencido hace ${varios(-l.restan, 'día', 'días')}`, { n: l.restan, tono: 'alerta', baja: [(0, fechas_ts_1.fechaBo)(l.vence)] }) : t(varios(l.restan, 'día', 'días'), { n: l.restan, ...(l.restan <= 30 ? { tono: 'atencion' } : {}), baja: [`Vence el ${(0, fechas_ts_1.fechaBo)(l.vence)}`] }));
@@ -58519,42 +58541,45 @@ function lotesPT(v, id, x) {
     return v.fichas.filter((l) => (!id || l.base === id) && (!x.clase || l.clase === x.clase) && (!x.presentacion || l.presentacion === x.presentacion) && (!x.lugar || l.donde === x.lugar) && (x.estado === 'liberado' ? l.kg - l.restringido > 0 : x.estado === 'sin-liberar' ? l.restringido > 0 : x.estado === 'sin-analisis' ? l.hayAnalisis === false && l.kg - l.restringido > 0 : x.estado === 'reservado' ? !!l.reservado : x.estado === 'sin-reserva' ? l.kg - l.restringido - (l.reservado ?? 0) > 0 : true)).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9') || a.fecha.localeCompare(b.fecha) || a.codigo.localeCompare(b.codigo));
 }
 const queEs = (l, id) => t(l.clase === 'Única' ? l.presentacion : `${l.clase}, ${frase(l.presentacion)}`, id ? {} : { baja: [l.producto] });
-function calidad(v, id) {
-    const ls = v.fichas.filter((l) => !id || l.base === id), sinPapel = (l) => l.hayAnalisis === false && l.kg - l.restringido > T, orden = [...ls].sort((a, b) => Number(sinPapel(b)) - Number(sinPapel(a)) || Number(b.restringido > T) - Number(a.restringido > T) || b.kg - a.kg), silos = v.sitios.filter((s) => s.silo && (!id || s.productos.includes(id) || (s.kg <= T && v.sitios.some((y) => y.silo && y.productos.includes(id))))), otros = v.sitios.filter((s) => !s.silo && s.provisional && s.terminado > T && (!id || s.productos.includes(id))), ad = v.adiciones.filter((a) => ls.some((l) => l.id === a.id));
+function calidad(v, id, x) {
+    const ls = lotesPT(v, id, x), sinPapel = (l) => l.hayAnalisis === false && l.kg - l.restringido > T, orden = [...ls].sort((a, b) => Number(sinPapel(b)) - Number(sinPapel(a)) || Number(b.restringido > T) - Number(a.restringido > T) || b.kg - a.kg), silos = v.sitios.filter((s) => s.silo && (!x.lugar || s.codigo === x.lugar) && (!id || s.productos.includes(id) || (s.kg <= T && v.sitios.some((y) => y.silo && y.productos.includes(id))))), otros = v.sitios.filter((s) => !s.silo && (!x.lugar || s.codigo === x.lugar) && s.provisional && s.terminado > T && (!id || s.productos.includes(id))), ad = v.adiciones.filter((a) => ls.some((l) => l.id === a.id));
     const de = (xs) => suma(xs.map((l) => l.kg)), espera = ls.filter((l) => l.restringido > T), sinA = ls.filter(sinPapel);
     return [
-        { id: 'silos', titulo: 'Silo por silo', nota: 'El espacio de un silo no compensa el exceso de otro. Una capacidad de referencia es la del catálogo: nadie la comprobó en planta.', cols: [...izq('Silo'), ...der('En libros', 'Capacidad', 'Ocupación', 'Exceso', 'Espacio en libros'), ...izq('Medición', 'Qué hacer')], vacio: id ? 'Este producto no está en silos.' : 'No se pudieron leer los silos.',
+        { id: 'silos', titulo: 'Silo por silo', con: ['lugar'], nota: 'El espacio de un silo no compensa el exceso de otro. Una capacidad de referencia es la del catálogo: nadie la comprobó en planta.', cols: [...izq('Silo'), ...der('En libros', 'Capacidad', 'Ocupación', 'Exceso', 'Espacio en libros'), ...izq('Medición', 'Qué hacer')], vacio: x.lugar ? 'Esa ubicación no es un silo de harina.' : id ? 'Este producto no está en silos.' : 'No se pudieron leer los silos.',
             filas: [...silos.map((s) => [lugarDe(s), k(s.kg, { baja: s.restringido > T ? [`Sin liberar: ${K(s.restringido)}`] : [] }), s.capacidad === null ? t('Sin cargar', { tono: 'atencion' }) : k(s.capacidad, { baja: [s.capacidadComprobada ? 'Comprobada en planta' : 'De referencia, por comprobar'] }), n(s.pct, ' %', 1, s.pct !== null && s.pct > 100 ? { tono: 'alerta' } : {}), si(s.exceso, 'alerta'), k(s.libre, { falta: 'Sin base' }), pruebaDe(s), t(s.accion)]),
                 ...(silos.length > 1 ? [[t('Total', { fuerte: true }), k(de2(silos, 'kg'), { fuerte: true }), k(silos.every((s) => s.capacidad !== null) ? de2(silos, 'capacidad') : null, { falta: 'Falta una capacidad' }), t('Silo por silo'), si(de2(silos, 'exceso'), 'alerta'), k(de2(silos, 'libre')), t(''), t('')]] : [])] },
-        ...(otros.length ? [{ id: 'provisionales', titulo: 'Ubicaciones provisionales', cols: [...izq('Ubicación', 'Qué es'), ...der('En libros'), ...izq('Medición', 'Qué hacer')], vacio: '', filas: otros.map((s) => [t(s.codigo, { fuerte: true, filtro: { lugar: s.codigo }, ver: 'rotacion' }), t(s.provisional, { tono: 'atencion' }), k(s.terminado), pruebaDe(s), t(s.accion)]) }] : []),
-        { id: 'dictamenes', titulo: 'Dictamen y respaldo de cada lote', nota: `${sinA.length ? `${K(de(sinA))} están liberados sin un análisis registrado: es otra cosa que los ${K(suma(espera.map((l) => l.restringido)))} que esperan dictamen. ` : ''}Un certificado no libera un lote, y que el ERP lo deje cargar no es un visto bueno de Calidad. El ERP no guarda qué cantidad cubre un análisis.`, cols: [...izq('Lote', 'Clase y presentación'), ...der('En libros'), ...izq('Dictamen', 'Análisis asociado', 'Cantidad que cubre', 'Certificado', 'Restricciones', 'Vigencia')], vacio: 'Sin lotes con saldo.',
-            filas: orden.map((l) => [t(l.codigo, { lote: l.id }), queEs(l, id), k(l.kg), t(l.estado, { ...(l.restringido > T ? { tono: 'alerta' } : {}), baja: [l.decision ? `${(0, fechas_ts_1.fechaBo)(l.decision.en)}, ${l.decision.quien}` : 'Sin una decisión anotada'] }), t(l.hayAnalisis === null ? 'No se pudo leer' : l.hayAnalisis ? l.analisis : 'Ninguno registrado', sinPapel(l) ? { tono: 'alerta', baja: ['Liberado sin análisis visible'] } : l.hayAnalisis === false ? { tono: 'atencion' } : {}), t('Sin dato', l.alDia === false ? { tono: 'atencion', baja: ['Entró producto después del análisis'] } : {}), t(l.certificado === undefined ? 'No se pudo leer' : l.certificado ? l.certificado.numero : 'Ninguno', l.certificado?.emitido ? { baja: [(0, fechas_ts_1.fechaBo)(l.certificado.emitido)] } : {}), l.restringido > T ? k(l.restringido, { tono: 'alerta', baja: l.causas }) : t('Ninguna'), vigencia(l)]) },
-        ...(ad.length ? [{ id: 'adiciones', titulo: 'Producto agregado después de liberar', nota: 'Calidad revisa si el análisis lo cubre.', cols: [...izq('Lote', 'Cuándo'), ...der('Cantidad')], vacio: '', filas: ad.map((a) => [t(a.lote, { lote: a.id }), t((0, fechas_ts_1.fechaHoraBo)(a.en)), k(a.kg, { tono: 'atencion' })]) }] : []),
-        { id: 'politica', titulo: 'Qué impide hoy el ERP', nota: 'Es la configuración vigente. Esta pantalla no la cambia.', cols: izq('Acción', 'Hoy', 'Qué quiere decir'), vacio: 'No se pudo leer la configuración.', filas: v.politica.map((x) => [t(x.que), t(x.hoy, { tono: x.tono }), t(x.nota)]) },
+        ...(otros.length ? [{ id: 'provisionales', titulo: 'Ubicaciones provisionales', con: ['lugar'], cols: [...izq('Ubicación', 'Qué es'), ...der('En libros'), ...izq('Medición', 'Qué hacer')], vacio: '', filas: otros.map((s) => [t(s.codigo, { fuerte: true, filtro: { lugar: s.codigo }, ver: 'rotacion' }), t(s.provisional, { tono: 'atencion' }), k(s.terminado), pruebaDe(s), t(s.accion)]) }] : []),
+        { id: 'respaldo', titulo: 'Qué respalda lo liberado', con: TODOS, nota: 'Un análisis de origen no es propio del lote. Para dar un despacho por comprobado hace falta la cadena completa hasta su lote de origen y que Calidad lo acepte de forma expresa. El ERP todavía no guarda esa aceptación: queda pendiente.', cols: [...izq('Respaldo'), ...der('Lotes', 'Liberado'), ...izq('Para despacharlo')], vacio: 'Nada liberado.', filas: respaldoPT_ts_1.ORDEN_RESPALDO.flatMap((q) => { const xs = ls.filter((l) => l.respaldo === q && l.kg - l.restringido > T); return xs.length ? [[t(respaldoPT_ts_1.RESPALDO[q].texto, { tono: respaldoPT_ts_1.RESPALDO[q].falta ? (q === 'ninguno' ? 'alerta' : 'atencion') : 'bien' }), n(xs.length, ''), k(suma(xs.map((l) => (0, reglasInv_ts_1.limpio)(l.kg - l.restringido)))), t(respaldoPT_ts_1.RESPALDO[q].falta ? `Falta ${respaldoPT_ts_1.RESPALDO[q].falta}` : 'El análisis lo cubre')]] : []; }) },
+        { id: 'dictamenes', titulo: 'Dictamen y respaldo de cada lote', con: TODOS, nota: `${sinA.length ? `${K(de(sinA))} están liberados sin un análisis propio: es otra cosa que los ${K(suma(espera.map((l) => l.restringido)))} que esperan dictamen. ` : ''}Un certificado no libera un lote, y que el ERP lo deje cargar no es un visto bueno de Calidad. El ERP no guarda qué cantidad cubre un análisis.`, cols: [...izq('Lote', 'Clase y presentación'), ...der('En libros'), ...izq('Dictamen', 'Análisis asociado', 'Cantidad que cubre', 'Certificado', 'Restricciones', 'Vigencia')], vacio: 'Sin lotes con saldo.',
+            filas: orden.map((l) => [t(l.codigo, { lote: l.id }), queEs(l, id), k(l.kg), t(l.estado, { ...(l.restringido > T ? { tono: 'alerta' } : {}), baja: [l.decision ? `${(0, fechas_ts_1.fechaBo)(l.decision.en)}, ${l.decision.quien}` : 'Sin una decisión anotada'] }), t(l.hayAnalisis === null ? 'No se pudo leer' : l.hayAnalisis ? l.analisis : 'Ninguno propio', { ...(sinPapel(l) ? { tono: 'alerta' } : l.respaldo === 'propio' ? {} : { tono: 'atencion' }), baja: [respaldoPT_ts_1.RESPALDO[l.respaldo].texto, ...(l.hayAnalisis === false ? (l.origenes ?? []).map((o) => `Origen ${o.codigo}: ${o.analisis ? `análisis del ${(0, fechas_ts_1.fechaBo)(o.analisis)}` : 'sin análisis'}`) : [])] }), t('Sin dato', l.alDia === false ? { tono: 'atencion', baja: ['Entró producto después del análisis'] } : {}), t(l.certificado === undefined ? 'No se pudo leer' : l.certificado ? l.certificado.numero : 'Ninguno', l.certificado?.emitido ? { baja: [(0, fechas_ts_1.fechaBo)(l.certificado.emitido)] } : {}), l.restringido > T ? k(l.restringido, { tono: 'alerta', baja: l.causas }) : t('Ninguna'), vigencia(l)]) },
+        ...(ad.length ? [{ id: 'adiciones', titulo: 'Producto agregado después de liberar', con: TODOS, nota: 'Calidad revisa si el análisis lo cubre.', cols: [...izq('Lote', 'Cuándo'), ...der('Cantidad')], vacio: '', filas: ad.map((a) => [t(a.lote, { lote: a.id }), t((0, fechas_ts_1.fechaHoraBo)(a.en)), k(a.kg, { tono: 'atencion' })]) }] : []),
+        { id: 'politica', titulo: 'Qué impide hoy el ERP', con: TODOS, nota: 'Es la configuración vigente. Esta pantalla no la cambia.', cols: izq('Acción', 'Hoy', 'Qué quiere decir'), vacio: 'No se pudo leer la configuración.', filas: v.politica.map((x) => [t(x.que), t(x.hoy, { tono: x.tono }), t(x.nota)]) },
     ];
 }
 const de2 = (xs, c) => suma(xs.map((s) => s[c] ?? 0));
 const VENCE = [['Vencido', (d) => d < 0], ['Hasta 30 días', (d) => d >= 0 && d <= 30], ['De 31 a 90 días', (d) => d > 30 && d <= 90], ['Más de 90 días', (d) => d > 90]];
 function rotacion(v, id, x) {
-    const fs = (0, exports.filasPT)(v, id).filter((f) => f.id !== 'sin-producto'), ls = lotesPT(v, id, x), leido = fs.some((f) => f.rotacion), rs = fs.flatMap((f) => (f.rotacion ?? []).map((r) => ({ f, r }))), quietos = [...ls].filter((l) => l.kg > T).sort((a, b) => b.quieto - a.quieto || b.kg - a.kg).slice(0, 15), corto = (r) => r.dias < rotacionPT_ts_1.MIN_ROTACION;
+    const fs = (0, exports.filasPT)(v, id).filter((f) => f.id !== 'sin-producto'), ls = lotesPT(v, id, x), leido = fs.some((f) => f.rotacion), rs = fs.flatMap((f) => (f.rotacion ?? []).filter((r) => !x.clase || r.clase === x.clase).map((r) => ({ f, r }))), quietos = [...ls].filter((l) => l.kg > T).sort((a, b) => b.quieto - a.quieto || b.kg - a.kg).slice(0, 15), corto = (r) => r.dias < rotacionPT_ts_1.MIN_ROTACION;
     return [
-        { id: 'lotes', titulo: 'Lote por lote', nota: 'Entre los lotes aptos de la misma clase y presentación sale primero el que vence antes. Sin reserva formal no quiere decir libre: puede estar asignado a un pedido.', cols: [...izq('Lote', 'Clase y presentación', 'Ubicación'), ...der('En libros', 'Reserva formal'), ...izq('Calidad'), ...der('Edad', 'Le quedan'), ...izq('Orden de salida')], vacio: 'Ningún lote con ese filtro.',
+        { id: 'lotes', titulo: 'Lote por lote', con: TODOS, nota: 'Entre los lotes aptos de la misma clase y presentación sale primero el que vence antes. Sin reserva formal no quiere decir libre: puede estar asignado a un pedido.', cols: [...izq('Lote', 'Clase y presentación', 'Ubicación'), ...der('En libros', 'Reserva formal'), ...izq('Calidad'), ...der('Edad', 'Le quedan'), ...izq('Orden de salida')], vacio: 'Ningún lote con ese filtro.',
             filas: ls.map((l) => [t(l.codigo, { lote: l.id }), queEs(l, id), t(l.donde), k(l.kg, { baja: l.unidades === null ? [] : [`${num(l.unidades)} ${l.unidad}`] }), k(l.reservado, { falta: 'Sin dato' }), l.restringido > T ? t(l.estado, { tono: 'alerta' }) : l.hayAnalisis === false ? t(`${l.estado}, sin análisis`, { tono: 'atencion' }) : t(l.estado), n(l.edad, l.edad === 1 ? ' día' : ' días', 0, { baja: [`Desde el ${(0, fechas_ts_1.fechaBo)(l.fecha)}`] }), vigencia(l), l.turno === null ? t('No está apto') : t(`${l.turno}.º`, { n: l.turno })]) },
-        { id: 'vencimiento', titulo: 'Cuánto vence y cuándo', cols: [...izq('Producto'), ...der(...VENCE.map(([q]) => q), 'Sin fecha')], vacio: 'Sin saldo.', filas: fs.filter((f) => f.kg > T).map((f) => { const suyos = v.fichas.filter((l) => l.base === f.id); return [elegir(f), ...VENCE.map(([, c], i) => si(suma(suyos.filter((l) => l.restan !== null && c(l.restan)).map((l) => l.kg)), i === 0 ? 'alerta' : i === 1 ? 'atencion' : undefined)), si(suma(suyos.filter((l) => l.restan === null).map((l) => l.kg)), 'atencion')]; }) },
-        { id: 'rotacion', titulo: 'Lo que salió y lo que alcanza', nota: `Salidas netas: lo cargado menos lo devuelto, sin contar envasados ni traslados. El período empieza después del inventario inicial, porque antes no hay un saldo diario real. El ERP no guarda si un día sin salidas fue comprobado${v.conFacturas ? '. Lo facturado no siempre salió en el mismo período' : ''}.`, cols: [...izq('Producto y clase', 'Período'), ...der('Días', 'Salidas netas', 'Inventario medio', 'Rotación', 'Alcanza', ...(v.conFacturas ? ['Facturado'] : []))], vacio: leido ? 'Sin movimientos en el período.' : 'No se pudieron leer los movimientos: sin dato, no es cero.',
+        { id: 'vencimiento', titulo: 'Cuánto vence y cuándo', con: TODOS, cols: [...izq('Producto'), ...der(...VENCE.map(([q]) => q), 'Sin fecha')], vacio: 'Sin saldo.', filas: fs.filter((f) => ls.some((l) => l.base === f.id)).map((f) => { const suyos = ls.filter((l) => l.base === f.id); return [elegir(f), ...VENCE.map(([, c], i) => si(suma(suyos.filter((l) => l.restan !== null && c(l.restan)).map((l) => l.kg)), i === 0 ? 'alerta' : i === 1 ? 'atencion' : undefined)), si(suma(suyos.filter((l) => l.restan === null).map((l) => l.kg)), 'atencion')]; }) },
+        { id: 'rotacion', titulo: 'Lo que salió y lo que alcanza', con: ['clase'], nota: `Salidas netas: lo cargado menos lo devuelto, sin contar envasados ni traslados. El período empieza después del inventario inicial, porque antes no hay un saldo diario real. El ERP no guarda si un día sin salidas fue comprobado${v.conFacturas ? '. Lo facturado no siempre salió en el mismo período' : ''}.`, cols: [...izq('Producto y clase', 'Período'), ...der('Días', 'Salidas netas', 'Inventario medio', 'Rotación', 'Alcanza', ...(v.conFacturas ? ['Facturado'] : []))], vacio: leido ? 'Sin movimientos en el período.' : 'No se pudieron leer los movimientos: sin dato, no es cero.',
             filas: rs.map(({ f, r }) => [r.clase === null ? elegir(f) : t(r.clase, { baja: [f.nombre] }), t(r.dias ? `${(0, fechas_ts_1.fechaBo)(r.desde)} al ${(0, fechas_ts_1.fechaBo)(r.hasta)}` : 'Sin días comparables'), n(r.dias, '', 0, { baja: [`${num(r.conSalida)} con salidas`] }), k(r.despachado), k(r.dias ? Math.round(r.medio * 10) / 10 : null, { falta: 'Sin base' }), corto(r) ? t('Pocos días', { n: null, tono: 'atencion' }) : n(r.rotacion, ' veces', 2), corto(r) ? t('Pocos días', { n: null }) : r.cobertura === null ? t(r.apto > T ? 'No salió nada' : 'Sin saldo apto', { n: null }) : n(r.cobertura, ' días', 1, { baja: [`${K(r.apto)} aptos, a ${num(r.diario, 1)} kg por día`] }), ...(v.conFacturas ? [r.clase === null ? k(r.facturado, { falta: 'No se pudo leer' }) : t('Por producto')] : [])]) },
-        { id: 'quietos', titulo: 'Lo que lleva más tiempo sin moverse', nota: 'Gerencia no fijó desde cuántos días un lote cuenta como inmovilizado: se ordenan por días y no se clasifican. Cuenta desde su última carga o, si nunca salió, desde su última entrada.', cols: [...izq('Lote', 'Clase y presentación'), ...der('En libros', 'Días quieto'), ...izq('Calidad')], vacio: 'Sin lotes con saldo.', filas: quietos.map((l) => [t(l.codigo, { lote: l.id }), queEs(l, id), k(l.kg), n(l.quieto, l.quieto === 1 ? ' día' : ' días', 0, { baja: [l.salio ? 'Desde su última carga' : 'Nunca salió'] }), t(l.estado, l.restringido > T ? { tono: 'alerta' } : {})]) },
+        { id: 'quietos', titulo: 'Lo que lleva más tiempo sin moverse', con: TODOS, nota: 'Gerencia no fijó desde cuántos días un lote cuenta como inmovilizado: se ordenan por días y no se clasifican. Cuenta desde su última carga o, si nunca salió, desde su última entrada.', cols: [...izq('Lote', 'Clase y presentación'), ...der('En libros', 'Días quieto'), ...izq('Calidad')], vacio: 'Sin lotes con saldo.', filas: quietos.map((l) => [t(l.codigo, { lote: l.id }), queEs(l, id), k(l.kg), n(l.quieto, l.quieto === 1 ? ' día' : ' días', 0, { baja: [l.salio ? 'Desde su última carga' : 'Nunca salió'] }), t(l.estado, l.restringido > T ? { tono: 'alerta' } : {})]) },
     ];
 }
 function tablasPT(v, ver, id, x = exports.SIN_FILTRO_PT, tramo = (0, exports.tramoInicial)(v.hoy)) {
-    switch (ver) {
-        case 'existencias': return existencias(v, id);
-        case 'pedidos': return pedidos(v, id);
-        case 'proyeccion': return proyeccion(v, id, tramo);
-        case 'calidad': return calidad(v, id);
+    const xs = (() => { switch (ver) {
+        case 'existencias': return existencias(v, id, x);
+        case 'pedidos': return pedidos(v, id, x);
+        case 'proyeccion': return proyeccion(v, id, tramo, x);
+        case 'calidad': return calidad(v, id, x);
         case 'rotacion': return rotacion(v, id, x);
         default: return decisiones(v, id);
-    }
+    } })();
+    // Un filtro que no cambia un cuadro se dice en ese cuadro: así nadie lee un total como si estuviera filtrado.
+    return xs.map((y) => { const no = TODOS.filter((q) => x[q] && !y.con?.includes(q)).map((q) => NOMBRE_FILTRO[q]); return no.length ? { ...y, nota: `${y.nota ? `${y.nota} ` : ''}Este cuadro no cambia con el filtro de ${no.join(', ').replace(/, ([^,]*)$/, ' y $1')}.` } : y; });
 }
 const nombreVerPT = (x) => terminadosInv_ts_1.VER_PT.find((y) => y.id === x).texto;
 exports.nombreVerPT = nombreVerPT;
@@ -58563,10 +58588,10 @@ const texto = (c) => ('kg' in c ? (c.kg == null ? c.falta ?? 'Sin dato' : K(Math
 const comoTablaPT = (x, id = `pt-${x.id}`) => ({ id, titulo: x.titulo, nota: x.nota, columnas: x.cols, vacio: x.vacio, filas: x.filas.map((f) => f.map((c) => ({ t: [texto(c), ...(c.baja ?? [])].filter(Boolean).join('. '), ...('kg' in c ? { v: c.kg ?? null } : c.n !== undefined ? { v: c.n } : {}), ...(c.tono ? { tono: c.tono } : {}), ...(c.lote ? { enlace: `/lotes/${c.lote}` } : c.enlace ? { enlace: c.enlace } : {}) }))) });
 exports.comoTablaPT = comoTablaPT;
 /** El libro de Excel de esta pestaña: solo el producto elegido, con sus cifras como números y las explicaciones en su propia columna. */
-function hojasPT(v, id, cab, enT, tramo = (0, exports.tramoInicial)(v.hoy)) {
+function hojasPT(v, id, cab, enT, tramo = (0, exports.tramoInicial)(v.hoy), x = exports.SIN_FILTRO_PT) {
     const u = enT ? 't' : 'kg', nombres = new Set(), valor = (c) => ('kg' in c ? (c.kg == null ? c.falta ?? 'Sin dato' : enT ? Math.round(c.kg * 1000) / 1e6 : Math.round(c.kg * 1000) / 1000) : c.n != null ? Math.round(c.n * 1e6) / 1e6 : c.t ?? '');
     const enU = (s) => (enT ? s.replace(/(-?\d[\d.]*(?:,\d+)?) kg/g, (_, y) => `${num(Number(y.replaceAll('.', '').replace(',', '.')) / 1000, 6)} t`) : s);
-    return terminadosInv_ts_1.VER_PT.flatMap((w) => tablasPT(v, w.id, id, exports.SIN_FILTRO_PT, tramo).map((x) => {
+    return terminadosInv_ts_1.VER_PT.flatMap((w) => tablasPT(v, w.id, id, x, tramo).map((x) => {
         const con = x.cols.map((_, i) => x.filas.some((f) => f[i]?.baja?.length)), pesa = x.cols.map((_, i) => x.filas.some((f) => 'kg' in (f[i] ?? {})));
         let nombre = (x.id === 'matriz' ? 'Resumen' : HOJA[x.id] ?? x.titulo).slice(0, 31);
         while (nombres.has(nombre))
@@ -58575,10 +58600,65 @@ function hojasPT(v, id, cab, enT, tramo = (0, exports.tramoInicial)(v.hoy)) {
         return { nombre, titulo: [x.titulo, ...cab, ...(x.nota ? [enU(x.nota)] : [])], encabezado: x.cols.flatMap((c, i) => [`${c.t || 'Dato'}${pesa[i] ? ` (${u})` : ''}`, ...(con[i] ? [`${c.t}: detalle`] : [])]), filas: x.filas.length ? x.filas.map((f) => f.flatMap((c, i) => [typeof valor(c) === 'string' ? enU(valor(c)) : valor(c), ...(con[i] ? [enU((c.baja ?? []).join('. '))] : [])])) : [[x.vacio]], filtro: x.filas.length > 0 };
     })).sort((a, b) => Number(b.nombre === 'Resumen') - Number(a.nombre === 'Resumen'));
 }
-const HOJA = { prioridades: 'Prioridades', saldos: 'Libros y físico', presentaciones: 'Presentaciones', clases: 'Clases', ubicaciones: 'Ubicaciones', entregas: 'Entregas', contratos: 'Pedidos', envasado: 'Envasado', reservas: 'Reservas', horizontes: 'Plazos', escenarios: 'Escenarios', abiertos: 'Sin especificar', silos: 'Silos', provisionales: 'Provisionales', dictamenes: 'Calidad por lote', adiciones: 'Adiciones', politica: 'Bloqueos del ERP', lotes: 'Lotes', vencimiento: 'Vencimientos', rotacion: 'Rotación', quietos: 'Días sin moverse' };
+const HOJA = { prioridades: 'Prioridades', saldos: 'Libros y físico', presentaciones: 'Presentaciones', clases: 'Clases', ubicaciones: 'Ubicaciones', entregas: 'Entregas', contratos: 'Pedidos', envasado: 'Envasado', reservas: 'Reservas', horizontes: 'Plazos', escenarios: 'Escenarios', plan: 'Plan por entrega', respaldo: 'Respaldo', abiertos: 'Sin especificar', silos: 'Silos', provisionales: 'Provisionales', dictamenes: 'Calidad por lote', adiciones: 'Adiciones', politica: 'Bloqueos del ERP', lotes: 'Lotes', vencimiento: 'Vencimientos', rotacion: 'Rotación', quietos: 'Días sin moverse' };
 
 },
 46:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.nombreDoc = exports.cargadoDe = exports.ORDEN_RESPALDO = exports.RESPALDO = void 0;
+exports.respaldoDe = respaldoDe;
+exports.exigidos = exigidos;
+exports.documentosDe = documentosDe;
+/** `falta` es lo que impide dar el lote por comprobado. */
+exports.RESPALDO = {
+    propio: { texto: 'Análisis propio, posterior al último ingreso', falta: null },
+    anterior: { texto: 'Análisis propio, sin comprobar que cubra el último ingreso', falta: 'análisis posterior al último ingreso' },
+    aceptado: { texto: 'Análisis de origen, aceptado por Calidad', falta: null },
+    'por-aceptar': { texto: 'Análisis de origen trazable, sin aceptación de Calidad', falta: 'que Calidad acepte el análisis de origen' },
+    'origen-sin': { texto: 'Origen conocido, sin un análisis que cubra su último ingreso', falta: 'análisis del lote o de su origen' },
+    ninguno: { texto: 'Sin análisis propio ni de origen', falta: 'análisis del lote' },
+    'sin-leer': { texto: 'No se pudo leer', falta: 'leer los análisis' },
+};
+exports.ORDEN_RESPALDO = Object.keys(exports.RESPALDO);
+/** Un análisis de origen no es propio: vale solo con su cadena completa, vigente, y la aceptación expresa de Calidad. */
+function respaldoDe(l, origenes) {
+    if (l.hayAnalisis === null)
+        return 'sin-leer';
+    if (l.hayAnalisis)
+        return l.alDia ? 'propio' : 'anterior';
+    if (!origenes)
+        return 'sin-leer';
+    if (!origenes.length)
+        return 'ninguno';
+    if (!origenes.every((o) => o.analisis && o.entrada && Date.parse(o.analisis) >= Date.parse(o.entrada)))
+        return 'origen-sin';
+    return origenes.every((o) => o.aceptado === true) ? 'aceptado' : 'por-aceptar';
+}
+/** Documentos que ese envío lleva al salir de fábrica: la misma regla del expediente de la misión. */
+function exigidos(rs, x) {
+    const pais = x.pais ?? 'BO', no = new Set(rs.filter((r) => !r.requerido && r.alcance === 'cliente' && r.cliente_id === x.cliente).map((r) => r.documento));
+    return [...new Set(rs.filter((r) => r.requerido && (r.alcance === 'todos' || (r.alcance === 'internacional' && pais !== 'BO') || (r.alcance === 'pais' && r.pais === pais) || (r.alcance === 'cliente' && r.cliente_id === x.cliente))).map((r) => r.documento))].filter((d) => !no.has(d)).sort();
+}
+const n = (x) => Number(x) || 0, deFabrica = (m) => (m.asignaciones ?? []).filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado');
+/** Kilos que subió un camión, con la misma prioridad del módulo de existencias. null: todavía no cargó. */
+const cargo = (a) => (a.kg_lotes !== null ? n(a.kg_lotes) : a.peso_bruto_kg !== null && a.tara_kg !== null ? n(a.peso_bruto_kg) - n(a.tara_kg) : a.etapa !== 'programado' ? n(a.toneladas_cargadas) * 1000 : null);
+const cargadoDe = (ms) => ms.flatMap(deFabrica).reduce((s, a) => s + (cargo(a) ?? 0), 0);
+exports.cargadoDe = cargadoDe;
+/** Los documentos que ya tienen todos los camiones por salir de esa entrega. Sin una misión abierta no hay ninguno. */
+function documentosDe(ms) {
+    const abiertas = ms.filter((m) => m.etapa !== 'cancelado').map((m) => ({ m, por: deFabrica(m).filter((a) => cargo(a) === null) })).filter(({ m, por }) => por.length || !deFabrica(m).length);
+    if (!abiertas.length)
+        return [];
+    const ds = abiertas.map(({ m, por }) => { const xs = (m.documentos ?? []).filter((d) => !d.reemplazado_por).map((d) => ({ d: d.tipo === 'otro' && d.etiqueta ? d.etiqueta : d.tipo, a: d.asignacion_id })); return new Set(xs.map((x) => x.d).filter((q) => xs.some((x) => x.d === q && !x.a) || (por.length > 0 && por.every((a) => xs.some((x) => x.d === q && x.a === a.id))))); });
+    return [...ds[0]].filter((q) => ds.every((s) => s.has(q))).sort();
+}
+/** Los que se piden al salir de fábrica, como los nombra el módulo de documentos. */
+const DOC = { factura: 'factura', dex: 'DEX', guia: 'guía', lista_empaque: 'lista de empaque', certificado_origen: 'certificado de origen', fitosanitario: 'certificado fitosanitario', certificado_analisis: 'certificado de análisis', ticket_balanza: 'ticket de balanza' };
+const nombreDoc = (d) => DOC[d] ?? d;
+exports.nombreDoc = nombreDoc;
+
+},
+47:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MIN_ROTACION = void 0;
 exports.rotacionDe = rotacionDe;
@@ -58615,22 +58695,33 @@ function rotacionDe(d, lotes) {
 }
 
 },
-47:(module,exports,require)=>{"use strict";
+48:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.conActividad = exports.textoLimite = exports.textoLibre = exports.leerProducto = exports.bultos = exports.topeDe = exports.TRAMOS_PT = exports.NIVEL_PT = exports.leerVerPT = exports.VER_PT = void 0;
+exports.conActividad = exports.textoLimite = exports.textoLibre = exports.leerProducto = exports.bultos = exports.topeDe = exports.TRAMOS_PT = exports.textoPaso = exports.NIVEL_PT = exports.faltaPT = exports.leerVerPT = exports.VER_PT = void 0;
 exports.terminadosInv = terminadosInv;
 exports.proyectar = proyectar;
 const fechas_ts_1 = require(22);
 const lotes_ts_1 = require(24);
 const modelo_ts_1 = require(33);
+const planPT_ts_1 = require(49);
 const reglasInv_ts_1 = require(35);
-const rotacionPT_ts_1 = require(46);
+const respaldoPT_ts_1 = require(46);
+const rotacionPT_ts_1 = require(47);
 const resumenInv_ts_1 = require(41);
 exports.VER_PT = [{ id: 'decisiones', texto: 'Decisiones' }, { id: 'existencias', texto: 'Existencias' }, { id: 'pedidos', texto: 'Pedidos' }, { id: 'proyeccion', texto: 'Proyección' }, { id: 'calidad', texto: 'Calidad y silos' }, { id: 'rotacion', texto: 'Rotación y lotes' }];
 const leerVerPT = (x) => (exports.VER_PT.some((y) => y.id === x) ? x : 'decisiones');
 exports.leerVerPT = leerVerPT;
+/** Todo lo que falta para dar un despacho por comprobado. */
+const faltaPT = (e) => [...e.faltan, ...(e.corto > T ? [`contar ${kg(e.corto)} que el último conteo no respalda`] : []), ...(e.docs.length ? [`documentos de salida: ${e.docs.join(', ')}`] : [])];
+exports.faltaPT = faltaPT;
 exports.NIVEL_PT = { 1: 'Físico y Calidad', 2: 'Vencido o de hoy', 3: 'Próximas entregas', 4: 'Registro' };
 const GRANEL = (0, lotes_ts_1.nombrePresentacion)('granel'), UNICA = 'Única', SIN_CLASE = 'Sin clase registrada', T = 0.05, SIN_PRODUCTO = '', kg = (x) => (0, modelo_ts_1.kgExacto)(x).t, ADMIN = 'Administración del ERP';
+/** El día más próximo y cuánto hay que hacer para ese día. Lo de las demás fechas no se le suma. */
+const masProxima = (es, f) => { const con = es.filter((e) => f(e) > T), fecha = con.map((e) => e.fecha).filter((x) => x !== null).sort()[0] ?? null, kg = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(con.filter((e) => e.fecha === fecha).map(f))); return { fecha, kg, otras: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(con.map(f)) - kg) }; };
+/** Lo que hay que producir y el plan no trae antes de esa entrega. */
+const sinPlanATiempo = (e) => (e.definido ? (0, reglasInv_ts_1.limpio)(e.producir - (e.plan?.aTiempo ?? 0)) : 0);
+const textoPaso = (p, k = kg) => `${p.que}${p.fecha ? `. Entrega del ${(0, fechas_ts_1.fechaBo)(p.fecha)}` : ''}${p.otras > T ? `. En otras fechas: ${k(p.otras)}` : ''}`;
+exports.textoPaso = textoPaso;
 const primera = (ps) => ps.map((p) => p.fecha).sort()[0] ?? null;
 const sumar = (xs) => ({ min: (0, modelo_ts_1.suma)(xs.map((x) => x.min)), max: (0, modelo_ts_1.suma)(xs.map((x) => x.max)) });
 const faltaDe = (ps, posible) => {
@@ -58655,10 +58746,10 @@ function terminadosInv(d, v) {
         poner(p.base, inv.nombres.get(p.base) ?? p.producto);
     const orden = [...nombres.keys()], filas = orden.map((id) => filaDe(id, nombres.get(id)));
     if (sinProducto.length)
-        filas.push({ medido: null, metodos: [], responsables: [], sinAnalisis: null, entregas: sinProducto.flatMap((p) => entregasDe(p, 'sin-producto', 'Sin producto definido')), hoy: null, plan: null, rotacion: null, id: 'sin-producto', nombre: 'Pedidos sin producto definido', catalogo: null, kg: 0, sinLiberar: 0, libre: { min: 0, max: 0 }, validar: false, limites: [{ que: (0, resumenInv_ts_1.queFalta)(sinProducto), quien: 'Comercial', kg: (0, modelo_ts_1.suma)(sinProducto.map((p) => p.demanda)) }], falta: faltaDe(sinProducto, 0), pasos: [{ que: `Definir el producto de ${sinProducto.length === 1 ? sinProducto[0].venta : `${sinProducto.length} pedidos`}`, quien: 'Comercial', fecha: primera(sinProducto) }], conClases: false, clases: [], pedidos: sinProducto, cuenta: null });
+        filas.push({ medido: null, metodos: [], responsables: [], sinAnalisis: null, respaldos: [], entregas: sinProducto.flatMap((p) => entregasDe(p, 'sin-producto', 'Sin producto definido')), hoy: null, plan: null, rotacion: null, id: 'sin-producto', nombre: 'Pedidos sin producto definido', catalogo: null, kg: 0, sinLiberar: 0, libre: { min: 0, max: 0 }, validar: false, limites: [{ que: (0, resumenInv_ts_1.queFalta)(sinProducto), quien: 'Comercial', kg: (0, modelo_ts_1.suma)(sinProducto.map((p) => p.demanda)) }], falta: faltaDe(sinProducto, 0), pasos: [{ que: `Definir el producto de ${sinProducto.length === 1 ? sinProducto[0].venta : `${sinProducto.length} pedidos`}`, quien: 'Comercial', fecha: primera(sinProducto), otras: 0 }], conClases: false, clases: [], pedidos: sinProducto, cuenta: null });
     const reservas = d.almacen?.terminados?.reservas ? d.almacen.terminados.reservas.flatMap((x) => { const l = porLote.get(x.lote_id); return l ? [{ ...x, base: l.base }] : []; }) : null, fs = filas.flatMap((f) => f.falta ?? []), con = fs.flatMap((f) => f.primera ?? []).sort(), s = (k) => (0, modelo_ts_1.suma)(fs.map((f) => f[k]));
     return {
-        hoy: v.hoy, leido: v.leido, corte: v.corte, filas, fichas, negativos: v.fichas.filter((f) => f.kg < 0 && f.grupo === 'terminado').length, sinLeer: v.pendientes.filter((x) => !['Turnos y cierres', 'Consumos', 'Costos', 'Reservas de insumos'].includes(x)).concat(d.almacen?.terminados ? [d.almacen.terminados.pedidos === null && 'Cronograma de los pedidos', d.almacen.terminados.reservas === null && 'Reservas formales', d.almacen.terminados.movimientos === null && 'Salidas de producto terminado', d.almacen.terminados.facturado === null && 'Facturación'].filter((x) => !!x) : ['Cronograma, reservas y salidas de producto terminado']),
+        hoy: v.hoy, leido: v.leido, corte: v.corte, filas, fichas, negativos: v.fichas.filter((f) => f.kg < 0 && f.grupo === 'terminado').length, sinLeer: v.pendientes.filter((x) => !['Turnos y cierres', 'Consumos', 'Costos', 'Reservas de insumos'].includes(x)).concat(d.almacen?.terminados ? [d.almacen.terminados.pedidos === null && 'Cronograma de los pedidos', d.almacen.terminados.reservas === null && 'Reservas formales', d.almacen.terminados.movimientos === null && 'Salidas de producto terminado', d.almacen.terminados.facturado === null && 'Facturación', d.almacen.terminados.origenes === null && 'Origen de los lotes envasados'].filter((x) => !!x) : ['Cronograma, reservas y salidas de producto terminado']),
         total: { kg: (0, modelo_ts_1.suma)(filas.map((f) => f.kg)), sinLiberar: (0, modelo_ts_1.suma)(filas.map((f) => f.sinLiberar)), libre: sumar(filas.map((f) => f.libre)), validar: filas.some((f) => f.validar), falta: ve && { total: s('total'), calidad: s('calidad'), comercial: s('comercial'), firme: s('firme'), posible: s('posible'), envasar: s('envasar'), pedidos: s('pedidos'), primera: con[0] ?? null, vencida: fs.some((f) => f.vencida) } },
         sitios, reservas, politica: v.calidad.bloqueos.filter((x) => !/materia prima/i.test(x.que)), adiciones: (v.calidad.adiciones ?? []).filter((x) => x.vigente > 0 && de.has(x.id)).map((x) => ({ lote: x.lote, id: x.id, en: x.en, kg: x.vigente })), conFacturas: d.almacen?.terminados?.facturado !== undefined, difiere: !!ve?.pedidos.some((p) => Math.abs(p.modulo.listo - p.asignado - p.directo) > T), asuntos: asuntosDe(filas, sitios, fichas, v),
     };
@@ -58679,21 +58770,35 @@ function terminadosInv(d, v) {
             if (falta > T)
                 lotes.push({ lote: null, kg: falta });
             reservado = reservado.filter((x) => x.kg > T);
-            return { ...e, id: `${p.id}|${e.numero ?? 0}|${e.fecha ?? ''}`, pedido: p.id, venta: p.venta, producto: nombre, base: id, clase: p.clase, cliente: p.cliente, destino: p.destino, referencia: p.referencia, encargado: p.encargado, enlace: p.enlace, presentacion: p.presentacion, peso: lotes_ts_1.PRESENTACIONES.find((x) => x.id === p.formato)?.kg ?? null, definido: !p.porValidar.length, porValidar: p.porValidar, contrato: p.contrato, cargado: p.cargado, final: p.final, antes: p.antes, vencida: e.fecha !== null && e.fecha < v.hoy, prioridad: p.prioridad, evidencia: evidenciaDe(p.porValidar.length ? [] : lotes) };
+            return { ...e, id: `${p.id}|${e.numero ?? 0}|${e.fecha ?? ''}`, pedido: p.id, producto_id: p.producto_id, venta: p.venta, producto: nombre, base: id, clase: p.clase, cliente: p.cliente, destino: p.destino, referencia: p.referencia, encargado: p.encargado, enlace: p.enlace, presentacion: p.presentacion, peso: lotes_ts_1.PRESENTACIONES.find((x) => x.id === p.formato)?.kg ?? null, definido: !p.porValidar.length, porValidar: p.porValidar, contrato: p.contrato, cargado: p.cargado, final: p.final, fueraDePlazo: e.fecha !== null && p.final !== null && e.fecha > p.final, exige: d.almacen?.terminados?.pedidos?.get(p.id)?.exige ?? null, plan: null, vencida: e.fecha !== null && e.fecha < v.hoy, prioridad: p.prioridad, evidencia: { kg: 0, producto: 0, comprobado: 0, corto: 0, docs: [], faltan: [] }, deQue: p.porValidar.length ? [] : lotes };
         });
     }
-    function evidenciaDe(xs) {
-        const faltan = new Set();
-        let comprobado = 0;
-        for (const x of xs) {
-            const l = x.lote ? porLote.get(x.lote) : undefined, no = !l ? ['saber de qué lote sale'] : [...(l.hayAnalisis ? [] : [l.hayAnalisis === null ? 'leer los análisis' : 'análisis registrado']), ...(l.certificado ? [] : [l.certificado === undefined ? 'leer los certificados' : 'certificado emitido']), ...(l.fisico === null ? ['conteo físico vigente'] : [])];
-            if (no.length)
+    /** Lo que respalda cada entrega, por fecha: el mismo saco contado no respalda a dos. Un certificado solo no libera, y un saldo en libros no dice que el producto esté. */
+    function comprobar(es) {
+        const contado = new Map(fichas.map((l) => [l.id, l.fisico === null ? 0 : Math.max(0, (0, reglasInv_ts_1.limpio)(Math.min(l.kg, l.fisico) - l.restringido))]));
+        return es.map(({ deQue, ...e }) => {
+            const faltan = new Set(), cuota = d.almacen?.terminados?.pedidos?.get(e.pedido)?.cuotas.find((q) => q.numero === e.numero), tiene = new Set(cuota?.documentos ?? []), dia = e.fecha && e.fecha > v.hoy ? e.fecha : v.hoy;
+            let producto = 0, corto = 0;
+            for (const x of deQue) {
+                const l = x.lote ? porLote.get(x.lote) : undefined;
+                if (!l) {
+                    faltan.add('saber de qué lote sale');
+                    continue;
+                }
+                const hay = Math.min(x.kg, contado.get(l.id)), no = [l.kg - l.restringido <= T && 'dictamen de Calidad', l.fisico === null && 'conteo físico vigente', respaldoPT_ts_1.RESPALDO[l.respaldo].falta, l.vence !== null && l.vence < dia && 'producto vigente a esa fecha', e.exige?.includes('certificado_analisis') && !l.certificado && !tiene.has('certificado_analisis') && (l.certificado === undefined ? 'leer los certificados' : 'certificado de análisis, que pide el pedido')].filter((q) => !!q);
+                contado.set(l.id, (0, reglasInv_ts_1.limpio)(contado.get(l.id) - hay));
+                if (l.fisico !== null)
+                    corto += x.kg - hay;
                 for (const q of no)
                     faltan.add(q);
-            else
-                comprobado += x.kg;
-        }
-        return { kg: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((x) => x.kg))), comprobado: (0, reglasInv_ts_1.limpio)(comprobado), faltan: [...faltan] };
+                if (!no.length)
+                    producto += hay;
+            }
+            const total = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(deQue.map((x) => x.kg))), docs = e.exige?.filter((q) => q !== 'certificado_analisis' && !tiene.has(q)).map(respaldoPT_ts_1.nombreDoc);
+            if (total > T && !docs)
+                faltan.add('saber qué documentos pide su salida');
+            return { ...e, evidencia: { kg: total, producto: (0, reglasInv_ts_1.limpio)(producto), comprobado: docs && !docs.length ? (0, reglasInv_ts_1.limpio)(producto) : 0, corto: corto > T ? (0, reglasInv_ts_1.limpio)(corto) : 0, docs: total > T ? docs ?? [] : [], faltan: [...faltan] } };
+        });
     }
     function filaDe(id, n) {
         const p = v.productos.find((x) => x.grupo === 'terminado' && x.id === id), suyas = fichas.filter((f) => f.base === id), sacos = suyas.filter((f) => f.presentacion !== GRANEL), granel = suyas.filter((f) => f.presentacion === GRANEL), q = libreDe.get(id), pedidos = ve?.pedidos.filter((x) => x.base === id) ?? [], sueltos = indefinidos(pedidos);
@@ -58706,16 +58811,18 @@ function terminadosInv(d, v) {
                 { que: 'Sin liberar', quien: 'Calidad', kg: sinLiberar }, { que: 'A granel, por envasar', quien: 'Producción', kg: granelLibre }, { que: 'Asignado a pedidos', quien: 'Comercial', kg: q?.asignado ?? 0 }, { que: 'Con reserva formal', quien: 'Comercial', kg: q?.reserva ?? 0 }, { que: 'Reserva en riesgo', quien: 'Calidad', kg: q?.enRiesgo ?? 0 },
             ].filter((x) => x.kg > T).sort((a, b) => b.kg - a.kg)];
         const falta = ve && faltaDe(pedidos, q?.condicionado ?? 0), clases = clasesDe(suyas, pedidos, id), sinClase = clases.find((c) => c.falta && c.kg > T);
-        const con = (f) => pedidos.filter((x) => f(x) > T), paso = (que, quien, fecha = null) => ({ que, quien, fecha }), pasos = [];
+        // El plan se compara con la clase exacta: si dice solo el producto, no se sabe a qué clase va.
+        const dias = d.almacen?.detalle?.plan?.dias, variantes = [...inv.bases].some(([x, y]) => y === id && x !== id), nombreClase = (x) => (x === id ? (variantes ? SIN_CLASE : UNICA) : pedidos.find((q) => q.producto_id === x)?.clase ?? d.almacen?.lotes?.find((l) => l.producto_id === x && l.comercial)?.comercial ?? inv.nombres.get(x) ?? SIN_CLASE);
+        const plan = dias ? dias.filter((x) => x.producto_id && base(x.producto_id) === id && Number(x.kg) > 0).map((x) => ({ fecha: x.fecha, kg: Number(x.kg), producto_id: x.producto_id, clase: nombreClase(x.producto_id), sinClase: variantes && x.producto_id === id })).sort((x, y) => x.fecha.localeCompare(y.fecha)) : null;
+        const sueltas = comprobar(pedidos.flatMap((x) => entregasDe(x, id, n.nombre)).sort((a, b) => (a.fecha ?? '9').localeCompare(b.fecha ?? '9') || a.venta.localeCompare(b.venta) || (a.numero ?? 0) - (b.numero ?? 0))), cubre = plan && (0, planPT_ts_1.cubrirPlan)(sueltas.flatMap((e) => (e.definido && e.fecha && e.producto_id && e.producir > T ? [{ id: e.id, fecha: e.fecha, producto_id: e.producto_id, kg: e.producir }] : [])), plan), entregas = sueltas.map((e) => ({ ...e, plan: cubre ? cubre.get(e.id) ?? null : null }));
+        const paso = (que, quien, fecha = null, otras = 0) => ({ que, quien, fecha, otras }), pasos = [], pon = (f, que, quien) => { const x = masProxima(entregas, f); if (x.kg > T)
+            pasos.push(paso(que(kg(x.kg)), quien, x.fecha, x.otras)); };
         if (sueltos.length)
             pasos.push(paso(`Definir ${[...new Set(sueltos.flatMap((x) => x.porValidar))].join(' y ')} de ${sueltos.length === 1 ? sueltos[0].venta : `${sueltos.length} pedidos`}`, 'Comercial', primera(sueltos)));
-        if (falta && falta.envasar > T)
-            pasos.push(paso(`Envasar ${kg(falta.envasar)} para pedidos`, 'Producción', primera(con((x) => x.envasar))));
-        if (falta && falta.calidad > T)
-            pasos.push(paso(`Dictaminar lo pendiente: cubriría ${kg(falta.calidad)} de pedidos`, 'Calidad', primera(con((x) => x.espera))));
-        if (falta && falta.firme > T)
-            pasos.push(paso(`Programar ${kg(falta.firme)} para pedidos`, 'Producción', primera(con((x) => (x.porValidar.length ? 0 : x.producir)))));
-        pasos.sort((a, b) => a.fecha.localeCompare(b.fecha));
+        pon((e) => e.envasar, (k) => `Envasar ${k} para pedidos`, 'Producción');
+        pon((e) => e.espera, (k) => `Dictaminar lo pendiente: cubriría ${k} de pedidos`, 'Calidad');
+        pon(sinPlanATiempo, (k) => (plan ? `Programar ${k} que el plan no trae a tiempo` : `Programar ${k} para pedidos: no se pudo leer el plan`), 'Producción');
+        pasos.sort((a, b) => (a.fecha ?? '9').localeCompare(b.fecha ?? '9'));
         if (dudas.some((x) => x.quien === ADMIN))
             pasos.unshift(paso('No ofrecer hasta volver a leer las fuentes', ADMIN));
         if (sinLiberar > T && !(falta && falta.calidad > T))
@@ -58726,9 +58833,9 @@ function terminadosInv(d, v) {
             pasos.push(paso(`Se pueden ofrecer ${kg(libre.min)}${clases.length > 1 ? ', según la clase' : ''}`, 'Comercial'));
         if (granelLibre > T && !(falta && falta.envasar > T))
             pasos.push(paso('Envasar cuando haya una venta', 'Producción'));
-        const entregas = pedidos.flatMap((x) => entregasDe(x, id, n.nombre)).sort((a, b) => (a.fecha ?? '9').localeCompare(b.fecha ?? '9') || a.venta.localeCompare(b.venta)), deHoy = entregas.filter((e) => e.fecha !== null && e.fecha <= v.hoy), donde = v.posiciones.filter((x) => (x.verificada || x.enParte) && x.lotes.some((l) => porLote.get(l.id)?.base === id)), dias = d.almacen?.detalle?.plan?.dias;
-        const hoy = ve ? { debe: (0, modelo_ts_1.suma)(deHoy.map((e) => e.kg)), sinDefinir: (0, modelo_ts_1.suma)(deHoy.filter((e) => !e.definido).map((e) => e.kg)), kg: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.kg)), comprobado: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.comprobado)), faltan: [...new Set(deHoy.flatMap((e) => e.evidencia.faltan))] } : null;
-        return { medido: p?.medido ?? null, metodos: [...new Set(donde.flatMap((x) => x.metodo ?? []))], responsables: [...new Set(donde.flatMap((x) => x.responsable ?? []))], sinAnalisis: p?.sinAnalisis ?? null, entregas, hoy, plan: dias ? [...dias.filter((x) => x.producto_id && base(x.producto_id) === id && Number(x.kg) > 0).reduce((m, x) => m.set(x.fecha, (m.get(x.fecha) ?? 0) + Number(x.kg)), new Map())].map(([fecha, k]) => ({ fecha, kg: k })).sort((x, y) => x.fecha.localeCompare(y.fecha)) : null, rotacion: rotacion && rotacion.filter((x) => x.base === id), id, ...n, kg: kgs, sinLiberar, libre, validar: dudas.length > 0 && libre.max > T, limites, falta, pasos, conClases: clases.some((c) => c.clase !== UNICA), clases, pedidos, cuenta: q ? { granel: granelLibre, reserva: q.reserva, asignado: q.asignado, condicionado: q.condicionado, carga: q.carga } : null };
+        const deHoy = entregas.filter((e) => e.fecha !== null && e.fecha <= v.hoy), donde = v.posiciones.filter((x) => (x.verificada || x.enParte) && x.lotes.some((l) => porLote.get(l.id)?.base === id));
+        const hoy = ve ? { debe: (0, modelo_ts_1.suma)(deHoy.map((e) => e.kg)), sinDefinir: (0, modelo_ts_1.suma)(deHoy.filter((e) => !e.definido).map((e) => e.kg)), kg: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.kg)), producto: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.producto)), comprobado: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.comprobado)), corto: (0, modelo_ts_1.suma)(deHoy.map((e) => e.evidencia.corto)), docs: [...new Set(deHoy.flatMap((e) => e.evidencia.docs))], faltan: [...new Set(deHoy.flatMap((e) => e.evidencia.faltan))] } : null;
+        return { medido: p?.medido ?? null, metodos: [...new Set(donde.flatMap((x) => x.metodo ?? []))], responsables: [...new Set(donde.flatMap((x) => x.responsable ?? []))], sinAnalisis: p?.sinAnalisis ?? null, entregas, hoy, plan, respaldos: respaldoPT_ts_1.ORDEN_RESPALDO.map((que) => ({ que, kg: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(suyas.filter((l) => porLote.get(l.id).respaldo === que).map((l) => Math.max(0, l.kg - l.restringido)))) })).filter((x) => x.kg > T), rotacion: rotacion && rotacion.filter((x) => x.base === id), id, ...n, kg: kgs, sinLiberar, libre, validar: dudas.length > 0 && libre.max > T, limites, falta, pasos, conClases: clases.some((c) => c.clase !== UNICA), clases, pedidos, cuenta: q ? { granel: granelLibre, reserva: q.reserva, asignado: q.asignado, condicionado: q.condicionado, carga: q.carga } : null };
     }
     /** Cada clase con lo suyo. Un pedido sin clase puede tomar de cualquiera: por eso baja el mínimo de todas, y los mínimos no se suman entre sí. */
     function clasesDe(suyas, pedidos, id) {
@@ -58745,7 +58852,7 @@ const DIA = 86_400_000, dias = (a, b) => Math.round((Date.parse(b.slice(0, 10)) 
 /** Edad, vigencia y papeles de cada lote. El turno de despacho es solo entre lotes liberados y vigentes de la misma clase y presentación. */
 function lotesDe(d, fs) {
     const c = d.almacen?.calidad, orden = [...fs].filter((f) => f.kg - f.restringido > T).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9') || a.fecha.localeCompare(b.fecha) || a.codigo.localeCompare(b.codigo)), cuenta = new Map(), turno = new Map(orden.map((f) => { const k = `${f.producto_id}|${f.presentacion}`, n = (cuenta.get(k) ?? 0) + 1; cuenta.set(k, n); return [f.id, n]; }));
-    return fs.map((f) => { const salida = d.almacen?.terminados?.movimientos?.filter((m) => m.lote_id === f.id && m.tipo === 'carga').map((m) => m.en).sort().at(-1), an = c?.analisis.get(f.id)?.ultimo, desde = salida ? enBolivia(salida) : f.ultimaEntrada ? enBolivia(f.ultimaEntrada) : f.fecha; return { ...f, certificado: c ? c.certificados.get(f.id) ?? null : undefined, alDia: !an || !f.ultimaEntrada ? null : Date.parse(an) >= Date.parse(f.ultimaEntrada), edad: Math.max(0, dias(f.fecha, d.hoy)), restan: f.vence ? dias(d.hoy, f.vence) : null, quieto: Math.max(0, dias(desde, d.hoy)), salio: !!salida, turno: turno.get(f.id) ?? null }; });
+    return fs.map((f) => { const salida = d.almacen?.terminados?.movimientos?.filter((m) => m.lote_id === f.id && m.tipo === 'carga').map((m) => m.en).sort().at(-1), an = c?.analisis.get(f.id)?.ultimo, desde = salida ? enBolivia(salida) : f.ultimaEntrada ? enBolivia(f.ultimaEntrada) : f.fecha; const alDia = !an || !f.ultimaEntrada ? null : Date.parse(an) >= Date.parse(f.ultimaEntrada), os = d.almacen?.terminados?.origenes, origenes = os ? os.get(f.id) ?? [] : null; return { ...f, respaldo: (0, respaldoPT_ts_1.respaldoDe)({ hayAnalisis: f.hayAnalisis, alDia }, origenes), origenes, certificado: c ? c.certificados.get(f.id) ?? null : undefined, alDia, edad: Math.max(0, dias(f.fecha, d.hoy)), restan: f.vence ? dias(d.hoy, f.vence) : null, quieto: Math.max(0, dias(desde, d.hoy)), salio: !!salida, turno: turno.get(f.id) ?? null }; });
 }
 /** Las ubicaciones con producto terminado y todos los silos de harina, también los vacíos. El espacio de uno no se descuenta del exceso de otro. */
 function sitiosDe(v, porLote) {
@@ -58759,9 +58866,11 @@ function asuntosDe(filas, sitios, fichas, v) {
         if (s.exceso > T)
             r.push({ ...nada, id: `exceso-${s.id}`, nivel: 1, tono: 'alerta', base: s.productos[0] ?? '', producto: s.productos.map(nombre).join(', ') || 'Silo de harina', que: `Medir ${s.codigo} antes de descargar`, causa: `En libros tiene más de lo que entra: ${kg(s.kg)} para ${kg(s.capacidad)}${s.capacidadComprobada ? '' : ' de capacidad de referencia'}`, kg: s.exceso, plazo: 'Antes de la próxima descarga', quien: 'Producción y Almacenes', ver: 'calidad' });
     for (const f of filas) {
-        const suyos = fichas.filter((l) => l.base === f.id), sin = suyos.filter((l) => l.hayAnalisis === false && l.kg - l.restringido > T), riesgo = (0, modelo_ts_1.suma)(f.pedidos.map((p) => p.riesgo)), vencidos = suyos.filter((l) => l.restan !== null && l.restan < 0), uno = { base: f.id, producto: f.nombre };
+        const suyos = fichas.filter((l) => l.base === f.id), sin = suyos.filter((l) => l.hayAnalisis === false && l.kg - l.restringido > T), riesgo = (0, modelo_ts_1.suma)(f.pedidos.map((p) => p.riesgo)), vencidos = suyos.filter((l) => l.restan !== null && l.restan < 0), libre = (xs) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((l) => Math.max(0, l.kg - l.restringido)))), porAceptar = libre(suyos.filter((l) => l.respaldo === 'por-aceptar')), viejos = suyos.filter((l) => l.respaldo === 'anterior' && l.kg - l.restringido > T), uno = { base: f.id, producto: f.nombre };
         if ((f.sinAnalisis ?? 0) > T)
-            r.push({ ...nada, ...uno, id: `sin-analisis-${f.id}`, nivel: 1, tono: 'alerta', que: 'Comprobar el respaldo antes de cargar', causa: `Liberado sin análisis registrado: ${pocos(sin.map((l) => l.codigo))}`, kg: f.sinAnalisis, plazo: 'Antes de despacharlo', quien: 'Calidad', ver: 'calidad' });
+            r.push({ ...nada, ...uno, id: `sin-analisis-${f.id}`, nivel: 1, tono: 'alerta', que: 'Comprobar el respaldo antes de cargar', causa: `Liberado sin análisis propio: ${pocos(sin.map((l) => l.codigo))}${porAceptar > T ? `. De eso, ${kg(porAceptar)} tienen un análisis de origen que Calidad no aceptó de forma expresa` : ''}`, kg: f.sinAnalisis, plazo: 'Antes de despacharlo', quien: 'Calidad', ver: 'calidad' });
+        if (viejos.length)
+            r.push({ ...nada, ...uno, id: `anterior-${f.id}`, nivel: 1, tono: 'atencion', que: 'Revisar análisis que pueden no cubrir el último ingreso', causa: pocos(viejos.map((l) => l.codigo)), kg: libre(viejos), plazo: 'Antes de despacharlo', quien: 'Calidad', ver: 'calidad' });
         if (riesgo > T)
             r.push({ ...nada, ...uno, id: `riesgo-${f.id}`, nivel: 1, tono: 'alerta', que: 'Revisar reservas sobre producto detenido', causa: 'Una reserva no vuelve apto a un lote que Calidad detuvo', kg: riesgo, plazo: 'Antes de cargar', quien: 'Calidad y Comercial', ver: 'pedidos' });
         if (vencidos.length)
@@ -58769,38 +58878,51 @@ function asuntosDe(filas, sitios, fichas, v) {
         if (f.id !== 'sin-producto')
             for (const x of f.limites.filter((y) => y.kg === null))
                 r.push({ ...nada, ...uno, id: `duda-${f.id}-${x.que}`, nivel: 1, tono: 'alerta', que: 'No confirmar libre hasta aclararlo', causa: x.que, kg: null, plazo: 'Antes de ofrecer', quien: x.quien, ver: 'existencias' });
-        // Una entrega puede tener tareas de varias áreas: cada una va en su renglón.
-        for (const p of f.pedidos) {
-            const es = f.entregas.filter((e) => e.pedido === p.id), pre = es.filter((e) => e.fecha !== null && e.fecha <= v.hoy), post = es.filter((e) => e.fecha !== null && e.fecha > v.hoy), s = (xs, k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((e) => e[k]))), plazo = (x) => (x < v.hoy ? `Vencido desde el ${(0, fechas_ts_1.fechaBo)(x)}` : x === v.hoy ? 'Hoy' : (0, fechas_ts_1.fechaBo)(x));
-            const pon = (id, xs, que, causa, k, quien, ver) => { if (k <= T)
-                return; const fecha = xs.map((e) => e.fecha).sort()[0]; r.push({ ...uno, id: `${id}-${p.id}`, nivel: fecha <= v.hoy ? 2 : 3, tono: fecha <= v.hoy ? 'alerta' : 'atencion', que, causa, kg: k, plazo: plazo(fecha), fecha, quien, ver, enlace: p.enlace, pedido: p.id }); };
-            const sueltas = es.filter((e) => e.fecha === null);
-            if (sueltas.length)
-                r.push({ ...nada, ...uno, id: `calendario-${p.id}`, nivel: 4, tono: 'atencion', que: `Poner fecha al resto de ${p.venta}`, causa: 'Debe más de lo que dice su cronograma', kg: s(sueltas, 'kg'), plazo: 'Sin fecha', quien: 'Comercial', ver: 'pedidos', enlace: p.enlace, pedido: p.id });
-            if (p.porValidar.length) {
-                const con = es.filter((e) => e.fecha !== null);
-                if (con.length)
-                    pon('definir', con, `Definir ${p.porValidar.join(' y ')} de ${p.venta}`, 'Hasta entonces no se sabe qué producto sirve ni qué queda libre', s(es, 'kg'), 'Comercial', 'pedidos');
+        // Una fila por entrega y por área: los kilos son los de esa fecha y no los del pedido entero.
+        const proximas = new Map();
+        for (const e of f.entregas)
+            if (!e.definido && e.fecha && e.fecha > v.hoy)
+                proximas.set(e.pedido, [...(proximas.get(e.pedido) ?? []), e]);
+        for (const e of f.entregas) {
+            const plazo = !e.fecha ? 'Sin fecha' : e.fecha < v.hoy ? `Vencido desde el ${(0, fechas_ts_1.fechaBo)(e.fecha)}` : e.fecha === v.hoy ? 'Hoy' : (0, fechas_ts_1.fechaBo)(e.fecha), cual = e.segun === 'sin-leer' ? 'No se pudo leer su cronograma: los kilos son de todo el pedido. ' : '';
+            const pon = (id, que, causa, k, quien, ver) => { if (k > T)
+                r.push({ ...uno, id: `${id}-${e.id}`, nivel: !e.fecha ? 4 : e.fecha <= v.hoy ? 2 : 3, tono: e.fecha && e.fecha <= v.hoy ? 'alerta' : 'atencion', que, causa: `${cual}${causa}`, kg: k, plazo, fecha: e.fecha, quien, ver, enlace: e.enlace, pedido: e.pedido }); };
+            if (!e.fecha) {
+                pon('calendario', `Poner fecha al resto de ${e.venta}`, `Debe más de lo que dice su cronograma${e.final ? `. Vencimiento contractual: ${(0, fechas_ts_1.fechaBo)(e.final)}` : ''}`, e.kg, 'Comercial', 'pedidos');
                 continue;
             }
-            const con = (xs, k) => xs.filter((e) => e[k] > T), faltan = [...new Set(pre.flatMap((e) => e.evidencia.faltan))];
-            pon('entregar', pre.filter((e) => e.reserva + e.listo > T), `Verificar la entrega de ${p.venta}`, faltan.length ? `Asignado en libros. Falta ${faltan.join(', ')}` : 'Preparado y con sus respaldos', s(pre, 'reserva') + s(pre, 'listo'), 'Despacho', 'pedidos');
-            for (const [n, xs] of [['a', pre], ['b', post]]) {
-                pon(`envasar-${n}`, con(xs, 'envasar'), `Envasar para ${p.venta}`, 'Liberado a granel y asignado por fecha', s(xs, 'envasar'), 'Producción', 'pedidos');
-                pon(`dictaminar-${n}`, con(xs, 'espera'), `Dictaminar para ${p.venta}`, 'El producto existe y espera a Calidad', s(xs, 'espera'), 'Calidad', 'calidad');
-                pon(`producir-${n}`, con(xs, 'producir'), `Programar producción para ${p.venta}`, `Lo que hay ${p.clase === UNICA ? 'en planta' : `de ${p.clase}`} no alcanza, ni liberando lo pendiente`, s(xs, 'producir'), 'Planificación', 'proyeccion');
+            if (!e.definido) {
+                // Definir un pedido se hace una vez: van sus entregas que ya se deben y la que sigue. Las demás se nombran, sin sumar sus kilos.
+                const suyas = proximas.get(e.pedido) ?? [], resto = suyas[0] === e ? suyas.length - 1 : 0;
+                if (e.fecha > v.hoy && suyas[0] !== e)
+                    continue;
+                pon('definir', `Definir ${e.porValidar.join(' y ')} de ${e.venta}`, `Hasta entonces no se sabe qué producto sirve ni qué queda libre${resto ? `. También define ${resto === 1 ? 'otra entrega posterior' : `otras ${resto} entregas posteriores`}` : ''}`, e.kg, 'Comercial', 'pedidos');
+                continue;
             }
-            if (p.antes.length)
-                r.push({ ...uno, id: `cronograma-${p.id}`, nivel: p.antes[0].fecha <= v.hoy ? 2 : 3, tono: p.antes[0].fecha < v.hoy ? 'alerta' : 'atencion', que: `Confirmar la fecha de ${p.venta}`, causa: `El pedido vence el ${(0, fechas_ts_1.fechaBo)(p.final)}, pero su cronograma pide ${p.antes.map((x) => `${kg(x.kg)} el ${(0, fechas_ts_1.fechaBo)(x.fecha)}`).join(' y ')}`, kg: (0, modelo_ts_1.suma)(p.antes.map((x) => x.kg)), plazo: plazo(p.antes[0].fecha), fecha: p.antes[0].fecha, quien: 'Comercial', ver: 'pedidos', enlace: p.enlace, pedido: p.id });
+            if (e.fecha <= v.hoy)
+                pon('entregar', `Verificar la entrega de ${e.venta}`, (0, exports.faltaPT)(e.evidencia).length ? `Asignado en libros. Falta ${(0, exports.faltaPT)(e.evidencia).join('; ')}` : 'Preparado y con sus respaldos', (0, reglasInv_ts_1.limpio)(e.reserva + e.listo), 'Despacho', 'pedidos');
+            pon('envasar', `Envasar para ${e.venta}`, 'Liberado a granel y asignado por fecha', e.envasar, 'Producción', 'pedidos');
+            pon('dictaminar', `Dictaminar para ${e.venta}`, 'El producto existe y espera a Calidad', e.espera, 'Calidad', 'calidad');
+            pon('producir', `Programar producción para ${e.venta}`, [`Lo que hay ${e.clase === UNICA ? 'en planta' : `de ${e.clase}`} no alcanza, ni liberando lo pendiente`, ...(e.plan ? [e.plan.aTiempo > T && `el plan ya trae a tiempo ${kg(e.plan.aTiempo)}`, e.plan.mismoDia > T && `${kg(e.plan.mismoDia)} están en el plan para ese mismo día, sin hora`, e.plan.despues > T && `${kg(e.plan.despues)} llegarían después, desde el ${(0, fechas_ts_1.fechaBo)(e.plan.tarde)}`].filter((x) => !!x) : e.producir > T && f.plan === null ? ['no se pudo leer el plan'] : [])].join('; '), sinPlanATiempo(e), 'Planificación', 'proyeccion');
+        }
+        for (const p of f.pedidos) {
+            const fuera = f.entregas.filter((e) => e.pedido === p.id && e.fueraDePlazo), e = fuera[0];
+            if (e)
+                r.push({ ...uno, id: `plazo-${p.id}`, nivel: 4, tono: 'atencion', que: `Revisar el vencimiento contractual de ${p.venta}`, causa: `El contrato vence el ${(0, fechas_ts_1.fechaBo)(p.final)} y su cronograma tiene ${fuera.length === 1 ? 'una entrega después' : `${fuera.length} entregas después; esta es la primera`}`, kg: e.kg, plazo: (0, fechas_ts_1.fechaBo)(e.fecha), fecha: e.fecha, quien: 'Comercial', ver: 'pedidos', enlace: p.enlace, pedido: p.id });
         }
     }
-    return r.sort((a, b) => a.nivel - b.nivel || (a.fecha ?? '').localeCompare(b.fecha ?? '') || (b.kg ?? 0) - (a.kg ?? 0));
+    return r.sort((a, b) => a.nivel - b.nivel || Number(b.tono === 'alerta') - Number(a.tono === 'alerta') || (a.fecha ?? '').localeCompare(b.fecha ?? '') || (b.kg ?? 0) - (a.kg ?? 0));
 }
 /** Lo definido y lo que no está especificado van separados: no se da por cubierto un pedido que nadie sabe con qué se cumple. */
-function proyectar(f, x) {
-    const hasta = f.entregas.filter((e) => e.fecha !== null && e.fecha <= x.hasta), def = hasta.filter((e) => e.definido), sin = hasta.filter((e) => !e.definido), s = (xs, k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((e) => e[k]))), espera = s(def, 'espera'), producir = s(def, 'producir'), liberado = Math.min(espera, Math.max(0, x.libera ?? espera)), requerida = (0, reglasInv_ts_1.limpio)(espera + producir - liberado);
-    const debe = (0, reglasInv_ts_1.limpio)(s(sin, 'kg') - s(sin, 'reserva')), posible = Math.min(debe, (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(sin.map((e) => e.listo)))), acepta = Math.min(posible, Math.max(0, x.acepta)), plan = f.plan && (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(f.plan.filter((q) => q.fecha <= x.hasta).map((q) => q.kg)));
-    return { anterior: s(hasta.filter((e) => e.fecha < x.desde), 'kg'), tramo: s(hasta.filter((e) => e.fecha >= x.desde), 'kg'), acumulado: s(hasta, 'kg'), preparado: (0, reglasInv_ts_1.limpio)(s(def, 'reserva') + s(def, 'listo')), envasar: s(def, 'envasar'), espera, producir, liberado, requerida, sinLiberar: (0, reglasInv_ts_1.limpio)(espera + producir), liberandoTodo: producir, sinEspecificar: debe, posible, sinCubrir: (0, reglasInv_ts_1.limpio)(debe - acepta), libre: Math.max(0, (0, reglasInv_ts_1.limpio)(f.libre.max - acepta)), plan, brecha: plan === null ? null : Math.max(0, (0, reglasInv_ts_1.limpio)(requerida - plan)), cierta: def.find((e) => e.producir > T)?.fecha ?? null, condicionada: def.find((e) => e.espera > T)?.fecha ?? null };
+function proyectar(f, x, cual = () => true) {
+    const dentro = (e) => e.fecha !== null && e.fecha <= x.hasta && cual(e), hasta = f.entregas.filter(dentro), def = hasta.filter((e) => e.definido), sin = hasta.filter((e) => !e.definido), s = (xs, k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(xs.map((e) => e[k])));
+    // Lo que libere Calidad va a la entrega más próxima. El plan se reparte entre todas las entregas, también las de otro plazo: así no se cuenta dos veces.
+    let resta = x.libera ?? Infinity;
+    const pide = f.entregas.filter((e) => e.definido && e.fecha !== null).map((e) => { const usa = Math.min(e.espera, Math.max(0, resta)); resta -= usa; return { e, usa, kg: (0, reglasInv_ts_1.limpio)(e.espera + e.producir - usa) }; });
+    const cubre = f.plan && (0, planPT_ts_1.cubrirPlan)(pide.flatMap(({ e, kg }) => (kg > T && e.producto_id ? [{ id: e.id, fecha: e.fecha, producto_id: e.producto_id, kg }] : [])), f.plan), detalle = pide.filter((q) => q.kg > T && dentro(q.e)).map(({ e, kg }) => ({ e, kg, plan: cubre ? cubre.get(e.id) ?? null : null }));
+    const espera = s(def, 'espera'), producir = s(def, 'producir'), liberado = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(pide.filter((q) => dentro(q.e)).map((q) => q.usa))), requerida = (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(detalle.map((q) => q.kg))), de = (k) => (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(detalle.map((q) => q.plan?.[k] ?? 0)));
+    const debe = (0, reglasInv_ts_1.limpio)(s(sin, 'kg') - s(sin, 'reserva')), posible = Math.min(debe, (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)(sin.map((e) => e.listo)))), acepta = Math.min(posible, Math.max(0, x.acepta)), plan = f.plan && { aTiempo: de('aTiempo'), mismoDia: de('mismoDia'), despues: de('despues'), sinProgramar: de('sinProgramar') };
+    return { anterior: s(hasta.filter((e) => e.fecha < x.desde), 'kg'), tramo: s(hasta.filter((e) => e.fecha >= x.desde), 'kg'), acumulado: s(hasta, 'kg'), preparado: (0, reglasInv_ts_1.limpio)(s(def, 'reserva') + s(def, 'listo')), envasar: s(def, 'envasar'), espera, producir, liberado, requerida, sinLiberar: (0, reglasInv_ts_1.limpio)(espera + producir), liberandoTodo: producir, sinEspecificar: debe, posible, sinCubrir: (0, reglasInv_ts_1.limpio)(debe - acepta), libre: Math.max(0, (0, reglasInv_ts_1.limpio)(f.libre.max - acepta)), plan, brecha: plan && Math.max(0, (0, reglasInv_ts_1.limpio)(requerida - plan.aTiempo)), planSinClase: (0, reglasInv_ts_1.limpio)((0, modelo_ts_1.suma)((f.plan ?? []).filter((q) => q.sinClase && q.fecha <= x.hasta).map((q) => q.kg))), detalle, cierta: def.find((e) => e.producir > T)?.fecha ?? null, condicionada: def.find((e) => e.espera > T)?.fecha ?? null };
 }
 exports.TRAMOS_PT = [{ id: 'hoy', texto: 'Hoy', dias: 1 }, { id: '7', texto: '7 días', dias: 7 }, { id: '15', texto: '15 días', dias: 15 }, { id: '30', texto: '30 días', dias: 30 }];
 const topeDe = (hoy, n) => (0, resumenInv_ts_1.ultimoDia)(hoy, n);
@@ -58821,7 +58943,35 @@ const conActividad = (f) => f.kg > 0 || f.pedidos.length > 0;
 exports.conActividad = conActividad;
 
 },
-48:(module,exports,require)=>{'use client';
+49:(module,exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.cubrirPlan = cubrirPlan;
+const reglasInv_ts_1 = require(35);
+const T = 0.0005;
+/** Cada kilo del plan se usa una vez: primero lo que llega antes, en orden de entrega; después lo del mismo día, y al final lo que llega tarde. */
+function cubrirPlan(ns, plan) {
+    const orden = [...ns].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id)), hay = plan.filter((p) => !p.sinClase).map((p) => ({ ...p })).sort((a, b) => a.fecha.localeCompare(b.fecha)), r = new Map(orden.map((n) => [n.id, { aTiempo: 0, mismoDia: 0, despues: 0, sinProgramar: n.kg, tarde: null }]));
+    for (const [k, sirve] of [['aTiempo', (p, e) => p < e], ['mismoDia', (p, e) => p === e], ['despues', (p, e) => p > e]])
+        for (const n of orden) {
+            const x = r.get(n.id);
+            for (const p of hay) {
+                if (x.sinProgramar <= T)
+                    break;
+                if (p.kg <= T || p.producto_id !== n.producto_id || !sirve(p.fecha, n.fecha))
+                    continue;
+                const usa = (0, reglasInv_ts_1.limpio)(Math.min(x.sinProgramar, p.kg));
+                p.kg = (0, reglasInv_ts_1.limpio)(p.kg - usa);
+                x[k] = (0, reglasInv_ts_1.limpio)(x[k] + usa);
+                x.sinProgramar = (0, reglasInv_ts_1.limpio)(x.sinProgramar - usa);
+                if (k === 'despues')
+                    x.tarde ??= p.fecha;
+            }
+        }
+    return r;
+}
+
+},
+50:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -58851,7 +59001,7 @@ function CapacidadHarina({ c, ingrediente, destino = '/inicio?vista=inventario',
 }
 
 },
-49:(module,exports,require)=>{'use client';
+51:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -58870,8 +59020,8 @@ const inventarios_1 = require(23);
 const almacen_1 = require(25);
 const reglasInv_1 = require(35);
 const resumenInv_1 = require(41);
-const Capacidad_1 = require(48);
-const PiezasInv_1 = require(50);
+const Capacidad_1 = require(50);
+const PiezasInv_1 = require(52);
 /** Composición del inventario (01.03-A, revisión 2): categoría, producto, clase, presentación, ubicación, lote y movimientos, siempre sobre el mismo corte. */
 const unidadesDe = (p) => (p.unidades === null ? 'A granel' : `${(0, PiezasInv_1.es)(p.unidades, 0)} ${p.unidad}`);
 exports.unidadesDe = unidadesDe;
@@ -58938,7 +59088,7 @@ function Composicion({ v, kg, foco, extra }) {
 }
 
 },
-50:(module,exports,require)=>{'use client';
+52:(module,exports,require)=>{'use client';
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AbrirLote = exports.COLOR = exports.diferencia = exports.Marca = exports.Caja = exports.Linea = exports.enUnidad = exports.formato = exports.n = exports.pct = exports.es = void 0;
@@ -59024,7 +59174,7 @@ function Retirado({ vigencia, reintentar }) {
 }
 
 },
-51:(module,exports,require)=>{'use client';
+53:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -59040,9 +59190,9 @@ const navigation_1 = require(19);
 const react_1 = require(5);
 const modelo_1 = require(33);
 const capacidad_1 = require(36);
-const proyeccion_1 = require(52);
+const proyeccion_1 = require(54);
 const fechas_1 = require(22);
-const Capacidad_1 = require(48);
+const Capacidad_1 = require(50);
 /** Lo que se prueba en la pantalla. Vive en la memoria de esta pestaña: no se guarda, no se envía y se borra al recargar. */
 const n = (t) => (t.trim() === '' ? NaN : Number(t)), opcional = (t) => (t.trim() === '' ? null : Number(t));
 const Dato = ({ t, children }) => (0, jsx_runtime_1.jsxs)("div", { className: "rg-renglon", children: [(0, jsx_runtime_1.jsx)("dt", { children: t }), (0, jsx_runtime_1.jsx)("dd", { children: children })] });
@@ -59096,7 +59246,7 @@ function Actualizacion({ leido, corte }) {
 }
 
 },
-52:(module,exports,require)=>{"use strict";
+54:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.enHoras = exports.ritmoRequerido = exports.horasRestantes = exports.LIMITE = void 0;
 exports.proyectar = proyectar;
@@ -59136,7 +59286,7 @@ function lectura(p, s) {
 }
 
 },
-53:(module,exports,require)=>{"use strict";
+55:(module,exports,require)=>{"use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -59148,7 +59298,7 @@ exports.Respaldo = Respaldo;
 const jsx_runtime_1 = require(2);
 const link_1 = __importDefault(require(18));
 const modelo_1 = require(33);
-const Simulacion_1 = require(51);
+const Simulacion_1 = require(53);
 /** Centro de control de producción (01.02). Solo dibuja: las cuentas vienen de lib/panel. Ningún enlace registra, aprueba ni corrige. */
 const SIGNO = { bien: '✓', atencion: '!', alerta: '▲', neutro: '' };
 const Hecho = ({ t, v, tono }) => (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: t }), (0, jsx_runtime_1.jsx)("dd", { className: tono === 'alerta' || tono === 'atencion' ? tono : undefined, children: v })] });
@@ -59172,7 +59322,7 @@ function Respaldo({ filas, href, alcance, abrir = 'Abrir Confiabilidad' }) {
 }
 
 },
-54:(module,exports,require)=>{'use client';
+56:(module,exports,require)=>{'use client';
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PantallaCompleta = PantallaCompleta;
@@ -59221,7 +59371,7 @@ function Frescura({ leido }) {
 }
 
 },
-55:(module,exports,require)=>{'use client';
+57:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -59238,8 +59388,8 @@ const escenariosInv_1 = require(44);
 const materialesInv_1 = require(42);
 const resumenInv_1 = require(41);
 const tablasMat_1 = require(43);
-const ComposicionInv_1 = require(49);
-const PiezasInv_1 = require(50);
+const ComposicionInv_1 = require(51);
+const PiezasInv_1 = require(52);
 /** Materiales y abastecimiento (01.03-B): primero el producto y la decisión, después ocho vistas. Solo consulta: los supuestos viven en esta pantalla y se borran al salir. */
 const ESTADOS = [['', 'Todos'], ['libre', 'Con kilos liberados'], ['restringido', 'Sin liberar'], ['comprometido', 'Con reserva']];
 function Celda({ c, kg, t, ir }) {
@@ -59329,7 +59479,7 @@ function MaterialesInv({ v, inicial, planta }) {
 }
 
 },
-56:(module,exports,require)=>{'use client';
+58:(module,exports,require)=>{'use client';
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -59343,9 +59493,9 @@ const react_1 = require(5);
 const EmpresaContexto_1 = require(20);
 const fechas_1 = require(22);
 const tablasPT_1 = require(45);
-const terminadosInv_1 = require(47);
-const ComposicionInv_1 = require(49);
-const PiezasInv_1 = require(50);
+const terminadosInv_1 = require(48);
+const ComposicionInv_1 = require(51);
+const PiezasInv_1 = require(52);
 // La cifra no se separa de su unidad, ni la señal de su texto.
 const enUnidad = (s, t) => (0, PiezasInv_1.enUnidad)(s, t).replace(/(\d) (kg|t|días?|bultos?|sacos?)(?![\p{L}\d])/gu, '$1\u00a0$2');
 const Marca = ({ tono, children }) => (0, jsx_runtime_1.jsxs)("span", { className: `pg-tono ${tono}`, children: [(0, jsx_runtime_1.jsx)("span", { "aria-hidden": "true", children: tono === 'bien' ? '✓' : tono === 'alerta' ? '▲' : '!' }), '\u00a0', children] });
@@ -59358,7 +59508,7 @@ const Cuadro = ({ x, ver, ...p }) => (0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { 
 /** Las cuatro respuestas de un producto: qué se puede vender, qué se puede cargar hoy, qué lo impide y qué sigue. */
 function Respuestas({ f, ...p }) {
     const l = f.limites[0], s = f.pasos[0];
-    return (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Libre confirmado" }), (0, jsx_runtime_1.jsx)("dd", { children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.libreDe)(f), ...p }) })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Despacho verificable hoy" }), (0, jsx_runtime_1.jsx)("dd", { children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.despachoDe)(f.hoy), ...p }) })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Principal impedimento" }), (0, jsx_runtime_1.jsx)("dd", { children: l ? (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [enUnidad((0, terminadosInv_1.textoLimite)(l), p.t), (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: ["Responsable: ", l.quien] })] }) : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros' })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Siguiente acci\u00F3n" }), (0, jsx_runtime_1.jsx)("dd", { children: s ? (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [enUnidad(s.que, p.t), (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: [s.quien, s.fecha ? `. Entrega del ${(0, fechas_1.fechaBo)(s.fecha)}` : ''] })] }) : 'Ninguna' })] })] });
+    return (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Libre confirmado" }), (0, jsx_runtime_1.jsx)("dd", { children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.libreDe)(f), ...p }) })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Despacho verificable hoy" }), (0, jsx_runtime_1.jsx)("dd", { children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.despachoDe)(f.hoy), ...p }) })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Principal impedimento" }), (0, jsx_runtime_1.jsx)("dd", { children: l ? (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [enUnidad((0, terminadosInv_1.textoLimite)(l), p.t), (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: ["Responsable: ", l.quien] })] }) : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros' })] }), (0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("dt", { children: "Siguiente acci\u00F3n" }), (0, jsx_runtime_1.jsx)("dd", { children: s ? (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [enUnidad((0, terminadosInv_1.textoPaso)(s), p.t), (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: s.quien })] }) : 'Ninguna' })] })] });
 }
 /** El producto elegido queda a la vista mientras se recorren las seis vistas. */
 const Producto = ({ f, ...p }) => (0, jsx_runtime_1.jsxs)("section", { className: "ma-ficha", "aria-label": f.nombre, children: [(0, jsx_runtime_1.jsxs)("div", { children: [(0, jsx_runtime_1.jsx)("small", { children: f.catalogo ? `En el catálogo: ${f.catalogo}` : 'Producto terminado' }), (0, jsx_runtime_1.jsx)("h2", { children: f.nombre }), (0, jsx_runtime_1.jsxs)("p", { children: [(0, jsx_runtime_1.jsx)("strong", { children: p.kg(f.kg) }), " en libros. Sin liberar: ", p.kg(f.sinLiberar)] })] }), (0, jsx_runtime_1.jsx)(Respuestas, { f: f, ...p })] });
@@ -59366,18 +59516,20 @@ const Tarjetas = ({ fs, ...p }) => (0, jsx_runtime_1.jsx)("div", { className: "p
 /** De los libros a lo libre, sin repetir kilos, y qué decide cada área. */
 function Cuenta({ f, ...p }) {
     const c = f.cuenta, { kg, t } = p;
-    return ((0, jsx_runtime_1.jsxs)("div", { className: "rg-dos", children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "pt-cuenta", titulo: "De los libros a lo libre", children: c ? (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "En libros", children: kg(f.kg) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Sin liberar", children: ["\u2212 ", kg(f.sinLiberar)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "A granel, liberado y por envasar", children: ["\u2212 ", kg(c.granel)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Con reserva formal", children: ["\u2212 ", kg(c.reserva)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Asignado a pedidos definidos", children: ["\u2212 ", kg(c.asignado)] }), c.condicionado > 0 && (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Lo que podr\u00EDa tomar un pedido sin especificar", tono: "atencion", children: ["\u2212 ", kg(c.condicionado)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: (0, jsx_runtime_1.jsx)("strong", { children: "Libre para ventas nuevas" }), children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.libreDe)(f), ...p }) }), c.carga > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Aparte, ya en un cami\u00F3n", children: kg(c.carga) })] }) : (0, jsx_runtime_1.jsx)("p", { className: "pg-vacio", children: "No se puede separar: faltan las existencias o los pedidos." }) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "pt-pasos", titulo: "Qu\u00E9 lo limita y qu\u00E9 decidir", children: [!f.limites.length && !f.pasos.length && (0, jsx_runtime_1.jsx)("p", { className: "pg-vacio", children: "Nada por decidir." }), (0, jsx_runtime_1.jsx)("dl", { children: f.limites.map((x) => (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: x.quien, children: enUnidad((0, terminadosInv_1.textoLimite)(x), t) }, x.que)) }), f.pasos.length > 0 && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Decisiones, la entrega m\u00E1s pr\u00F3xima primero" }), (0, jsx_runtime_1.jsx)("ol", { className: "pt-pasos", children: f.pasos.map((x) => (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsxs)("strong", { children: [x.quien, ":"] }), " ", enUnidad(x.que, t), x.fecha ? `. Entrega del ${(0, fechas_1.fechaBo)(x.fecha)}` : ''] }, x.que)) })] })] })] }));
+    return ((0, jsx_runtime_1.jsxs)("div", { className: "rg-dos", children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Caja, { id: "pt-cuenta", titulo: "De los libros a lo libre", children: c ? (0, jsx_runtime_1.jsxs)("dl", { children: [(0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "En libros", children: kg(f.kg) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Sin liberar", children: ["\u2212 ", kg(f.sinLiberar)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "A granel, liberado y por envasar", children: ["\u2212 ", kg(c.granel)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Con reserva formal", children: ["\u2212 ", kg(c.reserva)] }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Asignado a pedidos definidos", children: ["\u2212 ", kg(c.asignado)] }), c.condicionado > 0 && (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Lo que podr\u00EDa tomar un pedido sin especificar", tono: "atencion", children: ["\u2212 ", kg(c.condicionado)] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: (0, jsx_runtime_1.jsx)("strong", { children: "Libre para ventas nuevas" }), children: (0, jsx_runtime_1.jsx)(Celda, { c: (0, tablasPT_1.libreDe)(f), ...p }) }), c.carga > 0 && (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Aparte, ya en un cami\u00F3n", children: kg(c.carga) })] }) : (0, jsx_runtime_1.jsx)("p", { className: "pg-vacio", children: "No se puede separar: faltan las existencias o los pedidos." }) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "pt-pasos", titulo: "Qu\u00E9 lo limita y qu\u00E9 decidir", children: [!f.limites.length && !f.pasos.length && (0, jsx_runtime_1.jsx)("p", { className: "pg-vacio", children: "Nada por decidir." }), (0, jsx_runtime_1.jsx)("dl", { children: f.limites.map((x) => (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: x.quien, children: enUnidad((0, terminadosInv_1.textoLimite)(x), t) }, x.que)) }), f.pasos.length > 0 && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("p", { className: "pg-nota", children: "Decisiones, la entrega m\u00E1s pr\u00F3xima primero" }), (0, jsx_runtime_1.jsx)("ol", { className: "pt-pasos", children: f.pasos.map((x) => (0, jsx_runtime_1.jsxs)("li", { children: [(0, jsx_runtime_1.jsxs)("strong", { children: [x.quien, ":"] }), " ", enUnidad((0, terminadosInv_1.textoPaso)(x), t)] }, x.que)) })] })] })] }));
 }
 /** El plazo y dos supuestos. Nada de esto se guarda ni cambia un pedido o un dictamen. */
 function Probar({ v, f, x, poner, kg, t }) {
     const s = (0, tablasPT_1.supuestoDe)(v, x), max = f && (0, terminadosInv_1.proyectar)(f, { ...s, libera: null, acepta: Infinity }), r = f && (0, terminadosInv_1.proyectar)(f, s), [crudo, setCrudo] = (0, react_1.useState)({}), u = t ? 1000 : 1;
     const campo = (titulo, k, tope, vacio) => (0, jsx_runtime_1.jsxs)("label", { children: [titulo, (0, jsx_runtime_1.jsx)("input", { type: "number", inputMode: "decimal", min: 0, max: tope / u, step: "any", placeholder: vacio, value: crudo[k] ?? (k === 'libera' ? (x.libera === null ? '' : String(x.libera / u)) : x.acepta ? String(x.acepta / u) : ''), onChange: (e) => { setCrudo({ ...crudo, [k]: e.target.value }); const y = e.target.value.trim() === '' || !Number.isFinite(e.target.valueAsNumber) ? null : Math.max(0, e.target.valueAsNumber * u); poner({ ...x, [k]: k === 'acepta' ? y ?? 0 : y }); } })] });
-    return ((0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "pt-plazo", titulo: `Plazo: ${(0, tablasPT_1.textoTramoPT)(v, x)}`, nota: `Los supuestos viven en esta pantalla: no se guardan ni cambian un pedido o un dictamen.${f ? '' : ' Elija un producto para probar una liberación parcial.'}`, children: [(0, jsx_runtime_1.jsx)("div", { className: "pt-tramos", role: "group", "aria-label": "Plazo", children: [...terminadosInv_1.TRAMOS_PT, { id: 'rango', texto: 'Rango' }].map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": x.clave === y.id, onClick: () => poner({ ...x, clave: y.id, ...(y.id === 'rango' ? { desde: s.desde, hasta: s.hasta } : {}) }), children: y.texto }, y.id)) }), (x.clave === 'rango' || (max && (max.espera > 0 || max.posible > 0))) && (0, jsx_runtime_1.jsxs)("div", { className: "rg-campos", children: [x.clave === 'rango' && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("label", { children: ["Desde", (0, jsx_runtime_1.jsx)("input", { type: "date", value: x.desde, max: x.hasta, onChange: (e) => e.target.value && poner({ ...x, desde: e.target.value, hasta: e.target.value > x.hasta ? e.target.value : x.hasta }) })] }), (0, jsx_runtime_1.jsxs)("label", { children: ["Hasta", (0, jsx_runtime_1.jsx)("input", { type: "date", value: x.hasta, min: x.desde, onChange: (e) => e.target.value && e.target.value >= x.desde && poner({ ...x, hasta: e.target.value }) })] })] }), max && max.espera > 0 && campo(`Calidad libera, ${t ? 't' : 'kg'}`, 'libera', max.espera, `Todo: ${kg(max.espera)}`), max && max.posible > 0 && campo(`El pedido sin especificar acepta, ${t ? 't' : 'kg'}`, 'acepta', max.posible, '0')] }), r && r.acumulado > 0 && (0, jsx_runtime_1.jsxs)("dl", { "aria-live": "polite", children: [(0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Se debe hasta esa fecha", children: [kg(r.acumulado), r.anterior > 0 && (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: [kg(r.anterior), " ya vencidos o de antes"] })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Preparado para pedidos definidos", children: kg(r.preparado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Ya existe: falta envasar", children: kg(r.envasar) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Se usa de lo que liberar\u00EDa Calidad", tono: r.liberado > 0 ? 'atencion' : undefined, children: kg(r.liberado) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: (0, jsx_runtime_1.jsx)("strong", { children: "Hay que producir" }), tono: r.requerida > 0 ? 'alerta' : undefined, children: [kg(r.requerida), (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: r.plan === null ? 'No se pudo leer el plan' : `En el plan vigente: ${kg(r.plan)}. Falta programar: ${kg(r.brecha)}` })] }), r.sinEspecificar > 0 && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Del pedido sin especificar, sin cubrir", tono: "atencion", children: [kg(r.sinCubrir), (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: "Va aparte: no se sabe qu\u00E9 producir" })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Quedar\u00EDa libre para otros", children: kg(r.libre) })] })] })] }));
+    return ((0, jsx_runtime_1.jsxs)(PiezasInv_1.Caja, { id: "pt-plazo", titulo: `Plazo: ${(0, tablasPT_1.textoTramoPT)(v, x)}`, nota: `Los supuestos viven en esta pantalla: no se guardan ni cambian un pedido o un dictamen.${f ? '' : ' Elija un producto para probar una liberación parcial.'}`, children: [(0, jsx_runtime_1.jsx)("div", { className: "pt-tramos", role: "group", "aria-label": "Plazo", children: [...terminadosInv_1.TRAMOS_PT, { id: 'rango', texto: 'Rango' }].map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": x.clave === y.id, onClick: () => poner({ ...x, clave: y.id, ...(y.id === 'rango' ? { desde: s.desde, hasta: s.hasta } : {}) }), children: y.texto }, y.id)) }), (x.clave === 'rango' || (max && (max.espera > 0 || max.posible > 0))) && (0, jsx_runtime_1.jsxs)("div", { className: "rg-campos", children: [x.clave === 'rango' && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("label", { children: ["Desde", (0, jsx_runtime_1.jsx)("input", { type: "date", value: x.desde, max: x.hasta, onChange: (e) => e.target.value && poner({ ...x, desde: e.target.value, hasta: e.target.value > x.hasta ? e.target.value : x.hasta }) })] }), (0, jsx_runtime_1.jsxs)("label", { children: ["Hasta", (0, jsx_runtime_1.jsx)("input", { type: "date", value: x.hasta, min: x.desde, onChange: (e) => e.target.value && e.target.value >= x.desde && poner({ ...x, hasta: e.target.value }) })] })] }), max && max.espera > 0 && campo(`Calidad libera, ${t ? 't' : 'kg'}`, 'libera', max.espera, `Todo: ${kg(max.espera)}`), max && max.posible > 0 && campo(`El pedido sin especificar acepta, ${t ? 't' : 'kg'}`, 'acepta', max.posible, '0')] }), r && r.acumulado > 0 && (0, jsx_runtime_1.jsxs)("dl", { "aria-live": "polite", children: [(0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Se debe hasta esa fecha", children: [kg(r.acumulado), r.anterior > 0 && (0, jsx_runtime_1.jsxs)("small", { className: "ri-bajo", children: [kg(r.anterior), " ya vencidos o de antes"] })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Preparado para pedidos definidos", children: kg(r.preparado) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Ya existe: falta envasar", children: kg(r.envasar) }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Se usa de lo que liberar\u00EDa Calidad", tono: r.liberado > 0 ? 'atencion' : undefined, children: kg(r.liberado) }), (0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: (0, jsx_runtime_1.jsx)("strong", { children: "Hay que producir" }), tono: r.requerida > 0 ? 'alerta' : undefined, children: [kg(r.requerida), (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: r.plan === null ? 'No se pudo leer el plan' : `El plan trae antes de cada entrega: ${kg(r.plan.aTiempo)}. Sin cubrir a tiempo: ${kg(r.brecha)}` })] }), r.sinEspecificar > 0 && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)(PiezasInv_1.Linea, { t: "Del pedido sin especificar, sin cubrir", tono: "atencion", children: [kg(r.sinCubrir), (0, jsx_runtime_1.jsx)("small", { className: "ri-bajo", children: "Va aparte: no se sabe qu\u00E9 producir" })] }), (0, jsx_runtime_1.jsx)(PiezasInv_1.Linea, { t: "Quedar\u00EDa libre para otros", children: kg(r.libre) })] })] })] }));
 }
+/** Las clases y presentaciones que hay o que alguien pide. */
+const opciones = (v, id, k) => { const ls = v.fichas.filter((l) => !id || l.base === id), es = v.filas.filter((f) => !id || f.id === id).flatMap((f) => f.entregas); return [...new Set(k === 'lugar' ? ls.map((l) => l.donde) : k === 'clase' ? [...ls.map((l) => l.clase), ...es.flatMap((e) => (e.definido ? [e.clase] : []))] : [...ls.map((l) => l.presentacion), ...es.flatMap((e) => e.presentacion ?? [])])].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); };
 function Filtros({ v, id, x, poner, kg }) {
-    const suyos = v.fichas.filter((l) => !id || l.base === id), xs = (0, tablasPT_1.lotesPT)(v, id, x), hay = Object.values(x).some(Boolean);
-    const elegir = (t, k, de) => { const ops = [...new Set([...suyos.map((l) => l[de]), x[k]])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); return ops.length > 1 || x[k] ? (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: [t, (0, jsx_runtime_1.jsxs)("select", { value: x[k], onChange: (e) => poner({ ...x, [k]: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todas" }), ops.map((o) => (0, jsx_runtime_1.jsx)("option", { value: o, children: o }, o))] })] }) : null; };
-    return ((0, jsx_runtime_1.jsxs)("div", { className: "ri-filtros", children: [elegir('Clase', 'clase', 'clase'), elegir('Presentación', 'presentacion', 'presentacion'), elegir('Ubicación', 'lugar', 'donde'), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Calidad y reservas", (0, jsx_runtime_1.jsx)("select", { value: x.estado, onChange: (e) => poner({ ...x, estado: e.target.value }), children: tablasPT_1.ESTADOS_PT.map((o) => (0, jsx_runtime_1.jsx)("option", { value: o.id, children: o.texto }, o.id)) })] }), (0, jsx_runtime_1.jsxs)("p", { "aria-live": "polite", children: [hay ? 'En los lotes de este filtro' : 'En libros', (0, jsx_runtime_1.jsx)("strong", { children: kg(Math.round(xs.reduce((s, l) => s + l.kg, 0) * 1e6) / 1e6) }), (0, jsx_runtime_1.jsx)("small", { children: (0, PiezasInv_1.n)(xs.length, 'lote', 'lotes') })] }), hay && (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => poner(tablasPT_1.SIN_FILTRO_PT), children: "Quitar filtros" })] }));
+    const xs = (0, tablasPT_1.lotesPT)(v, id, x), hay = (0, tablasPT_1.filtrosPT)(x).length > 0;
+    const elegir = (t, k) => { const ops = [...new Set([...opciones(v, id, k), x[k]])].filter(Boolean); return ops.length > 1 || x[k] ? (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: [t, (0, jsx_runtime_1.jsxs)("select", { value: x[k], onChange: (e) => poner({ ...x, [k]: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todas" }), ops.map((o) => (0, jsx_runtime_1.jsx)("option", { value: o, children: o }, o))] })] }) : null; };
+    return ((0, jsx_runtime_1.jsxs)("div", { className: "ri-filtros", children: [elegir('Clase', 'clase'), elegir('Presentación', 'presentacion'), elegir('Ubicación', 'lugar'), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir", children: ["Calidad y reservas", (0, jsx_runtime_1.jsx)("select", { value: x.estado, onChange: (e) => poner({ ...x, estado: e.target.value }), children: tablasPT_1.ESTADOS_PT.map((o) => (0, jsx_runtime_1.jsx)("option", { value: o.id, children: o.texto }, o.id)) })] }), (0, jsx_runtime_1.jsxs)("p", { "aria-live": "polite", children: [hay ? 'En los lotes de este filtro' : 'En libros', (0, jsx_runtime_1.jsx)("strong", { children: kg(Math.round(xs.reduce((s, l) => s + l.kg, 0) * 1e6) / 1e6) }), (0, jsx_runtime_1.jsx)("small", { children: (0, PiezasInv_1.n)(xs.length, 'lote', 'lotes') })] }), hay && (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => poner(tablasPT_1.SIN_FILTRO_PT), children: "Quitar filtros" })] }));
 }
 const plano = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** Los que no tienen saldo ni pedidos no ocupan la barra: se buscan aquí. */
@@ -59395,40 +59547,38 @@ function TerminadosInv({ v, inicial, planta, compromisos }) {
     (0, react_1.useEffect)(() => { const antes = () => document.documentElement.toggleAttribute('data-ri-no-imprimir', !reciente()), despues = () => document.documentElement.removeAttribute('data-ri-no-imprimir'); window.addEventListener('beforeprint', antes); window.addEventListener('afterprint', despues); return () => { despues(); window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', despues); }; }, [reciente]);
     if (vigencia !== 'si')
         return (0, jsx_runtime_1.jsx)(PiezasInv_1.Retirado, { vigencia: vigencia, reintentar: () => { void comprobar(); refresh(); } });
-    const f = v.filas.find((y) => y.id === id) ?? null, elegibles = v.filas.filter((y) => y.id !== 'sin-producto'), activos = elegibles.filter((y) => (0, terminadosInv_1.conActividad)(y) || y.id === id), parametros = (p, w, enT, y) => ({ ...(p ? { producto: p } : {}), ...(w !== 'decisiones' ? { ver: w } : {}), ...(enT ? { unidad: 't' } : {}), ...(y.clave !== (0, tablasPT_1.tramoInicial)(v.hoy).clave ? { tramo: y.clave } : {}), ...(y.clave === 'rango' ? { tdesde: y.desde, thasta: y.hasta } : {}), ...(y.libera !== null ? { libera: String(y.libera) } : {}), ...(y.acepta ? { acepta: String(y.acepta) } : {}) });
-    // La dirección guarda producto, vista, unidad y plazo: al actualizar o volver se abre lo mismo.
-    const anotar = (p, w, enT, y) => { const u = new URL(window.location.href); for (const k of ['producto', 'ver', 'unidad', 'tramo', 'tdesde', 'thasta', 'libera', 'acepta', 'presentacion', 'lugar', 'filtro'])
-        u.searchParams.delete(k); for (const [k, q] of Object.entries(parametros(p, w, enT, y)))
-        u.searchParams.set(k, q); window.history.replaceState(null, '', u); };
+    const f = v.filas.find((y) => y.id === id) ?? null, elegibles = v.filas.filter((y) => y.id !== 'sin-producto'), activos = elegibles.filter((y) => (0, terminadosInv_1.conActividad)(y) || y.id === id), parametros = (p, w, enT, y, q) => ({ ...(p ? { producto: p } : {}), ...(w !== 'decisiones' || (0, tablasPT_1.filtrosPT)(q).length ? { ver: w } : {}), ...(q.clase ? { clase: q.clase } : {}), ...(q.presentacion ? { presentacion: q.presentacion } : {}), ...(q.lugar ? { lugar: q.lugar } : {}), ...(q.estado ? { calidad: q.estado } : {}), ...(enT ? { unidad: 't' } : {}), ...(y.clave !== (0, tablasPT_1.tramoInicial)(v.hoy).clave ? { tramo: y.clave } : {}), ...(y.clave === 'rango' ? { tdesde: y.desde, thasta: y.hasta } : {}), ...(y.libera !== null ? { libera: String(y.libera) } : {}), ...(y.acepta ? { acepta: String(y.acepta) } : {}) });
+    // La dirección guarda producto, vista, filtros, unidad y plazo: al actualizar o volver se abre lo mismo.
+    const anotar = (p, w, enT, y, q) => { const u = new URL(window.location.href); for (const k of ['producto', 'ver', 'unidad', 'tramo', 'tdesde', 'thasta', 'libera', 'acepta', 'clase', 'presentacion', 'lugar', 'calidad'])
+        u.searchParams.delete(k); for (const [k, z] of Object.entries(parametros(p, w, enT, y, q)))
+        u.searchParams.set(k, z); window.history.replaceState(null, '', u); };
     const ir = (y) => {
-        const p = y.id ?? id, w = y.ver ?? ver, otro = p !== id, suyos = v.fichas.filter((l) => !p || l.base === p), sirve = (z, k) => (suyos.some((l) => l[k] === z) ? z : ''), plazo = otro ? { ...tramo, libera: null, acepta: 0 } : tramo;
+        const p = y.id ?? id, w = y.ver ?? ver, otro = p !== id, sirve = (z, k) => (opciones(v, p, k).includes(z) ? z : ''), plazo = otro ? { ...tramo, libera: null, acepta: 0 } : tramo;
+        // Al cambiar de producto se van los filtros que no existen en el nuevo; los demás siguen.
+        const q = y.filtro ? { ...tablasPT_1.SIN_FILTRO_PT, ...y.filtro } : otro ? { estado: x.estado, clase: sirve(x.clase, 'clase'), presentacion: sirve(x.presentacion, 'presentacion'), lugar: sirve(x.lugar, 'lugar') } : x;
         setId(p);
         setVer(w);
         setTramo(plazo);
-        anotar(p, w, t, plazo);
-        // Al cambiar de producto se van los filtros que no existen en el nuevo; los demás siguen.
-        if (y.filtro)
-            setX({ ...tablasPT_1.SIN_FILTRO_PT, ...y.filtro });
-        else if (otro)
-            setX({ estado: x.estado, clase: sirve(x.clase, 'clase'), presentacion: sirve(x.presentacion, 'presentacion'), lugar: sirve(x.lugar, 'donde') });
+        setX(q);
+        anotar(p, w, t, plazo, q);
         if (y.filtro || (y.ver && y.id !== undefined))
             requestAnimationFrame(() => document.getElementById('pt-vista')?.scrollIntoView({ block: 'start' }));
     };
-    const unidad = (enT) => { setT(enT); anotar(id, ver, enT, tramo); }, plazo = (y) => { setTramo(y); anotar(id, ver, t, y); }, filtros = ver === 'rotacion' ? [x.clase, x.presentacion, x.lugar, x.estado && tablasPT_1.ESTADOS_PT.find((o) => o.id === x.estado)?.texto].filter(Boolean).join(', ') : '', p = { kg, t, ir }, xs = (0, tablasPT_1.tablasPT)(v, ver, f?.id ?? '', x, tramo);
+    const unidad = (enT) => { setT(enT); anotar(id, ver, enT, tramo, x); }, plazo = (y) => { setTramo(y); anotar(id, ver, t, y, x); }, filtrar = (y) => { setX(y); anotar(id, ver, t, tramo, y); }, filtros = (0, tablasPT_1.filtrosPT)(x).join(', '), p = { kg, t, ir }, xs = (0, tablasPT_1.tablasPT)(v, ver, f?.id ?? '', x, tramo);
     const conPermiso = async (que, hacer) => { setAviso(''); if (await comprobar())
         hacer();
     else
         setAviso(`No se ${que}: el servidor no confirmó su acceso.`); };
-    const bajar = () => { const a = document.createElement('a'); a.href = `/inicio/excel/terminados?${new URLSearchParams(parametros(f?.id === 'sin-producto' ? '' : f?.id ?? '', ver, t, tramo))}`; a.download = ''; a.click(); };
-    return ((0, jsx_runtime_1.jsx)(PiezasInv_1.AbrirLote, { value: setLote, children: (0, jsx_runtime_1.jsxs)("div", { className: "ri ma pt", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-estado", children: [(0, jsx_runtime_1.jsxs)("p", { children: [(0, jsx_runtime_1.jsxs)("strong", { children: ["Libros al ", (0, fechas_1.fechaHoraBo)(v.corte)] }), ", hora de Bolivia, planta ", planta, ". El mismo c\u00E1lculo del Resumen y de Compromisos. ", v.sinLeer.length > 0 ? (0, jsx_runtime_1.jsxs)("span", { className: "pg-rojo", children: ["Fuentes sin leer: ", v.sinLeer.join(', '), "."] }) : 'Sus fuentes se leyeron completas.'] }), (0, jsx_runtime_1.jsxs)("div", { className: "ri-botones", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-unidad", role: "group", "aria-label": "Unidad", children: [(0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": !t, onClick: () => unidad(false), children: "kg" }), (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": t, onClick: () => unidad(true), children: "t" })] }), (0, jsx_runtime_1.jsx)(link_1.default, { className: "boton secundario", href: compromisos, children: "Compromisos" }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('bajó', bajar), children: "Bajar Excel" }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('imprimió', () => window.print()), children: "Imprimir" })] })] }), aviso && (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", role: "alert", children: aviso }), (0, jsx_runtime_1.jsxs)("p", { className: "ri-impreso", children: [empresa, ", planta ", planta, ". Terminados, ", (0, tablasPT_1.nombreVerPT)(ver), ". ", f?.nombre ?? 'Todos los productos', ". ", ver === 'proyeccion' ? `Plazo: ${(0, tablasPT_1.textoTramoPT)(v, tramo)}. ` : '', filtros ? `Filtros: ${filtros}. ` : '', "Libros al ", (0, fechas_1.fechaHoraBo)(v.corte), ", hora de Bolivia, en ", t ? 'toneladas' : 'kilos', ". ", v.sinLeer.length ? `Fuentes sin leer: ${v.sinLeer.join(', ')}. ` : '', "No reemplaza un conteo ni un dictamen. Uso de Gerencia."] }), (0, jsx_runtime_1.jsx)("div", { className: "ma-elegir", role: "group", "aria-label": "Producto", children: [{ id: '', nombre: 'Todos los productos' }, ...activos].map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": (f?.id ?? '') === y.id, onClick: () => ir({ id: y.id }), children: y.nombre }, y.id)) }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Producto", (0, jsx_runtime_1.jsxs)("select", { value: f?.id ?? '', onChange: (e) => ir({ id: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todos los productos" }), activos.map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.nombre }, y.id))] })] }), elegibles.length > activos.length && (0, jsx_runtime_1.jsx)(Catalogo, { xs: elegibles, elegir: (y) => ir({ id: y }) }), f && (0, jsx_runtime_1.jsx)(Producto, { f: f, ...p }), (0, jsx_runtime_1.jsx)("div", { id: "pt-vista", className: "ri-guia", children: (0, jsx_runtime_1.jsx)("div", { className: "pc-accesos ri-detalles", role: "group", "aria-label": "Vistas de Terminados", children: terminadosInv_1.VER_PT.map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": ver === y.id, onClick: () => ir({ ver: y.id }), children: y.texto }, y.id)) }) }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Vista", (0, jsx_runtime_1.jsx)("select", { value: ver, onChange: (e) => ir({ ver: e.target.value }), children: terminadosInv_1.VER_PT.map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.texto }, y.id)) })] }), f && !(0, terminadosInv_1.conActividad)(f) && (0, jsx_runtime_1.jsxs)("p", { className: "pg-vacio", role: "status", children: [f.nombre, " no tiene saldo en libros", f.falta ? ' ni pedidos abiertos' : '. No se pudieron leer los pedidos', "."] }), ver === 'decisiones' && !f && (0, jsx_runtime_1.jsx)(Tarjetas, { fs: activos, ...p }), ver === 'decisiones' && f && (0, jsx_runtime_1.jsx)(Cuenta, { f: f, ...p }), ver === 'proyeccion' && (0, jsx_runtime_1.jsx)(Probar, { v: v, f: f, x: tramo, poner: plazo, ...p }, `${id}|${t}`), xs.map((y) => (0, jsx_runtime_1.jsxs)("div", { className: "ma-tabla", children: [y.id === 'lotes' && (0, jsx_runtime_1.jsx)(Filtros, { v: v, id: f?.id ?? '', x: x, poner: setX, kg: kg }), (0, jsx_runtime_1.jsx)(Cuadro, { x: y, ...p })] }, y.id)), v.negativos > 0 && !f && (ver === 'decisiones' || ver === 'existencias') && (0, jsx_runtime_1.jsxs)("p", { className: "aviso-alerta", children: [(0, PiezasInv_1.n)(v.negativos, 'lote tiene', 'lotes tienen'), " saldo negativo por corregir y no entra en estos kilos."] }), (0, jsx_runtime_1.jsx)(ComposicionInv_1.Ficha, { f: v.fichas.find((y) => y.id === lote) ?? null, kg: kg, planta: planta, cerrar: () => setLote(null), sinCosto: true })] }) }));
+    const bajar = () => { const a = document.createElement('a'); a.href = `/inicio/excel/terminados?${new URLSearchParams(parametros(f?.id === 'sin-producto' ? '' : f?.id ?? '', ver, t, tramo, x))}`; a.download = ''; a.click(); };
+    return ((0, jsx_runtime_1.jsx)(PiezasInv_1.AbrirLote, { value: setLote, children: (0, jsx_runtime_1.jsxs)("div", { className: "ri ma pt", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-estado", children: [(0, jsx_runtime_1.jsxs)("p", { children: [(0, jsx_runtime_1.jsxs)("strong", { children: ["Libros al ", (0, fechas_1.fechaHoraBo)(v.corte)] }), ", hora de Bolivia, planta ", planta, ". El mismo c\u00E1lculo del Resumen y de Compromisos. ", v.sinLeer.length > 0 ? (0, jsx_runtime_1.jsxs)("span", { className: "pg-rojo", children: ["Fuentes sin leer: ", v.sinLeer.join(', '), "."] }) : 'Sus fuentes se leyeron completas.'] }), (0, jsx_runtime_1.jsxs)("div", { className: "ri-botones", children: [(0, jsx_runtime_1.jsxs)("div", { className: "ri-unidad", role: "group", "aria-label": "Unidad", children: [(0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": !t, onClick: () => unidad(false), children: "kg" }), (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": t, onClick: () => unidad(true), children: "t" })] }), (0, jsx_runtime_1.jsx)(link_1.default, { className: "boton secundario", href: compromisos, children: "Compromisos" }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('bajó', bajar), children: "Bajar Excel" }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => conPermiso('imprimió', () => window.print()), children: "Imprimir" })] })] }), aviso && (0, jsx_runtime_1.jsx)("p", { className: "aviso-alerta", role: "alert", children: aviso }), (0, jsx_runtime_1.jsxs)("p", { className: "ri-impreso", children: [empresa, ", planta ", planta, ". Terminados, ", (0, tablasPT_1.nombreVerPT)(ver), ". ", f?.nombre ?? 'Todos los productos', ". ", ver === 'proyeccion' ? `Plazo: ${(0, tablasPT_1.textoTramoPT)(v, tramo)}. ` : '', filtros ? `Filtros: ${filtros}. ` : '', "Libros al ", (0, fechas_1.fechaHoraBo)(v.corte), ", hora de Bolivia, en ", t ? 'toneladas' : 'kilos', ". ", v.sinLeer.length ? `Fuentes sin leer: ${v.sinLeer.join(', ')}. ` : '', "No reemplaza un conteo ni un dictamen. Uso de Gerencia."] }), (0, jsx_runtime_1.jsx)("div", { className: "ma-elegir", role: "group", "aria-label": "Producto", children: [{ id: '', nombre: 'Todos los productos' }, ...activos].map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": (f?.id ?? '') === y.id, onClick: () => ir({ id: y.id }), children: y.nombre }, y.id)) }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Producto", (0, jsx_runtime_1.jsxs)("select", { value: f?.id ?? '', onChange: (e) => ir({ id: e.target.value }), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: "Todos los productos" }), activos.map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.nombre }, y.id))] })] }), elegibles.length > activos.length && (0, jsx_runtime_1.jsx)(Catalogo, { xs: elegibles, elegir: (y) => ir({ id: y }) }), f && (0, jsx_runtime_1.jsx)(Producto, { f: f, ...p }), (0, jsx_runtime_1.jsx)("div", { id: "pt-vista", className: "ri-guia", children: (0, jsx_runtime_1.jsx)("div", { className: "pc-accesos ri-detalles", role: "group", "aria-label": "Vistas de Terminados", children: terminadosInv_1.VER_PT.map((y) => (0, jsx_runtime_1.jsx)("button", { type: "button", "aria-pressed": ver === y.id, onClick: () => ir({ ver: y.id }), children: y.texto }, y.id)) }) }), (0, jsx_runtime_1.jsxs)("label", { className: "ri-elegir ri-seccion", children: ["Vista", (0, jsx_runtime_1.jsx)("select", { value: ver, onChange: (e) => ir({ ver: e.target.value }), children: terminadosInv_1.VER_PT.map((y) => (0, jsx_runtime_1.jsx)("option", { value: y.id, children: y.texto }, y.id)) })] }), f && !(0, terminadosInv_1.conActividad)(f) && (0, jsx_runtime_1.jsxs)("p", { className: "pg-vacio", role: "status", children: [f.nombre, " no tiene saldo en libros", f.falta ? ' ni pedidos abiertos' : '. No se pudieron leer los pedidos', "."] }), ver === 'decisiones' && !f && (0, jsx_runtime_1.jsx)(Tarjetas, { fs: activos, ...p }), ver === 'decisiones' && f && (0, jsx_runtime_1.jsx)(Cuenta, { f: f, ...p }), ver === 'proyeccion' && (0, jsx_runtime_1.jsx)(Probar, { v: v, f: f, x: tramo, poner: plazo, ...p }, `${id}|${t}`), ver !== 'decisiones' && (0, jsx_runtime_1.jsx)(Filtros, { v: v, id: f?.id ?? '', x: x, poner: filtrar, kg: kg }), ver === 'decisiones' && filtros && (0, jsx_runtime_1.jsxs)("div", { className: "ri-filtros", children: [(0, jsx_runtime_1.jsxs)("p", { role: "status", children: ["Filtros activos en las otras vistas y en el Excel: ", filtros, ". Las decisiones son del producto entero."] }), (0, jsx_runtime_1.jsx)("button", { type: "button", className: "boton secundario", onClick: () => filtrar(tablasPT_1.SIN_FILTRO_PT), children: "Quitar filtros" })] }), xs.map((y) => (0, jsx_runtime_1.jsx)("div", { className: "ma-tabla", children: (0, jsx_runtime_1.jsx)(Cuadro, { x: y, ...p }) }, y.id)), v.negativos > 0 && !f && (ver === 'decisiones' || ver === 'existencias') && (0, jsx_runtime_1.jsxs)("p", { className: "aviso-alerta", children: [(0, PiezasInv_1.n)(v.negativos, 'lote tiene', 'lotes tienen'), " saldo negativo por corregir y no entra en estos kilos."] }), (0, jsx_runtime_1.jsx)(ComposicionInv_1.Ficha, { f: v.fichas.find((y) => y.id === lote) ?? null, kg: kg, planta: planta, cerrar: () => setLote(null), sinCosto: true })] }) }));
 }
 
 },
-57:(module,exports,require)=>{"use strict";
+59:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.materialesFicticio = materialesFicticio;
-const panelFicticio_ts_1 = require(58);
-const resumenFicticio_ts_1 = require(59);
+const panelFicticio_ts_1 = require(60);
+const resumenFicticio_ts_1 = require(61);
 function materialesFicticio(hoy) {
     const r = (0, resumenFicticio_ts_1.resumenFicticio)(hoy), { P, almacen } = r, H = r.x.c.ids.H, L = r.x.c.ids.L, dias = Array.from({ length: 30 }, (_, i) => (0, panelFicticio_ts_1.mas)(hoy, -i - 1)), prov = (n) => `00000000-0000-4000-9000-0000000009${String(n).padStart(2, '0')}`;
     const usos = almacen.consumos.map((c) => ({ ...c, clase: 'materia_prima', turno_id: c.linea_id === H ? `tH-${c.fecha}` : `tL-${c.fecha}`, en: `${c.fecha}T20:00:00Z` }));
@@ -59448,7 +59598,7 @@ function materialesFicticio(hoy) {
 }
 
 },
-58:(module,exports,require)=>{"use strict";
+60:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mas = void 0;
 exports.ficticio = ficticio;
@@ -59524,11 +59674,11 @@ function ficticio(hoy) {
 }
 
 },
-59:(module,exports,require)=>{"use strict";
+61:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.resumenFicticio = resumenFicticio;
-const almacenFicticio_ts_1 = require(60);
-const panelFicticio_ts_1 = require(58);
+const almacenFicticio_ts_1 = require(62);
+const panelFicticio_ts_1 = require(60);
 const id = (n) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 function resumenFicticio(hoy) {
     const x = (0, almacenFicticio_ts_1.almacenFicticio)(hoy), ahora = x.ahora, P = { harina: x.P.harina, leche: id(1), c1: id(2), c12: id(3), c2: id(4), c21: id(5), c3: id(6), soyaA: id(7), soyaB: id(8), sesamo: id(9), mungo: id(10), expeller: id(11), ext: id(12), desc: id(13) }, H = x.c.ids.H, L = x.c.ids.L;
@@ -59567,11 +59717,11 @@ function resumenFicticio(hoy) {
 }
 
 },
-60:(module,exports,require)=>{"use strict";
+62:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.almacenFicticio = almacenFicticio;
-const centroFicticio_ts_1 = require(61);
-const panelFicticio_ts_1 = require(58);
+const centroFicticio_ts_1 = require(63);
+const panelFicticio_ts_1 = require(60);
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 function almacenFicticio(hoy) {
     const c = (0, centroFicticio_ts_1.centroFicticio)(hoy), f = c.f, ahora = `${hoy}T21:00:00Z`, P = { harina: f.ids.P1, soya: id(701), adicion: id(702), segunda: id(703), his: id(704), descarte: id(705) }, S = { t1: id(711), t2: id(712), t3: id(713), soya1: id(714), soya2: id(715), gal: id(716), his: id(717), des: id(718) };
@@ -59617,10 +59767,10 @@ function almacenFicticio(hoy) {
 }
 
 },
-61:(module,exports,require)=>{"use strict";
+63:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.centroFicticio = centroFicticio;
-const panelFicticio_ts_1 = require(58);
+const panelFicticio_ts_1 = require(60);
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 function centroFicticio(hoy) {
     const f = (0, panelFicticio_ts_1.ficticio)(hoy), { H, L } = f.ids, E1 = id(801), E2 = id(802), S = { soya: id(811), a1: id(812), a2: id(813), his: id(814), t1: id(815) }, P = { harina: id(821), leche: id(822), c: [1, 2, 3, 4, 5, 6].map((n) => id(822 + n)), a1: id(831), a2: id(832) }, M = { partido: id(841), rechazo: id(842), granillo: id(843) };
@@ -59677,10 +59827,10 @@ function centroFicticio(hoy) {
 }
 
 },
-62:(module,exports,require)=>{"use strict";
+64:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.conTerminados = conTerminados;
-const panelFicticio_ts_1 = require(58);
+const panelFicticio_ts_1 = require(60);
 const id = (n) => `00000000-0000-4000-9100-${String(n).padStart(12, '0')}`;
 /** Cambia solo el producto terminado de un caso ficticio: lo demás queda como estaba. */
 function conTerminados(r, hoy) {
@@ -59693,24 +59843,24 @@ function conTerminados(r, hoy) {
     ], de = (c) => propios.find((q) => q.codigo === c);
     const existencias = propios.map((q) => { const espera = q.estado !== 'liberado', reserva = q.codigo === 'EP-HS' ? 1000 : 0; return { ...inv.existencias[0], lote_id: q.id, codigo: q.codigo, producto_id: q.producto_id, producto: q.producto, presentacion: q.presentacion, nave: q.nave, vence: q.vence, impedimento: espera ? 'En análisis' : null, fisico_kg: q.kg, retenido_kg: espera ? q.kg : 0, reservado_kg: reserva, disponible_kg: espera ? 0 : q.kg - reserva, en_carga_kg: 0, sin_respaldo_kg: 0 }; });
     const venta = (k, d, producto_id, y) => ({ ...inv.compromisos[0], id: id(300 + k), linea_id: null, venta: `PED-EP-${k}`, cliente: `Cliente de ejemplo ${k}`, producto_id, producto: NOMBRE.get(producto_id), presentacion: 'saco_50', prioridad: 'normal', fecha: (0, panelFicticio_ts_1.mas)(hoy, d), cargado_kg: 0, reservado_kg: 0, por_reservar_kg: 0, disponible_kg: 0, faltante_kg: 0, por_liberar_kg: 0, por_producir_kg: 0, ...y });
-    // El primero ya cargó una parte de lo suyo. El cuarto vence en 8 días, pero su cronograma pide antes. El quinto no dice clase ni presentación.
+    // El primero ya cargó una parte de lo suyo. El contrato del cuarto vence en 8 días, pero su cronograma entrega antes. El quinto no dice clase ni presentación.
     const compromisos = [venta(1, -1, P.harina, { cargado_kg: 4000, reservado_kg: 1000 }), venta(2, 0, P.harina, { por_reservar_kg: 40000 }), venta(3, 2, P.harina, { por_reservar_kg: 90000 }), venta(4, 8, P.c3, { por_reservar_kg: 60000 }), venta(5, -11, P.leche, { presentacion: null, por_reservar_kg: 150000 })];
-    const ficha = (k, contrato, final, cuotas) => [id(300 + k), { codigo: `PED-EP-${k}`, contrato, final: (0, panelFicticio_ts_1.mas)(hoy, final), referencia: k % 2 ? `OC-EP-${k}` : null, destino: `Destino de ejemplo ${k}`, encargado: 'Persona de ejemplo', cuotas: cuotas.map(([kg, d], i) => ({ numero: i + 1, kg, carga: (0, panelFicticio_ts_1.mas)(hoy, d - 1), entrega: (0, panelFicticio_ts_1.mas)(hoy, d) })) }];
-    const pedidos = new Map([ficha(1, 5000, -1, []), ficha(2, 40000, 0, []), ficha(3, 90000, 2, []), ficha(4, 60000, 8, [[20000, -2], [40000, 2]]), ficha(5, 150000, 40, [[15000, -5], [15000, 0], [15000, 1], [105000, 30]])]);
+    const ficha = (k, contrato, final, cuotas) => [id(300 + k), { codigo: `PED-EP-${k}`, contrato, final: (0, panelFicticio_ts_1.mas)(hoy, final), referencia: k % 2 ? `OC-EP-${k}` : null, destino: `Destino de ejemplo ${k}`, encargado: 'Persona de ejemplo', exige: ['factura'], cuotas: cuotas.map(([kg, d, x], i) => ({ numero: i + 1, kg, carga: (0, panelFicticio_ts_1.mas)(hoy, d - 1), entrega: (0, panelFicticio_ts_1.mas)(hoy, d), cargado: 0, cumplida: false, documentos: [], ...x })) }];
+    const pedidos = new Map([ficha(1, 5000, -1, []), ficha(2, 40000, 0, []), ficha(3, 90000, 2, []), ficha(4, 60000, 8, [[20000, -2, { documentos: ['factura'] }], [40000, 2]]), ficha(5, 150000, 40, [[15000, -5], [15000, 0], [15000, 1], [105000, 30]])]);
     const mov = (codigo, tipo, kg, en) => ({ lote_id: de(codigo).id, producto_id: de(codigo).producto_id, tipo, kg, en });
     const movimientos = [mov('EP-L1', 'inventario_inicial', 40000, hora(30)), mov('EP-L1', 'carga', -12000, hora(20)), mov('EP-L1', 'devolucion', 2000, hora(18)), mov('EP-L2', 'produccion', 5000, hora(25)), mov('EP-L3', 'produccion', 9000, hora(24)), mov('EP-L4', 'produccion', 4000, hora(20)), ...['EP-H1', 'EP-H2', 'EP-H3', 'EP-H4'].map((c) => mov(c, 'produccion', de(c).kg, hora(6))), mov('EP-HS', 'produccion', 5500, hora(9)), mov('EP-HS', 'carga', -4000, hora(3))];
     const otros = a.lotes.filter((q) => q.clase !== 'terminado'), con = new Set(['EP-H1', 'EP-H2', 'EP-H3', 'EP-L1', 'EP-L2', 'EP-L3', 'EP-L4']), viejos = new Set(a.lotes.filter((q) => q.clase === 'terminado').map((q) => q.id));
     const almacen = {
         ...a, lotes: [...otros, ...propios], medidas: [{ lote_id: de('EP-L4').id, en: hora(0, 13), kg: 3950, libros: 4000, metodo: 'Conteo de sacos', fisica: true, responsable: 'Persona de ejemplo' }],
-        calidad: { ...a.calidad, analisis: new Map([...[...a.calidad.analisis].filter(([k]) => !viejos.has(k)), ...propios.filter((q) => con.has(q.codigo)).map((q) => [q.id, { n: 1, ultimo: hora(3), fuera: 0 }])]), certificados: new Map([[de('EP-L4').id, { numero: 'CC-EP-1', emitido: (0, panelFicticio_ts_1.mas)(hoy, -2) }]]), tardias: [] },
+        calidad: { ...a.calidad, analisis: new Map([...[...a.calidad.analisis].filter(([k]) => !viejos.has(k)), ...propios.filter((q) => con.has(q.codigo)).map((q) => [q.id, { n: 1, ultimo: hora(q.codigo === 'EP-L3' ? 36 : 3), fuera: 0 }])]), certificados: new Map([[de('EP-L4').id, { numero: 'CC-EP-1', emitido: (0, panelFicticio_ts_1.mas)(hoy, -2) }]]), tardias: [] },
         detalle: { ...a.detalle, kardex: new Map([...(a.detalle.kardex ?? []), ...propios.map((q) => [q.id, [{ id: `k-${q.id}`, tipo: 'produccion', kg: q.kg, unidades: null, en: q.creado, corrige: null, conteo: false }]])]), terminados: [{ id: P.harina, nombre: 'Harina de catálogo' }, { id: P.leche, nombre: 'Soya leche de catálogo' }, { id: id(900), nombre: 'Otro terminado de ejemplo' }], plan: { ...a.detalle.plan, dias: [{ linea_id: a.detalle.lineas[0].id, producto_id: P.harina, fecha: (0, panelFicticio_ts_1.mas)(hoy, 1), kg: 18000 }, { linea_id: a.detalle.lineas[1].id, producto_id: P.leche, fecha: (0, panelFicticio_ts_1.mas)(hoy, 3), kg: 14000 }] } },
-        terminados: { pedidos, reservas: [{ numero: 1, pedido: id(301), nota: null, venta: 'PED-EP-1', lote_id: de('EP-HS').id, lote: 'EP-HS', kg: 1000, desde: hora(4) }], movimientos, facturado: [{ producto_id: P.c1, fecha: (0, panelFicticio_ts_1.mas)(hoy, -20), kg: 12000 }] },
+        terminados: { pedidos, reservas: [{ numero: 1, pedido: id(301), nota: null, venta: 'PED-EP-1', lote_id: de('EP-HS').id, lote: 'EP-HS', kg: 1000, desde: hora(4) }], movimientos, origenes: new Map([[de('EP-HS').id, [{ id: id(700), codigo: 'EP-ORIGEN', analisis: hora(9, 18), entrada: hora(10), aceptado: null }]]]), facturado: [{ producto_id: P.c1, fecha: (0, panelFicticio_ts_1.mas)(hoy, -20), kg: 12000 }] },
     };
     return { inventario: { ...inv, existencias, compromisos, silos: { ...inv.silos, silos: inv.silos.silos.map((s) => ({ ...s, saldo_kg: propios.find((q) => q.silo_id === s.id)?.kg ?? 0 })) } }, almacen, lote: de, ids: { pedidoDefinir: id(305) } };
 }
 
 },
-63:(module,exports,require)=>{"use strict";
+65:(module,exports,require)=>{"use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -59722,7 +59872,7 @@ exports.SeccionPanel = SeccionPanel;
 const jsx_runtime_1 = require(2);
 const link_1 = __importDefault(require(18));
 const modelo_1 = require(33);
-const periodo_1 = require(64);
+const periodo_1 = require(66);
 /** Piezas del Panel gerencial. Solo dibujan lo que ya viene calculado en lib/panel. */
 const TONO = { bien: 'bien', atencion: 'atencion', alerta: 'alerta', neutro: '' };
 const SIGNO = { bien: '✓', atencion: '!', alerta: '▲', neutro: '' };
@@ -59764,7 +59914,7 @@ function SeccionPanel({ s, oculto }) {
 }
 
 },
-64:(module,exports,require)=>{"use strict";
+66:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.textoTramo = exports.MAX_DIAS = exports.esFecha = exports.diasEntre = exports.mover = exports.COMPARACIONES = exports.PERIODOS_PRODUCCION = exports.PERIODOS = void 0;
 exports.anioAntes = anioAntes;
@@ -59918,7 +60068,7 @@ function tramos(p) {
 }
 
 },
-65:(module,exports,require)=>{"use strict";
+67:(module,exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.revisar = revisar;
 exports.revisarPT = revisarPT;
