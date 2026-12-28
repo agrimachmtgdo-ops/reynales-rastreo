@@ -21,7 +21,7 @@ test('un producto por fila: dos productos en sacos iguales no se juntan y el tot
 });
 test('Resumen, Terminados y Compromisos dicen la misma cifra de lo libre, lo asignado y lo que falta', () => {
   assert.deepEqual([t.total.libre, t.total.falta!.total], [ve.total.libre, ve.brecha.conLiberado]);
-  const cs = seccionesInv('compromisos', d), valor = cs[0]!.indicadores![0]!.valor, hz = cs[2]!.tablas!.find((x) => x.id === 'horizontes')!; assert.equal(valor, t.total.libre.min); assert.equal(hz.filas.length, 8);
+  const cs = seccionesInv('compromisos', d), valor = cs[0]!.indicadores![0]!.valor, hz = cs[2]!.tablas!.find((x) => x.id === 'horizontes')!; assert.equal(valor, t.total.libre.min); const paso = (x: string) => cs[0]!.tablas![0]!.filas.find((y) => y[0]!.t === x)?.[1]!.v; assert.deepEqual([paso('Lo que podría tomar un pedido sin especificar'), paso('Disponible para ventas nuevas'), paso('Como máximo')], [-ve.total.condicionado, t.total.libre.min, t.total.libre.max]); assert.equal(hz.filas.length, 8);
   assert.equal(cs[0]!.tablas![0]!.filas.find((f) => f[0]!.t === 'Disponible para ventas nuevas')![1]!.v, t.total.libre.min); assert.equal(seccionesInv('terminados', d)[0]!.tablas![0]!.filas.at(-1)![1]!.v, 149500);
 });
 test('cada kilo de un pedido está en un solo lugar y ningún lote se reparte dos veces', () => {

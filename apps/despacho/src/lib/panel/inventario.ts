@@ -65,8 +65,9 @@ export function disponibles(ex: Existencia[], co: Compromiso[], bases: Map<strin
   return [...m.values()].map((x) => ({ ...x, libre: Math.max(0, x.liberado - x.comprometido) })).sort((a, b) => b.libre - a.libre || a.producto.localeCompare(b.producto, 'es'));
 }
 
-/** `confirmado` es lo libre después de lo que no se puede comprobar, si se leyeron los lotes: el mismo número del Resumen y de Terminados. */
-export function indicadorDisponible(d: DatosInventario, confirmado?: { min: number; dudas: string[] }): Indicador {
+/** Lo libre después de lo que no se puede comprobar, si se leyeron los lotes: los mismos números del Resumen y de Terminados. `condicionado` es lo que podría tomar un pedido sin clase o presentación. */
+export interface Confirmado { min: number; max: number; condicionado: number; dudas: string[] }
+export function indicadorDisponible(d: DatosInventario, confirmado?: Confirmado): Indicador {
   const base = { id: 'disponible', nombre: 'Inventario disponible', unidad: 'kg' as const, certeza: 'libros' as const, alcance: 'Para ventas nuevas: liberado, en sacos y sin comprometer', fuente: 'Existencias y compromisos', corte: corte(d), enlace: '/existencias' };
   const o = saldosOcultos(d);
   if (o) return sinCifra(base, o.falta, o.nota);
@@ -75,7 +76,7 @@ export function indicadorDisponible(d: DatosInventario, confirmado?: { min: numb
   const x = escalera(d.existencias, d.compromisos, d.bases, d.nombres);
   // Un pedido sin presentación puede tomar sacos o granel: aquí se descuenta de los sacos y la cifra queda provisional hasta que alguien la defina.
   const sinPres = d.compromisos.filter(sinPresentacion).length;
-  const nota = [x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', sinPres ? `Provisional: ${sinPres === 1 ? 'hay un pedido' : `hay ${sinPres} pedidos`} sin presentación definida.` : '', confirmado && x.libre - confirmado.min > 0.05 ? `Sin confirmar, ${cifra(x.libre - confirmado.min, 'kg')} más: ${confirmado.dudas.join('; ')}.` : ''].filter(Boolean).join(' ');
+  const nota = [confirmado && confirmado.condicionado > 0.05 ? `Por validar, hasta ${cifra(confirmado.max, 'kg')}: depende de lo que acepten los pedidos sin especificar.` : x.libre === 0 && x.sacosLiberados > 0 ? 'Todo lo liberado en sacos ya está asignado a pedidos.' : '', x.granelLiberado > 0 ? `Del granel liberado (${cifra(x.granelLiberado, 'kg')}), ${x.granelLibre > 0 ? `${cifra(x.granelLibre, 'kg')} no tienen pedido` : 'todo tiene pedido'}.` : '', sinPres ? `Provisional: ${sinPres === 1 ? 'hay un pedido' : `hay ${sinPres} pedidos`} sin presentación definida.` : '', confirmado && x.libre - confirmado.min > 0.05 ? `Sin confirmar, ${cifra(x.libre - confirmado.min, 'kg')} más: ${confirmado.dudas.join('; ')}.` : ''].filter(Boolean).join(' ');
   return { ...base, valor: confirmado?.min ?? x.libre, falta: verificado(d) && !sinPres && !confirmado?.dudas.length ? undefined : 'validacion', nota: nota || undefined, meta: `De ${cifra(x.total, 'kg')} en libros`, tono: 'neutro' };
 }
 /** Todo el producto terminado que dicen los libros, en un solo total. No es lo que se puede vender. */
@@ -139,16 +140,17 @@ export function tablaConceptos(d: DatosInventario): Tabla {
   };
 }
 /** La cuenta completa, renglón por renglón. */
-export function tablaCalculo(d: DatosInventario, confirmado?: { min: number; dudas: string[] }): Tabla {
-  const x = escalera(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres), sinLiberar = x.retenido + x.analisis + x.produccion + x.otros;
+export function tablaCalculo(d: DatosInventario, confirmado?: Confirmado): Tabla {
+  const x = escalera(d.existencias ?? [], d.compromisos ?? [], d.bases, d.nombres), sinLiberar = x.retenido + x.analisis + x.produccion + x.otros, quizas = confirmado && confirmado.condicionado > 0.05 ? confirmado.condicionado : 0;
   const resta = (v: number): CeldaTabla => (v > 0 ? { t: `− ${kgCelda(v).t}`, v: -Math.round(v) } : kgCelda(0)), igual = (v: number): CeldaTabla => ({ ...kgCelda(v), tono: undefined });
   return {
     id: 'calculo', titulo: 'Cómo se llega a lo disponible', nota: 'Cada lote está en un solo estado y cada pedido toma sus kilos una sola vez: ninguna reserva se descuenta dos veces.', columnas: [{ t: 'Paso' }, { t: 'Kilos', der: true }, { t: 'Por qué' }],
     filas: [
       [{ t: 'Existencia total en libros' }, igual(x.total), { t: 'Producto terminado, a granel y envasado' }], [{ t: 'Sin liberar' }, resta(sinLiberar), { t: 'Falta la decisión de Calidad o está detenido' }], [{ t: 'En carga' }, resta(x.carga), { t: 'Ya está en un camión' }], [{ t: 'Reservado con lote' }, resta(x.reservado), { t: 'Una persona lo apartó para una venta' }],
-      [{ t: 'Liberado y sin reserva' }, igual(x.sinReserva), { t: 'Subtotal' }], [{ t: 'A granel, por envasar' }, resta(x.granelLiberado), { t: 'No se vende hasta envasarlo' }], [{ t: 'En sacos, asignado a pedidos' }, resta(x.asignado), { t: 'Se reparte por fecha de entrega: primero los pedidos definidos' }],
+      [{ t: 'Liberado y sin reserva' }, igual(x.sinReserva), { t: 'Subtotal' }], [{ t: 'A granel, por envasar' }, resta(x.granelLiberado), { t: 'No se vende hasta envasarlo' }], [{ t: `En sacos, asignado a pedidos${quizas ? ' definidos' : ''}` }, resta(x.asignado - quizas), { t: 'Se reparte por fecha de entrega: primero los pedidos definidos' }],
+      ...(quizas ? [[{ t: 'Lo que podría tomar un pedido sin especificar' }, resta(quizas), { t: 'Falta la clase o la presentación: no es una asignación' }]] : []),
       ...(confirmado && x.libre - confirmado.min > 0.05 ? [[{ t: 'Sin confirmar' }, resta(x.libre - confirmado.min), { t: confirmado.dudas.join('; ') }]] : []),
-      [{ t: 'Disponible para ventas nuevas' }, igual(confirmado?.min ?? x.libre), { t: 'Resultado' }],
+      [{ t: 'Disponible para ventas nuevas' }, igual(confirmado?.min ?? x.libre), { t: confirmado ? 'Confirmado' : 'Resultado' }], ...(confirmado && confirmado.max - confirmado.min > 0.05 ? [[{ t: 'Como máximo' }, igual(confirmado.max), { t: 'Si se confirma todo lo que está por validar' }]] : []),
       [{ t: 'Podría sumarse al envasar' }, igual(x.granelLibre), { t: `De ${cifra(x.granelLiberado, 'kg')} a granel, ${cifra(x.granelLiberado - x.granelLibre, 'kg')} ya tienen pedido` }], [{ t: 'Podría sumarse al liberar' }, igual(x.liberarLibre), { t: `De ${cifra(x.analisis + x.produccion, 'kg')} que esperan a Calidad, ${cifra(x.analisis + x.produccion - x.liberarLibre, 'kg')} ya tienen pedido` }],
     ], vacio: 'No hay existencias en libros.',
   };

@@ -168,7 +168,7 @@ function calidad(d: DatosPanel): Seccion[] {
 function compromisos(d: DatosPanel): Seccion[] {
   const inv = d.inventario!, cs = inv.compromisos, ex = inv.existencias, ve = ventasDe(d);
   if (!cs || !ex || !ve) return [{ titulo: 'Compromisos', nota: 'No se pudieron leer las existencias o los compromisos.' }];
-  const t = terminadosPT(d), falta = suma(ve.pedidos.map((p) => p.conLiberado)), libre = { min: ve.total.libre.min, dudas: [...new Set(ve.productos.flatMap((p) => p.dudas.map((x) => x.que)))] };
+  const t = terminadosPT(d), falta = suma(ve.pedidos.map((p) => p.conLiberado)), libre = { min: ve.total.libre.min, max: ve.total.libre.max, condicionado: ve.total.condicionado, dudas: [...new Set(ve.productos.flatMap((p) => p.dudas.map((x) => x.que)))] };
   return [
     { titulo: 'Libre para ventas nuevas', nota: 'Liberado sin reserva no es lo mismo que libre: puede tener un pedido asignado por fecha, aunque nadie le haya apartado un lote. Es el mismo cálculo del Resumen y de Terminados.', indicadores: [{ ...indicadorDisponible(inv, libre), nombre: 'Libre para ventas nuevas' }], tablas: [tablaCalculo(inv, libre)] },
     { titulo: 'Por producto y clase', nota: falta > 0.05 ? `A los pedidos les faltan ${cifra(falta, 'kg')} contra lo que está liberado: es un faltante, no un cero.` : undefined, tablas: [tablaDesglose(inv, new Map(ve.productos.map((p) => [p.base, p.libre.min])))] },
