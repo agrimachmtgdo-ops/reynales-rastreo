@@ -11,7 +11,7 @@ const num = (n: number | null, dec = 2) => (n == null ? '' : String(Math.round(n
 
 /** Exporta «Cotizado frente a lista» del mes: por producto e Incoterm y por comercial. */
 async function generar(req: Request) {
-  const d = await leerCotizado(new URL(req.url).searchParams.get('mes') ?? undefined);
+  const d = await leerCotizado(new URL(req.url).searchParams.get('mes') ?? undefined, true);
   if (!d) return new Response('Este reporte lo ven administración, gerencia y comercial.', { status: 403 });
   if ('error' in d) return new Response(`No se pudo exportar: ${d.error}`, { status: 500 });
   const filas: unknown[][] = [

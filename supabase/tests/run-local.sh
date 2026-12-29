@@ -125,6 +125,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280826000100_ultimo_saco_igual_o_superior.sql ]] && continue
   [[ "$f" == *20280826000200_contado_rechazado_impago.sql ]] && continue
   [[ "$f" == *20280826000300_conciliacion_peso_venta.sql ]] && continue
+  # Registros tardíos: compensación integral con revisión independiente; pedidos nuevos a partir de uno cancelado: al final, con sus pruebas.
+  [[ "$f" == *20280827000100_conteo_tardio_revision_integral.sql ]] && continue
+  [[ "$f" == *20280827000200_pedido_nuevo_desde_cancelado.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3878,6 +3881,29 @@ for m in $(printf '%s\n' $R4B | tac); do "${PSQL[@]}" -d "$DB" -f "revertir/$m.s
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.r4b_antes" - || { echo "FALLÓ: la reversión de último saco, contado y conciliación por peso no dejó la base como estaba"; exit 1; }
 for m in $R4B; do sed 's/\r*$/\r/' "migrations/$m.sql" | "${PSQL[@]}" -d "$DB" -f - || { echo "FALLÓ: $m no entra con saltos de línea de Windows"; exit 1; }; done
 for t in 680_ultimo_saco_igual_o_superior 682_contado_rechazado_impago 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+# Registros tardíos (compensación integral, revisión independiente y alertas) y pedidos nuevos a partir de uno cancelado:
+# aplica, prueba, revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280827000100_conteo_tardio_revision_integral y 20280827000200_pedido_nuevo_desde_cancelado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.4c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000100_conteo_tardio_revision_integral.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000200_pedido_nuevo_desde_cancelado.sql
+bash tests/685_conteo_tardio_integral.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+bash tests/675_conteo_tardio_simultaneo.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql
+bash tests/687_turno_cerrado_con_pin.sh "$DB"
+bash tests/688_pedido_vinculado_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280827000200_pedido_nuevo_desde_cancelado.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280827000100_conteo_tardio_revision_integral.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.4c_antes" - || { echo "FALLÓ: la reversión de los registros tardíos y los pedidos vinculados no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('alarmas_fuentes_base', 'conteo_tardio__reponible', 'conteo_tardio__reponer', 'conteo_tardio__mover', 'conciliacion_conteo_resolver', 'conciliaciones_conteo_lista') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000100_conteo_tardio_revision_integral.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000200_pedido_nuevo_desde_cancelado.sql
+bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

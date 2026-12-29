@@ -52,7 +52,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
       </>
     );
   }
-  const { pedidos, abiertos, calc, enRiesgo, faltaCarga, errorAvance } = leida.lista;
+  const { pedidos, abiertos, calc, enRiesgo, faltaCarga, vinculos, errorAvance } = leida.lista;
 
   const hayFiltros = !!(sp.estado || sp.cliente || q);
   const { pedidas: tnPedidas, sinProgramar: tnSinProgramar, enviadas: tnEnviadas, entregadas: tnEntregadas, saldo: tnSaldo, estimados: estimadosTotal } = totalesPedidos(leida.lista, abiertos);
@@ -205,6 +205,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                         <span>
                           <strong>{nombre}</strong>{abierto && <> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></>}
                           <span className="sub-celda">{p.codigo}{p.orden_compra ? ` · OC ${p.orden_compra}` : ''}</span>
+                          {vinculos.has(p.id) && <span className="sub-celda">{vinculos.get(p.id)}</span>}
                           <ChipFaltaCarga faltan={faltaCarga.get(p.id)} />
                         </span>
                       </Link>

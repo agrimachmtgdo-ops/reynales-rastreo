@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -23,10 +24,10 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const edita = permisos.autorizaPrecios;
   const hoy = hoyLaPaz();
 
-  const [{ data: prodData }, { data: precData, error }, { data: tcData }, { data: propData }, { data: mercadoData }, { data: ubiData }] = await Promise.all([
-    supabase.from('productos').select('id, nombre, presentacion').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
-    supabase.from('precios_referencia')
-      .select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+  const [{ data: prodData, error: errorProductos }, { data: precData, error: errorPrecios }, { data: tcData }, { data: propData }, { data: mercadoData }, { data: ubiData }] = await Promise.all([
+    completas((d, h) => supabase.from('productos').select('id, nombre, presentacion').eq('activo', true).eq('tipo_material', 'terminado').order('nombre').order('id').range(d, h)),
+    completas((d, h) => supabase.from('precios_referencia')
+      .select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por').order('id').range(d, h)),
     // Tipo de cambio del día (módulo Tipo de cambio, lectura automática del BCB).
     supabase.rpc('estado_tipo_cambio'),
     // Fase 2: si la migración de propuestas todavía no está aplicada, la consulta falla y la pantalla sigue sin propuestas.
@@ -36,6 +37,7 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
     // M4a: el precio es por Incoterm y lugar de entrega.
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo').order('nombre'),
   ]);
+  const error = errorPrecios ?? errorProductos;
   if (error) {
     return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer la lista de precios: {detalleError(error)}</div></section></>;
   }

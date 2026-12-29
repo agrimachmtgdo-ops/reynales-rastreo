@@ -289,8 +289,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('clientes').select('id, nombre:razon_social').order('razon_social').limit(1000),
       // W2d: respuestas rápidas, precio de lista vigente y prospecto rápido (sin la migración, fallan y no se muestran).
       supabase.from('wa_respuestas_rapidas').select('id, titulo, texto').eq('activo', true).order('orden').order('titulo'),
-      supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
-        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null),
+      completas((d, h) => supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
+        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null).order('id').range(d, h)),
       supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
       // W3a: el prospecto vive en «prospectos»; sin esa migración se lee el de W2d.
       supabase.from('prospectos').select('id, empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle()
