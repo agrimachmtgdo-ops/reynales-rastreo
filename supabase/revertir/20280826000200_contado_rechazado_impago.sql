@@ -1,5 +1,6 @@
 -- Reversión de 20280826000200_contado_rechazado_impago.sql. Copia a «respaldos» las autorizaciones, sus usos y desde cuándo regía.
 -- Las cargas y salidas hechas quedan como están; vuelve a cargarse una venta al contado aunque su cobro se haya rechazado.
+begin;
 create schema if not exists respaldos;
 do $$
 declare s text := '_4b_' || to_char(clock_timestamp(), 'YYYYMMDD_HH24MISS_US'); r record;
@@ -19,3 +20,4 @@ drop function public.contado_rechazados(), public.contado_autorizar(text, uuid, 
 drop table public.contado_autorizacion_usos, public.contado_autorizaciones;
 delete from public.configuracion where clave = 'contado_rechazo_desde';
 notify pgrst, 'reload schema';
+commit;

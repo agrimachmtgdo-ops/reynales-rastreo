@@ -1,6 +1,7 @@
 -- Reversión de 20280827000100_conteo_tardio_revision_integral.sql.
 -- Lo medido en cada conciliación se copia a «respaldos» con su id antes de quitar las columnas. No toca movimientos, conteos ni ajustes.
 -- El tipo de alarma se apaga y se queda: sus alarmas y su historial no se borran.
+begin;
 do $$
 declare v_tabla text := 'conciliaciones_conteo_medido_' || to_char(clock_timestamp() at time zone 'America/La_Paz', 'YYYYMMDD_HH24MISS');
 begin
@@ -71,3 +72,4 @@ end $parche$;
 drop trigger conciliaciones_conteo_medido on public.conciliaciones_conteo;
 drop function public.trg_conteo_tardio_medido(), public.conteo_tardio__alarmas(), public.conteo_tardio__alerta(uuid);
 alter table public.conciliaciones_conteo drop column ajuste_original_kg, drop column acumulado_kg, drop column supera_ajuste, drop column sentido_contrario;
+commit;

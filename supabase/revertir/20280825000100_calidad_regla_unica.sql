@@ -3,6 +3,7 @@
 -- El control conserva su valor: la clave anterior quedó igual al interruptor único. Si está encendido, para apagarlo después de revertir hay que apagar los dos.
 -- Ojo: una excepción otorgada en estas 24 horas sigue en su plazo; las anteriores vuelven a valer hasta la fecha que dice cada una.
 
+begin;
 do $parche$
 declare r record; v text;
 begin
@@ -208,3 +209,4 @@ end $requisitos$;
 alter function public.calidad__requisitos(uuid) rename to requisitos_liberar;
 alter function public.calidad__requisitos_base(uuid) rename to requisitos_liberar_base;
 grant execute on function public.requisitos_liberar(uuid) to authenticated;
+commit;

@@ -1,5 +1,6 @@
 -- Reversión de 20280826000300_conciliacion_peso_venta.sql. Copia a «respaldos» los ajustes por peso.
 -- Las notas de crédito y las facturas complementarias ya emitidas quedan en Ventas y Cobros: son documentos y no se tocan.
+begin;
 create schema if not exists respaldos;
 do $$
 declare t text := 'ventas_ajustes_peso_4b_' || to_char(clock_timestamp(), 'YYYYMMDD_HH24MISS_US');
@@ -12,3 +13,4 @@ drop function public.conciliacion_ajuste_decidir(uuid, boolean, text), public.co
   public.conciliacion_yo(), public.conciliacion__n(numeric), public.conciliacion_ventas(date, date), public.conciliacion__factura(uuid), public.conciliacion__ajuste_estado(public.ventas_ajustes_peso);
 drop table public.ventas_ajustes_peso;
 notify pgrst, 'reload schema';
+commit;

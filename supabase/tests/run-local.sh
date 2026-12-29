@@ -3855,6 +3855,10 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
 "${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+# La 689 revierte de la 20280824 a la 20280813: va antes de aplicar las de la cuarta ronda.
+echo "→ reversiones con copia previa y con datos (la 691, de archivos, necesita Docker y se corre aparte)"
+node tests/690_reversiones_con_copia.mjs
+bash tests/689_reversion_conserva_historial.sh "$DB"
 # Cuarta ronda · Calidad con una sola regla: aplica, prueba (también con dos sesiones a la vez y con los cuatro estados de los interruptores), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
 # La comparación no mira los fines de línea: los bloques anteriores dejan algunas funciones con los de Windows y la migración las guarda sin ellos.
 echo "→ 20280825000100_calidad_regla_unica (con reversión)"
@@ -3906,9 +3910,6 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
 bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
-echo "→ reversiones con copia previa y con datos (la 691, de archivos, necesita Docker y se corre aparte)"
-node tests/690_reversiones_con_copia.mjs
-bash tests/689_reversion_conserva_historial.sh "$DB"
 echo "→ 20280828000100_evidencias_fuera_de_finanzas (con reversión)"
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.evidencias_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280828000100_evidencias_fuera_de_finanzas.sql

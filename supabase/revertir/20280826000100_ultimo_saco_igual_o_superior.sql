@@ -1,5 +1,6 @@
 -- Reversión de 20280826000100_ultimo_saco_igual_o_superior.sql. Antes de quitar la columna copia la tabla entera a «respaldos».
 -- No toca movimientos, saldos ni declaraciones. Si ya hay bultos con su nominal o más, los límites amplios se quedan: sin ellos esas filas no se podrían conciliar.
+begin;
 create schema if not exists respaldos;
 do $$
 declare t text := 'lotes_ultimo_saco_4b_' || to_char(clock_timestamp(), 'YYYYMMDD_HH24MISS_US');
@@ -131,3 +132,4 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+commit;
