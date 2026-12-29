@@ -9,6 +9,8 @@ import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
 import SeccionBorrador from '../SeccionBorrador';
+import TarjetaCancelar, { cargarCancelar } from '../TarjetaCancelar';
+import { ofreceCancelar } from '@/lib/turnoCancelar';
 import type { BorradorTurno } from '@/lib/borradorMermas';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +22,7 @@ type Fila = { etapa_id: string; kg: number };
  * tipos de registro y lo registrado. T0: aviso amarillo desde 15 min después de la hora de fin; vencido a las 2 h.
  * T1b: producto en proceso al abrir (por etapa); si no se anota, vale lo que dejó el turno anterior al cerrar.
  */
-export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; personal?: string }> }) {
+export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; personal?: string; cancelar?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
@@ -89,5 +91,9 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       );
     }
   }
-  return <><AvisoLectura /><MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
+  const cv = await cargarCancelar(supabase, id, t.estado, permisos);
+  const cancelar = ofreceCancelar(t.estado, cv) ? {
+    tarjeta: sp.cancelar === '1' ? <TarjetaCancelar turnoId={id} nombre={`${t.linea?.nombre ?? ''} · ${t.turno?.nombre?.split(' - ')[0] ?? ''}`} fecha={t.fecha} v={cv} volver={`/planta/${id}`} registrado={`/planta/${id}#registrado`} abierto={t.estado === 'abierto'} /> : null,
+  } : undefined;
+  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
 }

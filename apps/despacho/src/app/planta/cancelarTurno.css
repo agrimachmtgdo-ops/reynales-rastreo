@@ -1,0 +1,21 @@
+/* «Cancelar turno»: tarjeta en el turno abierto y en su ficha. */
+.ct-tarjeta { display: flex; flex-direction: column; gap: 10px; border-left: 4px solid var(--c-linea-fuerte, var(--borde)); }
+.ct-tarjeta h2 { margin: 0; font-size: 16px; line-height: 22px; }
+.ct-tarjeta p { margin: 0; max-width: 72ch; }
+.ct-tarjeta form { max-width: 560px; }
+.ct-tarjeta textarea { width: 100%; }
+.ct-registros { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--c-linea, var(--borde)); }
+.ct-registros li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 8px 0; border-bottom: 1px solid var(--c-linea, var(--borde)); }
+.ct-registros span { color: var(--gris); }
+.ct-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-volver { align-self: flex-start; color: var(--gris); }
+/* Quién cargó un registro y el aviso de carga fuera del horario. */
+.ct-fuera { color: var(--aviso-texto) !important; font-weight: 700; }
+/* Lista de turnos: «Registrar» y «Cerrar turno» bajan de línea si no caben. */
+.rv-lista .t4-accion { flex-wrap: wrap; justify-content: flex-end; }
+/* Lista de turnos cancelados. */
+.ct-lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ct-lista li { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 2px 20px; padding: 12px 20px; border-bottom: 1px solid var(--c-linea, var(--borde)); }
+.ct-lista div { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ct-lista small { font-size: 12px; color: var(--gris); }
+@media (max-width: 767px) { .ct-lista li { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; } }

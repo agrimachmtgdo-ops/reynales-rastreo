@@ -327,6 +327,18 @@ export async function devolverTurno(turnoId: string, _: Resultado | null, f: For
   return { ok: true, mensaje: `Devuelto al jefe${hasta ? `: tiene hasta las ${new Date(hasta).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })} para corregir` : ''}.` };
 }
 
+/** Cancela un turno abierto por error (administrador o producción). Con registros vigentes la base no lo permite y dice cuáles son. */
+export async function cancelarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Escriba por qué se cancela el turno (al menos 10 letras).', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cancelar_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/planta');
+  redirect('/produccion/turnos?estado=cancelado&hecho=1');
+}
+
 export async function terminarCorreccion(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('terminar_correccion', { p_turno: turnoId });
