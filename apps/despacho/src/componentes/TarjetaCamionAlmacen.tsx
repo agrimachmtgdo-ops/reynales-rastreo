@@ -5,6 +5,7 @@ import { TEXTO_ESTADO_CARGA, type CierreCarga, type EstadoCarga } from '@/lib/in
 import { compararLotesBalanza, formatoKg } from '@/lib/lotes';
 import { horaBo } from '@/lib/patio';
 import RelojEspera from './RelojEspera';
+import { AVISO_CALIDAD, textoLotes, type AvisosCamion } from '@/lib/porteria';
 
 export interface CamionFabrica {
   id: string;
@@ -68,7 +69,7 @@ export interface EsperaCamion { hora: string; registrada: boolean; amarilla: num
 export interface CargaCamion { producto: string | null; sacos: number | null; faltanDocs: string[]; tolerancia: number }
 
 /** Tarjeta de un camión en fábrica: estado, tiempo en planta, los cuatro pasos de la carga y el siguiente paso. */
-export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera, carga, prioridad, pago }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion; carga?: CargaCamion; prioridad?: { prioridad: string | null; motivo: string | null }; pago?: PagoPedido }) {
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera, carga, prioridad, pago, avisos }: { avisos?: AvisosCamion; camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion; carga?: CargaCamion; prioridad?: { prioridad: string | null; motivo: string | null }; pago?: PagoPedido }) {
   const { pasos, siguiente } = pasosCarga(c, estado, cierre, aprobada);
   const chofer = c.conductor?.nombre;
   const transportista = c.transportista?.razon_social;
@@ -129,6 +130,8 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
               : `Falta para salir: ${falta.join(' · ')}`}
           </span>
         )}
+        {avisos && avisos.calidad.length > 0 && <span className="falta-salir solo-docs" role="note"><strong>{AVISO_CALIDAD}</strong>: {textoLotes(avisos.calidad)}</span>}
+        {avisos?.puerta && <span className="falta-salir solo-docs" role="note">Portería marcó su salida {horaBo(avisos.puerta)}, pero el viaje sigue sin iniciar: revise el cierre de la carga.</span>}
         <span className={`siguiente-paso ${estado === 'cerrada' ? 'listo' : ''}`}>
           {estado === 'cerrada' ? '' : 'Siguiente: '}{siguiente}
           {estado !== 'cerrada' && <span aria-hidden="true"> →</span>}

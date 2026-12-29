@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { mensajeLectura } from '@/lib/errores';
 import { horaLaPaz } from '@/lib/alarmas';
-import { aQuienLlamar, estadoFuente, seLeyo, situacionSalida, textoExcepcion, textoFuente, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
+import { aQuienLlamar, AVISO_CALIDAD, estadoFuente, luzPorteria, puertaVencida, seLeyo, situacionSalida, textoExcepcion, textoFuente, textoLotes, type AvisosCamion, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
 
@@ -14,6 +14,8 @@ type CamionPorteria = {
   puede_salir: boolean; faltantes: string[];
   /** Lo que Gerencia autorizó por excepción para este camión. */
   excepciones?: string[];
+  /** Aviso de Calidad y señal de viaje; null si no se pudo leer. */
+  avisos?: AvisosCamion | null;
 };
 
 /** Expediente de una salida que ocurrió sin autorización. */
@@ -52,12 +54,17 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
   const ids = [...new Set([...camiones, ...encontrados].map((c) => c.asignacion_id))];
-  const [exc, irr] = await Promise.all([
+  const [exc, avi, irr] = await Promise.all([
     ids.length ? supabase.rpc('porteria_excepciones', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
+    ids.length ? supabase.rpc('porteria_avisos', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
     supabase.rpc('porteria_irregulares', { p_dias: 30 }),
   ]);
   const excepcionesDe = new Map(((exc.data ?? []) as { asignacion_id: string; excepciones: string[] }[]).map((e) => [e.asignacion_id, e.excepciones]));
-  for (const c of [...camiones, ...encontrados]) c.excepciones = excepcionesDe.get(c.asignacion_id) ?? [];
+  const avisosDe = new Map(((avi.data ?? []) as AvisosCamion[]).map((a) => [a.asignacion_id, a]));
+  for (const c of [...camiones, ...encontrados]) {
+    c.excepciones = excepcionesDe.get(c.asignacion_id) ?? [];
+    c.avisos = avisosDe.get(c.asignacion_id) ?? null;
+  }
   const irregulares = (irr.data ?? []) as Irregular[];
   // Venta local: cada planta se lee aparte; si una falla, las demás se siguen viendo.
   const lecturaPlantas = await supabase.rpc('vl_plantas_lista');
@@ -72,15 +79,18 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const hora = horaLaPaz(leida);
   const estadoCamiones = estadoFuente(hoy.error, (hoy.data ?? []).length);
   const reintentar = placa ? `/porteria?placa=${encodeURIComponent(placa)}` : '/porteria';
-  const porEntrar = camiones.filter((c) => !c.llegada && !c.salida);
-  const enPlanta = camiones.filter((c) => c.llegada && !c.salida);
+  const sinPuerta = camiones.filter((c) => !c.salida && c.avisos?.viaje_sin_puerta);
+  const enEspera = camiones.filter((c) => !c.salida && !c.avisos?.viaje_sin_puerta);
+  // Con la carga cerrada el camión está en planta aunque nadie anotara su llegada.
+  const enPlanta = enEspera.filter((c) => c.llegada || c.avisos?.carga);
+  const porEntrar = enEspera.filter((c) => !c.llegada && !c.avisos?.carga);
   const salieron = camiones.filter((c) => c.salida);
 
   return (
     <section className="pt-porteria">
       <header className="pt-cabecera">
         <h1>Portería</h1>
-        <p>Busque la placa. En verde el camión puede salir; en rojo falta algo: no lo deje salir y llame a quien se indica.</p>
+        <p>Busque la placa. En verde el camión puede salir; en ámbar consulte antes de darle salida; en rojo falta algo: no lo deje salir y llame a quien se indica.</p>
       </header>
 
       <form className="pt-buscar" action="/porteria" method="get" role="search">
@@ -125,6 +135,9 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
         {!seLeyo(estadoCamiones) && <Falla texto={mensajeLectura('los camiones de hoy', hoy.error)} reintentar={reintentar} />}
         <UltimaLista usuario={usuario} clave="camiones" leida={leida} filas={seLeyo(estadoCamiones) ? camiones.map(recordarCamion) : null} />
         {estadoCamiones === 'sin_cargas' && <p className="pt-vacio">No hay camiones programados para hoy.</p>}
+        {avi.error && <Falla texto={`${mensajeLectura('los avisos de Calidad de los camiones', avi.error)} Consulte a Calidad antes de dar salida.`} reintentar={reintentar} />}
+        {sinPuerta.length > 0 && <h3>Viaje iniciado, puerta sin marcar ({sinPuerta.length})</h3>}
+        {sinPuerta.map((c) => <Fila key={c.asignacion_id} c={c} />)}
         {enPlanta.length > 0 && <h3>En planta ({enPlanta.length})</h3>}
         {enPlanta.map((c) => <Fila key={c.asignacion_id} c={c} />)}
         {porEntrar.length > 0 && <h3>Por entrar ({porEntrar.length})</h3>}
@@ -182,9 +195,10 @@ function Acciones({ c }: { c: CamionPorteria }) {
   const soloApp = c.faltantes.length > 0 && c.faltantes.every((f) => f.startsWith('Aplicación'));
   const cargaCerrada = !c.faltantes.includes('Cierre de carga');
   if (c.salida) return null;
+  if (c.avisos?.viaje_sin_puerta && puertaVencida(c.avisos.viaje)) return <p className="pt-registros">Ya no se marca aquí: avise a Logística para que confirme la hora real de salida.</p>;
   return (
     <div className="pt-acciones">
-      {!c.llegada && (
+      {!c.llegada && !c.avisos?.viaje_sin_puerta && (
         <FormularioAccion accion={marcarEntrada.bind(null, c.asignacion_id)} boton="Marcar entrada" claseBoton="boton secundario"><span hidden /></FormularioAccion>
       )}
       {c.puede_salir ? (
@@ -206,9 +220,32 @@ function Acciones({ c }: { c: CamionPorteria }) {
   );
 }
 
+/** Aviso de Calidad: advierte y no impide la salida. En un camión que ya salió, dice con qué aviso salió. */
+function AvisoCalidad({ c }: { c: CamionPorteria }) {
+  const calidad = c.avisos?.calidad ?? [];
+  if (calidad.length === 0) return null;
+  return (
+    <p className="pt-aviso" role="note">
+      <strong>{c.salida ? 'Salió con aviso de Calidad' : AVISO_CALIDAD}</strong>
+      <span>{textoLotes(calidad)}.{c.salida ? '' : ' Llame a Calidad.'}</span>
+    </p>
+  );
+}
+
+/** Carga, puerta y viaje son tres registros distintos: ninguno reemplaza a otro. */
+function Registros({ c }: { c: CamionPorteria }) {
+  if (!c.avisos || (!c.avisos.carga && !c.avisos.viaje)) return null;
+  return (
+    <span className="pt-registros">
+      Carga cerrada: {c.avisos.carga ? cuando(c.avisos.carga) : 'sin registro'} · Puerta: {c.salida ? cuando(c.salida) : 'sin marcar'} · Viaje: {c.avisos.viaje ? cuando(c.avisos.viaje) : 'sin señal'}
+    </span>
+  );
+}
+
 /** Resultado de la búsqueda: semáforo grande. */
 function Tarjeta({ c }: { c: CamionPorteria }) {
-  const estado = c.salida ? (c.salida_autorizada ? 'salio' : 'salio-rojo') : c.puede_salir ? 'verde' : 'rojo';
+  const luz = luzPorteria(c, c.avisos);
+  const estado = luz === 'gris' ? (c.puede_salir ? 'verde' : 'rojo') : luz;
   return (
     <article className={`pt-tarjeta ${estado}`}>
       <p className="pt-placa"><small>BOLIVIA</small>{c.placa}</p>
@@ -217,10 +254,13 @@ function Tarjeta({ c }: { c: CamionPorteria }) {
         {c.salida
           ? <strong>{c.salida_autorizada ? 'YA SALIÓ' : 'SALIÓ SIN AUTORIZACIÓN'} · {cuando(c.salida)}</strong>
           : c.puede_salir
-            ? <><strong>PUEDE SALIR</strong>{situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}</>
+            ? <><strong>{estado === 'ambar' ? 'CONSULTE ANTES DE DAR SALIDA' : 'PUEDE SALIR'}</strong>
+              {estado === 'ambar' && !c.avisos && <span>No se pudo comprobar si Calidad liberó los lotes. Llame a Calidad.</span>}
+              {situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}</>
             : <><strong>NO PUEDE SALIR</strong><span>Falta: {c.faltantes.join(', ')}. Llame a {aQuienLlamar(c.faltantes)}.</span></>}
       </div>
-      <p className="pt-horas">Presentación {cuando(c.presentacion)} · Entrada {cuando(c.llegada)}</p>
+      <AvisoCalidad c={c} />
+      <p className="pt-horas">Presentación {cuando(c.presentacion)} · Entrada {cuando(c.llegada)}<br /><Registros c={c} /></p>
       <Acciones c={c} />
     </article>
   );
@@ -228,10 +268,12 @@ function Tarjeta({ c }: { c: CamionPorteria }) {
 
 /** Fila de «Camiones de hoy». */
 function Fila({ c }: { c: CamionPorteria }) {
-  const estado = c.salida ? (c.salida_autorizada ? 'salio' : 'salio-rojo') : !c.llegada ? 'gris' : c.puede_salir ? 'verde' : 'rojo';
+  const estado = luzPorteria(c, c.avisos);
   const texto = c.salida
     ? `${c.salida_autorizada ? 'Salió' : 'Salió sin autorización'} ${cuando(c.salida)}`
-    : !c.llegada ? `Presentación ${cuando(c.presentacion)}` : c.puede_salir ? 'Puede salir' : `No puede salir: falta ${c.faltantes.join(', ').toLowerCase()}`;
+    : estado === 'gris' ? `Presentación ${cuando(c.presentacion)}`
+    : estado === 'ambar' ? (c.avisos ? 'Consulte antes de dar salida' : 'Calidad sin comprobar: consulte antes de dar salida')
+    : c.puede_salir ? 'Puede salir' : `No puede salir: falta ${c.faltantes.join(', ').toLowerCase()}`;
   return (
     <div className={`pt-fila ${estado}`}>
       <span className="pt-luz" aria-hidden="true" />
@@ -240,6 +282,8 @@ function Fila({ c }: { c: CamionPorteria }) {
         <span>{c.chofer ?? 'Sin chofer'} · {c.transportista ?? '—'}</span>
         <span className="pt-fila-estado">{texto}</span>
         {situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}
+        <Registros c={c} />
+        <AvisoCalidad c={c} />
       </div>
       <Acciones c={c} />
     </div>

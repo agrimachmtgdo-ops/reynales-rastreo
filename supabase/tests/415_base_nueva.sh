@@ -49,6 +49,8 @@ construir() {
 }
 # La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
 TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+# El aviso de Calidad ajusta las funciones de Portería (F6): va después.
+TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

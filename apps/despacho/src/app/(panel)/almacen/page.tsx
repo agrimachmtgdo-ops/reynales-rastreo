@@ -17,6 +17,8 @@ import { TIPO_DOCUMENTO, type ItemExpediente } from '@/lib/documentos';
 import TarjetaCamionAlmacen, { type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import { porPrioridad, rangoPrioridad } from '@/lib/pedidos';
+import { textoLotes } from '@/lib/porteria';
+import { leerAvisosCamion } from '@/lib/porteriaServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -143,6 +145,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   const salidas = ((salData ?? []) as unknown as Salida[])
     .map((s) => ({ ...s, salida: sal.salidas.get(s.id)! }))
     .sort((a, b) => b.salida.localeCompare(a.salida));
+  const avisos = await leerAvisosCamion(supabase, [...new Set([...ids, ...idsSalida])]);
   const toneladasHoy = salidas.reduce((t, s) => t + Number(s.toneladas_cargadas ?? 0), 0);
   const conTiempo = salidas.filter((s) => s.llegada_fabrica && s.llegada_fabrica < s.salida);
   const promedio = conTiempo.length
@@ -251,6 +254,8 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
         </section>
       )}
 
+      {!avisos && <p className="aviso-cotizado" role="status">No se pudo comprobar si Calidad liberó los lotes de estos camiones. Consulte a Calidad antes de dar salida.</p>}
+
       {(enPlanta.length > 0 || salidas.length > 0) && (
         <nav className="filtro-almacen" aria-label="Filtrar camiones">
           <Link href="/almacen" className={!ver && !verSalidas ? 'activo' : undefined} aria-current={!ver && !verSalidas ? 'page' : undefined}>
@@ -284,6 +289,8 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                     {s.llegada_fabrica ? <>Llegó {horaBo(s.llegada_fabrica)} · </> : null}Salió {horaBo(s.salida)}
                     {s.toneladas_cargadas != null && <> · {Number(s.toneladas_cargadas).toLocaleString('es-BO')} t</>}
                   </span>
+                  {avisos?.get(s.id)?.viaje_sin_puerta && <span className="falta-salir solo-docs">Viaje iniciado, puerta sin marcar en Portería</span>}
+                  {!!avisos?.get(s.id)?.calidad.length && <span className="falta-salir solo-docs">Aviso de Calidad: {textoLotes(avisos.get(s.id)!.calidad)}</span>}
                 </Link>
               </li>
             ))}
@@ -301,7 +308,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
             const estado = estadoDe(c.id);
             return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
               aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')}
-              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} pago={pagoDe(c)} />;
+              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} pago={pagoDe(c)} avisos={avisos?.get(c.id)} />;
           })}
         </ul>
       )}
