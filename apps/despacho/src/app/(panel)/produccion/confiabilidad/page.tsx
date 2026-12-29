@@ -7,6 +7,8 @@ import { fechaHoraBo } from '@/lib/fechas';
 import { kgN } from '@/lib/lineaContinua';
 import { detalleError } from '@/lib/errores';
 import { NIVEL_CONTROL, estadoFisico, textoCobertura, type Confiabilidad } from '@/lib/confiabilidad';
+import ConciliacionesConteo from '@/componentes/ConciliacionesConteo';
+import { leerConciliaciones } from '@/lib/conciliacionesConteo';
 import '../mezcla/mezcla.css';
 import './confiabilidad.css';
 
@@ -19,7 +21,8 @@ export default async function PaginaConfiabilidad() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veBalance) redirect('/produccion');
-  const { data, error } = await supabase.rpc('confiabilidad_planta');
+  const [{ data, error }, tardios] = await Promise.all([supabase.rpc('confiabilidad_planta'), leerConciliaciones(supabase)]);
+  const provisionales = new Set(tardios.lista.filter((c) => c.estado === 'pendiente').map((c) => c.silo_id));
   const v = data as Confiabilidad | null;
   const cabecera = (
     <div className="rp-cabecera"><p className="rp-migas"><Link href="/produccion/tablero">Producción</Link> › <span>Confiabilidad</span></p><h1>Confiabilidad de producción e inventarios</h1>
@@ -43,7 +46,7 @@ export default async function PaginaConfiabilidad() {
           <tbody>
             {v.silos.map((x) => { const e = estadoFisico(x); return (
               <tr key={x.silo_id}><td><strong>{x.silo}</strong><small>{x.producto ?? 'Sin producto'}</small></td>
-                <td className="num"><strong>{k(x.teorico_kg)}</strong>{x.exceso_kg ? <small><span className="mz-sello rojo">{s(x.exceso_kg)} sobre su capacidad</span></small> : x.capacidad_kg ? <small>Caben {k(x.capacidad_kg)}</small> : null}</td>
+                <td className="num"><strong>{k(x.teorico_kg)}</strong>{provisionales.has(x.silo_id) ? <small><span className="mz-sello oro">Provisional</span></small> : null}{x.exceso_kg ? <small><span className="mz-sello rojo">{s(x.exceso_kg)} sobre su capacidad</span></small> : x.capacidad_kg ? <small>Caben {k(x.capacidad_kg)}</small> : null}</td>
                 <td><span className={`mz-sello ${e.clase}`}>{e.texto}</span>{x.contado_en ? <small>{fechaHoraBo(x.contado_en)}</small> : null}</td>
                 <td className="num">{k(x.fisico_kg)}</td><td className="num">{k(x.libros_kg)}</td><td className="num">{s(x.diferencia_kg)}{x.diferencia_pct != null ? <small>{Number(x.diferencia_pct).toLocaleString('es-BO')} %</small> : null}</td></tr>); })}
             <tr><td><strong>Sacos y big bags</strong><small>{v.sacos.lotes} lotes con saldo</small></td><td className="num"><strong>{k(v.sacos.teorico_kg)}</strong><small>{k(v.sacos.unidades)} unidades</small></td>
@@ -53,6 +56,8 @@ export default async function PaginaConfiabilidad() {
         </table></div>
         <p className="mz-gris">Cifras en kilogramos. La diferencia queda por investigar: no es merma ni cambia el saldo.</p>
       </section>
+
+      <ConciliacionesConteo {...tardios} />
 
       <section className="mz-tarjeta"><h2>Controles</h2>
         <p className="mz-gris">Toque un control para ver sus casos. El nivel es el propuesto; ninguno se enciende desde aquí.</p>
