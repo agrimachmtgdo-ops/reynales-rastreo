@@ -49,6 +49,8 @@ construir() {
 }
 # La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
 TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+# Inventario, una sola vez: ajusta la reserva y el ajuste del conteo ya definidos arriba.
+TRAS_IA1+=" 20280814000100_inventario_una_sola_vez.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.
