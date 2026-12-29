@@ -109,6 +109,8 @@ for f in migrations/*.sql; do
   # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
   [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
   [[ "$f" == *20280819000100_turnos_respaldo_y_firma.sql ]] && continue
+  # Excepciones de Calidad y salidas por regularizar: ajusta funciones de Calidad y Portería; va al final, con sus pruebas.
+  [[ "$f" == *20280820000100_calidad_excepciones_y_salidas.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3758,6 +3760,20 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280819000100_turnos_respaldo_y_firma.sql
 bash tests/659_his_ext_respaldo.sh "$DB"
+# Calidad obligatoria y salidas sin autorización: aplica, prueba (también con dos guardias a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280820000100_calidad_excepciones_y_salidas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.calidad_salidas_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280820000100_calidad_excepciones_y_salidas.sql
+for t in 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local 581_calidad_en_porteria 651_porteria_aviso_calidad 657_calidad_viaje_iniciado; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/664_salidas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280820000100_calidad_excepciones_y_salidas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.calidad_salidas_antes" - || { echo "FALLÓ: la reversión de Calidad y salidas no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('calidad_autorizados_lista', 'exi_politica_guardar', 'exi__trg_antes_carga', 'vl__lotes_nota', 'exi__salida_pendientes', 'exi__trg_salida',
+    'porteria__excepciones', 'porteria__pendientes', 'porteria_marcar_salida', 'despacho_alarmas_fuentes') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280820000100_calidad_excepciones_y_salidas.sql
+for t in 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

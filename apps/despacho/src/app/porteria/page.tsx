@@ -1,10 +1,15 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { mensajeLectura } from '@/lib/errores';
+import { faltaMigracion, mensajeLectura } from '@/lib/errores';
 import { horaLaPaz } from '@/lib/alarmas';
 import { aQuienLlamar, AVISO_CALIDAD, estadoFuente, luzPorteria, puertaVencida, seLeyo, situacionSalida, textoExcepcion, textoFuente, textoLotes, type AvisosCamion, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
+import AvisoLotes from '@/componentes/AvisoLotes';
+import ExpedienteSalida from '@/componentes/ExpedienteSalida';
+import { FormularioEvidencia, FormularioSalida } from '@/componentes/SalidaIrregular';
+import { antiguedad, comoObjecion, ESTADO_SALIDA, type LoteAntesDeSalir, type SalidaPorRegularizar } from '@/lib/calidadSalidas';
+import { objecionesAntesDeSalir } from '@/lib/calidadSalidasServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +21,10 @@ type CamionPorteria = {
   excepciones?: string[];
   /** Aviso de Calidad y señal de viaje; null si no se pudo leer. */
   avisos?: AvisosCamion | null;
+  /** Qué lote objeta Calidad y qué falta; vacío si nada o si la base aún no lo entrega. */
+  objeciones?: LoteAntesDeSalir[];
+  /** La base ya admite registrar la salida con su hora real. */
+  registra?: boolean;
 };
 
 /** Expediente de una salida que ocurrió sin autorización. */
@@ -31,6 +40,8 @@ type NotaVl = {
 };
 
 const ZONA = 'America/La_Paz';
+/** Pendientes que se muestran al guardia; la lista completa está en el panel. */
+const VISIBLES = 20;
 const dia = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: ZONA });
 function cuando(iso: string | null): string {
   if (!iso) return '—';
@@ -54,18 +65,25 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
   const ids = [...new Set([...camiones, ...encontrados].map((c) => c.asignacion_id))];
-  const [exc, avi, irr] = await Promise.all([
+  const [exc, avi, irr, obj, pen] = await Promise.all([
     ids.length ? supabase.rpc('porteria_excepciones', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
     ids.length ? supabase.rpc('porteria_avisos', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
     supabase.rpc('porteria_irregulares', { p_dias: 30 }),
+    ids.length ? objecionesAntesDeSalir(supabase, ids) : null,
+    supabase.rpc('salidas_irregulares_lista', { p_ver: 'pendientes' }),
   ]);
   const excepcionesDe = new Map(((exc.data ?? []) as { asignacion_id: string; excepciones: string[] }[]).map((e) => [e.asignacion_id, e.excepciones]));
   const avisosDe = new Map(((avi.data ?? []) as AvisosCamion[]).map((a) => [a.asignacion_id, a]));
+  const registra = !pen.error && Array.isArray(pen.data);
+  const pendientes = registra ? pen.data as SalidaPorRegularizar[] : [];
   for (const c of [...camiones, ...encontrados]) {
     c.excepciones = excepcionesDe.get(c.asignacion_id) ?? [];
     c.avisos = avisosDe.get(c.asignacion_id) ?? null;
+    c.objeciones = obj?.get(c.asignacion_id) ?? [];
+    c.registra = registra;
   }
-  const irregulares = (irr.data ?? []) as Irregular[];
+  // Lo que ya está entre los pendientes no se repite en la lista de la alarma.
+  const irregulares = ((irr.data ?? []) as Irregular[]).filter((i) => !pendientes.some((p) => p.asignacion_id === i.asignacion_id));
   // Venta local: cada planta se lee aparte; si una falla, las demás se siguen viendo.
   const lecturaPlantas = await supabase.rpc('vl_plantas_lista');
   const plantas = ((lecturaPlantas.data ?? []) as { unidad_id: string; planta: string; activa: boolean }[]).filter((p) => p.activa);
@@ -75,6 +93,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
     const notas = (data ?? []) as NotaVl[];
     return { ...p, error, notas, estado: estadoFuente(error, notas.length) };
   }));
+  const objecionesNota = await objecionesAntesDeSalir(supabase, [], cargasPlanta.flatMap((p) => p.notas.filter((n) => n.estado === 'cargada').map((n) => n.id)));
   const leida = new Date().toISOString();
   const hora = horaLaPaz(leida);
   const estadoCamiones = estadoFuente(hoy.error, (hoy.data ?? []).length);
@@ -124,7 +143,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
               {!seLeyo(p.estado) && <Falla texto={mensajeLectura(`las ventas locales de ${p.planta}`, p.error)} reintentar={reintentar} />}
               <UltimaLista usuario={usuario} clave={`vl-${p.unidad_id}`} leida={leida} filas={seLeyo(p.estado) ? p.notas.map(recordarNota) : null} />
               {p.estado === 'con_datos' && !p.notas.some(coincide) && <p className="pt-vacio">Ninguna nota de hoy coincide con «{placa}».</p>}
-              {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} />)}
+              {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} objeciones={objecionesNota?.get(n.id) ?? []} registra={registra} />)}
             </div>
           ))}
         </section>
@@ -145,6 +164,21 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
         {salieron.length > 0 && <h3>Salieron hoy ({salieron.length})</h3>}
         {salieron.map((c) => <Fila key={c.asignacion_id} c={c} />)}
       </section>
+
+      {((pen.error && !faltaMigracion(pen.error)) || pendientes.length > 0) && (
+        <section aria-labelledby="pt-pendientes" className="pt-hoy">
+          <h2 id="pt-pendientes">Salidas por regularizar{pendientes.length ? ` (${pendientes.length})` : ''}</h2>
+          {pen.error && <Falla texto={mensajeLectura('las salidas por regularizar', pen.error)} reintentar={reintentar} />}
+          {pendientes.slice(0, VISIBLES).map((s) => (
+            <details key={s.id ?? s.asignacion_id} className="pt-irregular">
+              <summary><strong>{s.placa ?? 'Sin placa'}</strong> · {s.calculada ? 'Sin registro' : ESTADO_SALIDA[s.estado]} · {antiguedad(s.dias)}{!s.calculada && s.evidencias.length === 0 ? ' · falta evidencia' : ''}</summary>
+              <ExpedienteSalida s={s} />
+              {s.id ? <FormularioEvidencia id={s.id} /> : s.asignacion_id ? <FormularioSalida asignacion={s.asignacion_id} desde={s.desde} hasta={s.hasta} anterior={s.origen === 'anterior'} /> : null}
+            </details>
+          ))}
+          {pendientes.length > VISIBLES && <p className="pt-vacio">Se muestran {VISIBLES} de {pendientes.length}. Las demás están en el panel, en «Salidas por regularizar».</p>}
+        </section>
+      )}
 
       {(irr.error || irregulares.length > 0) && (
         <section aria-labelledby="pt-irregulares" className="pt-hoy">
@@ -195,7 +229,7 @@ function Acciones({ c }: { c: CamionPorteria }) {
   const soloApp = c.faltantes.length > 0 && c.faltantes.every((f) => f.startsWith('Aplicación'));
   const cargaCerrada = !c.faltantes.includes('Cierre de carga');
   if (c.salida) return null;
-  if (c.avisos?.viaje_sin_puerta && puertaVencida(c.avisos.viaje)) return <p className="pt-registros">Ya no se marca aquí: avise a Logística para que confirme la hora real de salida.</p>;
+  if (c.avisos?.viaje_sin_puerta && puertaVencida(c.avisos.viaje)) return <p className="pt-registros">Ya no se marca aquí: {c.registra ? 'regístrela con su hora real en «Salidas por regularizar».' : 'avise a Logística para que confirme la hora real de salida.'}</p>;
   return (
     <div className="pt-acciones">
       {!c.llegada && !c.avisos?.viaje_sin_puerta && (
@@ -216,6 +250,9 @@ function Acciones({ c }: { c: CamionPorteria }) {
           <span hidden />
         </FormularioAccion>
       ) : null}
+      {c.registra && (c.llegada || cargaCerrada || c.avisos?.viaje_sin_puerta) && (
+        <details className="pt-ya-salio"><summary>Ya salió hace rato: registrar con su hora</summary><FormularioSalida asignacion={c.asignacion_id} desde={c.avisos?.carga ?? c.llegada} /></details>
+      )}
     </div>
   );
 }
@@ -223,6 +260,7 @@ function Acciones({ c }: { c: CamionPorteria }) {
 /** Aviso de Calidad: advierte y no impide la salida. En un camión que ya salió, dice con qué aviso salió. */
 function AvisoCalidad({ c }: { c: CamionPorteria }) {
   const calidad = c.avisos?.calidad ?? [];
+  if (!c.salida && c.objeciones?.length) return <AvisoLotes titulo={c.objeciones.some((o) => o.impide) ? 'No puede salir: falta Calidad' : AVISO_CALIDAD} objeciones={c.objeciones.map(comoObjecion)} />;
   if (calidad.length === 0) return null;
   return (
     <p className="pt-aviso" role="note">
@@ -291,10 +329,11 @@ function Fila({ c }: { c: CamionPorteria }) {
 }
 
 /** Una nota de venta local: verde si está cargada (puede salir), rojo si falta el cobro o la carga. */
-function FilaVentaLocal({ n }: { n: NotaVl }) {
-  const estado = n.estado === 'salio' ? 'salio' : n.estado === 'cargada' ? 'verde' : 'rojo';
+function FilaVentaLocal({ n, objeciones, registra }: { n: NotaVl; objeciones: LoteAntesDeSalir[]; registra: boolean }) {
+  const impide = objeciones.some((o) => o.impide);
+  const estado = n.estado === 'salio' ? 'salio' : n.estado === 'cargada' ? (impide ? 'rojo' : objeciones.length ? 'ambar' : 'verde') : 'rojo';
   const texto = n.estado === 'salio' ? `Salió ${cuando(n.salida_en)}`
-    : n.estado === 'cargada' ? 'Puede salir'
+    : n.estado === 'cargada' ? (impide ? 'No puede salir: falta Calidad' : objeciones.length ? 'Puede salir con la excepción de Gerencia' : 'Puede salir')
     : n.estado === 'lista' ? 'No puede salir: falta cargar en almacén' : 'No puede salir: falta el cobro';
   const productos = (n.lineas ?? []).map((l) => `${l.sacos} ${l.producto}`).join(' · ');
   return (
@@ -305,6 +344,7 @@ function FilaVentaLocal({ n }: { n: NotaVl }) {
         <span>{n.codigo}{n.placa ? ` · ${n.cliente}` : ''}{n.conductor ? ` · ${n.conductor}` : ''}</span>
         <span>{productos}</span>
         <span className="pt-fila-estado">{texto}</span>
+        <AvisoLotes titulo="Calidad" objeciones={objeciones.map(comoObjecion)} />
       </div>
       {n.estado === 'cargada' && (
         <div className="pt-acciones">
@@ -312,6 +352,7 @@ function FilaVentaLocal({ n }: { n: NotaVl }) {
             <label>Placa<input name="placa" defaultValue={n.placa ?? ''} required maxLength={12} autoCapitalize="characters" /></label>
             <label>Conductor o quien retira<input name="conductor" defaultValue={n.conductor ?? ''} required maxLength={80} /></label>
           </FormularioAccion>
+          {registra && <details className="pt-ya-salio"><summary>Ya salió sin marcar: registrar con su hora</summary><FormularioSalida nota={n.id} placa={n.placa} conductor={n.conductor} /></details>}
         </div>
       )}
     </div>

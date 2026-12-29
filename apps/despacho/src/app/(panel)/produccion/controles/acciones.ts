@@ -41,3 +41,16 @@ export async function autorizarCalidad(autoriza: boolean, _: Resultado | null, f
   revalidatePath('/produccion/controles');
   return { ok: true, mensaje: autoriza ? 'Persona autorizada para dictaminar.' : 'Autorización retirada. Lo que ya dictaminó sigue valiendo.' };
 }
+
+/** ADMINISTRADOR: designa al titular o al suplente de Calidad. Un cargo ocupado no se reemplaza solo. */
+export async function asignarCargo(cargo: 'titular' | 'suplente', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = String(f.get('motivo') ?? '').trim(), usuario = String(f.get('usuario') ?? '');
+  if (!usuario) return { ok: false, mensaje: 'Elija a la persona.', campo: 'usuario' };
+  if (motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo: queda con su nombre.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('calidad_cargo_asignar', { p_usuario: usuario, p_cargo: cargo, p_motivo: motivo.slice(0, 300) });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/produccion/controles');
+  revalidatePath('/existencias');
+  return { ok: true, mensaje: `${cargo === 'titular' ? 'Titular' : 'Suplente'} de Calidad designado.` };
+}

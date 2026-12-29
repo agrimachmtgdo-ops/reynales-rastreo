@@ -52,3 +52,6 @@
 .pt-fila.ambar .pt-fila-estado { color: var(--aviso-texto); font-weight: 600; }
 .pt-aviso { display: flex; flex-direction: column; margin: 6px 0; padding: 8px 12px; border-left: 4px solid var(--ambar-borde); border-radius: 6px; background: var(--ambar-suave); color: var(--aviso-texto); font-size: 14px; overflow-wrap: anywhere; }
 .pt-registros { color: var(--gris); font-size: 13px; }
+/* Registro de una salida que ya ocurrió, con su hora real. */
+.pt-ya-salio { flex-basis: 100%; }
+.pt-ya-salio > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--c-marca, #5a371b); font-weight: 600; }

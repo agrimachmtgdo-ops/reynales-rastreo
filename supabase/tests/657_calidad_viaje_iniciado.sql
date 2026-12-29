@@ -103,11 +103,16 @@ rollback to cargado; reset role;
 -- El control de crédito y peso no cambia: sigue viéndose solo antes de iniciar el viaje.
 update public.configuracion set valor = 'true' where clave = 'erp_control_despacho';
 select pg_temp.verificar(public.porteria__pendientes(:'a1') = '{}', 'crédito y peso no se agregan a un viaje iniciado');
--- En ruta el producto ya no está en planta: la puerta se marca como hoy, y queda el aviso.
+-- En ruta el producto ya no está en planta. Desde 20280820000100, con el control encendido y el lote sin liberar, la puerta pide el motivo: no se da por autorizada.
 update public.configuracion set valor = 'false' where clave = 'erp_control_despacho';
 update public.exi_politica set calidad_obligatoria = true;
 select public.aplicar_etapa(:'a1', 'en_ruta', 'sistema', now() - interval '10 minutes', '{}') \g /dev/null
 select pg_temp.como(:'gua'); set role authenticated;
+select to_regclass('public.salidas_irregulares') is not null as con_salidas \gset
+\if :con_salidas
+select pg_temp.verificar(pg_temp.error_de(format('select public.porteria_marcar_salida(%L)', :'a1')) like 'Falta: Calidad: lote L-657%' and not public.porteria_marcar_salida(:'a1', 'Se fue antes de marcar la puerta'), 'en ruta y sin liberar queda sin autorización');
+\else
 select pg_temp.verificar((select puede_salir from public.porteria_camiones(null) where asignacion_id = :'a1') and public.porteria_marcar_salida(:'a1'), 'en ruta no se pide motivo');
+\endif
 reset role;
 rollback;
