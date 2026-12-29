@@ -54,6 +54,8 @@ TRAS_IA1+=" 20280813000100_cancelar_turno.sql"
 # La operación de turno usa el conteo detallado, el origen de la soya y las revisiones de turno.
 TRAS_IA1+=" 20280813000200_operacion_turno.sql"
 TRAS_IA1+=" 20280813000300_cancelar_con_operacion.sql"
+# Inventario, una sola vez: ajusta la reserva y el ajuste del conteo ya definidos arriba.
+TRAS_IA1+=" 20280814000100_inventario_una_sola_vez.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

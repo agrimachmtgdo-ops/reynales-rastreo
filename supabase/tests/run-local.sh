@@ -101,6 +101,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280731000100_silos_espacio_planificacion.sql ]] && continue
   # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
   [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
+  [[ "$f" == *20280814000100_inventario_una_sola_vez.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3688,6 +3689,17 @@ bash tests/641_his_ext_simultaneo.sh "$DB"
 bash tests/643_his_ext_mismo_dia.sh "$DB"
 bash tests/644_operacion_horas_origen.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Inventario, una sola vez: aplica, prueba también con dos sesiones, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280814000100_inventario_una_sola_vez (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.inventario_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280814000100_inventario_una_sola_vez.sql
+bash tests/645_existencias_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/646_inventario_una_sola_vez.sql
+bash tests/647_dictamen_his_ext_permisos.sh "$DB"
+for t in 604_silos_harina_conteo_reparto 630_conteo_registros_tardios 632_respaldo_ajustes_vaciado_corte; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280814000100_inventario_una_sola_vez.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.inventario_antes" - || { echo "FALLÓ: la reversión de inventario no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280814000100_inventario_una_sola_vez.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
 DB_SUPABASE="${DB}_como_supabase"
