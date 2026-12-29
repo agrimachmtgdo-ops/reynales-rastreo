@@ -61,9 +61,12 @@ begin
   return v;
 end $$;
 select pg_temp.lote('P66-LIB', :'prod') as lib, pg_temp.lote('P66-ANA', :'prod', 'en_analisis') as ana, pg_temp.lote('P66-RET', :'prod', 'retenido') as ret, pg_temp.lote('P66-REC', :'prod', 'rechazado') as rec, pg_temp.lote('P66-VEN', :'prod', 'liberado', 'saco_50', -1) as ven \gset
+-- Con sus requisitos sanitarios cumplidos: a los lotes sin liberar solo les falta el dictamen.
+insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) select id, 'laboratorio', 'Laboratorio de prueba 66', 'INF-66', '{}' from public.lotes_producidos where codigo like 'P66-%';
 -- Venta local pagada, lista para cargar.
 insert into public.productos (nombre, presentacion) values ('Harina local 66', 'Sacos de 40 kg') returning id as ploc \gset
 select pg_temp.lote('P66-LOC', :'ploc', 'liberado', 'saco_40') as loc \gset
+insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'loc', 'laboratorio', 'Laboratorio de prueba 66', 'INF-66', '{}');
 insert into public.terceros (nombre, documento) values ('Comprador de prueba 66', '6600066') returning id as ter \gset
 select id as uni from public.unidades_negocio where nombre = 'Yacuiba' \gset
 create function pg_temp.nota(p_codigo text, p_uni uuid, p_ter uuid, p_prod uuid) returns uuid language plpgsql as $$

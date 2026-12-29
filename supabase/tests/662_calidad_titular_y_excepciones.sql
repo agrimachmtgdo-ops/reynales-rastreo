@@ -80,7 +80,7 @@ select pg_temp.como(:'ger');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'bien'::jsonb - 'condiciones')) like '%condiciones%', 'exige condiciones');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'bien'::jsonb - 'referencia')) like '%documento%', 'exige evidencia o referencia');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'bien'::jsonb - 'vence_en')) like '%hasta cuándo%', 'exige vencimiento');
-select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', jsonb_set(:'bien', '{vence_en}', to_jsonb(now() + interval '8 days')))) like '%siete días%', 'siete días como máximo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', jsonb_set(:'bien', '{vence_en}', to_jsonb(now() + interval '8 days')))) like '%como máximo%', 'el plazo tiene un máximo (siete días; 24 horas desde 20280825000100)');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'bien'::jsonb || '{"evidencia": "excepciones-calidad/no-existe.pdf"}')) like '%no se subió bien%', 'el archivo citado debe existir');
 select pg_temp.verificar(pg_temp.error_de(format('select public.porteria_marcar_salida(%L)', :'a1')) like 'P0001 Falta: Calidad: lote P66-ANA%', 'una solicitud sin decidir no autoriza nada');
 select public.calidad_excepcion_decidir(:'x1', true, :'bien');

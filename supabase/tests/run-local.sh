@@ -119,6 +119,8 @@ for f in migrations/*.sql; do
   # Cotizaciones · mes de las perdidas y vencidas: se aplica al final, con sus pruebas.
   [[ "$f" == *20280823000100_cotizaciones_vencidas.sql ]] && continue
   [[ "$f" == *20280824000100_conteo_y_registros_tardios.sql ]] && continue
+  # Cuarta ronda · Calidad con una sola regla: continúa 20280820000100; se aplica al final, con su reversión.
+  [[ "$f" == *20280825000100_calidad_regla_unica.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3844,6 +3846,21 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
 "${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+# Cuarta ronda · Calidad con una sola regla: aplica, prueba (también con dos sesiones a la vez y con los cuatro estados de los interruptores), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280825000100_calidad_regla_unica (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.calidad_regla_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280825000100_calidad_regla_unica.sql
+for t in 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local 609_calidad_salida_venta_local; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/678_calidad_regla_simultanea.sh "$DB"
+bash tests/679_calidad_interruptor_migracion.sh "$DB"
+bash tests/664_salidas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280825000100_calidad_regla_unica.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.calidad_regla_antes" - || { echo "FALLÓ: la reversión de la regla única de Calidad no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('calidad__causa', 'calidad__excepcion', 'calidad__excepcion_fija', 'calidad__excepcion_json', 'requisitos_liberar', 'requisitos_liberar_base', 'calidad__usar_excepcion', 'calidad_activacion', 'calidad_antes_de_salir', 'calidad_excepcion_decidir', 'calidad_excepcion_pedir', 'calidad_excepciones_lista', 'calidad_lotes_por_cargar', 'cambiar_estado_lote', 'cargar_lote_producido', 'decidir_lote', 'exi__lotes', 'exi__salida_pendientes', 'exi__trg_antes_carga', 'exi__trg_lote_a_mano', 'exi__trg_salida', 'exi_calidad_obligatoria', 'exi_retencion_decidir', 'fijar_lotes_bloquear_no_liberado', 'his_ext_dictaminar', 'lotes_bloquear_no_liberado', 'registrar_lote_producido', 'registrar_rojo_fenol', 'sincronizar_sacos_silo', 'vl__lotes_nota') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280825000100_calidad_regla_unica.sql
+"${PSQL[@]}" -d "$DB" -f tests/676_calidad_regla_unica.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
