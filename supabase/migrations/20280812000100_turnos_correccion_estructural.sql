@@ -66,11 +66,12 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
    where e.turno_id = p_turno and e.tipo = 'parada' and e.anulado_en is null and (e.parada_inicio is null or e.parada_fin is null or e.detalle @> '[{"fin_supuesto": true}]')
 $$;
 
+-- En producción varias de estas funciones tienen fines de línea de Windows: se comparan y se guardan sin ellos. El texto es el mismo.
 do $do$
 declare r text[]; v text;
 begin
   -- La duración de cada extrusora usa esa unión.
-  v := pg_get_functiondef('public.horas_equipos_turno(uuid)'::regprocedure);
+  v := replace(pg_get_functiondef('public.horas_equipos_turno(uuid)'::regprocedure), chr(13), '');
   foreach r slice 1 in array array[
     array[$a$  with par as (
     select e.equipo_id,
@@ -87,7 +88,7 @@ begin
   end loop;
   execute v;
   -- Y las horas que se proponen con arranque y parada, también.
-  v := pg_get_functiondef('public.fijar_horas_efectivas_turno(uuid, jsonb)'::regprocedure);
+  v := replace(pg_get_functiondef('public.fijar_horas_efectivas_turno(uuid, jsonb)'::regprocedure), chr(13), '');
   r := array[$a$      select coalesce(sum(case when ev.parada_inicio is null then coalesce(ev.minutos, 0)
                                else greatest(0, extract(epoch from least(coalesce(ev.parada_fin, v_par), v_par) - greatest(ev.parada_inicio, v_arr)) / 60) end), 0)
         into v_det from public.eventos_turno ev
@@ -636,7 +637,7 @@ $a$, $a$  v_hoy date := (now() at time zone 'America/La_Paz')::date;
   v_declarar uuid[] := (select coalesce(array_agg((x ->> 'turno_id')::uuid), '{}') from jsonb_array_elements(public.his_ext_por_declarar()) x where x ->> 'estado' = 'cerrado');
 $a$])
   ) z(f, r) loop
-    v := pg_get_functiondef(f::regprocedure);
+    v := replace(pg_get_functiondef(f::regprocedure), chr(13), '');
     if (length(v) - length(replace(v, r[1], ''))) / length(r[1]) <> 1 then raise exception '% no es la esperada: %', f, left(r[1], 80); end if;
     execute replace(v, r[1], r[2]);
   end loop;

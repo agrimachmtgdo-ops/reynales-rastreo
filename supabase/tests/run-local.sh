@@ -3641,7 +3641,13 @@ bash tests/641_his_ext_simultaneo.sh "$DB"
 for t in 594_his_ext_por_registro 596_his_ext_provisional 613_revision_turno_hise; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 "${PSQL[@]}" -d "$DB" -f revertir/20280812000100_turnos_correccion_estructural.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.turnos_02b_antes" - || { echo "FALLÓ: la reversión de la corrección estructural no dejó la base como estaba"; exit 1; }
+# Segunda aplicación como en producción, donde varias de estas funciones tienen fines de línea de Windows.
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('horas_equipos_turno', 'fijar_horas_efectivas_turno', 'controles_cierre_turno', 'alertas_rojas_turno_interna',
+    'his_ext__declarar', 'registrar_his_ext_turno', 'registrar_evento_turno_base', 'cerrar_paradas_abiertas', 'terminar_parada', 'decidir_lote', 'confiabilidad_planta')
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
+bash tests/640_turnos_correccion_estructural.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
