@@ -29,7 +29,8 @@ sembrar() {
     excepciones) hasta 662_calidad_titular_y_excepciones.sql '^-- Anulada, vencida'; echo "set role authenticated; select pg_temp.como(:'gua'); select public.porteria_marcar_salida(:'a1'); reset role;" ;;
     salidas)     hasta 663_salidas_irregulares.sql '^-- Gerencia que marca' | sed 's/rollback to inicio;//' ;;
     reservas)    cat "$AQUI/666_reservas_y_pedidos_cerrados.sql" ;;
-    ultimo_saco) cat "$AQUI/668_ultimo_saco_peso_real.sql" ;;
+    # Desde la 20280826000100 un bulto puede pesar su nominal o más: la 668 afirma lo contrario.
+    ultimo_saco) if [[ "$HASTA" < 20280826000100 ]]; then cat "$AQUI/668_ultimo_saco_peso_real.sql"; else cat "$AQUI/680_ultimo_saco_igual_o_superior.sql"; fi ;;
     cotizaciones) cat "$AQUI/672_cotizaciones_mes_de_cierre.sql" ;;
     conteo)      hasta 674_conteo_y_registros_tardios.sql '^-- ═════ 2 ·' ;;
     cobro_mismo_dia) hasta 670_cobro_rechazado_periodo_cerrado.sql '^-- ===== El mes pasado'

@@ -16,6 +16,8 @@ declare t text; v_n bigint; v_h numeric;
 begin
   truncate prueba689.filas, prueba689.importes, prueba689.copias;
   for t in select tablename from pg_tables where schemaname = 'public' loop execute format('insert into prueba689.filas select %L, to_jsonb(x) from public.%I x', t, t); end loop;
+  -- Revertir la 20280827000100 apaga su tipo de alarma a propósito (no lo borra): es configuración, no historial.
+  delete from prueba689.filas where tabla = 'alarma_tipos' and fila ->> 'tipo' = 'conteo_tardio_excede';
   insert into prueba689.importes select * from prueba689.importes_ahora();
   for t in select tablename from pg_tables where schemaname = 'respaldos' loop
     execute format('select count(*), coalesce(sum(hashtextextended(x::text, 0)), 0) from respaldos.%I x', t) into v_n, v_h; insert into prueba689.copias values (t, v_n, v_h);
@@ -38,6 +40,7 @@ begin
     create temp table if not exists ahora (fila jsonb); truncate ahora;
     select coalesce(array_agg(attname::text), '{}') into v_cols from pg_attribute where attrelid = to_regclass(format('public.%I', t.tabla)) and attnum > 0 and not attisdropped;
     if v_cols <> '{}' then execute format('insert into ahora select to_jsonb(x) from public.%I x', t.tabla); end if;
+    if t.tabla = 'alarma_tipos' then delete from ahora where fila ->> 'tipo' = 'conteo_tardio_excede'; end if;
     select coalesce(array_agg(k), '{}') into v_quitadas from (select distinct jsonb_object_keys(fila) k from (select fila from prueba689.filas where tabla = t.tabla limit 1) z) q where not k = any (v_cols);
     create temp table if not exists antes (fila jsonb, corta jsonb); truncate antes;
     insert into antes select fila, fila - v_quitadas from prueba689.filas where tabla = t.tabla;
@@ -72,7 +75,8 @@ declare c record; v_cols text; v_n bigint; v_t bigint := 0; o text;
 begin
   perform set_config('session_replication_role', 'replica', true);
   for c in select tablename, (regexp_match(obj_description(format('respaldos.%I', tablename)::regclass), 'copia de public\.(\S+)'))[1] as tabla from pg_tables
-            where schemaname = 'respaldos' and obj_description(format('respaldos.%I', tablename)::regclass) like 'Reversión%' order by right(tablename, 20) desc loop
+            where schemaname = 'respaldos' and obj_description(format('respaldos.%I', tablename)::regclass) like 'Reversión%'
+            order by right(tablename, 20) desc loop
     -- Solo las tablas que estas migraciones crean: vuelven vacías.
     continue when c.tabla is null or to_regclass('public.' || c.tabla) is null or c.tabla in ('turnos_planta', 'turnos_historial', 'erp_cobros', 'cotizaciones', 'configuracion', 'calidad_autorizados', 'controles_produccion', 'controles_produccion_historial');
     execute format('select count(*) from public.%I', c.tabla) into v_n; continue when v_n > 0;
@@ -80,7 +84,8 @@ begin
     o := case when exists (select 1 from pg_attribute where attrelid = format('public.%I', c.tabla)::regclass and attidentity = 'a') then 'overriding system value' else '' end;
     execute format('insert into public.%I (%s) %s select %s from respaldos.%I', c.tabla, v_cols, o, v_cols, c.tablename);
     get diagnostics v_n = row_count; v_t := v_t + v_n;
-    execute format('select count(*) from (select to_jsonb(x) from public.%I x except select fila from prueba689.filas where tabla = %L) q', c.tabla, c.tabla) into v_n;
+    -- Contra la copia, que «comprobar» ya cotejó con el original; la tabla puede traer además columnas añadidas después.
+    execute format('select count(*) from public.%I x where not exists (select 1 from respaldos.%I k where to_jsonb(x) @> to_jsonb(k))', c.tabla, c.tablename) into v_n;
     if v_n > 0 then raise exception 'FALLÓ · % no vuelve igual desde su copia', c.tabla; end if;
   end loop;
   perform set_config('session_replication_role', 'origin', true);

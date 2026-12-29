@@ -96,7 +96,12 @@ select jsonb_build_object('motivo', 'Análisis conforme, falta la firma', 'condi
 select pg_temp.como(:'ger');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'datos')) like '42501 Usted figura en el personal%nadie autoriza una excepción para su propia producción. Puede hacerlo Persona Geb66%', 'el gerente que trabajó en el turno no autoriza la excepción de ese lote');
 select pg_temp.como(:'adm');
-select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'datos')) like '42501 Usted fue jefe%', 'ni el administrador que fue jefe');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'datos')) like '42501 La excepción la decide Gerencia%', 'administrar el sistema no alcanza para autorizar');
+reset role; savepoint cargo_gg;
+insert into public.erp_cargos (usuario_id, cargo) values (:'adm', 'gerente_general');
+set role authenticated; select pg_temp.como(:'adm');
+select pg_temp.verificar(public.calidad__decide_excepcion() and pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'datos')) like '42501 Usted fue jefe%', 'el Gerente General decide, pero tampoco la de su propia producción');
+reset role; rollback to cargo_gg; set role authenticated;
 select pg_temp.como(:'geb');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'datos')) is null, 'otra persona de Gerencia sí');
 reset role; rollback to base;

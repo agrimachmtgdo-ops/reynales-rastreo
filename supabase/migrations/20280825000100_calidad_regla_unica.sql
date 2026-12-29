@@ -23,6 +23,9 @@ create or replace function public.exi_calidad_obligatoria() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select calidad_obligatoria from public.exi_politica), false)
 $$;
+-- La excepción la autoriza Gerencia: el Gerente General o el perfil de Gerencia. Administrar el sistema no alcanza.
+create or replace function public.calidad__decide_excepcion() returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$ select public.erp_es_gg() or public.tiene_perfil('gerencia') $$;
 create or replace function public.lotes_bloquear_no_liberado() returns boolean
 language sql stable security definer set search_path = public as $$
   select public.exi_calidad_obligatoria()
@@ -196,7 +199,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
       select u.nombre || coalesce(' (' || a.cargo || ' de Calidad)', '') as nombre, case a.cargo when 'titular' then 0 when 'suplente' then 1 else 2 end as orden
         from public.usuarios u left join public.calidad_autorizados a on a.usuario_id = u.id and a.retirado_en is null
        where u.activo and u.id is distinct from auth.uid()
-         and case p_que when 'excepcion' then u.rol = 'administrador' or 'gerencia' = any (u.perfiles) when 'dictaminar' then a.id is not null else a.cargo is not null end
+         and case p_que when 'excepcion' then 'gerencia' = any (u.perfiles) or exists (select 1 from public.erp_cargos g where g.usuario_id = u.id and g.cargo = 'gerente_general') when 'dictaminar' then a.id is not null else a.cargo is not null end
          and (p_que = 'excepcion' or u.rol = 'administrador' or u.perfiles && array['administrador', 'produccion', 'almacen', 'logistica'])
          and public.calidad__produjo(p_lote, u.id) is null order by 2, 1 limit 4) q),
     case p_que when 'excepcion' then 'otra persona de Gerencia que no haya trabajado en ese lote' when 'dictaminar' then 'otra persona autorizada para Calidad que no haya trabajado en ese lote: la autoriza el administrador'

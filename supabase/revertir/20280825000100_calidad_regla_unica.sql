@@ -174,6 +174,8 @@ CREATE OR REPLACE FUNCTION public.lotes_bloquear_no_liberado()
 AS $function$
   select coalesce((select (valor #>> '{}')::boolean from public.configuracion where clave = 'lotes_bloquear_no_liberado'), false)
 $function$;
+create or replace function public.calidad__decide_excepcion() returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$ select public.tiene_perfil('gerencia') or public.es_administrador() $$;
 CREATE OR REPLACE FUNCTION public.exi_calidad_obligatoria()
  RETURNS boolean
  LANGUAGE sql
