@@ -1,4 +1,6 @@
 -- Revierte 20280818000100: lo que falta de Calidad vuelve a informarse solo en «programado».
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
 CREATE OR REPLACE FUNCTION public.porteria__pendientes(p_asignacion uuid)
  RETURNS text[]
  LANGUAGE plpgsql
@@ -20,3 +22,4 @@ begin
     case when (j ->> 'credito_requiere')::boolean and not (j ->> 'credito_autorizado')::boolean then 'Autorización de crédito' end,
     case when (j ->> 'peso_requiere')::boolean and not (j ->> 'peso_autorizado')::boolean then 'Diferencia de peso sin resolver' end], null) || v_calidad;
 end $function$;
+commit;

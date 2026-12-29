@@ -1,6 +1,40 @@
--- Revierte 20280822000100_cobro_rechazado_periodo_cerrado.sql. No borra cobros ni aplicaciones. Se pierden la fecha efectiva, la
--- referencia y el autor de los rechazos: un cobro revertido pasa a contarse el día en que se registró el rechazo, y uno que se
--- rechazó el mismo día en que se confirmó, aunque fuera de un mes cerrado, deja de mostrar su ingreso. Revise esos casos antes.
+-- Revierte 20280822000100_cobro_rechazado_periodo_cerrado.sql. No borra cobros ni aplicaciones. La fecha efectiva, la referencia del banco y quién
+-- registró cada rechazo pasan a «respaldos». Con las reglas anteriores un cobro revertido cuenta el día en que se registró el rechazo, y uno de un
+-- mes cerrado rechazado el mismo día en que se confirmó pierde su ingreso: si eso cambiara un saldo, una caja o un mes cerrado, la reversión se
+-- detiene entera. En ese caso se dejan puestas esta migración y 20280817000100: las demás se revierten igual y el sitio anterior funciona con ellas.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
+-- Copia íntegra en «respaldos» antes de quitar algo: una tabla nueva por reversión (fecha y hora), sin acceso para los usuarios, comparada fila por fila.
+create schema if not exists respaldos;
+revoke all on schema respaldos from public, anon, authenticated;
+create or replace function pg_temp.respaldar(p_tabla text, p_filtro text default 'true', p_columnas text default '*') returns void language plpgsql as $r$
+declare v_copia text := left(p_tabla, 42) || '_' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'); v_n bigint; v_h numeric; v_n2 bigint; v_h2 numeric;
+begin
+  execute format('lock table public.%I in access exclusive mode', p_tabla);
+  execute format('create table respaldos.%I as select %s from public.%I where %s', v_copia, p_columnas, p_tabla, p_filtro);
+  execute format('alter table respaldos.%I enable row level security', v_copia);
+  execute format('revoke all on respaldos.%I from public, anon, authenticated', v_copia);
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from (select %s from public.%I where %s) t', p_columnas, p_tabla, p_filtro) into v_n, v_h;
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from respaldos.%I t', v_copia) into v_n2, v_h2;
+  if v_n <> v_n2 or v_h <> v_h2 then raise exception 'La copia de % no coincide con el original: no se cambió nada.', p_tabla; end if;
+  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280822000100 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
+end $r$;
+select pg_temp.respaldar('erp_cobros', 'num_nonnulls(rechazo_fecha, rechazo_referencia, rechazado_por) > 0', 'id, numero, estado, motivo, confirmado_en, rechazado_en, rechazo_fecha, rechazo_referencia, rechazado_por');
+create temp table respaldos_cobros on commit drop as select k.numero from public.erp_cobros k where k.estado = 'rechazado' and k.confirmado_en is not null and k.rechazado_en is not null;
+-- Los importes de cada cuenta por día, los saldos de hoy y de cada mes firmado o cerrado, y la caja de ventas locales: tienen que quedar iguales.
+create or replace function pg_temp.importes() returns table (que text, v numeric) language sql as $h$
+  select 'cuenta ' || m.cuenta_id || ' ' || m.fecha, sum(m.monto) from public.erp__movimientos() m group by 1
+  union all
+  select 'saldo ' || c.f || ' ' || concat_ws(' ', p.rubro, p.lado, p.moneda, p.origen_tipo, p.origen_id), sum(p.saldo)
+    from (select public.erp__hoy() as f union select (m.mes + interval '1 month - 1 day')::date from public.erp_meses m where m.estado in ('firmado_jefe', 'cerrado')) c
+    cross join lateral public.fin__partidas(c.f) p group by 1
+  union all
+  select 'cambio ' || m.mes, (public.erp__cierre_paquete(m.mes) ->> 'dif_cambio_bs')::numeric from public.erp_meses m where m.estado in ('firmado_jefe', 'cerrado')
+  union all
+  select 'caja local ' || q.unidad_id || ' ' || q.fecha, public.vl__efectivo_dia(q.unidad_id, q.fecha)
+    from (select distinct n.unidad_id, k.fecha from public.vl_notas n join public.erp_cobros k on k.id = n.cobro_id where k.estado = 'rechazado') q
+$h$;
+create temp table importes_antes on commit drop as select que, sum(v) as v from pg_temp.importes() group by que having sum(v) <> 0;
 do $do$
 declare
   r record;
@@ -119,4 +153,15 @@ AS $function$
                    and k.confirmado_en is not null
               then (k.rechazado_en at time zone 'America/La_Paz')::date end
 $function$;
+do $$
+declare v_n bigint; v_cobros text;
+begin
+  select count(*) into v_n from (select que, sum(v) as v from pg_temp.importes() group by que having sum(v) <> 0) d full join importes_antes a using (que) where a.v is distinct from d.v;
+  if v_n > 0 then
+    select string_agg('C-' || numero, ', ' order by numero) into v_cobros from respaldos_cobros;
+    raise exception 'Volver atrás cambiaría importes ya registrados de caja, de clientes o de meses cerrados (% diferencias). No se cambió nada. Cobros rechazados después de confirmarse: %. Deje puesta esta migración y vuelva atrás solo el sitio (docs/REVERSION-ESTABILIZACION.md).',
+      v_n, coalesce(v_cobros, 'ninguno');
+  end if;
+end $$;
 alter table public.erp_cobros drop constraint erp_cobros_rechazo_fecha, drop column rechazo_fecha, drop column rechazo_referencia, drop column rechazado_por;
+commit;
