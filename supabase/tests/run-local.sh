@@ -108,6 +108,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
   # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
   [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
+  # Reservas una sola vez y pedidos cerrados (3C), y peso real del último saco: van al final, con sus pruebas y su reversión.
+  [[ "$f" == *20280821000100_reservas_y_pedidos_cerrados.sql ]] && continue
+  [[ "$f" == *20280821000200_ultimo_saco_peso_real.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3742,6 +3745,31 @@ for t in 651_porteria_aviso_calidad 657_calidad_viaje_iniciado 581_calidad_en_po
 "${PSQL[@]}" -d "$DB" -f revertir/20280818000100_porteria_calidad_viaje_iniciado.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_viaje_antes" - || { echo "FALLÓ: la reversión de Portería con el viaje iniciado no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+# Reservas una sola vez y pedidos cerrados que no reviven reservas: aplica, prueba, revierte (la base queda igual), vuelve a aplicar y comprueba que también entra con saltos de línea de Windows.
+echo "→ 20280821000100_reservas_y_pedidos_cerrados (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.reserva3c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000100_reservas_y_pedidos_cerrados.sql
+"${PSQL[@]}" -d "$DB" -f tests/666_reservas_y_pedidos_cerrados.sql
+bash tests/667_reservas_simultaneas.sh "$DB"
+bash tests/645_existencias_simultaneas.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/646_inventario_una_sola_vez.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280821000100_reservas_y_pedidos_cerrados.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.reserva3c_antes" - || { echo "FALLÓ: la reversión de 20280821000100_reservas_y_pedidos_cerrados no dejó la base como estaba"; exit 1; }
+{ echo "begin;"; echo "do \$\$ declare r record; begin for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('exi_reservar', 'cargar_lote_producido', 'guardar_lote', 'quitar_lote', 'exi__trg_despues_mov', 'recalcular_estado_pedido', 'reg_pedido_anular') and prosrc !~ chr(13) loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$;"
+  grep -v '^\(begin\|commit\);$' migrations/20280821000100_reservas_y_pedidos_cerrados.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" > /dev/null || { echo "FALLÓ: 20280821000100_reservas_y_pedidos_cerrados no entra sobre funciones con saltos de línea de Windows"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000100_reservas_y_pedidos_cerrados.sql
+# Peso real del último saco: aplica, prueba, revierte (la base queda igual), vuelve a aplicar y comprueba que también entra con saltos de línea de Windows.
+echo "→ 20280821000200_ultimo_saco_peso_real (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.saco3c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000200_ultimo_saco_peso_real.sql
+"${PSQL[@]}" -d "$DB" -f tests/668_ultimo_saco_peso_real.sql
+bash tests/669_ultimo_saco_simultaneo.sh "$DB"
+for t in 646_inventario_una_sola_vez 666_reservas_y_pedidos_cerrados; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280821000200_ultimo_saco_peso_real.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.saco3c_antes" - || { echo "FALLÓ: la reversión de 20280821000200_ultimo_saco_peso_real no dejó la base como estaba"; exit 1; }
+{ echo "begin;"; echo "do \$\$ declare r record; begin for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cargar_lotes_camion', 'cargar_lote_producido', 'vl_cargar', 'vl_carga_lotes', 'vl_devolucion_registrar', 'ajustar_lote', 'envasar_desde_silo', 'envasar_turno', 'erp__carga_camion', 'erp_factura_emitir') and prosrc !~ chr(13) loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$;"
+  grep -v '^\(begin\|commit\);$' migrations/20280821000200_ultimo_saco_peso_real.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" > /dev/null || { echo "FALLÓ: 20280821000200_ultimo_saco_peso_real no entra sobre funciones con saltos de línea de Windows"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000200_ultimo_saco_peso_real.sql
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

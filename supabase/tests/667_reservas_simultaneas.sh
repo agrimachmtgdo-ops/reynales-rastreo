@@ -7,7 +7,7 @@ psql -X -q -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists \"$COPIA\"
 trap 'rm -r "$D"; psql -X -q -d postgres -c "drop database if exists \"$COPIA\""' EXIT
 fallo() { echo "FALLÓ ($V): $1"; tail -n 5 "$D"/s* 2>/dev/null; exit 1; }
 V=preparación
-{ sed '/^select pg_temp.verificar(not (select proteger_reservas/,$d' "$T/666_reservas_y_pedidos_cerrados.sql"; cat <<'SQL'
+{ cat "$T/apoyo/666_base.sql"; cat <<'SQL'
 select tercero_id as ter from public.clientes where id = :'cli' \gset
 select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
 create function pg_temp.nota(p_ter uuid, p_yac uuid, p_prod uuid, p_num int, p_sacos int) returns uuid language plpgsql as $$
