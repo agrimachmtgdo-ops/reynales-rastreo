@@ -27,7 +27,7 @@ begin
   perform public.asentar_estimado_turno(t); perform public.soya_reasentar(t);
 end $$;
 create function pg_temp.parada(t uuid, eq uuid, a numeric, b numeric) returns void language sql security definer as $$
-  insert into public.eventos_turno (turno_id, uid, tipo, equipo_id, parada_inicio, parada_fin, minutos, parada_tipo, motivo_id) select t, gen_random_uuid(), 'parada', eq, x.abierto_en + make_interval(mins => (a * 60)::int), x.abierto_en + make_interval(mins => (b * 60)::int), ((b - a) * 60)::int, 'no_planificada', (select id from public.motivos_planta where tipo = 'parada' order by orden limit 1) from public.turnos_planta x where x.id = t $$;
+  insert into public.eventos_turno (turno_id, uid, tipo, equipo_id, parada_inicio, parada_fin, minutos, parada_tipo, motivo_id) select t, gen_random_uuid(), 'parada', eq, x.abierto_en + make_interval(mins => (a * 60)::int), x.abierto_en + make_interval(mins => (b * 60)::int), ((b - a) * 60)::int, 'no_planificada', (select id from public.motivos_planta where tipo = 'parada' and categoria not in ('mecanica', 'electrica') order by orden limit 1) from public.turnos_planta x where x.id = t $$;
 create function pg_temp.max(t uuid, n text) returns jsonb language sql security definer as $$ select x from jsonb_array_elements(public.turno__horas_maximas(t)) x where x ->> 'nombre' = n $$;
 create function pg_temp.rige(c text, si boolean, desde timestamptz) returns void language sql security definer as $$ update public.controles_produccion set activo = si, actualizado_en = desde where clave = c $$;
 create function pg_temp.item(t uuid, c text) returns jsonb language sql as $$ select x from jsonb_array_elements(public.controles_cierre_turno(t) -> 'items') x where x ->> 'clave' = c $$;
