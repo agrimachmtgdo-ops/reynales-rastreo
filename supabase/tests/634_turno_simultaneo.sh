@@ -18,7 +18,7 @@ insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, pres
 insert into public.movimientos_lote (lote_id, tipo, kg) select id, 'recepcion', 1000 from public.lotes_producidos where codigo = 'WZ-634' and saldo_kg = 0;
 set local session_replication_role = replica;
 insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, hora_inicio, hora_fin, registro_tardio, duracion_unica)
-select l.id, (now() at time zone 'America/La_Paz')::date, p.id, j.id, now() - interval '3 hours', 'abierto', ((now() - interval '3 hours') at time zone 'America/La_Paz')::time, ((now() + interval '5 hours') at time zone 'America/La_Paz')::time, false, true
+select l.id, ((now() - interval '3 hours') at time zone 'America/La_Paz')::date, p.id, j.id, now() - interval '3 hours', 'abierto', ((now() - interval '3 hours') at time zone 'America/La_Paz')::time, ((now() + interval '5 hours') at time zone 'America/La_Paz')::time, false, true
   from public.lineas_planta l join public.turnos_plantilla p on p.linea_id = l.id, public.jefes_turno j where l.codigo = 'simultaneo_w' and j.nombre = 'Jefe 634';
 update public.controles_produccion set activo = true where clave = 'operacion_turno_v2';
 commit;

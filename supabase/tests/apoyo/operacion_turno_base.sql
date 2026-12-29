@@ -58,7 +58,8 @@ declare v uuid;
 begin
   perform set_config('session_replication_role', 'replica', true);
   insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, abierto_por, hora_inicio, hora_fin, registro_tardio, duracion_unica, factor_capacidad)
-  values (lin, (now() at time zone 'America/La_Paz')::date - dia, pl, je, now() - make_interval(mins => (h * 60)::int), 'abierto', pg_temp.uid('planta'), ((now() - make_interval(mins => (h * 60)::int)) at time zone 'America/La_Paz')::time, ((now() + make_interval(mins => ((dur - h) * 60)::int)) at time zone 'America/La_Paz')::time, false, true, 0.85) returning id into v;
+  -- El turno lleva la fecha en que empezó: de madrugada es la del día anterior.
+  values (lin, ((now() - make_interval(mins => (h * 60)::int)) at time zone 'America/La_Paz')::date - dia, pl, je, now() - make_interval(mins => (h * 60)::int), 'abierto', pg_temp.uid('planta'), ((now() - make_interval(mins => (h * 60)::int)) at time zone 'America/La_Paz')::time, ((now() + make_interval(mins => ((dur - h) * 60)::int)) at time zone 'America/La_Paz')::time, false, true, 0.85) returning id into v;
   perform set_config('session_replication_role', 'origin', true);
   return v;
 end $$;
