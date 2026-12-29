@@ -45,9 +45,18 @@ import type { SiloComprobado } from '@/lib/origenProduccion';
 import AbastecimientoHise from './hise/AbastecimientoHise';
 import type { Abastecimiento, OrigenSoya } from '@/lib/origenSoya';
 import { BalanceMasaHise, ConsumosHise, EncabezadoHise, ExistenciasHise, ExtrusorasHise, HisExtHise, ObservacionesHise } from './hise/BloquesHise';
+import VistaPreviaCorreccion from './hise/VistaPreviaCorreccion';
+import { estadoSilo } from '@/lib/origenSoya';
+import type { MaximosTurno } from '@/lib/previaCorreccion';
 import '../revision.css';
 
 export const dynamic = 'force-dynamic';
+
+/** La vista previa cambia el silo solo si el turno confirmó uno: con varios tramos se corrige en «Abastecimiento». */
+function tramoUnico(o: OrigenSoya | null) {
+  const xs = (o?.historial ?? []).filter((h) => !h.anulado_en), x = xs[0];
+  return o?.activo && xs.length === 1 && x ? { fila: x.id, actual: x.silo, opciones: (o.silos ?? []).filter((s) => s.id !== x.silo_id && estadoSilo(s).elegible).map((s) => ({ id: s.id, codigo: s.codigo })) } : null;
+}
 
 /** Etapa 2: rendimiento del turno (rendimiento_turno en la base). */
 interface Rendimiento { rendimiento_pct: number | null; con_rango: boolean; min_pct: number | null; max_pct: number | null; pide_motivo: boolean; sin_merma: boolean; aviso: string | null }
@@ -152,9 +161,11 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     : [{ data: null }, { data: null }];
   const hise = (rh as RevisionHise | null)?.aplica ? (rh as RevisionHise) : null;
   // Origen de la soya por silo y lote. Sin la migración, no se muestra el bloque.
-  const [{ data: osoya }, { data: abast }] = hise
-    ? await Promise.all([supabase.rpc('turno_origen_soya_ver', { p_turno: t.id }), supabase.rpc('turno_abastecimiento_ver', { p_turno: t.id })])
-    : [{ data: null }, { data: null }];
+  // Tiempo posible de cada extrusora. Sin la migración, la tarjeta sigue como estaba y no se ofrece la vista previa.
+  const [{ data: osoya }, { data: abast }, { data: maxi }] = hise
+    ? await Promise.all([supabase.rpc('turno_origen_soya_ver', { p_turno: t.id }), supabase.rpc('turno_abastecimiento_ver', { p_turno: t.id }), supabase.rpc('turno_horas_maximas', { p_turno: t.id })])
+    : [{ data: null }, { data: null }, { data: null }];
+  const maximos = (maxi as MaximosTurno | null)?.equipos?.length ? (maxi as MaximosTurno) : null;
   const origenSoya = (osoya as OrigenSoya | null)?.aplica ? (osoya as OrigenSoya) : null;
   const provisional = !!hise && (pendienteHis(hise) > 0 || (!!origenSoya?.activo && Number(origenSoya.reparto?.sin_silo_kg ?? 0) > 0));
   // Fase B: los controles del cierre (equipo, paradas del sensor, borrador de mermas) también se piden para aprobar.
@@ -528,12 +539,13 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div className="rv-dos">
           <div className="rv-col">
             {hise && masa ? (<>
-              <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} />
+              <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} maximos={maximos} />
               {oee && <TarjetaOee o={oee} horario={horario} alSilo provisional={motivosOeeProvisional(hise, equiposHise, comprobada)} />}
               <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
               {origenSoya && <AbastecimientoHise turnoId={t.id} v={origenSoya} ab={abast as Abastecimiento | null} pendienteHisKg={pendienteHis(hise)} produccionKg={producido.kg}
                 comprobadaKg={comprobada && fisica ? producido.kg : null} rendimiento={masa.rendimientoPct} balance={{ texto: TEXTO_BALANCE[masa.estado].sello, clase: TEXTO_BALANCE[masa.estado].clase }} />}
               <HisExtHise v={hise} turnoId={t.id} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
+              {maximos && t.estado === 'cerrado' && permisos.operaPlanta && <VistaPreviaCorreccion key={`${t.correccion_hasta}`} turnoId={t.id} equipos={maximos.equipos} hisPendiente={pendienteHis(hise) > 0} enCorreccion={correccion} soya={tramoUnico(origenSoya)} />}
               <ExistenciasHise v={hise} turnoId={t.id} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
               <BalanceMasaHise b={masa} estimado={estimado} tolerancia={tolPct} mermas={mermasHise} />
               <ObservacionesHise obs={obsHise} turnoId={t.id} avanza={hise.avanza} historial={hise.avances} />

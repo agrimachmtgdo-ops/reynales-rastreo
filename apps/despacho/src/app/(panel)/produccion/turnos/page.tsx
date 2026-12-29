@@ -10,6 +10,7 @@ import { POR_PAGINA, cargarTurnos, leerFiltros, materiaPrimaKg, minutosTexto, to
 import { horarioReal, horometroImposible, periodoTurno, producidoTurno, rendimientoPorLinea, usaDuracionUnica } from '@/lib/revisionTurno';
 import './revision.css';
 import LineasAhora from '@/app/planta/LineasAhora';
+import { textoSituaciones } from '@/lib/hisExtPendientes';
 import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
 import { cierraPorDia, cierreAtrasado, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
 
@@ -102,6 +103,9 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
 
   const totalTodos = ESTADOS_LISTA.reduce((s, e) => s + lista.porEstado[e.id], 0);
   const porAtender = totalTodos - lista.porEstado.aprobado;
+  // Abierto, por declarar y por aprobar nunca se suman en una sola cifra: el que falta declarar todavía no se puede aprobar.
+  const declarar = lista.filas.filter((x) => x.estado === 'por_aprobar' && porDeclarar.has(x.t.id)).length;
+  const situaciones = textoSituaciones({ abierto: lista.porEstado.abierto + lista.porEstado.vencido, por_declarar: declarar, por_aprobar: Math.max(0, lista.porEstado.por_aprobar - declarar) });
   const tot = totalesTurnos(lista.filas);
   const paginas = Math.max(1, Math.ceil(lista.total / POR_PAGINA));
   const desde = lista.total ? (f.pagina - 1) * POR_PAGINA + 1 : 0;
@@ -172,7 +176,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         </div>
         <Link href={urlTurnos(f, { estado: 'atender' })} className={`t4-indicador t4-atender${porAtender ? ' hay' : ''}`}>
           <small>Por atender</small><strong>{porAtender}</strong>
-          <span className={rojasPorRevisar ? 'rojo' : undefined}>{rojasPorRevisar ? `${rojasPorRevisar} con alerta en rojo` : porAtender ? 'Abiertos, sin cerrar, por aprobar o en corrección' : 'Todo aprobado'}</span>
+          <span className={rojasPorRevisar ? 'rojo' : undefined}>{rojasPorRevisar ? `${rojasPorRevisar} con alerta en rojo` : porAtender ? `${situaciones}${lista.porEstado.en_correccion ? `; ${lista.porEstado.en_correccion} en corrección` : ''}` : 'Todo aprobado'}</span>
         </Link>
       </div>
 
@@ -321,7 +325,7 @@ function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false, porDe
     switch (x.estado as EstadoLista) {
       case 'abierto': return { texto: 'Abierto', clase: 'verde' };
       case 'vencido': return { texto: 'Sin cerrar', clase: 'rojo' };
-      case 'por_aprobar': return porDiaPendiente ? null : { texto: 'Por aprobar', clase: 'oro' };
+      case 'por_aprobar': return porDiaPendiente ? null : porDeclarar ? { texto: 'Falta declarar', clase: 'rojo' } : { texto: 'Por aprobar', clase: 'oro' };
       case 'en_correccion': return { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' };
       case 'aprobado': return { texto: conMotivo ? 'Aprobado · con motivo' : 'Aprobado', clase: 'verde' };
     }

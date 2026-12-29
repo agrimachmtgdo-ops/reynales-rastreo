@@ -21,7 +21,7 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
   turnoId: string; c: Controles; envasadoKg: number; bolsas: number; hh: number;
 }) {
   const t = envasadoKg / 1000;
-  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : clave === 'borrador_mermas' ? '#borrador' : null;
+  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : clave === 'borrador_mermas' ? '#borrador' : clave === 'his_ext_entrega' ? '#his-ext' : clave === 'horas_maximas' ? `/planta/${turnoId}` : null;
   return (
     <section className="tarjeta jt-controles" aria-labelledby="jt-controles-titulo">
       <p className={c.tardio ? 'jt-tope tardio' : 'jt-tope'}>
@@ -55,16 +55,16 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
       <h2>Antes de cerrar</h2>
       <ul className="jt-lista">
         {c.items.map((i) => {
-          const mal = !i.ok && i.bloquea;
+          const mal = !i.ok && i.bloquea, avisa = !i.ok && !i.bloquea;
           const href = enlace(i.clave);
           // IA1: una diferencia de horas con el ESP32 que pasa el margen se justifica aquí mismo.
           const pideMotivo = mal && i.clave.startsWith('revisor_horas_');
           return (
             <li key={i.clave} className={`jt-fila${mal ? ' falto' : ''}`}>
               <div className="jt-fila-cabeza">
-                <span aria-hidden="true" className={mal ? 'jt-marca rojo-texto' : 'jt-marca'}>{i.ok ? '✓' : '✕'}</span>
+                <span aria-hidden="true" className={mal ? 'jt-marca rojo-texto' : 'jt-marca'}>{i.ok ? '✓' : avisa ? '!' : '✕'}</span>
                 <span><b>{i.texto}</b><small>{i.detalle}</small></span>
-                {mal && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : 'Poner motivo'}</Link>}
+                {(mal || (avisa && ['his_ext_entrega', 'horas_maximas'].includes(i.clave))) && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : i.clave === 'his_ext_entrega' ? 'Declarar' : i.clave === 'horas_maximas' ? 'Revisar paradas' : 'Poner motivo'}</Link>}
               </div>
               {pideMotivo && (
                 <FormularioAccion accion={guardarMotivoRevisor.bind(null, turnoId, i.clave)} boton="Guardar motivo" claseBoton="boton secundario boton-chico" clase="jt-motivo-revisor">

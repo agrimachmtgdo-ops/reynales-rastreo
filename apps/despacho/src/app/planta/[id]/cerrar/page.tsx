@@ -128,7 +128,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     else avisos.push({ tono: 'verde', texto: 'Humedad de entrada y de salida medidas.' });
   }
   if (harina && !linea && recetaPct > 0 && aditivos.length === 0 && !faltanAditivos.length) avisos.push({ tono: 'oro', texto: 'La fórmula lleva aditivos y no hay ninguno pesado en el turno.' });
-  if (porDeclarar > 0) avisos.push({ tono: 'oro', texto: `HIS-EXT por declarar (hasta ${kgTexto(porDeclarar)}): regístrelo o confirme que no se usó. Puede cerrar, pero el turno no se aprueba hasta resolverlo.` });
+  if (porDeclarar > 0) avisos.push({ tono: 'oro', texto: `HIS-EXT por declarar (hasta ${kgTexto(porDeclarar)}): regístrelo o confirme que no se usó. ${hisExt?.entrega?.obligatoria ? (hisExt.entrega.excepcion ? 'Puede entregar con la excepción guardada' : 'Para entregar sin la cantidad hace falta una excepción') : 'Puede cerrar'}, pero el turno no se aprueba hasta resolverlo.` });
   if (linea) for (const a of linea.avisos ?? []) avisos.push({ tono: 'oro', texto: a });
   if (!linea && est?.aditivos_fuera_receta) avisos.push({ tono: 'oro', texto: `Los aditivos se alejan de la receta (${nf(recetaPct, 1)} %): revise el pesaje.` });
   if (energia && energia.equipos_sin_potencia > 0) avisos.push({ tono: 'oro', texto: `${energia.equipos_sin_potencia} equipo${energia.equipos_sin_potencia === 1 ? '' : 's'} sin potencia: su energía no se cuenta.` });

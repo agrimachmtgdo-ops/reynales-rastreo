@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import ConciliacionHis from '@/componentes/ConciliacionHis';
+import LotesHis from '@/componentes/LotesHis';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import DeclaracionHisExt from '@/app/planta/DeclaracionHisExt';
 import { guardarAvance } from '@/app/planta/accionesRevision';
-import { anularConstanciaHisExt } from '@/app/planta/accionesHisExt';
+import { anularConstanciaHisExt, incidenciaHisExt } from '@/app/planta/accionesHisExt';
+import { dictamenHis, sinDictamen } from '@/lib/dictamenHis';
 import { fechaHoraBo } from '@/lib/fechas';
 import { minutosTexto, type EstimadoTurno } from '@/lib/estimado';
+import { TIPO_INCIDENCIA } from '@/lib/hisExt';
+import { avisoHoras, type MaximosTurno } from '@/lib/previaCorreccion';
 import {
   borradorHis, detalleMatematico, ESTADO_OBSERVACION, faltaMetodo, hisSinRespaldo, justificacionSilo, kg1, metodoConsumo, participacion, pendienteHis, silosSobreCapacidad, TEXTO_BALANCE,
   type BalanceHise, type FilaEquipo, type Observacion, type PasoExistencia, type RevisionHise,
@@ -40,13 +44,13 @@ export function EncabezadoHise({ datos, aviso, pendientes, enlace }: {
 }
 
 /** B · Cada extrusora con lo declarado, lo que cuenta y lo que se estima. Las dos reciben la misma mezcla. */
-export function ExtrusorasHise({ equipos, fecha, duracion, children }: { equipos: FilaEquipo[]; fecha: string; duracion: string; children?: React.ReactNode }) {
+export function ExtrusorasHise({ equipos, fecha, duracion, maximos = null, children }: { equipos: FilaEquipo[]; fecha: string; duracion: string; /** Tiempo posible de cada una. null: la base todavía no lo calcula. */ maximos?: MaximosTurno | null; children?: React.ReactNode }) {
   if (!equipos.length) return null;
   return (
     <section className="rv-tarjeta" id="extrusoras" aria-labelledby="hs-b">
       <div className="rv-tarjeta-cabeza"><h3 id="hs-b">Extrusoras</h3><span className="rv-nota">Turno de {duracion} · las dos reciben la misma mezcla</span></div>
       <div className="hs-equipos">
-        {equipos.map((q) => (
+        {equipos.map((q) => { const m = maximos?.equipos.find((x) => x.equipo_id === q.id), aviso = m ? avisoHoras(m) : null, paradas = m ? Number(m.paradas_min) : q.paradasMin; return (
           <article key={q.id} className="hs-equipo">
             <header><h4>{q.nombre}</h4><span className={`rv-insignia ${q.categoria === 'medida' ? 'verde' : q.categoria === 'estimada' ? 'ambar' : 'gris'}`}>{q.fuente}</span></header>
             <dl>
@@ -54,7 +58,8 @@ export function ExtrusorasHise({ equipos, fecha, duracion, children }: { equipos
               <div><dt>Parada</dt><dd>{q.parada ? horaConDia(q.parada, fecha) : 'Sin anotar'}</dd></div>
               <div><dt>Horas declaradas</dt><dd>{horas(q.declaradasH)}</dd></div>
               <div><dt>Horas efectivas</dt><dd>{q.efectivasH == null ? 'Sin registro' : horas(q.efectivasH)}</dd></div>
-              <div><dt>Paradas</dt><dd>{q.paradasMin > 0 ? minutosTexto(q.paradasMin) : 'Sin paradas'}</dd></div>
+              <div><dt>Paradas</dt><dd>{paradas > 0 ? minutosTexto(paradas) : 'Sin paradas'}</dd></div>
+              {m && <div><dt>Tiempo posible</dt><dd className={aviso?.tono === 'rojo' ? 'rojo' : undefined}>{horas(m.maximo_h)}<small>{horas(m.tramo_h)}{paradas > 0 ? ` menos ${paradas} min` : ' sin paradas'}</small></dd></div>}
               <div><dt>Horómetro</dt><dd className="hs-suave">{q.medicion}</dd></div>
               <div><dt>Capacidad nominal</dt><dd>{kg1(q.capacidadKgH)}/h</dd></div>
               <div><dt>Factor</dt><dd>{q.factor.toLocaleString('es-BO', { minimumFractionDigits: 2 })}</dd></div>
@@ -62,11 +67,12 @@ export function ExtrusorasHise({ equipos, fecha, duracion, children }: { equipos
               <div><dt>Energía {q.energiaMedida ? 'medida' : 'calculada'}</dt><dd>{q.kwh == null ? 'Sin dato' : `${n1(q.kwh)} kWh`}</dd></div>
               <div><dt>Consumo específico</dt><dd>{q.kwhT == null ? 'Sin dato' : `${n1(q.kwhT)} kWh/t`}</dd></div>
             </dl>
+            {aviso && <p className={`rv-alerta-linea ${aviso.tono}`}>{aviso.texto}</p>}
+            {m && Number(m.sin_hora_min) > 0 && <p className="rv-nota">{m.sin_hora_min} min de paradas no tienen hora: se restan completos porque no se sabe si coinciden con otra.</p>}
             {q.registradoPor && <p className="rv-nota">Anotó {q.registradoPor}</p>}
-          </article>
-        ))}
+          </article>); })}
       </div>
-      <p className="rv-nota">Producción = horas efectivas × capacidad × factor. Es una estimación hasta contar el silo.</p>
+      <p className="rv-nota">{maximos ? 'Las horas anotadas ya son en marcha: las paradas solo limitan cuántas caben, no se vuelven a restar. ' : ''}Producción = horas efectivas × capacidad × factor. Es una estimación hasta contar el silo.</p>
       {children}
     </section>
   );
@@ -139,6 +145,8 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
       {compartido && v.conciliacion && <ConciliacionHis c={v.conciliacion} turnoId={turnoId} />}
       {hisSinRespaldo(v) && sin && <p className="rv-alerta-linea rojo">Sin respaldo, según {sin.por ?? 'quien revisó'}: «{sin.nota}». Se resuelve al aparecer el dato o al estimarlo con fundamento.</p>}
       {vigente && <p>{Number(vigente.registrado_kg) > 0 ? <>Se usaron <strong>{kg1(vigente.registrado_kg)}</strong>.</> : <strong>No se usó HIS-EXT en este turno.</strong>} {vigente.nota ? `«${vigente.nota}». ` : ''}<span className="hs-suave">{vigente.por ?? 'Planta'}, {fechaHoraBo(vigente.en)}</span></p>}
+      {(h.usado?.length ?? 0) > 0 && <LotesHis lotes={h.usado!} titulo="Lotes que usó este turno" />}
+      {sinDictamen(h.usado).length > 0 && <p className="rv-alerta-linea ambar">{sinDictamen(h.usado).map((l) => l.lote).join(', ')}: {sinDictamen(h.usado).every((l) => l.posterior) ? 'Calidad decidió después de que se usó.' : 'se usó sin que Calidad lo revisara antes.'} Queda a la vista aunque el lote se libere después.</p>}
       {!vigente && registrado > 0 && <p>Declarado hasta ahora: <strong>{kg1(registrado)}</strong>.</p>}
       {pend > 0 && edita && <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={silo} saldoKg={Number(h.saldo_kg ?? 0)} registradoKg={registrado} avanza={v.avanza} borrador={borradorHis(v)} />}
       {pend > 0 && !edita && (
@@ -147,12 +155,25 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
           {devolver && <Link href={devolver.href} className="boton no-imprimir">Devolver con el pedido escrito</Link>}
         </div>
       )}
+      {pend > 0 && h.entrega?.excepcion && <p className={`rv-alerta-linea ${h.entrega.excepcion.vencida ? 'rojo' : 'ambar'}`}>Se entregó con excepción: {h.entrega.excepcion.responsable} declara hasta el {fechaHoraBo(h.entrega.excepcion.plazo)}{h.entrega.excepcion.vencida ? ' (vencido)' : ''}. Autorizó {h.entrega.excepcion.autoriza}.</p>}
       {pend > 0 && v.avanza && !hisSinRespaldo(v) && (
         <details className="rv-ayuda no-imprimir"><summary>No hay ningún respaldo de lo que se usó</summary>
           <FormularioAccion accion={guardarAvance.bind(null, turnoId, 'his_ext', 'sin_respaldo')} boton="Marcar sin respaldo" claseBoton="boton secundario" clase="hs-form">
             <p>Deja constancia del dato histórico que no existe. No registra kilos y el turno sigue sin poder aprobarse.</p>
             <input type="hidden" name="uid" value={randomUUID()} />
             <label>Qué se buscó y con quién se consultó *<textarea name="nota" rows={2} required minLength={10} maxLength={500} /></label>
+          </FormularioAccion></details>
+      )}
+      {(h.incidencias?.length ?? 0) > 0 && <ul className="hs-lista">{h.incidencias!.map((i) => <li key={i.id}><strong>{TIPO_INCIDENCIA[i.datos.tipo] ?? 'Incidencia'}</strong>{i.datos.lote ? ` · lote ${i.datos.lote}${i.datos.dictamen ? ` (entonces, ${dictamenHis({ dictamen: i.datos.dictamen, estado: i.datos.estado_lote }).corto})` : ''}` : ''}{i.datos.kg ? ` · ${kg1(i.datos.kg)}` : ''}: «{i.nota}» {i.por ?? 'Planta'}, {fechaHoraBo(i.en)}{i.responsable ? `. Lo ve ${i.responsable}` : ''}</li>)}</ul>}
+      {h.incidencias && v.opera && (
+        <details className="rv-ayuda no-imprimir"><summary>Anotar una incidencia de HIS-EXT</summary>
+          <FormularioAccion accion={incidenciaHisExt.bind(null, turnoId)} boton="Anotar incidencia" claseBoton="boton secundario" clase="hs-form">
+            <p>Sirve también en un turno aprobado. No mueve existencias, no cambia el lote y no se borra.</p>
+            <input type="hidden" name="uid" value={randomUUID()} />
+            <div className="hs-par"><label>Qué ocurrió *<select name="tipo" required defaultValue={sinDictamen(h.usado).length ? 'sin_dictamen' : 'otro'}>{Object.entries(TIPO_INCIDENCIA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+              <label>Lote<input name="lote" maxLength={40} autoComplete="off" defaultValue={sinDictamen(h.usado)[0]?.lote ?? ''} /></label>
+              <label>Kilos, si se conocen<input name="kg" inputMode="decimal" maxLength={9} autoComplete="off" /></label><label>Quién lo resuelve<input name="responsable" maxLength={80} autoComplete="off" /></label></div>
+            <label>Descripción *<textarea name="nota" rows={2} required minLength={20} maxLength={500} /></label>
           </FormularioAccion></details>
       )}
       {vigente && edita && (

@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { mensajeError } from '@/lib/errores';
 import { leerKg } from '@/lib/pesos';
 import type { ResultadoFormulario } from '@/componentes/errorCampo';
+import type { PreviaCorreccion, PreviaLista } from '@/lib/previaCorreccion';
 import type { PreviaHis } from '@/lib/revisionHise';
 
 export type DatosHis = Record<'metodo' | 'kg' | 'unidades' | 'peso_unidad_kg' | 'fundamento' | 'es_total', string>;
@@ -93,4 +94,34 @@ export async function indicarMetodo(turnoId: string, eventoId: string, _: Result
   if (error) return fallo(error);
   refrescar(turnoId);
   return { ok: true, mensaje: 'Método guardado. Los kilos no cambiaron.' };
+}
+
+export type DatosCorreccion = { horas: Record<string, { horas: string; arranque: string; parada: string }>; his: DatosHis; soya: { fila: string; silo: string; motivo: string } | null };
+function datosCorreccion(d: DatosCorreccion): { ok: true; datos: Record<string, unknown> } | Fallo {
+  const horas = Object.entries(d.horas).filter(([, x]) => x.horas.trim() || x.arranque || x.parada).map(([equipo_id, x]) => ({ equipo_id, ...x }));
+  const datos: Record<string, unknown> = {};
+  if (horas.length) datos.horas = horas;
+  if (d.his.metodo) { const l = leer(d.his); if (!l.ok) return l; datos.his_ext = l.datos; }
+  if (d.soya?.silo) datos.soya = { fila: d.soya.fila, silo: d.soya.silo, motivo: d.soya.motivo.trim() };
+  return Object.keys(datos).length ? { ok: true, datos } : { ok: false, mensaje: 'Escriba al menos un dato por corregir.' };
+}
+/** Qué cambiaría en materia prima, harina, lotes, envasado y despachos. No registra nada ni devuelve el turno. */
+export async function previaCorreccion(turnoId: string, d: DatosCorreccion): Promise<{ ok: true; previa: PreviaLista } | Fallo> {
+  const l = datosCorreccion(d);
+  if (!l.ok) return l;
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('turno_correccion_previa', { p_turno: turnoId, p_datos: l.datos });
+  if (error) return fallo(error);
+  const p = data as PreviaCorreccion;
+  return p.estado === 'ok' ? { ok: true, previa: p } : { ok: false, mensaje: p.motivo };
+}
+/** Registra exactamente lo que se vio. Si algo cambió entre medio, no registra nada. */
+export async function aplicarCorreccion(turnoId: string, d: DatosCorreccion, huella: string): Promise<{ ok: true; mensaje: string } | Fallo> {
+  const l = datosCorreccion(d);
+  if (!l.ok) return l;
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('turno_correccion_aplicar', { p_turno: turnoId, p_datos: l.datos, p_huella: huella });
+  if (error) return fallo(error);
+  refrescar(turnoId);
+  return { ok: true, mensaje: 'Corrección registrada, igual a la vista previa.' };
 }

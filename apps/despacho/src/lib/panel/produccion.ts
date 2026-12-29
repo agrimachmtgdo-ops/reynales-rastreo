@@ -23,7 +23,7 @@ export interface DatosProduccion { lineas: ResumenLinea[]; previas: ResumenLinea
   /** Partes que no se pudieron leer: no es lo mismo que no tener registro. */
   sinTurnos?: boolean; sinJefes?: boolean; sinPrevias?: boolean }
 
-const ESTADO_TURNO: Record<string, string> = { abierto: 'En marcha', cerrado: 'Cerrado, por aprobar', aprobado: 'Aprobado' };
+const ESTADO_TURNO: Record<string, string> = { abierto: 'En marcha', cerrado: 'Cerrado, sin aprobar', aprobado: 'Aprobado' };
 const FUENTE = 'Turnos de planta';
 const rotulo = (l: ResumenLinea) => l.linea.toLowerCase();
 /** Con algún turno en el tramo. Una línea sin turnos, o con turnos sin kilos anotados, no produjo cero: no hay registro. */
