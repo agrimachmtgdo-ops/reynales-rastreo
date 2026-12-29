@@ -108,6 +108,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
   # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
   [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
+  [[ "$f" == *20280819000100_turnos_respaldo_y_firma.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3742,6 +3743,21 @@ for t in 651_porteria_aviso_calidad 657_calidad_viaje_iniciado 581_calidad_en_po
 "${PSQL[@]}" -d "$DB" -f revertir/20280818000100_porteria_calidad_viaje_iniciado.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_viaje_antes" - || { echo "FALLÓ: la reversión de Portería con el viaje iniciado no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+# HIS-EXT con respaldo y turnos firmados: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280819000100_turnos_respaldo_y_firma (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.turnos_firma_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280819000100_turnos_respaldo_y_firma.sql
+bash tests/659_his_ext_respaldo.sh "$DB"
+bash tests/660_turnos_firmados.sh "$DB"
+bash tests/661_his_ext_respaldo_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280819000100_turnos_respaldo_y_firma.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.turnos_firma_antes" - || { echo "FALLÓ: la reversión de respaldo y firma de turnos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('his_ext__saldo_turno', 'his_ext_disponible_turno', 'his_ext__lote_del_turno', 'registrar_evento_turno_base',
+    'registrar_his_ext_turno', 'his_ext__declarar', 'alertas_rojas_turno_interna', 'turno__his_usado', 'turno_cancelar_impide', 'fijar_personal_turno', 'guardar_en_proceso') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280819000100_turnos_respaldo_y_firma.sql
+bash tests/659_his_ext_respaldo.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
