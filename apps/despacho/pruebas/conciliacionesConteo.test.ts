@@ -21,7 +21,10 @@ test('dice por qué no se puede resolver', () => {
   assert.equal(porQueNoResuelve(c({ estado: 'compensada', puede_resolver: false })), null);
 });
 test('quien aprobó el ajuste tampoco la resuelve', () => {
-  assert.match(porQueNoResuelve(c({ puede_resolver: false, propio: false, aprobo_ajuste: true }))!, /quien aprobó el ajuste/);
+  assert.match(porQueNoResuelve(c({ puede_resolver: false, propio: false, aprobo_ajuste: true }))!, /quien confirmó el conteo o aprobó su ajuste/);
+});
+test('un conteo confirmado sin ajuste lo dice con sus palabras', () => {
+  assert.match(avisoTardio(c({ supera_ajuste: true, sentido_contrario: false, acumulado_kg: -4000, ajuste_original_kg: 0 }))!, /se confirmó sin ajuste y después se guardaron −4\.000 kg.*obligatorio/);
 });
 test('avisa si lo tardío supera el ajuste o va en sentido contrario, con las dos cifras', () => {
   assert.equal(avisoTardio(c({ supera_ajuste: false, sentido_contrario: false, acumulado_kg: -8000, ajuste_original_kg: -10000 })), null);

@@ -36,7 +36,7 @@ export default function ConciliacionesConteo({ lista, posibles }: { lista: Conci
     <div className="mz"><section className="mz-tarjeta" id="registros-tardios" aria-labelledby="registros-tardios-t">
       <div className="mz-cabeza"><h2 id="registros-tardios-t">Registros tardíos y conteos ajustados</h2>{pendientes.length > 0 && <span className="mz-sello oro">{pendientes.length} por resolver</span>}</div>
       {pendientes.length > 0 ? <>
-        <p className="mz-gris">Ocurrieron antes de la hora de corte y se guardaron después de ajustar el conteo. Para no descontarlos dos veces, el saldo se mantiene como lo dejó el conteo y es provisional. El conteo, el ajuste y el registro no se modifican. Cifras en kilogramos.</p>
+        <p className="mz-gris">Ocurrieron antes de la hora de corte y se guardaron después de confirmar el conteo. Para no descontarlos dos veces, el saldo se mantiene como lo dejó el conteo y es provisional. El conteo, su ajuste (si lo hubo) y el registro no se modifican. Cifras en kilogramos.</p>
         <Tabla lista={pendientes} />
         <div>{pendientes.map((c) => { const no = porQueNoResuelve(c), aviso = avisoTardio(c), exige = aviso !== null && c.acumulado_kg != null; return (
           <details key={c.id}>

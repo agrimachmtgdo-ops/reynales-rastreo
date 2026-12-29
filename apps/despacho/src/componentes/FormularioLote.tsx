@@ -84,7 +84,7 @@ export default function FormularioLote({
   const vence = producto?.vida_util_dias ? sumarDias(fecha, producto.vida_util_dias) : null;
   const ultimos = useMemo(() => recientes.filter((r) => r.producto_id === productoId).slice(0, 5), [recientes, productoId]);
   const siguiente = esInicial
-    ? 'Entra liberado: ya se puede cargar.'
+    ? 'Entra en análisis. Siguiente: lo libera una persona autorizada para Calidad que no sea quien lo registra.'
     : producto?.control_rojo_fenol
       ? 'Siguiente: prueba de rojo fenol cada 2 h y informe del laboratorio para liberar.'
       : producto?.control_fisico
@@ -103,7 +103,7 @@ export default function FormularioLote({
           <label className={esInicial ? 'elegido' : undefined}>
             <input type="radio" name="inicial" value="on" checked={esInicial} onChange={() => setEsInicial(true)} />
             <strong>Inventario inicial</strong>
-            <span>Ya estaba en bodega el día de arranque. Entra liberado con su saldo de hoy.</span>
+            <span>Ya estaba en bodega el día de arranque. Entra con su saldo de hoy, en análisis, hasta que Calidad lo respalde.</span>
           </label>
         </div>
 
@@ -218,7 +218,7 @@ export default function FormularioLote({
           <div><dt>Producido</dt><dd>{fechaCorta(fecha)}</dd></div>
           <div><dt>Vence</dt><dd>{vence ? fechaCorta(vence) : 'Sin vida útil'}</dd></div>
           <div><dt>Nave</dt><dd>{naveFinal || '—'}</dd></div>
-          <div><dt>Queda como</dt><dd><span className={`etiqueta-estado ${esInicial ? 'ok' : 'alerta'}`}>{esInicial ? 'Liberado' : 'En producción'}</span></dd></div>
+          <div><dt>Queda como</dt><dd><span className={`etiqueta-estado alerta`}>{esInicial ? 'En análisis' : 'En producción'}</span></dd></div>
         </dl>
         <p className="siguiente-lote">{siguiente}</p>
         <Link href="/lotes" className="boton-cancelar">Cancelar</Link>

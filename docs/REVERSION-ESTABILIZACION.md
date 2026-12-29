@@ -66,6 +66,8 @@ Cada reversión es una sola transacción: copia lo que va a quitar, comprueba la
 | `20280813000200` | hay controles de operación encendidos o turnos por regularizar | Apagarlos o decidirlos y repetir |
 | `20280813000100` | hay turnos cancelados con registros propios | Dejar puesta esta migración: esos registros son historia |
 
+`20280829000100` no borra nada: los conteos ya confirmados y sus conciliaciones siguen valiendo, y los que se confirmen después dejan de vigilar lo tardío. `20280829000200` devuelve la regla anterior: quien no tiene ficha vuelve a pasar como ajeno, y el inventario inicial vuelve a nacer liberado.
+
 Con un aviso, pero sin detenerse: `20280820000100` si quedan salidas irregulares sin regularizar, y `20280821000200` si quedan últimos bultos en planta. Anotarlas y seguirlas a mano.
 
 Las reversiones no borran ni cambian movimientos, cobros, asientos ni bitácoras anteriores. Los contramovimientos ya hechos también se quedan.
@@ -115,11 +117,44 @@ El respaldo de HIS-EXT guarda la referencia escrita del documento, no un archivo
 
 | Prueba | Qué comprueba |
 |---|---|
-| `bash supabase/tests/689_reversion_conserva_historial.sh BASE` | Revierte y vuelve a aplicar con datos: nada se pierde, nada más cambia. Con `20280828000100` como segundo dato recorre las 21 migraciones |
+| `bash supabase/tests/689_reversion_conserva_historial.sh BASE` | Revierte y vuelve a aplicar con datos: nada se pierde, nada más cambia. Con `20280829000200` como segundo dato recorre las 23 migraciones |
 | `node supabase/tests/690_reversiones_con_copia.mjs` | Ninguna reversión borra sin copiar antes. Obligatoria para toda reversión nueva |
 | `bash supabase/tests/691_evidencias_almacenamiento.sh BASE` | Subida, permisos, pérdida y recuperación con el almacenamiento verdadero. Necesita Docker |
 | `supabase/tests/692_evidencias_por_perfil.sql` | Quién lee cada carpeta de evidencias |
+| `bash supabase/tests/693_conteo_sin_diferencia.sh BASE` | Un conteo sin diferencia también concilia lo que se guarda después |
+| `supabase/tests/694_produccion_propia_sin_vinculo.sql` | Nadie libera lo propio aunque falte vincularlo; inventario inicial con respaldo de Calidad |
 
 Todas usan copias locales y datos inventados. Nunca se corren contra producción.
 
 No se ensayó con el proyecto real de Supabase: el tiempo que tarda una copia completa de la base y de los archivos se mide en el ensayo previo a publicar.
+
+## 7. Secuencia definitiva de publicación
+
+Un paso no empieza si el anterior no terminó bien. Los pasos 1 a 5 no cambian nada de lo que está en uso. Los controles nuevos se quedan apagados: encenderlos es otra autorización.
+
+| Paso | Qué se hace | Se sigue solo si… | Si falla |
+|---|---|---|---|
+| 0 · Autorización | Gerencia autoriza por escrito, con el número completo de la versión revisada | La rama sigue en esa versión y sus cuatro comprobaciones están en verde | No se empieza. Un cambio más pide otra autorización |
+| 1 · Personas | Cada quien que libera o autoriza tiene ficha de Personal con su usuario, creada por otra persona. Titular y suplente de Calidad confirmados | La lista de «sin ficha» está vacía o Gerencia acepta quién queda sin poder liberar | Se puede seguir, sabiendo que esas personas no podrán liberar lotes de turnos |
+| 2 · Hora | Turno recién entregado, sin cargas en curso, sin conteo abierto y sin cierre del día pendiente. Se avisa a Planta, Almacén y Portería | Nadie registra durante los pasos 5 a 8 | Esperar el relevo siguiente |
+| 3 · Respaldo de la base | Punto 1.2, y anotar la hora del último respaldo automático de Supabase | La copia se restauró en una base vacía y coinciden filas, saldos y permisos (punto 1.4) | No se migra |
+| 4 · Respaldo de archivos | Punto 5: todos los depósitos, con su lista y sus huellas, fuera de Supabase | Coinciden cantidad y huellas | No se migra |
+| 5 · Ensayo | Las 23 migraciones sobre la base restaurada en el paso 3, en orden | Terminan todas, existencias y saldos salen iguales y pasa la prueba 900 | No se migra: se corrige y se vuelve al paso 0 |
+| 6 · Migrar | Las 23 en producción, de `20280813000100` a `20280829000200`, de una en una | Cada una termina. Al final: historial completo, prueba 900 y existencias iguales a las del paso 3 | Parar en la que falló. Cada una se aplica entera o no se aplica. Ver «Recuperación» |
+| 7 · Fusionar y publicar | Enseguida después de migrar: se fusiona la versión autorizada y se publica el sitio | La página muestra la versión nueva | Publicar la versión anterior del sitio: funciona con la base nueva |
+| 8 · Comprobar | Entrar con un usuario de cada perfil y abrir Turnos, Lotes, Existencias, Confiabilidad, Controles, Portería, Pedidos y Cobros. Solo mirar, sin registrar pruebas | Abren sin errores y las existencias siguen iguales | Volver el sitio; si es una regla de la base, «Recuperación» |
+| 9 · Seguir | Reanudar la operación y vigilar un turno completo: su cierre, una carga y una salida | Sin errores y sin detenciones inesperadas | «Recuperación» |
+| 10 · Controles | Encenderlos uno por uno, cada uno con autorización de Gerencia | La comprobación previa de cada control no deja camiones detenidos sin decidir | Apagar ese control |
+
+### Recuperación
+
+| Momento | Camino |
+|---|---|
+| Falla una migración a mitad de la cadena | Las anteriores quedan puestas y el sitio en uso sigue funcionando con ellas. Revertir solo las aplicadas, de la más nueva a la más vieja (punto 3), o corregir y continuar desde la que falló |
+| Falla el sitio, con la base ya migrada | Volver al sitio anterior. No se toca la base |
+| Una regla de la base detiene el trabajo, el mismo día | Sitio anterior, respaldo de cómo está ahora y reversiones en orden inverso hasta esa regla |
+| Lo mismo, con días de trabajo encima | Corregir con una migración nueva. No revertir |
+| Datos dañados | Restaurar el respaldo del paso 3 en una base **aparte** y recuperar solo lo afectado. No restaurar encima de producción: se perdería lo registrado después |
+| Falta un archivo | Punto 5: de la copia, a su misma ruta, comprobando su huella |
+
+Decide revertir Gerencia. Quien publica prepara los pasos y avisa el resultado de cada uno.

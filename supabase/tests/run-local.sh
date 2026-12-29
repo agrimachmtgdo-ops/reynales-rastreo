@@ -130,6 +130,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280827000200_pedido_nuevo_desde_cancelado.sql ]] && continue
   # Evidencias fuera de Finanzas: cambia una regla de lectura; va al final, con su prueba.
   [[ "$f" == *20280828000100_evidencias_fuera_de_finanzas.sql ]] && continue
+  [[ "$f" == *20280829000*.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3918,6 +3919,22 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.evidencias_antes" - || { echo "FALLÓ: la reversión de las evidencias fuera de Finanzas no dejó la base como estaba"; exit 1; }
 sed 's/$/\r/' migrations/20280828000100_evidencias_fuera_de_finanzas.sql | "${PSQL[@]}" -d "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/692_evidencias_por_perfil.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+echo "→ 20280829000100_conteo_sin_diferencia y 20280829000200_produccion_propia_sin_vinculo (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.puntos_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280829000100_conteo_sin_diferencia.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280829000200_produccion_propia_sin_vinculo.sql
+bash tests/693_conteo_sin_diferencia.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/694_produccion_propia_sin_vinculo.sql
+# Las reglas que ya estaban siguen valiendo con las dos migraciones puestas.
+for t in 614_existencias_silos_harina 674_conteo_y_registros_tardios 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280829000200_produccion_propia_sin_vinculo.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280829000100_conteo_sin_diferencia.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.puntos_antes" - || { echo "FALLÓ: la reversión de los tres puntos no dejó la base como estaba"; exit 1; }
+for f in 20280829000100_conteo_sin_diferencia 20280829000200_produccion_propia_sin_vinculo; do sed 's/$/\r/' "migrations/$f.sql" | "${PSQL[@]}" -d "$DB"; done
+bash tests/693_conteo_sin_diferencia.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/694_produccion_propia_sin_vinculo.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

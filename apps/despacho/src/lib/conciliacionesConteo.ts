@@ -46,6 +46,7 @@ export function avisoTardio(c: Pick<ConciliacionConteo, 'supera_ajuste' | 'senti
   if (!c.supera_ajuste && !c.sentido_contrario) return null;
   const compruebe = 'Compruebe la hora real y la cantidad antes de resolver.';
   if (c.acumulado_kg == null) return `El registro tardío supera el ajuste del conteo o va en sentido contrario. ${compruebe}`;
+  if (Math.round(Number(c.ajuste_original_kg ?? 0)) === 0) return `El conteo se confirmó sin ajuste y después se guardaron ${kg(c.acumulado_kg)} kg ocurridos antes de contar. ${compruebe} El motivo es obligatorio.`;
   const que = [c.supera_ajuste && 'supera el ajuste del conteo', c.sentido_contrario && 'va en sentido contrario al ajuste'].filter(Boolean).join(' y ');
   return `Lo tardío acumulado (${kg(c.acumulado_kg)} kg) ${que} (${kg(c.ajuste_original_kg ?? 0)} kg). ${compruebe} El motivo es obligatorio.`;
 }
@@ -53,6 +54,6 @@ export function avisoTardio(c: Pick<ConciliacionConteo, 'supera_ajuste' | 'senti
 /** Por qué quien mira no puede resolverla. */
 export function porQueNoResuelve(c: Pick<ConciliacionConteo, 'estado' | 'puede_resolver' | 'propio' | 'aprobo_ajuste'>): string | null {
   if (c.estado !== 'pendiente' || c.puede_resolver) return null;
-  if (c.aprobo_ajuste) return 'La resuelve una persona distinta de quien aprobó el ajuste del conteo.';
+  if (c.aprobo_ajuste) return 'La resuelve una persona distinta de quien confirmó el conteo o aprobó su ajuste.';
   return c.propio ? 'La resuelve una persona distinta de quien guardó el registro tardío.' : 'La resuelve quien aprueba los ajustes de esta ubicación, gerencia o el administrador.';
 }

@@ -28,10 +28,26 @@ Quien fue jefe de apertura o de cierre del turno, firmó o registró la producci
 | Liberar el lote, liberar una parte, reclasificar y liberar, resolver una parte retenida, dictamen de HIS-EXT, excepción de Gerencia | Se impide y se dice quién sí puede |
 | Prueba de rojo fenol «Adecuado» de quien produjo | Levanta la retención; el lote vuelve a análisis, no a liberado |
 | Sacos que heredan el dictamen de su silo | Lo heredan, salvo que lo haya dado quien los envasó: entonces los libera otra persona |
-| «Inventario inicial» de lo producido por la misma persona ese día | Se impide |
+| Inventario inicial y apertura de materia prima o aditivos | Entran en análisis. Los libera una persona autorizada para Calidad que no sea quien los registró. Lo producido por la misma persona ese día no se registra así |
 
-Límites: un jefe o trabajador se reconoce por el usuario vinculado en su ficha de Personal; la comprobación previa del control cuenta los jefes sin vincular. Un «inventario inicial» con otra fecha de producción sigue naciendo liberado.
+### Cuando falta vincular a alguien
+
+Migración `20280829000200_produccion_propia_sin_vinculo.sql`. Si el sistema no puede comprobar que una persona es ajena al lote, no la deja liberar, dictaminar ni autorizar la excepción, y le dice por qué y quién sí puede:
+
+| Situación | Quién no puede |
+|---|---|
+| En el lote trabajó alguien sin usuario vinculado, o el turno no tiene anotado su personal | Quien no tiene ficha de Personal con su usuario, sea cual sea su cargo |
+| El turno no tiene anotado su personal | Tampoco quien trabaja en planta, aunque tenga ficha |
+| El PIN de un jefe de turno no está en ninguna ficha | Nadie que no tenga su propio PIN vinculado |
+
+- Los operarios no necesitan usuario: basta que figuren en el turno. Quien sí necesita ficha es quien libera o autoriza.
+- La ficha, el usuario y el PIN de uno los vincula **otra** persona. Tampoco se retira uno mismo del personal de un turno ya entregado.
+- Producción › Controles nombra a los jefes sin ficha o sin usuario, a quienes liberan o autorizan sin ficha y al personal de planta sin usuario.
+
+Límites: vale lo anotado en el turno. Si una persona trabajó y nadie la anotó, pero sí se anotó a otras, el sistema no lo sabe. Los lotes registrados a mano, sin turno, solo reconocen a quien los registró. Los lotes, dictámenes y fichas anteriores no cambian.
 
 ## Reversión
 
 `supabase/revertir/20280825000100_calidad_regla_unica.sql` deja las funciones como estaban y conserva excepciones, dictámenes, eventos y movimientos. Los dos nombres del control quedan con el mismo valor: si estaba encendido, para apagarlo hay que apagar los dos.
+
+`supabase/revertir/20280829000200_produccion_propia_sin_vinculo.sql` se corre antes que esa. Un inventario inicial que quedó en análisis sigue en análisis.
