@@ -2,6 +2,7 @@ import { detalleError } from '@/lib/errores';
 import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
+import { completas } from '@/lib/paginar';
 import { formatoFecha } from '@/lib/pedidos';
 import { estaVigente, etiquetaLugar, type Lugar, type PrecioRef } from '@/lib/precios';
 
@@ -19,11 +20,12 @@ async function generar() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven los precios.', { status: 403 });
-  const [{ data: prod }, { data, error }, { data: ubi }] = await Promise.all([
-    supabase.from('productos').select('id, nombre, presentacion'),
-    supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
-    supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo'),
+  const [{ data: prod, error: errorProductos }, { data, error: errorPrecios }, { data: ubi, error: errorLugares }] = await Promise.all([
+    completas((d, h) => supabase.from('productos').select('id, nombre, presentacion').order('id').range(d, h)),
+    completas((d, h) => supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por').order('id').range(d, h)),
+    completas((d, h) => supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo').order('id').range(d, h)),
   ]);
+  const error = errorPrecios ?? errorProductos ?? errorLugares;
   if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const productos = new Map(((prod ?? []) as { id: string; nombre: string; presentacion: string | null }[]).map((p) => [p.id, p]));
   const lugares = new Map(((ubi ?? []) as Lugar[]).map((u) => [u.id, etiquetaLugar(u)]));

@@ -18,7 +18,7 @@ export default async function PaginaCotizado({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const d = await leerCotizado(sp.mes);
   if (!d) return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><p>Este reporte lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section></>;
-  if ('error' in d) return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer las cotizaciones: {d.error}</div></section></>;
+  if ('error' in d) return <><AvisoLectura /><section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer todo lo cotizado y no se muestra un resumen incompleto: {d.error}</div></section></>;
 
   // Conteo de la pestaña «Por aprobar» (solo quien fija precios ve propuestas ajenas).
   const supabase = await crearClienteServidor();

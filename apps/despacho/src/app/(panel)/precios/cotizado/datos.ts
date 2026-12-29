@@ -3,6 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { hoyLaPaz, normalizarLineas, precioNeto } from '@/lib/cotizaciones';
+import { completas, exactamenteTodas } from '@/lib/paginar';
 import { cotizadoFrenteALista, type GrupoCotizado, type LineaCotizada, type PrecioRef } from '@/lib/precios';
 
 export interface DatosCotizado {
@@ -17,6 +18,8 @@ export interface DatosCotizado {
   soloPropias: boolean;
 }
 
+type Fila = { id: string; estado: string; incoterm: string; lugar_id: string | null; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
+
 /** «2026-11» válido o el mes actual (La Paz). */
 export const mesValido = (m: string | undefined) => (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : hoyLaPaz().slice(0, 7));
 const mesSiguiente = (m: string) => {
@@ -27,32 +30,33 @@ const diaLaPaz = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZo
 
 /**
  * Cotizaciones emitidas en el mes (sin borradores ni versiones reemplazadas) frente a la lista vigente el día de emisión.
- * El comercial ve solo las suyas. Devuelve null si el usuario no ve precios.
+ * El comercial ve solo las suyas. Devuelve null si el usuario no ve precios. Se leen todas, en páginas; si una falla, se dice
+ * y no se muestra un reporte incompleto. `exacta`: para un archivo.
  */
-export async function leerCotizado(mesPedido: string | undefined): Promise<DatosCotizado | { error: string } | null> {
+export async function leerCotizado(mesPedido: string | undefined, exacta = false): Promise<DatosCotizado | { error: string } | null> {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return null;
   const mes = mesValido(mesPedido);
   const soloPropias = permisos.soloClientesPropios || (permisos.esComercial && !permisos.autorizaPrecios);
   // La Paz es UTC−4 todo el año: el mes local empieza a las 04:00 UTC del día 1.
-  let consulta = supabase.from('cotizaciones')
-    .select('id, estado, incoterm, lugar_id, moneda, comercial_id, emitida_en, lineas:cotizacion_lineas(id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden))')
-    .gte('emitida_en', `${mes}-01T04:00:00Z`).lt('emitida_en', `${mesSiguiente(mes)}-01T04:00:00Z`)
-    .not('estado', 'in', '(borrador,reemplazada)');
-  if (soloPropias) {
-    const { data: { user } } = await supabase.auth.getUser();
-    consulta = consulta.eq('comercial_id', user?.id ?? '00000000-0000-0000-0000-000000000000');
-  }
-  const [{ data, error }, { data: prec }, { data: prods }, comerciales] = await Promise.all([
-    consulta,
-    supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
-    supabase.from('productos').select('id, nombre'),
+  const comercial = soloPropias ? (await supabase.auth.getUser()).data.user?.id ?? '00000000-0000-0000-0000-000000000000' : null;
+  const elegir = (columnas: string, conteo?: { count: 'exact'; head: true }) => {
+    const c = supabase.from('cotizaciones').select(columnas, conteo)
+      .gte('emitida_en', `${mes}-01T04:00:00Z`).lt('emitida_en', `${mesSiguiente(mes)}-01T04:00:00Z`)
+      .not('estado', 'in', '(borrador,reemplazada)');
+    return comercial ? c.eq('comercial_id', comercial) : c;
+  };
+  const leer = (d: number, h: number) => elegir('id, estado, incoterm, lugar_id, moneda, comercial_id, emitida_en, lineas:cotizacion_lineas(id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden))')
+    .order('emitida_en').order('id').range(d, h).returns<Fila[]>();
+  const [{ filas, error }, { data: prec, error: errorPrecios }, { data: prods, error: errorProductos }, comerciales] = await Promise.all([
+    exacta ? exactamenteTodas(leer, () => elegir('id', { count: 'exact', head: true })) : completas(leer).then((r) => ({ filas: r.data ?? [], error: r.error ? detalleError(r.error) : undefined })),
+    completas((d, h) => supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por').order('id').range(d, h)),
+    completas((d, h) => supabase.from('productos').select('id, nombre').order('id').range(d, h)),
     nombresComerciales(),
   ]);
-  if (error) return { error: detalleError(error) };
-  type Fila = { id: string; estado: string; incoterm: string; lugar_id: string | null; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
-  const filas = (data ?? []) as unknown as Fila[];
+  const falla = error ?? (errorPrecios ? detalleError(errorPrecios) : errorProductos ? detalleError(errorProductos) : null);
+  if (falla) return { error: falla };
   const precios = (prec ?? []) as PrecioRef[];
   const nombreProd = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
   const lineas: LineaCotizada[] = filas.filter((c) => c.moneda === 'USD').flatMap((c) => normalizarLineas(c.lineas).map((l) => ({
