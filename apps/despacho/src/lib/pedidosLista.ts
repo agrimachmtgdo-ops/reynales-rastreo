@@ -4,7 +4,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calcularPedido, type CalculoPedido } from './cartera.ts';
 import { leerFaltaCarga, type FaltaCarga } from './documentosCarga.ts';
-import { exactamenteTodas, todasLasFilas } from './paginar.ts';
+import { textoVinculos, type FilaVinculo } from './pedidoVinculado.ts';
+import { completas, exactamenteTodas, todasLasFilas } from './paginar.ts';
 import { COLUMNAS_DESPACHO, porPrioridad, type CamionDespacho } from './pedidos.ts';
 import { tramosPlaneados, ventaLocalReconocida } from './tramosPlaneados.ts';
 
@@ -31,6 +32,8 @@ export interface ListaPedidos {
   calc: (p: FilaPedido) => CalculoPedido;
   enRiesgo: (p: FilaPedido) => boolean;
   faltaCarga: Map<string, FaltaCarga[]>;
+  /** «Reemplaza a…» o «Reemplazado por…» de los pedidos creados a partir de uno cancelado. */
+  vinculos: Map<string, string>;
   /** No se pudo leer lo despachado: el avance y el saldo pueden salir en cero. */
   errorAvance: boolean;
 }
@@ -82,6 +85,11 @@ export async function leerListaPedidos(supabase: SupabaseClient, f: FiltrosPedid
   const calc = (p: FilaPedido) => calculos.get(p.id)!;
   const abiertos = filas.filter(pedidoAbierto);
   const faltaCarga = await leerFaltaCarga(supabase, abiertos.map((p) => p.id));
+  // Son pocos: se leen todos. Una base sin 20280827000200 no tiene la tabla y la lista sale sin ellos.
+  const { data: vinc } = await completas((d, h) => supabase.from('pedidos_vinculos')
+    .select('id, pedido_anterior_id, pedido_nuevo_id, anterior:pedidos!pedidos_vinculos_pedido_anterior_id_fkey(codigo), nuevo:pedidos!pedidos_vinculos_pedido_nuevo_id_fkey(codigo, estado)')
+    .order('id').range(d, h).returns<FilaVinculo[]>());
+  const vinculos = textoVinculos(vinc ?? []);
   const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
   // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
   const prioridadAbierta = (p: FilaPedido) => (pedidoAbierto(p) ? p.prioridad : 'normal');
@@ -91,7 +99,7 @@ export async function leerListaPedidos(supabase: SupabaseClient, f: FiltrosPedid
     .map((p, i) => ({ p, i }))
     .sort(porPrioridad((x) => prioridadAbierta(x.p), (x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i))
     .map((x) => x.p);
-  return { lista: { pedidos, abiertos, calc, enRiesgo, faltaCarga, errorAvance } };
+  return { lista: { pedidos, abiertos, calc, enRiesgo, faltaCarga, vinculos, errorAvance } };
 }
 
 export interface TotalPedidos { pedidos: number; pedidas: number; sinProgramar: number; enviadas: number; entregadas: number; saldo: number; estimados: number }
