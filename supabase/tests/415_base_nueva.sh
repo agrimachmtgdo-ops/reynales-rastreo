@@ -62,6 +62,8 @@ TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
 TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
 # Portería dice lo que falta de Calidad también con el viaje iniciado.
 TRAS_IA1+=" 20280818000100_porteria_calidad_viaje_iniciado.sql"
+# La carga local se definió después de la 20280519000100, que aquí se aplica al final: se repite para dejar la función vigente que ajusta el último bulto.
+TRAS_IA1+=" 20280531210000_carga_local_disponible.sql"
 TRAS_IA1+=" 20280819000100_turnos_respaldo_y_firma.sql"
 TRAS_IA1+=" 20280820000100_calidad_excepciones_y_salidas.sql"
 TRAS_IA1+=" 20280821000100_reservas_y_pedidos_cerrados.sql"
