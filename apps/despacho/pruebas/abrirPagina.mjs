@@ -7,28 +7,41 @@ import { Writable } from 'node:stream';
 
 const { pagina, parametros, tablas, funciones } = JSON.parse(readFileSync(0, 'utf8'));
 
-/** Consulta simulada: `si` son textos que deben aparecer en la consulta para elegir esa respuesta. */
-function consulta(tabla) {
-  let hecha = '';
+/**
+ * Consulta simulada: `si` son textos que deben aparecer en la consulta para elegir esa respuesta. Como la base real, entrega
+ * hasta 1.000 filas por consulta (max_rows), respeta range y limit, y no responde si `in` lleva más de 250 valores (414).
+ */
+function consulta(respuesta) {
+  let hecha = '', desde = 0, hasta = 999, larga = false;
   const q = new Proxy({}, { get: (_, metodo) => {
     if (metodo === 'then') {
-      const r = tablas.find((t) => t.tabla === tabla && (t.si ?? []).every((x) => hecha.includes(x)));
-      return (listo) => listo({ data: r?.datos ?? null, error: null });
+      if (larga) return (listo) => listo({ data: null, error: { message: 'URI too long' } });
+      const datos = respuesta(hecha);
+      return (listo) => listo({ data: Array.isArray(datos) ? datos.slice(desde, Math.min(hasta + 1, desde + 1000)) : datos ?? null, error: null });
     }
-    return (...args) => { hecha += `${String(metodo)}(${args.map(String).join(',')})`; return q; };
+    return (...args) => {
+      if (metodo === 'range') [desde, hasta] = args;
+      if (metodo === 'limit') hasta = desde + args[0] - 1;
+      if (metodo === 'in' && args[1].length > 250) larga = true;
+      hecha += `${String(metodo)}(${args.map(String).join(',')})`;
+      return q;
+    };
   } });
   return q;
 }
 globalThis.basePrueba = {
-  from: consulta,
+  from: (tabla) => consulta((hecha) => tablas.find((t) => t.tabla === tabla && (t.si ?? []).every((x) => hecha.includes(x)))?.datos),
   // Una función puede responder distinto según sus parámetros, o fallar: { casos: [{ si: { p_x: 1 }, datos | error }] }.
-  rpc: async (nombre, parametros = {}) => {
+  rpc: (nombre, parametros = {}) => {
     const f = funciones[nombre];
-    if (!f?.casos) return { data: f ?? null, error: null };
+    if (!f?.casos) return consulta(() => f);
     const c = f.casos.find((x) => Object.entries(x.si ?? {}).every(([k, v]) => parametros[k] === v));
-    return { data: c?.datos ?? null, error: c?.error ?? null };
+    return Promise.resolve({ data: c?.datos ?? null, error: c?.error ?? null });
   },
-  auth: { getClaims: async () => ({ data: { claims: { sub: '00000000-0000-4000-8000-0000000000ff' } } }), getUser: async () => ({ data: { user: { id: '00000000-0000-4000-8000-0000000000ff' } } }) },
+  auth: {
+    getUser: async () => ({ data: { user: { id: '00000000-0000-4000-8000-0000000000ff' } } }),
+    getClaims: async () => ({ data: { claims: { sub: '00000000-0000-4000-8000-0000000000ff' } } }),
+  },
 };
 
 register('./cargadorServidor.mjs', import.meta.url);

@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
@@ -28,9 +29,10 @@ export default async function PaginaAcopio({ searchParams }: { searchParams: Pro
   const hoy = hoyBolivia();
   const [config, { data, error }, tablero] = await Promise.all([
     leerConfiguracion(supabase),
-    supabase.from('boletas_acopio')
+    // Por páginas: la base entrega hasta 1.000 filas por consulta y el neto del periodo las suma todas.
+    completas((d, h) => supabase.from('boletas_acopio')
       .select('id, numero, fecha, sacos, bruto_kg, tara_kg, neto_kg, anulada_en, proveedor:proveedores(nombre, codigo, zona)')
-      .gte('fecha', desdeDias(hoy, PERIODOS[periodo]!.dias)).order('numero', { ascending: false }).limit(2000),
+      .gte('fecha', desdeDias(hoy, PERIODOS[periodo]!.dias)).order('numero', { ascending: false }).range(d, h)),
     // Fase 1 · E · Tablero (cada cifra solo para quien la puede ver).
     leerTableroAcopio(supabase),
   ]);

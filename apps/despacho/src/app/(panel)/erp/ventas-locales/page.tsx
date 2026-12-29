@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { fechaHoraBo } from '@/lib/fechas';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -317,7 +318,9 @@ export default async function PaginaVentasLocales({ searchParams }: {
   // Rediseño de Yacuiba (23-dic-2026): abre en su planta, con las notas de cualquier fecha para filtrar en pantalla.
   const { data: empresa } = await supabase.from('empresa').select('ciudad').maybeSingle();
   if (conLateralVerde((empresa as { ciudad: string | null } | null)?.ciudad)) {
-    const { data, error: eLista } = await supabase.rpc('vl_notas_lista', { p_unidad: null, p_desde: null, p_hasta: null, p_estado: null });
+    // Todas las notas, por páginas: el importe, los sacos y los pendientes se suman en pantalla sobre esta lista.
+    const { data, error: eLista } = await completas((d, h) => supabase.rpc('vl_notas_lista', { p_unidad: null, p_desde: null, p_hasta: null, p_estado: null })
+      .order('fecha', { ascending: false }).order('codigo', { ascending: false }).range(d, h));
     const propia = plantaElegida === 'todas' ? '' : unidad ?? plantas.find((p) => conLateralVerde(p.planta))?.unidad_id ?? '';
     return (
       <>
@@ -330,7 +333,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
     );
   }
   const desde = new Date(Date.now() - 60 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-  const { data: nData } = await supabase.rpc('vl_notas_lista', { p_unidad: unidad, p_desde: ver === 'todas' ? desde : null, p_hasta: null, p_estado: null });
+  const { data: nData } = await completas((d, h) => supabase.rpc('vl_notas_lista', { p_unidad: unidad, p_desde: ver === 'todas' ? desde : null, p_hasta: null, p_estado: null })
+    .order('fecha', { ascending: false }).order('codigo', { ascending: false }).range(d, h));
   const todas = (nData ?? []) as NotaFila[];
   const notas = ver === 'todas' ? todas : todas.filter((n) => ABIERTAS.includes(n.estado));
   const porAprobar = todas.filter((n) => n.estado === 'por_aprobar').length;

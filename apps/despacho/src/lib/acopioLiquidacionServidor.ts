@@ -1,6 +1,7 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMuestraProducto, nombresUsuarios } from '@/lib/acopioServidor';
+import { completasDe } from '@/lib/paginar';
 import type {
   BoletaLiquidar, CalibreLiquidacion, CalidadMicrolote, Descuento, LineaLiquidacion, MetodoReclasificacion, Moneda, PrecioCompra,
   PrecioPactado, ReglasLiquidacion,
@@ -200,19 +201,20 @@ export async function leerBoletasParaLiquidar(supabase: Cliente, proveedorId: st
   if (bs.length === 0) return [];
   const ids = bs.map((b) => b.id);
   const [{ data: mls }, { data: analisis }, { data: pactados }] = await Promise.all([
-    supabase.from('microlotes_acopio').select('id, codigo, boleta_id, numero, kg, estado, clase_id, clase:clases_producto(codigo)')
-      .in('boleta_id', ids).neq('estado', 'anulado').order('numero'),
-    supabase.from('analisis_calidad_acopio')
+    // Por páginas: 200 boletas pueden tener más de 1.000 microlotes, y los que falten parecerían sin dividir.
+    completasDe(ids, (grupo, d, h) => supabase.from('microlotes_acopio').select('id, codigo, boleta_id, numero, kg, estado, clase_id, clase:clases_producto(codigo)')
+      .in('boleta_id', grupo).neq('estado', 'anulado').order('numero').order('id').range(d, h)),
+    completasDe(ids, (grupo, d, h) => supabase.from('analisis_calidad_acopio')
       .select('boleta_id, microlote_id, valores:valores_calidad_acopio(rubro, valor), calibres:calibres_calidad_acopio(clase_id, codigo, pct, orden)')
-      .in('boleta_id', ids).is('reemplazado_en', null),
+      .in('boleta_id', grupo).is('reemplazado_en', null).order('id').range(d, h)),
     supabase.from('acopio_precios_pactados').select('boleta_id, precio_kg, moneda, motivo').in('boleta_id', ids),
   ]);
   const pacto = new Map(((pactados ?? []) as { boleta_id: string; precio_kg: number | string; moneda: Moneda; motivo: string }[])
     .map((p) => [p.boleta_id, { precio_kg: Number(p.precio_kg), moneda: p.moneda, motivo: p.motivo } satisfies PrecioPactado]));
   const microlotes = (mls ?? []) as unknown as { id: string; codigo: string; boleta_id: string; numero: number; kg: number | string; estado: string; clase_id: string | null; clase: { codigo: string } | null }[];
   const { data: lineas } = microlotes.length
-    ? await supabase.from('lineas_liquidacion_acopio').select('microlote_id, liquidacion_id, liquidacion:liquidaciones_acopio(numero, estado)')
-      .in('microlote_id', microlotes.map((m) => m.id)).eq('activa', true)
+    ? await completasDe(microlotes.map((m) => m.id), (grupo, d, h) => supabase.from('lineas_liquidacion_acopio').select('microlote_id, liquidacion_id, liquidacion:liquidaciones_acopio(numero, estado)')
+      .in('microlote_id', grupo).eq('activa', true).order('microlote_id').order('liquidacion_id').range(d, h))
     : { data: [] };
   const enOtra = new Map(((lineas ?? []) as unknown as { microlote_id: string; liquidacion_id: string; liquidacion: { numero: number; estado: string } | null }[])
     .filter((x) => x.liquidacion_id !== excluir && x.liquidacion).map((x) => [x.microlote_id, x.liquidacion!]));

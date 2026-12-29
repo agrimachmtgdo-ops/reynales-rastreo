@@ -1,4 +1,5 @@
 import { detalleError } from '@/lib/errores';
+import { completas } from '@/lib/paginar';
 import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
@@ -20,7 +21,7 @@ async function generar(peticion: Request) {
   const pedido = url.searchParams.get('mes') ?? '';
   const mes = rangoMes(pedido) ? pedido : hoyLaPaz().slice(0, 7);
   const { desde, hasta } = rangoMes(mes)!;
-  const { data, error } = await supabase.rpc('libro_ventas', { p_desde: desde, p_hasta: hasta });
+  const { data, error } = await completas((d, h) => supabase.rpc('libro_ventas', { p_desde: desde, p_hasta: hasta }).order('fecha').order('tipo').order('numero').order('id').range(d, h));
   if (error) return new Response(`No se pudo exportar: ${detalleError(error)}`, { status: 500 });
   const filas = leerLibro(data);
   const signo = (t: string) => (t === 'nota_credito' ? -1 : 1);

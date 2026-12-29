@@ -18,6 +18,25 @@ export async function todasLasFilas<T>(
   }
 }
 
+/**
+ * Como completas, para filtrar por una lista de identificadores (`.in(...)`): la reparte en grupos de 200, porque con más
+ * la dirección de la consulta se pasa del largo que acepta el servidor y no vuelve ninguna fila.
+ */
+export async function completasDe<T>(
+  ids: string[],
+  consulta: (grupo: string[], desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
+  grupo = 200,
+): Promise<{ data: T[] | null; error: { message: string; code?: string } | null }> {
+  const unicos = [...new Set(ids)];
+  const filas: T[] = [];
+  for (let i = 0; i < unicos.length; i += grupo) {
+    const r = await completas<T>((d, h) => consulta(unicos.slice(i, i + grupo), d, h));
+    if (r.error) return { data: null, error: r.error };
+    for (const f of r.data ?? []) filas.push(f);
+  }
+  return { data: filas, error: null };
+}
+
 /** Igual que todasLasFilas, con la forma { data, error } de una consulta común: reemplaza a un «.limit(n)». */
 export async function completas<T>(
   consulta: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,

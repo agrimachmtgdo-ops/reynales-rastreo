@@ -115,7 +115,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     completas((d, h) => supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).order('id').range(d, h)),
     supabase.rpc('wa_estado_bandeja'),
     supabase.rpc('wa_equipo'),
-    supabase.rpc('wa_esperas'),
+    completas((d, h) => supabase.rpc('wa_esperas').order('conversacion_id').range(d, h)),
     supabase.rpc('wa_resumen_tiempos', { p_desde: hoy, p_hasta: hoy }),
     // P1: próxima apertura (sin la migración falla y no se muestra).
     supabase.rpc('wa_proxima_apertura'),
