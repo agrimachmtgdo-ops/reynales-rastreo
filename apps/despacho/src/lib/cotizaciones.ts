@@ -1,6 +1,7 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
 import { saldoVence, type AnticipoDesde, type AnticipoVence, type CanalSeguimiento, type DocumentosModo, type LcPlazo, type SaldoDesde, type SaldoVence, type TerminosPago } from './comercial.ts';
 import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
+import { diaLaPaz } from './tareas.ts';
 
 export const ESTADOS_COTIZACION = {
   borrador: 'Borrador',
@@ -156,6 +157,8 @@ export interface Cotizacion {
   aprobacion_nota: string | null;
   perdida_motivo: string | null;
   perdida_detalle: string | null;
+  /** Cuándo se marcó perdida (vacío en las anteriores a esta columna). */
+  perdida_en?: string | null;
   /** Corrección 2: anulada después de aprobada (admin o gerencia). */
   anulada_en?: string | null;
   anulada_por?: string | null;
@@ -222,6 +225,22 @@ export const MENSAJE_SIN_TC = 'La cotización está en bolivianos y no hay tipo 
 /** Estado visible: «enviada» pasada su fecha de vencimiento se muestra como «vencida». */
 export function estadoVisible(c: Pick<Cotizacion, 'estado' | 'vence_el'>, hoy: string): EstadoCotizacion {
   return c.estado === 'enviada' && c.vence_el && c.vence_el < hoy ? 'vencida' : c.estado;
+}
+
+/**
+ * Día (hora de La Paz) con que una cotización cerrada cuenta en un mes; null si sigue abierta.
+ *  - Aprobada: el día en que aprobó el cliente.
+ *  - Vencida: el de su validez (vale hasta terminar ese día). También la perdida con motivo «Venció sin respuesta».
+ *  - Perdida: el día en que se marcó. Las anteriores a perdida_en solo tienen la última modificación.
+ * En una vencida la modificación no interviene: anotar algo después no la cambia de mes.
+ */
+export function diaDeCierre(c: Pick<Cotizacion, 'estado' | 'vence_el' | 'aprobada_en' | 'perdida_motivo' | 'perdida_en' | 'actualizado_en'>, hoy: string): string | null {
+  if (c.aprobada_en) return diaLaPaz(c.aprobada_en);
+  const estado = estadoVisible(c, hoy);
+  if (estado === 'vencida') return c.vence_el;
+  if (estado !== 'perdida') return null;
+  const marcada = diaLaPaz(c.perdida_en ?? c.actualizado_en);
+  return c.perdida_motivo === 'vencida' && c.vence_el && c.vence_el < marcada ? c.vence_el : marcada;
 }
 
 export const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });

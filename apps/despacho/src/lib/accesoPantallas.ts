@@ -45,7 +45,9 @@ const DESCARGAS: [RegExp, Ver][] = [
   [/^\/inicio\/(excel|pdf)$/, (p) => direccion(p) || p.vePendientes],
   [/^\/lotes\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf)|resumen\/(exportar|pdf))$/, planta],
   [/^\/misiones\/exportar$/, operacion],
-  [/^\/pedidos\/cotizaciones\/[^/]+\/(contrato\/)?pdf$/, cotizaciones],
+  [/^\/pedidos\/cotizaciones\/([^/]+\/(contrato\/)?pdf|exportar)$/, cotizaciones],
+  // La lista de pedidos la abre todo el personal de oficina; la base entrega a cada uno sus clientes.
+  [/^\/pedidos\/exportar$/, (p) => oficina(p) || direccion(p)],
   [/^\/produccion\/exportar$/, (p) => direccion(p) || tiene(p, 'produccion', 'logistica')],
   [/^\/produccion\/(parte|reportes)\/exportar$/, (p) => direccion(p) || p.veBalance],
   [/^\/produccion\/recepciones\/exportar$/, planta],
