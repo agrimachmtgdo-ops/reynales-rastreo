@@ -8,7 +8,7 @@ import { encolar, guardarPin } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import { resumenMuestra } from '@/lib/operacionTurno';
-import { kgConUltimo, leerUltimo, RESPALDOS } from '@/lib/ultimoSaco';
+import { kgConUltimo, leerUltimo, muyDistinto, RESPALDOS } from '@/lib/ultimoSaco';
 import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
@@ -50,7 +50,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const [nota, setNota] = useState('');
   const [balanza, setBalanza] = useState('');
   const [incompleto, setIncompleto] = useState(false);
-  const [ultimo, setUltimo] = useState({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '' });
+  const [ultimo, setUltimo] = useState({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '', ultimo_confirmado: '' });
   const [error, setError] = useState<string | null>(null);
   // E3 (M7): la base frena una cantidad imposible para la línea; el jefe puede confirmarla y registrar de nuevo.
   const [pideConfirmar, setPideConfirmar] = useState(false);
@@ -62,7 +62,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const bigBag = pres === 'big_bag_1200';
   const n = leerNumero(valor);
   const kgBalanza = bigBag ? leerKgTexto(balanza) : null;
-  // Último bulto incompleto: solo si se marcó, y no junto con el peso de balanza de todos.
+  // Peso real del último bulto: solo si se marcó, y no junto con el peso de balanza de todos.
   const declara = conUltimo && incompleto && !granel && kgBalanza == null;
   const leido = declara ? leerUltimo((k) => ultimo[k as keyof typeof ultimo]) : null;
   const kgUltimo = leido?.ok ? leido.datos?.kg_ultimo ?? null : null;
@@ -79,8 +79,9 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
     : leido && !leido.ok ? leido.error
-    : declara && kgUltimo == null ? 'Escriba cuánto pesó el último bulto o desmarque «incompleto».'
-    : declara && kgUltimo! >= p.kg! ? `El último bulto incompleto pesa menos de ${n0(p.kg!)} kg.`
+    : declara && kgUltimo == null ? 'Escriba cuánto pesó el último bulto o desmarque «Peso real del último».'
+    : declara && kgUltimo! > p.kg! * 2 ? `El último bulto no puede pesar más del doble de su nominal (${n0(p.kg!)} kg).`
+    : declara && muyDistinto(kgUltimo, p.kg!) && ultimo.ultimo_confirmado !== 'si' ? 'Confirme el peso del último bulto o corríjalo.'
     : !jefeId ? 'Elija el jefe de turno que firma.'
     : !firmado && !/^[0-9]{4,8}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 8 números).'
     : null;
@@ -106,7 +107,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       }
       guardarPin(uid, pinEscrito);
       setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. No recargue la página hasta que se envíe. Puede registrar otro aquí.`);
-      setValor(''); setNota(''); setBalanza(''); setIncompleto(false); setUltimo({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '' }); setPin(''); setUid(nuevoUid());
+      setValor(''); setNota(''); setBalanza(''); setIncompleto(false); setUltimo({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '', ultimo_confirmado: '' }); setPin(''); setUid(nuevoUid());
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
@@ -227,12 +228,12 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         {conUltimo && !granel && kgBalanza == null && (
           <label className="pl-confirmo">
             <input type="checkbox" checked={incompleto} onChange={(e) => { setIncompleto(e.target.checked); setError(null); }} />
-            <span>El último {bigBag ? 'big bag' : 'saco'} está incompleto</span>
+            <span>Anotar el peso real del último {bigBag ? 'big bag' : 'saco'}</span>
           </label>
         )}
         {declara && (<>
           <label className="pl-balanza-bb">Peso real del último (kg)
-            <input inputMode="decimal" autoComplete="off" value={ultimo.kg_ultimo} placeholder={`Menos de ${n0(p.kg!)}`} onChange={(e) => { setUltimo({ ...ultimo, kg_ultimo: e.target.value }); setError(null); }} />
+            <input inputMode="decimal" autoComplete="off" value={ultimo.kg_ultimo} placeholder={`Nominal: ${n0(p.kg!)}`} onChange={(e) => { setUltimo({ ...ultimo, kg_ultimo: e.target.value, ultimo_confirmado: '' }); setError(null); }} />
           </label>
           <div className="pl-firma-envasado">
             <label>Respaldo
@@ -242,6 +243,12 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
               <input autoComplete="off" maxLength={150} value={ultimo.respaldo} onChange={(e) => { setUltimo({ ...ultimo, respaldo: e.target.value }); setError(null); }} />
             </label>
           </div>
+          {muyDistinto(kgUltimo, p.kg!) && (
+            <label className="pl-confirmo">
+              <input type="checkbox" checked={ultimo.ultimo_confirmado === 'si'} onChange={(e) => { setUltimo({ ...ultimo, ultimo_confirmado: e.target.checked ? 'si' : '' }); setError(null); }} />
+              <span>Confirmo que la balanza marcó {kg1(kgUltimo!)}</span>
+            </label>
+          )}
         </>)}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         {pideConfirmar && (

@@ -5,7 +5,10 @@ import { horaLaPaz } from '@/lib/alarmas';
 import { aQuienLlamar, AVISO_CALIDAD, estadoFuente, luzPorteria, puertaVencida, seLeyo, situacionSalida, textoExcepcion, textoFuente, textoLotes, type AvisosCamion, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
+import AvisoContado from '@/componentes/AvisoContado';
 import AvisoLotes from '@/componentes/AvisoLotes';
+import type { ContadoRechazado } from '@/lib/contadoImpago';
+import { leerContadoRechazados } from '@/lib/contadoImpagoServidor';
 import ExpedienteSalida from '@/componentes/ExpedienteSalida';
 import { FormularioEvidencia, FormularioSalida } from '@/componentes/SalidaIrregular';
 import { antiguedad, comoObjecion, ESTADO_SALIDA, type LoteAntesDeSalir, type SalidaPorRegularizar } from '@/lib/calidadSalidas';
@@ -23,6 +26,8 @@ type CamionPorteria = {
   avisos?: AvisosCamion | null;
   /** Qué lote objeta Calidad y qué falta; vacío si nada o si la base aún no lo entrega. */
   objeciones?: LoteAntesDeSalir[];
+  /** Su venta es al contado y el cobro se rechazó. */
+  contado?: ContadoRechazado;
   /** La base ya admite registrar la salida con su hora real. */
   registra?: boolean;
 };
@@ -65,12 +70,13 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const camiones = (hoy.data ?? []) as CamionPorteria[];
   const encontrados = (buscados.data ?? []) as CamionPorteria[];
   const ids = [...new Set([...camiones, ...encontrados].map((c) => c.asignacion_id))];
-  const [exc, avi, irr, obj, pen] = await Promise.all([
+  const [exc, avi, irr, obj, pen, contado] = await Promise.all([
     ids.length ? supabase.rpc('porteria_excepciones', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
     ids.length ? supabase.rpc('porteria_avisos', { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
     supabase.rpc('porteria_irregulares', { p_dias: 30 }),
     ids.length ? objecionesAntesDeSalir(supabase, ids) : null,
     supabase.rpc('salidas_irregulares_lista', { p_ver: 'pendientes' }),
+    leerContadoRechazados(supabase),
   ]);
   const excepcionesDe = new Map(((exc.data ?? []) as { asignacion_id: string; excepciones: string[] }[]).map((e) => [e.asignacion_id, e.excepciones]));
   const avisosDe = new Map(((avi.data ?? []) as AvisosCamion[]).map((a) => [a.asignacion_id, a]));
@@ -81,6 +87,9 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
     c.avisos = avisosDe.get(c.asignacion_id) ?? null;
     c.objeciones = obj?.get(c.asignacion_id) ?? [];
     c.registra = registra;
+    c.contado = c.salida ? undefined : contado.find((v) => v.camiones?.includes(c.asignacion_id));
+    // La base no lo deja salir ni con motivo escrito: se dice antes de intentarlo.
+    if (c.contado?.bloqueada) { c.puede_salir = false; c.faltantes = [...(c.faltantes ?? []), 'Cobro rechazado e impago']; }
   }
   // Lo que ya está entre los pendientes no se repite en la lista de la alarma.
   const irregulares = ((irr.data ?? []) as Irregular[]).filter((i) => !pendientes.some((p) => p.asignacion_id === i.asignacion_id));
@@ -143,7 +152,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
               {!seLeyo(p.estado) && <Falla texto={mensajeLectura(`las ventas locales de ${p.planta}`, p.error)} reintentar={reintentar} />}
               <UltimaLista usuario={usuario} clave={`vl-${p.unidad_id}`} leida={leida} filas={seLeyo(p.estado) ? p.notas.map(recordarNota) : null} />
               {p.estado === 'con_datos' && !p.notas.some(coincide) && <p className="pt-vacio">Ninguna nota de hoy coincide con «{placa}».</p>}
-              {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} objeciones={objecionesNota?.get(n.id) ?? []} registra={registra} />)}
+              {p.notas.filter(coincide).map((n) => <FilaVentaLocal key={n.id} n={n} objeciones={objecionesNota?.get(n.id) ?? []} contado={contado.find((v) => v.id === n.id)} registra={registra} />)}
             </div>
           ))}
         </section>
@@ -321,6 +330,7 @@ function Fila({ c }: { c: CamionPorteria }) {
         <span className="pt-fila-estado">{texto}</span>
         {situacionSalida(c, c.excepciones ?? []) === 'con_excepcion' && <span>{textoExcepcion(c.excepciones ?? [])}</span>}
         <Registros c={c} />
+        <AvisoContado venta={c.contado} />
         <AvisoCalidad c={c} />
       </div>
       <Acciones c={c} />
@@ -329,10 +339,12 @@ function Fila({ c }: { c: CamionPorteria }) {
 }
 
 /** Una nota de venta local: verde si está cargada (puede salir), rojo si falta el cobro o la carga. */
-function FilaVentaLocal({ n, objeciones, registra }: { n: NotaVl; objeciones: LoteAntesDeSalir[]; registra: boolean }) {
+function FilaVentaLocal({ n, objeciones, contado, registra }: { n: NotaVl; objeciones: LoteAntesDeSalir[]; contado?: ContadoRechazado; registra: boolean }) {
   const impide = objeciones.some((o) => o.impide);
-  const estado = n.estado === 'salio' ? 'salio' : n.estado === 'cargada' ? (impide ? 'rojo' : objeciones.length ? 'ambar' : 'verde') : 'rojo';
+  const impaga = n.estado !== 'salio' && !!contado?.bloqueada;
+  const estado = n.estado === 'salio' ? 'salio' : n.estado === 'cargada' ? (impide || impaga ? 'rojo' : objeciones.length ? 'ambar' : 'verde') : 'rojo';
   const texto = n.estado === 'salio' ? `Salió ${cuando(n.salida_en)}`
+    : impaga ? 'No puede salir: cobro rechazado e impago'
     : n.estado === 'cargada' ? (impide ? 'No puede salir: falta Calidad' : objeciones.length ? 'Puede salir con la excepción de Gerencia' : 'Puede salir')
     : n.estado === 'lista' ? 'No puede salir: falta cargar en almacén' : 'No puede salir: falta el cobro';
   const productos = (n.lineas ?? []).map((l) => `${l.sacos} ${l.producto}`).join(' · ');
@@ -344,6 +356,7 @@ function FilaVentaLocal({ n, objeciones, registra }: { n: NotaVl; objeciones: Lo
         <span>{n.codigo}{n.placa ? ` · ${n.cliente}` : ''}{n.conductor ? ` · ${n.conductor}` : ''}</span>
         <span>{productos}</span>
         <span className="pt-fila-estado">{texto}</span>
+        {n.estado !== 'salio' && <AvisoContado venta={contado} />}
         <AvisoLotes titulo="Calidad" objeciones={objeciones.map(comoObjecion)} />
       </div>
       {n.estado === 'cargada' && (

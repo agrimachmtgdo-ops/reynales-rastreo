@@ -72,6 +72,9 @@ TRAS_IA1+=" 20280822000100_cobro_rechazado_periodo_cerrado.sql"
 TRAS_IA1+=" 20280823000100_cotizaciones_vencidas.sql"
 TRAS_IA1+=" 20280824000100_conteo_y_registros_tardios.sql"
 TRAS_IA1+=" 20280825000100_calidad_regla_unica.sql"
+TRAS_IA1+=" 20280826000100_ultimo_saco_igual_o_superior.sql"
+TRAS_IA1+=" 20280826000200_contado_rechazado_impago.sql"
+TRAS_IA1+=" 20280826000300_conciliacion_peso_venta.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

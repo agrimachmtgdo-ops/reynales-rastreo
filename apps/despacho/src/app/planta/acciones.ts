@@ -467,7 +467,7 @@ export interface EnvasadoNuevo {
   /** E3b: silo de producto del que sale lo envasado (harina integral). */
   silo_id?: string | null;
   /** Peso real del último bulto, con su respaldo. */
-  kg_ultimo?: number; respaldo_tipo?: string; respaldo?: string;
+  kg_ultimo?: number; respaldo_tipo?: string; respaldo?: string; kg_ultimo_confirmado?: true;
   /** E3 (M7): el jefe confirma una cantidad que pasa lo que la línea puede dar en el turno. */
   confirmar_exceso?: boolean;
 }

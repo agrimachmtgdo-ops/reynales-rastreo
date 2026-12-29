@@ -38,7 +38,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
   const { estado: e } = await searchParams;
   const estado: Estado = e === 'aprobada' || e === 'rechazada' ? e : 'pendiente';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { count: nPend }, ultimos] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { count: nPend }, ultimos, conBultos] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('ajustes_lote_solicitudes')
       .select(`id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, estado, solicitado_en, resuelto_en, nota,
@@ -50,6 +50,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
     supabase.from('ajustes_lote_solicitudes').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
     // Una base sin 20280821000200 no la tiene: la sección no aparece.
     supabase.rpc('saco_lista'),
+    supabase.from('lotes_producidos').select('id, codigo, presentacion, saldo_unidades, producto:productos(nombre)').gt('saldo_unidades', 0).neq('presentacion', 'granel').order('codigo').limit(1000),
   ]);
   const filas = (data ?? []) as unknown as Fila[];
 
@@ -65,6 +66,13 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
     h.n += 1; h.neto += Number(r.kg);
     historial.set(r.lote_id, h);
   }
+
+  // Lotes con bultos en planta que todavía no declararon el último: solo para quien registra lotes.
+  const ultimosSacos = ultimos.error ? [] : ((ultimos.data ?? []) as UltimoSaco[]);
+  const declarados = new Set(ultimosSacos.map((u) => u.lote_id));
+  const porDeclarar = ultimos.error || !permisos.registraLotes ? []
+    : ((conBultos.data ?? []) as unknown as { id: string; codigo: string; presentacion: string; saldo_unidades: number; producto: { nombre: string } | null }[])
+      .filter((l) => !declarados.has(l.id)).map((l) => ({ ...l, producto: l.producto?.nombre ?? '—' }));
 
   return (
     <>
@@ -143,7 +151,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
         })}
       </div>
     </section>
-    <UltimosBultos lista={ultimos.error ? [] : ((ultimos.data ?? []) as UltimoSaco[])} concilia={permisos.apruebaAjustesLote} pide={permisos.registraLotes} />
+    <UltimosBultos lista={ultimosSacos} lotes={porDeclarar} concilia={permisos.apruebaAjustesLote} pide={permisos.registraLotes} />
     </>
   );
 }

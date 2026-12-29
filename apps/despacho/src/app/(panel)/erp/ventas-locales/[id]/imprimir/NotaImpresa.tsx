@@ -1,5 +1,6 @@
 import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 import type { Empresa } from '@/lib/empresaDatos';
+import { kg1 } from '@/lib/ultimoSaco';
 import { montoEnLetras } from '@/lib/estiba';
 import { num } from '@/lib/erp';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -10,7 +11,7 @@ export type NotaParaImprimir = {
   id: string; codigo: string; planta: string; fecha: string; registrado_en: string; cliente: string; documento: string | null; tipo_documento: string | null;
   telefono: string | null; modalidad: string; destino: string | null; fecha_entrega: string | null; flete_bs: number | null; placa: string | null;
   conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; nota: string | null; total: number; estado: string;
-  vendedor: string | null; lineas: LineaImpresa[]; cargas: { lote: string; sacos: number; devuelta: boolean }[];
+  vendedor: string | null; lineas: LineaImpresa[]; cargas: { lote: string; sacos: number; kg?: number; devuelta: boolean }[];
   cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string } | null; vence: string | null;
 };
 
@@ -23,17 +24,21 @@ const LP = { timeZone: 'America/La_Paz' } as const;
  * Nota de venta impresa (revisada 20-dic-2026): hoja carta, original para el cliente y copia para contabilidad.
  * Al cliente se le muestra solo el precio cobrado (sin precio de lista ni descuento) y la factura solo si se anotó un número.
  */
-export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empresa: Empresa; impreso: Date }) {
+export function NotaImpresa({ n, empresa, impreso, impaga = false }: { n: NotaParaImprimir; empresa: Empresa; impreso: Date; impaga?: boolean }) {
   const hora = new Date(n.registrado_en).toLocaleTimeString('es-BO', { ...LP, hour: '2-digit', minute: '2-digit' });
   const anulada = ['anulada', 'rechazada'].includes(n.estado);
   const lotes = [...new Set(n.cargas.filter((c) => !c.devuelta).map((c) => c.lote))];
   const sacos = n.lineas.filter((l) => l.presentacion !== 'granel').reduce((s, l) => s + num(l.sacos), 0);
   const kg = n.lineas.reduce((s, l) => s + num(l.sacos) * (KG[l.presentacion] ?? 0), 0);
+  // Lo que pesó de verdad la carga: por saco no cambia el precio, pero el comprobante lo dice.
+  const cargado = n.cargas.filter((c) => !c.devuelta);
+  const real = cargado.length && cargado.every((c) => c.kg != null) ? cargado.reduce((s, c) => s + num(c.kg!), 0) : null;
   const factura = facturaDeNota(n.factura_numero);
-  const pagado = n.forma_pago !== 'credito' && n.cobro;
+  // Un cobro rechazado no es un pago: el comprobante no puede decir «Pagado».
+  const pagado = n.forma_pago !== 'credito' && n.cobro && !impaga;
   const pago = n.forma_pago === 'credito'
     ? `Crédito a ${n.plazo_dias} días${n.vence ? ` · vence ${fechaCorta(n.vence)}` : ''}`
-    : pagado ? `Pagado · ${(MEDIOS_COBRO[n.cobro!.medio] ?? n.cobro!.medio).toLowerCase()} · ${fechaCorta(n.cobro!.fecha)}` : 'Contado · por cobrar en caja';
+    : pagado ? `Pagado · ${(MEDIOS_COBRO[n.cobro!.medio] ?? n.cobro!.medio).toLowerCase()} · ${fechaCorta(n.cobro!.fecha)}` : impaga ? 'Contado · cobro rechazado, por cobrar' : 'Contado · por cobrar en caja';
   const entrega = [n.destino, n.fecha_entrega ? fechaCorta(n.fecha_entrega) : null, n.placa ? `Placa ${n.placa}` : null, n.conductor].filter(Boolean).join(' · ');
   const lugarEmpresa = [`Planta ${n.planta}`, empresa.direccion, empresa.ciudad].filter(Boolean).join(' · ');
   const contacto = [empresa.nit ? `NIT ${empresa.nit}` : null, empresa.telefono ? `Tel. ${empresa.telefono}` : null].filter(Boolean).join(' · ');
@@ -95,6 +100,7 @@ export function NotaImpresa({ n, empresa, impreso }: { n: NotaParaImprimir; empr
             <div className="vl-letras">
               <p><strong>Son:</strong> {montoEnLetras(num(n.total))}</p>
               <p>{factura ? <>Factura N° <strong>{factura}</strong> (emitida aparte).</> : 'Sin factura.'} Esta nota no incluye IVA.</p>
+              {real !== null ? <p>Peso real entregado: <strong>{kg1(real)}</strong>.</p> : null}
               {n.flete_bs ? <p>Flete acordado: {bs(num(n.flete_bs))} (no incluido en el total).</p> : null}
               {n.nota ? <p>Observación: {n.nota}</p> : null}
             </div>
