@@ -625,8 +625,9 @@ begin
       cross join lateral (select public.porteria__viaje_desde(a.id) as viaje) w cross join lateral public.salida__limites(a.id) x
      where p_ver is distinct from 'regularizadas' and coalesce(a.tramo, 1) = 1 and not exists (select 1 from public.salidas_irregulares s where s.asignacion_id = a.id)
        and (a.salida_porteria_autorizada = false or (a.salida_porteria is null and coalesce(w.viaje < now() - interval '12 hours', true)
-            -- Un viaje ya entregado se lista solo si empezó cuando Portería ya marcaba salidas: antes no había marca que faltara.
-            and (a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera') or (a.etapa = 'entregado' and coalesce(w.viaje, a.fin_carga, a.creado_en) >= v_inicio))))
+            -- Un viaje ya entregado se lista si empezó, o seguía en camino, cuando Portería ya marcaba salidas: antes no había marca que faltara.
+            and (a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera') or (a.etapa = 'entregado' and greatest(coalesce(w.viaje, a.fin_carga, a.creado_en),
+                 (select max(ev.ocurrido_en) from public.eventos ev where ev.asignacion_id = a.id and ev.etapa_nueva = 'entregado')) >= v_inicio))))
        -- Una salida anterior cuya alarma cerró una persona con su nota ya se resolvió con la regla de entonces.
        and not (a.salida_porteria is not null and exists (select 1 from public.alarmas k where k.tipo = 'salida_sin_autorizacion' and k.ref_id = a.id::text and k.resuelta_como = 'manual' and k.nota is not null))
   ) q (c1, c2, c3, c4, es_calculada, c6, situacion, c8, c9, c10, inicio, efectiva) order by q.situacion = 'regularizado', q.es_calculada, coalesce(q.efectiva, q.inicio) desc nulls last limit 500;

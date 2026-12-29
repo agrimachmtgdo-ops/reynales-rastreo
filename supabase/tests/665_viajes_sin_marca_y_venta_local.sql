@@ -22,7 +22,7 @@ select pg_temp.verificar((select count(*) = 1 and bool_and(calculada and id is n
 select pg_temp.verificar(not exists (select 1 from public.salidas_irregulares_lista() where asignacion_id in (:'a2', :'a3')), 'el que salió hace una hora y el que no salió, no');
 reset role;
 select pg_temp.verificar(not exists (select 1 from public.salidas_irregulares where asignacion_id = :'a1') and (select to_jsonb(a) = :'fila'::jsonb from public.asignaciones a where a.id = :'a1'), 'mirarlo no escribe nada');
--- Un viaje ya entregado: solo si empezó cuando Portería ya marcaba salidas.
+-- Un viaje ya entregado: solo si empezó o seguía en camino cuando Portería ya marcaba salidas.
 savepoint entregado;
 set local session_replication_role = replica;
 update public.asignaciones set salida_porteria = null, salida_porteria_autorizada = null where salida_porteria is not null;
@@ -32,6 +32,11 @@ select pg_temp.como(:'ger');
 select pg_temp.verificar(:antes_de_porteria = 1 and not exists (select 1 from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'entregado antes de que Portería marcara salidas: no se lista');
 update public.asignaciones set salida_porteria = now() - interval '20 days', salida_porteria_autorizada = true where id = :'a3';
 select pg_temp.verificar((select calculada from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'entregado después: sí');
+-- Seguía en camino cuando Portería empezó a marcar: también falta su marca.
+update public.asignaciones set salida_porteria = now() - interval '1 day' where id = :'a3';
+select pg_temp.verificar(not exists (select 1 from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'empezó antes y no consta cuándo se entregó: no se lista');
+insert into public.eventos (asignacion_id, tipo, etapa_nueva, ocurrido_en, origen) values (:'a1', 'cambio_etapa', 'entregado', now() - interval '2 hours', 'despacho');
+select pg_temp.verificar((select calculada from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'entregado cuando Portería ya marcaba: se lista');
 rollback to entregado;
 set role authenticated; select pg_temp.como(:'gua');
 select pg_temp.verificar(pg_temp.error_de(format('select public.porteria_marcar_salida(%L)', :'a1')) like '%hace más de 12 horas%hora real%', 'Portería no lo marca con la hora de ahora');
