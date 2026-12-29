@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { cambio, ESTADOS_COBRO, MEDIOS, num } from '@/lib/erp';
 import { Chip, Decidir, Menu, tonoEstado } from '../Controles';
@@ -115,6 +116,7 @@ export function TablaCobros({ cobros, volver, anula, titulo }: { cobros: Cobro[]
                     <td>
                       <div className="erp-acciones-fila">
                         {c.estado === 'registrado' && c.puedo_confirmar && <Decidir clase="cobro" id={c.id} volver={volver} textoAprobar="Confirmar" que={`el cobro C-${c.numero}`} />}
+                        {anula && ['confirmado', 'rechazado'].includes(c.estado) && <Link className="boton boton-chico secundario erp-boton-link" style={{ whiteSpace: 'nowrap' }} href={`/erp/documento?tipo=cobro&id=${c.id}`}>Ver ficha</Link>}
                         {puedeAnular && (
                           <Menu>
                             <form action={anularCobro}>

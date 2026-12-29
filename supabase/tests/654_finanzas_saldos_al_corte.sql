@@ -150,6 +150,6 @@ select pg_temp.verificar(pg_temp.debe(:'mp', 'Cliente tres 654') = :debia and (s
 rollback to abierto;
 update public.erp_meses set estado = 'cerrado' where mes = :'mp';
 select pg_temp.como(:'gg'); set local role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format('select public.erp_cobro_rechazar(%L, ''El banco lo devolvió'')', :'k9')) like '%está cerrado%', 'regla vigente: un cobro de un mes cerrado no se rechaza');
+select pg_temp.verificar(pg_temp.error_de(format('select public.erp_cobro_rechazar(%L, ''El banco lo devolvió'')', :'k9')) like '%está cerrado%' or to_regproc('public.erp_cobro_revertir') is not null, 'un cobro de un mes cerrado no se rechaza hasta la decisión 7 (prueba 670)');
 reset role;
 rollback;
