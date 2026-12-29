@@ -11,6 +11,8 @@ end $$;
 create function pg_temp.error_de(sql text) returns text language plpgsql as $$ begin execute sql; return ''; exception when others then return sqlerrm; end $$;
 create function pg_temp.soy(p text) returns text language sql security definer as $$ select set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = p || '633@ficticio.test'), 'role', 'authenticated')::text, false) $$;
 create function pg_temp.uid(p text) returns uuid language sql security definer as $$ select id from auth.users where email = p || '633@ficticio.test' $$;
+-- Estas reglas rigen desde el día en que se aplicó su migración, que en una base nueva es hoy. El turno de prueba pudo empezar ayer.
+update public.configuracion set valor = to_jsonb(to_char((now() at time zone 'America/La_Paz')::date - 30, 'YYYY-MM-DD')) where clave in ('turnos_fase_b_desde', 'jefe_turno_j3_desde', 'jefe_turno_j2c_desde');
 create function pg_temp.hh(h numeric) returns text language sql as $$ select to_char((now() - make_interval(mins => (h * 60)::int)) at time zone 'America/La_Paz', 'HH24:MI') $$;
 create function pg_temp.u(n int) returns text language sql as $$ select '00000000-0000-4000-8000-0000633' || lpad(n::text, 5, '0') $$;
 create function pg_temp.foto() returns text language sql security definer as $$
