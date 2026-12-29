@@ -204,7 +204,10 @@ select pg_temp.verificar((select sum(kg) = 9500 from public.eventos_turno where 
 rollback to seis;
 select public.aprobar_ajuste_silo(:'c1', 'Silo barrido y vacío') \g /dev/null
 select pg_temp.confirmar();
+-- Preparación: el mismo turno, como si todavía no se hubiera entregado (uno firmado no vuelve a abrirse).
+set local session_replication_role = replica;
 update public.turnos_planta set estado = 'abierto', cerrado_en = null, jefe_cierre_id = null, fecha = ((now() - interval '10 hours') at time zone 'America/La_Paz')::date where id = :'t';
+set local session_replication_role = origin;
 select pg_temp.como(:'pla');
 create function pg_temp.anotar(p_turno uuid, p_silo uuid, p_en timestamptz) returns text language sql as $$
   select format('select public.registrar_evento_turno(%L, %L)', p_turno, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'consumo', 'clase', 'materia_prima', 'silo_id', p_silo, 'kg', 5000, 'hora_real', to_char(p_en at time zone 'America/La_Paz', 'HH24:MI'))) $$;
