@@ -4,6 +4,7 @@
  */
 import { leerMonto } from './erp.ts';
 import { unidadVenta } from './ventaLocal.ts';
+import { leerUltimo, type Declaracion } from './ultimoSaco.ts';
 
 /** Kilos por unidad de cada presentación (a granel se cuentan kilos). */
 const KG_UNIDAD: Record<string, number> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200, granel: 1 };
@@ -17,6 +18,7 @@ export type LoteCarga = {
   nota_id: string; id: string; codigo: string; producto_id: string; presentacion: string; vence: string | null; impedimento: string | null;
   saldo_unidades: number | null; saldo_kg: number; retenido_kg: number; reservado_kg: number; cupo: number;
 };
+export type CargaLeida = { linea_id: string; lote_id: string; sacos: number } & Partial<Declaracion>;
 export type FilaCarga = { lote: string; cantidad: string };
 
 const miles = (n: number) => n.toLocaleString('es-BO');
@@ -87,6 +89,13 @@ export function revisarCarga(lineas: LineaCarga[], filas: Record<string, FilaCar
   return { lineas: salida, completa };
 }
 
+/** Lotes de los que esta nota se lleva todos los bultos que quedan. */
+export function lotesEnteros(lineas: LineaCarga[], filas: Record<string, FilaCarga[]>, lotes: LoteCarga[]): LoteCarga[] {
+  const usado = new Map<string, number>();
+  for (const l of lineas) for (const f of filas[l.linea_id] ?? []) usado.set(f.lote, (usado.get(f.lote) ?? 0) + (entero(f.cantidad) ?? 0));
+  return lotes.filter((x) => x.presentacion !== 'granel' && Number(x.saldo_unidades) > 0 && usado.get(x.id) === Number(x.saldo_unidades));
+}
+
 const fefo = (a: LoteCarga, b: LoteCarga) => (a.vence ?? '9999').localeCompare(b.vence ?? '9999');
 
 /**
@@ -118,11 +127,11 @@ export function existenciaDeLinea(l: LineaCarga, lineas: LineaCarga[], lotes: Lo
 
 /** Las filas que llegan del formulario: por cada línea, sus lotes y cantidades en el mismo orden (lote_<línea>, sacos_<línea>). */
 export function cargasDeFormulario(lineas: string[], leer: (campo: string) => string[]):
-  { ok: true; cargas: { linea_id: string; lote_id: string; sacos: number }[] } | { ok: false; error: string } {
+  { ok: true; cargas: CargaLeida[] } | { ok: false; error: string } {
   const uuid = /^[0-9a-f-]{36}$/i;
   // Lo sugerido no vale hasta que Almacén confirma que es lo que contó.
   if (leer('sugerida')[0] === 'si' && leer('confirmada')[0] !== 'si') return { ok: false, error: 'Confirme que las cantidades sugeridas son las que contó en el camión.' };
-  const cargas: { linea_id: string; lote_id: string; sacos: number }[] = [];
+  const cargas: CargaLeida[] = [];
   for (const linea of lineas) {
     if (!uuid.test(linea)) continue;
     const lotes = leer(`lote_${linea}`);
@@ -138,5 +147,11 @@ export function cargasDeFormulario(lineas: string[], leer: (campo: string) => st
     }
   }
   if (cargas.length === 0) return { ok: false, error: 'Indique el lote y la cantidad de cada producto.' };
+  // El último bulto sale con las últimas unidades del lote: si el lote está en dos productos iguales, va con la segunda fila.
+  for (const lote of new Set(cargas.map((c) => c.lote_id))) {
+    const u = leerUltimo((campo) => leer(campo)[0], `_${lote}`);
+    if (!u.ok) return u;
+    if (u.datos) Object.assign(cargas.filter((c) => c.lote_id === lote).at(-1)!, u.datos);
+  }
   return { ok: true, cargas };
 }

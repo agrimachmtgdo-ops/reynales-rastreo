@@ -2,6 +2,9 @@
 import { useActionState, useEffect, useState } from 'react';
 import { envasarDesdeSilo } from './acciones';
 import CamposFirma from '@/app/planta/CamposFirma';
+import UltimoBulto from '@/componentes/UltimoBulto';
+import { kgConUltimo } from '@/lib/ultimoSaco';
+import { leerKg } from '@/lib/pesos';
 import { nuevoUid } from '@/app/planta/Teclado';
 import { PRESENTACIONES } from '@/lib/turnos';
 import { codigoPt, leerCantidad } from '@/lib/envasadoSilo';
@@ -29,11 +32,13 @@ const duracion = (a: string, b: string) => { const m = Math.round((Date.parse(b)
  * destino con nave; a la derecha el resumen y la firma. No recibe saldos: el conteo es a ciegas.
  * En el celular, una columna y el botón principal fijo abajo.
  */
-export default function FormularioEnvasado({ silos, lecturaFallida = false, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt, abierto = null, enCurso = null }: {
+export default function FormularioEnvasado({ silos, lecturaFallida = false, productos, jefes, naves, siloInicial, codigoPtActivo, codigosPt, abierto = null, enCurso = null, conUltimo = false }: {
   silos: SiloHarina[]; lecturaFallida?: boolean; productos: ProductoHarina[]; jefes: { id: string; nombre: string }[]; naves: string[];
   siloInicial?: string; codigoPtActivo: boolean; codigosPt: string[];
   /** El envasado empezado que se está registrando; su silo y su horario ya vienen dados. */
   abierto?: EnvasadoAbierto | null; enCurso?: EnvasadoAbierto | null;
+  /** La base ya lleva el peso real del último bulto. */
+  conUltimo?: boolean;
 }) {
   const [estado, accion, pendiente] = useActionState<Resultado | null, FormData>(envasarDesdeSilo, null);
   const [uid, setUid] = useState(nuevoUid);
@@ -48,6 +53,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
   const [pres, setPres] = useState<string>(abierto?.presentacion ?? 'saco_50');
   const [unidades, setUnidades] = useState('');
   const [balanza, setBalanza] = useState('');
+  const [ultimo, setUltimo] = useState('');
   const [inicio, setInicio] = useState(abierto ? enLaPaz(Date.parse(abierto.iniciado_en)) : '');
   const [fecha, setFecha] = useState(() => (abierto?.terminado_en ? enLaPaz(Date.parse(abierto.terminado_en)) : ahoraLaPaz()));
   const [vacio, setVacio] = useState(false);
@@ -58,7 +64,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
   const p = PRES.find((x) => x.id === pres)!;
   const n = Math.floor(leerCantidad(unidades));
   const kgBalanza = pres === 'big_bag_1200' ? leerCantidad(balanza) : 0;
-  const kg = kgBalanza || n * (p.kg ?? 0);
+  const kg = kgBalanza || kgConUltimo(n, p.kg ?? 0, leerKg(ultimo));
   const contado = confirmado && kg > 0;
   const origen = silo?.lotes[0];
   const codigoNuevo = codigoPtActivo && origen ? codigoPt(origen.codigo, codigosPt) : null;
@@ -70,7 +76,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
   // Registrado: nuevo identificador y cantidad en blanco para el siguiente envasado.
   useEffect(() => {
     if (estado?.ok) {
-      setUid(nuevoUid()); setUnidades(''); setBalanza(''); setInicio(''); setFecha(ahoraLaPaz()); setVacio(false); setModo('registrar');
+      setUid(nuevoUid()); setUnidades(''); setBalanza(''); setUltimo(''); setInicio(''); setFecha(ahoraLaPaz()); setVacio(false); setModo('registrar');
       setConfirmado(false); setPrimerConteo(null); setRecuentos(0);
     }
   }, [estado]);
@@ -138,7 +144,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
           <div className="ev-alternar" role="group" aria-label="Presentación">
             {PRES.map((x) => (
               <button key={x.id} type="button" className={pres === x.id ? 'activo' : undefined} aria-pressed={pres === x.id}
-                disabled={confirmado} onClick={() => setPres(x.id)}>{x.texto}</button>
+                disabled={confirmado} onClick={() => { setPres(x.id); setUltimo(''); }}>{x.texto}</button>
             ))}
           </div>
           {empezar && <p className="ev-ayuda">{enCurso ? 'Ya hay un envasado en curso. Termínelo antes de empezar otro: se envasa de un silo a la vez.' : 'Anota el silo y la hora de inicio. No descuenta nada: al terminar se cuenta, se firma y se registra.'}</p>}
@@ -181,6 +187,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
               )}
             </div>
           )}
+          {conUltimo && !kgBalanza && <UltimoBulto key={`${uid}-${pres}`} presentacion={pres} rejilla="ev-campos3" alCambiar={setUltimo} />}
           {recuentos > 0 && (
             <label className="ev-recuento">¿Por qué se volvió a contar?
               <input name="motivo_recuento" required maxLength={120} autoComplete="off" placeholder="Ej. Se contó una fila dos veces" /></label>
@@ -235,7 +242,7 @@ export default function FormularioEnvasado({ silos, lecturaFallida = false, prod
           {empezar ? <p className="ev-ayuda">{silo ? `Va a envasar de ${silo.codigo}, ${p.texto}.` : 'Elija el silo.'}</p> : <div className="ev-sale">
             <span>Sale {silo ? `de ${silo.codigo}` : 'del silo'}</span>
             <strong>{n0(kg)} kg</strong>
-            <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg`}` : 'Escriba la cantidad'}</span>
+            <span className="ev-ayuda">{n > 0 ? `${n.toLocaleString('es-BO')} ${unidadTxt}${kgBalanza ? ' · peso de balanza' : ` × ${n0(p.kg ?? 0)} kg${kg < n * (p.kg ?? 0) ? ', el último con su peso real' : ''}`}` : 'Escriba la cantidad'}</span>
             {inicio && fecha && !horarioMal && <span className="ev-ayuda">De {hora(inicio)} a {hora(fecha)} · {duracion(inicio, fecha)}</span>}
             {vacio && <span className="ev-ayuda">El silo queda cerrado como vacío.</span>}
           </div>}

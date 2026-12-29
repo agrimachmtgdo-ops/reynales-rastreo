@@ -24,8 +24,13 @@ async function terminar(f: FormData, r: Respuesta, ok: (data: unknown) => string
 
 export async function reservar(f: FormData) {
   const s = await crearClienteServidor();
-  const r = await s.rpc('exi_reservar', { p: { pedido_id: texto(f, 'pedido'), linea_id: texto(f, 'linea'), unidad_id: texto(f, 'unidad'), lote_id: texto(f, 'lote'), presentacion: texto(f, 'presentacion'), cantidad: numero(f, 'cantidad') } });
+  const r = await s.rpc('exi_reservar', { p: { pedido_id: texto(f, 'pedido'), linea_id: texto(f, 'linea'), unidad_id: texto(f, 'unidad'), lote_id: texto(f, 'lote'), presentacion: texto(f, 'presentacion'), cantidad: numero(f, 'cantidad'), uid: texto(f, 'uid') } });
   await terminar(f, r, (d) => textoReserva(d as Parameters<typeof textoReserva>[0]));
+}
+/** Vuelve a apartar lo liberado de una reserva; con el pedido cerrado, la base lo rechaza. */
+export async function reabrirReserva(f: FormData) {
+  const s = await crearClienteServidor();
+  await terminar(f, await s.rpc('exi_reserva_reabrir', { p_id: texto(f, 'id'), p_cantidad: numero(f, 'cantidad'), p_motivo: texto(f, 'motivo'), p_uid: texto(f, 'uid') }), () => 'Reserva reabierta: queda anotado quién y por qué.');
 }
 export async function liberarReserva(f: FormData) {
   const s = await crearClienteServidor();

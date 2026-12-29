@@ -9,6 +9,8 @@ import { formatoKg } from '@/lib/lotes';
 import { nombreMotivo, saldoTexto, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
+import type { UltimoSaco } from '@/lib/ultimoSaco';
+import UltimosBultos from './UltimosBultos';
 import { aprobarAjusteLote, rechazarAjusteLote } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +38,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
   const { estado: e } = await searchParams;
   const estado: Estado = e === 'aprobada' || e === 'rechazada' ? e : 'pendiente';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { count: nPend }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { count: nPend }, ultimos] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('ajustes_lote_solicitudes')
       .select(`id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, estado, solicitado_en, resuelto_en, nota,
@@ -46,6 +48,8 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
         original:movimientos_lote!ajustes_lote_solicitudes_corrige_id_fkey(tipo, motivo_tipo, kg, unidades, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre))`)
       .eq('estado', estado).order(estado === 'pendiente' ? 'solicitado_en' : 'resuelto_en', { ascending: estado === 'pendiente' }).limit(100),
     supabase.from('ajustes_lote_solicitudes').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+    // Una base sin 20280821000200 no la tiene: la sección no aparece.
+    supabase.rpc('saco_lista'),
   ]);
   const filas = (data ?? []) as unknown as Fila[];
 
@@ -139,6 +143,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
         })}
       </div>
     </section>
+    <UltimosBultos lista={ultimos.error ? [] : ((ultimos.data ?? []) as UltimoSaco[])} concilia={permisos.apruebaAjustesLote} pide={permisos.registraLotes} />
     </>
   );
 }

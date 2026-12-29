@@ -8,6 +8,7 @@ import { encolar, guardarPin } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import { resumenMuestra } from '@/lib/operacionTurno';
+import { kgConUltimo, leerUltimo, RESPALDOS } from '@/lib/ultimoSaco';
 import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
@@ -20,10 +21,12 @@ const kg1 = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits:
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
 /** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
-export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null, silos = [] }: {
+export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null, silos = [], conUltimo = false }: {
   turnoId: string; linea: string; productos: ProductoEnvasado[]; lotes: LoteTurno[]; jefes: Jefe[]; jefeInicial: string;
   /** E3b: silos de producto de la línea; con silos, lo envasado sale de uno de ellos. */
   silos?: SiloEnvasado[];
+  /** La base ya lleva el peso real del último bulto. */
+  conUltimo?: boolean;
   /** T2a: firma vigente del jefe en este navegador (30 minutos): no se pide el PIN. */
   firma?: { jefeId: string; vence: string } | null;
   /** Muestras de 5 sacos ya registradas en el turno (T1b). */
@@ -46,6 +49,8 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const firmado = !!vigente && vigente.jefeId === jefeId && Date.parse(vigente.vence) > Date.now();
   const [nota, setNota] = useState('');
   const [balanza, setBalanza] = useState('');
+  const [incompleto, setIncompleto] = useState(false);
+  const [ultimo, setUltimo] = useState({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '' });
   const [error, setError] = useState<string | null>(null);
   // E3 (M7): la base frena una cantidad imposible para la línea; el jefe puede confirmarla y registrar de nuevo.
   const [pideConfirmar, setPideConfirmar] = useState(false);
@@ -57,7 +62,11 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const bigBag = pres === 'big_bag_1200';
   const n = leerNumero(valor);
   const kgBalanza = bigBag ? leerKgTexto(balanza) : null;
-  const kg = n == null ? 0 : granel ? n : kgBalanza ?? n * p.kg!;
+  // Último bulto incompleto: solo si se marcó, y no junto con el peso de balanza de todos.
+  const declara = conUltimo && incompleto && !granel && kgBalanza == null;
+  const leido = declara ? leerUltimo((k) => ultimo[k as keyof typeof ultimo]) : null;
+  const kgUltimo = leido?.ok ? leido.datos?.kg_ultimo ?? null : null;
+  const kg = n == null ? 0 : granel ? n : kgBalanza ?? kgConUltimo(n, p.kg!, kgUltimo);
   const producto = productos.find((x) => x.id === productoId);
   // Lote del turno al que se suma (mismo producto y presentación, sin liberar).
   const lote = [...lotes].reverse().find((l) => l.clase === 'terminado' && l.producto_id === productoId && l.presentacion === pres
@@ -69,6 +78,9 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
     : !n || n <= 0 ? (granel ? 'Escriba los kg.' : `Escriba cuántos ${p.unidad}.`)
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
+    : leido && !leido.ok ? leido.error
+    : declara && kgUltimo == null ? 'Escriba cuánto pesó el último bulto o desmarque «incompleto».'
+    : declara && kgUltimo! >= p.kg! ? `El último bulto incompleto pesa menos de ${n0(p.kg!)} kg.`
     : !jefeId ? 'Elija el jefe de turno que firma.'
     : !firmado && !/^[0-9]{4,8}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 8 números).'
     : null;
@@ -81,6 +93,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
       ...(silos.length ? { silo_id: siloId } : {}),
       ...(confirmo ? { confirmar_exceso: true } : {}),
+      ...(leido?.ok ? leido.datos : null),
     };
     // C5 · Sin señal: queda en la cola de la tableta (mismo uid) y se envía solo al volver. El PIN no se
     // guarda en el equipo: solo en la memoria de esta pantalla hasta que se envía.
@@ -93,7 +106,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       }
       guardarPin(uid, pinEscrito);
       setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. No recargue la página hasta que se envíe. Puede registrar otro aquí.`);
-      setValor(''); setNota(''); setBalanza(''); setPin(''); setUid(nuevoUid());
+      setValor(''); setNota(''); setBalanza(''); setIncompleto(false); setUltimo({ kg_ultimo: '', respaldo_tipo: 'ticket', respaldo: '' }); setPin(''); setUid(nuevoUid());
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
@@ -176,7 +189,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         {n != null && n > 0 && producto && (
           <div className="pl-va-registrar">
             <small>Va a registrar</small>
-            <strong>{granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad} · ${n0(kg)} kg`}{bigBag ? (kgBalanza ? ' · pesado' : ' · nominal') : ''}</strong>
+            <strong>{granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad} · ${n0(kg)} kg`}{bigBag ? (kgBalanza ? ' · pesado' : ' · nominal') : ''}{kgUltimo != null ? ' · último con su peso real' : ''}</strong>
             <span>de {producto.nombre} {granel ? 'a granel' : `en ${p.texto.toLowerCase()}`}{silo ? ` desde ${silo.codigo}` : ''} {lote ? `al lote ${lote.codigo} (total ${cantidad((granel ? Number(lote.kg) : Number(lote.unidades ?? 0)) + n)})` : `en un lote nuevo de ${linea}`}</span>
           </div>
         )}
@@ -211,6 +224,25 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
             <small className="ayuda">Sin peso de balanza el big bag queda «Nominal» (1.200 kg).</small>
           </label>
         )}
+        {conUltimo && !granel && kgBalanza == null && (
+          <label className="pl-confirmo">
+            <input type="checkbox" checked={incompleto} onChange={(e) => { setIncompleto(e.target.checked); setError(null); }} />
+            <span>El último {bigBag ? 'big bag' : 'saco'} está incompleto</span>
+          </label>
+        )}
+        {declara && (<>
+          <label className="pl-balanza-bb">Peso real del último (kg)
+            <input inputMode="decimal" autoComplete="off" value={ultimo.kg_ultimo} placeholder={`Menos de ${n0(p.kg!)}`} onChange={(e) => { setUltimo({ ...ultimo, kg_ultimo: e.target.value }); setError(null); }} />
+          </label>
+          <div className="pl-firma-envasado">
+            <label>Respaldo
+              <select value={ultimo.respaldo_tipo} onChange={(e) => setUltimo({ ...ultimo, respaldo_tipo: e.target.value })}>{RESPALDOS.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select>
+            </label>
+            <label>N.º o detalle
+              <input autoComplete="off" maxLength={150} value={ultimo.respaldo} onChange={(e) => { setUltimo({ ...ultimo, respaldo: e.target.value }); setError(null); }} />
+            </label>
+          </div>
+        </>)}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         {pideConfirmar && (
           <label className="pl-confirmo">

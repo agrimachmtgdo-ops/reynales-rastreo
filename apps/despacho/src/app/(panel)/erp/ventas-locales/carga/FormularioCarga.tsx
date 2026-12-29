@@ -4,11 +4,12 @@ import IconoTrazo from '@/componentes/IconoTrazo';
 import { fechaCorta } from '@/lib/tesoreria';
 import { leerMonto } from '@/lib/erp';
 import {
-  cuantos, cupoLote, enKilos, existenciaDeLinea, lotesDeLinea, motivoCupo, revisarCarga, sugerirFefo, type FilaCarga, type LineaCarga, type LoteCarga,
+  cuantos, cupoLote, enKilos, existenciaDeLinea, lotesDeLinea, lotesEnteros, motivoCupo, revisarCarga, sugerirFefo, type FilaCarga, type LineaCarga, type LoteCarga,
 } from '@/lib/cargaLocal';
 import { estibajeNuevo, gruposDeCarga, revisarEstibaje, type Estibaje, type OpcionesEstiba } from '@/lib/estibaLocal';
 import { PRESENTACIONES } from '@/lib/ventaLocal';
 import EstibajeCarga from '@/componentes/EstibajeCarga';
+import UltimoBulto from '@/componentes/UltimoBulto';
 import BotonEnviar from '../../Envio';
 import { cargarNota } from '../acciones';
 import { ICONOS_VL } from '../iconos';
@@ -21,8 +22,10 @@ const conClave = (f: FilaCarga[]): Fila[] => (f.length ? f : [{ lote: '', cantid
  * la nota. El reparto sugerido (FEFO) no vale hasta que Almacén confirma que es lo que contó en el camión.
  * Después de los lotes va el estibaje: quién cargó. Se pide por producto y se guarda junto con la carga.
  */
-export default function FormularioCarga({ id, codigo, volver, lineas, lotes, opciones }: {
+export default function FormularioCarga({ id, codigo, volver, lineas, lotes, opciones, ultimos = null }: {
   id: string; codigo: string; volver: string; lineas: LineaCarga[]; lotes: LoteCarga[]; opciones: OpcionesEstiba;
+  /** Peso del último bulto ya declarado de cada lote; null si la base todavía no lo lleva. */
+  ultimos?: Record<string, number> | null;
 }) {
   const base = useId();
   const [filas, setFilas] = useState<Record<string, Fila[]>>(() => Object.fromEntries(lineas.map((l) => [l.linea_id, conClave([])])));
@@ -42,6 +45,8 @@ export default function FormularioCarga({ id, codigo, volver, lineas, lotes, opc
   };
   const r = revisarCarga(lineas, filas, lotes);
   const grupos = gruposDeCarga(lineas);
+  // Lotes que salen enteros con esta nota: solo en ellos puede ir el último bulto.
+  const enteros = ultimos ? lotesEnteros(lineas, filas, lotes) : [];
   const re = revisarEstibaje(estibaje, grupos, opciones);
   const hayDisponible = lineas.some((l) => existenciaDeLinea(l, lineas, lotes).disponible > 0);
 
@@ -116,6 +121,7 @@ export default function FormularioCarga({ id, codigo, volver, lineas, lotes, opc
           </div>
         );
       })}
+      {enteros.map((x) => <UltimoBulto key={x.id} presentacion={x.presentacion} lote={x.codigo} sufijo={`_${x.id}`} declarado={ultimos?.[x.id] ?? null} />)}
       {sugerida ? (
         <label className="vl-confirma">
           <input type="checkbox" name="confirmada" value="si" checked={confirmada} disabled={!r.completa} onChange={(e) => setConfirmada(e.target.checked)} />

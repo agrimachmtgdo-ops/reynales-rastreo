@@ -4,6 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { kgTexto, mensajePin, type RespuestaPin } from '@/lib/turnos';
 import { leerKg } from '@/lib/pesos';
+import { leerUltimo } from '@/lib/ultimoSaco';
 import { mensajeError } from '@/lib/errores';
 import { leerCantidad, notaConteo, resultadoEnvasado } from '@/lib/envasadoSilo';
 
@@ -71,6 +72,8 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
   const balanzaTxt = texto(f, 'kg_balanza');
   const balanza = balanzaTxt ? leerKg(balanzaTxt) : null;
   if (balanza != null && (Number.isNaN(balanza) || balanza <= 0)) return { ok: false, mensaje: 'Revise el peso de balanza.', campo: 'kg_balanza', errorCampo: 'Número no válido.' };
+  const ultimo = leerUltimo((k) => f.get(k));
+  if (!ultimo.ok) return { ok: false, mensaje: ultimo.error, campo: ultimo.campo, errorCampo: ultimo.error };
   const iniciadoEn = horaBo(f, 'iniciado_en'), envasadoEn = horaBo(f, 'envasado_en');
   if (!iniciadoEn) return { ok: false, mensaje: 'Escriba cuándo empezó el envasado.', campo: 'iniciado_en', errorCampo: 'Dato obligatorio.' };
   if (!envasadoEn) return { ok: false, mensaje: 'Escriba cuándo terminó el envasado.', campo: 'envasado_en', errorCampo: 'Dato obligatorio.' };
@@ -101,7 +104,7 @@ export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promis
     destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota,
     nave, jefe_id: jefe, pin,
     primer_conteo: leerCantidad(texto(f, 'primer_conteo') ?? '') || unidades, recuentos: Number(texto(f, 'recuentos') ?? 0) || 0,
-    silo_vacio: vacio, ...(vacio ? { comprobacion } : {}),
+    silo_vacio: vacio, ...(vacio ? { comprobacion } : {}), ...ultimo.datos,
   } });
   if (error) {
     const r = errorBase(error);

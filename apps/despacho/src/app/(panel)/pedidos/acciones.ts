@@ -291,6 +291,20 @@ export async function cerrarPedido(id: string, _: Resultado | null, f: FormData)
   return { ok: true, mensaje: 'Pedido cerrado con lo entregado. Los envíos que no salieron quedaron cancelados.' };
 }
 
+/** GERENCIA O ADMINISTRADOR: reabre un pedido cerrado, con motivo. Sus reservas no reviven. */
+export async function reabrirPedido(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique por qué se reabre (al menos 10 letras).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_pedido', { p_pedido: id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  revalidatePath('/programa');
+  revalidatePath('/existencias', 'layout');
+  return { ok: true, mensaje: 'Pedido reabierto. Sus reservas liberadas se reabren aparte, en Reservas.' };
+}
+
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */
 /** Crea el pedido (o los pedidos, uno por producto) desde una cotización aprobada, con la fecha límite de ENTREGA. */
 export async function crearPedidoDesdeCotizacion(cotizacion: string, entregaHasta: string): Promise<{ ok: true; ruta: string } | { ok: false; mensaje: string }> {

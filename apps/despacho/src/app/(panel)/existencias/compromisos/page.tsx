@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
@@ -69,7 +70,7 @@ export default async function PaginaCompromisos({ searchParams }: { searchParams
                   <td className="num">{Number(c.reservado_kg) ? cantidad(c.presentacion, c.reservado_kg) : '—'}</td><td className="num"><strong>{Number(c.por_reservar_kg) ? cantidad(c.presentacion, c.por_reservar_kg) : '—'}</strong></td>
                   <td className="num">{Number(c.faltante_kg) > 0 ? <strong className="erp-texto-peligro">{cantidad(c.presentacion, c.faltante_kg)}</strong> : '—'}{Number(c.faltante_kg) > 0 && Number(c.retenido_kg) > 0 ? <span className="erp-secundario">Hay {cantidad(c.presentacion, c.retenido_kg)} por liberar</span> : null}</td>
                   <td>{!c.puede || !c.producto_id || Number(c.por_reservar_kg) <= 0 || Number(c.disponible_kg) <= 0 ? null : (
-                    <form action={reservar}><input type="hidden" name={c.tipo === 'pedido' ? 'pedido' : 'linea'} value={c.linea_id ?? c.id} /><input type="hidden" name="volver" value={volver} />
+                    <form action={reservar}><input type="hidden" name={c.tipo === 'pedido' ? 'pedido' : 'linea'} value={c.linea_id ?? c.id} /><input type="hidden" name="volver" value={volver} /><input type="hidden" name="uid" value={randomUUID()} />
                       <Confirmar texto="Reservar" titulo={`Reservar para ${c.venta}`} confirmar="Reservar" detalle={`${c.producto}. Disponible: ${cantidad(c.presentacion, c.disponible_kg)}.`}>
                         {c.presentacion ? null : <label className="erp-campo">Presentación<select name="presentacion" required defaultValue=""><option value="" disabled>Elija…</option>{PRESENTACIONES.filter((p) => lotes.some((l) => l.presentacion === p.id)).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>}
                         <label className="erp-campo">Cantidad {c.presentacion ? `(${nombreUnidad(c.presentacion)})` : '(sacos o big bags; kg si es granel)'}<input name="cantidad" inputMode="decimal" required defaultValue={c.presentacion ? enUnidades(c.presentacion, sugerida) : ''} /></label>
