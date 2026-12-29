@@ -114,6 +114,8 @@ for f in migrations/*.sql; do
   # Reservas una sola vez y pedidos cerrados (3C), y peso real del último saco: van al final, con sus pruebas y su reversión.
   [[ "$f" == *20280821000100_reservas_y_pedidos_cerrados.sql ]] && continue
   [[ "$f" == *20280821000200_ultimo_saco_peso_real.sql ]] && continue
+  # Decisión 7 (cobro rechazado de un período cerrado): continúa Finanzas 07; se aplica después, con su reversión.
+  [[ "$f" == *20280822000100_cobro_rechazado_periodo_cerrado.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3802,6 +3804,21 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
 { echo "begin;"; echo "do \$\$ declare r record; begin for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cargar_lotes_camion', 'cargar_lote_producido', 'vl_cargar', 'vl_carga_lotes', 'vl_devolucion_registrar', 'ajustar_lote', 'envasar_desde_silo', 'envasar_turno', 'erp__carga_camion', 'erp_factura_emitir') and prosrc !~ chr(13) loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$;"
   grep -v '^\(begin\|commit\);$' migrations/20280821000200_ultimo_saco_peso_real.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" > /dev/null || { echo "FALLÓ: 20280821000200_ultimo_saco_peso_real no entra sobre funciones con saltos de línea de Windows"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280821000200_ultimo_saco_peso_real.sql
+# Decisión 7 · cobro rechazado de un período cerrado: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar con las funciones como en producción (CRLF).
+echo "→ 20280822000100_cobro_rechazado_periodo_cerrado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cobro_cerrado_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280822000100_cobro_rechazado_periodo_cerrado.sql
+for t in 670_cobro_rechazado_periodo_cerrado 654_finanzas_saldos_al_corte 656_finanzas_perfiles_sin_importes; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/671_cobro_rechazado_simultaneo.sh "$DB"
+bash tests/655_cobros_simultaneos.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280822000100_cobro_rechazado_periodo_cerrado.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cobro_cerrado_antes" - || { echo "FALLÓ: la reversión de cobros rechazados de períodos cerrados no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('erp__bloqueo_mes', 'erp__aplicar', 'erp_cobro_confirmar', 'erp__cierre_paquete', 'erp__movimientos', 'erp_estado_cuenta',
+    'fin_rastro', 'vl__efectivo_dia', 'vl_caja_dia', 'erp_cobro_rechazar', 'erp_dif_cambio', 'fin__aplicaciones', 'erp__cobro_reverso') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280822000100_cobro_rechazado_periodo_cerrado.sql
+"${PSQL[@]}" -d "$DB" -f tests/670_cobro_rechazado_periodo_cerrado.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

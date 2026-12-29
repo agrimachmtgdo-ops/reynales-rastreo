@@ -10,7 +10,9 @@ import { Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
 import { Chip, tonoEstado } from '../Controles';
 import Imprimir from '../Imprimir';
 import Respaldo from './Respaldo';
+import RechazoCobro from './RechazoCobro';
 import type { FichaObligacion } from '@/lib/recorridoCompras';
+import type { RechazoCobro as Rechazo } from '@/lib/cobroRechazado';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,8 @@ export default async function PaginaDocumento({ searchParams }: { searchParams: 
   const d = data as Rastro;
   // F4: sin su migración, o para quien no ve compras, la ficha queda como antes.
   const { data: obligacion } = ORIGINAL[d.tipo] && !yo.restringido ? await supabase.rpc('erp_compras_obligacion', { p_tipo: tipo, p_id: id }) : { data: null };
+  // Decisión 7: sin su migración, la ficha del cobro queda como antes.
+  const { data: rechazo } = d.tipo === 'cobro' && ['confirmado', 'rechazado'].includes(d.estado) ? await supabase.rpc('erp_cobro_rechazo_ver', { p_id: id }) : { data: null };
   const cifra = (n: number | null) => (n === null || !d.moneda ? '—' : monto(Number(n), d.moneda));
   const estado = (d.tipo === 'cobro' ? ESTADOS_COBRO[d.estado] : ESTADOS[d.estado]) ?? d.estado.charAt(0).toUpperCase() + d.estado.slice(1);
   return (
@@ -54,6 +58,7 @@ export default async function PaginaDocumento({ searchParams }: { searchParams: 
         <div className="erp-cifra"><span>Estado</span><strong><Chip tono={tonoEstado(d.estado)}>{estado}</Chip></strong></div>
       </section>
       {obligacion ? <Respaldo o={obligacion as FichaObligacion} registra={yo.registra} /> : null}
+      {rechazo ? <RechazoCobro id={d.id} documento={d.documento} r={rechazo as Rechazo} /> : null}
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Documentos relacionados</h2></div>
         {d.lazos.length === 0 ? <p className="erp-vacio">Todavía no tiene cobros, pagos ni aplicaciones.</p> : (

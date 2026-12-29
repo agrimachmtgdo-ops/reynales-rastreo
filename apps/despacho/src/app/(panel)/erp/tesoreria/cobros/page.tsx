@@ -62,6 +62,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
         <p>Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura de su venta. Lo que debe cada cliente se consulta en <Link href="/erp/cobros">Cuentas por cobrar</Link>.</p>
         <p>La comisión del banco es gasto: la factura se da por cobrada en el monto completo.</p>
         <p>El cobro cuenta cuando lo confirma el Gerente General (si él lo registró, lo confirma la Jefa administrativa financiera). Un cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
+        <p>Si el banco devuelve un cobro ya confirmado, se rechaza desde su ficha. Un mes cerrado no cambia: el dinero sale y la deuda vuelve con la fecha del rechazo.</p>
         <p>En dólares, la diferencia entre el tipo de cambio de la factura y el del cobro queda en bolivianos.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />
