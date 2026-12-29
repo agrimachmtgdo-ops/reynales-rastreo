@@ -5,7 +5,7 @@ import test from 'node:test';
 import { resumenInv, seccionesInv, terminadosPT } from '../src/lib/panel/inventarios.ts';
 import type { DatosInventario } from '../src/lib/panel/inventario.ts';
 import { NOMBRE_LINEA } from '../src/lib/panel/resumenInv.ts';
-import { leerProducto, tablasProducto, textoLibre, type FaltaPT, type TerminadosVista } from '../src/lib/panel/terminadosInv.ts';
+import { leerProducto, textoLibre, type FaltaPT, type TerminadosVista } from '../src/lib/panel/terminadosInv.ts';
 import { resumenFicticio } from './apoyo/resumenFicticio.ts';
 
 const x = resumenFicticio('2027-03-10'), d = x.panel(), v = resumenInv(d)!, t = terminadosPT(d)!, sum = (xs: number[]) => xs.reduce((s, y) => s + y, 0), de = (n: string, y: TerminadosVista = t) => y.filas.find((f) => f.nombre === n)!, H = NOMBRE_LINEA.harina!, L = NOMBRE_LINEA.leche!;
@@ -43,9 +43,9 @@ test('un terminado nuevo del catálogo entra solo, sin tocar el código', () => 
 });
 test('la barra elige solo productos; los estados quedan dentro del producto y las direcciones de antes siguen sirviendo', () => {
   assert.deepEqual([leerProducto('harina', t, NOMBRE_LINEA), leerProducto(x.P.leche, t, NOMBRE_LINEA), leerProducto('otro', t, NOMBRE_LINEA), leerProducto(undefined, t, NOMBRE_LINEA)], [x.P.harina, x.P.leche, '', '']);
-  const lee = (f: string) => readFileSync(new URL(`../src/app/(panel)/inicio/${f}`, import.meta.url), 'utf8'), s = lee('TerminadosInv.tsx'); assert.match(s, /'Todos los productos' \}, \.\.\.elegibles/); assert.doesNotMatch(s, /En sacos|Con saldo sin reserva/); assert.doesNotMatch(lee('page.tsx') + lee('Inventarios.tsx'), /FiltroTerminados|FiltroPT/);
+  const lee = (f: string) => readFileSync(new URL(`../src/app/(panel)/inicio/${f}`, import.meta.url), 'utf8'), y = lee('TerminadosInv.tsx'); assert.match(y, /nombre: 'Todos los productos' \}, \.\.\.activos/); assert.doesNotMatch(y, /En sacos|Con saldo sin reserva/); assert.doesNotMatch(lee('page.tsx') + lee('Inventarios.tsx'), /FiltroTerminados/);
 });
-test('el Excel y el PDF llevan las mismas filas y su total', () => {
-  const [a, b] = tablasProducto(t); assert.equal(a!.filas.length, 3); assert.equal(a!.filas.at(-1)![1]!.v, 175000); assert.equal(sum(b!.filas.map((f) => f[4]!.v as number)), 175000); for (const q of [a!, b!]) for (const f of q.filas) assert.equal(f.length, q.columnas.length);
-  assert.deepEqual(seccionesInv('terminados', d)[0]!.tablas!.map((q) => q.id), ['terminados-producto', 'terminados-presentacion', 'terminados']);
+test('el informe general lleva las mismas filas y su total', () => {
+  const [a, , b] = seccionesInv('terminados', d)[0]!.tablas!; assert.equal(a!.filas.length, 3); assert.equal(a!.filas.at(-1)![1]!.v, 175000); assert.equal(sum(b!.filas.map((f) => f[5]!.v as number)), 175000);
+  assert.deepEqual(seccionesInv('terminados', d)[0]!.tablas!.map((q) => q.id), ['pt-matriz', 'pt-prioridades', 'pt-presentaciones', 'terminados']);
 });
