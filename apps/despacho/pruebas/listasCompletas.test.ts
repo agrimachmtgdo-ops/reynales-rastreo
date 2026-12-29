@@ -190,6 +190,47 @@ test('Acopio: al liquidar 200 boletas con 1.200 microlotes no falta ninguno ni s
   assert.deepEqual(todos.filter((m) => m.liquidacion).map((m) => m.id), [uuid(11_199)]);
 });
 
+for (const total of [201, 1001]) test(`Acopio: «Liquidar» ofrece las ${total} boletas del productor, con el precio pactado de la más antigua`, async () => {
+  const boletas = Array.from({ length: total }, (_, i) => ({ id: uuid(i), numero: total - i, fecha: HOY, neto_kg: 100, proveedor_id: PROVEEDOR.id }));
+  const mls = boletas.map((b, i) => ({ id: uuid(10_000 + i), codigo: `ML-${i}`, boleta_id: b.id, numero: 1, kg: 100, estado: 'liberado', clase_id: null, clase: null }));
+  const r = await leerBoletasParaLiquidar(base({ boletas_acopio: boletas, microlotes_acopio: mls,
+    acopio_precios_pactados: [{ boleta_id: uuid(total - 1), precio_kg: 9, moneda: 'BOB', motivo: 'Prueba' }] }), PROVEEDOR.id, null);
+  assert.equal(r.length, total);
+  assert.equal(r.at(-1)!.numero, 1);
+  assert.equal(r.at(-1)!.microlotes[0]!.pactado?.precio_kg, 9);
+});
+
+// ERP · Ventas, Compras, Pagos y Cobros. Antes, desde la fila 1.001 no se veían ni se contaban.
+const YO = { erp_yo: { acceso: true, registra: true, paga: true, fletes: true, cargo: 'contadora' }, erp_yo_ventas: { ve: true, vende: true, factura: true } };
+const venta = (n: number, estado: string) => ({ id: uuid(n), numero: n, tipo: 'nacional', documento: 'contrato', tercero_id: uuid(1), cliente: `Cliente V${n}`, toneladas: 1, facturado_t: 0, moneda: 'BOB', precio_t: 100, forma_pago: 'contado', facturacion: 'camion', flete: 'cliente', estado, registrado_en: hace(1) });
+test('ERP › Ventas: entre 1.001, la más antigua sin aprobar cuenta y sale primera', () => {
+  const ventas = Array.from({ length: 1001 }, (_, i) => venta(1001 - i, i === 1000 ? 'registrada' : 'aprobada'));
+  const c = abrir('(panel)/erp/ventas/page.tsx', {}, [], { ...YO, erp_ventas_lista: ventas, erp_facturas_lista: [] });
+  assert.equal(new Set(c.match(/Cliente V\d+/g)).size, 1001);
+  assert.ok(c.indexOf('Cliente V1"') < c.indexOf('Cliente V1001"'), 'lo que espera aprobación va primero');
+});
+test('ERP › Compras: la compra 1.001 está en la lista', () => {
+  const compra = (n: number) => ({ id: uuid(n), numero: n, fecha: HOY, proveedor: `Proveedor C${n}`, tercero_id: uuid(1), area: null, solicitante: null, con_oc: false, moneda: 'BOB', forma_pago: 'contado', plazo_dias: null, con_factura: false, total: 10, estado: 'recibida', registrado_por: 'Prueba', motivo: null, pagado: 0, puedo_aprobar: false, tipo: 'bien', recibido: 10 });
+  const c = abrir('(panel)/erp/compras/page.tsx', {}, [], { ...YO, erp_compras_lista: Array.from({ length: 1001 }, (_, i) => compra(1001 - i)) });
+  assert.equal(new Set(c.match(/Proveedor C\d+/g)).size, 1001);
+});
+test('ERP › Nuevo pago: un flete pagado hace más de 1.000 pagos figura como pagado', () => {
+  const pagos = Array.from({ length: 1001 }, (_, i) => ({ id: uuid(i), numero: 1001 - i, tipo: 'pago', origen_id: i === 1000 ? uuid(77_000) : null, estado: 'pagado', monto: 500, moneda: 'BOB', fecha: HOY }));
+  const c = abrir('(panel)/erp/pagos/page.tsx', { nuevo: '1' }, [], { ...YO, erp_pagos_lista: pagos, erp_fletes_lista: [{ id: uuid(77_000), numero: 5, tercero_id: uuid(1), viajes: 1, total: 500, estado: 'aprobada' }] });
+  assert.match(c, /"titulo":"Fletes F-5"[^}]*"monto":500,"pagado":500/);
+});
+test('ERP › Cobros: 1.001 facturas de un cliente y 1.001 cobros llegan completos; el cobro antiguo sin confirmar va primero', () => {
+  const facturas = Array.from({ length: 1001 }, (_, i) => ({ id: uuid(i), numero: `FAC-${i + 1}`, numero_int: i + 1, tipo: 'nacional', venta_numero: 1, tercero_id: uuid(1), cliente: 'Cliente de prueba', fecha: HOY, moneda: 'BOB', tc: 1, total: 10, cobrado: 0, notas_credito: 0, saldo: 10, vence: HOY, dias_vencida: 0, estado: 'emitida' }));
+  const c = abrir('(panel)/erp/cobros/page.tsx', { cliente: uuid(1) }, [], { ...YO, erp_facturas_lista: facturas });
+  assert.equal(new Set(c.match(/FAC-\d+/g)).size, 1001);
+  const cobro = (n: number) => ({ id: uuid(n), numero: n, tipo: 'cobro', tercero_id: uuid(1), cliente: `Pagador ${n}.`, fecha: HOY, moneda: 'BOB', recibido: 10, comision: 0, importe: 10, aplicado: 0, disponible: 10, medio: 'transferencia', cuenta: 'Banco', estado: n === 1 ? 'registrado' : 'confirmado', registrado_en: hace(1) });
+  const t = abrir('(panel)/erp/tesoreria/cobros/page.tsx', {}, [], { ...YO, erp_cobros_lista: Array.from({ length: 1001 }, (_, i) => cobro(1001 - i)) });
+  assert.ok(t.includes('Últimos 200 cobros de 1001'), 'la pantalla dice cuántos hay en total');
+  assert.ok(t.indexOf('Pagador 1.') < t.indexOf('Pagador 1001.'));
+  const suyos = abrir('(panel)/erp/cobros/page.tsx', { cliente: uuid(1) }, [], { ...YO, erp_facturas_lista: facturas.slice(0, 1), erp_cobros_lista: Array.from({ length: 1001 }, (_, i) => cobro(1001 - i)) });
+  assert.ok(suyos.includes('Últimos 200 cobros y anticipos de 1001'), 'la cuenta del cliente también dice cuántos hay');
+});
+
 test('una lista larga de identificadores se reparte; si un grupo falla, no se entrega a medias', async () => {
   const grupos: number[] = [];
   const ids = Array.from({ length: 450 }, (_, i) => uuid(i));

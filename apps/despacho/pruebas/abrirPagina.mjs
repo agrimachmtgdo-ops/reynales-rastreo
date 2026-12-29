@@ -1,11 +1,11 @@
 // Arma una página del panel como el servidor y escribe { errores, contenido }. Lo llaman las pruebas en un proceso aparte,
 // porque React del servidor necesita «--conditions=react-server».
-// Entrada (JSON): { pagina: ruta desde src/app, parametros, tablas: [{ tabla, si?, datos }], funciones: { nombre: datos } }
+// Entrada (JSON): { pagina: ruta desde src/app, parametros, ruta?: { id } de una página [id], tablas: [{ tabla, si?, datos }], funciones: { nombre: datos } }
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 
-const { pagina, parametros, tablas, funciones } = JSON.parse(readFileSync(0, 'utf8'));
+const { pagina, parametros, ruta = {}, tablas, funciones } = JSON.parse(readFileSync(0, 'utf8'));
 
 /**
  * Consulta simulada: `si` son textos que deben aparecer en la consulta para elegir esa respuesta. Como la base real, entrega
@@ -17,7 +17,7 @@ function consulta(respuesta) {
     if (metodo === 'then') {
       if (larga) return (listo) => listo({ data: null, error: { message: 'URI too long' } });
       const datos = respuesta(hecha);
-      return (listo) => listo({ data: Array.isArray(datos) ? datos.slice(desde, Math.min(hasta + 1, desde + 1000)) : datos ?? null, error: null });
+      return (listo) => listo({ data: Array.isArray(datos) ? datos.slice(desde, Math.min(hasta + 1, desde + 1000)) : datos ?? null, error: null, ...(Array.isArray(datos) ? { count: datos.length } : {}) });
     }
     return (...args) => {
       if (metodo === 'range') [desde, hasta] = args;
@@ -54,6 +54,6 @@ let contenido = '';
 const componentes = new Proxy({}, { get: (_, id) => ({ id, name: String(id).split('#')[1] ?? 'default', chunks: [] }) });
 const salida = new Writable({ write(trozo, _, listo) { contenido += trozo; listo(); } });
 salida.on('finish', () => process.stdout.write(JSON.stringify({ errores, contenido })));
-renderToPipeableStream(createElement(Pagina, { searchParams: Promise.resolve(parametros) }), componentes, {
+renderToPipeableStream(createElement(Pagina, { params: Promise.resolve(ruta), searchParams: Promise.resolve(parametros) }), componentes, {
   onError: (e) => { errores.push(String(e?.message ?? e)); },
 }).pipe(salida);

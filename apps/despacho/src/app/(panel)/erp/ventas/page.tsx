@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, num, origenFactura } from '@/lib/erp';
@@ -46,7 +47,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const yo = leerYoVentas(yoCrudo);
   if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Ventas y facturas" /></>;
   const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR, pedidosR, ciclosR] = await Promise.all([
-    supabase.rpc('erp_ventas_lista', { p_estado: null }),
+    completasRpc(supabase, 'erp_ventas_lista', { p_estado: null }, { primero: ['registrada', 'aprobada'] }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_facturas_lista', { p_tercero: null, p_abiertas: false }),
     yo.vende ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),

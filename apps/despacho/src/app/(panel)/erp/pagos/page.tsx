@@ -1,6 +1,7 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { volverSeguro } from '@/lib/carteras';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { estadoPago, MEDIOS, leerYo, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
@@ -34,16 +35,16 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Anticipos y pagos" /></>;
   const registra = yo.registra || yo.fletes;
   const [{ data }, ters, lotes, compras, fletes, estiba, f3, ctas, f2, dc, opc] = await Promise.all([
-    supabase.rpc('erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
+    completasRpc(supabase, 'erp_pagos_lista', { p_estado: nuevo === '1' ? null : estado || null }),
     registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('erp_soya_lotes') : Promise.resolve({ data: [] }),
-    registra ? supabase.rpc('erp_compras_lista', { p_estado: 'recibida' }) : Promise.resolve({ data: [] }),
-    registra ? supabase.rpc('erp_fletes_lista') : Promise.resolve({ data: [] }),
-    yo.registra ? supabase.rpc('erp_estiba_lista') : Promise.resolve({ data: [] }),
-    supabase.rpc('erp_pagos_fase3'),
+    registra ? completasRpc(supabase, 'erp_compras_lista', { p_estado: 'recibida' }) : Promise.resolve({ data: [] }),
+    registra ? completasRpc(supabase, 'erp_fletes_lista') : Promise.resolve({ data: [] }),
+    yo.registra ? completasRpc(supabase, 'erp_estiba_lista') : Promise.resolve({ data: [] }),
+    completasRpc(supabase, 'erp_pagos_fase3', {}, { orden: [] }),
     yo.paga ? supabase.rpc('erp_cuentas_propias') : Promise.resolve({ data: [] }),
     registra ? supabase.rpc('fin_apertura_por_pagar') : Promise.resolve({ data: null, error: null }),
-    nuevo === '1' ? Promise.resolve({ data: [] }) : supabase.rpc('erp_pagos_documental'), nuevo === '1' ? Promise.resolve({ data: null }) : supabase.rpc('erp_compra_opciones'),
+    nuevo === '1' ? Promise.resolve({ data: [] }) : completasRpc(supabase, 'erp_pagos_documental', {}, { orden: [] }), nuevo === '1' ? Promise.resolve({ data: null }) : supabase.rpc('erp_compra_opciones'),
   ]);
   const pagos = (data ?? []) as Pago[];
   const pagadoDe = (id: string) => pagos.filter((p) => p.origen_id === id && p.estado === 'pagado').reduce((a, p) => a + num(p.monto), 0);

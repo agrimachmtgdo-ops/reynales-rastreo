@@ -60,6 +60,8 @@ TRAS_IA1+=" 20280814000100_inventario_una_sola_vez.sql"
 TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
 # Finanzas 07 ajusta funciones de tesorería y del consolidado: va al final de la lista.
 TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
+# Portería dice lo que falta de Calidad también con el viaje iniciado.
+TRAS_IA1+=" 20280818000100_porteria_calidad_viaje_iniciado.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

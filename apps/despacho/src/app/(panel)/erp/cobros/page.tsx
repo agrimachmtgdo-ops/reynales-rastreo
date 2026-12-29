@@ -1,6 +1,7 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { FORMAS_PAGO_VENTA, TIPOS_NC, hoyLaPaz, leerYoVentas, num, origenFactura } from '@/lib/erp';
@@ -59,11 +60,11 @@ export default async function PaginaCuentasPorCobrar({ searchParams }: {
   const hoy = hoyLaPaz();
   const [carteraR, facturasR, cobrosR, estadoR, tercerosR, ventasR, porFacturarR, inicialesR] = await Promise.all([
     supabase.rpc('erp_cartera'),
-    supabase.rpc('erp_facturas_lista', { p_tercero: cliente ?? null, p_abiertas: !cliente }),
-    cliente ? supabase.rpc('erp_cobros_lista', { p_tercero: cliente }) : NADA,
+    completasRpc(supabase, 'erp_facturas_lista', { p_tercero: cliente ?? null, p_abiertas: !cliente }, { orden: ['fecha', 'numero_int'] }),
+    cliente ? completasRpc(supabase, 'erp_cobros_lista', { p_tercero: cliente }, { orden: ['fecha', 'numero'], primero: ['en_cartera', 'registrado'] }) : NADA,
     cliente ? supabase.rpc('erp_estado_cuenta', { p_tercero: cliente }) : NADA,
     yo.factura && (cliente || nuevo) ? supabase.rpc('erp_terceros', { p_buscar: null }) : NADA,
-    cliente ? supabase.rpc('erp_ventas_lista', { p_estado: 'aprobada' }) : NADA,
+    cliente ? completasRpc(supabase, 'erp_ventas_lista', { p_estado: 'aprobada' }) : NADA,
     supabase.rpc('erp_camiones_por_facturar'),
     // Saldo inicial por cobrar: sin su migración la lista llega vacía y la tarjeta no aparece.
     supabase.rpc('erp_cxc_iniciales_lista'),
@@ -189,7 +190,7 @@ export default async function PaginaCuentasPorCobrar({ searchParams }: {
     const cifra = (f: (t: ReturnType<typeof totalCartera>) => number) => MONEDAS_CARTERA.map((m) => [m, f(totalCartera(filas, m))] as const)
       .filter(([, v]) => v !== 0).map(([m, v]) => monto(v, m)).join(' · ') || '0,00';
     const vencido = filas.some((f) => f.vencido > 0);
-    const cobros = ((cobrosR.data ?? []) as Cobro[]).slice(0, 200);
+    const cobros = (cobrosR.data ?? []) as Cobro[];
     const movimientos = (estadoR.data ?? []) as Movimiento[];
     const ventas = ((ventasR.data ?? []) as Venta[]).filter((v) => v.tercero_id === cliente);
     const porEntregar = MONEDAS_CARTERA.map((m) => [m, ventas.filter((v) => v.moneda === m).reduce((a, v) => a + Math.max(num(v.toneladas) - num(v.facturado_t), 0) * num(v.precio_t), 0)] as const)
@@ -301,7 +302,7 @@ export default async function PaginaCuentasPorCobrar({ searchParams }: {
             </div>
           )}
         </section>
-        <TablaCobros cobros={cobros} volver={volver} anula={yo.factura} titulo="Cobros y anticipos" />
+        <TablaCobros cobros={cobros.slice(0, 200)} volver={volver} anula={yo.factura} titulo={cobros.length > 200 ? `Últimos 200 cobros y anticipos de ${cobros.length}` : 'Cobros y anticipos'} />
         <section className="erp-tarjeta" id="credito">
           <h2>Crédito</h2>
           <p>{credito ? <>Límite {monto(num(credito.limite), credito.limite_moneda ?? 'BOB')} a {credito.plazo_dias ?? 0} días.</> : 'Sin límite de crédito: cualquier deuda pide autorización para cargar.'}{' '}

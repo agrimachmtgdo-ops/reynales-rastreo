@@ -1,7 +1,7 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMuestraProducto, nombresUsuarios } from '@/lib/acopioServidor';
-import { completasDe } from '@/lib/paginar';
+import { completas, completasDe } from '@/lib/paginar';
 import type {
   BoletaLiquidar, CalibreLiquidacion, CalidadMicrolote, Descuento, LineaLiquidacion, MetodoReclasificacion, Moneda, PrecioCompra,
   PrecioPactado, ReglasLiquidacion,
@@ -195,19 +195,19 @@ function aLinea(c: Record<string, unknown>, orden: number, activa: boolean): Lin
  * (sin contar p_excluir, la que se recalcula). Para la vista previa del panel; la base vuelve a revisar todo.
  */
 export async function leerBoletasParaLiquidar(supabase: Cliente, proveedorId: string, excluir: string | null): Promise<(BoletaLiquidar & { fecha: string })[]> {
-  const { data: boletas } = await supabase.from('boletas_acopio').select('id, numero, fecha, neto_kg')
-    .eq('proveedor_id', proveedorId).is('anulada_en', null).order('numero', { ascending: false }).limit(200);
+  const { data: boletas } = await completas((d, h) => supabase.from('boletas_acopio').select('id, numero, fecha, neto_kg')
+    .eq('proveedor_id', proveedorId).is('anulada_en', null).order('numero', { ascending: false }).order('id').range(d, h));
   const bs = (boletas ?? []) as { id: string; numero: number; fecha: string; neto_kg: number | string }[];
   if (bs.length === 0) return [];
   const ids = bs.map((b) => b.id);
   const [{ data: mls }, { data: analisis }, { data: pactados }] = await Promise.all([
-    // Por páginas: 200 boletas pueden tener más de 1.000 microlotes, y los que falten parecerían sin dividir.
+    // Por páginas y grupos de boletas: pueden tener más de 1.000 microlotes, y los que falten parecerían sin dividir.
     completasDe(ids, (grupo, d, h) => supabase.from('microlotes_acopio').select('id, codigo, boleta_id, numero, kg, estado, clase_id, clase:clases_producto(codigo)')
       .in('boleta_id', grupo).neq('estado', 'anulado').order('numero').order('id').range(d, h)),
     completasDe(ids, (grupo, d, h) => supabase.from('analisis_calidad_acopio')
       .select('boleta_id, microlote_id, valores:valores_calidad_acopio(rubro, valor), calibres:calibres_calidad_acopio(clase_id, codigo, pct, orden)')
       .in('boleta_id', grupo).is('reemplazado_en', null).order('id').range(d, h)),
-    supabase.from('acopio_precios_pactados').select('boleta_id, precio_kg, moneda, motivo').in('boleta_id', ids),
+    completasDe(ids, (grupo, d, h) => supabase.from('acopio_precios_pactados').select('boleta_id, precio_kg, moneda, motivo').in('boleta_id', grupo).order('boleta_id').range(d, h)),
   ]);
   const pacto = new Map(((pactados ?? []) as { boleta_id: string; precio_kg: number | string; moneda: Moneda; motivo: string }[])
     .map((p) => [p.boleta_id, { precio_kg: Number(p.precio_kg), moneda: p.moneda, motivo: p.motivo } satisfies PrecioPactado]));

@@ -106,6 +106,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280816000100_porteria_aviso_calidad.sql ]] && continue
   # Finanzas 07 (saldos al corte y cobros simultáneos): cambia funciones de tesorería y del consolidado; va al final, con su prueba.
   [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
+  # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
+  [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3732,6 +3734,14 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280817000100_finanzas_saldos_al_corte.sql
 "${PSQL[@]}" -d "$DB" -f tests/654_finanzas_saldos_al_corte.sql > /dev/null
+# Portería con el viaje iniciado y «Calidad obligatoria»: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280818000100_porteria_calidad_viaje_iniciado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.porteria_viaje_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+for t in 651_porteria_aviso_calidad 657_calidad_viaje_iniciado 581_calidad_en_porteria; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280818000100_porteria_calidad_viaje_iniciado.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_viaje_antes" - || { echo "FALLÓ: la reversión de Portería con el viaje iniciado no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
@@ -3773,5 +3783,6 @@ done
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
 # Listas del ERP en páginas y cobro local con dos sesiones: la segunda confirma filas de ejemplo, por eso va al final.
 "${PSQL[@]}" -d "$DB" -f tests/648_listas_por_paginas.sql
+"${PSQL[@]}" -d "$DB" -f tests/658_transbordo_dos_tramos.sql
 bash tests/649_cobro_local_simultaneo.sh "$DB"
 echo "✔ Todas las pruebas pasaron"

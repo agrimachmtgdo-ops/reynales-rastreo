@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { estadoPago, DIAS_SEMANA, ESTADOS_CAJA, MEDIOS, hoyLaPaz, leerYo, leerYoCaja, num } from '@/lib/erp';
@@ -73,8 +74,8 @@ export default async function PaginaPropuestas({ searchParams }: { searchParams:
 
   const [{ data: lista }, { data: pagosCrudos }, { data: extraCrudo }] = await Promise.all([
     supabase.rpc('erp_propuestas_lista'),
-    id ? supabase.rpc('erp_pagos_lista', { p_estado: null }) : Promise.resolve({ data: [] }),
-    id ? supabase.rpc('erp_pagos_fase3') : Promise.resolve({ data: [] }),
+    id ? completasRpc(supabase, 'erp_pagos_lista', { p_estado: null }) : Promise.resolve({ data: [] }),
+    id ? completasRpc(supabase, 'erp_pagos_fase3', {}, { orden: [] }) : Promise.resolve({ data: [] }),
   ]);
   const propuestas = (lista ?? []) as Propuesta[];
   const prop = id ? propuestas.find((p) => p.id === id) : undefined;

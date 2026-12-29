@@ -44,3 +44,18 @@ export async function completas<T>(
   const r = await todasLasFilas(consulta);
   return r.error ? { data: null, error: { message: r.error, code: r.codigo } } : { data: r.filas, error: null };
 }
+
+/**
+ * Una lista de la base (función que devuelve filas) entera, en páginas y de lo más nuevo a lo más viejo por esas columnas: la
+ * base corta cada consulta en 1.000. `primero` pone adelante esos estados, como los ordena la propia función.
+ */
+export async function completasRpc(
+  supabase: { rpc: (funcion: string, datos?: object) => unknown }, funcion: string, datos: object = {},
+  { orden = ['numero'], primero = [] }: { orden?: string[]; primero?: string[] } = {},
+): Promise<{ data: unknown[] | null; error: { message: string; code?: string } | null }> {
+  type Consulta = { order: (c: string, o?: { ascending: boolean }) => Consulta; range: (d: number, h: number) => PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }> };
+  const r = await completas((d, h) => orden.reduce((q, c) => q.order(c, { ascending: false }), supabase.rpc(funcion, datos) as Consulta).order('id').range(d, h));
+  if (!r.data || primero.length === 0) return r;
+  const lugar = (f: unknown) => { const i = primero.indexOf((f as { estado: string }).estado); return i < 0 ? primero.length : i; };
+  return { data: [...r.data].sort((a, b) => lugar(a) - lugar(b)), error: null };
+}

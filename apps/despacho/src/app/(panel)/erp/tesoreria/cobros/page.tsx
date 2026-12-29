@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { monto } from '@/lib/tesoreria';
 import { ESTADOS_COBRO, hoyLaPaz, leerYoVentas, num } from '@/lib/erp';
@@ -26,7 +27,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
 
   if (nuevo === 'cobro' && yo.factura) {
     const [cuentasR, tercerosR, ventasR, carteraR] = await Promise.all([
-      supabase.rpc('erp_cuentas_cobro'), supabase.rpc('erp_terceros', { p_buscar: null }), supabase.rpc('erp_ventas_lista', { p_estado: 'aprobada' }), supabase.rpc('erp_cartera'),
+      supabase.rpc('erp_cuentas_cobro'), supabase.rpc('erp_terceros', { p_buscar: null }), completasRpc(supabase, 'erp_ventas_lista', { p_estado: 'aprobada' }), supabase.rpc('erp_cartera'),
     ]);
     const deuda = ((carteraR.data ?? []) as { tercero_id: string; cliente: string; moneda: 'BOB' | 'USD'; pendiente: number }[]).filter((c) => c.tercero_id === cliente);
     const volver = volverSeguro(pedido, AQUI);
@@ -44,7 +45,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
   }
 
   const [cobrosR, chequesR, difR] = await Promise.all([
-    supabase.rpc('erp_cobros_lista', { p_tercero: null }), supabase.rpc('erp_cheques_cartera'),
+    completasRpc(supabase, 'erp_cobros_lista', { p_tercero: null }, { orden: ['fecha', 'numero'], primero: ['en_cartera', 'registrado'] }), supabase.rpc('erp_cheques_cartera'),
     supabase.rpc('erp_dif_cambio', { p_desde: `${hoy.slice(0, 8)}01`, p_hasta: hoy }),
   ]);
   const todos = (cobrosR.data ?? []) as Cobro[];
