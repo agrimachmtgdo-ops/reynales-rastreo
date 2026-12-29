@@ -22,6 +22,10 @@ import { ClienteNota, Tarjetas, type ClienteVl } from './ClienteNota';
 import { ICONOS_VL } from './iconos';
 import IconoTrazo from '@/componentes/IconoTrazo';
 import { anularNota, registrarDevolucion, registrarNota, vincularFactura } from './acciones';
+import AvisoContado from '@/componentes/AvisoContado';
+import { leerContadoRechazados } from '@/lib/contadoImpagoServidor';
+import { kg1 } from '@/lib/ultimoSaco';
+import AutorizarContado from '../ventas/AutorizarContado';
 import ListadoNotas, { type NotaDeLista } from './ListadoNotas';
 import './ventaLocal.css';
 
@@ -42,7 +46,7 @@ type Detalle = {
   conductor: string | null; forma_pago: string; plazo_dias: number; factura_numero: string | null; factura_fecha?: string | null; nota: string | null; total_lista: number; total: number;
   descuento_max_pct: number; razones: string[]; estado: string; motivo: string | null; vendedor: string | null; registrado_por: string | null;
   registrado_en: string; decidido_en: string | null; cobrado_en: string | null; cargada_en: string | null; salida_en: string | null;
-  lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; devuelta: boolean }[];
+  lineas: Linea[]; cargas: { id: string; linea_id: string; lote: string; sacos: number; kg?: number; devuelta: boolean }[];
   devoluciones: { id: string; sacos: number; monto: number; motivo: string; estado: string; registrado_en: string }[];
   cobro: { medio: string; cuenta: string | null; referencia: string | null; fecha: string; numero: string | number } | null;
   saldo: number | null; vence: string | null;
@@ -189,7 +193,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
       );
     }
     const vuelta = `${RUTA}?id=${n.id}`;
-    const [{ data: { user } }, { data: hCrudo }] = await Promise.all([supabase.auth.getUser(), supabase.rpc('vl_factura_historial', { p_nota: n.id })]);
+    const [{ data: { user } }, { data: hCrudo }, contado] = await Promise.all([supabase.auth.getUser(), supabase.rpc('vl_factura_historial', { p_nota: n.id }), n.forma_pago === 'contado' ? leerContadoRechazados(supabase) : []]);
+    const rechazada = contado.find((c) => c.id === n.id);
     const historial = (hCrudo ?? []) as { en: string; antes: string | null; despues: string; motivo: string | null; quien: string | null }[];
     const propia = n.registrado_por === user?.id;
     const puedeAnular = !['salio', 'anulada', 'rechazada'].includes(n.estado) && (yo.aprueba || (propia && ['por_aprobar', 'por_cobrar'].includes(n.estado)));
@@ -202,7 +207,8 @@ export default async function PaginaVentasLocales({ searchParams }: {
           <Link className="boton secundario" href={RUTA}>Volver</Link>
           {!['anulada', 'rechazada'].includes(n.estado) && <Link className="boton" href={`${RUTA}/${n.id}/imprimir`}>Imprimir nota</Link>}
         </Encabezado>
-        <PasosNota n={n} yo={yo} />
+        {rechazada && <AvisoContado venta={rechazada}><AutorizarContado venta={rechazada} volver={vuelta} /></AvisoContado>}
+        <PasosNota n={n} yo={yo} bloqueada={rechazada?.bloqueada ?? false} />
         <div className="vl-ficha">
           <section className="erp-tarjeta">
             <div className="erp-tarjeta-cabeza">
@@ -277,7 +283,7 @@ export default async function PaginaVentasLocales({ searchParams }: {
               </table>
             </div>
             {n.cargas.length > 0 && (
-              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} ${unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)} del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}</p>
+              <p className="ayuda">Cargado: {n.cargas.filter((c) => !c.devuelta).map((c) => `${num(c.sacos).toLocaleString('es-BO')} ${unidadVenta(n.lineas.find((l) => l.id === c.linea_id)?.presentacion)} del lote ${c.lote}`).join(' · ') || 'devuelto al lote'}{pesoReal(n) !== null ? ` · peso real entregado: ${kg1(pesoReal(n)!)}` : ''}</p>
             )}
             {n.devoluciones.length > 0 && (
               <ul className="erp-lista-simple">
@@ -420,13 +426,15 @@ export default async function PaginaVentasLocales({ searchParams }: {
   );
 }
 
+/** Kilos que salieron de los lotes: lo pesado, con el último saco real. null si no hay carga o la base no lo dice. */
+const pesoReal = (n: Detalle) => { const c = n.cargas.filter((x) => !x.devuelta); return c.length && c.every((x) => x.kg != null) ? c.reduce((s, x) => s + num(x.kg!), 0) : null; };
 const hora = (iso: string | null) => (iso ? fechaHoraBo(iso) : null);
 
 /** Avance de la nota: los pasos del registro, quién hace cada uno y el botón del paso que sigue (si le toca a usted). */
-function PasosNota({ n, yo }: { n: Detalle; yo: YoVl }) {
+function PasosNota({ n, yo, bloqueada }: { n: Detalle; yo: YoVl; bloqueada: boolean }) {
   const pasos = pasosNota(n);
   const actual = pasos.find((p) => p.estado === 'actual');
-  const enlace = !actual ? null
+  const enlace = !actual || bloqueada ? null
     : actual.clave === 'cobrada' && yo.cobra ? { href: `${RUTA}/caja?planta=${n.unidad_id}`, texto: 'Cobrar en la caja del día' }
     : actual.clave === 'cargada' && yo.carga ? { href: `${RUTA}/carga?planta=${n.unidad_id}`, texto: 'Registrar la carga' }
     : actual.clave === 'salio' && yo.porteria ? { href: '/porteria#pt-vl', texto: 'Dar salida en portería' }
@@ -450,7 +458,7 @@ function PasosNota({ n, yo }: { n: Detalle; yo: YoVl }) {
           </li>
         ))}
       </ol>
-      {actual && actual.clave !== 'registrada' && (
+      {actual && actual.clave !== 'registrada' && !bloqueada && (
         <div className="vl-paso-actual">
           <p><strong>Ahora: {actual.quien}.</strong> {quePasa[actual.clave]}</p>
           {enlace && <Link className="boton" href={enlace.href}>{enlace.texto}</Link>}

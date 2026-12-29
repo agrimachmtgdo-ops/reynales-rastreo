@@ -95,6 +95,7 @@ select pg_temp.como(:'alm');
 select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.cargar(%L, %L, 20, gen_random_uuid()::text)', :'cb', :'l')) like '%no se carga%' and pg_temp.error_de(format('select pg_temp.cargar(%L, %L, 5, gen_random_uuid()::text)', :'ca', :'l')) like '%no se carga%' and (select sum(unidades) = 20 from public.cargas_lote where asignacion_id in (:'ca', :'cb')), 'cobro rechazado: no se suma nada a ninguno de sus camiones');
 update public.asignaciones set liberado_en = now(), liberado_motivo = 'Prueba 682' where id = :'ca';
 select pg_temp.verificar(pg_temp.error_de(format('select public.porteria_marcar_salida(%L, ''Sale igual, prueba 682'')', :'ca')) like '%no puede salir%' and (select salida_porteria is null from public.asignaciones where id = :'ca'), 'el camión ya cargado no pasa por Portería, ni escribiendo un motivo');
+select pg_temp.verificar((select f -> 'camiones' @> to_jsonb(array[:'ca', :'cb']) and jsonb_array_length(f -> 'camiones') = 2 from pg_temp.fila(:'ve') f), 'la lista dice qué camiones suyos siguen en planta');
 select pg_temp.cobro_nuevo(:'tc', :'bs', 2000, :'con', :'gg', :'ve') as kb \gset
 select pg_temp.verificar((select (f ->> 'falta')::numeric = 3000 from pg_temp.fila(:'ve') f), 'pago parcial: faltan 3.000');
 select pg_temp.cobro_nuevo(:'tc', :'bs', 3000, :'con', :'gg', :'ve') as kc \gset

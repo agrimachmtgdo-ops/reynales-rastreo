@@ -208,6 +208,9 @@ begin
       'falta', case when v_ve then x.falta end, 'moneda', x.moneda, 'cobro', case when v_ve then k.numero end, 'motivo', case when v_ve then k.motivo end,
       'autorizacion', case when a.id is not null then jsonb_build_object('numero', a.numero, 'por', u.nombre, 'en', a.autorizado_en, 'motivo', a.motivo, 'referencia', a.referencia,
          'usos', (select count(*) from public.contado_autorizacion_usos s where s.autorizacion_id = a.id)) end,
+      -- Camiones de la venta que siguen en planta: para avisar en Portería y en la carga antes de intentarlo.
+      'camiones', case when q.clase = 'venta' then (select jsonb_agg(c.id) from public.programa_envios e join public.misiones m on m.envio_id = e.id join public.asignaciones c on c.mision_id = m.id
+         where e.pedido_id = q.pedido_id and c.salida_porteria is null and c.etapa <> 'cancelado' and public.contado__venta(c.id) = q.id) end,
       'puede_autorizar', x.rige and a.id is null and q.estado <> 'salio' and public.contado__autoriza())) order by x.rechazado_en desc, q.codigo)
     from (select 'nota' as clase, n.id as nota, null::uuid as venta, n.id, n.codigo, n.estado, t.nombre as cliente, null::uuid as pedido_id
             from public.vl_notas n join public.terceros t on t.id = n.tercero_id

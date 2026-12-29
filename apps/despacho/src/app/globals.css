@@ -3729,6 +3729,7 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .form-ajuste { display: grid; gap: var(--e10, 10px); max-width: 32rem; }
 .form-ajuste label { display: flex; flex-direction: column; gap: 4px; }
 .form-ajuste .pastillas label.pastilla { flex-direction: row; }
+.form-ajuste label.casilla { flex-direction: row; align-items: center; }
 .pagina-ficha-lote h2 { margin-top: var(--e24, 24px); }
 @media (max-width: 640px) {
   .tabla-inventario .num, .pagina-ficha-lote .num { text-align: left; }

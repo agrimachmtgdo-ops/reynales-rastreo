@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { empresaCompleta } from '@/lib/empresa';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { leerContadoRechazados } from '@/lib/contadoImpagoServidor';
 import { NotaImpresa, type NotaParaImprimir } from './NotaImpresa';
 import '../../ventaLocal.css';
 
@@ -14,7 +15,7 @@ export default async function PaginaNotaImpresa({ params }: { params: Promise<{ 
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data }, empresa] = await Promise.all([supabase.rpc('vl_nota_detalle', { p_id: id }), empresaCompleta(supabase)]);
+  const [{ data }, empresa, contado] = await Promise.all([supabase.rpc('vl_nota_detalle', { p_id: id }), empresaCompleta(supabase), leerContadoRechazados(supabase)]);
   const n = data as NotaParaImprimir | null;
   if (!n) notFound();
   const anulada = ['anulada', 'rechazada'].includes(n.estado);
@@ -27,7 +28,7 @@ export default async function PaginaNotaImpresa({ params }: { params: Promise<{ 
         <div className="acciones-empaque"><BotonImprimir principal texto="Imprimir o guardar PDF" /></div>
       </div>
       {anulada && <p className="clave-aviso no-imprimir">Esta nota está {n.estado === 'anulada' ? 'anulada' : 'rechazada'}: no la entregue.</p>}
-      <NotaImpresa n={n} empresa={empresa} impreso={new Date()} />
+      <NotaImpresa n={n} empresa={empresa} impreso={new Date()} impaga={contado.some((c) => c.id === n.id)} />
     </section>
     </>
   );

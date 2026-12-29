@@ -106,6 +106,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/ventas-locales/precios;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/ciclo/[id];Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
+/erp/ventas/conciliacion;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /erp/ventas/facturacion;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /existencias;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/compromisos;Planificación;Sí;Sí;Sí;Sí;Sí;;

@@ -62,6 +62,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/erp/ventas', texto: 'Ventas y facturas', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
         { href: '/erp/ventas/ciclo', modulo: 'erp', texto: 'Pedidos hasta el cobro', claves: 'trazabilidad despacho factura cobro compromiso deuda', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
         { href: '/erp/ventas/facturacion', modulo: 'erp', texto: 'Control de facturación', claves: 'nacional exportacion notas sin factura registro', ver: veFinanzasErp },
+        { href: '/erp/ventas/conciliacion', modulo: 'erp', texto: 'Conciliación de peso', claves: 'sacos kilos real nominal inventario estibaje comprobante ajuste nota de credito', ver: (p) => veFinanzasErp(p) || veVentaLocal(p) },
       ] },
     { href: '/erp/ventas-locales', modulo: 'erp', texto: 'Ventas locales', corto: 'Locales', icono: 'precios', claves: 'nota de venta mostrador sacos bolivianos', ver: veVentaLocal,
       sub: [
