@@ -21,8 +21,14 @@ function consulta(tabla) {
 }
 globalThis.basePrueba = {
   from: consulta,
-  rpc: async (nombre) => ({ data: funciones[nombre] ?? null, error: null }),
-  auth: { getUser: async () => ({ data: { user: { id: '00000000-0000-4000-8000-0000000000ff' } } }) },
+  // Una función puede responder distinto según sus parámetros, o fallar: { casos: [{ si: { p_x: 1 }, datos | error }] }.
+  rpc: async (nombre, parametros = {}) => {
+    const f = funciones[nombre];
+    if (!f?.casos) return { data: f ?? null, error: null };
+    const c = f.casos.find((x) => Object.entries(x.si ?? {}).every(([k, v]) => parametros[k] === v));
+    return { data: c?.datos ?? null, error: c?.error ?? null };
+  },
+  auth: { getClaims: async () => ({ data: { claims: { sub: '00000000-0000-4000-8000-0000000000ff' } } }), getUser: async () => ({ data: { user: { id: '00000000-0000-4000-8000-0000000000ff' } } }) },
 };
 
 register('./cargadorServidor.mjs', import.meta.url);

@@ -37,6 +37,21 @@ export function situacionSalida(c: { salida: string | null; salida_autorizada: b
 }
 export const textoExcepcion = (excepciones: string[]) => `Autorización excepcional de Gerencia: ${excepciones.join(', ').toLowerCase()}`;
 
+/** Avisos de un camión (public.porteria_avisos): lo que Calidad objeta y sus tres registros por separado. Informa; no autoriza ni impide. */
+export interface AvisosCamion { asignacion_id: string; calidad: string[]; carga: string | null; puerta: string | null; viaje: string | null; viaje_sin_puerta: boolean }
+export const AVISO_CALIDAD = 'Lote sin liberar por Calidad: consulte antes de dar salida';
+export const textoLotes = (calidad: string[]) => calidad.join(' · ');
+/** Color del semáforo: el aviso de Calidad va en ámbar; lo que falta (rojo) manda sobre el aviso. */
+export function luzPorteria(c: { salida: string | null; salida_autorizada: boolean | null; llegada: string | null; puede_salir: boolean }, a: Pick<AvisosCamion, 'calidad' | 'viaje_sin_puerta'> | null | undefined): 'salio' | 'salio-rojo' | 'gris' | 'verde' | 'ambar' | 'rojo' {
+  if (c.salida) return c.salida_autorizada ? 'salio' : 'salio-rojo';
+  if (!c.puede_salir) return c.llegada || a?.viaje_sin_puerta ? 'rojo' : 'gris';
+  // Sin respuesta de los avisos no se afirma que está en regla.
+  if (!a || a.calidad.length > 0) return 'ambar';
+  return c.llegada || a.viaje_sin_puerta ? 'verde' : 'gris';
+}
+/** La hora de la puerta es la de ahora: pasadas 12 horas del inicio del viaje ya no se marca aquí, se regulariza con Logística. */
+export const puertaVencida = (viaje: string | null, ahora = Date.now()) => !!viaje && ahora - Date.parse(viaje) > 12 * 3_600_000;
+
 /** Fila mínima que se recuerda para consultar durante un corte (sin botones: no autoriza ninguna salida). */
 export interface FilaRecordada { titulo: string; texto: string }
 

@@ -9,6 +9,8 @@ import Confirmar from '../Confirmar';
 import { autorizarDespacho, fijarControlDespacho } from '../acciones';
 import { documentosCamion, etiquetaFaltaCarga, textoFaltaCarga } from '@/lib/documentosCarga';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
+import { AVISO_CALIDAD, textoLotes } from '@/lib/porteria';
+import { leerAvisosCamion } from '@/lib/porteriaServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +36,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
   const mesSel = /^\d{4}-\d{2}$/.test(mes ?? '') ? (mes as string) : hoy.slice(0, 7);
   const basculaR = await supabase.rpc('erp_bascula_mensual', { p_mes: `${mesSel}-01` });
   const despachos = (lista ?? []) as Despacho[];
+  const avisos = await leerAvisosCamion(supabase, despachos.map((d) => d.asignacion_id));
   const bascula = (basculaR.data ?? []) as Bascula[];
   const sobrante = bascula.reduce((s, b) => s + Math.max(num(b.diferencia_kg), 0), 0);
   const faltante = bascula.reduce((s, b) => s + Math.min(num(b.diferencia_kg), 0), 0);
@@ -91,7 +94,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
               <tr><td><strong>Contrato y anticipo</strong></td><td>Gerente General</td><td>Exportación, antes de cargar</td><td>La proforma del pedido, o esta pantalla</td></tr>
               <tr><td><strong>Crédito</strong></td><td>Gerente General</td><td>Deuda vencida o límite superado, en venta nacional</td><td>{yo.ve ? <Link href="/erp/cobros/credito">Límites de crédito</Link> : 'Esta pantalla'}</td></tr>
               <tr><td><strong>Peso</strong></td><td>Gerente encargado</td><td>Diferencia mayor a 100 kg en báscula</td><td>Esta pantalla</td></tr>
-              <tr><td><strong>Calidad</strong></td><td><span className="erp-falta">Calidad, por designar</span></td><td>El lote debe estar liberado para cargarse</td><td><Link href="/lotes">Lotes y existencias</Link></td></tr>
+              <tr><td><strong>Calidad</strong></td><td><span className="erp-falta">Calidad, por designar</span></td><td>Lote cargado sin liberar: esta pantalla y Portería lo advierten</td><td><Link href="/lotes">Lotes y existencias</Link></td></tr>
               <tr><td><strong>Salida física</strong></td><td>Portería</td><td>Placa y conductor en la puerta</td><td><Link href="/porteria">Portería</Link></td></tr>
             </tbody>
           </table>
@@ -100,6 +103,7 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
 
       <section className="erp-tarjeta erp-tarjeta-tabla">
         <div className="erp-tarjeta-cabeza"><h2>Camiones por salir y de los últimos 7 días</h2></div>
+        {!avisos && <p className="erp-vacio" role="status">No se pudo comprobar si Calidad liberó los lotes de estos camiones. Consulte a Calidad antes de dar salida.</p>}
         {despachos.length === 0 ? <p className="erp-vacio">No hay camiones de planta con carga en estos días.</p> : (
           <div className="erp-tabla-envoltura">
             <table className="erp-tabla erp-tabla-ajusta">
@@ -113,7 +117,12 @@ export default async function PaginaControlDespacho({ searchParams }: { searchPa
                   const faltaDocs = docs.faltan.length > 0 && !docs.autorizado && d.etapa === 'programado';
                   return (
                     <tr key={d.asignacion_id}>
-                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {ETIQUETA_ETAPA[d.etapa as Etapa] ?? d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span></td>
+                      <td><strong>{d.placa ?? '—'}</strong><span className="erp-secundario">{d.mision ?? ''} · {ETIQUETA_ETAPA[d.etapa as Etapa] ?? d.etapa} · {fechaCorta(d.fecha.slice(0, 10))}</span>
+                        {!!avisos?.get(d.asignacion_id)?.calidad.length && (
+                          <span role="note"><Chip tono="espera">{avisos.get(d.asignacion_id)!.puerta ? 'Salió con aviso' : 'Sin liberar'}</Chip>
+                            <span className="erp-secundario">{avisos.get(d.asignacion_id)!.puerta ? 'Aviso de Calidad' : AVISO_CALIDAD}: {textoLotes(avisos.get(d.asignacion_id)!.calidad)}</span></span>
+                        )}
+                        {avisos?.get(d.asignacion_id)?.viaje_sin_puerta && <span className="erp-secundario">Viaje iniciado, puerta sin marcar en Portería</span>}</td>
                       <td>{d.cliente ?? '—'}</td>
                       <td>{docs.autorizado ? <Chip tono="ok">Autorizado</Chip>
                         : docs.faltan.length > 0 ? <Chip tono={faltaDocs ? 'error' : 'espera'}>{etiquetaFaltaCarga(docs.faltan)}</Chip>
