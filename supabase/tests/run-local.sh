@@ -97,6 +97,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280722000100_envasado_horarios.sql ]] && continue
   # Espacio en silos para la planificación: lee los ensayos y los conteos; va al final, con su prueba.
   [[ "$f" == *20280731000100_silos_espacio_planificacion.sql ]] && continue
+  # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
+  [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3629,6 +3631,23 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
 echo "→ guardia de seguridad (base de prueba)"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Corrección estructural de turnos (etapa 02-B): aplica, prueba también dos declaraciones a la vez, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280812000100_turnos_correccion_estructural (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.turnos_02b_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
+bash tests/640_turnos_correccion_estructural.sh "$DB"
+bash tests/641_his_ext_simultaneo.sh "$DB"
+for t in 594_his_ext_por_registro 596_his_ext_provisional 613_revision_turno_hise; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280812000100_turnos_correccion_estructural.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.turnos_02b_antes" - || { echo "FALLÓ: la reversión de la corrección estructural no dejó la base como estaba"; exit 1; }
+# Segunda aplicación como en producción, donde varias de estas funciones tienen fines de línea de Windows.
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('horas_equipos_turno', 'fijar_horas_efectivas_turno', 'controles_cierre_turno', 'alertas_rojas_turno_interna',
+    'his_ext__declarar', 'registrar_his_ext_turno', 'registrar_evento_turno_base', 'cerrar_paradas_abiertas', 'terminar_parada', 'decidir_lote', 'confiabilidad_planta')
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
+bash tests/640_turnos_correccion_estructural.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

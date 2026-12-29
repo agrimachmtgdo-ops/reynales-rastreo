@@ -44,7 +44,7 @@ export interface RecepcionMat extends RecepcionAbasto { material: string; produc
 export interface MaterialesVista { hoy: string; leido: string; corte: string; sinLeer: string[]; veCostos: boolean; bloquea: boolean | null; filas: FilaMat[]; lotes: LoteMat[]; posiciones: PosicionVista[]; asuntos: AsuntoMat[]; excepciones: ExcepcionMat[]; his: HisVista | null; ordenes: OrdenAbasto[] | null; recepciones: RecepcionMat[] | null; tardios: { material: string; producto: string; fecha: string; en: string; kg: number }[]; bultos: DatosAbasto['bultos']; total: { kg: number; conciliado: number } }
 
 const DIA = 86_400_000, mas = (f: string, n: number) => new Date(Date.parse(f) + n * DIA).toISOString().slice(0, 10), diaBo = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10), entre = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / DIA);
-const ESTADO: Record<string, string> = { abierto: 'Turno abierto', cerrado: 'Cerrado, por aprobar', aprobado: 'Aprobado' };
+const ESTADO: Record<string, string> = { abierto: 'Turno abierto', cerrado: 'Cerrado, sin aprobar', aprobado: 'Aprobado' };
 const RANGOS = [['Hasta 30 días', 30], ['31 a 60 días', 60], ['61 a 90 días', 90], ['Más de 90 días', Infinity]] as const, T = 0.0005;
 /** El producto del catálogo de una línea de orden: solo por una recepción de planta enlazada. Ni el proveedor ni el texto alcanzan para atribuirla. */
 export const productoDe = (l: { productos: string[] }): string | null => (l.productos.length === 1 ? l.productos[0]! : null);
@@ -98,7 +98,7 @@ export function materialesInv(d: DatosPanel, v: VistaInv | null): MaterialesVist
     const h = ab?.his; if (!h?.movimientos) return null;
     const saldo = limpio(suma(suyas(h.producto_id).map((f) => f.kg))), ms = h.movimientos.filter((m) => m.fecha >= desde30), de = (f: (t: string) => boolean) => limpio(suma(ms.filter((m) => f(m.tipo)).map((m) => m.kg))), prod = (t: string) => t === 'produccion' || t === 'anulacion_produccion', uso = (t: string) => t === 'consumo' || t === 'anulacion_consumo', generado = de(prod), consumido = limpio(-de(uso)), otros = de((t) => !prod(t) && !uso(t));
     // Lo pendiente salió del extraído, de la soya del mismo turno o de los dos: es una sola cantidad.
-    const p = h.pendiente, otra = p?.silo_soya ? v!.fichas.find((f) => f.donde === p.silo_soya && f.grupo === 'materia_prima' && f.kg > 0)?.producto_id ?? null : null;
+    const p = h.pendiente, silos = p?.silo_soya?.split(', ') ?? [], otra = silos.length ? v!.fichas.find((f) => silos.includes(f.donde) && f.grupo === 'materia_prima' && f.kg > 0)?.producto_id ?? null : null;
     return { id: h.producto_id, nombre: nombre(h.producto_id), desde: desde30, apertura: limpio(saldo - generado + consumido - otros), generado, consumido, otros, saldo, pendiente: p && { total: p.total, tope: p.tope, turnos: p.turnos }, con: otra, reparto: p && p.total > T && otra ? repartir(p.total, libre(h.producto_id), libre(otra), p.tope) : null };
   }
   function deLotes(id: string) { const suyos = ls.filter((l) => l.producto_id === id && l.clase !== 'terminado'), kg = suma(suyos.map((l) => l.kg)), restringido = suma(suyos.map((l) => restringidoDe(calidadDe(l, d)))), comprometido = comprometidoDe(id, suyos, d); return { suyos, kg, restringido, comprometido, utilizable: limpio(kg - restringido - (comprometido?.total ?? 0)) }; }

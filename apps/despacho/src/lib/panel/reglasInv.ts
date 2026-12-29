@@ -110,10 +110,10 @@ export interface Entrada { lote_id: string; en: string; kg: number; /** Reversi�
 export const vigente = (e: Entrada): number => Math.max(0, e.kg - (e.anulada?.kg ?? 0));
 
 // ───────── R19 · Pendientes de aprobar ─────────
-export interface Pendientes { abiertos: number; /** Turnos cerrados sin aprobar. */ turnos: number; /** De esos, los que se aprueban con su cierre del día. */ conCierre: number; cierres: number; /** Documentos que hay que aprobar: un cierre del día aprueba todos sus turnos. */ acciones: number; vencidos: number; sinCierre: number }
+export interface Pendientes { abiertos: number; /** Turnos cerrados que ya declararon todo y esperan aprobación. */ turnos: number; /** Cerrados que faltan declarar: todavía no se pueden aprobar. */ porDeclarar: number; /** De esos, los que se aprueban con su cierre del día. */ conCierre: number; cierres: number; /** Documentos que hay que aprobar: un cierre del día aprueba todos sus turnos. */ acciones: number; vencidos: number; sinCierre: number }
 export function pendientesDe(xs: CierrePendiente[]): Pendientes {
   const por = xs.filter((x) => x.situacion === 'por-aprobar'), turnos = por.filter((x) => x.que === 'turno'), cierres = por.filter((x) => x.que === 'dia'), del = new Set(cierres.map((x) => `${x.linea_id}|${x.fecha}`)), conCierre = turnos.filter((x) => del.has(`${x.linea_id}|${x.fecha}`)).length;
-  return { abiertos: xs.filter((x) => x.que === 'turno' && x.situacion !== 'por-aprobar').length, turnos: turnos.length, conCierre, cierres: cierres.length, acciones: turnos.length - conCierre + cierres.length, vencidos: xs.filter((x) => x.situacion === 'vencido').length, sinCierre: xs.filter((x) => x.que === 'dia' && x.situacion !== 'por-aprobar').length };
+  return { abiertos: xs.filter((x) => x.que === 'turno' && (x.situacion === 'vencido' || x.situacion === 'en-plazo')).length, turnos: turnos.length, porDeclarar: xs.filter((x) => x.situacion === 'por-declarar').length, conCierre, cierres: cierres.length, acciones: turnos.length - conCierre + cierres.length, vencidos: xs.filter((x) => x.situacion === 'vencido').length, sinCierre: xs.filter((x) => x.que === 'dia' && x.situacion !== 'por-aprobar').length };
 }
 
 // ───────── R20 · El corte ─────────

@@ -46,7 +46,7 @@ const FISICO: Record<Exclude<Senal, 'sin-senal'>, Hecho> = { operando: { t: 'En 
 function estadoTurno(t: TurnoHoy | undefined, d: DatosHoy): Hecho {
   if (!d.turnos) return { t: FALTA.lectura, tono: 'atencion' };
   if (!t) return { t: 'Sin turno en los últimos 7 días' };
-  if (t.estado !== 'abierto') return t.fecha !== d.dia ? { t: `Sin turno hoy. Último: ${t.turno}, ${fechaBo(t.fecha)}` } : t.estado === 'aprobado' ? { t: `${t.turno}, aprobado`, tono: 'bien' } : { t: `${t.turno}, cerrado y por aprobar`, tono: 'atencion' };
+  if (t.estado !== 'abierto') return t.fecha !== d.dia ? { t: `Sin turno hoy. Último: ${t.turno}, ${fechaBo(t.fecha)}` } : t.estado === 'aprobado' ? { t: `${t.turno}, aprobado`, tono: 'bien' } : { t: `${t.turno}, cerrado y sin aprobar`, tono: 'atencion' };
   if (t.devuelto) return { t: `${t.turno}, devuelto para corregir`, tono: 'atencion' };
   const vencio = t.inicio && t.fin ? ventanaTurno(t.fecha, t.inicio, t.fin).finMs : null;
   return vencio !== null && Date.parse(d.ahora) > vencio ? { t: `${t.turno}, abierto fuera de su horario`, tono: 'alerta' } : { t: `${t.turno}, abierto` };

@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { estadoHisExt, type HisExtTurno } from '@/lib/hisExt';
+import LotesHis from '@/componentes/LotesHis';
+import { sinDictamen } from '@/lib/dictamenHis';
+import { cuentaHisExt, estadoHisExt, type HisExtTurno } from '@/lib/hisExt';
 import { horaLaPaz } from '@/lib/turnoPlanta';
 import { kgTexto } from '@/lib/turnos';
 import { anularConstanciaHisExt } from './accionesHisExt';
+import '@/componentes/lotesHis.css';
 import DeclaracionHisExt from './DeclaracionHisExt';
+import ExcepcionHisExt from './ExcepcionHisExt';
 
 /** HIS-EXT del turno: el cierre ya no lo descuenta solo. Se registra lo usado o se deja constancia de que no se usó. */
 export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: HisExtTurno }) {
   const e = estadoHisExt(v);
   const registrado = Number(v.registrado_kg ?? 0);
+  // Una incidencia ya respondió por el turno; si aparece el dato, todavía se puede declarar.
   const abierto = v.puede && !v.confirmacion;
   return (
     <section className="pt-seccion hx" aria-labelledby="hx-titulo">
@@ -22,6 +27,9 @@ export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: His
       {abierto && (
         <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
       )}
+      {v.fondo && <dl className="hx-cuenta">{cuentaHisExt(v).map((x) => <div key={x.etiqueta}><dt>{x.etiqueta}</dt><dd>{kgTexto(x.kg)}</dd><dd>{x.nota}</dd></div>)}</dl>}
+      {abierto && sinDictamen(v.fondo).length > 0 && <LotesHis lotes={v.fondo!} titulo="Lotes disponibles y quién los liberó" />}
+      {abierto && <ExcepcionHisExt turnoId={turnoId} v={v} />}
       {v.puede && v.confirmacion && (
         <details className="hx-corregir"><summary>Corregir la constancia</summary>
           <FormularioAccion accion={anularConstanciaHisExt.bind(null, turnoId)} boton="Anular constancia" claseBoton="boton secundario" clase="hx-form">

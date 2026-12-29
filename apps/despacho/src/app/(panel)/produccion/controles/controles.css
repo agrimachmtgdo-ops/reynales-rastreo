@@ -1,0 +1,10 @@
+/* Revisión previa de un control y personas autorizadas para Calidad. */
+.cp-antes { margin: 0 0 var(--e12, 12px); padding: var(--e12, 12px); border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie-suave); }
+.cp-antes h3 { margin: 0 0 6px; font-size: var(--t14, 14px); }
+.cp-antes ul, .cp-personas { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cp-antes li { display: flex; gap: 8px; }
+.cp-antes li > span:first-child { flex: none; width: 1em; font-weight: 700; text-align: center; }
+.cp-antes .listo > span:first-child { color: var(--verde); }
+.cp-antes .revisar > span:first-child { color: var(--rojo); }
+.cp-antes p, .cp-personas p { margin: 6px 0 0; }
+.cp-personas li { padding-bottom: var(--e10, 10px); border-bottom: 1px solid var(--borde); }
