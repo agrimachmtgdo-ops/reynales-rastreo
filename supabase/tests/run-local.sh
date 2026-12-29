@@ -128,6 +128,8 @@ for f in migrations/*.sql; do
   # Registros tardíos: compensación integral con revisión independiente; pedidos nuevos a partir de uno cancelado: al final, con sus pruebas.
   [[ "$f" == *20280827000100_conteo_tardio_revision_integral.sql ]] && continue
   [[ "$f" == *20280827000200_pedido_nuevo_desde_cancelado.sql ]] && continue
+  # Evidencias fuera de Finanzas: cambia una regla de lectura; va al final, con su prueba.
+  [[ "$f" == *20280828000100_evidencias_fuera_de_finanzas.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3904,6 +3906,17 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
 bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+echo "→ reversiones con copia previa y con datos (la 691, de archivos, necesita Docker y se corre aparte)"
+node tests/690_reversiones_con_copia.mjs
+bash tests/689_reversion_conserva_historial.sh "$DB"
+echo "→ 20280828000100_evidencias_fuera_de_finanzas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.evidencias_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280828000100_evidencias_fuera_de_finanzas.sql
+"${PSQL[@]}" -d "$DB" -f tests/692_evidencias_por_perfil.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280828000100_evidencias_fuera_de_finanzas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.evidencias_antes" - || { echo "FALLÓ: la reversión de las evidencias fuera de Finanzas no dejó la base como estaba"; exit 1; }
+sed 's/$/\r/' migrations/20280828000100_evidencias_fuera_de_finanzas.sql | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/692_evidencias_por_perfil.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

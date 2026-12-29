@@ -1,14 +1,22 @@
 -- Reversión de 20280821000100_reservas_y_pedidos_cerrados.sql. Guarda en «respaldos» las reaperturas y las solicitudes. No toca reservas, pedidos ni saldos.
-do $$
-declare x text;
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
+-- Copia íntegra en «respaldos» antes de quitar algo: una tabla nueva por reversión (fecha y hora), sin acceso para los usuarios, comparada fila por fila.
+create schema if not exists respaldos;
+revoke all on schema respaldos from public, anon, authenticated;
+create or replace function pg_temp.respaldar(p_tabla text, p_filtro text default 'true', p_columnas text default '*') returns void language plpgsql as $r$
+declare v_copia text := left(p_tabla, 42) || '_' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'); v_n bigint; v_h numeric; v_n2 bigint; v_h2 numeric;
 begin
-  create schema if not exists respaldos;
-  foreach x in array array['pedidos_reaperturas', 'exi_solicitudes'] loop
-    execute format('create table if not exists respaldos.reservas_%s as select *, now() as respaldado_en from public.%I with no data', x, x);
-    execute format('insert into respaldos.reservas_%s select *, now() from public.%I', x, x);
-    execute format('alter table respaldos.reservas_%s enable row level security', x);
-  end loop;
-end $$;
+  execute format('lock table public.%I in access exclusive mode', p_tabla);
+  execute format('create table respaldos.%I as select %s from public.%I where %s', v_copia, p_columnas, p_tabla, p_filtro);
+  execute format('alter table respaldos.%I enable row level security', v_copia);
+  execute format('revoke all on respaldos.%I from public, anon, authenticated', v_copia);
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from (select %s from public.%I where %s) t', p_columnas, p_tabla, p_filtro) into v_n, v_h;
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from respaldos.%I t', v_copia) into v_n2, v_h2;
+  if v_n <> v_n2 or v_h <> v_h2 then raise exception 'La copia de % no coincide con el original: no se cambió nada.', p_tabla; end if;
+  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280821000100 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
+end $r$;
+select pg_temp.respaldar('pedidos_reaperturas'), pg_temp.respaldar('exi_solicitudes');
 do $parche$
 declare r record; v text;
 begin
@@ -84,3 +92,4 @@ drop function public.cargar_lotes_camion(uuid, jsonb, text), public.reabrir_pedi
   public.exi_reserva_reabrir(uuid, numeric, text, text), public.exi_proteccion_revisar(), public.exi__solicitud_previa(text, text), public.exi__solicitud_guardar(text, text, jsonb),
   public.exi__bloquear_venta(uuid), public.exi__turno_pedido(uuid), public.exi__venta_cerrada(uuid, uuid), public.exi__tope_reserva(uuid);
 drop table public.pedidos_reaperturas, public.exi_solicitudes;
+commit;

@@ -1,5 +1,7 @@
 -- Revierte 20280813000300_cancelar_con_operacion.sql: cancelar vuelve a mirar solo los registros del turno. No cambia turnos ni existencias.
 -- Va antes de revertir 20280813000200 y 20280813000100.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
 drop trigger turnos_planta_cancelado_operacion on public.turnos_planta;
 drop function public.turno_cancelado_operacion();
 do $$
@@ -74,3 +76,4 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
                      from unnest((select range_agg(tstzrange(greatest(e.ini, p_desde), e.fin)) from e where e.ini is not null and e.fin > greatest(e.ini, p_desde))) r), 0)
        + coalesce((select sum(e.minutos) from e where e.ini is null), 0)
 $$;
+commit;

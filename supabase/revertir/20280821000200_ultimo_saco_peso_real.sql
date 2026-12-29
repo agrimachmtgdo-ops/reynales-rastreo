@@ -1,9 +1,33 @@
--- Reversión de 20280821000200_ultimo_saco_peso_real.sql. Guarda en «respaldos» los últimos bultos declarados y su conciliación.
--- No toca saldos ni movimientos: lo ya registrado con su peso real queda así.
+-- Reversión de 20280821000200_ultimo_saco_peso_real.sql. Los últimos bultos declarados y su conciliación quedan completos en «respaldos».
+-- No toca saldos ni movimientos: lo ya registrado con su peso real queda así. Si un camión con un último bulto incompleto todavía no se facturó, se detiene:
+-- con las reglas anteriores se facturaría con el peso nominal.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
+-- Copia íntegra en «respaldos» antes de quitar algo: una tabla nueva por reversión (fecha y hora), sin acceso para los usuarios, comparada fila por fila.
 create schema if not exists respaldos;
-create table if not exists respaldos.lotes_ultimo_saco_3c as select *, now() as respaldado_en from public.lotes_ultimo_saco with no data;
-insert into respaldos.lotes_ultimo_saco_3c select *, now() from public.lotes_ultimo_saco;
-alter table respaldos.lotes_ultimo_saco_3c enable row level security;
+revoke all on schema respaldos from public, anon, authenticated;
+create or replace function pg_temp.respaldar(p_tabla text, p_filtro text default 'true', p_columnas text default '*') returns void language plpgsql as $r$
+declare v_copia text := left(p_tabla, 42) || '_' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'); v_n bigint; v_h numeric; v_n2 bigint; v_h2 numeric;
+begin
+  execute format('lock table public.%I in access exclusive mode', p_tabla);
+  execute format('create table respaldos.%I as select %s from public.%I where %s', v_copia, p_columnas, p_tabla, p_filtro);
+  execute format('alter table respaldos.%I enable row level security', v_copia);
+  execute format('revoke all on respaldos.%I from public, anon, authenticated', v_copia);
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from (select %s from public.%I where %s) t', p_columnas, p_tabla, p_filtro) into v_n, v_h;
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from respaldos.%I t', v_copia) into v_n2, v_h2;
+  if v_n <> v_n2 or v_h <> v_h2 then raise exception 'La copia de % no coincide con el original: no se cambió nada.', p_tabla; end if;
+  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280821000200 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
+end $r$;
+do $$
+declare v text; v_n bigint;
+begin
+  perform pg_temp.respaldar('lotes_ultimo_saco');
+  select count(distinct u.salida_asignacion_id), string_agg(distinct m.codigo, ', ') into v_n, v from public.lotes_ultimo_saco u join public.asignaciones a on a.id = u.salida_asignacion_id join public.misiones m on m.id = a.mision_id
+   where u.anulado_en is null and not exists (select 1 from public.erp_factura_camiones f where f.asignacion_id = a.id and f.activa);
+  if v_n > 0 then raise exception 'Hay camiones sin facturar que llevan un último bulto con su peso real (%): sin esta migración se facturarían con el peso nominal. No se cambió nada. Factúrelos antes de revertir.', v; end if;
+  select count(*) into v_n from public.lotes_ultimo_saco where anulado_en is null and salida_mov_id is null;
+  if v_n > 0 then raise warning 'Quedan en planta % últimos bultos con su peso real: el sistema anterior no los conoce y pedirá un ajuste del lote al cargarlos.', v_n; end if;
+end $$;
 do $parche$
 declare r record; v text;
 begin
@@ -62,3 +86,4 @@ drop function public.saco_lista(text), public.saco_pedir_ajuste(uuid), public.sa
   public.saco__guardar(uuid, integer, numeric, jsonb, text, uuid), public.saco__peso(jsonb, numeric);
 drop table public.lotes_ultimo_saco;
 notify pgrst, 'reload schema';
+commit;

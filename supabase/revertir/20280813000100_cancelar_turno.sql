@@ -1,21 +1,41 @@
 -- Revierte 20280813000100_cancelar_turno.sql. No mueve existencias ni cambia turnos vigentes.
--- Los turnos cancelados se guardan en «respaldos» y salen de la lista: sin este estado volverían a contar como trabajados.
--- Si alguno tuvo registros (ya anulados), la reversión se detiene: esos registros son historia y no se borran.
-do $$
+-- Los turnos cancelados, con su historial, pasan a «respaldos» y salen de la lista: sin este estado volverían a contar como trabajados.
+-- Si alguno tuvo registros (ya anulados), la reversión se detiene: esos registros son historia y no se borran. Con esta migración puesta, el sitio anterior funciona igual.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
+-- Copia íntegra en «respaldos» antes de quitar algo: una tabla nueva por reversión (fecha y hora), sin acceso para los usuarios, comparada fila por fila.
+create schema if not exists respaldos;
+revoke all on schema respaldos from public, anon, authenticated;
+create or replace function pg_temp.respaldar(p_tabla text, p_filtro text default 'true', p_columnas text default '*') returns void language plpgsql as $r$
+declare v_copia text := left(p_tabla, 42) || '_' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'); v_n bigint; v_h numeric; v_n2 bigint; v_h2 numeric;
 begin
-  if exists (select 1 from public.eventos_turno e join public.turnos_planta t on t.id = e.turno_id where t.estado = 'cancelado') then
-    raise exception 'Hay turnos cancelados con registros anulados: no se borran. Coordine la reversión.';
-  end if;
-  create schema if not exists respaldos;
-  create table if not exists respaldos.turnos_cancelados as select *, now() as respaldado_en from public.turnos_planta with no data;
-  insert into respaldos.turnos_cancelados select *, now() from public.turnos_planta where estado = 'cancelado';
-  alter table respaldos.turnos_cancelados enable row level security;
-  create table if not exists respaldos.turnos_cancelados_historial as select *, now() as respaldado_en from public.turnos_historial with no data;
-  insert into respaldos.turnos_cancelados_historial select h.*, now() from public.turnos_historial h join public.turnos_planta t on t.id = h.turno_id where t.estado = 'cancelado';
-  alter table respaldos.turnos_cancelados_historial enable row level security;
-  create table if not exists respaldos.turnos_cancelados_silos_soya as select *, now() as respaldado_en from public.turno_silos_soya with no data;
-  insert into respaldos.turnos_cancelados_silos_soya select z.*, now() from public.turno_silos_soya z join public.turnos_planta t on t.id = z.turno_id where t.estado = 'cancelado';
-  alter table respaldos.turnos_cancelados_silos_soya enable row level security;
+  execute format('lock table public.%I in access exclusive mode', p_tabla);
+  execute format('create table respaldos.%I as select %s from public.%I where %s', v_copia, p_columnas, p_tabla, p_filtro);
+  execute format('alter table respaldos.%I enable row level security', v_copia);
+  execute format('revoke all on respaldos.%I from public, anon, authenticated', v_copia);
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from (select %s from public.%I where %s) t', p_columnas, p_tabla, p_filtro) into v_n, v_h;
+  execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from respaldos.%I t', v_copia) into v_n2, v_h2;
+  if v_n <> v_n2 or v_h <> v_h2 then raise exception 'La copia de % no coincide con el original: no se cambió nada.', p_tabla; end if;
+  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280813000100 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
+end $r$;
+do $$
+declare r record; v_n bigint; v_van text[] := '{}';
+begin
+  perform pg_temp.respaldar('turnos_planta', 'estado = ''cancelado''');
+  -- Lo que cuelga de un turno cancelado: lo que es del turno se copia y sale con él; lo que es historia de otros (registros, lotes, excepciones) no se borra y detiene la reversión.
+  for r in select c.conrelid::regclass::text as t, a.attname as col from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+            where c.contype = 'f' and c.confrelid = 'public.turnos_planta'::regclass order by 1, 2 loop
+    execute format('select count(*) from public.%I x join public.turnos_planta t on t.id = x.%I where t.estado = ''cancelado''', r.t, r.col) into v_n;
+    continue when v_n = 0;
+    if r.t not in ('turnos_historial', 'turno_silos_soya', 'turno_silos_destino', 'turno_personal', 'mermas_borrador_turno', 'en_proceso_turno', 'lecturas_horometro_turno', 'lecturas_energia_turno', 'horas_efectivas_turno',
+                   'revision_turno', 'cierres_rechazados_turno', 'turno_formulas') then
+      raise exception 'Hay turnos cancelados con % en «%»: son historia y no se borran. No se cambió nada. Deje puesta esta migración y vuelva atrás solo el sitio (docs/REVERSION-ESTABILIZACION.md).',
+        case when v_n = 1 then '1 fila' else v_n || ' filas' end, r.t;
+    end if;
+    perform pg_temp.respaldar(r.t, format('%I in (select id from public.turnos_planta where estado = ''cancelado'')', r.col));
+    v_van := v_van || format('delete from public.%I where %I in (select id from public.turnos_planta where estado = ''cancelado'')', r.t, r.col);
+  end loop;
+  perform set_config('reversion.borrar', array_to_string(v_van, ';'), true);
 end $$;
 do $do$
 declare r text[]; v text;
@@ -119,7 +139,7 @@ drop trigger turnos_planta_cancelado_fijo on public.turnos_planta;
 drop function public.turnos_cancelados(date, date), public.cancelar_turno(uuid, text), public.turno_cancelar_ver(uuid), public.turno_quien_registro(uuid[]), public.puede_cancelar_turnos(),
   public.turno_cancelar_impide(public.turnos_planta), public.turno_registros_vigentes(uuid), public.turno_cancelado_no_admite(), public.turno_cancelado_fijo();
 
-delete from public.turno_silos_soya z using public.turnos_planta t where t.id = z.turno_id and t.estado = 'cancelado';
+do $$ begin if coalesce(current_setting('reversion.borrar', true), '') <> '' then execute current_setting('reversion.borrar'); end if; end $$;
 delete from public.turnos_planta where estado = 'cancelado';
 drop policy turnos_planta_leer on public.turnos_planta;
 create policy turnos_planta_leer on public.turnos_planta for select to authenticated using (public.lee_planta());
@@ -136,3 +156,4 @@ alter table public.turnos_planta
   add constraint turnos_planta_estado_check check (estado in ('abierto', 'cerrado', 'aprobado')),
   add constraint turnos_planta_linea_id_fecha_turno_id_key unique (linea_id, fecha, turno_id),
   drop column cancelacion_datos, drop column motivo_cancelacion, drop column cancelado_por, drop column cancelado_en;
+commit;

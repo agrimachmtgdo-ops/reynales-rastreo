@@ -1,5 +1,7 @@
 -- Revierte 20280816000100: Portería deja de avisar por Calidad y la lista vuelve a mostrar solo los camiones en «programado».
 -- Conserva los avisos ya guardados en salida_porteria_datos.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
 do $do$
 declare
   v_lista text := replace(pg_get_functiondef('public.porteria_camiones(text)'::regprocedure), chr(13), '');
@@ -31,3 +33,4 @@ drop function public.porteria_avisos(uuid[]);
 drop function public.porteria__viaje_desde(uuid);
 drop function public.porteria__avisos_calidad(uuid);
 comment on column public.asignaciones.salida_porteria_datos is 'Placa, conductor y pedido tal como estaban en una salida irregular: no cambian si después se corrige la misión.';
+commit;

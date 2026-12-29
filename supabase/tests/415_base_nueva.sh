@@ -77,6 +77,7 @@ TRAS_IA1+=" 20280826000200_contado_rechazado_impago.sql"
 TRAS_IA1+=" 20280826000300_conciliacion_peso_venta.sql"
 TRAS_IA1+=" 20280827000100_conteo_tardio_revision_integral.sql"
 TRAS_IA1+=" 20280827000200_pedido_nuevo_desde_cancelado.sql"
+TRAS_IA1+=" 20280828000100_evidencias_fuera_de_finanzas.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

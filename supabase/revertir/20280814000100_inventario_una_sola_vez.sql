@@ -1,4 +1,6 @@
 -- Reversión de 20280814000100_inventario_una_sola_vez.sql. No toca datos.
+begin;
+set local lock_timeout = '15s'; -- Si alguien está usando las tablas, se detiene sin cambiar nada: repítala.
 do $parche$
 declare r record; v text;
 begin
@@ -24,3 +26,4 @@ $a$)
     execute replace(v, r.antes, r.despues);
   end loop;
 end $parche$;
+commit;
