@@ -62,6 +62,13 @@ TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
 TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
 # Portería dice lo que falta de Calidad también con el viaje iniciado.
 TRAS_IA1+=" 20280818000100_porteria_calidad_viaje_iniciado.sql"
+TRAS_IA1+=" 20280819000100_turnos_respaldo_y_firma.sql"
+TRAS_IA1+=" 20280820000100_calidad_excepciones_y_salidas.sql"
+TRAS_IA1+=" 20280821000100_reservas_y_pedidos_cerrados.sql"
+TRAS_IA1+=" 20280821000200_ultimo_saco_peso_real.sql"
+TRAS_IA1+=" 20280822000100_cobro_rechazado_periodo_cerrado.sql"
+TRAS_IA1+=" 20280823000100_cotizaciones_vencidas.sql"
+TRAS_IA1+=" 20280824000100_conteo_y_registros_tardios.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.
