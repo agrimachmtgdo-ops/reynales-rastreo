@@ -41,6 +41,8 @@ const n1 = (n: number) => Number(n).toLocaleString('es-BO', { maximumFractionDig
 
 export const pendienteHis = (v: RevisionHise) => (v.his_ext_por_registro ? Math.max(0, Number(v.his_ext?.pendiente_kg ?? 0)) : 0);
 /** HIS-EXT marcado como dato histórico sin respaldo: sigue impidiendo aprobar. */
+/** Nadie dijo si se usó HIS-EXT y en libros no hay saldo: falta la respuesta, no unos kilos. */
+export const hisSinRespuesta = (v: RevisionHise) => pendienteHis(v) <= 0 && !!v.his_ext?.entrega?.sin_declarar;
 export const hisSinRespaldo = (v: RevisionHise) => pendienteHis(v) > 0 && ultimoAvance(v, 'his_ext')?.estado === 'sin_respaldo';
 /** Último avance guardado de una observación (los borradores no cuentan). */
 export const ultimoAvance = (v: RevisionHise, clave: string) => v.avances.find((a) => a.clave === clave && a.estado !== 'borrador') ?? null;
@@ -222,10 +224,14 @@ export function observaciones({ v, alertas, faltanDatos, jefe, equipos, fisica =
     lista.push({ clave: 'his_ext', observacion: `HIS-EXT ${hisSinRespaldo(v) ? 'sin respaldo' : 'por declarar'}: hasta ${kg1(pend)}`, motivo: `Nadie registró cuánto salió de ${silo} para este turno`, responsable: quien,
       accion: 'Registrar lo usado o confirmar que no se usó', estado: 'bloquea', ancla: 'his-ext' });
   }
+  if (hisSinRespuesta(v)) {
+    lista.push({ clave: 'his_ext', observacion: 'Falta decir si se usó HIS-EXT', motivo: `${silo} no tiene saldo en libros, pero eso no dice qué pasó en el turno`, responsable: quien,
+      accion: 'Confirmar que no se usó o anotar la incidencia', estado: v.his_ext!.entrega!.obligatoria ? 'bloquea' : 'por_revisar', ancla: 'his-ext' });
+  }
   const sin = v.consumos.filter((c) => c.metodo?.metodo === 'sin_respaldo');
   for (const c of sin) lista.push({ clave: `consumo:${c.id}`, observacion: `${c.producto ?? 'Ingrediente'}: ${kg1(c.kg)} sin respaldo`, motivo: c.metodo!.fundamento ?? 'No hay constancia de la cantidad', responsable: quien, accion: 'Pesar, contar o estimar con su fundamento', estado: 'bloquea', ancla: 'consumos' });
   for (const a of alertas) {
-    if (['his_ext_por_declarar', 'consumo_sin_respaldo', 'silo_sobre_capacidad'].includes(a.clave)) continue;
+    if (['his_ext_por_declarar', 'his_ext_sin_declarar', 'consumo_sin_respaldo', 'silo_sobre_capacidad'].includes(a.clave)) continue;
     const t = ACCION_ALERTA[a.clave];
     lista.push({ clave: a.clave, observacion: a.texto, motivo: t?.motivo ?? (a.nivel === 'rojo' ? 'Dato fuera de lo permitido' : 'Aviso del cierre'), responsable: a.nivel === 'rojo' ? quien : 'Producción', accion: t?.accion ?? 'Revisar antes de aprobar',
       estado: a.bloquea ? 'bloquea' : a.nivel === 'rojo' ? 'pide_motivo' : 'por_revisar' });

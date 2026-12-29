@@ -2,8 +2,9 @@
 import { kg1 } from './revisionHise.ts';
 
 /** Tiempo posible de una extrusora (turno_horas_maximas): su tramo menos la unión de sus paradas y las de la línea. */
-export interface HorasMaximas { equipo_id: string; nombre: string; con_reloj: boolean; tramo_h: number; paradas_min: number; sin_hora_min: number; maximo_h: number; horas: number | null; exceso_h: number; exceso_kg: number; sin_explicar_h: number }
-export interface MaximosTurno { equipos: HorasMaximas[]; tolerancia_min: number; rige: boolean }
+export interface HorasMaximas { equipo_id: string; nombre: string; con_reloj: boolean; tramo_h: number; paradas_min: number; sin_hora_min: number; /** Paradas sin su inicio o su fin: el tiempo posible es provisional. */ incompletas: number; definitivo: boolean; maximo_h: number; horas: number | null; exceso_h: number; exceso_kg: number; sin_explicar_h: number }
+export interface ParadaIncompleta { id: string; motivo: string | null; equipo: string | null; desde: string | null; falta: 'fin' | 'inicio y fin' }
+export interface MaximosTurno { equipos: HorasMaximas[]; incompletas: ParadaIncompleta[]; tolerancia_min: number; rige: boolean }
 export interface FotoImpacto {
   produccion_kg: number; materia_prima_kg: number; soya_kg: number; his_ext_kg: number; pendiente_kg: number; faltante_kg: number;
   consumos: { silo: string; clase: 'materia_prima' | 'subproducto'; turno_kg: number; saldo_kg: number }[];
@@ -15,9 +16,10 @@ export type PreviaLista = Extract<PreviaCorreccion, { estado: 'ok' }>;
 export interface LineaImpacto { grupo: 'Materia prima' | 'Harina' | 'Envasado' | 'Despachos'; concepto: string; antes: number | null; despues: number | null }
 
 const h = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 2 })} h`;
-/** «Hasta 10,5 h: 12 h menos 90 min de paradas». */
-export const textoMaximo = (x: HorasMaximas) => `Hasta ${h(x.maximo_h)}: ${h(x.tramo_h)}${Number(x.paradas_min) > 0 ? ` menos ${x.paradas_min} min de paradas` : ' sin paradas'}`;
+/** «Hasta 10,5 h: 12 h menos 90 min de paradas». Si a una parada le falta una hora, se dice que es provisional. */
+export const textoMaximo = (x: HorasMaximas) => `${x.definitivo ? 'Hasta' : 'Provisional, hasta'} ${h(x.maximo_h)}: ${h(x.tramo_h)}${Number(x.paradas_min) > 0 ? ` menos ${x.paradas_min} min de paradas` : ' sin paradas'}`;
 export function avisoHoras(x: HorasMaximas): { tono: 'rojo' | 'ambar'; texto: string } | null {
+  if (!x.definitivo) return { tono: 'ambar', texto: `Horas por comprobar: a ${x.incompletas === 1 ? 'una parada le' : `${x.incompletas} paradas les`} falta su inicio o su fin.` };
   if (Number(x.exceso_h) > 0) return { tono: 'rojo', texto: `Anotó ${h(x.exceso_h)} más de las posibles: unos ${kg1(x.exceso_kg)} de harina de más. Corrija las horas o la parada.` };
   if (x.horas != null && Number(x.sin_explicar_h) > 0) return { tono: 'ambar', texto: `Quedan ${h(x.sin_explicar_h)} sin marcha ni parada anotada.` };
   return null;

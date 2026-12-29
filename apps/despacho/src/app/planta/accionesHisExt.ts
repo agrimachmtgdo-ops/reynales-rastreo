@@ -6,7 +6,7 @@ import { leerKg } from '@/lib/pesos';
 import type { ResultadoFormulario } from '@/componentes/errorCampo';
 
 function refrescar(turnoId: string) {
-  for (const r of [`/planta/${turnoId}`, `/planta/${turnoId}/cerrar`, `/produccion/turnos/${turnoId}`, '/produccion/silos']) revalidatePath(r);
+  for (const r of [`/planta/${turnoId}`, `/planta/${turnoId}/cerrar`, `/produccion/turnos/${turnoId}`, '/produccion/por-aprobar', '/produccion/silos']) revalidatePath(r);
 }
 const texto = (d: FormData, c: string) => String(d.get(c) ?? '').trim();
 const fallo = (e: { code?: string; message: string }): ResultadoFormulario => ({
@@ -23,25 +23,48 @@ export async function anularConstanciaHisExt(turnoId: string, _: ResultadoFormul
   return { ok: true, mensaje: 'Constancia anulada. HIS-EXT vuelve a quedar por declarar.' };
 }
 
-/** Entrega sin la cantidad, con responsable y plazo. Deja cerrar el turno; no registra kilos ni levanta el bloqueo de la aprobación. */
-export async function excepcionHisExt(turnoId: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
-  const datos = { responsable: texto(d, 'responsable'), autoriza: texto(d, 'autoriza'), causa: texto(d, 'causa'), plazo: texto(d, 'plazo') };
+/** Pide entregar sin la cantidad. No autoriza nada: eso lo hace otra persona con su cuenta. */
+export async function pedirExcepcionHisExt(turnoId: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+  const datos = { responsable: texto(d, 'responsable'), causa: texto(d, 'causa'), plazo: texto(d, 'plazo') };
   if (datos.causa.length < 20) return { ok: false, mensaje: 'Escriba por qué no se conoce la cantidad (al menos 20 letras).', campo: 'causa' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('his_ext_excepcion_entrega', { p_turno: turnoId, p_id: texto(d, 'uid'), p_datos: datos });
+  const { error } = await supabase.rpc('his_ext_excepcion_solicitar', { p_turno: turnoId, p_id: texto(d, 'uid'), p_datos: datos });
   if (error) return fallo(error);
   refrescar(turnoId);
-  return { ok: true, mensaje: 'Excepción guardada. Puede entregar el turno; no se aprueba hasta declarar el HIS-EXT.' };
+  return { ok: true, mensaje: 'Solicitud enviada. Podrá entregar cuando la autorice otra persona de Producción o Gerencia.' };
+}
+
+/** Autoriza o rechaza una excepción con la cuenta de quien está en sesión. */
+export async function resolverExcepcionHisExt(turnoId: string, solicitud: string, autoriza: boolean, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+  const nota = texto(d, 'nota');
+  if (!autoriza && nota.length < 5) return { ok: false, mensaje: 'Escriba por qué no la autoriza.', campo: 'nota' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('his_ext_excepcion_resolver', { p_turno: turnoId, p_id: texto(d, 'uid'), p_solicitud: solicitud, p_autoriza: autoriza, p_nota: nota || null });
+  if (error) return fallo(error);
+  refrescar(turnoId);
+  return { ok: true, mensaje: autoriza ? 'Excepción autorizada con su nombre. El turno no se aprueba hasta declarar el HIS-EXT.' : 'Excepción rechazada.' };
+}
+
+/** Dictamen de Calidad sobre un lote de HIS-EXT. No mueve kilos. */
+export async function dictaminarHisExt(turnoId: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+  const nota = texto(d, 'nota'), decision = texto(d, 'decision');
+  if (nota.length < 10) return { ok: false, mensaje: 'Escriba en qué se basa el dictamen (al menos 10 letras).', campo: 'nota' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('his_ext_dictaminar', { p_lote: texto(d, 'lote'), p_id: texto(d, 'uid'), p_decision: decision, p_nota: nota });
+  if (error) return fallo(error);
+  refrescar(turnoId);
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: decision === 'apto' ? 'Dictamen guardado: el lote es apto.' : 'Dictamen guardado: el lote queda retenido.' };
 }
 
 /** Incidencia de HIS-EXT, también de un turno aprobado. Queda escrita y no mueve existencias. */
-export async function incidenciaHisExt(turnoId: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+export async function incidenciaHisExt(turnoId: string, declara: boolean, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
   const kg = texto(d, 'kg') ? leerKg(texto(d, 'kg')) : null, nota = texto(d, 'nota');
   if (texto(d, 'kg') && (kg == null || !(kg > 0))) return { ok: false, mensaje: 'Los kilos están mal escritos. Si no se conocen, déjelo vacío.', campo: 'kg' };
   if (nota.length < 20) return { ok: false, mensaje: 'Describa lo que ocurrió (al menos 20 letras).', campo: 'nota' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('his_ext_incidencia_registrar', { p_turno: turnoId, p_id: texto(d, 'uid'), p_datos: { tipo: texto(d, 'tipo'), lote: texto(d, 'lote'), kg, nota, responsable: texto(d, 'responsable') } });
+  const { error } = await supabase.rpc('his_ext_incidencia_registrar', { p_turno: turnoId, p_id: texto(d, 'uid'), p_datos: { tipo: texto(d, 'tipo'), lote: texto(d, 'lote'), kg, nota, responsable: texto(d, 'responsable'), declara } });
   if (error) return fallo(error);
   refrescar(turnoId);
-  return { ok: true, mensaje: 'Incidencia anotada. No cambió existencias, el lote ni la aprobación.' };
+  return { ok: true, mensaje: declara ? 'Queda declarado con la incidencia. No se descontó ningún kilo; quien apruebe escribirá su motivo.' : 'Incidencia anotada. No cambió existencias, el lote ni la aprobación.' };
 }

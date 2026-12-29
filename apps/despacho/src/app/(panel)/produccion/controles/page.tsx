@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { fijarControl, fijarValorControl } from './acciones';
+import { autorizarCalidad, fijarControl, fijarValorControl } from './acciones';
+
+import './controles.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +18,9 @@ interface Control {
   ultimo: { activo: boolean | null; valor?: number | null; motivo: string; en: string; por: string | null } | null;
 }
 
+interface Revision { ok: boolean; texto: string }
+interface PersonaCalidad { id: string; nombre: string; desde: string | null; motivo: string | null }
+
 const fecha = (s: string) => fechaHoraBo(s);
 
 /**
@@ -24,10 +29,13 @@ const fecha = (s: string) => fechaHoraBo(s);
  */
 export default async function PaginaControles() {
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }] = await Promise.all([consultarPermisos(supabase), supabase.rpc('controles_produccion_lista')]);
+  const [{ data: permisos }, { data, error }, { data: prep }, { data: cal }] = await Promise.all([consultarPermisos(supabase), supabase.rpc('controles_produccion_lista'), supabase.rpc('turnos_02b_preparacion'), supabase.rpc('calidad_autorizados_lista')]);
   if (!permisos.operaPlanta) redirect('/produccion/turnos');
   const controles = (data ?? []) as Control[];
   const esAdmin = permisos.esAdmin;
+  // Sin la migración 20280812000100 no vienen y no se muestran.
+  const preparacion = (prep ?? {}) as Record<string, Revision[]>;
+  const personas = Array.isArray(cal) ? cal as PersonaCalidad[] : [], autorizadas = personas.filter((p) => p.desde), libres = personas.filter((p) => !p.desde);
   return (
     <>
     <AvisoLectura />
@@ -42,6 +50,9 @@ export default async function PaginaControles() {
           <h2>{c.nombre} <span className={`etiqueta ${c.activo ? 'vigencia-vigente' : 'vigencia-vencida'}`}>{c.activo ? 'Encendido' : 'Apagado'}</span></h2>
           <p>{c.descripcion}</p>
           {c.unidad ? <p><strong>Umbral: {c.valor == null ? '—' : c.valor.toLocaleString('es-BO')} {c.unidad}</strong> {c.activo ? '' : '(apagado: la alerta solo avisa)'}</p> : null}
+          {(preparacion[c.clave]?.length ?? 0) > 0 && <div className="cp-antes"><h3>{c.activo ? 'Cómo está hoy' : 'Antes de encender'}</h3>
+            <ul>{preparacion[c.clave]!.map((r) => <li key={r.texto} className={r.ok ? 'listo' : 'revisar'}><span aria-hidden="true">{r.ok ? '✓' : '!'}</span><span><span className="solo-lector">{r.ok ? 'Listo: ' : 'Por revisar: '}</span>{r.texto}</span></li>)}</ul>
+            <p className="sf-gris">Rige solo para los turnos que se abran después de encenderlo.</p></div>}
           <p className="sf-gris">Fase {c.fase}{c.hallazgos ? ` · hallazgo ${c.hallazgos} de la revisión` : ''}
             {c.ultimo ? ` · ${c.ultimo.activo == null ? `umbral ${c.ultimo.valor?.toLocaleString('es-BO') ?? '—'}` : c.ultimo.activo ? 'encendido' : 'apagado'} el ${fecha(c.ultimo.en)} por ${c.ultimo.por ?? '—'}: «${c.ultimo.motivo}»` : ''}</p>
           {esAdmin && (
@@ -57,6 +68,19 @@ export default async function PaginaControles() {
           )}
         </article>
       ))}
+      {esAdmin && personas.length > 0 && (
+        <article className="tarjeta" id="calidad">
+          <h2>Quién dictamina el HIS-EXT</h2>
+          <p>Producción anota incidencias. El dictamen y la liberación de un lote de HIS-EXT son de las personas de esta lista.</p>
+          {autorizadas.length === 0 ? <p className="mensaje-aviso">Todavía no hay nadie autorizado: ningún lote de HIS-EXT se puede dictaminar ni liberar.</p> : <ul className="cp-personas">{autorizadas.map((p) => (
+            <li key={p.id}><p><strong>{p.nombre}</strong> <span className="sf-gris">desde el {fecha(p.desde!)}: «{p.motivo}»</span></p>
+              <FormularioAccion accion={autorizarCalidad.bind(null, false)} boton="Retirar" claseBoton="boton secundario" clase="formulario-linea"><input type="hidden" name="usuario" value={p.id} /><label>Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion></li>))}</ul>}
+          {libres.length > 0 && <FormularioAccion accion={autorizarCalidad.bind(null, true)} boton="Autorizar" clase="formulario-linea">
+            <label>Persona<select name="usuario" required defaultValue=""><option value="" disabled>Elija</option>{libres.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+            <label>Motivo<input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Responsable de Calidad de la planta" /></label>
+          </FormularioAccion>}
+        </article>
+      )}
       {!esAdmin && <p className="sf-gris">Solo el administrador enciende o apaga los controles.</p>}
     </section>
     </>

@@ -539,7 +539,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div className="rv-dos">
           <div className="rv-col">
             {hise && masa ? (<>
-              <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} maximos={maximos} />
+              <ExtrusorasHise equipos={equiposHise} fecha={t.fecha} duracion={duracion} maximos={maximos} turnoId={t.id} edita={hise.opera && !hise.rechaza} />
               {oee && <TarjetaOee o={oee} horario={horario} alSilo provisional={motivosOeeProvisional(hise, equiposHise, comprobada)} />}
               <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
               {origenSoya && <AbastecimientoHise turnoId={t.id} v={origenSoya} ab={abast as Abastecimiento | null} pendienteHisKg={pendienteHis(hise)} produccionKg={producido.kg}

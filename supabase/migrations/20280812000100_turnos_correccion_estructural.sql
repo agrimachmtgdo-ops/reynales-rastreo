@@ -4,23 +4,29 @@
 --   1. Conciliación: la soya pendiente se atribuye al silo que confirmó cada turno, no al silo fijo de la línea; y los turnos
 --      abiertos, los cerrados por declarar y los que esperan aprobación van por separado, también en Confiabilidad.
 --   3. HIS-EXT: se declara al entregar el turno.
---   4. O queda una excepción con responsable, plazo, causa y quién la autoriza: deja cerrar, y la aprobación sigue bloqueada.
+--      También cuando el saldo en libros es cero: uso, no uso o incidencia. Una incidencia no descuenta kilos.
+--   4. O queda una excepción que autoriza otra persona de Producción o Gerencia con su propia cuenta, por 12 horas como máximo:
+--      deja cerrar, y la aprobación sigue bloqueada.
 --   5. El saldo de HIS-EXT es uno solo para todos los turnos: se muestra una vez y dos declaraciones a la vez no lo pasan.
+--      Lo disponible, lo que se puede declarar y lo que se descuenta usan el mismo criterio de fecha.
 --   8. Vista previa de una corrección (horas, HIS-EXT o silo de la soya) sobre materia prima, harina, lotes, envasado y despachos.
 --   9. Horas: cada extrusora frente a su tiempo posible, con la unión de sus paradas y las de la línea (nunca dos veces).
---  13. «Liberado automáticamente» y «dictamen de Calidad» se distinguen; una incidencia histórica se anota sin mover existencias.
+--      Una parada terminada lleva inicio y fin; si falta uno, las horas posibles son provisionales y se dice cuál falta.
+--  13. «Liberado automáticamente» y «dictamen de Calidad» se distinguen. Producción anota incidencias; el dictamen y la liberación
+--      expresa de HIS-EXT quedan para quien el administrador autorice en Calidad.
 --  18. La constancia guarda el silo y los lotes que de verdad se movieron.
 --
 -- NADA se recalcula al aplicarla: no mueve existencias, no toca turnos anteriores ni sus constancias. Los dos controles
--- nacen apagados y solo rigen para turnos abiertos después de encenderlos. No depende de los PR 583 ni 585 y convive con ellos.
+-- nacen apagados y solo rigen para turnos abiertos después de encenderlos. Las reglas de fecha, de declaración con saldo cero y de
+-- horas de las paradas valen para los turnos que se abran después de aplicarla (turnos_02b_desde). No depende de los PR 583 ni 585 y convive con ellos.
 -- Reversión: supabase/revertir/20280812000100_turnos_correccion_estructural.sql
 
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos, activo, valor, unidad) values
   ('his_ext_al_entregar', 'HIS-EXT declarado al entregar el turno',
-   'Encendido: un turno de harina no se cierra sin declarar el HIS-EXT, confirmar que no se usó o dejar una excepción con responsable y plazo. Apagado: solo avisa. La aprobación queda bloqueada en los dos casos mientras falte declarar. Rige para turnos abiertos después de encenderlo.',
+   'Encendido: un turno de harina no se cierra sin declarar el HIS-EXT, confirmar que no se usó, anotar una incidencia o tener una excepción autorizada por Producción o Gerencia, también si el saldo en libros es cero. Apagado: solo avisa. Mientras haya kilos por declarar, la aprobación queda bloqueada en los dos casos. Rige para turnos abiertos después de encenderlo.',
    3, 'Etapa 02-B', false, null, null),
   ('horas_sobre_maximo', 'Horas de extrusora dentro del tiempo posible',
-   'Encendido: no se cierra ni se aprueba un turno con más horas que su duración menos las paradas de esa extrusora. Apagado: solo avisa. Rige para turnos abiertos después de encenderlo. El valor es la diferencia que se acepta, en minutos.',
+   'Encendido: no se cierra ni se aprueba un turno con más horas que su duración menos las paradas de esa extrusora, ni con paradas sin su hora de inicio o de fin. Apagado: solo avisa. Rige para turnos abiertos después de encenderlo. El valor es la diferencia que se acepta, en minutos.',
    3, 'Etapa 02-B', false, 5, 'min');
 
 -- ───────── Piezas comunes ─────────
@@ -28,7 +34,16 @@ insert into public.controles_produccion (clave, nombre, descripcion, fase, halla
 -- Un control vale para los turnos abiertos después de encenderlo: nunca alcanza a los anteriores.
 create function public.control_rige(p_clave text, p_abierto timestamptz) returns boolean
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
-  select coalesce((select c.activo and c.actualizado_en <= p_abierto from public.controles_produccion c where c.clave = p_clave), false)
+  -- Desde que se encendió: cambiar después su valor no deja fuera a los turnos abiertos entre medio.
+  select coalesce((select c.activo and coalesce((select max(h.en) from public.controles_produccion_historial h where h.clave = c.clave and h.activo), c.actualizado_en) <= p_abierto
+                     from public.controles_produccion c where c.clave = p_clave), false)
+$$;
+
+-- Desde cuándo rigen las reglas nuevas que no dependen de un control. Los turnos abiertos antes conservan las suyas.
+insert into public.configuracion (clave, valor) values ('turnos_02b_desde', to_jsonb(now()));
+create function public.turnos_02b_rige(p_abierto timestamptz) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce((select (valor #>> '{}')::timestamptz <= p_abierto from public.configuracion where clave = 'turnos_02b_desde'), false)
 $$;
 
 -- Minutos parados de una extrusora: sus paradas y las de toda la línea, unidas. Dos que se cruzan cuentan una sola vez.
@@ -41,6 +56,14 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
   select coalesce((select sum(extract(epoch from upper(r) - lower(r)) / 60)
                      from unnest((select range_agg(tstzrange(greatest(e.ini, p_desde), e.fin)) from e where e.ini is not null and e.fin > greatest(e.ini, p_desde))) r), 0)
        + coalesce((select sum(e.minutos) from e where e.ini is null), 0)
+$$;
+
+-- Paradas a las que les falta una hora. Al cerrar, la que seguía abierta recibe la hora del cierre: queda marcada, porque nadie la confirmó.
+create function public.turno__paradas_incompletas(p_turno uuid) returns table (evento_id uuid, equipo_id uuid, motivo text, equipo text, desde timestamptz, falta text)
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select e.id, e.equipo_id, m.nombre, q.nombre, e.parada_inicio, case when e.parada_inicio is null then 'inicio y fin' else 'fin' end
+    from public.eventos_turno e left join public.motivos_planta m on m.id = e.motivo_id left join public.equipos_planta q on q.id = e.equipo_id
+   where e.turno_id = p_turno and e.tipo = 'parada' and e.anulado_en is null and (e.parada_inicio is null or e.parada_fin is null or e.detalle @> '[{"fin_supuesto": true}]')
 $$;
 
 do $do$
@@ -72,6 +95,15 @@ begin
 $a$, $a$      v_det := public.paradas_equipo_min(t.id, e.id, v_arr, v_par);
 $a$];
   if (length(v) - length(replace(v, r[1], ''))) / length(r[1]) <> 1 then raise exception 'fijar_horas_efectivas_turno no es la esperada'; end if;
+  v := replace(v, r[1], r[2]);
+  -- Sin las horas de una parada no se calculan solas: se escriben.
+  r := array[$a$    if v_txt is null and v_arr is not null then
+$a$, $a$    if v_txt is null and v_arr is not null and public.turnos_02b_rige(t.abierto_en) and exists (select 1 from public.turno__paradas_incompletas(t.id) z where z.equipo_id = e.id or z.equipo_id is null) then
+      raise exception 'Hay paradas de % sin hora de inicio o de fin: complételas o escriba las horas. No se calculan con un dato que falta.', e.nombre;
+    end if;
+    if v_txt is null and v_arr is not null then
+$a$];
+  if (length(v) - length(replace(v, r[1], ''))) / length(r[1]) <> 1 then raise exception 'fijar_horas_efectivas_turno no es la esperada'; end if;
   execute replace(v, r[1], r[2]);
 end $do$;
 
@@ -89,28 +121,39 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
           left join public.horas_efectivas_turno h on h.turno_id = t.id and h.equipo_id = e.id
          where e.activo or h.turno_id is not null),
   c as (select q.*, round((extract(epoch from q.hasta - q.desde) / 3600)::numeric, 2) as tramo_h, round(public.paradas_equipo_min(p_turno, q.id, q.desde, q.hasta)) as paradas_min,
-               (select coalesce(sum(x.minutos), 0) from public.eventos_turno x where x.turno_id = p_turno and x.tipo = 'parada' and x.anulado_en is null and x.parada_inicio is null and (x.equipo_id = q.id or x.equipo_id is null)) as sin_hora_min
+               (select coalesce(sum(x.minutos), 0) from public.eventos_turno x where x.turno_id = p_turno and x.tipo = 'parada' and x.anulado_en is null and x.parada_inicio is null and (x.equipo_id = q.id or x.equipo_id is null)) as sin_hora_min,
+               (select count(*) from public.turno__paradas_incompletas(p_turno) z where z.equipo_id = q.id or z.equipo_id is null) as incompletas
           from q),
   m as (select c.*, greatest(0, round(c.tramo_h - c.paradas_min / 60.0, 2)) as maximo_h from c)
   select coalesce(jsonb_agg(jsonb_build_object('equipo_id', m.id, 'nombre', m.nombre, 'desde', m.desde, 'hasta', m.hasta, 'con_reloj', m.con_reloj, 'tramo_h', m.tramo_h,
-           'paradas_min', m.paradas_min, 'sin_hora_min', m.sin_hora_min, 'maximo_h', m.maximo_h, 'horas', m.horas,
+           'paradas_min', m.paradas_min, 'sin_hora_min', m.sin_hora_min, 'incompletas', m.incompletas, 'definitivo', m.incompletas = 0, 'maximo_h', m.maximo_h, 'horas', m.horas,
            'exceso_h', case when m.horas > m.maximo_h + m.tol / 60 then round(m.horas - m.maximo_h, 2) else 0 end,
            'exceso_kg', case when m.horas > m.maximo_h + m.tol / 60 then round((m.horas - m.maximo_h) * m.cap * m.factor, 1) else 0 end,
            'sin_explicar_h', case when m.horas < m.maximo_h - m.tol / 60 then round(m.maximo_h - m.horas, 2) else 0 end) order by m.nombre), '[]') from m
+$$;
+create function public.turno__incompletas_lista(p_turno uuid) returns jsonb
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', z.evento_id, 'motivo', z.motivo, 'equipo', z.equipo, 'desde', z.desde, 'falta', z.falta) order by z.desde nulls first), '[]') from public.turno__paradas_incompletas(p_turno) z
 $$;
 create function public.turno_horas_maximas(p_turno uuid) returns jsonb
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
 begin
   if not public.lee_planta() then raise exception 'No tiene acceso a Planta.' using errcode = '42501'; end if;
-  return jsonb_build_object('equipos', public.turno__horas_maximas(p_turno), 'tolerancia_min', coalesce(public.control_valor('horas_sobre_maximo', 5), 5),
+  return jsonb_build_object('equipos', public.turno__horas_maximas(p_turno), 'incompletas', public.turno__incompletas_lista(p_turno), 'tolerancia_min', coalesce(public.control_valor('horas_sobre_maximo', 5), 5),
                             'rige', public.control_rige('horas_sobre_maximo', (select abierto_en from public.turnos_planta where id = p_turno)));
 end $$;
--- Texto único del exceso. Null: las horas caben.
+-- Qué parada está incompleta. Null: todas tienen su inicio y su fin.
+create function public.turno__texto_incompletas(p_turno uuid) returns text
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select string_agg(format('%s%s: falta la hora de %s', coalesce(z.motivo, 'Parada'), coalesce(' de ' || z.equipo, '') || coalesce(' desde las ' || to_char(z.desde at time zone 'America/La_Paz', 'HH24:MI'), ''), z.falta), '; ' order by z.desde nulls first)
+    from public.turno__paradas_incompletas(p_turno) z
+$$;
+-- Texto único del exceso, solo con datos completos. Null: las horas caben o todavía no se puede afirmar.
 create function public.turno__texto_exceso(p_turno uuid) returns text
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select string_agg(format('%s: %s h anotadas y caben %s h (%s h menos %s min de paradas)', x ->> 'nombre', replace(trim_scale((x ->> 'horas')::numeric)::text, '.', ','),
                            replace(trim_scale((x ->> 'maximo_h')::numeric)::text, '.', ','), replace(trim_scale((x ->> 'tramo_h')::numeric)::text, '.', ','), x ->> 'paradas_min'), '; ' order by x ->> 'nombre')
-    from jsonb_array_elements(public.turno__horas_maximas(p_turno)) x where (x ->> 'exceso_h')::numeric > 0
+    from jsonb_array_elements(public.turno__horas_maximas(p_turno)) x where (x ->> 'exceso_h')::numeric > 0 and (x ->> 'definitivo')::boolean
 $$;
 
 -- ───────── 1. Silo efectivo de cada turno ─────────
@@ -154,34 +197,93 @@ declare v jsonb; v_his text;
 begin
   if not (public.lee_planta() or public.ve_balance_planta()) then return '[]'; end if;
   select string_agg(distinct s.codigo, ', ') into v_his from public.motivos_planta m join public.silos s on s.id = m.silo_id where m.destino = 'his_ext' and m.activo;
-  select coalesce(jsonb_agg(jsonb_build_object('turno_id', q.id, 'fecha', q.fecha, 'linea', q.linea, 'turno', q.turno, 'estado', q.estado,
+  -- «sin_declarar»: con el control encendido hace falta decir si se usó, aunque no haya saldo.
+  select coalesce(jsonb_agg(jsonb_build_object('turno_id', q.id, 'sin_declarar', q.sin_declarar, 'fecha', q.fecha, 'linea', q.linea, 'turno', q.turno, 'estado', q.estado,
            'responsable', q.jefe, 'cerrado_en', q.cerrado_en, 'pendiente_kg', q.pend, 'silo_his', v_his, 'silo_soya', public.turno__silos_texto(q.id),
            'excepcion', public.his_ext__excepcion(q.id)) order by q.fecha, q.abierto_en), '[]')
     into v
     from (select t.id, t.fecha, t.abierto_en, t.estado, t.cerrado_en, l.nombre as linea, tp.nombre as turno, j.nombre as jefe,
-                 (public.calcular_estimado_turno(t.id) -> 'his_ext_registro' ->> 'pendiente_kg')::numeric as pend
+                 (public.calcular_estimado_turno(t.id) -> 'his_ext_registro' ->> 'pendiente_kg')::numeric as pend,
+                 public.control_rige('his_ext_al_entregar', t.abierto_en) and public.his_ext__sin_declarar(t.id) as sin_declarar
             from public.turnos_planta t
             join public.lineas_planta l on l.id = t.linea_id
             left join public.turnos_plantilla tp on tp.id = t.turno_id
             left join public.jefes_turno j on j.id = coalesce(t.jefe_cierre_id, t.jefe_apertura_id)
            where t.estado in ('abierto', 'cerrado') and l.his_ext_registro_desde <= t.abierto_en) q
-   where q.pend > 0;
+   where q.pend > 0 or q.sin_declarar;
   return v;
 end $$;
 
 -- ───────── 13. Liberado por el sistema o por Calidad ─────────
 
--- Un subproducto nace «liberado» sin que nadie lo revise. Dictamen es solo la decisión de una persona (o la aceptación al recibir).
+-- Quién puede dictaminar. Calidad no es un perfil: el administrador autoriza a personas, y queda desde y hasta cuándo.
+create table public.calidad_autorizados (
+  id uuid primary key default gen_random_uuid(), usuario_id uuid not null references public.usuarios (id), motivo text not null check (length(btrim(motivo)) between 5 and 300),
+  autorizado_por uuid default auth.uid(), autorizado_en timestamptz not null default now(), retirado_por uuid, retirado_en timestamptz, motivo_retiro text,
+  check ((retirado_en is null) = (motivo_retiro is null)));
+create unique index calidad_autorizados_vigente on public.calidad_autorizados (usuario_id) where retirado_en is null;
+alter table public.calidad_autorizados enable row level security;
+create function public.autoriza_calidad() returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select exists (select 1 from public.calidad_autorizados a join public.usuarios u on u.id = a.usuario_id where a.usuario_id = auth.uid() and a.retirado_en is null and u.activo)
+$$;
+create function public.calidad_autorizar(p_usuario uuid, p_autoriza boolean, p_motivo text) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v_motivo text := left(btrim(coalesce(p_motivo, '')), 300);
+begin
+  if not public.es_administrador() then raise exception 'Solo el administrador autoriza a quien dictamina en Calidad.' using errcode = '42501'; end if;
+  if p_autoriza is null then raise exception 'Indique si la autoriza o la retira.'; end if;
+  if length(v_motivo) < 5 then raise exception 'Escriba el motivo (al menos 5 letras).'; end if;
+  if p_autoriza then
+    if not exists (select 1 from public.usuarios where id = p_usuario and activo) then raise exception 'Elija un usuario activo.'; end if;
+    insert into public.calidad_autorizados (usuario_id, motivo) values (p_usuario, v_motivo) on conflict (usuario_id) where retirado_en is null do nothing;
+  else
+    update public.calidad_autorizados set retirado_por = auth.uid(), retirado_en = now(), motivo_retiro = v_motivo where usuario_id = p_usuario and retirado_en is null;
+  end if;
+  return jsonb_build_object('estado', case when found then 'ok' else 'sin_cambio' end);
+end $$;
+
+-- Dictámenes de Calidad sobre lotes de HIS-EXT. No se corrigen ni se borran: vale el último.
+create table public.his_ext_dictamenes (
+  id uuid primary key, lote_id uuid not null references public.lotes_producidos (id), decision text not null check (decision in ('apto', 'no_apto')), nota text not null check (length(btrim(nota)) between 10 and 500),
+  estado_lote text not null, por uuid not null default auth.uid(), en timestamptz not null default clock_timestamp());
+create index his_ext_dictamenes_lote on public.his_ext_dictamenes (lote_id, en desc);
+alter table public.his_ext_dictamenes enable row level security;
+create function public.lote__es_his_ext(p_lote uuid) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select exists (select 1 from public.lotes_producidos l where l.id = p_lote and l.clase = 'subproducto' and l.silo_id in (select silo_id from public.motivos_planta where destino = 'his_ext' and silo_id is not null))
+$$;
+-- «Apto» libera un lote retenido o confirma uno que el sistema liberó solo; «no apto» lo retiene. Ninguno mueve kilos.
+create function public.his_ext_dictaminar(p_lote uuid, p_id uuid, p_decision text, p_nota text) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare l public.lotes_producidos; v_nota text := btrim(coalesce(p_nota, ''));
+begin
+  if not public.autoriza_calidad() then raise exception 'El dictamen de HIS-EXT lo da una persona autorizada para Calidad. Producción puede anotar la incidencia.' using errcode = '42501'; end if;
+  if p_id is null then raise exception 'Falta el identificador del dictamen. Recargue la página.'; end if;
+  select * into l from public.lotes_producidos where id = p_lote for update;
+  if l.id is null or not public.lote__es_his_ext(l.id) then raise exception 'Ese lote no es de HIS-EXT.'; end if;
+  if exists (select 1 from public.his_ext_dictamenes where id = p_id) then return jsonb_build_object('estado', 'repetido'); end if;
+  if p_decision is null or p_decision not in ('apto', 'no_apto') then raise exception 'Indique si el lote es apto o no.'; end if;
+  if length(v_nota) not between 10 and 500 then raise exception 'Escriba en qué se basa el dictamen (entre 10 y 500 letras).'; end if;
+  if p_decision = 'apto' and l.estado <> 'liberado' then perform public.decidir_lote(l.id, 'liberar', left(v_nota, 300)); end if;
+  if p_decision = 'no_apto' and l.estado <> 'retenido' then perform public.decidir_lote(l.id, 'retener', left(v_nota, 300)); end if;
+  insert into public.his_ext_dictamenes (id, lote_id, decision, nota, estado_lote) values (p_id, l.id, p_decision, v_nota, l.estado);
+  return jsonb_build_object('estado', 'ok');
+end $$;
+
+-- Un subproducto nace «liberado» sin que nadie lo revise. «calidad» es solo un dictamen de una persona autorizada, y vale mientras el
+-- estado no cambie después. «persona»: alguien lo liberó sin esa autorización (así se hacía antes): se dice, no se corrige.
 create function public.lotes__dictamen(p_lotes uuid[]) returns table (lote_id uuid, codigo text, silo text, estado text, saldo_kg numeric, dictamen text, por text, en timestamptz)
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
-  select l.id, l.codigo, s.codigo, l.estado, l.saldo_kg,
-         case when l.estado <> 'liberado' then 'no_liberado' when c.persona then 'calidad' when r.ok then 'recepcion' else 'automatica' end,
-         case when c.persona then u.nombre end, case when c.persona then c.creado_en end
+  select l.id, l.codigo, s.codigo, l.estado, l.saldo_kg, q.dictamen, u.nombre, case q.dictamen when 'calidad' then d.en when 'persona' then c.creado_en end
     from public.lotes_producidos l left join public.silos s on s.id = l.silo_id
     left join lateral (select x.registrado_por, x.creado_en, not x.automatico and x.estado_nuevo = l.estado as persona from public.cambios_estado_lote x
                         where x.lote_id = l.id and x.tipo = 'estado' order by x.creado_en desc, x.id desc limit 1) c on true
+    left join lateral (select x.* from public.his_ext_dictamenes x where x.lote_id = l.id order by x.en desc, x.id desc limit 1) d on true
     left join lateral (select bool_and(x.decision is not distinct from 'aceptada') as ok from public.recepciones_planta x where x.lote_id = l.id) r on true
-    left join public.usuarios u on u.id = c.registrado_por
+    cross join lateral (select case when l.estado <> 'liberado' then 'no_liberado' when d.decision = 'apto' and d.en >= coalesce(c.creado_en, d.en) then 'calidad'
+                                    when c.persona then 'persona' when r.ok then 'recepcion' else 'automatica' end as dictamen) q
+    left join public.usuarios u on u.id = case q.dictamen when 'calidad' then d.por when 'persona' then c.registrado_por end
    where l.id = any (p_lotes)
 $$;
 
@@ -208,18 +310,74 @@ $$;
 create function public.turno__his_incidencias(p_turno uuid) returns jsonb
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'nota', a.nota, 'responsable', a.responsable, 'datos', a.datos, 'por', u.nombre, 'en', a.registrado_en) order by a.registrado_en desc), '[]')
-    from public.turno_revision_avances a left join public.usuarios u on u.id = a.registrado_por where a.turno_id = p_turno and a.clave = 'his_ext_incidencia'
+    from public.turno_revision_avances a left join public.usuarios u on u.id = a.registrado_por where a.turno_id = p_turno and a.clave = 'his_ext_incidencia' and a.datos ? 'tipo'
+$$;
+
+-- ───────── 5. Un solo criterio de fecha para HIS-EXT ─────────
+
+-- Un lote estaba para un turno si ya figuraba al cerrarlo, o si se produjo ese día o antes y se cargó después.
+create function public.his_ext__a_tiempo(p_creado timestamptz, p_producido date, p_corte timestamptz) returns boolean
+language sql stable set search_path to 'public', 'pg_temp' as $$ select p_creado <= p_corte or p_producido <= (p_corte at time zone 'America/La_Paz')::date $$;
+-- Los turnos anteriores conservan su cuenta: lo disponible miraba solo cuándo se cargó, y el descuento no miraba la fecha.
+create function public.his_ext__lote_del_turno(p_lote uuid, p_turno uuid) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce((select not public.turnos_02b_rige(t.abierto_en) or not public.his_ext_por_registro(t.linea_id, t.abierto_en) or not public.lote__es_his_ext(l.id)
+                          or public.his_ext__a_tiempo(l.creado_en, l.fecha_produccion, coalesce(t.cerrado_en, now()))
+                     from public.turnos_planta t, public.lotes_producidos l where t.id = p_turno and l.id = p_lote), true)
+$$;
+-- Lo que queda hoy de esos lotes.
+create or replace function public.his_ext__saldo_turno(p_turno uuid) returns numeric
+language sql stable security definer set search_path to 'public' as $$
+  select coalesce(sum(lp.saldo_kg), 0) from public.lotes_producidos lp cross join (select coalesce(cerrado_en, now()) as corte from public.turnos_planta where id = p_turno) t
+   where lp.clase = 'subproducto' and lp.estado = 'liberado' and lp.saldo_kg > 0 and public.his_ext__a_tiempo(lp.creado_en, lp.fecha_produccion, t.corte)
+     and lp.silo_id in (select silo_id from public.motivos_planta where destino = 'his_ext' and silo_id is not null and activo)
+$$;
+-- Lo que había de esos lotes al cerrar el turno, sin lo que después declararon otros: es lo que el turno pudo usar.
+create or replace function public.his_ext_disponible_turno(p_turno uuid) returns numeric
+language sql stable security definer set search_path to 'public' as $$
+  select greatest(0, coalesce((
+           select sum(m.kg) from public.turnos_planta t
+             join public.lotes_producidos lp on lp.clase = 'subproducto' and lp.estado = 'liberado'
+              and case when public.turnos_02b_rige(t.abierto_en) then public.his_ext__a_tiempo(lp.creado_en, lp.fecha_produccion, coalesce(t.cerrado_en, now())) else lp.creado_en <= coalesce(t.cerrado_en, 'infinity') end
+              and lp.silo_id in (select silo_id from public.motivos_planta where destino = 'his_ext' and silo_id is not null and activo)
+             join public.movimientos_lote m on m.lote_id = lp.id
+             left join public.eventos_turno e on e.id = m.evento_turno_id
+            where t.id = p_turno
+              and case when e.turno_id = t.id then not e.asiento_estimado
+                       else m.creado_en <= coalesce(t.cerrado_en, 'infinity') or m.tipo in ('produccion', 'recepcion', 'inventario_inicial') end), 0)
+       -- El asiento se recalcula al insertar el registro, antes de que salga del lote: lo aún no movido no está disponible.
+       - coalesce((select sum(greatest(0, e.kg + coalesce((select sum(m.kg) from public.movimientos_lote m where m.evento_turno_id = e.id), 0)))
+                     from public.eventos_turno e
+                    where e.turno_id = p_turno and e.tipo = 'consumo' and e.clase = 'subproducto' and not e.asiento_estimado and e.anulado_en is null), 0))
 $$;
 
 -- ───────── 3 y 4. HIS-EXT al entregar ─────────
 
--- Última excepción de entrega vigente: con plazo y responsable. Una marca «sin respaldo» suelta no lo es.
+-- Última excepción de entrega. La pide quien entrega y la autoriza otra persona con su cuenta; «vigente» es la única que deja entregar.
 create function public.his_ext__excepcion(p_turno uuid) returns jsonb
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
-  select jsonb_build_object('responsable', a.responsable, 'causa', a.nota, 'plazo', a.datos -> 'plazo', 'autoriza', a.datos -> 'autoriza', 'por', u.nombre, 'en', a.registrado_en,
-                            'vencida', (a.datos ->> 'plazo')::timestamptz < now())
+  select jsonb_build_object('id', a.id, 'responsable', a.responsable, 'causa', a.nota, 'plazo', a.datos -> 'plazo', 'por', u.nombre, 'en', a.registrado_en,
+                            'estado', q.estado, 'vigente', q.estado = 'autorizada', 'vencida', q.estado = 'vencida', 'autoriza', ur.nombre, 'autoriza_en', r.registrado_en, 'respuesta', r.nota)
     from public.turno_revision_avances a left join public.usuarios u on u.id = a.registrado_por
-   where a.turno_id = p_turno and a.clave = 'his_ext' and a.estado = 'sin_respaldo' and a.datos ->> 'tipo' = 'entrega' order by a.registrado_en desc limit 1
+    left join lateral (select x.* from public.turno_revision_avances x where x.turno_id = a.turno_id and x.clave = 'his_ext_excepcion' and x.datos ->> 'solicitud' = a.id::text order by x.registrado_en limit 1) r on true
+    left join public.usuarios ur on ur.id = r.registrado_por
+    cross join lateral (select case when r.datos ->> 'tipo' = 'rechazada' then 'rechazada' when (a.datos ->> 'plazo')::timestamptz <= now() then 'vencida' when r.id is null then 'solicitada' else 'autorizada' end as estado) q
+   where a.turno_id = p_turno and a.clave = 'his_ext_excepcion' and a.estado = 'en_gestion' and a.datos ->> 'tipo' = 'solicitud' order by a.registrado_en desc limit 1
+$$;
+-- Quien mira, ¿puede autorizarla? Ni quien la pidió ni quien registró el turno.
+create function public.his_ext__puede_autorizar(p_turno uuid) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select public.revision__justifica() and not public.registro_turno(p_turno)
+     and coalesce((select a.registrado_por <> auth.uid() from public.turno_revision_avances a where a.id = (public.his_ext__excepcion(p_turno) ->> 'id')::uuid), false)
+$$;
+-- Nadie dijo todavía si se usó: ni kilos, ni «no se usó», ni una incidencia. Que el saldo sea cero no lo responde.
+create function public.his_ext__sin_declarar(p_turno uuid) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce((select public.his_ext_por_registro(t.linea_id, t.abierto_en) and public.turnos_02b_rige(t.abierto_en)
+      and not exists (select 1 from public.turno_his_ext_confirmaciones c where c.turno_id = t.id and c.anulado_en is null)
+      and not exists (select 1 from public.eventos_turno e where e.turno_id = t.id and e.tipo = 'consumo' and e.clase = 'subproducto' and not e.asiento_estimado and e.anulado_en is null)
+      and not exists (select 1 from public.turno_revision_avances a where a.turno_id = t.id and a.clave = 'his_ext_incidencia' and a.datos ->> 'declara' = 'true')
+    from public.turnos_planta t where t.id = p_turno), false)
 $$;
 -- ¿Falta declarar para entregar? Con el turno abierto las horas pueden faltar todavía: basta con que haya HIS-EXT que pudo usarse.
 create function public.his_ext__falta_entrega(p_turno uuid) returns boolean
@@ -228,18 +386,20 @@ declare t public.turnos_planta;
 begin
   select * into t from public.turnos_planta where id = p_turno;
   if t.id is null or not public.his_ext_por_registro(t.linea_id, t.abierto_en) then return false; end if;
+  if public.his_ext__sin_declarar(t.id) then return true; end if;
   if exists (select 1 from public.turno_his_ext_confirmaciones where turno_id = t.id and anulado_en is null) then return false; end if;
+  if exists (select 1 from public.turno_revision_avances a where a.turno_id = t.id and a.clave = 'his_ext_incidencia' and a.datos ->> 'declara' = 'true') then return false; end if;
   if t.estado = 'abierto' then return public.his_ext_disponible_turno(t.id) > 0; end if;
   return coalesce((public.calcular_estimado_turno(t.id) -> 'his_ext_registro' ->> 'pendiente_kg')::numeric, 0) > 0;
 end $$;
 
-create function public.his_ext_excepcion_entrega(p_turno uuid, p_id uuid, p_datos jsonb) returns jsonb
+create function public.his_ext_excepcion_solicitar(p_turno uuid, p_id uuid, p_datos jsonb) returns jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare
-  t public.turnos_planta; v_plazo timestamptz;
-  v_resp text := btrim(coalesce(p_datos ->> 'responsable', '')); v_causa text := btrim(coalesce(p_datos ->> 'causa', '')); v_aut text := btrim(coalesce(p_datos ->> 'autoriza', ''));
+  t public.turnos_planta; v_plazo timestamptz; v_tope timestamptz;
+  v_resp text := btrim(coalesce(p_datos ->> 'responsable', '')); v_causa text := btrim(coalesce(p_datos ->> 'causa', ''));
 begin
-  if not public.opera_planta() then raise exception 'Solo la tableta de planta, producción o el administrador dejan esta excepción.' using errcode = '42501'; end if;
+  if not public.opera_planta() then raise exception 'Solo la tableta de planta, producción o el administrador piden esta excepción.' using errcode = '42501'; end if;
   if p_id is null then raise exception 'Falta el identificador de la excepción. Recargue la página.'; end if;
   select * into t from public.turnos_planta where id = p_turno for update;
   if t.id is null then raise exception 'El turno no existe.'; end if;
@@ -247,40 +407,78 @@ begin
   if t.estado = 'aprobado' then raise exception 'El turno ya está aprobado.'; end if;
   if not public.his_ext__falta_entrega(t.id) then raise exception 'Este turno no tiene HIS-EXT por declarar: no necesita una excepción.'; end if;
   if length(v_resp) not between 3 and 80 then raise exception 'Escriba quién va a declarar la cantidad.'; end if;
-  if length(v_aut) not between 3 and 80 then raise exception 'Escriba quién autoriza entregar sin la cantidad.'; end if;
   if length(v_causa) not between 20 and 500 then raise exception 'Escriba por qué no se conoce la cantidad (entre 20 y 500 letras).'; end if;
+  -- Doce horas en total por turno: pedir otra no alarga el plazo de la primera que se autorizó.
+  select least(now(), min(r.registrado_en)) + interval '12 hours' into v_tope from public.turno_revision_avances r where r.turno_id = t.id and r.clave = 'his_ext_excepcion' and r.datos ->> 'tipo' = 'autorizada';
+  if v_tope <= now() then raise exception 'Este turno ya usó las 12 horas de excepción: declare lo que se usó, confirme que no se usó o anote la incidencia.'; end if;
   begin v_plazo := (nullif(p_datos ->> 'plazo', '')::timestamp) at time zone 'America/La_Paz'; exception when data_exception then v_plazo := null; end;
-  if v_plazo is null or v_plazo <= now() or v_plazo > now() + interval '72 hours' then raise exception 'Escriba hasta cuándo se declara: una fecha y hora dentro de las próximas 72 horas.'; end if;
-  insert into public.turno_revision_avances (id, turno_id, clave, estado, responsable, nota, datos)
-  values (p_id, t.id, 'his_ext', 'sin_respaldo', v_resp, v_causa, jsonb_build_object('tipo', 'entrega', 'plazo', v_plazo, 'autoriza', v_aut));
+  if v_plazo is null or v_plazo <= now() or v_plazo > v_tope then raise exception 'Escriba hasta cuándo se declara: después de ahora y hasta el % como máximo.', to_char(v_tope at time zone 'America/La_Paz', 'DD/MM HH24:MI'); end if;
+  insert into public.turno_revision_avances (id, turno_id, clave, estado, responsable, nota, datos) values (p_id, t.id, 'his_ext_excepcion', 'en_gestion', v_resp, v_causa, jsonb_build_object('tipo', 'solicitud', 'plazo', v_plazo));
   return jsonb_build_object('estado', 'ok', 'excepcion', public.his_ext__excepcion(t.id));
 end $$;
+-- La cuenta que autoriza es la de la sesión: no se escribe un nombre. Ni quien la pidió ni quien registró el turno se autoriza a sí mismo.
+create function public.his_ext_excepcion_resolver(p_turno uuid, p_id uuid, p_solicitud uuid, p_autoriza boolean, p_nota text default null) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare t public.turnos_planta; a public.turno_revision_avances; x jsonb; v_nota text := btrim(coalesce(p_nota, ''));
+begin
+  if not public.revision__justifica() then raise exception 'La excepción la autoriza Producción o Gerencia, con su propia cuenta.' using errcode = '42501'; end if;
+  if p_id is null or p_autoriza is null then raise exception 'Falta un dato de la autorización. Recargue la página.'; end if;
+  select * into t from public.turnos_planta where id = p_turno for update;
+  if exists (select 1 from public.turno_revision_avances where id = p_id) then return jsonb_build_object('estado', 'repetido'); end if;
+  select * into a from public.turno_revision_avances where id = p_solicitud and turno_id = t.id and clave = 'his_ext_excepcion' and datos ->> 'tipo' = 'solicitud';
+  if a.id is null then raise exception 'Esa excepción no existe.'; end if;
+  if t.estado = 'aprobado' then raise exception 'El turno ya está aprobado.'; end if;
+  x := public.his_ext__excepcion(t.id);
+  if x ->> 'id' <> a.id::text then raise exception 'Hay una solicitud más nueva: recargue la página.'; end if;
+  if x ->> 'estado' = 'vencida' then raise exception 'La solicitud venció el %: no se autoriza. Hay que declarar el HIS-EXT o pedir otra.', to_char((x ->> 'plazo')::timestamptz at time zone 'America/La_Paz', 'DD/MM HH24:MI'); end if;
+  if x ->> 'estado' <> 'solicitada' then raise exception 'Esa excepción ya fue %.', x ->> 'estado'; end if;
+  if p_autoriza and (a.registrado_por is null or a.registrado_por = auth.uid()) then raise exception 'Usted pidió esta excepción: la autoriza otra persona de Producción o Gerencia.' using errcode = '42501'; end if;
+  if p_autoriza and public.registro_turno(t.id) then raise exception 'Usted registró este turno: la excepción la autoriza otra persona de Producción o Gerencia.' using errcode = '42501'; end if;
+  if not p_autoriza and length(v_nota) < 5 then raise exception 'Escriba por qué no la autoriza.'; end if;
+  insert into public.turno_revision_avances (id, turno_id, clave, estado, nota, datos)
+  values (p_id, t.id, 'his_ext_excepcion', 'en_gestion', left(case when length(v_nota) >= 3 then v_nota when p_autoriza then 'Autorizada' end, 500), jsonb_build_object('tipo', case when p_autoriza then 'autorizada' else 'rechazada' end, 'solicitud', a.id));
+  return jsonb_build_object('estado', 'ok', 'excepcion', public.his_ext__excepcion(t.id));
+end $$;
+-- Bandeja de quien autoriza: también los turnos en curso, que esperan la respuesta para entregarse.
+create function public.his_ext_excepciones_pendientes() returns jsonb
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('turno_id', t.id, 'fecha', t.fecha, 'linea', l.nombre, 'turno', tp.nombre, 'estado_turno', t.estado, 'excepcion', x.e,
+                            'puede', public.his_ext__puede_autorizar(t.id)) order by x.e ->> 'plazo'), '[]')
+    from (select distinct a.turno_id from public.turno_revision_avances a where a.clave = 'his_ext_excepcion' and a.registrado_en > now() - interval '12 hours') q
+    join public.turnos_planta t on t.id = q.turno_id and t.estado <> 'aprobado' join public.lineas_planta l on l.id = t.linea_id left join public.turnos_plantilla tp on tp.id = t.turno_id
+    cross join lateral (select public.his_ext__excepcion(t.id) as e) x
+   where public.lee_planta() and x.e ->> 'estado' = 'solicitada' and public.his_ext__falta_entrega(t.id)
+$$;
 
 -- Incidencia de HIS-EXT, también de un turno ya aprobado: queda escrita con el estado del lote en ese momento. No mueve kilos,
--- no cambia el lote ni la aprobación, y no se borra.
+-- no cambia el lote ni la aprobación, y no se borra. Con «declara» es además la respuesta del turno a si se usó HIS-EXT: se entrega
+-- con ella, sin inventar un consumo, y quien aprueba escribe el motivo.
 create function public.his_ext_incidencia_registrar(p_turno uuid, p_id uuid, p_datos jsonb) returns jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare
-  t public.turnos_planta; v_lote uuid; v_kg numeric; d record; v_tipo text := p_datos ->> 'tipo'; v_nota text := btrim(coalesce(p_datos ->> 'nota', '')); v_resp text := nullif(left(btrim(coalesce(p_datos ->> 'responsable', '')), 80), '');
+  t public.turnos_planta; v_lote uuid; v_kg numeric; v_estado jsonb := '{}'; v_tipo text := p_datos ->> 'tipo'; v_nota text := btrim(coalesce(p_datos ->> 'nota', '')); v_resp text := nullif(left(btrim(coalesce(p_datos ->> 'responsable', '')), 80), '');
+  v_declara boolean := coalesce(p_datos ->> 'declara', '') in ('true', '1');
 begin
+  if v_declara then t := public.turno_his_ext_abierto(p_turno); end if;
   if not (public.opera_planta() or public.tiene_perfil('gerencia')) then raise exception 'Solo planta, producción, gerencia o el administrador anotan incidencias.' using errcode = '42501'; end if;
   if p_id is null then raise exception 'Falta el identificador de la incidencia. Recargue la página.'; end if;
   select * into t from public.turnos_planta where id = p_turno;
   if t.id is null or not public.his_ext_por_registro(t.linea_id, t.abierto_en) then raise exception 'Este turno no registra HIS-EXT.'; end if;
   if exists (select 1 from public.turno_revision_avances where id = p_id) then return jsonb_build_object('estado', 'repetido'); end if;
-  if v_tipo is null or v_tipo not in ('sin_dictamen', 'no_liberado', 'cantidad', 'otro') then raise exception 'Indique qué ocurrió.'; end if;
+  if v_tipo is null or v_tipo not in ('sin_dictamen', 'no_liberado', 'sin_saldo', 'cantidad', 'otro') then raise exception 'Indique qué ocurrió.'; end if;
+  if v_declara and exists (select 1 from public.turno_his_ext_confirmaciones where turno_id = t.id and anulado_en is null) then raise exception 'El HIS-EXT de este turno ya está declarado: la incidencia se anota aparte, sin declarar otra vez.'; end if;
   if length(v_nota) not between 20 and 500 then raise exception 'Describa lo que ocurrió (entre 20 y 500 letras).'; end if;
   begin v_kg := round(nullif(p_datos ->> 'kg', '')::numeric, 1); exception when data_exception then raise exception 'Los kilos están mal escritos.'; end;
   if v_kg <= 0 then raise exception 'Los kilos deben ser mayores que cero; si no se conocen, déjelo vacío.'; end if;
   if nullif(btrim(coalesce(p_datos ->> 'lote', '')), '') is not null then
     select l.id into v_lote from public.lotes_producidos l where l.clase = 'subproducto' and upper(l.codigo) = upper(btrim(p_datos ->> 'lote'));
     if v_lote is null then raise exception 'No existe un lote de subproducto con ese código.'; end if;
-    select * into d from public.lotes__dictamen(array[v_lote]);
+    select jsonb_build_object('lote', d.codigo, 'estado_lote', d.estado, 'dictamen', d.dictamen) into v_estado from public.lotes__dictamen(array[v_lote]) d;
   elsif v_tipo in ('sin_dictamen', 'no_liberado') then raise exception 'Escriba el lote.';
   end if;
   insert into public.turno_revision_avances (id, turno_id, clave, estado, responsable, nota, datos)
   values (p_id, t.id, 'his_ext_incidencia', 'en_gestion', v_resp, v_nota,
-          jsonb_strip_nulls(jsonb_build_object('tipo', v_tipo, 'kg', v_kg, 'turno_estado', t.estado) || case when v_lote is null then '{}' else jsonb_build_object('lote', d.codigo, 'estado_lote', d.estado, 'dictamen', d.dictamen) end));
+          jsonb_strip_nulls(jsonb_build_object('tipo', v_tipo, 'kg', v_kg, 'turno_estado', t.estado, 'declara', case when v_declara then true end) || v_estado));
   return jsonb_build_object('estado', 'ok');
 end $$;
 
@@ -302,8 +500,8 @@ begin
     'puede', public.opera_planta() and public.turno_rechaza_eventos(t) is null,
     'silos_soya', public.turno__silos_texto(t.id), 'usado', public.turno__his_usado(t.id),
     -- Con un conteo físico abierto, quien opera la planta no ve el saldo de cada lote.
-    'fondo', case when public.conteo__a_ciegas() then (select coalesce(jsonb_agg(x - 'saldo_kg'), '[]') from jsonb_array_elements(public.his_ext__fondo()) x) else public.his_ext__fondo() end, 'incidencias', public.turno__his_incidencias(t.id),
-    'entrega', jsonb_build_object('falta', public.his_ext__falta_entrega(t.id), 'obligatoria', public.control_rige('his_ext_al_entregar', t.abierto_en), 'excepcion', public.his_ext__excepcion(t.id)),
+    'fondo', case when public.conteo__a_ciegas() then (select coalesce(jsonb_agg(x - 'saldo_kg'), '[]') from jsonb_array_elements(public.his_ext__fondo()) x) else public.his_ext__fondo() end, 'incidencias', public.turno__his_incidencias(t.id), 'dictamina', public.autoriza_calidad(),
+    'entrega', jsonb_build_object('falta', public.his_ext__falta_entrega(t.id), 'sin_declarar', public.his_ext__sin_declarar(t.id), 'autoriza', public.his_ext__puede_autorizar(t.id), 'tope_h', 12, 'obligatoria', public.control_rige('his_ext_al_entregar', t.abierto_en), 'excepcion', public.his_ext__excepcion(t.id)),
     'registros', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'kg', x.kg, 'estimada', x.estimada, 'nota', x.nota, 'registrado_en', x.registrado_en) order by x.registrado_en)
                              from public.eventos_turno x
                             where x.turno_id = t.id and x.tipo = 'consumo' and x.clase = 'subproducto' and x.anulado_en is null and not x.asiento_estimado), '[]'),
@@ -319,16 +517,23 @@ begin
   select * into t from public.turnos_planta where id = p_turno;
   if public.his_ext_por_registro(t.linea_id, t.abierto_en) then
     v_falta := public.his_ext__falta_entrega(t.id); x := case when v_falta then public.his_ext__excepcion(t.id) end;
-    v := v || jsonb_build_object('clave', 'his_ext_entrega', 'ok', not v_falta or x is not null, 'bloquea', public.control_rige('his_ext_al_entregar', t.abierto_en),
-      'texto', case when not v_falta then 'HIS-EXT declarado' when x is not null then 'HIS-EXT con excepción: el turno no se aprueba' else 'Falta declarar el HIS-EXT' end,
+    v := v || jsonb_build_object('clave', 'his_ext_entrega', 'ok', not v_falta or coalesce((x ->> 'vigente')::boolean, false), 'bloquea', public.control_rige('his_ext_al_entregar', t.abierto_en),
+      'texto', case when not v_falta then 'HIS-EXT declarado' when (x ->> 'vigente')::boolean then 'HIS-EXT con excepción: el turno no se aprueba' when x ->> 'estado' = 'solicitada' then 'La excepción espera autorización'
+                    when x ->> 'estado' = 'vencida' then 'La excepción de HIS-EXT venció' when x ->> 'estado' = 'rechazada' then 'La excepción de HIS-EXT no se autorizó' else 'Falta declarar el HIS-EXT' end,
       'detalle', case when not v_falta then 'No queda nada por declarar'
-                      when x is not null then format('Lo declara %s hasta el %s. Autorizó %s', x ->> 'responsable', to_char((x ->> 'plazo')::timestamptz at time zone 'America/La_Paz', 'DD/MM HH24:MI'), x ->> 'autoriza')
-                      else 'Registre lo usado, confirme que no se usó o deje una excepción con responsable y plazo' end);
+                      when (x ->> 'vigente')::boolean then format('Lo declara %s hasta el %s. Autorizó %s', x ->> 'responsable', to_char((x ->> 'plazo')::timestamptz at time zone 'America/La_Paz', 'DD/MM HH24:MI'), x ->> 'autoriza')
+                      when x ->> 'estado' = 'solicitada' then 'La autoriza otra persona de Producción o Gerencia, con su cuenta'
+                      else 'Registre lo usado, confirme que no se usó, anote la incidencia o pida una excepción' end);
   end if;
   if exists (select 1 from public.horas_efectivas_turno where turno_id = t.id) and exists (select 1 from public.lineas_planta where id = t.linea_id and registro_produccion = 'estimado') then
+    v_txt := public.turno__texto_incompletas(t.id);
+    if v_txt is not null then
+      v := v || jsonb_build_object('clave', 'paradas_incompletas', 'ok', false, 'bloquea', public.control_rige('horas_sobre_maximo', t.abierto_en), 'texto', 'Hay paradas sin su hora de inicio o de fin',
+        'detalle', v_txt || '. Hasta completarlas, las horas posibles son provisionales');
+    end if;
     v_txt := public.turno__texto_exceso(t.id);
     v := v || jsonb_build_object('clave', 'horas_maximas', 'ok', v_txt is null, 'bloquea', public.control_rige('horas_sobre_maximo', t.abierto_en),
-      'texto', case when v_txt is null then 'Las horas caben en el turno' else 'Hay más horas que las posibles' end,
+      'texto', case when v_txt is not null then 'Hay más horas que las posibles' when exists (select 1 from public.turno__paradas_incompletas(t.id)) then 'Horas por comprobar cuando estén las paradas' else 'Las horas caben en el turno' end,
       'detalle', coalesce(v_txt || '. Corrija las horas o la parada', 'Descontadas las paradas de cada extrusora, una sola vez'));
   end if;
   return v;
@@ -344,7 +549,19 @@ begin
   -- 4. IA1: controles del revisor$a$]),
     -- La aprobación solo suma la alerta cuando el control rige: los turnos anteriores se aprueban como antes.
     ('public.alertas_rojas_turno_interna(uuid)', array[$a$  -- Horómetro mayor que la duración (datos imposibles).
-$a$, $a$  -- Más horas que el tiempo posible de esa extrusora, descontadas sus paradas una sola vez.
+$a$, $a$  -- HIS-EXT: con el control, no se aprueba sin decir si se usó, aunque no haya saldo. Una incidencia se aprueba con su motivo escrito.
+  if v_registro and v_pend <= 0 and public.control_rige('his_ext_al_entregar', t.abierto_en) and public.his_ext__sin_declarar(t.id) then
+    v := v || jsonb_build_object('clave', 'his_ext_sin_declarar', 'nivel', 'rojo', 'bloquea', true, 'texto', 'Falta decir si se usó HIS-EXT. El saldo en libros es cero, pero eso no lo responde: confirme que no se usó o anote la incidencia');
+  end if;
+  if exists (select 1 from public.turno_revision_avances a where a.turno_id = t.id and a.clave = 'his_ext_incidencia' and a.datos ->> 'declara' = 'true'
+              and not exists (select 1 from public.turno_his_ext_confirmaciones c where c.turno_id = t.id and c.anulado_en is null and c.registrado_en > a.registrado_en)) then
+    v := v || jsonb_build_object('clave', 'his_ext_incidencia', 'nivel', 'rojo', 'bloquea', false, 'texto', 'HIS-EXT entregado con una incidencia: sus kilos no se descontaron de ningún lote');
+  end if;
+
+  -- Paradas sin inicio o sin fin, y más horas que el tiempo posible de esa extrusora, descontadas sus paradas una sola vez.
+  if public.control_rige('horas_sobre_maximo', t.abierto_en) and public.turno__texto_incompletas(t.id) is not null then
+    v := v || jsonb_build_object('clave', 'paradas_incompletas', 'nivel', 'rojo', 'bloquea', true, 'texto', 'Paradas incompletas. ' || public.turno__texto_incompletas(t.id));
+  end if;
   if public.control_rige('horas_sobre_maximo', t.abierto_en) and public.turno__texto_exceso(t.id) is not null then
     v := v || jsonb_build_object('clave', 'horas_sobre_maximo', 'nivel', 'rojo', 'bloquea', true, 'texto', 'Horas por encima de lo posible. ' || public.turno__texto_exceso(t.id));
   end if;
@@ -364,6 +581,34 @@ $a$, '']),
           jsonb_build_object('metodo', v_metodo, 'kg', coalesce(v_kg, 0), 'es_total', v_total or v_metodo = 'no_usado', 'antes', v_saldos, 'despues', public.his_ext__saldos_turno(t.id),
                              'movidos', public.his_ext__movidos(v_mov)));
   return jsonb_build_object('estado', 'ok', 'evento_id', r ->> 'evento_id', 'antes', v_antes,$a$]),
+    -- Lo que se descuenta sale solo de lotes que ese turno pudo usar: el mismo criterio que lo disponible.
+    ('public.registrar_evento_turno_base(uuid, jsonb)', array[$a$               where silo_id = v_silo and clase = v_clase and estado = 'liberado' and saldo_kg > 0
+$a$, $a$               where silo_id = v_silo and clase = v_clase and estado = 'liberado' and saldo_kg > 0 and public.his_ext__lote_del_turno(id, t.id)
+$a$]),
+    ('public.registrar_evento_turno_base(uuid, jsonb)', array[$a$                 or (v_lote is null and silo_id = v_silo and clase = v_clase and estado = 'liberado' and saldo_kg > 0)
+$a$, $a$                 or (v_lote is null and silo_id = v_silo and clase = v_clase and estado = 'liberado' and saldo_kg > 0 and public.his_ext__lote_del_turno(id, t.id))
+$a$]),
+    ('public.registrar_evento_turno_base(uuid, jsonb)', array[$a$      if l.saldo_kg < v_kg then
+$a$, $a$      if not public.his_ext__lote_del_turno(l.id, t.id) then raise exception 'El lote % entró después de este turno: no pudo usarlo.', l.codigo; end if;
+      if l.saldo_kg < v_kg then
+$a$]),
+    -- Una parada terminada lleva su inicio y su fin. Con solo los minutos habría que inventar la hora.
+    ('public.registrar_evento_turno_base(uuid, jsonb)', array[$a$      -- Registro guardado sin señal por una versión anterior del panel: solo minutos, terminada al registrar.
+$a$, $a$      if public.turnos_02b_rige(t.abierto_en) then raise exception 'Escriba la hora de inicio y la de fin de la parada: los minutos solos no dicen cuándo fue.'; end if;
+      -- Registro guardado sin señal por una versión anterior del panel: solo minutos, terminada al registrar.
+$a$]),
+    ('public.cerrar_paradas_abiertas()', array[$a$         minutos = least(720,$a$, $a$         detalle = case when public.turnos_02b_rige(new.abierto_en) then '[{"fin_supuesto": true}]' else detalle end,
+         minutos = least(720,$a$]),
+    ('public.terminar_parada(uuid, text)', array[$a$  if e.parada_inicio is null or e.parada_fin is not null then raise exception 'La parada ya está terminada.'; end if;
+$a$, $a$  if e.parada_inicio is null or (e.parada_fin is not null and not e.detalle @> '[{"fin_supuesto": true}]') then raise exception 'La parada ya está terminada.'; end if;
+  if e.parada_fin is not null and nullif(btrim(coalesce(p_fin, '')), '') is null then raise exception 'Escriba a qué hora terminó la parada.'; end if;
+$a$]),
+    ('public.terminar_parada(uuid, text)', array[$a$set parada_fin = v_fin, minutos = v_min where id = e.id;$a$, $a$set parada_fin = v_fin, minutos = v_min, detalle = '[]' where id = e.id;$a$]),
+    -- La liberación expresa de HIS-EXT es de Calidad. Retener, como precaución, sigue abierto a quienes ya podían.
+    ('public.decidir_lote(uuid, text, text, text)', array[$a$    if l.estado = 'liberado' then raise exception 'El lote ya está liberado.'; end if;
+$a$, $a$    if public.lote__es_his_ext(l.id) and not public.autoriza_calidad() then raise exception 'La liberación de HIS-EXT la da una persona autorizada para Calidad.' using errcode = '42501'; end if;
+    if l.estado = 'liberado' then raise exception 'El lote ya está liberado.'; end if;
+$a$]),
     -- Dos registros a la vez, aunque lleguen por otra pantalla: el segundo espera y se compara con lo que quedó.
     ('public.registrar_his_ext_turno(uuid, uuid, numeric, text, text, boolean)', array[$a$  if v_silo is null then raise exception 'No hay un silo de HIS-EXT configurado.'; end if;
 $a$, $a$  if v_silo is null then raise exception 'No hay un silo de HIS-EXT configurado.'; end if;
@@ -536,10 +781,51 @@ begin
   return r;
 end $$;
 
+-- ───────── Preparación para encender los controles ─────────
+
+-- Qué revisar antes de encender cada control. Solo lee: no enciende nada. Cuenta los últimos 30 días como si hubieran estado encendidos.
+create function public.turnos_02b_preparacion() returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare v_autoriza integer; v_calidad integer; v_abiertos integer; v_total integer; v_his integer; v_horas integer; v_inc integer; v jsonb;
+begin
+  if not (public.opera_planta() or public.tiene_perfil('gerencia')) then raise exception 'Sin permiso para ver los controles de producción.' using errcode = '42501'; end if;
+  select count(*) into v_autoriza from public.usuarios where activo and perfiles && array['produccion', 'gerencia', 'administrador'];
+  select count(*) into v_calidad from public.calidad_autorizados a join public.usuarios u on u.id = a.usuario_id where a.retirado_en is null and u.activo;
+  select count(*) filter (where t.estado = 'abierto'), count(*) filter (where t.estado <> 'abierto'),
+         count(*) filter (where t.estado <> 'abierto' and not exists (select 1 from public.turno_his_ext_confirmaciones c where c.turno_id = t.id and c.anulado_en is null)
+                            and not exists (select 1 from public.eventos_turno e where e.turno_id = t.id and e.tipo = 'consumo' and e.clase = 'subproducto' and not e.asiento_estimado and e.anulado_en is null)),
+         count(*) filter (where t.estado <> 'abierto' and public.turno__texto_exceso(t.id) is not null), count(*) filter (where t.estado <> 'abierto' and exists (select 1 from public.turno__paradas_incompletas(t.id)))
+    into v_abiertos, v_total, v_his, v_horas, v_inc
+    from public.turnos_planta t join public.lineas_planta l on l.id = t.linea_id where l.registro_produccion = 'estimado' and l.his_ext_registro_desde <= t.abierto_en and t.abierto_en > now() - interval '30 days';
+  v := jsonb_build_object('ok', true, 'texto', case v_abiertos when 0 then 'No hay turnos en curso' when 1 then 'Hay 1 turno en curso: seguirá con las reglas de hoy' else format('Hay %s turnos en curso: seguirán con las reglas de hoy', v_abiertos) end);
+  return jsonb_build_object(
+    'his_ext_al_entregar', jsonb_build_array(v,
+      jsonb_build_object('ok', v_autoriza >= 2, 'texto', format('%s cuentas de Producción, Gerencia o administrador pueden autorizar una excepción. Hacen falta dos: nadie autoriza la suya', v_autoriza)),
+      jsonb_build_object('ok', v_calidad > 0, 'texto', case when v_calidad > 0 then format('%s personas autorizadas para dictaminar HIS-EXT', v_calidad) else 'Falta autorizar a alguien para dictaminar HIS-EXT' end),
+      jsonb_build_object('ok', v_his = 0, 'texto', format('En 30 días, %s de %s turnos se entregaron sin decir si usaron HIS-EXT', v_his, v_total))),
+    'horas_sobre_maximo', jsonb_build_array(v,
+      jsonb_build_object('ok', coalesce(public.control_valor('horas_sobre_maximo', 5), 5) = 5, 'texto', format('Diferencia que se acepta: %s min', replace(trim_scale(coalesce(public.control_valor('horas_sobre_maximo', 5), 5))::text, '.', ','))),
+      jsonb_build_object('ok', v_horas = 0, 'texto', format('En 30 días, %s de %s turnos tienen más horas que las posibles', v_horas, v_total)),
+      jsonb_build_object('ok', v_inc = 0, 'texto', format('En 30 días, %s de %s turnos tienen paradas sin su inicio o su fin', v_inc, v_total))));
+end $$;
+-- Personas para autorizar en Calidad y quiénes lo están. Solo el administrador.
+create function public.calidad_autorizados_lista() returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  if not public.es_administrador() then return '[]'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'nombre', u.nombre, 'desde', a.autorizado_en, 'motivo', a.motivo) order by a.autorizado_en is null, u.nombre), '[]')
+            from public.usuarios u left join public.calidad_autorizados a on a.usuario_id = u.id and a.retirado_en is null where u.activo);
+end $$;
+
 -- ───────── Permisos ─────────
-revoke all on function public.control_rige(text, timestamptz), public.paradas_equipo_min(uuid, uuid, timestamptz, timestamptz), public.turno__horas_maximas(uuid), public.turno_horas_maximas(uuid), public.turno__texto_exceso(uuid),
+revoke all on table public.calidad_autorizados, public.his_ext_dictamenes from public, anon, authenticated;
+revoke all on function public.his_ext__puede_autorizar(uuid), public.control_rige(text, timestamptz), public.paradas_equipo_min(uuid, uuid, timestamptz, timestamptz), public.turno__horas_maximas(uuid), public.turno_horas_maximas(uuid), public.turno__texto_exceso(uuid),
   public.turno__silos_soya(uuid), public.turno__soya_por_silo(uuid, numeric), public.turno__silos_texto(uuid), public.his_ext__saldos_turno(uuid), public.lotes__dictamen(uuid[]), public.conteo__a_ciegas(), public.his_ext__fondo(), public.turno__his_usado(uuid),
-  public.turno__his_incidencias(uuid), public.his_ext__excepcion(uuid), public.his_ext__falta_entrega(uuid), public.his_ext_excepcion_entrega(uuid, uuid, jsonb), public.his_ext_incidencia_registrar(uuid, uuid, jsonb),
+  public.turno__his_incidencias(uuid), public.his_ext__excepcion(uuid), public.his_ext__falta_entrega(uuid), public.his_ext_excepcion_solicitar(uuid, uuid, jsonb), public.his_ext_incidencia_registrar(uuid, uuid, jsonb),
+  public.turnos_02b_rige(timestamptz), public.turno__paradas_incompletas(uuid), public.turno__incompletas_lista(uuid), public.turno__texto_incompletas(uuid), public.autoriza_calidad(), public.calidad_autorizar(uuid, boolean, text), public.lote__es_his_ext(uuid),
+  public.his_ext_dictaminar(uuid, uuid, text, text), public.his_ext__sin_declarar(uuid), public.his_ext_excepcion_resolver(uuid, uuid, uuid, boolean, text), public.his_ext_excepciones_pendientes(), public.his_ext__a_tiempo(timestamptz, date, timestamptz),
+  public.his_ext__lote_del_turno(uuid, uuid), public.turnos_02b_preparacion(), public.calidad_autorizados_lista(),
   public.turno__controles_entrega(uuid), public.his_ext__movidos(jsonb), public.turno__foto_impacto(uuid), public.turno__corregir(uuid, jsonb), public.turno_correccion_previa(uuid, jsonb), public.turno_correccion_aplicar(uuid, jsonb, text)
   from public, anon, authenticated;
-grant execute on function public.turno_horas_maximas(uuid), public.his_ext_excepcion_entrega(uuid, uuid, jsonb), public.his_ext_incidencia_registrar(uuid, uuid, jsonb), public.turno_correccion_previa(uuid, jsonb), public.turno_correccion_aplicar(uuid, jsonb, text) to authenticated;
+grant execute on function public.turno_horas_maximas(uuid), public.his_ext_excepcion_solicitar(uuid, uuid, jsonb), public.his_ext_excepcion_resolver(uuid, uuid, uuid, boolean, text), public.his_ext_excepciones_pendientes(), public.his_ext_dictaminar(uuid, uuid, text, text),
+  public.calidad_autorizar(uuid, boolean, text), public.calidad_autorizados_lista(), public.turnos_02b_preparacion(), public.his_ext_incidencia_registrar(uuid, uuid, jsonb), public.turno_correccion_previa(uuid, jsonb), public.turno_correccion_aplicar(uuid, jsonb, text) to authenticated;

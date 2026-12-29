@@ -5,19 +5,23 @@ import { avisoHoras, cambia, lineasImpacto, resumenImpacto, textoMaximo, type Fo
 import { pendientesHisExt, silosProvisionales, situacionTurno, textoSituaciones, type TurnoPorDeclarar } from '../src/lib/hisExtPendientes.ts';
 import { conflictosHis, rastroDeclaracion, silosDelTurno, type ConciliacionHisExt } from '../src/lib/conciliacionHis.ts';
 import { cierresPendientes, contarCierres, porDeclararDe, textoCierres } from '../src/lib/panel/cierres.ts';
-import { cuentaHisExt } from '../src/lib/hisExt.ts';
+import { cuentaHisExt, estadoHisExt, textoExcepcionHis, type ExcepcionHis } from '../src/lib/hisExt.ts';
+import { observaciones, type RevisionHise } from '../src/lib/revisionHise.ts';
 
 // Todo inventado: turnos, silos, lotes y cantidades.
 const lote = (x: Partial<LoteHis>): LoteHis => ({ lote: 'H-A', silo: 'H-1', estado: 'liberado', dictamen: 'automatica', ...x });
-const horas = (x: Partial<HorasMaximas>): HorasMaximas => ({ equipo_id: 'a', nombre: 'Extrusora A', con_reloj: false, tramo_h: 8, paradas_min: 90, sin_hora_min: 0, maximo_h: 6.5, horas: 6.5, exceso_h: 0, exceso_kg: 0, sin_explicar_h: 0, ...x });
+const horas = (x: Partial<HorasMaximas>): HorasMaximas => ({ equipo_id: 'a', nombre: 'Extrusora A', con_reloj: false, tramo_h: 8, paradas_min: 90, sin_hora_min: 0, maximo_h: 6.5, incompletas: 0, definitivo: true, horas: 6.5, exceso_h: 0, exceso_kg: 0, sin_explicar_h: 0, ...x });
 const declarar = (x: Partial<TurnoPorDeclarar>): TurnoPorDeclarar => ({ turno_id: 'a', fecha: '2027-01-12', linea: 'Harina', turno: 'Mañana', estado: 'cerrado', responsable: 'Jefe ficticio', cerrado_en: null, pendiente_kg: 4900, silo_his: 'H-1', silo_soya: 'S-4', ...x });
+
+const exc = (x: Partial<ExcepcionHis>): ExcepcionHis => ({ id: 'x', responsable: 'Persona ficticia', causa: 'Sin balanza', plazo: '2027-01-14T16:00:00Z', por: null, en: '2027-01-12T16:00:00Z', estado: 'autorizada', vigente: true, vencida: false, autoriza: 'Producción', autoriza_en: null, respuesta: null, ...x });
 
 test('liberado por el sistema nunca se lee como dictamen de Calidad', () => {
   assert.match(dictamenHis(lote({})).texto, /por el sistema, sin dictamen/);
   assert.equal(dictamenHis(lote({ dictamen: 'calidad' })).clase, 'verde');
   assert.equal(dictamenHis(lote({ dictamen: 'calidad', posterior: true })).clase, 'oro');
   assert.equal(dictamenHis(lote({ dictamen: 'no_liberado', estado: 'retenido' })).texto, 'Retenido');
-  assert.deepEqual(sinDictamen([lote({ lote: '1' }), lote({ lote: '2', dictamen: 'calidad' }), lote({ lote: '3', dictamen: 'calidad', posterior: true }), lote({ lote: '4', dictamen: 'recepcion' })]).map((l) => l.lote), ['1', '3']);
+  assert.deepEqual(sinDictamen([lote({ lote: '1' }), lote({ lote: '2', dictamen: 'calidad' }), lote({ lote: '3', dictamen: 'calidad', posterior: true }), lote({ lote: '4', dictamen: 'recepcion' }), lote({ lote: '5', dictamen: 'persona' })]).map((l) => l.lote), ['1', '3', '5']);
+  assert.equal(dictamenHis(lote({ dictamen: 'persona' })).texto, 'Liberado sin dictamen de Calidad');
 });
 test('horas posibles: la cuenta a la vista, exceso en rojo y lo no explicado en ámbar', () => {
   assert.equal(textoMaximo(horas({})), 'Hasta 6,5 h: 8 h menos 90 min de paradas');
@@ -57,8 +61,8 @@ test('el panel cuenta aparte los cerrados que faltan declarar', () => {
 test('con dos silos confirmados, los dos quedan provisionales y el turno abierto no vence', () => {
   assert.deepEqual([...silosProvisionales([declarar({ silo_soya: 'S-3, S-4' })])], ['H-1', 'S-3', 'S-4']);
   assert.equal(pendientesHisExt([declarar({ estado: 'abierto' })], '2027-01-20')[0]!.vencido, false);
-  const e = { responsable: 'Persona ficticia', causa: 'Sin balanza', plazo: '2027-01-14T16:00:00Z', autoriza: 'Producción', por: null, en: '2027-01-12T16:00:00Z', vencida: false };
-  const [p] = pendientesHisExt([declarar({ excepcion: e })], '2027-01-13'); assert.deepEqual([p!.responsable, p!.vencido, p!.plazo], ['Persona ficticia', false, '2027-01-14']);
+  const [p] = pendientesHisExt([declarar({ excepcion: exc({}) })], '2027-01-13'); assert.deepEqual([p!.responsable, p!.vencido, p!.plazo], ['Persona ficticia', false, '2027-01-14']);
+  const [q] = pendientesHisExt([declarar({ excepcion: exc({ estado: 'solicitada', vigente: false, autoriza: null }) })], '2027-01-13'); assert.deepEqual([q!.responsable, q!.vencido, q!.plazo], ['Jefe ficticio', true, '2027-01-12'], 'pedida y sin autorizar no da plazo');
 });
 
 const saldos = (s: string, his: number, soya: number) => ({ silo_his: 'H-1', his_kg: his, silo_soya: s, soya_kg: soya });
@@ -79,4 +83,23 @@ test('con un conteo físico abierto no se muestra el saldo compartido', () => {
   const v = { aplica: true, saldo_kg: 4900, registrado_kg: 0, pendiente_kg: 4900 };
   assert.equal(cuentaHisExt({ ...v, fondo: [lote({ saldo_kg: 3000 }), lote({ saldo_kg: 1900 })] })[0]!.kg, 4900);
   assert.deepEqual(cuentaHisExt({ ...v, fondo: [lote({})] }), []);
+});
+test('excepción: solo la autorizada dice que puede entregar', () => {
+  const f = () => 'EL DÍA';
+  assert.match(textoExcepcionHis(exc({}), f).titulo, /^Puede entregar hasta/);
+  for (const e of [exc({ estado: 'solicitada', vigente: false, autoriza: null }), exc({ estado: 'rechazada', vigente: false, respuesta: 'Ya hay balanza' }), exc({ estado: 'vencida', vigente: false, vencida: true })]) assert.doesNotMatch(textoExcepcionHis(e, f).titulo, /Puede entregar/);
+  assert.match(textoExcepcionHis(exc({ estado: 'vencida', vigente: false, vencida: true, autoriza: null }), f).titulo, /^La solicitud venció/);
+});
+test('saldo cero: se pide la respuesta, no unos kilos, y no ensucia los saldos provisionales', () => {
+  const entrega = { falta: true, sin_declarar: true, autoriza: false, tope_h: 12, obligatoria: true, excepcion: null }, v = { aplica: true, saldo_kg: 0, registrado_kg: 0, pendiente_kg: 0, entrega };
+  assert.equal(estadoHisExt(v).tono, 'oro'); assert.match(estadoHisExt(v).texto, /^Falta decir si se usó/);
+  assert.match(estadoHisExt({ ...v, incidencias: [{ id: 'i', nota: 'n', responsable: null, por: null, en: '', datos: { tipo: 'sin_saldo', declara: true, turno_estado: 'abierto' } }] }).texto, /incidencia: no se descontó/);
+  const t = declarar({ pendiente_kg: 0, sin_declarar: true }); assert.match(pendientesHisExt([t])[0]!.detalle, /falta decir si se usó/); assert.equal(silosProvisionales([t]).size, 0);
+  const r = { aplica: true, his_ext_por_registro: true, his_ext: { silo: 'H-1', ...v }, consumos: [], constancias: [], avances: [], silos: [], aprobado: false } as unknown as RevisionHise;
+  assert.deepEqual(observaciones({ v: r, alertas: [], jefe: null, equipos: [] }).map((o) => [o.clave, o.estado]), [['his_ext', 'bloquea']]);
+  const s = { ...r, his_ext: { ...r.his_ext, entrega: { ...entrega, obligatoria: false } } } as RevisionHise; assert.equal(observaciones({ v: s, alertas: [], jefe: null, equipos: [] })[0]!.estado, 'por_revisar', 'con el control apagado, avisa');
+});
+test('con una parada incompleta las horas posibles son provisionales y no se afirma un exceso', () => {
+  const x = horas({ horas: 7.5, exceso_h: 1, exceso_kg: 850, incompletas: 1, definitivo: false });
+  assert.match(textoMaximo(x), /^Provisional, hasta 6,5 h/); assert.equal(avisoHoras(x)!.tono, 'ambar'); assert.match(avisoHoras(x)!.texto, /una parada le falta/); assert.doesNotMatch(avisoHoras(x)!.texto, /de más/);
 });

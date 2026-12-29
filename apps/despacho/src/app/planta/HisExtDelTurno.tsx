@@ -14,6 +14,7 @@ import ExcepcionHisExt from './ExcepcionHisExt';
 export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: HisExtTurno }) {
   const e = estadoHisExt(v);
   const registrado = Number(v.registrado_kg ?? 0);
+  // Una incidencia ya respondió por el turno; si aparece el dato, todavía se puede declarar.
   const abierto = v.puede && !v.confirmacion;
   return (
     <section className="pt-seccion hx" aria-labelledby="hx-titulo">

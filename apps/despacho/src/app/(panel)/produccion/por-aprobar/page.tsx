@@ -7,6 +7,8 @@ import { hoyBolivia } from '@/lib/reportes';
 import { mensajeError } from '@/lib/errores';
 import { textoControles, textoFaltantes, unirFaltantes, type Faltantes } from '@/lib/revisionTurno';
 import type { TurnoPorDeclarar } from '@/lib/hisExtPendientes';
+import type { ExcepcionPendiente } from '@/lib/hisExt';
+import ResolverExcepcion from '@/app/planta/ResolverExcepcion';
 import { armarBandeja, diaCorto, haceDias, type CierreBandeja, type LineaBandeja, type LoteBandeja, type TurnoBandeja } from '@/lib/porAprobar';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +23,7 @@ const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString('
 export default async function PaginaPorAprobar() {
   const hoy = hoyBolivia();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, lineasR, turnosR, cierresR, lotesR, productosR, { data: declararR }] = await Promise.all([
+  const [{ data: permisos }, lineasR, turnosR, cierresR, lotesR, productosR, { data: declararR }, { data: excepcionesR }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').eq('activo', true).order('orden'),
     supabase.from('turnos_planta').select('id, linea_id, fecha, estado, correccion_hasta, registro_tardio, turno:turnos_plantilla(nombre)')
@@ -31,9 +33,13 @@ export default async function PaginaPorAprobar() {
       .eq('estado', 'en_analisis').eq('clase', 'terminado').order('fecha_produccion').limit(500),
     supabase.from('productos').select('id, producto_base_id, dias_liberacion'),
     supabase.rpc('his_ext_por_declarar'),
+    supabase.rpc('his_ext_excepciones_pendientes'),
   ]);
   // Un turno sin declarar no se puede aprobar: va aparte, con su cantidad y su responsable.
   const declarar = new Map((Array.isArray(declararR) ? declararR as TurnoPorDeclarar[] : []).map((x) => [x.turno_id, x]));
+
+  // Sin la migración no hay solicitudes y la sección no se muestra.
+  const excepciones = Array.isArray(excepcionesR) ? excepcionesR as ExcepcionPendiente[] : [];
 
   const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Bandeja de aprobación</span></p>;
   if (!permisos.veBalance && !permisos.apruebaTurnos) {
@@ -95,6 +101,13 @@ export default async function PaginaPorAprobar() {
         <div><small>Lotes en análisis atrasados</small><strong className={b.lotes.length ? 'rojo' : 'verde'}>{b.lotes.length}</strong><span>{b.lotes.length ? `${kg(kgLotes)} · ${antiguo(b.lotes.map((l) => l.fecha))}` : 'al día'}</span></div>
       </div>
 
+      {excepciones.length > 0 && (<>
+        <h2 className="rp-seccion-titulo">Excepciones de HIS-EXT por autorizar</h2>
+        <ul className="rx-lista">{excepciones.map((e) => (
+          <li key={e.excepcion.id} className="tarjeta"><h3><Link href={`/produccion/turnos/${e.turno_id}#his-ext`}>{e.turno ?? 'Turno'} del {diaCorto(e.fecha)}</Link> <small>{e.linea}{e.estado_turno === 'abierto' ? ' · en curso, espera para entregar' : ''}</small></h3>
+            <ResolverExcepcion turnoId={e.turno_id} x={e.excepcion} puede={e.puede} /></li>))}</ul>
+      </>)}
+
       <h2 className="rp-seccion-titulo">Turnos por aprobar</h2>
       <div className="tabla-desplazable">
         <table className="tabla-importar tabla-tarjetas">
@@ -123,8 +136,8 @@ export default async function PaginaPorAprobar() {
             <thead><tr><th>Turno</th><th>Línea</th><th>Fecha</th><th>Falta declarar</th><th>Quién declara</th><th></th></tr></thead>
             <tbody>{faltantes.map((t) => { const x = declarar.get(t.id)!; return (
               <tr key={t.id}>
-                <td>{t.nombre}</td><td data-etiqueta="Línea">{t.linea}</td><td data-etiqueta="Fecha">{diaCorto(t.fecha)}</td><td data-etiqueta="Falta declarar">Hasta {kg(Number(x.pendiente_kg))}</td>
-                <td data-etiqueta="Quién declara">{x.excepcion ? <>{x.excepcion.responsable}<small> · {x.excepcion.vencida ? 'venció el' : 'hasta el'} {fechaHoraBo(x.excepcion.plazo)}</small></> : x.responsable ?? 'Jefe de turno'}</td>
+                <td>{t.nombre}</td><td data-etiqueta="Línea">{t.linea}</td><td data-etiqueta="Fecha">{diaCorto(t.fecha)}</td><td data-etiqueta="Falta declarar">{Number(x.pendiente_kg) > 0 ? `Hasta ${kg(Number(x.pendiente_kg))}` : 'Si se usó o no'}</td>
+                <td data-etiqueta="Quién declara">{x.excepcion?.autoriza && x.excepcion.estado !== 'rechazada' ? <>{x.excepcion.responsable}<small> · {x.excepcion.vencida ? 'venció el' : 'hasta el'} {fechaHoraBo(x.excepcion.plazo)}</small></> : x.responsable ?? 'Jefe de turno'}</td>
                 <td><Link className="boton secundario boton-chico" href={`/produccion/turnos/${t.id}#his-ext`}>Revisar ›</Link></td>
               </tr>); })}</tbody>
           </table>

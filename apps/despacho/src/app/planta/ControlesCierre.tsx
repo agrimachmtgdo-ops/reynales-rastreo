@@ -21,7 +21,7 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
   turnoId: string; c: Controles; envasadoKg: number; bolsas: number; hh: number;
 }) {
   const t = envasadoKg / 1000;
-  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : clave === 'borrador_mermas' ? '#borrador' : clave === 'his_ext_entrega' ? '#his-ext' : clave === 'horas_maximas' ? `/planta/${turnoId}` : null;
+  const enlace = (clave: string) => clave === 'equipo' ? `/planta/${turnoId}#equipo` : clave === 'paradas_sensor' ? `/planta/${turnoId}/registrar?tipo=parada` : clave === 'borrador_mermas' ? '#borrador' : clave === 'his_ext_entrega' ? '#his-ext' : clave === 'horas_maximas' || clave === 'paradas_incompletas' ? `/planta/${turnoId}` : null;
   return (
     <section className="tarjeta jt-controles" aria-labelledby="jt-controles-titulo">
       <p className={c.tardio ? 'jt-tope tardio' : 'jt-tope'}>
@@ -64,7 +64,7 @@ export default function ControlesCierre({ turnoId, c, envasadoKg, bolsas, hh }: 
               <div className="jt-fila-cabeza">
                 <span aria-hidden="true" className={mal ? 'jt-marca rojo-texto' : 'jt-marca'}>{i.ok ? '✓' : avisa ? '!' : '✕'}</span>
                 <span><b>{i.texto}</b><small>{i.detalle}</small></span>
-                {(mal || (avisa && ['his_ext_entrega', 'horas_maximas'].includes(i.clave))) && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : i.clave === 'his_ext_entrega' ? 'Declarar' : i.clave === 'horas_maximas' ? 'Revisar paradas' : 'Poner motivo'}</Link>}
+                {(mal || (avisa && ['his_ext_entrega', 'horas_maximas', 'paradas_incompletas'].includes(i.clave))) && href && <Link href={href} className="boton secundario boton-chico">{i.clave === 'equipo' ? 'Anotar equipo' : i.clave === 'borrador_mermas' ? 'Anotar borrador' : i.clave === 'his_ext_entrega' ? 'Declarar' : i.clave === 'horas_maximas' ? 'Revisar paradas' : i.clave === 'paradas_incompletas' ? 'Completar parada' : 'Poner motivo'}</Link>}
               </div>
               {pideMotivo && (
                 <FormularioAccion accion={guardarMotivoRevisor.bind(null, turnoId, i.clave)} boton="Guardar motivo" claseBoton="boton secundario boton-chico" clase="jt-motivo-revisor">
