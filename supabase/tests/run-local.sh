@@ -116,6 +116,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280821000200_ultimo_saco_peso_real.sql ]] && continue
   # Decisión 7 (cobro rechazado de un período cerrado): continúa Finanzas 07; se aplica después, con su reversión.
   [[ "$f" == *20280822000100_cobro_rechazado_periodo_cerrado.sql ]] && continue
+  # Cotizaciones · mes de las perdidas y vencidas: se aplica al final, con sus pruebas.
+  [[ "$f" == *20280823000100_cotizaciones_vencidas.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3650,6 +3652,14 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
+# Cotizaciones · cada cerrada cuenta en su propio mes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280823000100_cotizaciones_vencidas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cotizaciones_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280823000100_cotizaciones_vencidas.sql
+for t in 672_cotizaciones_mes_de_cierre 673_exportar_pedidos_cotizaciones; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280823000100_cotizaciones_vencidas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cotizaciones_antes" - || { echo "FALLÓ: la reversión de Cotizaciones no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280823000100_cotizaciones_vencidas.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Corrección estructural de turnos (etapa 02-B): aplica, prueba también dos declaraciones a la vez, revierte (la base queda igual) y vuelve a aplicar.

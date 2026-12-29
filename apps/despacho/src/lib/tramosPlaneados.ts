@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { todasLasFilas } from './paginar.ts';
 
 /**
  * Último tramo previsto de cada envío (1 sin transbordo, 2 o 3 con transbordo), según los tramos de su
@@ -32,8 +33,8 @@ export async function tramosPlaneados(supabase: SupabaseClient, ids: string[]): 
 export async function ventaLocalReconocida(supabase: SupabaseClient, pedidos: string[]): Promise<Map<string, number>> {
   const r = new Map<string, number>();
   for (let i = 0; i < pedidos.length; i += 200) {
-    const { data } = await supabase.from('regularizacion_ventas').select('pedido_id, kg').in('pedido_id', pedidos.slice(i, i + 200)).eq('activa', true);
-    for (const v of (data ?? []) as { pedido_id: string; kg: number }[]) r.set(v.pedido_id, (r.get(v.pedido_id) ?? 0) + Number(v.kg) / 1000);
+    const { filas } = await todasLasFilas((d, h) => supabase.from('regularizacion_ventas').select('pedido_id, kg').in('pedido_id', pedidos.slice(i, i + 200)).eq('activa', true).order('nota_id').range(d, h));
+    for (const v of filas as { pedido_id: string; kg: number }[]) r.set(v.pedido_id, (r.get(v.pedido_id) ?? 0) + Number(v.kg) / 1000);
   }
   return r;
 }

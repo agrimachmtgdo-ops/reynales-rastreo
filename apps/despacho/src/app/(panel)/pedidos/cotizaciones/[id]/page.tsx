@@ -460,7 +460,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.emitida_en && <div><dt>Emitida</dt><dd>{formatoHora(c.emitida_en)}</dd></div>}
               {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : c.aprobacion_tipo === 'whatsapp' ? 'por WhatsApp (botón «Acepto»)' : 'con constancia'}
                 {c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) ? ` · registrada el ${formatoHora(c.aprobada_registrada_en)}` : ''}</dd></div>}
-              {c.perdida_motivo && <div><dt>{c.anulada_en ? 'Anulada' : 'Perdida'}</dt><dd>{nombreMotivoPerdida(c.perdida_motivo)}{c.anulada_en ? ` · ${formatoHora(c.anulada_en)}` : ''}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
+              <div><dt>Modificada</dt><dd>{formatoHora(c.actualizado_en)}</dd></div>
+              {c.perdida_motivo && <div><dt>{c.anulada_en ? 'Anulada' : 'Perdida'}</dt><dd>{nombreMotivoPerdida(c.perdida_motivo)}{c.anulada_en ? ` · ${formatoHora(c.anulada_en)}` : c.perdida_en ? ` · ${formatoHora(c.perdida_en)}` : ''}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
           </section>
 

@@ -59,3 +59,21 @@ export async function completasRpc(
   const lugar = (f: unknown) => { const i = primero.indexOf((f as { estado: string }).estado); return i < 0 ? primero.length : i; };
   return { data: [...r.data].sort((a, b) => lugar(a) - lugar(b)), error: null };
 }
+
+/**
+ * Para un archivo que se entrega: todas las filas o un error, nunca una parte. Compara lo leído con el conteo de la base; si
+ * entró o salió una fila entre una página y otra, lee de nuevo una vez y, si sigue sin cuadrar, lo dice.
+ */
+export async function exactamenteTodas<T extends { id: string }>(
+  consulta: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
+  contar: () => PromiseLike<{ count?: number | null; error: { message: string; code?: string } | null }>,
+): Promise<{ filas: T[]; error?: string; codigo?: string }> {
+  for (let intento = 0; intento < 2; intento++) {
+    const r = await todasLasFilas(consulta);
+    if (r.error) return { filas: [], error: r.error, codigo: r.codigo };
+    const { count, error } = await contar();
+    if (error) return { filas: [], error: detalleError(error), codigo: error.code };
+    if (count === r.filas.length && new Set(r.filas.map((f) => f.id)).size === count) return r;
+  }
+  return { filas: [], error: 'La lista cambió mientras se leía y no se puede asegurar que esté completa. Vuelva a intentarlo.' };
+}
