@@ -15,7 +15,7 @@ insert into auth.users (email) values ('adm672@reynales.test') returning id as a
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 insert into public.clientes (razon_social, pais) values ('Cliente 672', 'PE') returning id as cli \gset
 insert into public.clientes_contactos (cliente_id, nombre) values (:'cli', 'Contacto 672') returning id as con \gset
-insert into public.productos (nombre, presentacion) values ('Harina 672', 'Bolsa 50 kg') returning id as prod \gset
+insert into public.productos (nombre, presentacion) values ('Harina 672', 'Sacos de 50 kg') returning id as prod \gset
 select id as dst from public.ubicaciones where nombre = 'Puno' \gset
 
 -- Dos enviadas que vencieron hace meses, una perdida anterior a la columna y una enviada vigente.

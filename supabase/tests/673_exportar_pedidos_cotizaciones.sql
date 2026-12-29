@@ -38,7 +38,7 @@ insert into auth.users (email) values ('otr673@reynales.test') returning id as o
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'otr';
 insert into public.clientes (razon_social, pais, comercial_id) values ('Cliente propio 673', 'PE', :'com') returning id as propio \gset
 insert into public.clientes (razon_social, pais, comercial_id) values ('Cliente ajeno 673', 'PE', :'otr') returning id as ajeno \gset
-insert into public.productos (nombre, presentacion) values ('Harina 673', 'Bolsa 50 kg') returning id as prod \gset
+insert into public.productos (nombre, presentacion) values ('Harina 673', 'Sacos de 50 kg') returning id as prod \gset
 select id as dst from public.ubicaciones where nombre = 'Puno' \gset
 
 -- 1.205 cotizaciones con la misma hora de creación (el orden lo decide el id): 200 en Bs; las 5 últimas, de otro comercial.

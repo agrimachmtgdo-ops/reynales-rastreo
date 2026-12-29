@@ -297,7 +297,7 @@ export async function reabrirPedido(id: string, _: Resultado | null, f: FormData
   if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique por qué se reabre (al menos 10 letras).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('reabrir_pedido', { p_pedido: id, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/pedidos/${id}`);
   revalidatePath('/pedidos');
   revalidatePath('/programa');
