@@ -108,6 +108,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
   # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
   [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
+  [[ "$f" == *20280824000100_conteo_y_registros_tardios.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3742,6 +3743,20 @@ for t in 651_porteria_aviso_calidad 657_calidad_viaje_iniciado 581_calidad_en_po
 "${PSQL[@]}" -d "$DB" -f revertir/20280818000100_porteria_calidad_viaje_iniciado.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_viaje_antes" - || { echo "FALLÓ: la reversión de Portería con el viaje iniciado no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+# Conteo y registros tardíos: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280824000100_conteo_y_registros_tardios (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.conteo_tardio_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql
+bash tests/675_conteo_tardio_simultaneo.sh "$DB"
+for t in 604_silos_harina_conteo_reparto 612_cierre_dia_captura 614_existencias_silos_harina 630_conteo_registros_tardios 632_respaldo_ajustes_vaciado_corte 646_inventario_una_sola_vez; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280824000100_conteo_y_registros_tardios.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.conteo_tardio_antes" - || { echo "FALLÓ: la reversión del conteo con registros tardíos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('aprobar_ajuste_silo', 'aprobar_corte_quincena', 'aprobar_ajuste_lote', 'consumo_por_receta', 'soya_asentar_origen', 'registrar_evento_turno_base', 'registrar_his_ext_turno', 'his_ext__declarar', 'registrar_cierre_dia') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
