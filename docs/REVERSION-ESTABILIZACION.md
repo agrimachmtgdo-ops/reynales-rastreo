@@ -115,7 +115,7 @@ El respaldo de HIS-EXT guarda la referencia escrita del documento, no un archivo
 
 | Prueba | Qué comprueba |
 |---|---|
-| `bash supabase/tests/689_reversion_conserva_historial.sh BASE` | Revierte y vuelve a aplicar con datos: nada se pierde, nada más cambia (unos dos minutos) |
+| `bash supabase/tests/689_reversion_conserva_historial.sh BASE` | Revierte y vuelve a aplicar con datos: nada se pierde, nada más cambia. Con `20280828000100` como segundo dato recorre las 21 migraciones |
 | `node supabase/tests/690_reversiones_con_copia.mjs` | Ninguna reversión borra sin copiar antes. Obligatoria para toda reversión nueva |
 | `bash supabase/tests/691_evidencias_almacenamiento.sh BASE` | Subida, permisos, pérdida y recuperación con el almacenamiento verdadero. Necesita Docker |
 | `supabase/tests/692_evidencias_por_perfil.sql` | Quién lee cada carpeta de evidencias |

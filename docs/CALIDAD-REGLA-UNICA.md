@@ -4,7 +4,7 @@ Migración `20280825000100_calidad_regla_unica.sql`. No enciende controles ni ca
 
 - **Regla.** `calidad__decide()` responde, para un lote y un viaje o venta local, si se impide y por qué. La usan todos los puntos de la tabla.
 - **Control.** Hay uno solo: «Calidad obligatoria», en Existencias. `lotes_bloquear_no_liberado` queda como otro nombre del mismo valor y la pantalla de Lotes solo lo muestra. Si el anterior estuviera encendido al migrar, el control queda encendido y la migración avisa la diferencia: un camión pasa a admitir excepción de Gerencia.
-- **Excepción.** Un viaje (o venta local) y un lote, 24 horas como máximo. Solo cubre la falta del dictamen. No la admiten un lote rechazado, vencido, en reproceso o con un requisito sanitario sin cumplir: los mismos que ya exige la liberación (informe del laboratorio, aflatoxinas en tres muestras, valores dentro de límite, rojo fenol, control físico, controles tras producción agregada o reproceso). La composición por tamaño es comercial y no cuenta. La inspección del camión y los documentos siguen con su propio control.
+- **Excepción.** Un viaje (o venta local) y un lote, 24 horas como máximo. La decide el Gerente General o quien tiene el perfil de gerencia: ser administrador no alcanza. Solo cubre la falta del dictamen. No la admiten un lote rechazado, vencido, en reproceso o con un requisito sanitario sin cumplir: los mismos que ya exige la liberación (informe del laboratorio, aflatoxinas en tres muestras, valores dentro de límite, rojo fenol, control físico, controles tras producción agregada o reproceso). La composición por tamaño es comercial y no cuenta. La inspección del camión y los documentos siguen con su propio control.
 
 | Punto | Antes | Ahora |
 |---|---|---|
