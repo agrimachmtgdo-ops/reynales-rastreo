@@ -11838,6 +11838,8 @@ tr.solo-pdf { display: none; }
 .pt td .ri-ver { white-space: normal; text-align: inherit; }
 /* La cifra no se parte antes de su unidad: la columna toma el ancho de «11.500 kg». */
 .ma.pt td > .pg-tono { overflow-wrap: break-word; }
+/* Placa, misión y pedido son códigos: van enteros en su renglón. */
+.pt :is([aria-labelledby='ri-pt-cargas'], [aria-labelledby='ri-pt-sin-liberar'], [aria-labelledby='ri-pt-cruces']) tbody tr > :first-child .ri-bajo { white-space: nowrap; }
 .pt-pasos { display: grid; gap: 6px; margin: 10px 0 4px; padding-left: 20px; font-size: 13.5px; }
 .pt-catalogo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
 .pt-catalogo > div { display: flex; flex-wrap: wrap; gap: 8px; }
