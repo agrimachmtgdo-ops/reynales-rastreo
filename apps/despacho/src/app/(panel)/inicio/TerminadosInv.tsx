@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useEmpresa } from '@/componentes/EmpresaContexto';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
-import { ESTADOS_PT, SIN_FILTRO_PT, despachoDe, filtrosPT, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
+import { ESTADOS_PT, SIN_FILTRO_PT, camionDe, despachoDe, filtrosPT, libreDe, lotesPT, nombreVerPT, supuestoDe, tablasPT, textoTramoPT, tramoInicial, type CeldaPT, type FiltroPT, type TablaPT, type TramoPT } from '@/lib/panel/tablasPT';
 import { TRAMOS_PT, VER_PT, conActividad, proyectar, textoLimite, textoPaso, type FilaPT, type TerminadosVista, type VerPT } from '@/lib/panel/terminadosInv';
 import { Ficha } from './ComposicionInv';
 import { AbrirLote, Caja, Linea, Lote, Retirado, Tabla, enUnidad as conUnidad, formato, n, useVigencia, type Kg } from './PiezasInv';
@@ -26,7 +26,7 @@ const Cuadro = ({ x, ver, ...p }: { x: TablaPT; ver?: ReactNode } & Pinta) => <C
 /** Las cuatro respuestas de un producto: qué se puede vender, qué se puede cargar hoy, qué lo impide y qué sigue. */
 function Respuestas({ f, ...p }: { f: FilaPT } & Pinta) {
   const l = f.limites[0], s = f.pasos[0];
-  return <dl><div><dt>Libre confirmado</dt><dd><Celda c={libreDe(f)} {...p} /></dd></div><div><dt>Despacho verificable hoy</dt><dd><Celda c={despachoDe(f.hoy)} {...p} /></dd></div><div><dt>Principal impedimento</dt><dd>{l ? <>{enUnidad(textoLimite(l), p.t)}<small className="ri-bajo">Responsable: {l.quien}</small></> : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros'}</dd></div><div><dt>Siguiente acción</dt><dd>{s ? <>{enUnidad(textoPaso(s), p.t)}<small className="ri-bajo">{s.quien}</small></> : 'Ninguna'}</dd></div></dl>;
+  return <dl><div><dt>Libre confirmado</dt><dd><Celda c={libreDe(f)} {...p} /></dd></div><div><dt>Despacho verificable hoy</dt><dd><Celda c={despachoDe(f.hoy)} {...p} /></dd></div>{(!f.camion || f.camion.porSalir > 0 || f.camion.sinLiberar > 0) && f.id !== 'sin-producto' && <div><dt>Cargado, pendiente de salida</dt><dd><Celda c={camionDe(f.camion)} {...p} /></dd></div>}<div><dt>Principal impedimento</dt><dd>{l ? <>{enUnidad(textoLimite(l), p.t)}<small className="ri-bajo">Responsable: {l.quien}</small></> : f.kg > 0 ? 'Ninguno' : 'Sin saldo en libros'}</dd></div><div><dt>Siguiente acción</dt><dd>{s ? <>{enUnidad(textoPaso(s), p.t)}<small className="ri-bajo">{s.quien}</small></> : 'Ninguna'}</dd></div></dl>;
 }
 /** El producto elegido queda a la vista mientras se recorren las seis vistas. */
 const Producto = ({ f, ...p }: { f: FilaPT } & Pinta) => <section className="ma-ficha" aria-label={f.nombre}><div><small>{f.catalogo ? `En el catálogo: ${f.catalogo}` : 'Producto terminado'}</small><h2>{f.nombre}</h2><p><strong>{p.kg(f.kg)}</strong> en libros. Sin liberar: {p.kg(f.sinLiberar)}</p></div><Respuestas f={f} {...p} /></section>;
@@ -37,7 +37,7 @@ function Cuenta({ f, ...p }: { f: FilaPT } & Pinta) {
   const c = f.cuenta, { kg, t } = p;
   return (
     <div className="rg-dos">
-      <Caja id="pt-cuenta" titulo="De los libros a lo libre">{c ? <dl><Linea t="En libros">{kg(f.kg)}</Linea><Linea t="Sin liberar">− {kg(f.sinLiberar)}</Linea><Linea t="A granel, liberado y por envasar">− {kg(c.granel)}</Linea><Linea t="Con reserva formal">− {kg(c.reserva)}</Linea><Linea t="Asignado a pedidos definidos">− {kg(c.asignado)}</Linea>{c.condicionado > 0 && <Linea t="Lo que podría tomar un pedido sin especificar" tono="atencion">− {kg(c.condicionado)}</Linea>}<Linea t={<strong>Libre para ventas nuevas</strong>}><Celda c={libreDe(f)} {...p} /></Linea>{c.carga > 0 && <Linea t="Aparte, ya en un camión">{kg(c.carga)}</Linea>}</dl> : <p className="pg-vacio">No se puede separar: faltan las existencias o los pedidos.</p>}</Caja>
+      <Caja id="pt-cuenta" titulo="De los libros a lo libre">{c ? <dl><Linea t="En libros">{kg(f.kg)}</Linea><Linea t="Sin liberar">− {kg(f.sinLiberar)}</Linea><Linea t="A granel, liberado y por envasar">− {kg(c.granel)}</Linea><Linea t="Con reserva formal">− {kg(c.reserva)}</Linea><Linea t="Asignado a pedidos definidos">− {kg(c.asignado)}</Linea>{c.condicionado > 0 && <Linea t="Lo que podría tomar un pedido sin especificar" tono="atencion">− {kg(c.condicionado)}</Linea>}<Linea t={<strong>Libre para ventas nuevas</strong>}><Celda c={libreDe(f)} {...p} /></Linea>{c.carga > 0 && <Linea t="Aparte, cargado y sin salida">{kg(c.carga)}</Linea>}</dl> : <p className="pg-vacio">No se puede separar: faltan las existencias o los pedidos.</p>}</Caja>
       <Caja id="pt-pasos" titulo="Qué lo limita y qué decidir">{!f.limites.length && !f.pasos.length && <p className="pg-vacio">Nada por decidir.</p>}<dl>{f.limites.map((x) => <Linea key={x.que} t={x.quien}>{enUnidad(textoLimite(x), t)}</Linea>)}</dl>{f.pasos.length > 0 && <><p className="pg-nota">Decisiones, la entrega más próxima primero</p><ol className="pt-pasos">{f.pasos.map((x) => <li key={x.que}><strong>{x.quien}:</strong> {enUnidad(textoPaso(x), t)}</li>)}</ol></>}</Caja>
     </div>
   );

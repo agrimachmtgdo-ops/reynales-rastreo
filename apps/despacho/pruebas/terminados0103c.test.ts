@@ -32,7 +32,7 @@ test('harina: preparado, por envasar y pendiente por fecha; producir depende de 
   const f = de(H), e = (v: string) => f.entregas.find((x) => x.venta === v)!; assert.deepEqual([e('PED-EP-1').reserva, e('PED-EP-2').listo, e('PED-EP-2').envasar, e('PED-EP-3').envasar], [1000, 500, 39500, 40500]);
   assert.deepEqual([pr(f, { libera: 0 }).requerida, pr(f).requerida, pr(f, { libera: 12000 }).requerida, pr(f, { libera: 999999 }).requerida], [49500, 29500, 37500, 29500], 'sin liberar, liberando todo y en parte');
   const p = pr(f); assert.deepEqual([p.anterior, p.tramo, p.acumulado, p.preparado, p.envasar], [1000, 130000, 131000, 1500, 80000]); assert.deepEqual([p.plan!.aTiempo, p.brecha], [18000, 11500], 'el plan solo baja lo que falta programar'); assert.equal(p.cierta, '2027-03-12');
-  assert.equal(f.cuenta!.reserva, 1000, 'lo que ya se cargó no vuelve a restarse'); assert.equal(f.entregas.find((x) => x.venta === 'PED-EP-1')!.cargado, 4000);
+  assert.equal(f.cuenta!.reserva, 1000, 'lo que ya se cargó no vuelve a restarse'); assert.equal(f.entregas.find((x) => x.venta === 'PED-EP-1')!.cargado, 4500);
 });
 test('soya: una clase no cubre a otra, tampoco la inversa; sus entregas parciales entran cada una en su fecha', () => {
   const f = de(L), k = (n: string) => f.clases.find((x) => x.clase === n)!; assert.deepEqual([k('C-1:C-2').kg, k('C-2:C-1').kg, k('C-3').faltante, k('C-1').faltante], [5000, 9000, 56000, 0]);
@@ -54,7 +54,7 @@ test('despachar hoy exige respaldo: asignado en libros no es comprobado', () => 
 });
 test('Calidad: liberado sin análisis y pendiente de dictamen son dos cifras; un silo no compensa a otro', () => {
   assert.deepEqual([de(H).sinAnalisis, de(H).sinLiberar], [1500, 20000]); const ts = tablasPT(t, 'calidad', de(H).id), silos = ts.find((x) => x.id === 'silos')!, total = silos.filas.at(-1)!; assert.deepEqual([total[1]!.kg, total[4]!.kg, total[5]!.kg], [100000, 28500, 14500]); assert.match(ts.find((x) => x.id === 'dictamenes')!.nota!, /1\.500 kg están liberados sin un análisis propio: es otra cosa que los 20\.000 kg/);
-  assert.ok(ts.some((x) => x.id === 'politica' && x.filas.length >= 2)); assert.deepEqual(t.asuntos.slice(0, 2).map((x) => x.id.split('-')[0]), ['exceso', 'sin']); assert.ok(t.asuntos.every((x, i) => !i || x.nivel >= t.asuntos[i - 1]!.nivel));
+  assert.ok(ts.some((x) => x.id === 'politica' && x.filas.length >= 2)); assert.deepEqual(t.asuntos.slice(0, 2).map((x) => x.id.split('-')[0]), ['exceso', 'salio']); assert.ok(t.asuntos.every((x, i) => !i || x.nivel >= t.asuntos[i - 1]!.nivel));
 });
 test('envasado: bultos completos y remanente; sin capacidad de envasado no se inventan horas', () => {
   assert.deepEqual([bultos(12030, 50), bultos(2500, 1200), bultos(10, null), bultos(0.3 * 3, 0.3)], [{ completos: 240, resto: 30 }, { completos: 2, resto: 100 }, null, { completos: 3, resto: 0 }]);

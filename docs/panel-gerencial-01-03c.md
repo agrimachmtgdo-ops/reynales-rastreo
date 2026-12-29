@@ -7,6 +7,7 @@ Panel gerencial → Inventarios y Calidad → Terminados. Solo consulta: no libe
 - `repartoPT.ts`: el único reparto. Resumen, Terminados y Compromisos toman de `repartir` lo reservado, lo asignado, lo que falta envasar, lo que espera a Calidad y lo que falta producir.
 - `terminadosInv.ts`: una fila por producto base, sus entregas, sitios, lotes, asuntos y `proyectar`.
 - `respaldoPT.ts`: qué respalda a un lote y qué documentos pide su salida.
+- `cargasPT.ts`: qué camión cargado todavía no salió, qué salió con un lote sin liberar y qué no coincide entre las áreas.
 - `planPT.ts`: el plan vigente contra cada entrega.
 - `rotacionPT.ts`: salidas netas, inventario medio y cobertura histórica.
 - `tablasPT.ts`: cada tabla una sola vez, para la pantalla, la impresión y el Excel (`/inicio/excel/terminados`).
@@ -24,6 +25,10 @@ Producto base del catálogo → clase exacta, si tiene → presentación → ubi
 - **Fechas.** Manda el cronograma vigente del pedido, entrega por entrega. El vencimiento contractual va en su propia columna y vale como fecha solo si el pedido no tiene cronograma. Cada camión descuenta la entrega a la que pertenece, una sola vez: una entrega cargada antes que otra no tapa a la que sigue pendiente. Lo que el pedido debe por encima de su cronograma queda «Sin fecha» y no entra en ningún plazo.
 - **Alertas.** Una por pedido, fecha de entrega y área, con los kilos de esa entrega. La siguiente acción dice los kilos de su fecha y aparte los de las otras. Definir un pedido se hace una vez: van sus entregas que ya se deben y la próxima; las demás se nombran, sin sumarlas.
 - **Despacho.** Dice «Por comprobar» mientras falte algo. Pide: conteo físico vigente, solo hasta lo contado, y el mismo saco no respalda a dos entregas; un análisis que cubra el último ingreso; el certificado, si el pedido lo exige; y los documentos de salida que pide su expediente. Es una lectura: no bloquea ni libera.
+- **Cargado no es despachado.** Despachado es lo que tiene salida efectiva: la marca de Portería o, si falta, el viaje que ya figura en ruta. Un camión cargado sin salida sigue sujeto a Calidad y a los documentos de su expediente.
+- **Sin duplicar.** Al cargar, el kilo ya se descontó del lote y del pedido. Lo cargado sin salida se nombra aparte: no se suma a los libros ni a la reserva, y no se resta otra vez de la demanda.
+- **Despachado sin liberación.** Compara la hora de la salida con el estado que el lote tenía a esa hora, y dice si después se liberó.
+- **Inconsistencias.** Lo que Portería, Almacén y Calidad anotaron distinto va en su propio cuadro, con el área que lo aclara. No se corrige aquí. A lo que salió antes de la primera marca de Portería no se le reclama esa marca.
 - **Respaldo de Calidad.** Análisis propio posterior al último ingreso; análisis propio que puede no cubrirlo; análisis de origen aceptado; análisis de origen por aceptar; y sin respaldo. El de origen vale solo con la cadena completa, vigente, y la aceptación expresa de Calidad.
 - **Plazos.** N días es hoy y los N−1 siguientes. Lo vencido va aparte y también se debe.
 - **Producir.** Lo que falta después de envasar y de lo que libere Calidad. Un pedido sin especificar no entra, porque no se sabe qué producir.
