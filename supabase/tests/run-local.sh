@@ -119,6 +119,10 @@ for f in migrations/*.sql; do
   # Cotizaciones · mes de las perdidas y vencidas: se aplica al final, con sus pruebas.
   [[ "$f" == *20280823000100_cotizaciones_vencidas.sql ]] && continue
   [[ "$f" == *20280824000100_conteo_y_registros_tardios.sql ]] && continue
+  # Cuarta ronda, ventas: último saco igual o superior, contado con cobro rechazado y conciliación por peso; van al final, con sus pruebas y su reversión.
+  [[ "$f" == *20280826000100_ultimo_saco_igual_o_superior.sql ]] && continue
+  [[ "$f" == *20280826000200_contado_rechazado_impago.sql ]] && continue
+  [[ "$f" == *20280826000300_conciliacion_peso_venta.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3844,6 +3848,18 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
 "${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+# Cuarta ronda, ventas: aplica las tres, prueba (también con dos sesiones a la vez), revierte en orden inverso (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+R4B="20280826000100_ultimo_saco_igual_o_superior 20280826000200_contado_rechazado_impago 20280826000300_conciliacion_peso_venta"
+echo "→ $R4B (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.r4b_antes"
+for m in $R4B; do "${PSQL[@]}" -d "$DB" -f "migrations/$m.sql"; done
+for t in 680_ultimo_saco_igual_o_superior 682_contado_rechazado_impago 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+for t in 681_ultimo_saco_superior_simultaneo 683_contado_y_ajustes_simultaneo 669_ultimo_saco_simultaneo 671_cobro_rechazado_simultaneo 655_cobros_simultaneos; do bash "tests/$t.sh" "$DB"; done
+for t in 646_inventario_una_sola_vez 666_reservas_y_pedidos_cerrados 670_cobro_rechazado_periodo_cerrado; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+for m in $(printf '%s\n' $R4B | tac); do "${PSQL[@]}" -d "$DB" -f "revertir/$m.sql"; done
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.r4b_antes" - || { echo "FALLÓ: la reversión de último saco, contado y conciliación por peso no dejó la base como estaba"; exit 1; }
+for m in $R4B; do sed 's/\r*$/\r/' "migrations/$m.sql" | "${PSQL[@]}" -d "$DB" -f - || { echo "FALLÓ: $m no entra con saltos de línea de Windows"; exit 1; }; done
+for t in 680_ultimo_saco_igual_o_superior 682_contado_rechazado_impago 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
