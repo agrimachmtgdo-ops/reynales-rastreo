@@ -27,6 +27,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /almacen/estiba/pagar;Logística, Despacho y Rastreo;No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp/estiba.;
 /almacen/estiba/recibo;Logística, Despacho y Rastreo;Solo el marco;Sí;Sí;Sí;Sí;"Documento que se imprime: la hoja conserva su diseño; solo cambia el marco.";
 /almacen/precintos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/almacen/salidas;Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
 /catalogos;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/alarmas;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/cuentas-bancarias;Finanzas;Sí;Sí;Sí;Sí;Sí;;
@@ -108,6 +109,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /erp/ventas/facturacion;Comercial y Ventas;Sí;Sí;Sí;Sí;Sí;;
 /existencias;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/compromisos;Planificación;Sí;Sí;Sí;Sí;Sí;;
+/existencias/excepciones;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/regularizar;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/reservas;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /existencias/vinculos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;

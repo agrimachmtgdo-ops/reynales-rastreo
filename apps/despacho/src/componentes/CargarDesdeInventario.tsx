@@ -6,6 +6,8 @@ import { Req } from './Obligatorio';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 import { libreEnUnidad, repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
 import { leerKg } from '@/lib/pesos';
+import type { LotePorCargar } from '@/lib/calidadSalidas';
+import AvisoLotes from './AvisoLotes';
 
 export interface LoteDisponible {
   id: string; producto_id: string; producto_nombre: string; codigo: string; fecha_produccion: string; vence: string | null;
@@ -57,13 +59,17 @@ const sugeridoDe = (lotes: LoteDisponible[], hoy: string) =>
  * carga un solo lote. El saldo baja solo.
  */
 export default function CargarDesdeInventario({
-  lotes, delPedido, hoy, bloqueo, cargar,
+  lotes, delPedido, hoy, bloqueo, calidad, excepcion, cargar,
 }: {
   lotes: LoteDisponible[];
   /** Producto de la misión y sus variantes; vacío si la misión no tiene producto. */
   delPedido: string[];
   hoy: string;
   bloqueo: boolean;
+  /** Lo que Calidad objeta de cada lote (null si la base aún no lo entrega). */
+  calidad?: LotePorCargar[] | null;
+  /** Dónde se pide la excepción para este camión. */
+  excepcion?: string;
   cargar: (previo: Resultado | null, f: FormData) => Promise<Resultado>;
 }) {
   const grupos = agrupar(lotes);
@@ -112,6 +118,7 @@ export default function CargarDesdeInventario({
   const l = grupo?.lotes.find((x) => x.id === id);
   const vencido = Boolean(l?.vence && l.vence < hoy);
   const problema = l && (l.estado !== 'liberado' || vencido);
+  const objecion = calidad?.find((x) => x.lote_id === l?.id);
   const fueraPedido = Boolean(grupo && !sinPedido && !delPedido.includes(grupo.id));
   const listaLotes = grupo ? (verTodos ? grupo.lotes : grupo.lotes.slice(0, VISIBLES)) : [];
   // Si el lote elegido (o uno del reparto) quedó fuera de los visibles, mostrarlo igual.
@@ -224,7 +231,10 @@ export default function CargarDesdeInventario({
               Ver {restantes === 1 ? 'el lote restante' : `los ${restantes} lotes restantes`} de {grupo.nombre}
             </button>
           )}
-          {!auto && problema && (
+          {!auto && objecion ? (
+            <AvisoLotes titulo={bloqueo || objecion.impide ? 'No se puede cargar' : objecion.excepcion?.estado === 'otorgada' ? 'Se carga con excepción de Gerencia' : 'Sin liberar por Calidad: consulte antes de cargar'}
+              objeciones={[{ ...objecion, impide: bloqueo || objecion.impide }]} excepcion={excepcion} />
+          ) : !auto && problema && (
             <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
               El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
               {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}

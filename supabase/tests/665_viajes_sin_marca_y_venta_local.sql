@@ -22,6 +22,17 @@ select pg_temp.verificar((select count(*) = 1 and bool_and(calculada and id is n
 select pg_temp.verificar(not exists (select 1 from public.salidas_irregulares_lista() where asignacion_id in (:'a2', :'a3')), 'el que salió hace una hora y el que no salió, no');
 reset role;
 select pg_temp.verificar(not exists (select 1 from public.salidas_irregulares where asignacion_id = :'a1') and (select to_jsonb(a) = :'fila'::jsonb from public.asignaciones a where a.id = :'a1'), 'mirarlo no escribe nada');
+-- Un viaje ya entregado: solo si empezó cuando Portería ya marcaba salidas.
+savepoint entregado;
+set local session_replication_role = replica;
+update public.asignaciones set salida_porteria = null, salida_porteria_autorizada = null where salida_porteria is not null;
+update public.asignaciones set etapa = 'entregado' where id = :'a1';
+select count(*) as antes_de_porteria from public.asignaciones a where a.id = :'a1' and (select min(x.salida_porteria) from public.asignaciones x) is null \gset
+select pg_temp.como(:'ger');
+select pg_temp.verificar(:antes_de_porteria = 1 and not exists (select 1 from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'entregado antes de que Portería marcara salidas: no se lista');
+update public.asignaciones set salida_porteria = now() - interval '20 days', salida_porteria_autorizada = true where id = :'a3';
+select pg_temp.verificar((select calculada from public.salidas_irregulares_lista() where asignacion_id = :'a1'), 'entregado después: sí');
+rollback to entregado;
 set role authenticated; select pg_temp.como(:'gua');
 select pg_temp.verificar(pg_temp.error_de(format('select public.porteria_marcar_salida(%L)', :'a1')) like '%hace más de 12 horas%hora real%', 'Portería no lo marca con la hora de ahora');
 select jsonb_build_object('asignacion_id', :'a1', 'motivo', 'La garita no tenía turno ese día', 'responsable', 'Encargado de despacho', 'evidencia', jsonb_build_array(:'foto')) as reg \gset

@@ -9,6 +9,9 @@ import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import FormularioCarga from './FormularioCarga';
+import AvisoLotes from '@/componentes/AvisoLotes';
+import { comoObjecion } from '@/lib/calidadSalidas';
+import { lotesObjetados, objecionesAntesDeSalir } from '@/lib/calidadSalidasServidor';
 import '../ventaLocal.css';
 
 export const dynamic = 'force-dynamic';
@@ -72,6 +75,11 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   const opciones = oData as OpcionesEstiba | null;
   const estibajes = new Map(((enData ?? []) as EstibaNota[]).map((x) => [x.nota_id, x]));
   const volver = `${RUTA}?planta=${planta.unidad_id}`;
+  // Qué objeta Calidad: de los lotes que servirían a cada nota lista, y de lo ya cargado antes de su salida.
+  const [porCargar, antesDeSalir] = await Promise.all([
+    yo.carga ? Promise.all(notas.filter((n) => n.estado === 'lista').slice(0, 40).map(async (n) => [n.id, (await lotesObjetados(supabase, { nota: n.id })) ?? []] as const)).then((x) => new Map(x)) : null,
+    notas.some((n) => n.estado === 'cargada') ? objecionesAntesDeSalir(supabase, [], notas.filter((n) => n.estado === 'cargada').map((n) => n.id)) : null,
+  ]);
 
   return (
     <>
@@ -111,6 +119,8 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
             <p className="ayuda">{MODALIDADES[n.modalidad] ?? n.modalidad}{n.destino ? ` · ${n.destino}` : ''}{n.forma_pago === 'credito' ? ' · a crédito' : ''}
               {n.placa || n.conductor ? ` · ${[n.placa, n.conductor].filter(Boolean).join(' · ')}` : ''}
               {n.salida_en ? ` · salió ${new Date(n.salida_en).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+            <AvisoLotes titulo="Lotes de estos productos que Calidad no liberó" objeciones={porCargar?.get(n.id) ?? []} excepcion={`/existencias/excepciones?nota=${n.id}`} />
+            <AvisoLotes titulo="Cargada con lotes que Calidad objeta: Portería no la deja salir sin excepción" objeciones={(antesDeSalir?.get(n.id) ?? []).map(comoObjecion)} excepcion={`/existencias/excepciones?nota=${n.id}`} />
             {n.estado === 'lista' && yo.carga && eLotes ? (
               <div className="mensaje-error">{mensajeLectura('la existencia disponible de los lotes', eLotes)} Sin ella no se registra la carga.</div>
             ) : n.estado === 'lista' && yo.carga && (eOpciones || !opciones) ? (

@@ -431,6 +431,8 @@
 .erp-tabla tr.exi-grupo td { background: var(--e-tenue); }
 .erp-tabla td.exi-lote { padding-left: 24px; }
 .exi-proteccion { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); align-items: center; justify-content: space-between; }
+.exi-revisiones { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; font-size: 13px; }
+.exi-revisiones li { display: flex; gap: 8px; align-items: baseline; }
 .exi-casos { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); }
 .exi-casos a { padding: 6px 12px; border: 1px solid var(--e-borde, #e2e2e0); border-radius: 999px; font-size: 13px; text-decoration: none; color: inherit; background: #fff; }
 .exi-casos a[aria-current] { border-color: var(--c-marca, #00963f); background: var(--c-palido, #e8f5ec); }

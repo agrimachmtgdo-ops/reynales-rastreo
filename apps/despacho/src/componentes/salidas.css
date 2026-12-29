@@ -1,0 +1,16 @@
+/* Avisos de Calidad por lote y expediente de una salida sin autorización (Portería, Almacén, Despacho y Existencias). */
+.aviso-lotes { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--ambar-borde); border-radius: 6px; background: var(--ambar-suave); color: var(--aviso-texto); font-size: 14px; overflow-wrap: anywhere; }
+.aviso-lotes.impide { border-left-color: var(--rojo); background: var(--rojo-suave); color: var(--rojo); }
+.aviso-lotes ul { margin: 4px 0 0; padding-left: 18px; }
+.aviso-lotes p { margin: 6px 0 0; }
+.aviso-lotes a { color: inherit; font-weight: 600; }
+.expediente-salida { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 14px; }
+.expediente-salida dt { color: var(--c-suave, #6b6b6b); }
+.expediente-salida dd { margin: 0; overflow-wrap: anywhere; }
+.expediente-evidencia { display: block; }
+.formulario-salida { display: grid; gap: 12px; max-width: 560px; margin: 4px 0 12px; }
+.formulario-salida p { margin: 0; }
+.formulario-salida label { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; font-size: 14px; }
+.formulario-salida :is(input, select, textarea) { width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+.formulario-salida .boton { justify-self: start; min-height: 44px; }
+.formulario-salida .erp-oculto-validable { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none; }

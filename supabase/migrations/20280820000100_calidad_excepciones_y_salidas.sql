@@ -603,9 +603,10 @@ create function public.salidas_irregulares_lista(p_ver text default 'pendientes'
   responsable_salida text, motivo text, condiciones text[], evidencias jsonb, responsable text, plazo date, fuera_de_plazo boolean, dias integer, documento text, referencia text, nota_cierre text, cerro text, cerrada_en timestamptz,
   desde timestamptz, hasta timestamptz, puede_tomar boolean, puede_cerrar boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare v_gestiona boolean := public.salida__gestiona(); v_cierra boolean := public.salida__cierra();
+declare v_gestiona boolean := public.salida__gestiona(); v_cierra boolean := public.salida__cierra(); v_inicio timestamptz;
 begin
   if not public.usa_porteria() then raise exception 'Esta pantalla es de portería, logística, almacén, producción, gerencia o el administrador.' using errcode = '42501'; end if;
+  select min(a.salida_porteria) into v_inicio from public.asignaciones a;
   return query
   select * from (
     select s.id, s.numero, s.asignacion_id, s.nota_id, false, s.origen, s.estado, s.datos ->> 'placa', s.datos ->> 'conductor', coalesce(s.datos ->> 'mision', s.datos ->> 'nota'), case when s.asignacion_id is not null then public.porteria__viaje_desde(s.asignacion_id) end,
@@ -623,7 +624,9 @@ begin
       from public.asignaciones a join public.misiones m on m.id = a.mision_id left join public.vehiculos v on v.id = a.vehiculo_id left join public.conductores c on c.id = a.conductor_id left join public.usuarios g on g.id = a.salida_porteria_por
       cross join lateral (select public.porteria__viaje_desde(a.id) as viaje) w cross join lateral public.salida__limites(a.id) x
      where p_ver is distinct from 'regularizadas' and coalesce(a.tramo, 1) = 1 and not exists (select 1 from public.salidas_irregulares s where s.asignacion_id = a.id)
-       and (a.salida_porteria_autorizada = false or (a.salida_porteria is null and a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado') and coalesce(w.viaje < now() - interval '12 hours', true)))
+       and (a.salida_porteria_autorizada = false or (a.salida_porteria is null and coalesce(w.viaje < now() - interval '12 hours', true)
+            -- Un viaje ya entregado se lista solo si empezó cuando Portería ya marcaba salidas: antes no había marca que faltara.
+            and (a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera') or (a.etapa = 'entregado' and coalesce(w.viaje, a.fin_carga, a.creado_en) >= v_inicio))))
        -- Una salida anterior cuya alarma cerró una persona con su nota ya se resolvió con la regla de entonces.
        and not (a.salida_porteria is not null and exists (select 1 from public.alarmas k where k.tipo = 'salida_sin_autorizacion' and k.ref_id = a.id::text and k.resuelta_como = 'manual' and k.nota is not null))
   ) q (c1, c2, c3, c4, es_calculada, c6, situacion, c8, c9, c10, inicio, efectiva) order by q.situacion = 'regularizado', q.es_calculada, coalesce(q.efectiva, q.inicio) desc nulls last limit 500;
