@@ -90,6 +90,10 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.exi_retencion_de
 reset role; rollback to base;
 
 -- d) La excepción de Gerencia.
+-- Otras pruebas dejan sus propios gerentes: aquí solo cuentan los de esta.
+set local session_replication_role = replica;
+update public.usuarios set activo = false where id not in (:'ger', :'geb') and ('gerencia' = any (perfiles) or id in (select usuario_id from public.erp_cargos where cargo = 'gerente_general'));
+set local session_replication_role = origin;
 set role authenticated; select pg_temp.como(:'alm');
 select public.calidad_excepcion_pedir(:'a1', null, :'lt', 'Falta solo la firma del dictamen') as x1 \gset
 select jsonb_build_object('motivo', 'Análisis conforme, falta la firma', 'condiciones', 'Entrega en destino único', 'referencia', 'Acta de prueba 677', 'vence_en', now() + interval '10 hours') as datos \gset
