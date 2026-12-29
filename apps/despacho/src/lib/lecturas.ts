@@ -18,7 +18,8 @@ export function esFallaDeLectura(estado: number, codigo: string | null | undefin
   if (estado < 400) return false;
   if (codigo) return !RESPUESTAS_NORMALES.test(codigo);
   // Sin cuerpo (consultas HEAD de conteo): solo se sabe el estado.
-  return estado >= 500 || estado === 401 || estado === 408 || estado === 429;
+  // 413, 414 y 431: la consulta no entró por su largo, así que tampoco hubo respuesta.
+  return estado >= 500 || [401, 408, 413, 414, 429, 431].includes(estado);
 }
 
 /** Envuelve `fetch` y anota en `lecturas` cada consulta a la base que no se pudo completar. No cambia la respuesta. */

@@ -2,6 +2,7 @@ import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { nombresUsuarios } from '@/lib/acopioServidor';
 import { faltaMigracion } from '@/lib/errores';
+import { completas, completasDe } from '@/lib/paginar';
 import type { Moneda } from '@/lib/acopioLiquidacion';
 import type { AplicacionMov, CuentaAbierta, CuentaMov, PagoMov, TipoCambioDelPago, TipoCambioPago, TipoPago } from '@/lib/acopioPagos';
 
@@ -25,13 +26,13 @@ export type SaldoProductor = {
 
 async function leerProductores(supabase: Cliente, ids: string[]): Promise<Map<string, Productor>> {
   if (ids.length === 0) return new Map();
-  const { data } = await supabase.from('proveedores').select('id, nombre, codigo, documento, zona, municipio').in('id', [...new Set(ids)]);
-  return new Map(((data ?? []) as Productor[]).map((p) => [p.id, p]));
+  const { data } = await completasDe<Productor>(ids, (grupo, d, h) => supabase.from('proveedores').select('id, nombre, codigo, documento, zona, municipio').in('id', grupo).order('id').range(d, h));
+  return new Map((data ?? []).map((p) => [p.id, p]));
 }
 
 /** Saldos de todos los productores por moneda, o error si la base no los tiene o no deja. */
 export async function leerSaldosProductores(supabase: Cliente): Promise<{ filas: SaldoProductor[]; error: { code?: string } | null }> {
-  const { data, error } = await supabase.rpc('saldos_productores_acopio');
+  const { data, error } = await completas((d, h) => supabase.rpc('saldos_productores_acopio').order('proveedor_id').order('moneda').range(d, h));
   if (error) return { filas: [], error };
   const filas = (data ?? []) as {
     proveedor_id: string; moneda: Moneda; por_pagar_cts: number | string; a_favor_cts: number | string; saldo_cts: number | string;
@@ -100,8 +101,8 @@ export type CuentaProductor = { productor: Productor; cuentas: Cuenta[]; pagos: 
 export async function leerCuentaProductor(supabase: Cliente, proveedorId: string): Promise<{ datos: CuentaProductor | null; error: { code?: string } | null }> {
   const [{ data: prod }, { data: cuentas, error }, { data: pagos, error: e2 }] = await Promise.all([
     supabase.from('proveedores').select('id, nombre, codigo, documento, zona, municipio').eq('id', proveedorId).maybeSingle(),
-    supabase.rpc('cuentas_pagar_productor_acopio', { p_proveedor: proveedorId }),
-    supabase.from('pagos_acopio').select(COLUMNAS_PAGO).eq('proveedor_id', proveedorId).order('fecha').order('numero').limit(2000),
+    completas((d, h) => supabase.rpc('cuentas_pagar_productor_acopio', { p_proveedor: proveedorId }).order('fecha').order('numero').range(d, h)),
+    completas((d, h) => supabase.from('pagos_acopio').select(COLUMNAS_PAGO).eq('proveedor_id', proveedorId).order('fecha').order('numero').range(d, h)),
   ]);
   if (error || e2) return { datos: null, error: error ?? e2 };
   if (!prod) return { datos: null, error: null };
@@ -110,8 +111,11 @@ export async function leerCuentaProductor(supabase: Cliente, proveedorId: string
   let filasApl: FilaAplicacion[] = [];
   const ids = [...filasPago.map((p) => p.id)];
   if (ids.length > 0) {
-    const { data } = await supabase.from('aplicaciones_pago_acopio').select(COLUMNAS_APLICACION).in('pago_id', ids).order('aplicado_en').limit(5000);
-    filasApl = (data ?? []) as unknown as FilaAplicacion[];
+    const { data, error: e3 } = await completasDe(ids, (grupo, d, h) => supabase.from('aplicaciones_pago_acopio').select(COLUMNAS_APLICACION)
+      .in('pago_id', grupo).order('aplicado_en').order('id').range(d, h));
+    // Sin las aplicaciones, cada anticipo figuraría sin usar: es un error, no un saldo a favor.
+    if (e3) return { datos: null, error: e3 };
+    filasApl = ((data ?? []) as unknown as FilaAplicacion[]).sort((a, b) => Date.parse(a.aplicado_en) - Date.parse(b.aplicado_en));
   }
   const { pagos: p, aplicaciones } = await completar(supabase, filasPago, filasApl);
   return {

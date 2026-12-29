@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
@@ -25,9 +26,9 @@ export default async function PaginaCalidad({ searchParams }: { searchParams: Pr
   const config = await leerConfiguracionCalidad(supabase);
   if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCalidad /></section></>;
   const desde = new Date(Date.parse(`${hoyBolivia()}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
-  const { data, error } = await supabase.from('boletas_acopio')
+  const { data, error } = await completas((d, h) => supabase.from('boletas_acopio')
     .select('id, numero, fecha, neto_kg, proveedor:proveedores(nombre, codigo), analisis:analisis_calidad_acopio(id, microlote_id, reemplazado_en), microlotes:microlotes_acopio(id, kg, estado)')
-    .is('anulada_en', null).gte('fecha', desde).order('numero', { ascending: false }).limit(1000);
+    .is('anulada_en', null).gte('fecha', desde).order('numero', { ascending: false }).range(d, h));
   const todas = ((data ?? []) as unknown as Fila[]).map((b) => {
     const vivos = (b.microlotes ?? []).filter((m) => m.estado !== 'anulado');
     const enMl = vivos.reduce((a, m) => a + Math.round(Number(m.kg) * 100), 0);

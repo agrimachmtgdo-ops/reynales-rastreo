@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
-import { fechaHoraBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
+import { diaLaPaz } from '@/lib/tareas';
 import { mensajeLectura } from '@/lib/errores';
 import { todasLasFilas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
@@ -93,7 +94,9 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   const esperanGerencia = abiertas.filter((c) => estado(c) === 'pendiente_aprobacion').length;
   const porResponder = enviadas.length + esperanGerencia;
   const mes = hoy.slice(0, 7);
-  const cerradasMes = todas.filter((c) => (c.aprobada_en ?? (estado(c) === 'perdida' || estado(c) === 'vencida' ? c.actualizado_en : null))?.slice(0, 7) === mes);
+  // El mes es el de Bolivia: lo aprobado el último día después de las 20:00 ya es del día siguiente en la hora de la base.
+  const cerradaEn = (c: Fila) => c.aprobada_en ?? (estado(c) === 'perdida' || estado(c) === 'vencida' ? c.actualizado_en : null);
+  const cerradasMes = todas.filter((c) => { const en = cerradaEn(c); return en != null && diaLaPaz(en).slice(0, 7) === mes; });
   const aprobadasMes = cerradasMes.filter((c) => c.estado === 'aprobada');
   const tnAprobadasMes = aprobadasMes.reduce((t, c) => t + Number(c.toneladas), 0);
   const tnCerradasMes = cerradasMes.reduce((t, c) => t + Number(c.toneladas), 0);
@@ -231,7 +234,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                     </td>
                     <td data-etiqueta="Validez y seguimiento">
                       {e === 'aprobada' ? (
-                        <span className="texto-aprobada"><strong>Aprobada el {formatoFecha(c.aprobada_en?.slice(0, 10) ?? '')}</strong>
+                        <span className="texto-aprobada"><strong>Aprobada el {fechaBo(c.aprobada_en)}</strong>
                           <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : c.aprobacion_tipo === 'whatsapp' ? 'Aprobó por WhatsApp' : 'Con constancia'}</span></span>
                       ) : e === 'perdida' ? (
                         <span>Motivo: {nombreMotivoPerdida(c.perdida_motivo)?.toLowerCase() ?? '—'}

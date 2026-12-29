@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { veLiquidacionAcopio } from '@/lib/perfiles';
 import { fechaCorta, montoTexto, numeroLiquidacion, ESTADOS_LIQUIDACION, type Moneda } from '@/lib/acopioLiquidacion';
@@ -29,12 +30,12 @@ export default async function PaginaLiquidaciones({ searchParams }: { searchPara
   );
   if (!puede) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las liquidaciones las ven producción, gerencia y el administrador.</div></section></>;
   const estado = sp.estado && sp.estado in ESTADOS_LIQUIDACION ? sp.estado : sp.estado === 'todas' ? 'todas' : 'abiertas';
-  let consulta = supabase.from('liquidaciones_acopio')
-    .select('id, numero, fecha, estado, moneda, total, total_kg, productor:proveedores(id, nombre, codigo)')
-    .order('numero', { ascending: false }).limit(1000);
-  if (estado === 'abiertas') consulta = consulta.in('estado', ['borrador', 'en_revision']);
-  else if (estado !== 'todas') consulta = consulta.eq('estado', estado);
-  const { data, error } = await consulta;
+  const { data, error } = await completas((d, h) => {
+    const consulta = supabase.from('liquidaciones_acopio')
+      .select('id, numero, fecha, estado, moneda, total, total_kg, productor:proveedores(id, nombre, codigo)')
+      .order('numero', { ascending: false }).range(d, h);
+    return estado === 'abiertas' ? consulta.in('estado', ['borrador', 'en_revision']) : estado !== 'todas' ? consulta.eq('estado', estado) : consulta;
+  });
   if (error && ['42P01', 'PGRST205', '42703'].includes(error.code ?? '')) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinLiquidacion /></section></>;
   const q = (sp.q ?? '').trim().toLowerCase();
   const filas = ((data ?? []) as unknown as Fila[])

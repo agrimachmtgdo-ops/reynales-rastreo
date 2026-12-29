@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { veLiquidacionAcopio } from '@/lib/perfiles';
 import { hoyBolivia } from '@/lib/reportes';
@@ -38,8 +39,8 @@ export default async function PaginaNuevaLiquidacion({ searchParams }: { searchP
   const productor = borrador?.productor.id ?? (sp.productor && UUID.test(sp.productor) ? sp.productor : null);
   const config = await leerConfiguracion(supabase);
   const { data: productores } = config?.tipo_proveedor_id
-    ? await supabase.from('proveedores').select('id, codigo, nombre, proveedores_tipos!inner(tipo_id)')
-      .eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').limit(5000)
+    ? await completas((d, h) => supabase.from('proveedores').select('id, codigo, nombre, proveedores_tipos!inner(tipo_id)')
+      .eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').order('id').range(d, h))
     : { data: [] };
   const lista = (productores ?? []) as { id: string; codigo: string; nombre: string }[];
   const hoy = hoyBolivia();
