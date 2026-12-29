@@ -1,7 +1,7 @@
 import FormularioAccion from './FormularioAccion';
 import { resolverConciliacionConteo } from './accionesConciliacionConteo';
 import { fechaHoraBo } from '@/lib/fechas';
-import { ESTADO_CONCILIACION, TIPO_CONTEO_AJUSTADO, horaEfectiva, porQueNoResuelve, type ConciliacionConteo, type TardioPosible } from '@/lib/conciliacionesConteo';
+import { ESTADO_CONCILIACION, TIPO_CONTEO_AJUSTADO, avisoTardio, horaEfectiva, porQueNoResuelve, type ConciliacionConteo, type TardioPosible } from '@/lib/conciliacionesConteo';
 import '@/app/(panel)/produccion/mezcla/mezcla.css';
 
 const k = (n: number) => Math.round(Math.abs(Number(n))).toLocaleString('es-BO');
@@ -11,16 +11,17 @@ const nombre = (c: ConciliacionConteo) => `${c.ubicacion ?? 'Sin ubicación'} ·
 function Tabla({ lista }: { lista: ConciliacionConteo[] }) {
   return (
     <div className="mz-tabla"><table>
-      <thead><tr><th>Ubicación</th><th style={{ minWidth: 130 }}>Hora efectiva</th><th style={{ minWidth: 130 }}>Hora de registro</th><th style={{ minWidth: 130 }}>Hora de corte</th><th className="num">Registrado</th><th className="num">Antes del corte</th><th className="num">Ajuste del conteo</th><th>Estado</th></tr></thead>
+      <thead><tr><th>Ubicación</th><th style={{ minWidth: 100 }}>Hora efectiva</th><th style={{ minWidth: 100 }}>Hora de registro</th><th style={{ minWidth: 100 }}>Hora de corte</th><th className="num">Registrado</th><th className="num">Antes del corte</th><th className="num">Ajuste original</th><th className="num">Tardío acumulado</th><th>Estado</th></tr></thead>
       <tbody>{lista.map((c) => { const e = ESTADO_CONCILIACION[c.estado]; return (
         <tr key={c.id}>
-          <td style={{ minWidth: 150 }}><strong>{c.ubicacion ?? '—'}</strong><small>{c.detalle}</small></td>
+          <td style={{ minWidth: 110 }}><strong>{c.ubicacion ?? '—'}</strong><small>{c.detalle}</small></td>
           <td>{horaEfectiva(c)}</td>
           <td>{fechaHoraBo(c.registrado_en)}{c.registrado_por ? <small>{c.registrado_por}</small> : null}</td>
           <td>{fechaHoraBo(c.corte)}<small>{TIPO_CONTEO_AJUSTADO[c.tipo_conteo] ?? c.tipo_conteo}</small></td>
           <td className="num">{s(c.movido_kg)}</td><td className="num">{s(c.al_corte_kg)}</td>
-          <td className="num">{s(c.ajuste_kg)}<small>Contado {k(c.contado_kg)}</small></td>
-          <td style={{ minWidth: 150 }}><span className={`mz-sello ${e?.clase ?? ''}`}>{e?.texto ?? c.estado}</span>
+          <td className="num">{s(c.ajuste_original_kg ?? c.ajuste_kg)}<small>Contado {k(c.contado_kg)}</small></td>
+          <td className="num">{c.acumulado_kg == null ? '—' : s(c.acumulado_kg)}{c.acumulado_kg != null && c.supera_ajuste ? <small>Supera el ajuste</small> : null}{c.sentido_contrario ? <small>Sentido contrario</small> : null}</td>
+          <td style={{ minWidth: 130 }}><span className={`mz-sello ${e?.clase ?? ''}`}>{e?.texto ?? c.estado}</span>
             {c.resuelto_en ? <small>{fechaHoraBo(c.resuelto_en)}{c.resuelto_por ? ` · ${c.resuelto_por}` : ''}</small> : null}{c.motivo ? <small>{c.motivo}</small> : null}</td>
         </tr>); })}</tbody>
     </table></div>
@@ -37,19 +38,20 @@ export default function ConciliacionesConteo({ lista, posibles }: { lista: Conci
       {pendientes.length > 0 ? <>
         <p className="mz-gris">Ocurrieron antes de la hora de corte y se guardaron después de ajustar el conteo. Para no descontarlos dos veces, el saldo se mantiene como lo dejó el conteo y es provisional. El conteo, el ajuste y el registro no se modifican. Cifras en kilogramos.</p>
         <Tabla lista={pendientes} />
-        <div>{pendientes.map((c) => { const no = porQueNoResuelve(c); return (
+        <div>{pendientes.map((c) => { const no = porQueNoResuelve(c), aviso = avisoTardio(c), exige = aviso !== null && c.acumulado_kg != null; return (
           <details key={c.id}>
             <summary>{no ? 'Ver' : 'Resolver'} {nombre(c)}</summary>
-            {c.supera_ajuste && <p className="mensaje-aviso">El registro tardío supera el ajuste del conteo o va en sentido contrario. Compruebe la hora real y la cantidad antes de resolver.</p>}
+            {aviso && <p className="mensaje-aviso">{aviso}</p>}
             {Math.abs(Number(c.sin_aplicar_kg)) >= 0.05 && <p className="mensaje-aviso">Faltan aplicar {k(c.sin_aplicar_kg)} kg porque los lotes ya no tienen saldo. Pida recontar.</p>}
             <div className="mz-tabla"><table><thead><tr><th>Lote</th><th className="num">Registro tardío</th><th className="num">Corrección provisional</th></tr></thead>
               <tbody>{c.lotes.map((l) => <tr key={l.lote}><td>{l.lote}</td><td className="num">{s(l.tardio_kg)}</td><td className="num">{s(l.provisional_kg)}</td></tr>)}</tbody></table></div>
             {no ? <p className="mz-gris">{no}</p> : <>
-              <FormularioAccion accion={resolverConciliacionConteo.bind(null, c.id, 'compensar')} boton="El conteo ya lo incluía" claseBoton="boton" clase="mz-form"
+              <FormularioAccion accion={resolverConciliacionConteo.bind(null, c.id, 'compensar', exige)} boton="El conteo ya lo incluía" claseBoton="boton" clase="mz-form"
                 confirmar={{ titulo: '¿El conteo ya lo incluía?', texto: `${c.ubicacion ?? 'La ubicación'} conserva su saldo actual, que deja de ser provisional.`, accion: 'Sí, ya lo incluía' }}>
-                <label className="ancho">Nota (opcional)<input name="motivo" maxLength={300} /></label>
+                {exige ? <label className="ancho">Por qué se compensa *<input name="motivo" required minLength={10} maxLength={300} /></label>
+                  : <label className="ancho">Nota (opcional)<input name="motivo" maxLength={300} /></label>}
               </FormularioAccion>
-              <FormularioAccion accion={resolverConciliacionConteo.bind(null, c.id, 'no_incluido')} boton="El conteo no lo incluía" claseBoton="boton secundario" clase="mz-form"
+              <FormularioAccion accion={resolverConciliacionConteo.bind(null, c.id, 'no_incluido', true)} boton="El conteo no lo incluía" claseBoton="boton secundario" clase="mz-form"
                 confirmar={{ titulo: '¿El conteo no lo incluía?', texto: `Se retira la corrección provisional de ${s(c.provisional_kg)} kg y el saldo de ${c.ubicacion ?? 'la ubicación'} cambia.`, accion: 'Sí, no lo incluía' }}>
                 <label className="ancho">Cómo se comprobó *<input name="motivo" required minLength={10} maxLength={300} /></label>
               </FormularioAccion>

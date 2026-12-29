@@ -20,13 +20,14 @@ create function pg_temp.pend(s uuid) returns jsonb language sql as $$ select coa
 create function pg_temp.lista(s uuid) returns jsonb language sql as $$ select coalesce(jsonb_agg(x), '[]') from jsonb_array_elements(public.conciliaciones_conteo_lista(true)) x where x ->> 'silo_id' = s::text $$;
 create function pg_temp.cuadra(s uuid) returns boolean language sql as $$ select bool_and(l.saldo_kg = (select coalesce(sum(kg), 0) from public.movimientos_lote where lote_id = l.id)) from public.lotes_producidos l where l.silo_id = s $$;
 
-insert into auth.users (email) select x || '674@reynales.test' from unnest(array['adm', 'pro', 'ger', 'pla', 'alm']) x;
+insert into auth.users (email) select x || '674@reynales.test' from unnest(array['adm', 'pro', 'rev', 'ger', 'pla', 'alm']) x;
 select id as adm from auth.users where email = 'adm674@reynales.test' \gset
 select id as pro from auth.users where email = 'pro674@reynales.test' \gset
+select id as rev from auth.users where email = 'rev674@reynales.test' \gset
 select id as ger from auth.users where email = 'ger674@reynales.test' \gset
 select id as pla from auth.users where email = 'pla674@reynales.test' \gset
 select id as alm from auth.users where email = 'alm674@reynales.test' \gset
-update public.usuarios u set activo = true, nombre = 'Persona ' || left(a.email, 3), perfiles = array[case left(a.email, 3) when 'adm' then 'administrador' when 'pro' then 'produccion' when 'ger' then 'gerencia' when 'pla' then 'planta' else 'almacen' end] from auth.users a where a.id = u.id and a.email like '%674@reynales.test';
+update public.usuarios u set activo = true, nombre = 'Persona ' || left(a.email, 3), perfiles = array[case left(a.email, 3) when 'adm' then 'administrador' when 'pro' then 'produccion' when 'rev' then 'produccion' when 'ger' then 'gerencia' when 'pla' then 'planta' else 'almacen' end] from auth.users a where a.id = u.id and a.email like '%674@reynales.test';
 insert into public.productos (nombre, tipo_material, prefijo_lote, vida_util_dias, rendimiento_teorico_kg_t) values ('Harina 674', 'terminado', 'HJ', 180, 1000) returning id as hi \gset
 insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Soya 674', 'materia_prima', 'SJ') returning id as soya \gset
 insert into public.silos (codigo, nombre, capacidad_kg) values ('S-674', 'Soya 674', 300000) returning id as s1 \gset
@@ -129,7 +130,8 @@ update public.usuarios set perfiles = '{produccion}' where id = :'pla';
 select pg_temp.como(:'pla');
 select pg_temp.verificar(pg_temp.error_de(:'compensar') like '%persona distinta%' and pg_temp.pend(:'s1') -> 0 ->> 'puede_resolver' = 'false', '3 · quien guardó el tardío no la resuelve, aunque sea de producción');
 rollback to propio;
-select pg_temp.como(:'pro');
+-- La revisa otra persona de Producción: ni quien guardó el registro ni quien aprobó el ajuste (así vale también con 20280827000100).
+select pg_temp.como(:'rev');
 select pg_temp.verificar(pg_temp.error_de(format('select public.conciliacion_conteo_resolver(%L, ''no_incluido'')', :'h')) like '%Escriba cómo se comprobó%', '3 · decir que el conteo no lo incluía exige explicarlo');
 select pg_temp.verificar(pg_temp.error_de(format('select public.corregir_movimiento_lote(%L, ''Movimiento equivocado'')', (select movimiento_id from public.conciliaciones_conteo_movs where conciliacion_id = :'h' and papel = 'compensacion' limit 1))) like '%es de una conciliación de conteo%', '3 · el contramovimiento no se corrige suelto desde Lotes');
 savepoint resolver;

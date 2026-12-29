@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { horaEfectiva, leerConciliaciones, porQueNoResuelve, ubicacionesProvisionales, type ConciliacionConteo } from '../src/lib/conciliacionesConteo.ts';
+import { avisoTardio, horaEfectiva, leerConciliaciones, porQueNoResuelve, ubicacionesProvisionales, type ConciliacionConteo } from '../src/lib/conciliacionesConteo.ts';
 
 const c = (x: Partial<ConciliacionConteo>) => ({ estado: 'pendiente', ubicacion: 'EJ-01', ...x }) as ConciliacionConteo;
 
@@ -19,6 +19,15 @@ test('dice por qué no se puede resolver', () => {
   assert.match(porQueNoResuelve(c({ puede_resolver: false, propio: true }))!, /persona distinta/);
   assert.match(porQueNoResuelve(c({ puede_resolver: false, propio: false }))!, /gerencia/);
   assert.equal(porQueNoResuelve(c({ estado: 'compensada', puede_resolver: false })), null);
+});
+test('quien aprobó el ajuste tampoco la resuelve', () => {
+  assert.match(porQueNoResuelve(c({ puede_resolver: false, propio: false, aprobo_ajuste: true }))!, /quien aprobó el ajuste/);
+});
+test('avisa si lo tardío supera el ajuste o va en sentido contrario, con las dos cifras', () => {
+  assert.equal(avisoTardio(c({ supera_ajuste: false, sentido_contrario: false, acumulado_kg: -8000, ajuste_original_kg: -10000 })), null);
+  assert.match(avisoTardio(c({ supera_ajuste: true, sentido_contrario: false, acumulado_kg: -12000, ajuste_original_kg: -10000 }))!, /−12\.000 kg\) supera el ajuste del conteo \(−10\.000 kg\).*obligatorio/);
+  assert.match(avisoTardio(c({ supera_ajuste: true, sentido_contrario: true, acumulado_kg: 12000, ajuste_original_kg: -10000 }))!, /\+12\.000 kg\) supera .* y va en sentido contrario/);
+  assert.match(avisoTardio(c({ supera_ajuste: true }))!, /supera el ajuste del conteo o va en sentido contrario/);
 });
 test('sin la migración aplicada las listas quedan vacías', async () => {
   const falta = { rpc: async () => ({ data: null, error: { code: 'PGRST202' } }) } as unknown as Parameters<typeof leerConciliaciones>[0];

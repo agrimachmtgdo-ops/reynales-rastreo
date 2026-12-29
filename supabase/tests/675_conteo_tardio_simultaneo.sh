@@ -12,11 +12,11 @@ fallo() { echo "FALLÓ: $1"; tail -n 6 "$D"/s* 2>/dev/null; exit 1; }
 select pg_temp.conteo(:'s1', 100000, 94000, now() - interval '4 hours', :'pla') as cs \gset
 select pg_temp.conteo(:'e1', 20000, 26000, now() - interval '4 hours', :'pla', now() - interval '4 hours') as ch \gset
 select pg_temp.turno(:'lin', :'tp', :'jefe', :'eq', '10 hours', '0 hours') as t2 \gset
-select 'IDS', :'pro', :'ger', :'pla', :'s1', :'e1', :'cs', :'ch', :'t', :'t2';
+select 'IDS', :'pro', :'rev', :'ger', :'pla', :'s1', :'e1', :'cs', :'ch', :'t', :'t2';
 commit;
 SQL
 } | psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$MODELO" 2> "$D/s0" | grep '^IDS' > "$D/ids" || fallo "no se pudieron preparar los datos"
-IFS='|' read -r _ PRO GER PLA S1 E1 CS CH T1 T2 < "$D/ids"
+IFS='|' read -r _ PRO REV GER PLA S1 E1 CS CH T1 T2 < "$D/ids"
 Q=(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$COPIA")
 nueva() { psql -X -q -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists \"$COPIA\"" -c "create database \"$COPIA\" template \"$MODELO\"" 2>/dev/null; }
 sesion() { # salida, usuario, consulta, espera antes de confirmar
@@ -48,7 +48,7 @@ sesion 1 "$PLA" "$(cerrar "$T1")" 1 & sleep 0.3; sesion 2 "$PLA" "$(cerrar "$T2"
 cuadra "dos turnos a la vez"; echo "ok - dos turnos tardíos a la vez: dos conciliaciones, nada se repite ni se pierde"
 # Dos personas la resuelven a la vez con decisiones opuestas: vale una sola.
 H=$("${Q[@]}" -c "select h.id from public.conciliaciones_conteo h join public.conteos_ajustados k on k.id = h.conteo_ajustado_id where k.silo_id = '$S1' order by h.id limit 1")
-sesion 1 "$PRO" "select public.conciliacion_conteo_resolver('$H', 'no_incluido', 'La tolva no había descargado')" 1 & sleep 0.3; sesion 2 "$GER" "select public.conciliacion_conteo_resolver('$H', 'compensar')" 0 & wait
+sesion 1 "$REV" "select public.conciliacion_conteo_resolver('$H', 'no_incluido', 'La tolva no había descargado')" 1 & sleep 0.3; sesion 2 "$GER" "select public.conciliacion_conteo_resolver('$H', 'compensar')" 0 & wait
 grep -q "ya fue resuelta" "$D/s2" && [ "$(saldo "$S1") $(pend "$S1")" = "80000 1/6000" ] || fallo "resolver a la vez: valía solo la primera decisión ($(saldo "$S1") $(pend "$S1"))"
 cuadra "resolver a la vez"; echo "ok - dos personas la resuelven a la vez: vale la primera, una sola vez"
 

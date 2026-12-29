@@ -8,6 +8,8 @@ export interface ConciliacionConteo {
   corte: string; contado_kg: number; sistema_kg: number; ajuste_kg: number; ajuste_en: string; ajuste_por: string | null;
   efectiva_desde: string | null; efectiva_hasta: string | null; registrado_en: string | null; registrado_por: string | null;
   movido_kg: number; al_corte_kg: number; provisional_kg: number; sin_aplicar_kg: number; supera_ajuste: boolean;
+  /** Con la migración 20280827000100; antes no llegan. */
+  ajuste_original_kg?: number | null; acumulado_kg?: number | null; sentido_contrario?: boolean; aprobo_ajuste?: boolean;
   lotes: { lote: string; tardio_kg: number; provisional_kg: number }[];
   creado_en: string; resuelto_en: string | null; resuelto_por: string | null; motivo: string | null; propio: boolean; puede_resolver: boolean;
 }
@@ -37,8 +39,20 @@ export function ubicacionesProvisionales(lista: ConciliacionConteo[]): string[] 
   return [...new Set(lista.filter((c) => c.estado === 'pendiente').map((c) => c.ubicacion ?? 'sin ubicación'))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
 }
 
+const kg = (n: number) => { const e = Math.round(Number(n)); return e === 0 ? '0' : `${e > 0 ? '+' : '−'}${Math.abs(e).toLocaleString('es-BO')}`; };
+
+/** Aviso para quien revisa cuando lo tardío supera el ajuste del conteo o va en sentido contrario. */
+export function avisoTardio(c: Pick<ConciliacionConteo, 'supera_ajuste' | 'sentido_contrario' | 'acumulado_kg' | 'ajuste_original_kg'>): string | null {
+  if (!c.supera_ajuste && !c.sentido_contrario) return null;
+  const compruebe = 'Compruebe la hora real y la cantidad antes de resolver.';
+  if (c.acumulado_kg == null) return `El registro tardío supera el ajuste del conteo o va en sentido contrario. ${compruebe}`;
+  const que = [c.supera_ajuste && 'supera el ajuste del conteo', c.sentido_contrario && 'va en sentido contrario al ajuste'].filter(Boolean).join(' y ');
+  return `Lo tardío acumulado (${kg(c.acumulado_kg)} kg) ${que} (${kg(c.ajuste_original_kg ?? 0)} kg). ${compruebe} El motivo es obligatorio.`;
+}
+
 /** Por qué quien mira no puede resolverla. */
-export function porQueNoResuelve(c: Pick<ConciliacionConteo, 'estado' | 'puede_resolver' | 'propio'>): string | null {
+export function porQueNoResuelve(c: Pick<ConciliacionConteo, 'estado' | 'puede_resolver' | 'propio' | 'aprobo_ajuste'>): string | null {
   if (c.estado !== 'pendiente' || c.puede_resolver) return null;
+  if (c.aprobo_ajuste) return 'La resuelve una persona distinta de quien aprobó el ajuste del conteo.';
   return c.propio ? 'La resuelve una persona distinta de quien guardó el registro tardío.' : 'La resuelve quien aprueba los ajustes de esta ubicación, gerencia o el administrador.';
 }
