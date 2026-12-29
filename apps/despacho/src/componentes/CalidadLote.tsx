@@ -4,6 +4,7 @@ import {
 } from '@/lib/calidad';
 import type { cargarCalidad, AnalisisLote } from '@/lib/calidadServidor';
 import Link from 'next/link';
+import { textoPropio } from '@/lib/calidadSalidas';
 import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
 import FormularioAccion from './FormularioAccion';
 import FormularioRojoFenol from './FormularioRojoFenol';
@@ -233,7 +234,7 @@ export default function CalidadLote({
   /** Parte separada por Calidad: decide con su propio análisis, no con el del lote del que salió. */
   separado?: boolean;
 }) {
-  const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
+  const { parametros, pruebas, analisis, cambios, requisitos, enlaces, propio } = calidad;
   // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
   const origenes = calidad.origenes ?? [];
   const heredado = origenes.length > 0 && !separado;
@@ -384,7 +385,8 @@ export default function CalidadLote({
           </ul>
           {puedeRegistrar && estado !== 'rechazado' && estado !== 'en_reproceso' && (
             <div className="botones-decision no-imprimir">
-              {estado !== 'liberado' && puedeLiberar && reclasificar && (
+              {estado !== 'liberado' && propio && <p className="mensaje-aviso">{textoPropio(propio)}</p>}
+              {estado !== 'liberado' && !propio && puedeLiberar && reclasificar && (
                 <details className="agregar decision-liberar decision-reclasificar" open>
                   <summary>Reclasificar a {reclasificar.clase} y liberar</summary>
                   <p className="detalle">Recomendado: la muestra cumple {reclasificar.clase}. El lote conserva su número.</p>
@@ -398,7 +400,7 @@ export default function CalidadLote({
                   </FormularioAccion>
                 </details>
               )}
-              {estado !== 'liberado' && (puedeLiberar ? (
+              {estado !== 'liberado' && !propio && (puedeLiberar ? (
                 <details className="agregar decision-liberar">
                   <summary>{reclasificar ? `Liberar como ${reclasificar.registrada}` : 'Liberar lote'}</summary>
                   <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton={naves ? 'Liberar en la nave elegida' : 'Liberar'} cancelar clase="form-ajuste">

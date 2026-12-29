@@ -7,8 +7,8 @@ import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaHoraBo } from '@/lib/fechas';
 import { contiene } from '@/lib/existencias';
-import { ESTADO_EXCEPCION, type ExcepcionCalidad } from '@/lib/calidadSalidas';
-import { lotesObjetados } from '@/lib/calidadSalidasServidor';
+import { campoDeHora, ESTADO_EXCEPCION, HORAS_EXCEPCION, textoPropio, type ExcepcionCalidad } from '@/lib/calidadSalidas';
+import { lotesObjetados, lotesPropios } from '@/lib/calidadSalidasServidor';
 import ArchivoErp from '../../erp/ArchivoErp';
 import { Chip } from '../../erp/Controles';
 import { ComoFunciona, Encabezado, FaltaMigracion } from '../../erp/Pestanas';
@@ -30,6 +30,8 @@ export default async function PaginaExcepciones({ searchParams }: { searchParams
   const [{ data, error }, objetados] = await Promise.all([supabase.rpc('calidad_excepciones_lista'), destino ? lotesObjetados(supabase, destino) : null]);
   if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as ExcepcionCalidad[]).filter((x) => contiene(q.q, x.destino, x.lote, x.solicito) && (!camion || x.asignacion_id === camion) && (!nota || x.nota_id === nota));
+  // Quien trabajó en un lote no autoriza su excepción: se dice antes de pulsar.
+  const propios = await lotesPropios(supabase, filas.filter((x) => x.puede_decidir).map((x) => x.lote_id), 'excepcion');
   const pedibles = (objetados ?? []).filter((l) => l.admite_excepcion && !l.excepcion);
   const cerrados = (objetados ?? []).filter((l) => l.cargado && !l.admite_excepcion);
   return (
@@ -39,9 +41,9 @@ export default async function PaginaExcepciones({ searchParams }: { searchParams
         <Link className="boton secundario erp-boton-link" href="/existencias">Existencias</Link>
       </Encabezado>
       <ComoFunciona>
-        <p>La excepción vale para un viaje (o una venta local) y un lote, hasta su vencimiento. No libera el lote: sigue en su estado y la salida queda marcada con excepción.</p>
-        <p>La otorga Gerencia o el administrador, nunca quien la pidió. No se edita ni se borra; se anula con motivo. Si el lote cambia de estado, deja de valer.</p>
-        <p>Un lote rechazado, en reproceso o vencido no admite excepción.</p>
+        <p>La excepción vale para un viaje (o una venta local) y un lote, 24 horas como máximo. Vencida, no sirve para cargar ni para salir. No libera el lote: sigue en su estado y la salida queda marcada con excepción.</p>
+        <p>La otorga Gerencia o el administrador, nunca quien la pidió ni quien trabajó en la producción de ese lote. No se edita ni se borra; se anula con motivo. Si el lote cambia de estado, deja de valer.</p>
+        <p>Solo cubre la falta del dictamen de Calidad. Un lote rechazado, vencido, en reproceso o con un requisito sanitario sin cumplir (informe del laboratorio, valores dentro de límite, rojo fenol o control físico) no la admite.</p>
         <p>Se pide desde el camión en Preparación y carga, o desde la venta local en Carga local.</p>
       </ComoFunciona>
       {destino && (
@@ -54,7 +56,7 @@ export default async function PaginaExcepciones({ searchParams }: { searchParams
                   {pedibles.map((l) => <option key={l.lote_id} value={l.lote_id}>{l.codigo} · {l.producto} · {l.causa}{l.cargado ? ' · ya cargado' : ''}</option>)}</select></label>
                 <label><span className="etiqueta-campo">Por qué se necesita <Req /></span><textarea name="motivo" required minLength={10} maxLength={500} rows={3} /></label>
               </FormularioAccion>)}
-          {nota && <p className="ayuda">En venta local la excepción solo tiene efecto con «Calidad obligatoria» encendida. Apagada, lo no liberado no se carga ni sale.</p>}
+          {nota && <p className="ayuda">En venta local la excepción solo se usa con «Calidad obligatoria» encendida. Apagada, lo no liberado no se carga ni sale.</p>}
           <AvisoLotes titulo="Sin excepción posible" objeciones={cerrados} />
         </section>
       )}
@@ -78,19 +80,20 @@ export default async function PaginaExcepciones({ searchParams }: { searchParams
               {x.condiciones && <><dt>Condiciones</dt><dd>{x.condiciones}</dd></>}
               {(x.referencia || x.evidencia) && <><dt>Respaldo</dt><dd>{x.referencia}{x.referencia && x.evidencia ? ' · ' : ''}{x.evidencia ? <a href={`${RUTA}/archivo/${x.id}`} target="_blank" rel="noreferrer">Documento</a> : null}</dd></>}
               {x.vence_en && <><dt>Vale hasta</dt><dd>{fechaHoraBo(x.vence_en)}</dd></>}
+              {x.estado === 'sin_efecto' && <><dt>Sin efecto</dt><dd>El lote cambió de estado o le falta un requisito sanitario.</dd></>}
               {x.usada_en && <><dt>Salió</dt><dd>{fechaHoraBo(x.usada_en)}</dd></>}
               {x.anulada_en && <><dt>Anuló</dt><dd>{x.anulo ?? 'Sin identificar'} · {fechaHoraBo(x.anulada_en)} · {x.motivo_anulacion}</dd></>}
             </dl>
             {x.puede_decidir && (
               <>
-                <details className="agregar"><summary>Otorgar</summary>
+                {propios.has(x.lote_id) ? <p className="mensaje-aviso">{textoPropio(propios.get(x.lote_id)!, 'excepcion')}</p> : <details className="agregar"><summary>Otorgar</summary>
                   <FormularioAccion accion={otorgarExcepcion.bind(null, x.id)} boton="Otorgar la excepción" clase="formulario-salida">
                     <label><span className="etiqueta-campo">Motivo <Req /></span><textarea name="motivo" required minLength={10} maxLength={500} rows={2} /></label>
                     <label><span className="etiqueta-campo">Condiciones <Req /></span><textarea name="condiciones" required minLength={5} maxLength={500} rows={2} /></label>
-                    <label><span className="etiqueta-campo">Vale hasta (siete días como máximo) <Req /></span><input type="datetime-local" name="vence_en" required /></label>
+                    <label><span className="etiqueta-campo">Vale hasta ({HORAS_EXCEPCION} horas como máximo) <Req /></span><input type="datetime-local" name="vence_en" required max={campoDeHora(new Date(Date.now() + HORAS_EXCEPCION * 3_600_000).toISOString())} /></label>
                     <ArchivoErp carpeta="excepciones-calidad" nombre="evidencia" etiqueta="Documento" ayuda="Adjunte el documento o escriba su referencia." />
                     <label><span className="etiqueta-campo">Referencia del documento</span><input name="referencia" maxLength={200} /></label>
-                  </FormularioAccion></details>
+                  </FormularioAccion></details>}
                 <details className="agregar"><summary>Rechazar</summary>
                   <FormularioAccion accion={rechazarExcepcion.bind(null, x.id)} boton="Rechazar" claseBoton="boton secundario" clase="formulario-salida">
                     <label><span className="etiqueta-campo">Motivo <Req /></span><textarea name="motivo" required minLength={10} maxLength={500} rows={2} /></label></FormularioAccion></details>

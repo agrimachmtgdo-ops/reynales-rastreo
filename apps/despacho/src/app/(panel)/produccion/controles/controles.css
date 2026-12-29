@@ -9,3 +9,5 @@
 .cp-antes p, .cp-personas p { margin: 6px 0 0; }
 .cp-personas li { padding-bottom: var(--e10, 10px); border-bottom: 1px solid var(--borde); }
 .cp-cargos { margin-top: var(--e16, 16px); padding-top: var(--e12, 12px); border-top: 1px solid var(--borde); }
+/* Titular y suplente: cada designación es un formulario aparte. */
+.cp-cargos ~ .formulario-linea + .formulario-linea { margin-top: 16px; }

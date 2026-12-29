@@ -286,16 +286,6 @@ export async function alternarParametro(parametroId: string, activo: boolean, _?
   return { ok: true, mensaje: activo ? 'Parámetro activado.' : 'Parámetro quitado de la plantilla.' };
 }
 
-/** ADMINISTRADOR: activa o quita el bloqueo de carga de lotes no liberados o vencidos (B3). */
-export async function fijarBloqueoLotes(valor: boolean, _?: Resultado | null, __?: FormData): Promise<Resultado> {
-  const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_lotes_bloquear_no_liberado', { p_valor: valor });
-  if (error) return { ok: false, mensaje: mensajeError(error) };
-  revalidatePath('/lotes', 'layout');
-  revalidatePath('/almacen', 'layout');
-  return { ok: true, mensaje: valor ? 'Bloqueo activo: no se cargan lotes no liberados ni vencidos.' : 'Modo alerta: se pueden cargar, con alerta en la misión.' };
-}
-
 /** Último bulto con su peso real: pedir la baja de lo que sobra, conciliar o anular la declaración. Las reglas viven en la base. */
 async function sobreUltimoSaco(rpc: 'saco_pedir_ajuste' | 'saco_conciliar' | 'saco_anular', datos: Record<string, unknown>, ok: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();

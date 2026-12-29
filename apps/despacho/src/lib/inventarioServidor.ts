@@ -28,9 +28,9 @@ export async function cargarDisponibles(supabase: Cliente, productoId: string | 
     .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, estado, saldo_unidades, saldo_kg, nave, producto:productos(nombre)')
     .eq('clase', 'terminado').gt('saldo_kg', 0).limit(500);
   const delPedido = productoId ? [productoId, ...(variantes ?? []).map((v) => v.id)] : [];
-  const [{ data }, { data: cfg }, libres, calidad, ultimos] = await Promise.all([
+  const [{ data }, { data: politica }, libres, calidad, ultimos] = await Promise.all([
     consulta,
-    supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
+    supabase.rpc('exi_politica_ver'),
     libresParaCargar(supabase, asignacionId),
     // Qué objeta Calidad de cada lote, qué falta y si tiene excepción para este camión.
     lotesObjetados(supabase, { asignacion: asignacionId }),
@@ -40,5 +40,5 @@ export async function cargarDisponibles(supabase: Cliente, productoId: string | 
     .map((l) => ({ ...l, producto_nombre: l.producto?.nombre ?? '', ...libres(l.id) })));
   // Liberados primero; dentro de cada grupo, por vencimiento.
   lotes.sort((a, b) => Number(b.estado === 'liberado') - Number(a.estado === 'liberado'));
-  return { lotes, bloqueo: (cfg as { valor: unknown } | null)?.valor === true, delPedido, calidad, ultimos };
+  return { lotes, bloqueo: (politica as { calidad_obligatoria?: boolean } | null)?.calidad_obligatoria === true, delPedido, calidad, ultimos };
 }

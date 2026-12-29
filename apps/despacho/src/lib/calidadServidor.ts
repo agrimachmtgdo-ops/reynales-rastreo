@@ -1,6 +1,7 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import type { Parametro } from '@/lib/calidad';
+import { lotesPropios } from '@/lib/calidadSalidasServidor';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -35,13 +36,15 @@ export interface Requisito { requisito: string; cumple: boolean; exige_motivo: b
 export async function cargarCalidad(supabase: Cliente, loteId: string, productoId: string) {
   const selPruebas = 'id, lote_id, resultado, fotos, nota, creado_en, usuario:usuarios!pruebas_rojo_fenol_registrado_por_fkey(nombre)';
   const selAnalisis = 'id, lote_id, tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, fuera_limite, fuera_rechazo, archivos, nota, creado_en, usuario:usuarios!analisis_lote_registrado_por_fkey(nombre)';
-  const [{ data: parametros }, { data: cambios }, { data: requisitos }, { data: origenesDatos }] = await Promise.all([
+  const [{ data: parametros }, { data: cambios }, { data: requisitos }, { data: origenesDatos }, propios] = await Promise.all([
     supabase.from('parametros_analisis').select('*').eq('producto_id', productoId).order('orden').order('nombre'),
     supabase.from('cambios_estado_lote').select('id, estado_anterior, estado_nuevo, motivo, automatico, creado_en, tipo, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre), producto_anterior:productos!cambios_estado_lote_producto_anterior_id_fkey(nombre), producto_nuevo:productos!cambios_estado_lote_producto_nuevo_id_fkey(nombre)')
       .eq('lote_id', loteId).order('creado_en', { ascending: false }),
     supabase.rpc('requisitos_liberar', { p_lote: loteId }),
     // Sacos envasados desde silo: heredan la calidad de su lote de silo (sin la migración 20280229000100, ninguno).
     supabase.rpc('origenes_silo_lote', { p_lote: loteId }),
+    // Si quien mira trabajó en este lote, no lo libera: se avisa antes de pulsar.
+    lotesPropios(supabase, [loteId]),
   ]);
   const origenes = (origenesDatos ?? []) as OrigenSilo[];
   const codigoDe = new Map(origenes.map((o) => [o.id, o.codigo]));
@@ -69,6 +72,7 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
     cambios: (cambios ?? []) as unknown as CambioEstado[],
     requisitos: (requisitos ?? []) as Requisito[],
     origenes,
+    propio: propios.get(loteId) ?? null,
     enlaces,
   };
 }

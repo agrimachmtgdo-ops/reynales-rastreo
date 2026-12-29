@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { antiguedad, campoDeHora, horaDeCampo, salidaDeFormulario, textoObjecion, type ObjecionLote } from '../src/lib/calidadSalidas.ts';
+import { antiguedad, avisosDe, campoDeHora, horaDeCampo, pasaDelPlazo, salidaDeFormulario, textoObjecion, textoPropio, type ObjecionLote } from '../src/lib/calidadSalidas.ts';
 import { puedeAbrir } from '../src/lib/accesoPantallas.ts';
 import type { Permisos } from '../src/lib/perfiles.ts';
 
@@ -22,6 +23,28 @@ test('el aviso dice qué lote, en qué estado, qué falta y si hay excepción', 
   assert.match(textoObjecion(objecion({ excepcion: { numero: 7, estado: 'solicitada', vence_en: null } })), /espera la decisión de Gerencia/);
   assert.match(textoObjecion(objecion({ causa: 'rechazado', admite_excepcion: false })), /No admite excepción/);
   assert.deepEqual([null, 0, 1, 6].map(antiguedad), ['', 'de hoy', 'hace 1 día', 'hace 6 días']);
+});
+
+test('una excepción vale 24 horas como máximo', () => {
+  const ahora = Date.parse('2027-01-05T12:00:00Z');
+  assert.equal(pasaDelPlazo('2027-01-06T12:00:00Z', ahora), false);
+  assert.equal(pasaDelPlazo('2027-01-06T12:01:00Z', ahora), true);
+});
+
+test('avisa antes de pulsar que nadie libera lo suyo, y antes de designar qué falta', () => {
+  const p = { lote_id: uuid(1), motivo: 'fue jefe del turno que lo produjo', quien: 'Persona Dos (suplente de Calidad)' };
+  assert.equal(textoPropio(p), 'Usted fue jefe del turno que lo produjo: no puede liberarlo. Puede hacerlo Persona Dos (suplente de Calidad).');
+  assert.match(textoPropio(p, 'dictaminar'), /no puede dictaminarlo/);
+  assert.match(textoPropio(p, 'excepcion'), /no puede otorgar su excepción/);
+  const c = [{ id: uuid(2), nombre: 'Persona Dos', cargo: null, avisos: [] }];
+  assert.deepEqual(avisosDe(c, uuid(2)), []);
+  assert.equal(avisosDe(null, uuid(2)), null, 'sin lectura no se afirma que no hay avisos');
+});
+
+test('una sola pantalla enciende el control: Lotes solo lo lee', () => {
+  const lee = (r: string) => readFileSync(new URL(`../src/${r}`, import.meta.url), 'utf8');
+  for (const r of ['app/(panel)/lotes/page.tsx', 'app/(panel)/lotes/acciones.ts', 'lib/inventarioServidor.ts']) assert.doesNotMatch(lee(r), /lotes_bloquear_no_liberado/, r);
+  assert.match(lee('app/(panel)/lotes/page.tsx'), /exi_politica_ver/);
 });
 
 test('una salida ocurrida pide hora real, responsable y motivo; la evidencia puede faltar', () => {

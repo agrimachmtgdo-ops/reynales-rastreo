@@ -46,7 +46,8 @@ import { avisoPrincipal, balanceHise, diferenciaFisica, existenciasHise, filasEq
 import type { SiloComprobado } from '@/lib/origenProduccion';
 import AbastecimientoHise from './hise/AbastecimientoHise';
 import type { Abastecimiento, OrigenSoya } from '@/lib/origenSoya';
-import { BalanceMasaHise, ConsumosHise, EncabezadoHise, ExistenciasHise, ExtrusorasHise, HisExtHise, ObservacionesHise } from './hise/BloquesHise';
+import { lotesPropios } from '@/lib/calidadSalidasServidor';
+import { BalanceMasaHise, ConsumosHise, EncabezadoHise, ExistenciasHise, ExtrusorasHise, HisExtHise, lotesPorDictaminar, ObservacionesHise } from './hise/BloquesHise';
 import VistaPreviaCorreccion from './hise/VistaPreviaCorreccion';
 import { estadoSilo } from '@/lib/origenSoya';
 import type { MaximosTurno } from '@/lib/previaCorreccion';
@@ -166,6 +167,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     ? await Promise.all([supabase.rpc('turno_revision_ver', { p_turno: t.id }), supabase.rpc('produccion_calculada_comprobada')])
     : [{ data: null }, { data: null }];
   const hise = (rh as RevisionHise | null)?.aplica ? (rh as RevisionHise) : null;
+  // Quien trabajó en un lote de HIS-EXT no lo dictamina: se avisa antes de pulsar.
+  const propiosHis = await lotesPropios(supabase, hise ? lotesPorDictaminar(hise).map((l) => l.lote_id!) : [], 'dictaminar');
   // Origen de la soya por silo y lote. Sin la migración, no se muestra el bloque.
   // Tiempo posible de cada extrusora. Sin la migración, la tarjeta sigue como estaba y no se ofrece la vista previa.
   const [{ data: osoya }, { data: abast }, { data: maxi }] = hise
@@ -553,7 +556,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
               <ConsumosHise v={hise} turnoId={t.id} fecha={t.fecha} />
               {origenSoya && <AbastecimientoHise turnoId={t.id} v={origenSoya} ab={abast as Abastecimiento | null} pendienteHisKg={pendienteHis(hise)} produccionKg={producido.kg}
                 comprobadaKg={comprobada && fisica ? producido.kg : null} rendimiento={masa.rendimientoPct} balance={{ texto: TEXTO_BALANCE[masa.estado].sello, clase: TEXTO_BALANCE[masa.estado].clase }} />}
-              <HisExtHise v={hise} turnoId={t.id} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
+              <HisExtHise v={hise} turnoId={t.id} propios={propiosHis} jefe={jefe} devolver={pideDevolver ? { href: hrefDevolver } : null} />
               {maximos && t.estado === 'cerrado' && permisos.operaPlanta && <VistaPreviaCorreccion key={`${t.correccion_hasta}`} turnoId={t.id} equipos={maximos.equipos} hisPendiente={pendienteHis(hise) > 0} enCorreccion={correccion} soya={tramoUnico(origenSoya)} />}
               <ExistenciasHise v={hise} turnoId={t.id} puedeEnvasar={permisos.operaPlanta} pasos={existenciasHise(hise, producido.kg, comprobados, conControl)} />
               <BalanceMasaHise b={masa} estimado={estimado} tolerancia={tolPct} mermas={mermasHise} />

@@ -1,4 +1,4 @@
-/** Calidad obligatoria y salidas sin autorización: lo que entrega la base (20280820000100) y cómo se dice en pantalla. */
+/** Calidad obligatoria y salidas sin autorización: lo que entrega la base (20280820000100 y 20280825000100) y cómo se dice en pantalla. */
 
 export interface ExcepcionVigente { numero: number; estado: 'otorgada' | 'solicitada'; vence_en: string | null }
 /** Un lote con saldo que Calidad objeta, antes de cargarlo (calidad_lotes_por_cargar). */
@@ -13,7 +13,7 @@ export type ObjecionLote = Pick<LotePorCargar, 'causa' | 'falta' | 'admite_excep
 export const comoObjecion = (l: LoteAntesDeSalir): ObjecionLote => ({ ...l, codigo: l.lote });
 
 export interface Activacion {
-  encendido: boolean; interruptor_anterior: boolean; puede_encender: boolean; enciende: boolean;
+  encendido: boolean; puede_encender: boolean; enciende: boolean;
   detenidos: { asignacion_id: string; mision: string; placa: string | null; cerrada: boolean; lotes: string[] }[];
   revisiones: { ok: boolean; exige: boolean; texto: string }[];
 }
@@ -28,7 +28,7 @@ export interface ExcepcionCalidad {
 }
 export const ESTADO_EXCEPCION: Record<ExcepcionCalidad['estado'], { texto: string; tono: 'ok' | 'espera' | 'error' | 'neutral' }> = {
   solicitada: { texto: 'Por decidir', tono: 'espera' }, otorgada: { texto: 'Vigente', tono: 'ok' }, usada: { texto: 'Salió con excepción', tono: 'neutral' }, vencida: { texto: 'Vencida', tono: 'error' },
-  sin_efecto: { texto: 'Sin efecto: el lote cambió', tono: 'error' }, rechazada: { texto: 'Rechazada', tono: 'neutral' }, anulada: { texto: 'Anulada', tono: 'neutral' },
+  sin_efecto: { texto: 'Sin efecto', tono: 'error' }, rechazada: { texto: 'Rechazada', tono: 'neutral' }, anulada: { texto: 'Anulada', tono: 'neutral' },
 };
 
 export interface SalidaPorRegularizar {
@@ -60,6 +60,22 @@ export function horaDeCampo(valor: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) || campoDeHora(d.toISOString()) !== `${m[1]}T${m[2]}` ? null : d.toISOString();
 }
 export const campoDeHora = (iso: string | null | undefined): string => (iso ? new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 16) : '');
+
+/** Una excepción vale 24 horas como máximo. La base lo vuelve a comprobar. */
+export const HORAS_EXCEPCION = 24;
+export const pasaDelPlazo = (iso: string, ahora = Date.now()) => Date.parse(iso) > ahora + HORAS_EXCEPCION * 3_600_000;
+
+/** Nadie libera su propia producción (calidad_mis_lotes): en qué participó quien mira y quién sí puede. */
+export interface LotePropio { lote_id: string; motivo: string; quien: string }
+export function textoPropio(p: LotePropio, que: 'liberar' | 'dictaminar' | 'excepcion' = 'liberar'): string {
+  const accion = { liberar: 'liberarlo', dictaminar: 'dictaminarlo', excepcion: 'otorgar su excepción' }[que];
+  return `Usted ${p.motivo}: no puede ${accion}. Puede hacerlo ${p.quien}.`;
+}
+
+/** Qué le falta y qué conflicto tendría cada persona antes de designarla (calidad_candidatos). */
+export interface CandidatoCalidad { id: string; nombre: string; cargo: string | null; avisos: { tipo: 'falta' | 'conflicto' | 'aviso'; texto: string }[] }
+/** Null si no se pudo leer: no significa «sin avisos». */
+export const avisosDe = (candidatos: CandidatoCalidad[] | null, id: string) => candidatos?.find((c) => c.id === id)?.avisos ?? null;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 /** Lo que envía el formulario de una salida ya ocurrida. */

@@ -67,6 +67,7 @@ export default function CargarDesdeInventario({
   /** Producto de la misión y sus variantes; vacío si la misión no tiene producto. */
   delPedido: string[];
   hoy: string;
+  /** Solo si no se pudo leer lo que objeta Calidad: con `calidad`, decide su `impide` (que ya cuenta la excepción). */
   bloqueo: boolean;
   /** Lo que Calidad objeta de cada lote (null si la base aún no lo entrega). */
   calidad?: LotePorCargar[] | null;
@@ -247,12 +248,12 @@ export default function CargarDesdeInventario({
             </button>
           )}
           {!auto && objecion ? (
-            <AvisoLotes titulo={bloqueo || objecion.impide ? 'No se puede cargar' : objecion.excepcion?.estado === 'otorgada' ? 'Se carga con excepción de Gerencia' : 'Sin liberar por Calidad: consulte antes de cargar'}
-              objeciones={[{ ...objecion, impide: bloqueo || objecion.impide }]} excepcion={excepcion} />
+            <AvisoLotes titulo={objecion.impide ? 'No se puede cargar' : objecion.excepcion?.estado === 'otorgada' ? 'Se carga con excepción de Gerencia' : 'Sin liberar por Calidad: consulte antes de cargar'}
+              objeciones={[objecion]} excepcion={excepcion} />
           ) : !auto && problema && (
             <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
               El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
-              {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
+              {bloqueo ? ' «Calidad obligatoria» está encendida: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
             </p>
           )}
         </fieldset>

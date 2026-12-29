@@ -3,9 +3,9 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { mensajeError } from '@/lib/errores';
-import { horaDeCampo } from '@/lib/calidadSalidas';
+import { horaDeCampo, pasaDelPlazo } from '@/lib/calidadSalidas';
 
-/** Excepción de Gerencia por viaje (o venta local) y lote. Las reglas y permisos viven en la base (20280820000100). */
+/** Excepción de Gerencia por viaje (o venta local) y lote. Las reglas y permisos viven en la base (20280820000100 y 20280825000100). */
 const texto = (f: FormData, k: string) => { const v = f.get(k); return typeof v === 'string' && v.trim() ? v.trim() : null; };
 
 async function llamar(rpc: string, args: Record<string, unknown>, ok: string): Promise<Resultado> {
@@ -24,6 +24,7 @@ export async function pedirExcepcion(destino: { asignacion: string } | { nota: s
 export async function otorgarExcepcion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const vence = horaDeCampo(texto(f, 'vence_en'));
   if (!vence) return { ok: false, mensaje: 'Escriba hasta cuándo vale.', campo: 'vence_en' };
+  if (pasaDelPlazo(vence)) return { ok: false, mensaje: 'La excepción vale 24 horas como máximo.', campo: 'vence_en' };
   return llamar('calidad_excepcion_decidir', { p_id: id, p_otorga: true, p: { motivo: texto(f, 'motivo'), condiciones: texto(f, 'condiciones'), referencia: texto(f, 'referencia'), evidencia: texto(f, 'evidencia'), vence_en: vence } },
     'Excepción otorgada para este viaje y este lote. El estado del lote no cambió.');
 }

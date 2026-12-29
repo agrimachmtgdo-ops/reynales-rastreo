@@ -6,6 +6,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { CARGOS_CALIDAD, type CargoCalidad } from '@/lib/calidadSalidas';
+import SelectorCalidad from '@/componentes/SelectorCalidad';
+import { candidatosCalidad } from '@/lib/calidadSalidasServidor';
 import { asignarCargo, autorizarCalidad, fijarControl, fijarValorControl } from './acciones';
 
 import './controles.css';
@@ -35,6 +37,7 @@ export default async function PaginaControles() {
   const historia = permisos.esAdmin ? await supabase.rpc('calidad_cargos_historia') : null;
   // Sin la migración 20280820000100 no hay cargos y la lista queda como antes.
   const cargos = historia && !historia.error && Array.isArray(historia.data) ? historia.data as CargoCalidad[] : null;
+  const candidatos = permisos.esAdmin ? await candidatosCalidad(supabase) : null;
   const controles = (data ?? []) as Control[];
   const esAdmin = permisos.esAdmin;
   // Sin la migración 20280812000100 no vienen y no se muestran.
@@ -80,18 +83,18 @@ export default async function PaginaControles() {
             <li key={p.id}><p><strong>{p.nombre}</strong>{p.cargo ? ` · ${CARGOS_CALIDAD[p.cargo as keyof typeof CARGOS_CALIDAD] ?? p.cargo}` : ''} <span className="sf-gris">desde el {fecha(p.desde!)}: «{p.motivo}»</span></p>
               <FormularioAccion accion={autorizarCalidad.bind(null, false)} boton="Retirar" claseBoton="boton secundario" clase="formulario-linea"><input type="hidden" name="usuario" value={p.id} /><label>Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion></li>))}</ul>}
           {libres.length > 0 && <FormularioAccion accion={autorizarCalidad.bind(null, true)} boton="Autorizar" clase="formulario-linea">
-            <label>Persona<select name="usuario" required defaultValue=""><option value="" disabled>Elija</option>{libres.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+            <SelectorCalidad etiqueta="Persona" nombre="usuario" personas={libres} candidatos={candidatos} />
             <label>Motivo<input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Responsable de Calidad de la planta" /></label>
           </FormularioAccion>}
           {cargos && (
             <>
               <h3 className="cp-cargos">Titular y suplente de Calidad</h3>
-              <p>Hay una sola persona por cargo. Los dos cargos hacen falta para encender «Calidad obligatoria» en Existencias. Para reemplazar a alguien, primero retírelo.</p>
+              <p>Hay una sola persona por cargo. Los dos cargos hacen falta para encender «Calidad obligatoria» en Existencias. Para reemplazar a alguien, primero retírelo. Nadie libera ni dictamina un lote en cuya producción trabajó, aunque tenga el cargo.</p>
               {(Object.keys(CARGOS_CALIDAD) as (keyof typeof CARGOS_CALIDAD)[]).map((c) => {
                 const actual = autorizadas.find((p) => p.cargo === c);
                 return actual ? <p key={c}><strong>{CARGOS_CALIDAD[c]}:</strong> {actual.nombre}</p> : (
                   <FormularioAccion key={c} accion={asignarCargo.bind(null, c)} boton={`Designar ${CARGOS_CALIDAD[c].toLowerCase()}`} clase="formulario-linea">
-                    <label>{CARGOS_CALIDAD[c]}<select name="usuario" required defaultValue=""><option value="" disabled>Elija</option>{personas.filter((p) => !p.cargo).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+                    <SelectorCalidad etiqueta={CARGOS_CALIDAD[c]} nombre="usuario" personas={personas.filter((p) => !p.cargo)} candidatos={candidatos} />
                     <label>Motivo<input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Designación de Gerencia" /></label>
                   </FormularioAccion>);
               })}
