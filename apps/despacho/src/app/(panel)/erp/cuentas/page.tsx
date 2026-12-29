@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completas } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { CLASES_FIRMA, ESTADOS_CAJA, TIPOS_MOV_BANCO, avisoCobertura, hoyLaPaz, leerYo, leerYoCaja, leerYoVentas, nombreCuenta, num, type CuentaPropia } from '@/lib/erp';
@@ -173,10 +174,12 @@ export default async function PaginaCuentas({ searchParams }: {
   const comprobar = comprobacion((concil.data ?? []) as Concil[], (arqueosR.data ?? []) as Arqueo[]);
   const enCurso = firmas.filter((f) => ['pago', 'cobro', 'cambio', 'saldo_inicial', 'rendicion', 'arqueo'].includes(f.clase));
   let movs: Movimiento[] = [];
+  let eMovs: { message: string; code?: string } | null = null;
   if (sel) {
     const desde = dias === 'todo' ? null : (() => { const d = new Date(`${hoy}T12:00:00`); d.setDate(d.getDate() - Number(dias)); return d.toISOString().slice(0, 10); })();
-    const { data } = await supabase.rpc('erp_movimientos_cuenta', { p_cuenta: sel.id, p_desde: desde, p_hasta: null });
-    movs = ((data ?? []) as Movimiento[]).slice().reverse();
+    const { data, error: e } = await completas<Movimiento>((d, h) => supabase.rpc('erp_movimientos_cuenta', { p_cuenta: sel.id, p_desde: desde, p_hasta: null }).range(d, h));
+    movs = (data ?? []).slice().reverse();
+    eMovs = e;
   }
 
   return (
@@ -191,7 +194,7 @@ export default async function PaginaCuentas({ searchParams }: {
         <p>El saldo de cada cuenta se arma con su saldo inicial aprobado, los cobros confirmados, los pagos hechos, los traspasos, los cargos del banco y, en caja, los gastos de caja chica y los ajustes de arqueo. El efectivo cobrado entra a la caja marcada para cobros.</p>
         <p>El cambio de dólares lo decide el Gerente General (banco o casa de cambio). Al hacerse se anota el tipo de cambio real; la diferencia con el oficial del día queda como diferencia de cambio.</p>
       </ComoFunciona>
-      <Resultado ok={ok} error={error ?? (eTrs ? mensajeLectura('los traspasos', eTrs) : undefined)} />
+      <Resultado ok={ok} error={error ?? (eTrs ? mensajeLectura('los traspasos', eTrs) : eMovs ? mensajeLectura('los movimientos de la cuenta', eMovs) : undefined)} />
       {cobertura && <p className="mensaje-aviso" role="status">{cobertura}</p>}
 
       <section className="erp-tarjeta erp-tarjeta-tabla">

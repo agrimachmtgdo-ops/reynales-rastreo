@@ -49,6 +49,8 @@ construir() {
 }
 # La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
 TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+# Finanzas 07 ajusta funciones de tesorería y del consolidado: va al final de la lista.
+TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

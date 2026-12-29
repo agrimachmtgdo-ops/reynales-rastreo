@@ -99,6 +99,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280731000100_silos_espacio_planificacion.sql ]] && continue
   # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
   [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
+  # Finanzas 07 (saldos al corte y cobros simultáneos): cambia funciones de tesorería y del consolidado; va al final, con su prueba.
+  [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3648,6 +3650,23 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
 bash tests/640_turnos_correccion_estructural.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Finanzas 07: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280817000100_finanzas_saldos_al_corte (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.finanzas_07_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280817000100_finanzas_saldos_al_corte.sql
+"${PSQL[@]}" -d "$DB" -f tests/654_finanzas_saldos_al_corte.sql
+bash tests/655_cobros_simultaneos.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/656_finanzas_perfiles_sin_importes.sql
+for t in 568_f2_apertura_consolidacion 583_f7_prevision_prestamos; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280817000100_finanzas_saldos_al_corte.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.finanzas_07_antes" - || { echo "FALLÓ: la reversión de Finanzas 07 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('erp__movimientos', 'fin__partidas', 'fin__movimientos_tercero', 'erp__cierre_paquete', 'erp_cobro_rechazar',
+    'erp__aplicar_cobros', 'erp__aplicar_anticipos', 'erp__liberar_exceso', 'fin__aplicaciones') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280817000100_finanzas_saldos_al_corte.sql
+"${PSQL[@]}" -d "$DB" -f tests/654_finanzas_saldos_al_corte.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
