@@ -181,7 +181,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
 
       {borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta />}
       {controles && <ControlesCierre turnoId={id} c={controles} envasadoKg={r.envasadoKg} bolsas={r.sacos} hh={Number(hhT ?? 0)} />}
-      {hisExt && <HisExtDelTurno turnoId={id} v={hisExt} />}
+      {hisExt && <div id="his-ext"><HisExtDelTurno turnoId={id} v={hisExt} /></div>}
       <SinPendientes turnoId={id}>
         <CierreConCola turnoId={id} titulo={tituloTurno(t)} datos={datos}
           aditivos={linea ? <IngredientesCierre turnoId={id} v={linea} faltan={faltanAditivos} /> : harina ? (

@@ -91,14 +91,14 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280730000100_conteo_registros_tardios.sql ]] && continue
   # Respaldo de ajustes, vaciado y corte: redefine una regla de los registros tardíos; va después, con su prueba.
   [[ "$f" == *20280801000100_respaldo_ajustes_vaciado_corte.sql ]] && continue
-  # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
-  [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
   # Existencias en silos de harina: consulta que lee los conteos y controles físicos; va después de ellos, con su prueba.
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
   [[ "$f" == *20280722000100_envasado_horarios.sql ]] && continue
   # Espacio en silos para la planificación: lee los ensayos y los conteos; va al final, con su prueba.
   [[ "$f" == *20280731000100_silos_espacio_planificacion.sql ]] && continue
+  # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
+  [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3630,6 +3630,8 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
+echo "→ guardia de seguridad (base de prueba)"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Corrección estructural de turnos (etapa 02-B): aplica, prueba también dos declaraciones a la vez, revierte (la base queda igual) y vuelve a aplicar.
 echo "→ 20280812000100_turnos_correccion_estructural (con reversión)"
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.turnos_02b_antes"
@@ -3640,7 +3642,6 @@ for t in 594_his_ext_por_registro 596_his_ext_provisional 613_revision_turno_his
 "${PSQL[@]}" -d "$DB" -f revertir/20280812000100_turnos_correccion_estructural.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.turnos_02b_antes" - || { echo "FALLÓ: la reversión de la corrección estructural no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
-echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

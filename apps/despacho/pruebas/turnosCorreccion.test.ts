@@ -78,5 +78,5 @@ test('trazabilidad: la constancia nueva dice silo y lote; la antigua con el silo
 test('con un conteo físico abierto no se muestra el saldo compartido', () => {
   const v = { aplica: true, saldo_kg: 4900, registrado_kg: 0, pendiente_kg: 4900 };
   assert.equal(cuentaHisExt({ ...v, fondo: [lote({ saldo_kg: 3000 }), lote({ saldo_kg: 1900 })] })[0]!.kg, 4900);
-  assert.ok(!cuentaHisExt({ ...v, fondo: [lote({})] }).some((x) => x.etiqueta === 'Saldo compartido'));
+  assert.deepEqual(cuentaHisExt({ ...v, fondo: [lote({})] }), []);
 });

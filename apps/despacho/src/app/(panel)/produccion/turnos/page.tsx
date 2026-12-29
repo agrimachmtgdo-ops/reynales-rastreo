@@ -325,12 +325,14 @@ function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false, porDe
     switch (x.estado as EstadoLista) {
       case 'abierto': return { texto: 'Abierto', clase: 'verde' };
       case 'vencido': return { texto: 'Sin cerrar', clase: 'rojo' };
-      case 'por_aprobar': return porDiaPendiente ? null : porDeclarar ? { texto: 'Falta declarar', clase: 'rojo' } : { texto: 'Por aprobar', clase: 'oro' };
+      case 'por_aprobar': return porDiaPendiente ? null : { texto: 'Por aprobar', clase: 'oro' };
       case 'en_correccion': return { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' };
       case 'aprobado': return { texto: conMotivo ? 'Aprobado · con motivo' : 'Aprobado', clase: 'verde' };
     }
   })();
   const cero = (kg: number) => kg === 0 && (estimado || abierto);
+  // Falta declarar: todavía no se puede aprobar.
+  const pastilla: Estado | null = estado && porDeclarar && x.estado === 'por_aprobar' ? { texto: 'Falta declarar', clase: 'rojo' } : estado;
   return (
     <div className={`t4-fila t4-turno${x.estado === 'por_aprobar' && !porDiaPendiente ? ' por-aprobar' : ''}${x.estado === 'vencido' ? ' vencido' : ''}`} role="row">
       <span role="cell" data-etiqueta="Turno" className="t4-nombre">
@@ -360,7 +362,7 @@ function Fila({ x, permisos, tol, cierreDia, linea, horometroRojo = false, porDe
       </span>
       <span role="cell" data-etiqueta="Estado" className="t4-estado">
         {horometroRojo && x.estado !== 'aprobado' && <Pildora e={{ texto: 'Horómetro mayor al turno', clase: 'rojo' }} />}
-        {estado ? <Pildora e={estado} /> : <small>Se aprueba con el día</small>}
+        {pastilla ? <Pildora e={pastilla} /> : <small>Se aprueba con el día</small>}
         <span className="t4-accion">
           {porDiaPendiente ? null : <Principal x={x} permisos={permisos} />}
           <Link href={destino} className="t4-ir" aria-hidden="true" tabIndex={-1}>›</Link>

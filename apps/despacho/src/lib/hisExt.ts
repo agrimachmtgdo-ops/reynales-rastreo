@@ -24,10 +24,10 @@ export function estadoHisExt(v: HisExtTurno): { tono: 'oro' | 'verde'; texto: st
 export const TIPO_INCIDENCIA: Record<string, string> = { sin_dictamen: 'Se usó sin dictamen de Calidad', no_liberado: 'Se usó un lote sin liberar', cantidad: 'La cantidad no coincide', otro: 'Otra incidencia' };
 /** Tope, usado y pendiente del turno frente al saldo que comparten todos. */
 export function cuentaHisExt(v: HisExtTurno): { etiqueta: string; kg: number; nota: string }[] {
-  // Con un conteo físico abierto los lotes llegan sin saldo: no se muestra el total.
-  const comun = (v.fondo ?? []).some((l) => l.saldo_kg == null) ? [] : [{ etiqueta: 'Saldo compartido', kg: (v.fondo ?? []).reduce((s, l) => s + Number(l.saldo_kg), 0), nota: 'Uno solo para todos los turnos' }];
+  // Con un conteo físico abierto los lotes llegan sin saldo: aquí no se muestra ninguno.
+  if ((v.fondo ?? []).some((l) => l.saldo_kg == null)) return [];
   return [
-    ...comun,
+    { etiqueta: 'Saldo compartido', kg: (v.fondo ?? []).reduce((s, l) => s + Number(l.saldo_kg), 0), nota: 'Uno solo para todos los turnos' },
     { etiqueta: 'Puede declarar', kg: Number(v.saldo_kg ?? 0), nota: 'Lo que ya estaba y sigue liberado' },
     { etiqueta: 'Usado en este turno', kg: Number(v.registrado_kg ?? 0), nota: v.confirmacion ? 'Confirmado' : 'Declarado hasta ahora' },
     { etiqueta: 'Por declarar', kg: Number(v.pendiente_kg ?? 0), nota: 'Hasta esta cantidad' },

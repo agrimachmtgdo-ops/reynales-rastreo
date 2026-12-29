@@ -16,10 +16,9 @@ export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: His
   const registrado = Number(v.registrado_kg ?? 0);
   const abierto = v.puede && !v.confirmacion;
   return (
-    <section className="pt-seccion hx" id="his-ext" aria-labelledby="hx-titulo">
+    <section className="pt-seccion hx" aria-labelledby="hx-titulo">
       <h2 id="hx-titulo">HIS-EXT usado en el turno <small className="pl-sub">{v.silo ?? 'HIS-EXT'} · disponible {kgTexto(Number(v.saldo_kg ?? 0))}</small></h2>
       <p className={`pt-alerta ${e.tono}`} role="status"><strong>{e.texto}</strong></p>
-      {v.fondo && <dl className="hx-cuenta">{cuentaHisExt(v).map((x) => <div key={x.etiqueta}><dt>{x.etiqueta}</dt><dd>{kgTexto(x.kg)}</dd><dd>{x.nota}</dd></div>)}</dl>}
       {(v.registros ?? []).map((r) => (
         <div key={r.id} className="pl-aditivos-fila"><span>{horaLaPaz(r.registrado_en)}<small> · {r.nota ?? (r.estimada ? 'Estimado' : 'Registrado')}</small></span><strong>{kgTexto(Number(r.kg))}</strong></div>
       ))}
@@ -27,6 +26,7 @@ export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: His
       {abierto && (
         <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
       )}
+      {v.fondo && <dl className="hx-cuenta">{cuentaHisExt(v).map((x) => <div key={x.etiqueta}><dt>{x.etiqueta}</dt><dd>{kgTexto(x.kg)}</dd><dd>{x.nota}</dd></div>)}</dl>}
       {abierto && sinDictamen(v.fondo).length > 0 && <LotesHis lotes={v.fondo!} titulo="Lotes disponibles y quién los liberó" />}
       {abierto && <ExcepcionHisExt turnoId={turnoId} v={v} />}
       {v.puede && v.confirmacion && (

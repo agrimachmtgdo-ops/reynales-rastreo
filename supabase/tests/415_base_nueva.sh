@@ -35,7 +35,6 @@ TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
 TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 TRAS_IA1+=" 20280731000100_silos_espacio_planificacion.sql"
 TRAS_IA1+=" 20280801000100_respaldo_ajustes_vaciado_corte.sql"
-TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {
@@ -48,6 +47,9 @@ construir() {
     salida=$("${PSQL[@]}" -d "$db" -f "$f" 2>&1) || { echo "$salida"; echo "FALLÓ: $f en la base $db"; exit 1; }
   done
 }
+# La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
+TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.
 resto() {
