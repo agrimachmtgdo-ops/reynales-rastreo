@@ -50,7 +50,7 @@ export default function DeclaracionHisExt({ turnoId, uid, silo, saldoKg, registr
   return (
     <div className="dh">
       <p className="dh-nota"><strong>Hay {kg1(saldoKg)} en {silo}.</strong> Es el saldo del silo, no lo que usó este turno{registradoKg > 0 ? `; ya se declararon ${kg1(registradoKg)}` : ''}.</p>
-      {saldoKg <= 0 && <p className="mensaje-aviso">No queda HIS-EXT en libros. Si este turno lo usó, primero corrija lo que declaró otro turno o registre el ingreso que falte; si no es posible, anote la incidencia. Si no lo usó, confírmelo: el resto se descuenta de soya.</p>}
+      {saldoKg <= 0 && <p className="mensaje-aviso">No queda HIS-EXT en libros. Si este turno lo usó, primero corrija lo que declaró otro turno o registre el ingreso que falte. Si no lo usó, confírmelo: el resto se descuenta de soya.</p>}
       <fieldset className="dh-opciones" disabled={ocupado}>
         <legend>¿Cómo se conoce lo que se usó?</legend>
         {OPCIONES.filter((o) => saldoKg > 0 || o.id === 'no_usado').map((o) => (
