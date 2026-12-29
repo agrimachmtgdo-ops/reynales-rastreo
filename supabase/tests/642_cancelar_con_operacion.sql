@@ -130,7 +130,8 @@ select pg_temp.sin_decir() as con \gset
 reset role;
 select pg_temp.soy('produccion') \gset
 set role authenticated;
-select pg_temp.verificar(:'con' <> :'antes' and pg_temp.cancela(:'t3') = 'ok' and pg_temp.sin_decir() = :'antes', '7 · un turno cancelado no figura entre los entregados sin declarar el HIS-EXT');
+select pg_temp.verificar(:'con' <> :'antes' and pg_temp.cancela(:'t3') = 'ok', '7 · un turno cerrado sin registros se cancela');
+select pg_temp.verificar(pg_temp.sin_decir() = :'antes', '7 · un turno cancelado no figura entre los entregados sin declarar el HIS-EXT');
 reset role;
 rollback;
 \echo 'Cancelar con la operación de turno: correcto'

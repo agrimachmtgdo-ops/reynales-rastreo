@@ -10,7 +10,7 @@ create function pg_temp.hh(h numeric) returns text language sql as $$ select to_
 create function pg_temp.marcha(t uuid, eq uuid, acc text, h numeric, extra jsonb default '{}') returns jsonb language sql as $$
   select public.op_turno_registrar(t, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'op_marcha', 'equipo_id', eq, 'accion', acc, 'hora_real', pg_temp.hh(h)) || extra) $$;
 create function pg_temp.reloj(t uuid, eq uuid) returns numeric language sql security definer as $$ select round((sum(extract(epoch from hasta - desde)) / 3600)::numeric, 2) from public.op_turno__tramos(t) where equipo_id = eq and en_marcha $$;
-create function pg_temp.ficha(t uuid, n text) returns numeric language sql security definer as $$ select (x ->> 'marcha_h')::numeric from jsonb_array_elements(public.horas_equipos_turno(t)) x where x ->> 'nombre' = n $$;
+create function pg_temp.ficha(t uuid, n text) returns numeric language sql security definer as $$ select (x ->> 'marcha_h')::numeric from jsonb_array_elements(public.horas_equipos_turno(t) -> 'equipos') x where x ->> 'nombre' = n $$;
 create function pg_temp.niveles(t uuid) returns jsonb language sql security definer as $$ select public.op_turno__controles(t) $$;
 create function pg_temp.silos(t uuid) returns text language sql security definer as $$ select public.turno__silos_texto(t) $$;
 create function pg_temp.est(t uuid) returns jsonb language sql security definer as $$ select public.calcular_estimado_turno(t) $$;
