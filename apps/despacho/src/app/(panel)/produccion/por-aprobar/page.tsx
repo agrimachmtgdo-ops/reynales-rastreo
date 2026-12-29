@@ -2,9 +2,13 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { fechaHoraBo } from '@/lib/fechas';
 import { hoyBolivia } from '@/lib/reportes';
 import { mensajeError } from '@/lib/errores';
 import { textoControles, textoFaltantes, unirFaltantes, type Faltantes } from '@/lib/revisionTurno';
+import type { TurnoPorDeclarar } from '@/lib/hisExtPendientes';
+import type { ExcepcionPendiente } from '@/lib/hisExt';
+import ResolverExcepcion from '@/app/planta/ResolverExcepcion';
 import { armarBandeja, diaCorto, haceDias, type CierreBandeja, type LineaBandeja, type LoteBandeja, type TurnoBandeja } from '@/lib/porAprobar';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +23,7 @@ const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString('
 export default async function PaginaPorAprobar() {
   const hoy = hoyBolivia();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, lineasR, turnosR, cierresR, lotesR, productosR] = await Promise.all([
+  const [{ data: permisos }, lineasR, turnosR, cierresR, lotesR, productosR, { data: declararR }, { data: excepcionesR }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').eq('activo', true).order('orden'),
     supabase.from('turnos_planta').select('id, linea_id, fecha, estado, correccion_hasta, registro_tardio, turno:turnos_plantilla(nombre)')
@@ -28,7 +32,14 @@ export default async function PaginaPorAprobar() {
     supabase.from('lotes_producidos').select('id, codigo, producto_id, estado, fecha_produccion, saldo_kg, producto:productos(nombre)')
       .eq('estado', 'en_analisis').eq('clase', 'terminado').order('fecha_produccion').limit(500),
     supabase.from('productos').select('id, producto_base_id, dias_liberacion'),
+    supabase.rpc('his_ext_por_declarar'),
+    supabase.rpc('his_ext_excepciones_pendientes'),
   ]);
+  // Un turno sin declarar no se puede aprobar: va aparte, con su cantidad y su responsable.
+  const declarar = new Map((Array.isArray(declararR) ? declararR as TurnoPorDeclarar[] : []).map((x) => [x.turno_id, x]));
+
+  // Sin la migración no hay solicitudes y la sección no se muestra.
+  const excepciones = Array.isArray(excepcionesR) ? excepcionesR as ExcepcionPendiente[] : [];
 
   const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Bandeja de aprobación</span></p>;
   if (!permisos.veBalance && !permisos.apruebaTurnos) {
@@ -69,6 +80,7 @@ export default async function PaginaPorAprobar() {
     ]);
     return [t.id, unirFaltantes(textoFaltantes(data as Faltantes | null), textoControles(ctrl))] as const;
   })));
+  const listos = b.turnos.filter((t) => !declarar.has(t.id)), faltantes = b.turnos.filter((t) => declarar.has(t.id));
   const antiguo = (fechas: string[]) => (fechas.length ? `desde el ${diaCorto(fechas[0]!)}` : 'al día');
   const kgLotes = b.lotes.reduce((s, l) => s + l.kg, 0);
 
@@ -83,18 +95,26 @@ export default async function PaginaPorAprobar() {
       </div>
 
       <div className="rp-cifras">
-        <div><small>Turnos por aprobar</small><strong className={b.turnos.length ? 'ambar' : 'verde'}>{b.turnos.length}</strong><span>{antiguo(b.turnos.map((t) => t.fecha))}</span></div>
+        <div><small>Turnos por aprobar</small><strong className={listos.length ? 'ambar' : 'verde'}>{listos.length}</strong><span>{antiguo(listos.map((t) => t.fecha))}</span></div>
+        <div><small>Cerrados que faltan declarar</small><strong className={faltantes.length ? 'rojo' : 'verde'}>{faltantes.length}</strong><span>{antiguo(faltantes.map((t) => t.fecha))}</span></div>
         <div><small>Cierres del día</small><strong className={b.cierres.length ? 'ambar' : 'verde'}>{b.cierres.length}</strong><span>{antiguo(b.cierres.map((c) => c.fecha))}</span></div>
         <div><small>Lotes en análisis atrasados</small><strong className={b.lotes.length ? 'rojo' : 'verde'}>{b.lotes.length}</strong><span>{b.lotes.length ? `${kg(kgLotes)} · ${antiguo(b.lotes.map((l) => l.fecha))}` : 'al día'}</span></div>
       </div>
+
+      {excepciones.length > 0 && (<>
+        <h2 className="rp-seccion-titulo">Excepciones de HIS-EXT por autorizar</h2>
+        <ul className="rx-lista">{excepciones.map((e) => (
+          <li key={e.excepcion.id} className="tarjeta"><h3><Link href={`/produccion/turnos/${e.turno_id}#his-ext`}>{e.turno ?? 'Turno'} del {diaCorto(e.fecha)}</Link> <small>{e.linea}{e.estado_turno === 'abierto' ? ' · en curso, espera para entregar' : ''}</small></h3>
+            <ResolverExcepcion turnoId={e.turno_id} x={e.excepcion} puede={e.puede} /></li>))}</ul>
+      </>)}
 
       <h2 className="rp-seccion-titulo">Turnos por aprobar</h2>
       <div className="tabla-desplazable">
         <table className="tabla-importar tabla-tarjetas">
           <thead><tr><th>Turno</th><th>Línea</th><th>Fecha</th><th>Espera</th><th></th></tr></thead>
           <tbody>
-            {b.turnos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">{hayLecturasFallidas() ? 'No se pudo comprobar.' : 'No hay turnos cerrados sin aprobar.'}</td></tr>}
-            {b.turnos.map((t) => (
+            {listos.length === 0 && <tr><td colSpan={5} className="vacio-catalogo">{hayLecturasFallidas() ? 'No se pudo comprobar.' : faltantes.length ? 'Ningún turno está listo para aprobar.' : 'No hay turnos cerrados sin aprobar.'}</td></tr>}
+            {listos.map((t) => (
               <tr key={t.id}>
                 <td>{t.nombre}{t.tardio ? <small> · registrado tarde</small> : null}
                   {faltan.get(t.id) ? <small className="rojo"> · Faltan datos: {faltan.get(t.id)}</small> : null}</td>
@@ -107,6 +127,22 @@ export default async function PaginaPorAprobar() {
           </tbody>
         </table>
       </div>
+
+      {faltantes.length > 0 && (<>
+        <h2 className="rp-seccion-titulo">Turnos cerrados que faltan declarar</h2>
+        <p className="rp-ayuda">No se pueden aprobar hasta que se declare el HIS-EXT o se confirme que no se usó.</p>
+        <div className="tabla-desplazable">
+          <table className="tabla-importar tabla-tarjetas">
+            <thead><tr><th>Turno</th><th>Línea</th><th>Fecha</th><th>Falta declarar</th><th>Quién declara</th><th></th></tr></thead>
+            <tbody>{faltantes.map((t) => { const x = declarar.get(t.id)!; return (
+              <tr key={t.id}>
+                <td>{t.nombre}</td><td data-etiqueta="Línea">{t.linea}</td><td data-etiqueta="Fecha">{diaCorto(t.fecha)}</td><td data-etiqueta="Falta declarar">{Number(x.pendiente_kg) > 0 ? `Hasta ${kg(Number(x.pendiente_kg))}` : 'Si se usó o no'}</td>
+                <td data-etiqueta="Quién declara">{x.excepcion?.autoriza && x.excepcion.estado !== 'rechazada' ? <>{x.excepcion.responsable}<small> · {x.excepcion.vencida ? 'venció el' : 'hasta el'} {fechaHoraBo(x.excepcion.plazo)}</small></> : x.responsable ?? 'Jefe de turno'}</td>
+                <td><Link className="boton secundario boton-chico" href={`/produccion/turnos/${t.id}#his-ext`}>Revisar ›</Link></td>
+              </tr>); })}</tbody>
+          </table>
+        </div>
+      </>)}
 
       <h2 className="rp-seccion-titulo">Cierres del día</h2>
       <p className="rp-ayuda">En las líneas que cierran por día, al aprobar el cierre quedan aprobados sus turnos.</p>

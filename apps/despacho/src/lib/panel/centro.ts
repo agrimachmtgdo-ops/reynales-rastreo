@@ -10,7 +10,7 @@ import { ultimaMedicion } from '../existenciasSilos.ts';
 import { nombreEstadoLote } from '../lotesProducidos.ts';
 import { NO_PRUEBA, balancePeriodo, faltantes, tablaRespaldo, type EventoBalance } from './balance.ts';
 import { alLimite, capacidadHarina, ritmoHarina, tablaRitmos, textoRitmo, tablaCapacidad, type Capacidad } from './capacidad.ts';
-import { cierresPendientes, contarCierres, tablaCierres, textoCierres, type CierrePendiente, type CierreRegistrado } from './cierres.ts';
+import { cierresPendientes, contarCierres, porDeclararDe, tablaCierres, textoCierres, type CierrePendiente, type CierreRegistrado } from './cierres.ts';
 import { proximas, tablaCobertura, tablaProximas, type Cubierto, type PlazoPedido } from './cobertura.ts';
 import { conciliar, origenes, tablaConciliacion, tablaLotesSinTurno, tablaOrigenes, type Conciliacion, type LoteInicial, type LoteSinTurno } from './conciliacion.ts';
 import { CAUSA, causa, type TurnoRegistro } from './desempeno.ts';
@@ -77,7 +77,7 @@ export function recortar(d: DatosPanel, linea: CodigoLinea | null, turno = false
 export function capacidadCentro(d: DatosPanel): Capacidad | null { const l = d.produccion?.lineas.find((x) => x.estimado); return d.saldoSilos ? capacidadHarina(d.saldoSilos, ritmoHarina(l, nominalDe(d, l)), cursoDe(d)) : null; }
 /** Lo que el turno abierto de harina ya hizo y no anotó. */
 export function cursoDe(d: DatosPanel): EnCurso | null { const l = d.produccion?.lineas.find((x) => x.estimado); return enCurso(d.planta, l?.linea_id, ritmoHarina(l, nominalDe(d, l)).ritmo); }
-export const cierresDe = (d: DatosPanel): CierrePendiente[] => (d.produccion && !d.produccion.error ? cierresPendientes(d.produccion.lineas, d.produccion.turnos, d.planta?.turnos ?? [], d.centro?.cierresDia ?? null, d.planta?.ahora ?? d.leido, d.centro?.cierreDesde) : []);
+export const cierresDe = (d: DatosPanel): CierrePendiente[] => (d.produccion && !d.produccion.error ? cierresPendientes(d.produccion.lineas, d.produccion.turnos, d.planta?.turnos ?? [], d.centro?.cierresDia ?? null, d.planta?.ahora ?? d.leido, d.centro?.cierreDesde, porDeclararDe(d)) : []);
 /** Kilos por hora de las máquinas juntas: la suma de sus capacidades nominales o, si no están cargadas, la de la línea. */
 export function nominalDe(d: DatosPanel, l: Pick<ResumenLinea, 'linea_id' | 'capacidad_kg_h'> | undefined): number | null {
   const eq = d.centro?.equipos.filter((e) => e.linea_id === l?.linea_id && e.capacidad) ?? [];

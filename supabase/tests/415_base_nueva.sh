@@ -47,6 +47,9 @@ construir() {
     salida=$("${PSQL[@]}" -d "$db" -f "$f" 2>&1) || { echo "$salida"; echo "FALLÓ: $f en la base $db"; exit 1; }
   done
 }
+# La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
+TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.
 resto() {

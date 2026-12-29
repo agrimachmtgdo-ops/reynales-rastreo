@@ -1,0 +1,16 @@
+/* Lotes de HIS-EXT con el origen de su liberación: planta, «Revisar turno» y conciliación. */
+.lh h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.lh ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
+.lh li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--e12, 12px); padding: 6px 0; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere; }
+.lh li:last-child { border-bottom: 0; }
+.lh-kg { font-variant-numeric: tabular-nums; }
+.lh small { grid-column: 1 / -1; font-size: 12px; line-height: 16px; color: var(--gris); }
+.lh small.oro { color: var(--aviso-texto); }
+.lh small.rojo { color: var(--rojo); }
+.lh small.verde { color: var(--verde-oscuro); }
+
+/* Tope, usado y pendiente del turno frente al saldo compartido. */
+.hx-cuenta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: var(--e10, 10px) 0; }
+.hx-cuenta > div { padding: 8px var(--e10, 10px); border-radius: 8px; background: var(--superficie-suave); }
+.hx-cuenta dt, .hx-cuenta dd + dd { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--gris); }
+.hx-cuenta dd { margin: 0; font-size: var(--t16, 16px); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }

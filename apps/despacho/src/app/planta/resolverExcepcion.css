@@ -1,0 +1,10 @@
+/* Autorizar una entrega sin la cantidad de HIS-EXT: bandeja «Por aprobar» y «Revisar turno». */
+.rx { display: flex; flex-direction: column; gap: var(--e10, 10px); }
+.rx p { margin: 0; overflow-wrap: anywhere; }
+.rx-botones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--e10, 10px); }
+.rx-botones summary { display: flex; align-items: center; min-height: var(--a44, 44px); color: var(--texto); cursor: pointer; }
+.rx-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0; }
+.rx-form label { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.rx-lista { display: grid; gap: var(--e10, 10px); margin: 0 0 var(--e16, 16px); padding: 0; list-style: none; }
+.rx-lista h3 { margin: 0 0 6px; }
+.rx-lista small { font-weight: 400; color: var(--gris); }

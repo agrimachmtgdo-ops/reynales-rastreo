@@ -14,4 +14,5 @@
 .ch-turnos li.actual { padding-inline: 8px; border-radius: 8px; background: var(--superficie-suave); }
 .ch-kg { text-align: right; font-variant-numeric: tabular-nums; }
 .ch-hechas li { padding: 6px 0; }
+.ch small.ch-aviso { color: var(--aviso-texto); }
 @media (max-width: 480px) { .ch-kg { text-align: left; } }
