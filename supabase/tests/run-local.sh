@@ -3771,4 +3771,7 @@ for caso in \
     || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
 done
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
+# Listas del ERP en páginas y cobro local con dos sesiones: la segunda confirma filas de ejemplo, por eso va al final.
+"${PSQL[@]}" -d "$DB" -f tests/648_listas_por_paginas.sql
+bash tests/649_cobro_local_simultaneo.sh "$DB"
 echo "✔ Todas las pruebas pasaron"
