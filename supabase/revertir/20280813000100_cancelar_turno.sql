@@ -1,4 +1,4 @@
--- Revierte 20280803000100_cancelar_turno.sql. No mueve existencias ni cambia turnos vigentes.
+-- Revierte 20280813000100_cancelar_turno.sql. No mueve existencias ni cambia turnos vigentes.
 -- Los turnos cancelados se guardan en «respaldos» y salen de la lista: sin este estado volverían a contar como trabajados.
 -- Si alguno tuvo registros (ya anulados), la reversión se detiene: esos registros son historia y no se borran.
 do $$

@@ -1,4 +1,4 @@
--- Cancelar un turno abierto por error (20280803000100): quién puede, con qué motivo, qué lo impide, qué libera y qué deja de contar.
+-- Cancelar un turno abierto por error (20280813000100): quién puede, con qué motivo, qué lo impide, qué libera y qué deja de contar.
 -- Datos ficticios; todo se deshace.
 \set QUIET on
 \pset tuples_only on

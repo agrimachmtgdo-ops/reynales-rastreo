@@ -91,6 +91,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280730000100_conteo_registros_tardios.sql ]] && continue
   # Respaldo de ajustes, vaciado y corte: redefine una regla de los registros tardíos; va después, con su prueba.
   [[ "$f" == *20280801000100_respaldo_ajustes_vaciado_corte.sql ]] && continue
+  # Depende del origen de la soya, de los ingredientes y de las revisiones de turno, que se aplican al final.
+  [[ "$f" == *20280813000200_operacion_turno.sql ]] && continue
   # Existencias en silos de harina: consulta que lee los conteos y controles físicos; va después de ellos, con su prueba.
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
@@ -108,7 +110,8 @@ for f in migrations/*.sql; do
   # De qué silo sale la soya de un turno: va después de la revisión de turnos de harina, con su prueba.
   [[ "$f" == *20280724000100_origen_soya_turno.sql ]] && continue
   # Cancelar un turno abierto por error: después de todo lo que define las funciones que ajusta, con su prueba.
-  [[ "$f" == *20280803000100_cancelar_turno.sql ]] && continue
+  [[ "$f" == *20280813000100_cancelar_turno.sql ]] && continue
+  [[ "$f" == *20280813000300_cancelar_con_operacion.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3632,15 +3635,6 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
-# Cancelar un turno abierto por error y quién cargó cada registro: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
-echo "→ 20280803000100_cancelar_turno (con reversión)"
-pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cancelar_antes"
-"${PSQL[@]}" -d "$DB" -f migrations/20280803000100_cancelar_turno.sql
-"${PSQL[@]}" -d "$DB" -f tests/635_cancelar_turno.sql
-bash tests/635_cancelar_simultaneo.sh "$DB"
-"${PSQL[@]}" -d "$DB" -f revertir/20280803000100_cancelar_turno.sql
-pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cancelar_antes" - || { echo "FALLÓ: la reversión de cancelar turno no dejó la base como estaba"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280803000100_cancelar_turno.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Corrección estructural de turnos (etapa 02-B): aplica, prueba también dos declaraciones a la vez, revierte (la base queda igual) y vuelve a aplicar.
@@ -3659,6 +3653,40 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
 bash tests/640_turnos_correccion_estructural.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Cancelar un turno abierto por error y quién cargó cada registro: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280813000100_cancelar_turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cancelar_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000100_cancelar_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/635_cancelar_turno.sql
+bash tests/635_cancelar_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000100_cancelar_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cancelar_antes" - || { echo "FALLÓ: la reversión de cancelar turno no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000100_cancelar_turno.sql
+# Operación de turno (etapa 02): aplica, prueba las dos líneas y la simultaneidad, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280813000200_operacion_turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/operacion-turno-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000200_operacion_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/633_operacion_turno.sql
+bash tests/634_turno_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/636_operacion_turno_revision.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000200_operacion_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/operacion-turno-antes.sql - || { echo "FALLÓ: la reversión de la operación de turno no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000200_operacion_turno.sql
+# Cancelar con la operación de turno: lo registrado allí también impide cancelar.
+echo "→ 20280813000300_cancelar_con_operacion (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cancelar_op_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000300_cancelar_con_operacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/642_cancelar_con_operacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/635_cancelar_turno.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000300_cancelar_con_operacion.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cancelar_op_antes" - || { echo "FALLÓ: la reversión de cancelar con operación no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000300_cancelar_con_operacion.sql
+# La corrección estructural y las dos declaraciones a la vez, con todo puesto; y lo que decide si un lote estaba para el turno.
+bash tests/640_turnos_correccion_estructural.sh "$DB"
+bash tests/641_his_ext_simultaneo.sh "$DB"
+bash tests/643_his_ext_mismo_dia.sh "$DB"
+bash tests/644_operacion_horas_origen.sh "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).

@@ -372,11 +372,23 @@ export interface EventoNuevo {
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
-export async function registrarEvento(turnoId: string, evento: EventoNuevo, contexto?: { linea?: string | null; punto?: string | null }): Promise<Resultado> {
+export async function registrarEvento(turnoId: string, evento: EventoNuevo, contexto?: { linea?: string | null; punto?: string | null; origen?: { dispositivo: string | null; anotado_en: string; usuario: string | null } }): Promise<Resultado & { retenido?: boolean }> {
   if (!/^[0-9a-f-]{36}$/i.test(evento.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const supabase = await crearClienteServidor();
+  const origen = contexto?.origen;
+  // Etapa 02: un consumo o una merma de antes de un corte de inventario que llega después espera su regularización.
+  if (evento.tipo === 'consumo' || evento.tipo === 'merma') {
+    const { data: ret, error: e } = await supabase.rpc('op_corte_retener', { p_turno: turnoId, p_evento: { ...evento, ...(origen ?? {}) } });
+    if (e && e.code !== 'PGRST202' && e.code !== '42883') return errorBase(e);
+    if ((ret as { retenido?: boolean } | null)?.retenido) {
+      revalidatePath(`/planta/${turnoId}`);
+      return { ok: true, retenido: true, mensaje: 'Recibido. Es de antes del corte del inventario: no cambia las existencias hasta que Producción lo compare con el conteo.' };
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
   if (error) return errorBase(error);
+  // De qué equipo salió y cuándo se anotó. Es información: si no se guarda, el registro vale igual.
+  if (origen?.dispositivo) await supabase.rpc('op_turno_origen_informar', { p_turno: turnoId, p_evento: { uid: evento.uid, ...origen } });
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   // Aviso completo (observación 15): qué, cuánto, motivo, dónde y en qué lote quedó, leído de lo que guardó la base.

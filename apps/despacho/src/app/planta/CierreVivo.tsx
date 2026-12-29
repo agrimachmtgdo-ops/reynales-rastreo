@@ -5,7 +5,9 @@ import { horasEntre } from '@/lib/origenProduccion';
 import { duracionTexto, energiaVivo, estimadoVivo, horaLaPaz, horometroImposible, instanteHora, maxHorasHorometro } from '@/lib/turnoPlanta';
 
 export interface ExtrusoraCierre { id: string; nombre: string; apertura: number | null; capacidad_kg_h: number; potencia_kw: number | null }
-export interface EquipoHoras { id: string; nombre: string; capacidad_kg_h: number; potencia_kw: number | null; horas: number | null }
+export interface EquipoHoras { id: string; nombre: string; capacidad_kg_h: number; potencia_kw: number | null; horas: number | null;
+  /** Operación de turno: primer arranque y última parada que anotó el jefe en «Máquinas». */
+  arranque?: string; parada?: string }
 export interface AvisoCierre { texto: string; tono: 'rojo' | 'oro' | 'verde' }
 
 /** Datos del cierre (todo serializable: lo arma la página del servidor). */
@@ -80,8 +82,8 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
   const excedidas = filas.filter((f) => horometroImposible(f.marchaH, maxH));
 
   // Horas efectivas anotadas a mano (plan de datos reales): tope = tiempo del turno + 30 min, como en la base.
-  const [arranque, setArranque] = useState<Record<string, string>>({});
-  const [parada, setParada] = useState<Record<string, string>>({});
+  const [arranque, setArranque] = useState<Record<string, string>>(() => Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.arranque ?? ''])));
+  const [parada, setParada] = useState<Record<string, string>>(() => Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.parada ?? ''])));
   const [motivo, setMotivo] = useState<Record<string, string>>({});
   const [horas, setHoras] = useState<Record<string, string>>(() =>
     Object.fromEntries(datos.equiposHoras.map((e) => [e.id, e.horas != null ? horasT(e.horas) : ''])));

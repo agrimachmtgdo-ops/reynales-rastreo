@@ -110,6 +110,8 @@ const DEFINICION: DefGrupo[] = [
       sub: [
         { href: '/produccion/turnos', texto: 'Turnos', ver: siempre },
         { href: '/produccion/parte', texto: 'Parte diario', claves: 'informe diario', ver: (p) => p.veBalance },
+        { href: '/produccion/operacion', texto: 'Operación en curso', claves: 'marcha extrusoras relevo continuidad ratificar supervision', ver: (p) => p.veBalance },
+        { href: '/produccion/operacion/controles', texto: 'Controles técnicos', claves: 'temperatura corriente humedad energia limites frecuencia', ver: (p) => p.veBalance },
       ] },
     { href: '/produccion/por-aprobar', modulo: 'planta', texto: 'Por aprobar', corto: 'Aprobar', icono: 'firmas', claves: 'bandeja aprobacion cierres lotes en analisis atrasados', ver: (p) => p.veBalance || p.apruebaTurnos },
     { href: '/produccion/centro-control', modulo: 'sensores', texto: 'Monitoreo', corto: 'En vivo', icono: 'graficaProduccion', claves: 'centro de control extrusoras iot en vivo motores', ver: (p) => p.veBalance || p.operaPlanta },

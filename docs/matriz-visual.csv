@@ -200,6 +200,9 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /produccion/metas;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/mezcla;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/mezcla/[version];Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/operacion;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/operacion/[id];Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
+/produccion/operacion/controles;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/parte;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/por-aprobar;Planta y Producción;Sí;Sí;Sí;Sí;Sí;;
 /produccion/recepciones;Compras y Acopio;Sí;Sí;Sí;Sí;Sí;;
@@ -248,7 +251,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /reportes/transportistas/reglas;Informes;Sí;Sí;Sí;Sí;Sí;;
 /reportes/viajes;Informes;Sí;Sí;Sí;Sí;Sí;;
 /seguimiento/[token];Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
-/sin-conexion;Páginas externas;No;Sí;Sí;Sí;Sí;La ven clientes o choferes, sin cuenta de una planta. Conserva la marca original.;
+/sin-conexion;Páginas externas;No;Sí;Sí;Sí;Sí;Se muestra sin señal y sin saber la planta: conserva la marca original. En la tableta recupera el turno abierto.;
 /tesoreria;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /tesoreria/anticipos;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;
 /tesoreria/arqueo;Finanzas (direcciones antiguas);No aplica;Sí;Sí;Sí;Sí;Dirección antigua: lleva a /erp.;

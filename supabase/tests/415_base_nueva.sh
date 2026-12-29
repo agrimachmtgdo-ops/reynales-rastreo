@@ -35,8 +35,6 @@ TRAS_IA1+=" 20280723000200_harina_no_se_mueve_al_corregir.sql"
 TRAS_IA1+=" 20280724000100_origen_soya_turno.sql"
 TRAS_IA1+=" 20280731000100_silos_espacio_planificacion.sql"
 TRAS_IA1+=" 20280801000100_respaldo_ajustes_vaciado_corte.sql"
-# Cancelar un turno ajusta funciones de varias de las anteriores: va al final.
-TRAS_IA1+=" 20280803000100_cancelar_turno.sql"
 
 # Crea la base $1 y aplica en orden las migraciones anteriores a $MIA.
 construir() {
@@ -51,6 +49,11 @@ construir() {
 }
 # La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
 TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+# Cancelar un turno ajusta funciones de varias de las anteriores: va al final.
+TRAS_IA1+=" 20280813000100_cancelar_turno.sql"
+# La operación de turno usa el conteo detallado, el origen de la soya y las revisiones de turno.
+TRAS_IA1+=" 20280813000200_operacion_turno.sql"
+TRAS_IA1+=" 20280813000300_cancelar_con_operacion.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

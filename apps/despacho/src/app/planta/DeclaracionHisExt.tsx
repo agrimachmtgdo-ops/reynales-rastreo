@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState, useTransition } from 'react';
+import { sinCantidades } from '@/lib/operacionTurno';
 import { kg1, lineasPrevia, resumenMovimientos, type PreviaHis } from '@/lib/revisionHise';
 import { declararHisExt, guardarBorradorHis, previaHisExt, type DatosHis } from './accionesRevision';
 import './declaracionHis.css';
@@ -17,7 +18,7 @@ const VACIO: DatosHis = { metodo: '', kg: '', unidades: '', peso_unidad_kg: '', 
  * registra, una vez. Lo que no se declara queda pendiente: nunca pasa a cero.
  */
 export default function DeclaracionHisExt({ turnoId, uid, silo, saldoKg, registradoKg = 0, avanza = false, borrador = null }: {
-  turnoId: string; /** Identifica el envío: lo da el servidor en cada carga. */ uid: string; silo: string; saldoKg: number; registradoKg?: number; avanza?: boolean; borrador?: Record<string, string> | null;
+  turnoId: string; /** Identifica el envío: lo da el servidor en cada carga. */ uid: string; silo: string; /** null: hay un conteo físico abierto y el saldo no se muestra. */ saldoKg: number | null; registradoKg?: number; avanza?: boolean; borrador?: Record<string, string> | null;
 }) {
   const [d, setD] = useState<DatosHis>({ ...VACIO, ...(borrador ?? {}) });
   const [previa, setPrevia] = useState<PreviaHis | null>(null);
@@ -49,11 +50,12 @@ export default function DeclaracionHisExt({ turnoId, uid, silo, saldoKg, registr
   const faltante = Number(previa?.despues?.faltante_kg ?? 0);
   return (
     <div className="dh">
-      <p className="dh-nota"><strong>Hay {kg1(saldoKg)} en {silo}.</strong> Es el saldo del silo, no lo que usó este turno{registradoKg > 0 ? `; ya se declararon ${kg1(registradoKg)}` : ''}.</p>
-      {saldoKg <= 0 && <p className="mensaje-aviso">No queda HIS-EXT en libros. Si este turno lo usó, primero corrija lo que declaró otro turno o registre el ingreso que falte. Si no lo usó, confírmelo: el resto se descuenta de soya.</p>}
+      {saldoKg == null ? <p className="dh-nota"><strong>El saldo de {silo} no se muestra durante el conteo físico.</strong> Declare lo que usó este turno{registradoKg > 0 ? `; ya se declararon ${kg1(registradoKg)}` : ''}.</p>
+        : <p className="dh-nota"><strong>Hay {kg1(saldoKg)} en {silo}.</strong> Es el saldo del silo, no lo que usó este turno{registradoKg > 0 ? `; ya se declararon ${kg1(registradoKg)}` : ''}.</p>}
+      {saldoKg != null && saldoKg <= 0 && <p className="mensaje-aviso">No queda HIS-EXT en libros. Si este turno lo usó, primero corrija lo que declaró otro turno o registre el ingreso que falte. Si no lo usó, confírmelo: el resto se descuenta de soya.</p>}
       <fieldset className="dh-opciones" disabled={ocupado}>
         <legend>¿Cómo se conoce lo que se usó?</legend>
-        {OPCIONES.filter((o) => saldoKg > 0 || o.id === 'no_usado').map((o) => (
+        {OPCIONES.filter((o) => saldoKg == null || saldoKg > 0 || o.id === 'no_usado').map((o) => (
           <label key={o.id} className={d.metodo === o.id ? 'elegida' : undefined}>
             <input type="radio" name={`${id}-metodo`} value={o.id} checked={d.metodo === o.id} onChange={() => cambiar('metodo', o.id)} />
             <span><strong>{o.id === 'no_usado' && registradoKg > 0 ? 'No se usó más' : o.titulo}</strong><small>{o.ayuda}</small></span>
@@ -75,7 +77,7 @@ export default function DeclaracionHisExt({ turnoId, uid, silo, saldoKg, registr
           )}
         </fieldset>
       )}
-      {aviso && <p id={`${id}-aviso`} role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'mensaje-ok' : 'mensaje-error'}>{aviso.mensaje}</p>}
+      {aviso && <p id={`${id}-aviso`} role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'mensaje-ok' : 'mensaje-error'}>{saldoKg == null && !aviso.ok ? sinCantidades(aviso.mensaje) : aviso.mensaje}</p>}
       {previa && (
         <div className="dh-previa" role="region" aria-label="Vista previa de la declaración">
           <h4>Esto cambiará al confirmar</h4>
@@ -83,8 +85,8 @@ export default function DeclaracionHisExt({ turnoId, uid, silo, saldoKg, registr
             <thead><tr><th scope="col">Cantidad</th><th scope="col" className="num">Ahora</th><th scope="col" className="num">Después</th></tr></thead>
             <tbody>{lineas.map((l) => <tr key={l.concepto} className={l.antes !== l.despues ? 'cambia' : undefined}><th scope="row">{l.concepto}</th><td className="num">{kg1(l.antes)}</td><td className="num">{kg1(l.despues)}</td></tr>)}</tbody>
           </table>
-          <p>{resumenMovimientos(previa)}</p>
-          {faltante > 0 && <p className="mensaje-aviso">En los silos faltan {kg1(faltante)} de soya para cubrir el cálculo: quedarán como diferencia por investigar.</p>}
+          <p>{saldoKg == null ? 'Los movimientos por lote no se muestran durante el conteo físico.' : resumenMovimientos(previa)}</p>
+          {saldoKg != null && faltante > 0 && <p className="mensaje-aviso">En los silos faltan {kg1(faltante)} de soya para cubrir el cálculo: quedarán como diferencia por investigar.</p>}
         </div>
       )}
       <div className="dh-botones">

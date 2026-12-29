@@ -8,7 +8,7 @@ import { corregirSilo, pedirOtraSoya, registrarSilo } from './accionesOrigenSoya
 import './origenSoya.css';
 
 /** Tarjetas de los silos: se elige el que físicamente alimenta la línea. Los que no sirven quedan a la vista, con su motivo. */
-function Tarjetas({ silos, elegido, omitir }: { silos: SiloSoya[]; elegido?: string | null; omitir?: string | null }) {
+function Tarjetas({ silos, elegido, omitir, oculto }: { oculto?: boolean; silos: SiloSoya[]; elegido?: string | null; omitir?: string | null }) {
   return (
     <fieldset className="os-silos"><legend className="solo-lector">Silo que alimenta la línea</legend>
       {silos.filter((s) => s.id !== omitir).map((s) => {
@@ -17,9 +17,9 @@ function Tarjetas({ silos, elegido, omitir }: { silos: SiloSoya[]; elegido?: str
           <label key={s.id} className={`os-silo${e.elegible ? '' : ' no'}`}>
             <span className="os-silo-cabeza"><input type="radio" name="silo" value={s.id} required={e.elegible} disabled={!e.elegible} defaultChecked={e.elegible && s.id === elegido} /><strong>{s.codigo}</strong><em className={`rv-insignia ${e.clase}`}>{e.texto}</em></span>
             <span>{s.producto ?? 'Sin producto'}</span>
-            <b>{kgTexto(Number(s.disponible_kg))}</b>
+            {oculto ? <small>Saldo oculto por el conteo físico</small> : <><b>{kgTexto(Number(s.disponible_kg))}</b>
             <small>{s.lotes.length === 1 ? '1 lote' : `${s.lotes.length} lotes`} · {calidadSilo(s)}{s.tope_kg != null ? ` · tope ${kgTexto(Number(s.tope_kg))}` : ''}</small>
-            {s.actualizado_en && <small>Último movimiento {fechaHoraBo(s.actualizado_en)}</small>}
+            {s.actualizado_en && <small>Último movimiento {fechaHoraBo(s.actualizado_en)}</small>}</>}
           </label>
         );
       })}
@@ -28,7 +28,7 @@ function Tarjetas({ silos, elegido, omitir }: { silos: SiloSoya[]; elegido?: str
 }
 
 /** De qué silo sale la soya: confirmarlo al empezar y avisar cada cambio. Los kilos los calcula el sistema. */
-export default function SiloAlimentacion({ turnoId, v }: { turnoId: string; v: OrigenSoya }) {
+export default function SiloAlimentacion({ turnoId, v, dentro = false }: { turnoId: string; v: OrigenSoya; /** Dentro de la operación de turno, que ya lleva el título. */ dentro?: boolean }) {
   const e = estadoOrigen(v), silos = v.silos ?? [], r = v.reparto, historial = v.historial ?? [];
   const vigentes = historial.filter((h) => !h.anulado_en), anulados = historial.filter((h) => h.anulado_en);
   const huella = v.abierto ? null : v.huella ?? null;
@@ -37,13 +37,13 @@ export default function SiloAlimentacion({ turnoId, v }: { turnoId: string; v: O
   const tramos = (r?.tramos ?? []).filter((t) => t.kg > 0 || t.silo);
   return (
     <section className="pt-seccion hx os" aria-labelledby="os-titulo" id="silo-soya">
-      <h2 id="os-titulo">Silo de alimentación de soya{!v.activo && <span className="rv-insignia gris">Simulación</span>}</h2>
+      <h2 id="os-titulo" className={dentro && v.activo ? 'solo-lector' : undefined}>Silo de alimentación de soya{!v.activo && <span className="rv-insignia gris">Simulación</span>}</h2>
       <p className={`pt-alerta ${e.tono}`} role="status"><strong>{e.texto}</strong></p>
       {aviso && <div className="pt-alerta oro" role="status"><strong>{aviso.titulo}</strong> {aviso.detalle}</div>}
 
       {v.puede && !vigentes.length && (
         <FormularioAccion accion={registrarSilo.bind(null, turnoId, randomUUID(), false, huella)} boton="Confirmar silo" clase="hx-form os-form">
-          <Tarjetas silos={silos} elegido={v.sugerido_id} />
+          <Tarjetas oculto={v.oculto} silos={silos} elegido={v.sugerido_id} />
           <label className="os-corto">Desde <small>(vacío: desde el inicio del turno)</small><input type="time" name="hora" /></label>
         </FormularioAccion>
       )}
@@ -61,7 +61,7 @@ export default function SiloAlimentacion({ turnoId, v }: { turnoId: string; v: O
       {v.puede && vigentes.length > 0 && (
         <details className="hx-corregir os-cambiar" open={!!aviso && !!v.abierto || undefined}><summary className="boton secundario">Cambiar silo de alimentación</summary>
           <FormularioAccion accion={registrarSilo.bind(null, turnoId, randomUUID(), true, huella)} boton="Confirmar cambio" clase="hx-form os-form">
-            <Tarjetas silos={silos} omitir={v.silo_actual_id} />
+            <Tarjetas oculto={v.oculto} silos={silos} omitir={v.silo_actual_id} />
             <div className="os-campos">
               <label>Hora del cambio *<input type="time" name="hora" required /></label>
               <label>Motivo *<select name="motivo" required defaultValue=""><option value="" disabled>Elija el motivo</option>{Object.entries(MOTIVOS_CAMBIO).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label>

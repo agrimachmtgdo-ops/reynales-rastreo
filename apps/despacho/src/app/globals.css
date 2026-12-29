@@ -2149,7 +2149,15 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 .sin-conexion-icono { color: var(--cafe); display: block; margin: 0 auto 4px; }
 .sin-conexion h1 { margin: 4px 0 8px; color: var(--cafe); }
 .sin-conexion p { color: var(--c-suave, #5f574d); margin: 0 0 var(--e10, 10px); }
-.sin-conexion .boton { margin-top: 8px; min-width: 160px; }
+.sin-conexion-tarjeta .boton { margin-top: 8px; min-width: 160px; }
+/* Con un turno de producción recuperado, la misma pantalla se vuelve de trabajo. */
+.sin-conexion:has(.sin-conexion-marco) { place-items: start center; }
+.sin-conexion-marco { display: flex; flex-direction: column; gap: var(--e14, 14px); width: 100%; max-width: 900px; min-width: 0; }
+.sin-conexion-marco > .sin-conexion-logo { width: 120px; margin: 0; }
+.sin-conexion .sin-conexion-turno h1 { margin: 0; font-size: 20px; line-height: 26px; }
+.sin-conexion-protege { font-size: 14px; text-align: left; }
+.sin-conexion-protege ul { margin: 0 0 10px; padding-left: 18px; color: var(--c-suave, #5f574d); }
+.sin-conexion-turnos { display: grid; gap: 8px; }
 
 /* Abierta como app: márgenes para la muesca y las barras del celular. */
 @media (display-mode: standalone) {
