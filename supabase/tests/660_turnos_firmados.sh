@@ -77,7 +77,7 @@ select public.corregir_personal_turno(:'t', null, :'p1', 'Se anota el personal q
 select pg_temp.verificar(pg_temp.hist(:'t', 'turno_personal') is null, 'B1 · completar lo que estaba vacío no es una corrección');
 select public.corregir_personal_turno(:'t', null, :'p2', 'Faltaba el segundo operador') \gset
 select pg_temp.hist(:'t', 'turno_personal') as h \gset
-select pg_temp.verificar(:'h'::jsonb ->> 'motivo' = 'Faltaba el segundo operador' and :'h'::jsonb ->> 'usuario_id' = :'pro' and :'h'::jsonb ->> 'creado_en' is not null and jsonb_array_length(:'h'::jsonb -> 'datos' -> 'antes' -> 'personas') = 1 and jsonb_array_length(:'h'::jsonb -> 'datos' -> 'despues' -> 'personas') = 2, 'B1 · guarda motivo, responsable, fecha y la lista anterior');
+select pg_temp.verificar(:'h'::jsonb ->> 'motivo' = 'Faltaba el segundo operador' and :'h'::jsonb ->> 'usuario_id' = :'pro' and :'h'::jsonb ->> 'creado_en' is not null and jsonb_array_length(:'h'::jsonb -> 'datos' -> 'antes' -> 'personas') = 1 and jsonb_array_length(:'h'::jsonb -> 'datos' -> 'despues' -> 'personas') = 2 and :'h'::jsonb #>> '{datos,resumen}' like 'Personal: personas 1 → 2, horas-hombre %', 'B1 · guarda motivo, responsable, fecha y la lista anterior — ' || (:'h'::jsonb #>> '{datos,resumen}'));
 select pg_temp.verificar(pg_temp.sql(format('select public.fijar_personal_turno(%L, null, %L)', :'t', :'p1')) like '%escriba el motivo%', 'B1 · el motivo vale para una sola corrección');
 -- Devuelto al jefe: el motivo de la devolución acompaña cada cambio.
 select public.devolver_turno(:'t', 'Revise la bolsa de polvo y el producto en proceso') \gset

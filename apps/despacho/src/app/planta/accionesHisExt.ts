@@ -68,3 +68,27 @@ export async function incidenciaHisExt(turnoId: string, declara: boolean, _: Res
   refrescar(turnoId);
   return { ok: true, mensaje: declara ? 'Queda declarado con la incidencia. No se descontó ningún kilo; quien apruebe escribirá su motivo.' : 'Incidencia anotada. No cambió existencias, el lote ni la aprobación.' };
 }
+
+/** Respaldo de un ingreso guardado después del cierre. Lo da otra persona de Producción o Gerencia; no mueve kilos. */
+export async function respaldarHisExt(turnoId: string, movimiento: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+  const datos = { movimiento, hora: texto(d, 'hora'), kg: leerKg(texto(d, 'kg')), documento: texto(d, 'documento'), motivo: texto(d, 'motivo') };
+  if (!datos.hora) return { ok: false, mensaje: 'Escriba el día y la hora en que entró al silo.', campo: 'hora' };
+  if (datos.kg == null || !(datos.kg > 0)) return { ok: false, mensaje: 'Escriba los kilos que respalda.', campo: 'kg' };
+  if (datos.documento.length < 5) return { ok: false, mensaje: 'Escriba el documento o la evidencia (al menos 5 letras).', campo: 'documento' };
+  if (datos.motivo.length < 10) return { ok: false, mensaje: 'Escriba por qué se guardó después (al menos 10 letras).', campo: 'motivo' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('his_ext_respaldo_registrar', { p_turno: turnoId, p_id: texto(d, 'uid'), p_datos: datos });
+  if (error) return fallo(error);
+  refrescar(turnoId);
+  return { ok: true, mensaje: 'Respaldo registrado con su nombre. La declaración la hace otra persona.' };
+}
+
+export async function anularRespaldoHisExt(turnoId: string, respaldo: string, _: ResultadoFormulario | null, d: FormData): Promise<ResultadoFormulario> {
+  const motivo = texto(d, 'motivo');
+  if (motivo.length < 10) return { ok: false, mensaje: 'Escriba por qué se anula (al menos 10 letras).', campo: 'motivo' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('his_ext_respaldo_anular', { p_id: respaldo, p_motivo: motivo });
+  if (error) return fallo(error);
+  refrescar(turnoId);
+  return { ok: true, mensaje: 'Respaldo anulado. Queda a la vista con su motivo.' };
+}

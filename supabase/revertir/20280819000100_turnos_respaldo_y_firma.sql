@@ -53,6 +53,9 @@ $a$],
 $a$,
       $a$'El turno ya está aprobado: no se cancela.'; end if;
 $a$],
+    array['public.turno_his_ext_ver(uuid)', $a$    'respaldo', public.turno_his_ext_respaldos(t.id),
+    'registros', coalesce(($a$,
+      $a$    'registros', coalesce(($a$],
     array['public.turno__his_usado(uuid)', $a$ || (public.his_ext__traza(d.lote_id, p_turno) - 'silo') order by d.codigo), '[]')
     from m join$a$,
       $a$ order by d.codigo), '[]')

@@ -9,6 +9,7 @@ import { anularConstanciaHisExt } from './accionesHisExt';
 import '@/componentes/lotesHis.css';
 import DeclaracionHisExt from './DeclaracionHisExt';
 import ExcepcionHisExt from './ExcepcionHisExt';
+import RespaldosHisExt from './RespaldosHisExt';
 
 /** HIS-EXT del turno: el cierre ya no lo descuenta solo. Se registra lo usado o se deja constancia de que no se usó. */
 export default function HisExtDelTurno({ turnoId, v, dentro }: { turnoId: string; v: HisExtTurno; /** Dentro de la operación de turno, que ya muestra el estado y el saldo. */ dentro?: { sinSaldo: boolean } }) {
@@ -25,6 +26,7 @@ export default function HisExtDelTurno({ turnoId, v, dentro }: { turnoId: string
         <div key={r.id} className="pl-aditivos-fila"><span>{horaLaPaz(r.registrado_en)}<small> · {r.nota ?? (r.estimada ? 'Estimado' : 'Registrado')}</small></span><strong>{kgTexto(Number(r.kg))}</strong></div>
       ))}
       {!dentro && v.confirmacion?.nota && <p className="ayuda">Constancia de las {horaLaPaz(v.confirmacion.registrado_en)}: {v.confirmacion.nota}</p>}
+      <RespaldosHisExt turnoId={turnoId} r={v.respaldo} aviso="pt-alerta oro" />
       {abierto && (
         <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={dentro?.sinSaldo ? null : Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
       )}

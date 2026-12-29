@@ -5,6 +5,7 @@ import LotesHis from '@/componentes/LotesHis';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import DeclaracionHisExt from '@/app/planta/DeclaracionHisExt';
 import { guardarAvance } from '@/app/planta/accionesRevision';
+import RespaldosHisExt from '@/app/planta/RespaldosHisExt';
 import ResolverExcepcion from '@/app/planta/ResolverExcepcion';
 import { anularConstanciaHisExt, dictaminarHisExt, incidenciaHisExt } from '@/app/planta/accionesHisExt';
 import { dictamenHis, sinDictamen } from '@/lib/dictamenHis';
@@ -154,6 +155,7 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
       {(h.usado?.length ?? 0) > 0 && <LotesHis lotes={h.usado!} titulo="Lotes que usó este turno" />}
       {sinDictamen(h.usado).length > 0 && <p className="rv-alerta-linea ambar">{sinDictamen(h.usado).map((l) => l.lote).join(', ')}: {sinDictamen(h.usado).every((l) => l.posterior) ? 'Calidad decidió después de que se usó.' : 'se usó sin que Calidad lo revisara antes.'} Queda a la vista aunque el lote se libere después.</p>}
       {!vigente && registrado > 0 && <p>Declarado hasta ahora: <strong>{kg1(registrado)}</strong>.</p>}
+      <RespaldosHisExt turnoId={turnoId} r={h.respaldo} aviso="rv-alerta-linea ambar" />
       {falta && edita && <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={silo} saldoKg={Number(h.saldo_kg ?? 0)} registradoKg={registrado} avanza={v.avanza} borrador={borradorHis(v)} />}
       {falta && !edita && (
         <div className="hs-pedir">

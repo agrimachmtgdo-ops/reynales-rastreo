@@ -2,6 +2,7 @@
 export interface LoteHis {
   lote_id?: string; lote: string; silo: string | null; estado: string; saldo_kg?: number; kg?: number; dictamen: 'calidad' | 'persona' | 'recepcion' | 'automatica' | 'no_liberado'; por?: string | null; en?: string | null;
   /** Calidad decidió después de que el turno lo usó. */ posterior?: boolean;
+  /** Desde cuándo estaba en el silo y los respaldos con que se aceptó (20280819000100). */ ingreso_en?: string; respaldos?: string[];
 }
 const ESTADO: Record<string, string> = { en_analisis: 'En análisis', retenido: 'Retenido', en_produccion: 'En producción', en_reproceso: 'En reproceso', rechazado: 'Rechazado' };
 export function dictamenHis(l: Pick<LoteHis, 'dictamen'> & Partial<LoteHis>): { texto: string; corto: string; clase: 'verde' | 'oro' | 'rojo' } {

@@ -2,7 +2,7 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { horarioTurno, kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
+import { enCorreccion, horarioTurno, kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
 import { ASISTENCIA, ROL, hhTexto, type FilaPersonal, type OpcionesPersonal } from '@/lib/personalTurno';
 import CamposPersonal from '../CamposPersonal';
 import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
@@ -54,6 +54,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       {opciones && horario ? (
         <FormularioAccion accion={guardarPersonalTurno.bind(null, id)} boton="Guardar equipo y horas" claseBoton="boton secundario">
           <CamposPersonal opciones={opciones} fijo={horario} iniciales={personal.filas} equipoInicial={personal.equipo?.id ?? null} />
+          {t.estado === 'cerrado' && !enCorreccion(t) && <label>Motivo de la corrección *<input name="motivo_personal" required minLength={10} maxLength={300} autoComplete="off" /><small className="ayuda">El turno ya se entregó con firma: queda el dato anterior, su nombre y este motivo.</small></label>}
         </FormularioAccion>
       ) : (
         <ul className="jt-lista">{personal.filas.map((f) => (

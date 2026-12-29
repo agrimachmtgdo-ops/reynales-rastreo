@@ -65,10 +65,11 @@ interface Rendimiento { rendimiento_pct: number | null; con_rango: boolean; min_
 
 /** alertas_turno en la base (fase 2 + encargo B): cada alerta con nivel (rojo / aviso) y si bloquea la aprobación. */
 interface AlertasTurno { alertas: AlertaTurno[]; pide_motivo: boolean; texto: string | null; rojas?: number; bloquea?: boolean; propia_sin_rojas?: boolean }
-interface Historial { id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
+interface Historial { datos?: { resumen?: string; por_que?: string; completo?: string } | null; id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
 const ACCION_HISTORIAL: Record<string, string> = {
   aprobado: 'Aprobado', aprobado_con_motivo: 'Aprobado con motivo', corregir: 'Corregir (reabierto)', terminar_correccion: 'Corrección terminada',
   aprobado_excepcional: 'Aprobado por excepción (turno histórico)',
+  devuelto: 'Devuelto al jefe', horas: 'Horas corregidas', marcha: 'Marcha corregida', cancelado: 'Cancelado', correccion: 'Dato corregido',
 };
 const SEMAFORO_TEXTO: Record<Semaforo, string> = { verde: 'Cuadra', ambar: 'Revisar', rojo: 'Fuera de tolerancia', gris: 'Sin datos' };
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
@@ -90,7 +91,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
     supabase.rpc('balance_turno', { p_turno: id }),
     supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
-    supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
+    supabase.from('turnos_historial').select('*, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
     // Turnos E0: ¿el usuario registró este turno?
     supabase.rpc('registro_turno', { p_turno: id }),
     // J2c: ¿lo registró el supervisor en reemplazo del jefe? (lo aprueba gerencia)
@@ -630,7 +631,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
                   <li key={hh.id} className="hecho">
                     <strong>{ACCION_HISTORIAL[hh.accion] ?? hh.accion}{hh.diferencia_pct != null ? ` · diferencia ${pctSigno(Number(hh.diferencia_pct))}` : ''}</strong>
                     <span>{hh.usuario?.nombre ?? 'Sistema'} · {horaConDia(hh.creado_en, t.fecha)}</span>
-                    {hh.motivo && <span>«{hh.motivo}»</span>}
+                    {hh.datos?.resumen && <span>{hh.datos.resumen}</span>}
+                    {(hh.datos?.completo ?? hh.motivo) && <span>«{hh.datos?.completo ?? hh.motivo}»</span>}
+                    {hh.datos?.por_que && <span>Motivo: «{hh.datos.por_que}»</span>}
                   </li>
                 ))}
                 {historial.length === 0 && <li className="pendiente"><span>Sin cambios después del cierre.</span></li>}

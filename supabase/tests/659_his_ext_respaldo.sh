@@ -37,6 +37,7 @@ set role authenticated;
 select pg_temp.declarar(:'t', 5200) as m \gset
 select pg_temp.verificar(:'m' like 'ERROR Quedan 4.900,0 kg%Falta el respaldo%QP-TARDE en Q-H1%guardado el%hora en que entró%documento%motivo%', '2 · no alcanza: dice qué lote, dónde, cuándo se guardó y qué falta — ' || :'m');
 select pg_temp.verificar(jsonb_array_length(public.turno_his_ext_respaldos(:'t') -> 'tardios') = 1 and not (public.turno_his_ext_respaldos(:'t') ->> 'puede')::boolean, '2 · planta ve el ingreso que falta respaldar y no puede respaldarlo');
+select pg_temp.verificar(public.turno_his_ext_ver(:'t') -> 'respaldo' = public.turno_his_ext_respaldos(:'t'), '2 · la pantalla de planta y la de revisión reciben lo mismo');
 select jsonb_build_object('movimiento', pg_temp.mov('QP-TARDE'), 'hora', pg_temp.hora('3 hours'), 'kg', 700, 'documento', 'Boleta de balanza 0659', 'motivo', 'La computadora de planta estaba apagada') as ok \gset
 select pg_temp.verificar(pg_temp.respaldar(:'t', gen_random_uuid(), :'ok') like 'ERROR El respaldo lo da una persona de Producción o Gerencia%', '2 · quien no es de Producción o Gerencia no lo da');
 

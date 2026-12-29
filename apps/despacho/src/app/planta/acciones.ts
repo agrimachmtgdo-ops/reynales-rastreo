@@ -115,7 +115,11 @@ export async function guardarPersonalTurno(turnoId: string, _: Resultado | null,
   const personal = leerPersonal(f);
   if (!personal || !personal.lista.length) return { ok: false, mensaje: 'Anote al menos una persona en el turno.' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('fijar_personal_turno', { p_turno: turnoId, p_equipo: personal.equipo, p_personal: personal.lista });
+  const datos = { p_turno: turnoId, p_equipo: personal.equipo, p_personal: personal.lista };
+  // Turno ya firmado: va con el motivo de la corrección. Sin la migración 20280819000100, se guarda como antes.
+  const motivo = texto(f, 'motivo_personal');
+  let { data, error } = await supabase.rpc(motivo ? 'corregir_personal_turno' : 'fijar_personal_turno', motivo ? { ...datos, p_motivo: motivo } : datos);
+  if (error?.code === 'PGRST202' && motivo) ({ data, error } = await supabase.rpc('fijar_personal_turno', datos));
   if (error) return errorBase(error);
   const r = data as { personas: number; horas_hombre: number };
   revalidatePath(`/planta/${turnoId}`);

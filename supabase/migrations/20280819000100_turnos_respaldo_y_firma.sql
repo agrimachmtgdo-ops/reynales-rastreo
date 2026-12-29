@@ -375,9 +375,9 @@ begin
   if p_antes = v_despues or not public.turno__firmado(t) then return; end if;
   if p_que = 'personal' then
     if jsonb_array_length(p_antes -> 'personas') = 0 then return; end if;
-    v_txt := format('Personal: %s h-hombre de %s personas → %s h-hombre de %s personas',
-      (select replace(trim_scale(coalesce(sum((x ->> 'horas')::numeric), 0))::text, '.', ',') from jsonb_array_elements(p_antes -> 'personas') x), (select count(*) from jsonb_array_elements(p_antes -> 'personas') x where (x ->> 'horas')::numeric > 0),
-      (select replace(trim_scale(coalesce(sum((x ->> 'horas')::numeric), 0))::text, '.', ',') from jsonb_array_elements(v_despues -> 'personas') x), (select count(*) from jsonb_array_elements(v_despues -> 'personas') x where (x ->> 'horas')::numeric > 0));
+    v_txt := format('Personal: personas %s → %s, horas-hombre %s → %s',
+      (select count(*) filter (where (x ->> 'horas')::numeric > 0) from jsonb_array_elements(p_antes -> 'personas') x), (select count(*) filter (where (x ->> 'horas')::numeric > 0) from jsonb_array_elements(v_despues -> 'personas') x),
+      (select replace(trim_scale(coalesce(sum((x ->> 'horas')::numeric), 0))::text, '.', ',') from jsonb_array_elements(p_antes -> 'personas') x), (select replace(trim_scale(coalesce(sum((x ->> 'horas')::numeric), 0))::text, '.', ',') from jsonb_array_elements(v_despues -> 'personas') x));
   else
     if jsonb_array_length(p_antes) = 0 then return; end if;
     v_txt := format('Producto en proceso: %s kg → %s kg', (select replace(trim_scale(coalesce(sum((x ->> 'kg')::numeric), 0))::text, '.', ',') from jsonb_array_elements(p_antes) x), (select replace(trim_scale(coalesce(sum((x ->> 'kg')::numeric), 0))::text, '.', ',') from jsonb_array_elements(v_despues) x));
@@ -449,6 +449,8 @@ $a$],
     array['public.turno__his_usado(uuid)', $a$ order by d.codigo), '[]')
     from m join$a$, $a$ || (public.his_ext__traza(d.lote_id, p_turno) - 'silo') order by d.codigo), '[]')
     from m join$a$],
+    array['public.turno_his_ext_ver(uuid)', $a$    'registros', coalesce(($a$, $a$    'respaldo', public.turno_his_ext_respaldos(t.id),
+    'registros', coalesce(($a$],
     -- Cancelar: la firma del cierre también cuenta.
     array['public.turno_cancelar_impide(public.turnos_planta)', $a$'El turno ya está aprobado: no se cancela.'; end if;
 $a$, $a$'El turno ya está aprobado: no se cancela.'; end if;
