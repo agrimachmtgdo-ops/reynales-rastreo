@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LoteViajePT, ViajePT } from '../src/lib/panel/almacen.ts';
-import { camionesPT, estadoEn, salidaDe } from '../src/lib/panel/cargasPT.ts';
+import { camionesPT, estadoEn, salidaDe, sinComprobar } from '../src/lib/panel/cargasPT.ts';
 import { seccionesInv, tablasResumen, resumenInv, terminadosPT } from '../src/lib/panel/inventarios.ts';
 import { NOMBRE_LINEA } from '../src/lib/panel/resumenInv.ts';
 import { SIN_FILTRO_PT, camionDe, hojasPT, tablasPT } from '../src/lib/panel/tablasPT.ts';
+import { suma } from '../src/lib/panel/modelo.ts';
 import { mas } from './apoyo/panelFicticio.ts';
 import { resumenFicticio } from './apoyo/resumenFicticio.ts';
 import { conTerminados } from './apoyo/terminadosFicticio.ts';
@@ -44,19 +45,43 @@ test('inconsistencias: van aparte, dicen el área y no se reclaman las de antes 
   assert.match(que([viaje('1', { descontado: [90], kgViaje: 120 })])[0]![1]!, /se descontaron 90 kg \| El viaje dice 120 kg y sus lotes suman 100 kg/); assert.match(que([viaje('1', {}, [{ lote_id: null, lote: 'a mano' }])])[0]![1]!, /Hay carga sin su lote de inventario/); assert.match(que([viaje('1', { etapa: 'cancelado' })])[0]![1]!, /cancelado y su carga no se descargó/);
 });
 test('un camión con varios lotes: solo lo no liberado se marca, con lote, placa, misión y responsable', () => {
-  const f = de(H).camion!; assert.deepEqual(f, { porSalir: 1500, porComprobar: 1500, sinLiberar: 2000, siguen: 2000, salio: 5000 }); assert.deepEqual(de(L).camion, { porSalir: 0, porComprobar: 0, sinLiberar: 3000, siguen: 0, salio: 3000 });
+  const f = de(H).camion!; assert.deepEqual(f, { porSalir: 1500, porComprobar: 1500, sinLiberar: 2000, siguen: 2000, salio: 5000, soloViaje: 0, incierto: 0, sinLiberarIncierto: 0 }); assert.deepEqual(de(L).camion, { porSalir: 0, porComprobar: 0, sinLiberar: 3000, siguen: 0, salio: 3000, soloViaje: 3000, incierto: 0, sinLiberarIncierto: 0 });
   const x = tabla('cargas'); assert.deepEqual(x.filas.map((q) => [q[0]!.t, q[0]!.baja![0], q[2]!.t, q[3]!.kg, q[5]!.t]), [['EJ-002', 'MSN-EP-2', 'EP-HS', 1000, 'Liberado'], ['EJ-002', 'MSN-EP-2', 'EP-X1', 500, 'En análisis']]); assert.match(x.filas[1]!.at(-2)!.baja!.join(' '), /Dictamen de Calidad.*Documentos de salida: factura/); assert.deepEqual([x.filas[1]!.at(-1)!.t, x.filas[1]!.at(-1)!.baja], ['Calidad, Despacho, Portería', ['Registró la carga: Almacén de ejemplo']]);
   assert.deepEqual(tabla('sin-liberar').filas.map((q) => [q[0]!.t, q[2]!.t, q[3]!.kg, q[6]!.t]), [['EJ-004', 'EP-X3', 2000, 'En análisis'], ['EJ-003', 'EP-X2', 3000, 'Liberado después']]);
-  assert.deepEqual(tabla('cruces').filas.map((q) => q[0]!.t).sort(), ['EJ-002', 'EJ-003', 'EJ-004']); assert.deepEqual(tabla('camiones').filas.map((q) => [q[0]!.t, ...q.slice(1).map((y) => y.kg)]), [[H, 1500, 1500, 5000, 2000, 2000], [L, 0, 0, 3000, 3000, 0]]);
+  assert.deepEqual(tabla('cruces').filas.map((q) => q[0]!.t).sort(), ['EJ-002', 'EJ-003', 'EJ-004']); assert.deepEqual(tabla('camiones').filas.map((q) => [q[0]!.t, ...q.slice(1).map((y) => y.kg)]), [[H, 1500, 1500, 5000, 0, 2000, 2000], [L, 0, 0, 3000, 0, 3000, 0]]);
   const a = t.asuntos.filter((q) => /^(camion|salio)-/.test(q.id)); assert.deepEqual(a.map((q) => [q.nivel, q.tono, q.producto, q.kg]), [[1, 'alerta', H, 2000], [1, 'alerta', H, 1500]]); assert.match(a[1]!.que, /EJ-002 antes de que salga/); assert.match(camionDe(f).baja!.join(' '), /Siguen sin liberar: 2\.000 kg/);
 });
 test('sin doble cuenta: los camiones no cambian libros, reservas, demanda, libre ni entregas', () => {
   const sin = con({ viajes: [], lotesViaje: new Map() }), foto = (x: typeof t) => x.filas.map((f) => [f.nombre, f.kg, f.sinLiberar, f.libre, f.falta, f.hoy, f.entregas.map((e) => [e.id, e.kg, e.reserva, e.listo, e.envasar, e.espera, e.producir, e.evidencia]), f.clases, f.plan]); assert.deepEqual(foto(t), foto(sin)); assert.deepEqual([t.total, t.reservas], [sin.total, sin.reservas]);
-  const f = tabla('contratos').filas.find((q) => q[0]!.t === 'PED-EP-1')!.filter((q) => 'kg' in q).map((q) => q.kg); assert.deepEqual(f, [5500, 3000, 1500, 1000]); assert.equal(f[1]! + f[2]! + f[3]!, f[0]);
+  const f = tabla('contratos').filas.find((q) => q[0]!.t === 'PED-EP-1')!.filter((q) => 'kg' in q).map((q) => q.kg); assert.deepEqual(f, [5500, 3000, 0, 1500, 1000]); assert.equal(f[1]! + f[2]! + f[3]! + f[4]!, f[0]);
   const a = tablasResumen(resumenInv(panel())!), b = tablasResumen(resumenInv(panel({ viajes: [], lotesViaje: new Map() }))!); assert.deepEqual(a, b, 'el Resumen y Compromisos tampoco cambian'); assert.deepEqual(seccionesInv('compromisos', panel()), seccionesInv('compromisos', panel({ viajes: [], lotesViaje: new Map() })));
 });
 test('sin poder leer los camiones queda «Sin dato», y el filtro de clase y el Excel los alcanzan', () => {
   const x = con({ viajes: null }); assert.deepEqual([x.camiones, de(H, x).camion], [null, null]); assert.ok(x.sinLeer.includes('Camiones y sus salidas')); for (const q of ['camiones', 'cargas', 'sin-liberar', 'cruces']) assert.match(tabla(q, x).vacio, /sin dato/, q); assert.equal(camionDe(null).t, 'Sin dato'); assert.equal(tabla('contratos', x).filas[0]!.some((q) => q.t === 'Sin dato'), true);
   assert.deepEqual(tabla('sin-liberar', t, de(L).id, { ...SIN_FILTRO_PT, clase: 'C-2:C-1' }).filas.length, 1); assert.deepEqual(tabla('sin-liberar', t, de(L).id, { ...SIN_FILTRO_PT, clase: 'C-3' }).vacio, 'Nada con esos filtros.');
   const hs = hojasPT(t, '', [], false), hoja = (n: string) => hs.find((q) => q.nombre === n)!; assert.deepEqual(['Camiones', 'Cargado sin salida', 'Despachado sin liberar', 'No coincide'].map((n) => hoja(n).filas.length), [2, 2, 2, 3]); assert.ok(hoja('Cargado sin salida').encabezado.includes('Cargado (kg)'));
+});
+test('en viaje sin hora ni marca: no prueba la salida, se nombra aparte y el lote sin liberar no desaparece', () => {
+  const s = (etapa: string, enRuta: string | null = null) => ({ etapa, salida: salidaDe({ etapa, enRuta }) }), marca = viaje('0', { etapa: 'en_ruta', autorizada: true, salida: { en: h(10), por: 'porteria' } }, [{ en: h(11) }]);
+  assert.deepEqual([sinComprobar(s('en_ruta').salida), sinComprobar(s('entregado').salida), sinComprobar(s('en_ruta', h(1)).salida), sinComprobar(s('cargado').salida), sinComprobar(salidaDe({ etapa: 'en_ruta', salida_porteria: h(1) }))], [true, true, false, false, false]);
+  for (const etapa of ['en_ruta', 'entregado']) {
+    const x = mirar([marca, viaje('1', s(etapa)), viaje('2', s(etapa, h(1)))], [lote('a', { estado: 'en_analisis' })]);
+    assert.deepEqual([x.salio.get('p'), x.soloViaje.get('p'), x.inciertos.get('p'), x.porSalir.length], [200, 100, 100, 0], 'cada kilo en un solo lugar');
+    assert.deepEqual(x.sinLiberar.map((q) => [q.viaje.id, q.sinHora, q.alSalir, q.despues]).filter((q) => q[0] === '1'), [['1', true, 'en_analisis', null]]);
+    const c = x.cruces.find((q) => q.viaje.id === '1')!; assert.deepEqual([c.que, c.sinLiberar], [['Figura en viaje un lote que hoy Calidad no tiene liberado', 'Salida sin comprobar: ni hora ni marca de Portería'], 100]); assert.deepEqual(c.quien, ['Calidad', 'Portería', 'Logística']);
+  }
+  const l = mirar([viaje('1', s('en_ruta'))]); assert.deepEqual([l.sinLiberar.length, l.cruces.map((q) => q.que)], [0, [['Salida sin comprobar: ni hora ni marca de Portería']]], 'se reclama aunque Portería nunca haya marcado');
+});
+test('en viaje sin hora ni marca: pantalla y Excel lo separan de lo despachado, y nada más cambia', () => {
+  // Al camión EJ-004, que Portería marcó, se le quita la marca y no tiene hora de viaje.
+  const viajes = pt.viajes!.map((q) => (q.placa === 'EJ-004' ? { ...q, etapa: 'en_ruta', marco: null, autorizada: null, salida: salidaDe({ etapa: 'en_ruta' }) } : q)), x = con({ viajes }), kgDe = (y: typeof t, q: string) => tabla(q, y).filas.map((w) => [w[0]!.t, ...w.filter((z) => 'kg' in z).map((z) => z.kg)]), movido = suma(viajes.find((q) => q.placa === 'EJ-004')!.lineas.map((y) => y.kg));
+  assert.ok(movido > 0); const antes = de(H).camion!, f = de(H, x).camion!; assert.deepEqual([f.salio, f.incierto, f.salio + f.incierto, f.sinLiberar, f.siguen, f.sinLiberarIncierto], [antes.salio - movido, movido, antes.salio, antes.sinLiberar, antes.siguen, 2000]);
+  assert.match(camionDe(f).baja!.join(' '), /Salida sin comprobar, ni hora ni marca de Portería: /);
+  const sin = tabla('sin-liberar', x).filas.find((q) => q[0]!.t === 'EJ-004')!; assert.deepEqual([sin[4]!.t, sin[5]!.t, sin[5]!.baja], ['Salida sin comprobar', 'No se sabe', ['Hoy: En análisis']]);
+  const cruce = tabla('cruces', x).filas.find((q) => q[0]!.t === 'EJ-004')!; assert.ok(cruce.some((q) => q.t === 'Salida sin comprobar')); assert.ok(cruce.some((q) => q.t === 'Sin liberar hoy'));
+  for (const w of tabla('contratos', x).filas) { const n = w.filter((q) => 'kg' in q).map((q) => q.kg!), a = tabla('contratos').filas.find((q) => q[0]!.t === w[0]!.t)!.filter((q) => 'kg' in q).map((q) => q.kg!); assert.equal(n[1]! + n[2]!, a[1]! + a[2]!); assert.deepEqual([n[0], n[3], n[4]], [a[0], a[3], a[4]]); }
+  const foto = (y: typeof t) => [y.total, y.reservas, y.filas.map((q) => [q.nombre, q.kg, q.sinLiberar, q.libre, q.falta, q.hoy, q.clases, q.plan, q.entregas.map((e) => [e.id, e.kg, e.cargado, e.reserva, e.listo, e.envasar, e.espera, e.producir])])]; assert.deepEqual(foto(x), foto(t)); assert.deepEqual(tablasResumen(resumenInv(panel({ viajes }))!), tablasResumen(resumenInv(panel())!));
+  assert.deepEqual(kgDe(x, 'camiones')[0]!.slice(1), [1500, 1500, antes.salio - movido, movido, 2000, 2000]);
+  const hs = hojasPT(x, '', [], false), hoja = (n: string) => hs.find((q) => q.nombre === n)!; assert.ok(hoja('Camiones').encabezado.some((q) => /^Salida sin comprobar/.test(String(q)))); assert.ok(hoja('Pedidos').encabezado.some((q) => /^Salida sin comprobar/.test(String(q))));
+  for (const n of ['Despachado sin liberar', 'No coincide']) assert.ok(hoja(n).filas.some((q) => q.join(' ').includes('Salida sin comprobar')), n);
 });
