@@ -15,6 +15,13 @@ export interface Compromiso {
   por_liberar_kg: number; por_producir_kg: number; de_otros_kg: number;
 }
 export interface Politica { proteger_reservas: boolean; calidad_obligatoria: boolean; puede: boolean }
+/** Qué pasaría al proteger las reservas (exi_proteccion_revisar). null para quien no responde por el control. */
+export interface RevisionProteccion {
+  protegido: boolean; reservas: { n: number; kg: number; ventas: number }; cerradas: number;
+  lotes: { lote_id: string; lote: string; presentacion: string; reservado_kg: number; respaldo_kg: number; falta_kg: number }[];
+  cargas: { mision_id: string; mision: string; placa: string | null; pedido: string | null; presentacion: string | null; por_cargar_kg: number; libre_kg: number; de_otros_kg: number }[];
+  pedidos: { pedido_id: string; pedido: string; presentacion: string; tope_kg: number; cargado_kg: number; reservado_kg: number; exceso_kg: number }[];
+}
 export interface Reserva {
   id: string; numero: number; venta: string; cliente: string | null; pedido_id: string | null; nota_id: string | null; envio: number | null; planta: string | null; lote_id: string; lote: string;
   producto: string; presentacion: string; kg: number; consumido_kg: number; liberado_kg: number; pendiente_kg: number; estado: 'activa' | 'consumida' | 'liberada'; motivo: string | null;
@@ -34,7 +41,8 @@ const kgUnidad = (p: string | null) => PRESENTACIONES.find((x) => x.id === p)?.k
 /** «1.200 sacos», «12 big bags» o «8.000 kg» si es granel o la presentación no está definida. */
 export function cantidad(presentacion: string | null, kg: number): string {
   const u = kgUnidad(presentacion);
-  if (!u) return kgTexto(kg);
+  // Menos de un envase (lo que sobra de un último bulto incompleto) se dice en kilos: «0 sacos» lo escondería.
+  if (!u || (Number(kg) > 0 && Number(kg) < u)) return kgTexto(kg);
   const n = Math.round(Number(kg) / u);
   const big = presentacion === 'big_bag_1200';
   return `${n.toLocaleString('es-BO')} ${big ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos'}`;

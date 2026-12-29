@@ -6,6 +6,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { turnoAdmiteEventos } from '@/lib/turnos';
 import { leerFirmaVigente } from '@/lib/firmaJefe';
 import Envasar, { type LoteTurno, type ProductoEnvasado, type SiloEnvasado } from '../../Envasar';
+import { leerUltimosSacos } from '@/lib/ultimoSacoServidor';
 import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
 
 export const dynamic = 'force-dynamic';
@@ -17,10 +18,11 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
   const [datos, { data: permisos }, vigente] = await Promise.all([cargarTurno(supabase, id), consultarPermisos(supabase), leerFirmaVigente()]);
   const { t } = datos;
   if (!turnoAdmiteEventos(t)) redirect(`/planta/${id}`);
-  const [{ data: op, error }, { data: jefes }, { data: mue }] = await Promise.all([
+  const [{ data: op, error }, { data: jefes }, { data: mue }, ultimos] = await Promise.all([
     supabase.rpc('opciones_envasado', { p_turno: id }),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
     supabase.from('eventos_turno').select('presentacion, valor').eq('turno_id', id).eq('tipo', 'muestra').is('anulado_en', null),
+    leerUltimosSacos(supabase),
   ]);
   const muestras = ((mue ?? []) as { presentacion: string; valor: number }[]).map((m) => ({ presentacion: m.presentacion, promedio: Number(m.valor) }));
   const listaJefes = (jefes ?? []) as { id: string; nombre: string }[];
@@ -37,7 +39,7 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
       </div>}
       <Envasar turnoId={id} linea={t.linea?.nombre ?? ''} productos={o.productos} lotes={o.lotes}
         jefes={listaJefes} jefeInicial={firma?.jefeId ?? t.jefe_cierre_id ?? t.jefe_apertura_id} muestras={muestras} firma={firma}
-        silos={o.silos_producto ?? []} />
+        silos={o.silos_producto ?? []} conUltimo={ultimos !== null} />
     </MarcoTurno>
     </>
   );

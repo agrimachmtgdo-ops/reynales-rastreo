@@ -1,13 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaHoraBo } from '@/lib/fechas';
-import { cantidad, contiene, enUnidades, nombreUnidad, type Politica, type Reserva } from '@/lib/existencias';
+import { cantidad, contiene, enUnidades, nombreUnidad, type Politica, type Reserva, type RevisionProteccion as Revision } from '@/lib/existencias';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado } from '../../erp/Pestanas';
 import { Chip } from '../../erp/Controles';
 import Confirmar from '../../erp/Confirmar';
-import { guardarControl, liberarReserva } from '../acciones';
+import { guardarControl, liberarReserva, reabrirReserva } from '../acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import RevisionProteccion from './RevisionProteccion';
 
 export const dynamic = 'force-dynamic';
 const TITULO = 'Reservas';
@@ -21,10 +24,14 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
   const q = await searchParams;
   const ver = VISTAS.some(([v]) => v === q.ver) ? q.ver! : 'activa';
   const supabase = await crearClienteServidor();
-  const [{ data, error }, pol] = await Promise.all([supabase.rpc('exi_reservas_lista', { p_estado: ver === 'todas' ? null : ver }), supabase.rpc('exi_politica_ver')]);
+  const [{ data, error }, pol, revision, aparta, { data: permisos }] = await Promise.all([supabase.rpc('exi_reservas_lista', { p_estado: ver === 'todas' ? null : ver }), supabase.rpc('exi_politica_ver'),
+    // Una base sin 20280821000100 no las tiene: no se muestra la revisión ni se ofrece reabrir.
+    supabase.rpc('exi_proteccion_revisar'), supabase.rpc('exi_puede_reservar', { p_cliente: null }), consultarPermisos(supabase)]);
   if (error) return <><AvisoLectura /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as Reserva[]).filter((r) => contiene(q.q, r.venta, r.cliente, r.lote, r.producto));
   const politica = pol.data as Politica | null;
+  const revisado = revision.error ? null : (revision.data as Revision | null);
+  const reabre = !revision.error && (aparta.data === true || permisos.perfiles.includes('comercial')); // Comercial, solo en sus clientes: lo decide la base.
   const protege = politica?.proteger_reservas === true;
   return (
     <>
@@ -34,6 +41,7 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
       </Encabezado>
       <ComoFunciona>
         <p>Una reserva termina cuando se carga completa o cuando se libera. Cancelar o cerrar la venta libera solo lo que no se cargó.</p>
+        <p>Si se quita una carga de una venta cerrada, sus kilos vuelven a disponible y la reserva no revive. Para volver a apartarlos, gerencia reabre el pedido y después se reabre la reserva, con motivo.</p>
       </ComoFunciona>
       <Resultado ok={q.ok} error={q.error} />
       <div className="erp-aviso exi-proteccion" role="status">
@@ -43,6 +51,7 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
             <Confirmar texto={protege ? 'Quitar la protección' : 'Proteger las reservas'} titulo={protege ? 'Quitar la protección de reservas' : 'Proteger las reservas'} confirmar={protege ? 'Quitar' : 'Proteger'}
               detalle={protege ? 'Almacén podrá cargar lo reservado para otra venta y quedará un aviso.' : 'Almacén no podrá cargar un lote reservado para otra venta hasta liberar esa reserva.'} /></form>) : null}
       </div>
+      {revisado ? <RevisionProteccion r={revisado} /> : null}
       <form className="erp-filtros-cartera" action="/existencias/reservas" role="search">
         <input type="search" name="q" defaultValue={q.q ?? ''} placeholder="Venta, cliente, lote o producto" aria-label="Venta, cliente, lote o producto" />
         <label>Ver<select name="ver" defaultValue={ver}>{VISTAS.map(([v, x]) => <option key={v} value={v}>{x}</option>)}</select></label>
@@ -66,7 +75,11 @@ export default async function PaginaReservas({ searchParams }: { searchParams: P
                   <td>{r.puede ? (
                     <form action={liberarReserva}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="volver" value="/existencias/reservas" />
                       <Confirmar texto="Liberar" motivo titulo={`Liberar la reserva R-${r.numero}`} confirmar="Liberar" detalle="Vuelve a disponible para otras ventas.">
-                        <label className="erp-campo">Cantidad ({nombreUnidad(r.presentacion)})<input name="cantidad" inputMode="decimal" required defaultValue={enUnidades(r.presentacion, r.pendiente_kg)} /></label></Confirmar></form>) : null}</td>
+                        <label className="erp-campo">Cantidad ({nombreUnidad(r.presentacion)})<input name="cantidad" inputMode="decimal" required defaultValue={enUnidades(r.presentacion, r.pendiente_kg)} /></label></Confirmar></form>) : null}
+                    {reabre && r.pedido_id && !r.venta_cerrada && enUnidades(r.presentacion, r.liberado_kg) > 0 ? (
+                      <form action={reabrirReserva}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="uid" value={randomUUID()} /><input type="hidden" name="volver" value="/existencias/reservas" />
+                        <Confirmar texto="Reabrir" motivo titulo={`Reabrir la reserva R-${r.numero}`} confirmar="Reabrir" detalle="Vuelve a apartar lo liberado, hasta donde alcancen el lote y el pedido. Explique el motivo en al menos 10 letras.">
+                          <label className="erp-campo">Cantidad ({nombreUnidad(r.presentacion)})<input name="cantidad" inputMode="decimal" required defaultValue={enUnidades(r.presentacion, r.liberado_kg)} /></label></Confirmar></form>) : null}</td>
                 </tr>
               );
             })}</tbody>

@@ -295,3 +295,21 @@ export async function fijarBloqueoLotes(valor: boolean, _?: Resultado | null, __
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: valor ? 'Bloqueo activo: no se cargan lotes no liberados ni vencidos.' : 'Modo alerta: se pueden cargar, con alerta en la misión.' };
 }
+
+/** Último bulto con su peso real: pedir la baja de lo que sobra, conciliar o anular la declaración. Las reglas viven en la base. */
+async function sobreUltimoSaco(rpc: 'saco_pedir_ajuste' | 'saco_conciliar' | 'saco_anular', datos: Record<string, unknown>, ok: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc(rpc, datos);
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: ok };
+}
+export async function pedirAjusteUltimoSaco(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_pedir_ajuste', { p_id: id }, 'Ajuste pedido. El saldo no cambia hasta que gerencia lo apruebe.');
+}
+export async function conciliarUltimoSaco(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_conciliar', { p_id: id, p_nota: texto(f, 'nota') }, 'Diferencia conciliada. No se movió inventario.');
+}
+export async function anularUltimoSaco(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_anular', { p_id: id, p_motivo: texto(f, 'motivo') }, 'Declaración anulada: el lote vuelve a su peso nominal.');
+}

@@ -8,6 +8,7 @@ import { textoLabores, type EstibaNota, type OpcionesEstiba } from '@/lib/estiba
 import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
+import { leerUltimosSacos } from '@/lib/ultimoSacoServidor';
 import FormularioCarga from './FormularioCarga';
 import '../ventaLocal.css';
 
@@ -65,9 +66,10 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   const { data: lData, error: eLotes } = listas > 0 && yo.carga ? await supabase.rpc('vl_carga_lotes', { p_unidad: planta.unidad_id }) : { data: [], error: null };
   const lotes = (lData ?? []) as LoteCarga[];
   // Estibaje: cuadrillas y trabajos para anotar quién carga, y quién cargó lo ya registrado. Sin montos para almacén.
-  const [{ data: oData, error: eOpciones }, { data: enData }] = await Promise.all([
+  const [{ data: oData, error: eOpciones }, { data: enData }, ultimos] = await Promise.all([
     listas > 0 && yo.carga ? supabase.rpc('estiba_opciones') : Promise.resolve({ data: null, error: null }),
     notas.some((n) => n.cargas.length > 0) ? supabase.rpc('vl_estiba_notas', { p_unidad: planta.unidad_id }) : Promise.resolve({ data: [] }),
+    listas > 0 && yo.carga ? leerUltimosSacos(supabase) : Promise.resolve(null),
   ]);
   const opciones = oData as OpcionesEstiba | null;
   const estibajes = new Map(((enData ?? []) as EstibaNota[]).map((x) => [x.nota_id, x]));
@@ -116,7 +118,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
             ) : n.estado === 'lista' && yo.carga && (eOpciones || !opciones) ? (
               <div className="mensaje-error">{mensajeLectura('las cuadrillas y los trabajos de estiba', eOpciones)} Sin ellas no se registra la carga.</div>
             ) : n.estado === 'lista' && yo.carga ? (
-              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes.filter((x) => x.nota_id === n.id)} opciones={opciones!} />
+              <FormularioCarga id={n.id} codigo={n.codigo} volver={volver} lineas={n.lineas ?? []} lotes={lotes.filter((x) => x.nota_id === n.id)} opciones={opciones!} ultimos={ultimos} />
             ) : (
               <ul className="erp-lista-simple">
                 {(n.lineas ?? []).map((l) => {

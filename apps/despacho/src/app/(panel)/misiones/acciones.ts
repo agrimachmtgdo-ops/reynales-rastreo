@@ -6,6 +6,7 @@ import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
 import { libresParaCargar } from '@/lib/inventarioServidor';
+import { leerUltimo, type Declaracion } from '@/lib/ultimoSaco';
 import { repartir, type LoteReparto } from '@/lib/repartoLotes';
 import { hoyBolivia } from '@/lib/reportes';
 import { revisarNumeros } from '@/lib/numeros';
@@ -509,6 +510,41 @@ export async function guardarLote(asignacionId: string, misionId: string, loteId
   return { ok: true, mensaje: loteId ? 'Lote corregido.' : 'Lote agregado.' };
 }
 
+type Subida = { ok: true; hechos: string[]; repetida: boolean } | { ok: false; resultado: Resultado };
+/**
+ * Sube los lotes al camión de una sola vez: entran todos o ninguno, y el reintento de la misma carga no descuenta otra vez.
+ * En una base sin 20280821000100 se cargan uno por uno, como antes.
+ */
+async function subirLotes(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, asignacionId: string, lineas: { id: string; codigo: string; cantidad: number }[], f: FormData): Promise<Subida> {
+  const no = (mensaje: string, campo?: string): Subida => ({ ok: false, resultado: { ok: false, mensaje, campo, errorCampo: campo ? mensaje : undefined } });
+  const declarados = new Map<string, Declaracion>();
+  for (const l of lineas) {
+    const u = leerUltimo((k) => f.get(k), `_${l.id}`);
+    if (!u.ok) return no(u.error, u.campo);
+    if (u.datos) declarados.set(l.id, u.datos);
+  }
+  // El inventario pudo cambiar mientras se escribía: lo declarado de un lote que ya no entra no se pierde en silencio.
+  const escritos = [...f.keys()].filter((k) => k.startsWith('kg_ultimo_') && String(f.get(k)).trim() !== '').length;
+  if (escritos !== declarados.size) return no('El reparto entre lotes cambió mientras escribía. Revise los lotes y el peso del último bulto, y cargue de nuevo.');
+  const uid = texto(f, 'uid');
+  if (uid) {
+    const { data, error } = await supabase.rpc('cargar_lotes_camion', { p_asignacion: asignacionId, p_uid: uid, p_lineas: lineas.map((l) => ({ lote_id: l.id, cantidad: l.cantidad, ...declarados.get(l.id) })) });
+    if (!error) {
+      const r = data as { lotes: { lote: string; cantidad: number }[]; repetida?: boolean };
+      return { ok: true, repetida: r.repetida === true, hechos: r.lotes.map((x) => `${x.lote} (${Number(x.cantidad).toLocaleString('es-BO')})`) };
+    }
+    if (error.code !== 'PGRST202' && error.code !== '42883') return no(mensajeError(error), /quedan|enteros/.test(error.message) ? 'cantidad' : undefined);
+  }
+  if (declarados.size) return no('El peso del último bulto todavía no está habilitado. Avise al administrador del sistema.');
+  const hechos: string[] = [];
+  for (const l of lineas) {
+    const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: l.id, p_cantidad: l.cantidad });
+    if (error) return no(`${l.codigo ? `No se pudo cargar el lote ${l.codigo}: ` : ''}${mensajeError(error)}${hechos.length ? ` Ya se cargaron: ${hechos.join(', ')}.` : ''}`, lineas.length === 1 && /quedan|enteros/.test(error.message) ? 'cantidad' : undefined);
+    hechos.push(`${l.codigo} (${l.cantidad.toLocaleString('es-BO')})`);
+  }
+  return { ok: true, hechos, repetida: false };
+}
+
 /** B3: carga un lote del inventario en el camión; el saldo del lote baja solo. */
 export async function cargarLoteInventario(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const lote = texto(f, 'lote_producido_id');
@@ -519,12 +555,12 @@ export async function cargarLoteInventario(asignacionId: string, misionId: strin
     return { ok: false, mensaje: 'Escriba cuánto sube al camión.', campo: 'cantidad', errorCampo: 'Un número mayor que cero.' };
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: lote, p_cantidad: cantidad });
-  if (error) return { ok: false, mensaje: mensajeError(error), campo: /quedan|enteros/.test(error.message) ? 'cantidad' : undefined, errorCampo: /quedan|enteros/.test(error.message) ? error.message : undefined };
+  const r = await subirLotes(supabase, asignacionId, [{ id: lote, codigo: '', cantidad }], f);
+  if (!r.ok) return r.resultado;
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   revalidatePath('/lotes', 'layout');
-  return { ok: true, mensaje: 'Lote cargado. El saldo del inventario ya bajó.' };
+  return { ok: true, mensaje: r.repetida ? 'Esta carga ya estaba registrada: no se descontó otra vez.' : 'Lote cargado. El saldo del inventario ya bajó.' };
 }
 
 /**
@@ -553,22 +589,16 @@ export async function cargarInventario(asignacionId: string, misionId: string, p
     const msg = `Solo hay ${reparto.disponible.toLocaleString('es-BO')} ${reparto.presentacion === 'granel' ? 'kg' : 'sacos'} libres de este producto para este camión. Baje la cantidad o elija el lote a mano.`;
     return { ok: false, mensaje: msg, campo: 'cantidad', errorCampo: msg };
   }
-  const hechos: string[] = [];
-  for (const l of reparto.lineas) {
-    const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: l.id, p_cantidad: l.cantidad });
-    if (error) {
-      revalidatePath(`/misiones/${misionId}`);
-      revalidatePath('/almacen', 'layout');
-      revalidatePath('/lotes', 'layout');
-      const previos = hechos.length ? ` Ya se cargaron: ${hechos.join(', ')}.` : '';
-      return { ok: false, mensaje: `No se pudo cargar el lote ${l.codigo}: ${mensajeError(error)}${previos}` };
-    }
-    hechos.push(`${l.codigo} (${l.cantidad.toLocaleString('es-BO')})`);
+  const r = await subirLotes(supabase, asignacionId, reparto.lineas, f);
+  if (!r.ok) {
+    revalidatePath(`/misiones/${misionId}`);
+    return r.resultado;
   }
+  const hechos = r.hechos;
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   revalidatePath('/lotes', 'layout');
-  return { ok: true, mensaje: `Cargado de ${hechos.length === 1 ? 'el lote' : `${hechos.length} lotes`}: ${hechos.join(', ')}. El saldo del inventario ya bajó.` };
+  return { ok: true, mensaje: `${r.repetida ? 'Esta carga ya estaba registrada. ' : ''}Cargado de ${hechos.length === 1 ? 'el lote' : `${hechos.length} lotes`}: ${hechos.join(', ')}. El saldo del inventario ya bajó.` };
 }
 
 /** Quita un lote cargado por error (queda en el historial del camión). */
