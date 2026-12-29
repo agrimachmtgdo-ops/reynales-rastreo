@@ -58,6 +58,8 @@ TRAS_IA1+=" 20280813000300_cancelar_con_operacion.sql"
 TRAS_IA1+=" 20280814000100_inventario_una_sola_vez.sql"
 # El aviso de Calidad ajusta las funciones de Portería (F6): va después.
 TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
+# Finanzas 07 ajusta funciones de tesorería y del consolidado: va al final de la lista.
+TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.
