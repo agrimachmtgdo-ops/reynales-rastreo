@@ -18,11 +18,12 @@ export function notaApertura(x: { alcance: string; contadores: string; pendiente
   return nota.length > 300 ? { error: 'Es demasiado largo: abrevie los textos.', campo: 'tratamiento' } : { nota };
 }
 
-/** Qué dice la diferencia de un lote. Un lugar comprobado vacío es un cero contado; lo que nadie contó no es cero. */
+/** Qué dice la diferencia de un lote. Un lugar comprobado vacío es un cero contado; lo que nadie contó no es cero ni prueba un faltante. */
 export function resultadoLote(c: LoteComparado): { texto: string; clase: 'verde' | 'oro' | '' } {
   if (c.contado_kg == null) return { texto: 'Sin peso', clase: 'oro' };
   const du = c.diferencia_unidades ?? 0, dk = c.diferencia_kg ?? 0;
   if (du === 0 && Math.abs(dk) <= 0.05) return { texto: 'Coincide', clase: 'verde' };
+  if ((du < 0 || dk < 0) && c.sectores.some((x) => x.contado_unidades == null && (x.libro_unidades ?? 0) > 0)) return { texto: 'Conteo incompleto', clase: 'oro' };
   return { texto: du === 0 ? 'Diferencia de peso' : 'Diferencia de envases', clase: 'oro' };
 }
 /** El lote coincide en total, pero está en otro sector. */

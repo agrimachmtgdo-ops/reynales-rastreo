@@ -118,6 +118,8 @@ test('inventario: apertura completa, vacío no es sin contar y cambio de sector'
   const c: LoteComparado = { lote_id: 'l', codigo: 'L-1', producto: 'Harina', contado_unidades: 0, libro_unidades: 10, diferencia_unidades: -10, contado_kg: 0, libro_kg: 500, diferencia_kg: -500, reconteo_unidades: null, reconteo_kg: null, sectores: [] };
   assert.equal(resultadoLote(c).texto, 'Diferencia de envases');
   assert.equal(resultadoLote({ ...c, contado_kg: null }).texto, 'Sin peso');
+  const falta = { ...c, contado_unidades: 4, diferencia_unidades: -6, contado_kg: 200, diferencia_kg: -300, sectores: [{ nave: 'N', sector: 'A', contado_unidades: 4, contado_kg: 200, libro_unidades: 4, libro_kg: 200 }, { nave: 'N', sector: 'B', contado_unidades: null, contado_kg: null, libro_unidades: 6, libro_kg: 300 }] };
+  assert.equal(resultadoLote(falta).texto, 'Conteo incompleto');
   const igual = { ...c, contado_unidades: 10, diferencia_unidades: 0, contado_kg: 500, diferencia_kg: 0, sectores: [{ nave: 'N', sector: 'A', contado_unidades: 10, contado_kg: 500, libro_unidades: 4, libro_kg: 200 }, { nave: 'N', sector: 'B', contado_unidades: null, contado_kg: null, libro_unidades: 6, libro_kg: 300 }] };
   assert.equal(resultadoLote(igual).texto, 'Coincide');
   assert.ok(cambioDeLugar(igual));
