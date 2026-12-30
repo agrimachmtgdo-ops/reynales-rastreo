@@ -13,6 +13,7 @@ import type { LineaTurno } from '@/lib/lineaContinua';
 import HisExtDelTurno from '../../HisExtDelTurno';
 import type { HisExtTurno } from '@/lib/hisExt';
 import { relojParaCierre, type TurnoOp } from '@/lib/operacionTurno';
+import { medidoParaCierre, type MedicionTurno } from '@/lib/medicionTurno';
 import SeccionBorrador from '../../SeccionBorrador';
 import type { BorradorTurno } from '@/lib/borradorMermas';
 import type { EnergiaTurno } from '@/lib/estimado';
@@ -56,7 +57,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina ? supabase.from('horas_efectivas_turno').select('equipo_id, horas').eq('turno_id', id) : Promise.resolve({ data: [] }),
   ]);
   // J2b: controles del cierre (equipo, paradas del sensor, tramos de 2 h, cierre tardío) y horas-hombre.
-  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }, { data: hx }, { data: reloj }, { data: op }] = await Promise.all([
+  const [{ data: ctl }, { data: hhT }, { data: bm }, { data: lin }, { data: hx }, { data: reloj }, { data: op }, { data: med }] = await Promise.all([
     supabase.rpc('controles_cierre_turno', { p_turno: id }),
     supabase.rpc('horas_hombre_turno', { p_turno: id }),
     supabase.rpc('borrador_mermas_turno', { p_turno: id }),
@@ -64,6 +65,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
     harina ? supabase.rpc('turno_his_ext_ver', { p_turno: id }) : Promise.resolve({ data: null }),
     supabase.rpc('control_activo', { p_clave: 'exigir_arranque_parada' }),
     supabase.rpc('op_turno_ver', { p_turno: id }),
+    // INDREY IoT · paso 3: horas y kWh del ESP32 puesto en servicio durante todo el turno.
+    harina ? supabase.rpc('iot_medicion_turno', { p_turno: id }) : Promise.resolve({ data: [] }),
   ]);
   // Operación de turno: las horas salen de la marcha declarada (el jefe las confirma) y el producto en proceso, de su sección.
   const operacion = (op as TurnoOp | { activo: false } | null)?.activo ? op as TurnoOp : null;
@@ -98,8 +101,10 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const faltantes = (fal ?? null) as { aplica?: boolean; aditivos?: { codigo: string; producto: string }[] } | null;
   const manual = harina && faltantes?.aplica === true;
   const anotadas = new Map(((hAnot ?? []) as { equipo_id: string; horas: number }[]).map((x) => [x.equipo_id, Number(x.horas)]));
+  const medicion = new Map(((med ?? []) as MedicionTurno[]).map((m) => [m.equipo_id, m]));
   const equiposHoras = manual ? ((equC ?? []) as { id: string; nombre: string; capacidad_kg_h: number | null; potencia_kw: number | null }[]).map((e) => ({
     id: e.id, nombre: e.nombre, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null, horas: anotadas.get(e.id) ?? null, ...(operacion && !anotadas.has(e.id) ? relojParaCierre(operacion.marcha, e.id, ahora) : null),
+    ...medidoParaCierre(medicion.get(e.id)),
   })) : [];
   const faltanAditivos = manual ? (faltantes?.aditivos ?? []).map((a) => (linea ? a.producto : `${a.producto} (${a.codigo})`)) : [];
 

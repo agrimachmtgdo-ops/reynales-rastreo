@@ -7,7 +7,11 @@ import { duracionTexto, energiaVivo, estimadoVivo, horaLaPaz, horometroImposible
 export interface ExtrusoraCierre { id: string; nombre: string; apertura: number | null; capacidad_kg_h: number; potencia_kw: number | null }
 export interface EquipoHoras { id: string; nombre: string; capacidad_kg_h: number; potencia_kw: number | null; horas: number | null;
   /** Operación de turno: primer arranque y última parada que anotó el jefe en «Máquinas». */
-  arranque?: string; parada?: string }
+  arranque?: string; parada?: string;
+  /** INDREY IoT · paso 3: horas y kWh medidos por el ESP32 en servicio todo el turno; mandan sobre lo anotado. */
+  medido?: { horas: number; kwh: number | null; dispositivo: string };
+  /** ESP32 en servicio pero con poca señal en el turno: porcentaje con señal (las horas se anotan a mano). */
+  senalPct?: number; dispositivo?: string }
 export interface AvisoCierre { texto: string; tono: 'rojo' | 'oro' | 'verde' }
 
 /** Datos del cierre (todo serializable: lo arma la página del servidor). */
@@ -93,7 +97,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
     const entre = horasEntre(arranque[e.id], parada[e.id]);
     const pasa = v != null && entre != null && v > entre + 1e-9;
     const mal = pasa || (v != null && (Number.isNaN(v) || v > maxManual + 1e-9));
-    const sinReloj = v != null && v > 0 && !arranque[e.id] && !parada[e.id];
+    const sinReloj = !e.medido && v != null && v > 0 && !arranque[e.id] && !parada[e.id];
     return { e, horasH: v != null && !Number.isNaN(v) ? v : null, mal, entre, pasa, sinReloj, faltaReloj: sinReloj && (motivo[e.id] ?? '').trim().length < 5 };
   });
   const faltanHoras = filasH.filter((f) => f.horasH == null);
@@ -109,7 +113,10 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
     ? filasH.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.horasH!, potencia_kw: f.e.potencia_kw }))
     : todasLeidas ? filas.map((f) => ({ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.marchaH!, potencia_kw: f.e.potencia_kw })) : null;
   const estimado = marchas ? estimadoVivo(marchas, datos.factor) : datos.estimadoKg;
-  const energia = marchas ? energiaVivo(marchas, datos.factorCarga) : null;
+  // Con kWh medidos por el ESP32, esa extrusora suma lo medido en lugar de potencia × horas.
+  const energia = todasAnotadas
+    ? filasH.reduce((t, f) => t + (f.e.medido?.kwh ?? energiaVivo([{ capacidad_kg_h: f.e.capacidad_kg_h, marcha_h: f.horasH!, potencia_kw: f.e.potencia_kw }], datos.factorCarga)), 0)
+    : marchas ? energiaVivo(marchas, datos.factorCarga) : null;
   const mp = datos.materiaPrimaKg != null && datos.estimadoKg > 0 ? datos.materiaPrimaKg * (estimado / datos.estimadoKg) : datos.materiaPrimaKg;
 
   // Un solo aviso agrupado (obs. 21): lo que bloquea en rojo, lo que conviene revisar en ámbar, lo que está bien en verde.
@@ -126,6 +133,10 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
     }
   }
   if (datos.manual) {
+    const medidas = datos.equiposHoras.filter((e) => e.medido);
+    const pocaSenal = datos.equiposHoras.filter((e) => !e.medido && e.senalPct != null);
+    if (medidas.length) avisos.push({ tono: 'verde', texto: `${medidas.map((e) => e.nombre).join(' y ')}: horas${medidas.some((e) => e.medido!.kwh != null) ? ' y kWh' : ''} medidos por el ESP32 en servicio.` });
+    if (pocaSenal.length) avisos.push({ tono: 'oro', texto: `${pocaSenal.map((e) => `El ESP32 de ${e.nombre} tuvo señal el ${e.senalPct} % del turno`).join('. ')}: anote las horas a mano.` });
     const pasan = malHoras.filter((f) => f.pasa);
     if (pasan.length) {
       avisos.push({ tono: 'rojo', texto: `${pasan.map((f) => `${f.e.nombre}: anotó ${horasT(f.horasH!)} h, pero de ${arranque[f.e.id]} a ${parada[f.e.id]} hay ${horasT(f.entre!)} h`).join('. ')}. Corrija las horas o el arranque y la parada.` });
@@ -206,16 +217,17 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
                   <strong role="cell">{e.nombre}</strong>
                   <span role="cell" data-etiqueta="Arranque y parada" className="pt-arranque">
-                    <label>Arranque <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} /></label>
-                    <label>Parada <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} /></label>
+                    <label>Arranque <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} readOnly={!!e.medido} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} /></label>
+                    <label>Parada <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} readOnly={!!e.medido} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} /></label>
                     {entre != null && <small>Entre ambas: {horasT(entre)} h</small>}
                   </span>
                   <span role="cell" data-etiqueta="Horas efectivas">
                     <input name={`horas_${e.id}`} inputMode="decimal" autoComplete="off" required placeholder="Ej. 11,5" aria-label={`${e.nombre}: horas efectivas`}
-                      aria-invalid={mal || undefined} value={horas[e.id] ?? ''} onChange={(ev) => setHoras({ ...horas, [e.id]: ev.target.value })} />
+                      aria-invalid={mal || undefined} readOnly={!!e.medido} value={horas[e.id] ?? ''} onChange={(ev) => setHoras({ ...horas, [e.id]: ev.target.value })} />
+                    {e.medido && <small>Medido por el ESP32 {e.medido.dispositivo}</small>}
                   </span>
                   <span role="cell" className={mal ? 'rojo' : undefined}>{horasH != null && !mal ? kgT(estimadoVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH }], datos.factor)) : '—'}<small> máx. {h2(maxManual)} h</small></span>
-                  <span role="cell">{horasH != null && !mal ? `${energiaVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH, potencia_kw: e.potencia_kw }], datos.factorCarga).toLocaleString('es-BO')} kWh` : '—'}</span>
+                  <span role="cell">{e.medido?.kwh != null ? <>{`${e.medido.kwh.toLocaleString('es-BO')} kWh`}<small> medidos</small></> : horasH != null && !mal ? `${energiaVivo([{ capacidad_kg_h: e.capacidad_kg_h, marcha_h: horasH, potencia_kw: e.potencia_kw }], datos.factorCarga).toLocaleString('es-BO')} kWh` : '—'}</span>
                   {sinReloj && (
                     <label className="pt-sin-reloj">¿Por qué no conoce el arranque y la parada?{datos.exigeReloj ? ' *' : ''}
                       <input name={`motivo_${e.id}`} maxLength={300} minLength={5} required={!!datos.exigeReloj} value={motivo[e.id] ?? ''} onChange={(ev) => setMotivo({ ...motivo, [e.id]: ev.target.value })} />
@@ -261,7 +273,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
               <div key={r.etiqueta}><dt>{r.etiqueta}</dt><dd className={r.tono}>{r.valor}{r.detalle ? <small>{r.detalle}</small> : null}</dd></div>
             ))}
             {datos.harina && energia != null && (
-              <div><dt>Energía</dt><dd>{energia.toLocaleString('es-BO')} kWh<small>{todasAnotadas ? 'horas' : 'horómetro'} × kW × {datos.factorCarga.toLocaleString('es-BO')}</small></dd></div>
+              <div><dt>Energía</dt><dd>{energia.toLocaleString('es-BO')} kWh<small>{todasAnotadas && filasH.some((f) => f.e.medido?.kwh != null) ? 'medido por el ESP32 donde hay; el resto, horas × kW' : `${todasAnotadas ? 'horas' : 'horómetro'} × kW × ${datos.factorCarga.toLocaleString('es-BO')}`}</small></dd></div>
             )}
           </dl>
         </section>
