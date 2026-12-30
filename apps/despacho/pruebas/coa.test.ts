@@ -71,3 +71,41 @@ test('sin 3 muestras (harina): las aflatoxinas van en la tabla del laboratorio',
   assert.equal(coa.laboratorio?.filas.find((f) => f.parametro === 'Grasa')?.dictamen, 'sin_dato');
   assert.equal(coa.conforme, false);
 });
+
+test('un informe vacío no respalda nada: soya sin laboratorio exigido no muestra tabla vacía', () => {
+  const soya = [PARAMS[0]!, { ...PARAMS[2]!, obligatorio: false }];
+  const coa = armarCoa({
+    parametros: soya, muestreoEtapas: false, liberado: true, motivoLiberacion: null,
+    analisis: [a({ tipo: 'planta', valores: { hum: 11 }, creado_en: '2026-12-02T12:00:00Z' }), a({ tipo: 'laboratorio', valores: {}, creado_en: '2026-12-03T09:00:00Z' })],
+  });
+  assert.equal(coa.laboratorio, null);
+  assert.equal(coa.externoNoExigido, true);
+  assert.equal(coa.conforme, true);
+});
+
+test('sin ningún resultado no hay conformidad', () => {
+  const coa = armarCoa({ parametros: [{ ...PARAMS[2]!, obligatorio: false }], muestreoEtapas: false, liberado: true, motivoLiberacion: null, analisis: [a({ tipo: 'laboratorio', valores: {}, creado_en: '2026-12-03T09:00:00Z' })] });
+  assert.equal(coa.conforme, false);
+});
+
+test('obligatorio sin límite aprobado o sin resultado: revisión pendiente, no conforme', () => {
+  const coa = armarCoa({
+    parametros: [PARAMS[0]!, { ...PARAMS[2]!, minimo: null }, PARAMS[3]!], muestreoEtapas: false, liberado: true, motivoLiberacion: null,
+    analisis: [a({ tipo: 'planta', valores: { hum: 11 }, creado_en: '2026-12-02T12:00:00Z' }), a({ tipo: 'laboratorio', valores: { pro: 35 }, creado_en: '2026-12-03T09:00:00Z' })],
+  });
+  assert.equal(coa.conforme, false);
+  assert.deepEqual(coa.pendientes, ['Proteína: sin límite aprobado', 'Grasa: sin resultado']);
+});
+
+test('una versión corregida y un avance parcial no entran al certificado', () => {
+  const coa = armarCoa({
+    parametros: [PARAMS[0]!], muestreoEtapas: false, liberado: true, motivoLiberacion: null,
+    analisis: [
+      a({ id: '1', tipo: 'planta', valores: { hum: 20 }, creado_en: '2026-12-02T12:00:00Z' }),
+      a({ id: '2', corrige_id: '1', tipo: 'planta', valores: { hum: 11 }, creado_en: '2026-12-02T13:00:00Z' }),
+      a({ id: '3', parcial: true, tipo: 'planta', valores: { hum: 12 }, creado_en: '2026-12-02T14:00:00Z' }),
+    ],
+  });
+  assert.equal(coa.planta?.filas[0]?.resultado, '11');
+  assert.equal(coa.conforme, true);
+});

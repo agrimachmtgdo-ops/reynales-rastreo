@@ -97,6 +97,7 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
         </table>
       )}
       {coa.laboratorio && <Tabla titulo={`Laboratorio${coa.laboratorio.fuente ? ` · ${coa.laboratorio.fuente}` : ''}`} filas={coa.laboratorio.filas} />}
+      {coa.externoNoExigido && <p className="tenue">Informe externo de laboratorio: no exigido por la plantilla autorizada del producto.</p>}
       {coa.aflatoxinas && (
         <table className="tabla-doc tabla-coa">
           <thead>
@@ -118,11 +119,12 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
       <div className={`dictamen-final-coa ${valido && coa.conforme ? 'ok' : 'pendiente'}`}>
         <div>
           <span className="rotulo-doc">Dictamen</span>
-          <strong>{valido ? (coa.conforme ? 'LOTE CONFORME · LIBERADO' : 'LOTE LIBERADO') : `BORRADOR · lote ${lote.estado === 'retenido' ? 'retenido' : 'en análisis'}`}</strong>
+          <strong>{valido ? (coa.conforme ? 'LOTE CONFORME · LIBERADO' : coa.pendientes?.length ? 'LOTE LIBERADO · REVISIÓN PENDIENTE' : 'LOTE LIBERADO') : `BORRADOR · lote ${lote.estado === 'retenido' ? 'retenido' : 'en análisis'}`}</strong>
           {valido && <span>Liberado el {fecha(liberacion!.creado_en)}{liberacion!.usuario ? ` por ${liberacion!.usuario}` : ''}.</span>}
         </div>
         <div>
           <span className="fuerte">Observaciones</span>
+          {!!coa.pendientes?.length && <p>Sin conformidad automática: {coa.pendientes.join('; ')}.</p>}
           {coa.observaciones.map((o, i) => <p key={i}>({i + 1}) {o}</p>)}
           <p className="tenue">Los resultados corresponden solo a las muestras del lote indicado. Los certificados del laboratorio quedan archivados con el lote.</p>
         </div>

@@ -73,8 +73,9 @@ export default function FormularioRecepcionPlanta({
   const [sacosTxt, setSacosTxt] = useState('');
   const [clase, setClase] = useState('');
   const [confirmaSilo, setConfirmaSilo] = useState(false);
-  const [olor, setOlor] = useState<'normal' | 'moho' | 'otro'>('normal');
-  const [insectos, setInsectos] = useState(false);
+  const [olor, setOlor] = useState<'' | 'normal' | 'moho' | 'otro'>('');
+  // Sin respuesta puesta: quien toma la muestra dice si hay insectos y cómo es el olor.
+  const [insectos, setInsectos] = useState<boolean | null>(null);
   const humedad = med.humedad ?? '';
   const impurezas = med.impurezas ?? '';
   const [silo, setSilo] = useState('');
@@ -197,6 +198,8 @@ export default function FormularioRecepcionPlanta({
     ticketEn && 'corregir el ticket',
     !plat && (!horaEntrada || errorHora) && 'hora de entrada',
     ...rubrosVista.filter((r) => r.obligatorio && num(med[r.rubro] ?? '') == null).map((r) => r.nombre.toLowerCase()),
+    soya && !olor && 'olor',
+    soya && insectos === null && 'insectos vivos',
     !soya && pr && !siloElegido && 'almacén o silo',
     plat && !rechaza && siloElegido && noEntra(siloElegido) && !confirmaSilo && 'confirmar el silo',
   ].filter(Boolean) as string[];
@@ -404,8 +407,8 @@ export default function FormularioRecepcionPlanta({
                 })}
               </div>
               <div className="rp-muestra-pie">
-                <div className="rp-campo" role="radiogroup" aria-label="Olor">
-                  <span>Olor</span>
+                <div className="rp-campo" role="radiogroup" aria-label="Olor" aria-required="true">
+                  <span>Olor <Req /></span>
                   <span className="rp-segmentos">
                     {(['normal', 'moho', 'otro'] as const).map((o) => (
                       <label key={o} className={olor === o ? 'activo' : ''}><input type="radio" name="olor" value={o} checked={olor === o} onChange={() => setOlor(o)} />
@@ -413,11 +416,11 @@ export default function FormularioRecepcionPlanta({
                     ))}
                   </span>
                 </div>
-                <div className="rp-campo" role="radiogroup" aria-label="Insectos vivos">
-                  <span>Insectos vivos</span>
+                <div className="rp-campo" role="radiogroup" aria-label="Insectos vivos" aria-required="true">
+                  <span>Insectos vivos <Req /></span>
                   <span className="rp-segmentos">
-                    <label className={!insectos ? 'activo' : ''}><input type="radio" name="insectos_vivos" value="false" checked={!insectos} onChange={() => setInsectos(false)} />No</label>
-                    <label className={insectos ? 'activo rojo' : ''}><input type="radio" name="insectos_vivos" value="true" checked={insectos} onChange={() => setInsectos(true)} />Sí</label>
+                    <label className={insectos === false ? 'activo' : ''}><input type="radio" name="insectos_vivos" value="false" checked={insectos === false} onChange={() => setInsectos(false)} />No</label>
+                    <label className={insectos ? 'activo rojo' : ''}><input type="radio" name="insectos_vivos" value="true" checked={insectos === true} onChange={() => setInsectos(true)} />Sí</label>
                   </span>
                 </div>
                 {g ? (

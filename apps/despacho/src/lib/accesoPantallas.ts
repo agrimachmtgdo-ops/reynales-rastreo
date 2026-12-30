@@ -26,6 +26,8 @@ const consultaDespacho: Ver = (p) => operacion(p) || tiene(p, 'comercial', 'alma
 /** Pantallas: se compara la ruta completa, sin los parámetros. */
 const PANTALLAS: [RegExp, Ver][] = [
   [/^\/lotes\/ficha$/, planta],
+  // Logística conserva lo que ya hacía en la ficha del lote (registrar análisis y dictaminar).
+  [/^\/calidad(\/(recepcion|proceso|terminado|historial))?$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/existencias(\/(reservas|regularizar|vinculos|excepciones))?$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
   [/^\/almacen\/salidas$/, (p) => p.usaPorteria],

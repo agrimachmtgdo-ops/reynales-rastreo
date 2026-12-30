@@ -88,6 +88,9 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   }
   const olor = texto(f, 'olor');
   const insectos = texto(f, 'insectos_vivos');
+  // Ninguna respuesta se da por hecha: «normal» y «sin insectos» los dice quien tomó la muestra.
+  if (mp && !['normal', 'moho', 'otro'].includes(olor ?? '')) return falta('olor', 'Responda cómo es el olor de la muestra.');
+  if (mp && !['true', 'false'].includes(insectos ?? '')) return falta('insectos_vivos', 'Responda si hay insectos vivos.');
   // C2 · Materia prima: la decisión se toma antes de descargar. Rechazado: no se pide silo.
   const decision = mp ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
   if (mp && !decision) return falta('decision', plataforma ? 'Elija qué hacer con la entrega: aceptar, aceptar con condición o rechazar.' : 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
@@ -114,7 +117,7 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
       ...(texto(f, 'clase_id') ? { clase_id: texto(f, 'clase_id') } : {}),
       ...(Object.keys(calidad).length ? { calidad } : {}),
       ...(decision ? { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') } : {}),
-      ...(mp ? { olor: olor ?? 'normal', insectos_vivos: insectos === 'true' } : {}),
+      ...(mp ? { olor, insectos_vivos: insectos === 'true' } : {}),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };

@@ -136,6 +136,13 @@ const DEFINICION: DefGrupo[] = [
   ] },
   { titulo: 'Calidad y Almacenes', icono: 'almacen', enlaces: [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepción y báscula', corto: 'Recepción', icono: 'recepciones', claves: 'pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { href: '/calidad/recepcion', modulo: 'planta', texto: 'Calidad', icono: 'firmas', claves: 'rojo fenol muestra analisis certificado coa liberar retener desviacion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen'),
+      sub: [
+        { href: '/calidad/recepcion', texto: 'Recepción', claves: 'camion muestra olor insectos', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/proceso', texto: 'Control en proceso', claves: 'rojo fenol extrusora seleccion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/terminado', texto: 'Producto terminado', claves: 'analisis informe dictamen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/historial', texto: 'Historial y certificados', claves: 'coa correcciones', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+      ] },
     { href: '/acopio/calidad', modulo: 'acopio', texto: 'Calidad de acopio', corto: 'Calidad', icono: 'firmas', claves: 'humedad aflatoxina mani', ver: veAcopio },
     { href: '/acopio/microlotes', modulo: 'acopio', texto: 'Microlotes', icono: 'lotes', claves: 'mani liberar retener', ver: veAcopio },
     { href: '/lotes', texto: 'Lotes y existencias', corto: 'Lotes', icono: 'lotes', claves: 'inventario producto terminado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },

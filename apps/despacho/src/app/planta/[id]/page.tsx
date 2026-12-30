@@ -9,6 +9,7 @@ import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
 import SeccionBorrador from '../SeccionBorrador';
+import Link from 'next/link';
 import TarjetaCancelar, { cargarCancelar } from '../TarjetaCancelar';
 import { ofreceCancelar } from '@/lib/turnoCancelar';
 import { cargarOperacion } from '../operacion/cargar';
@@ -99,5 +100,5 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
   const cancelar = ofreceCancelar(t.estado, cv) ? {
     tarjeta: sp.cancelar === '1' ? <TarjetaCancelar turnoId={id} nombre={`${t.linea?.nombre ?? ''} · ${t.turno?.nombre?.split(' - ')[0] ?? ''}`} fecha={t.fecha} v={cv} volver={`/planta/${id}`} registrado={`/planta/${id}#registrado`} abierto={t.estado === 'abierto'} /> : null,
   } : undefined;
-  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" operacion={operacion} ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
+  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" operacion={operacion} ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{permisos.registraLotes && <p><Link className="boton secundario" href={`/calidad/proceso?turno=${id}`}>Registrar rojo fenol y controles</Link></p>}{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
 }

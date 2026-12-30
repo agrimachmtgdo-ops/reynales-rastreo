@@ -1,0 +1,87 @@
+/* Módulo de Calidad: solo la disposición (pendientes a la izquierda, formulario a la derecha) y el tamaño táctil.
+   Botones, etiquetas, tablas y campos son los de siempre. */
+.cal-pagina { display: grid; gap: 14px; min-width: 0; }
+.cal-cabecera { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.cal-cabecera h1 { margin: 2px 0; }
+.cal-migas { margin: 0; font-size: 13px; font-weight: 700; color: var(--c-oscuro, #006b2d); }
+.cal-bajada { margin: 0; color: var(--c-suave, #6b5a4a); }
+.cal-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-cuerpo { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cal-detalle { display: grid; gap: 14px; min-width: 0; }
+
+.cal-lista, .cal-tarjeta { min-width: 0; padding: 14px 16px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 10px; background: var(--superficie); }
+.cal-lista h2, .cal-tarjeta h2, .cal-tarjeta h3 { margin: 0 0 10px; font-size: 16px; color: var(--c-titulo, #5a371b); }
+.cal-tarjeta h3 { font-size: 15px; }
+.cal-cuenta { font-weight: 400; color: var(--c-suave, #6b5a4a); }
+.cal-lista ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cal-lista ul + h2 { margin-top: 16px; }
+.cal-pendiente { display: grid; gap: 2px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--c-linea, #e6dccb); border-left: 4px solid var(--c-linea-fuerte, #cbbda9); border-radius: 8px; color: var(--c-texto, #2b1d10); text-decoration: none; overflow-wrap: anywhere; }
+.cal-pendiente span { font-size: 13.5px; }
+.cal-pendiente small { font-size: 13px; color: var(--c-suave, #6b5a4a); }
+.cal-pendiente.ok { border-left-color: var(--c-marca, #00963f); }
+.cal-pendiente.alerta { border-left-color: var(--dorado); }
+.cal-pendiente.pendiente { border-left-color: var(--rojo); }
+.cal-pendiente.pendiente small { color: var(--rojo); font-weight: 600; }
+.cal-pendiente:hover { background: var(--c-cabecera, #faf6ef); }
+.cal-pendiente[aria-current] { border-color: var(--c-oscuro, #006b2d); background: var(--c-palido, #e6f4ea); }
+.cal-buscar { display: flex; gap: 8px; margin: 0 0 10px; }
+.cal-buscar label { flex: 1; min-width: 0; margin: 0; }
+.cal-buscar input { width: 100%; }
+.cal-nada { margin: 0; color: var(--c-suave, #6b5a4a); }
+.cal-vacio { display: grid; gap: 10px; justify-items: start; padding: 20px; border: 1px dashed var(--c-linea-fuerte, #cbbda9); border-radius: 10px; background: var(--superficie); }
+.cal-vacio p { margin: 0; }
+
+.cal-encabezado { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.cal-encabezado h2 { margin: 0; font-size: 18px; }
+.cal-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; margin: 10px 0 0; }
+.cal-datos div { min-width: 0; }
+.cal-datos dt { font-size: 13px; color: var(--c-suave, #6b5a4a); }
+.cal-datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.cal-form { display: grid; gap: 14px; }
+.cal-form label { margin: 0; }
+.cal-form > label, .cal-campos > label, .cal-momento > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cal-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cal-form legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.cal-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: start; }
+.cal-momento { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; max-width: 560px; }
+.cal-error { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--rojo); }
+.cal-borrador { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--c-relleno, #f6f1e9); }
+.cal-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cal-opcion { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; min-height: 44px; padding: 10px 12px; border: 1px solid var(--c-linea-fuerte, #cbbda9); border-radius: 8px; cursor: pointer; }
+.cal-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.cal-opcion input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; }
+.cal-opcion:has(input:checked) { border-color: var(--c-oscuro, #006b2d); background: var(--c-palido, #e6f4ea); }
+.cal-opcion:has(input:focus-visible) { outline: 3px solid var(--foco); outline-offset: 2px; }
+.cal-opcion span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cal-opcion small { color: var(--c-suave, #6b5a4a); }
+.cal-linea { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cal-linea > li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--c-linea, #e6dccb); overflow-wrap: anywhere; }
+.cal-linea > li:first-child { padding-top: 0; border-top: 0; }
+.cal-linea p { margin: 0; }
+.cal-tachado { opacity: .8; }
+.cal-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.cal-filtros label { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; }
+
+.cal-pagina :is(input:not([type="radio"], [type="checkbox"]), select, .boton, .boton-chico, .opciones-punto label, summary) { min-height: 44px; }
+.cal-pagina .rp-segmentos label { min-height: 44px; }
+.cal-pagina .rp-segmentos + * { display: block; margin-top: 6px; }
+.cal-pagina .rp-decision input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; }
+.cal-pagina .rp-decision > span { min-width: 0; }
+.cal-pagina summary { display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--c-oscuro, #006b2d); }
+.cal-pagina summary::before { content: '▸'; margin-right: 8px; }
+.cal-pagina details[open] > summary::before { transform: rotate(90deg); }
+
+@media (max-width: 1100px) { .cal-cuerpo { grid-template-columns: 250px minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .cal-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  /* Lista breve arriba: se desliza dentro de su caja y el formulario queda a la vista. */
+  .cal-lista ul { max-height: 270px; overflow-y: auto; }
+}
+@media (max-width: 480px) {
+  .cal-lista, .cal-tarjeta { padding: 12px; }
+  .cal-momento { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cal-momento .boton { grid-column: 1 / -1; }
+  .cal-pagina .opciones-resultado { grid-template-columns: minmax(0, 1fr); }
+  .cal-pie .boton { flex: 1 1 100%; }
+}

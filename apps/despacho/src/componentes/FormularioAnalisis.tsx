@@ -2,11 +2,12 @@
 import { mensajeExcepcion } from '@/lib/errores';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { fueraDeLimite, leerValor, textoLimite, type Momento, type Parametro } from '@/lib/calidad';
+import { fueraDeLimite, type Momento, type Parametro } from '@/lib/calidad';
+import CamposParametros, { sumaTamanos, valorEscrito } from './CamposParametros';
 import { subirConAvance } from '@/lib/subir';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 import type { DatosAnalisis } from '@/app/(panel)/lotes/acciones';
-import { evaluarComposicion, pct, sumaComposicion } from '@/lib/composicion';
+import { pct } from '@/lib/composicion';
 
 const MAXIMO = 10;
 const ETAPAS = [
@@ -52,21 +53,9 @@ export default function FormularioAnalisis({
   const miniaturas = useMemo(() => archivos.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [archivos]);
   useEffect(() => () => miniaturas.forEach((u) => u && URL.revokeObjectURL(u)), [miniaturas]);
 
-  const valorDe = (p: Parametro): number | boolean | null => {
-    const v = valores[p.id];
-    if (v === undefined || v === '') return null;
-    if (p.tipo === 'si_no') return v === 'si';
-    return leerValor(v);
-  };
+  const valorDe = (p: Parametro) => valorEscrito(p, valores);
   const fuera = parametros.filter((p) => fueraDeLimite(p, valorDe(p)) === true);
-  // Fase 2b: los % de grano C-1, C-2 y C-3 van juntos, con la suma y la clase que cumplen.
-  const otros = parametros.filter((p) => !p.clase_tamano);
-  const deComposicion = parametros.filter((p) => p.clase_tamano);
-  const porTamano = (t: string) => { const p = deComposicion.find((x) => x.clase_tamano === t); const v = p ? valorDe(p) : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
-  const comp = { c1: porTamano('C-1'), c2: porTamano('C-2'), c3: porTamano('C-3') };
-  const suma = Math.round(sumaComposicion({ c1: comp.c1 ?? 0, c2: comp.c2 ?? 0, c3: comp.c3 ?? 0 }) * 10) / 10;
-  const completa = comp.c1 != null && comp.c2 != null && comp.c3 != null;
-  const evaluacion = completa ? evaluarComposicion({ c1: comp.c1!, c2: comp.c2!, c3: comp.c3! }, claseRegistrada) : null;
+  const suma = sumaTamanos(parametros, valores);
 
   const agregar = (lista: FileList | null) => {
     if (!lista) return;
@@ -149,52 +138,7 @@ export default function FormularioAnalisis({
 
       {parametros.length === 0 ? (
         <p className="nota-estimado">Este producto aún no tiene parámetros de {lab ? 'laboratorio' : 'planta'}. Agréguelos en Lotes → Plantillas de análisis.</p>
-      ) : (
-        <div className="valores-analisis">
-          {otros.map((p) => {
-            const malo = fueraDeLimite(p, valorDe(p)) === true;
-            return (
-              <div key={p.id} className={`valor-analisis${malo ? ' fuera' : ''}`}>
-                <span className="etiqueta-campo">{p.nombre}{p.unidad ? ` (${p.unidad})` : ''}{p.obligatorio && <span className="obligatorio" aria-hidden="true"> *</span>}</span>
-                {p.tipo === 'si_no' ? (
-                  <span className="opciones-punto" role="radiogroup" aria-label={p.nombre}>
-                    <label className="opcion-si"><input type="radio" name={`v-${p.id}`} checked={valores[p.id] === 'si'} disabled={ocupado} onChange={() => setValores((x) => ({ ...x, [p.id]: 'si' }))} /> Sí</label>
-                    <label className="opcion-no"><input type="radio" name={`v-${p.id}`} checked={valores[p.id] === 'no'} disabled={ocupado} onChange={() => setValores((x) => ({ ...x, [p.id]: 'no' }))} /> No</label>
-                  </span>
-                ) : (
-                  <input inputMode="decimal" value={valores[p.id] ?? ''} disabled={ocupado} aria-invalid={malo || undefined} aria-label={p.nombre}
-                    onChange={(e) => setValores((x) => ({ ...x, [p.id]: e.target.value }))} />
-                )}
-                <span className="ayuda-campo">{textoLimite(p)}{malo && <strong> · fuera de límite{p.retiene ? ' (rechazo: retiene el lote)' : ' (evaluación)'}</strong>}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {deComposicion.length > 0 && (
-        <fieldset className="composicion-form">
-          <legend className="etiqueta-campo">Composición por tamaño <span className="opcional">(% del peso)</span></legend>
-          <div className="campos-composicion">
-            {deComposicion.map((p) => (
-              <label key={p.id}>
-                <span className="etiqueta-campo">{p.clase_tamano}{p.obligatorio && <span className="obligatorio" aria-hidden="true"> *</span>}</span>
-                <input inputMode="decimal" value={valores[p.id] ?? ''} disabled={ocupado} aria-label={p.nombre} placeholder="%"
-                  aria-invalid={suma > 100 || undefined} onChange={(e) => setValores((x) => ({ ...x, [p.id]: e.target.value }))} />
-              </label>
-            ))}
-          </div>
-          <p className={`suma-composicion${suma > 100 ? ' mala' : evaluacion?.cumple === false || (evaluacion && !evaluacion.sugerida) ? ' aviso' : evaluacion ? ' buena' : ''}`} role="status">
-            Suma {pct(suma)}
-            {suma > 100 ? ' · no puede pasar de 100 %'
-              : completa ? <>
-                {` · fuera de calibre ${pct(Math.max(0, 100 - suma))}`}
-                {evaluacion?.cumple === false ? ` · no corresponde a ${claseRegistrada}${evaluacion.sugerida ? `: cumple ${evaluacion.sugerida}` : ''}`
-                  : evaluacion?.cumple ? ` · cumple ${claseRegistrada}`
-                  : evaluacion?.sugerida ? ` · cumple ${evaluacion.sugerida}` : ' · no cumple ninguna presentación'}
-              </> : ' · anote los tres tamaños'}
-          </p>
-        </fieldset>
-      )}
+      ) : <CamposParametros parametros={parametros} valores={valores} cambiar={(id, v) => setValores((x) => ({ ...x, [id]: v }))} ocupado={ocupado} claseRegistrada={claseRegistrada} />}
       {fuera.length > 0 && <div className="aviso-fuera" role="status">Fuera de límite: {fuera.map((p) => p.nombre).join(', ')}. {fuera.some((p) => p.retiene) ? 'El lote quedará retenido al guardar.' : 'Para liberar habrá que escribir el motivo.'}</div>}
 
       <div>

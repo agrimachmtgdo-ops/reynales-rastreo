@@ -133,6 +133,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
                   <div className="rp-cola-espera"><small>En planta</small><strong>{espera(entrada)}</strong></div>
                   <div className="rp-cola-acciones">
                     <Link href={`/produccion/recepciones/${r.id}`} className="boton secundario boton-chico">Ver</Link>
+                    {esMateriaPrima(r.tipo) && <Link href={`/calidad/recepcion?r=${r.id}`} className="boton secundario boton-chico">Calidad</Link>}
                     {permisos.registraRecepciones && <Link href={`/produccion/recepciones/${r.id}/salida`} className="boton boton-chico">Pesar salida</Link>}
                   </div>
                 </li>

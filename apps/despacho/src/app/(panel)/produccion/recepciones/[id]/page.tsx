@@ -82,6 +82,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <p className="rp-bajada">{r.producto?.nombre} · {r.proveedor?.nombre} · {formatoHora(r.fecha)}</p>
         </div>
         <div className="rp-acciones no-imprimir">
+          {!aditivo && !anulada && <Link className="boton secundario" href={`/calidad/recepcion?r=${r.id}`}>Calidad</Link>}
           {abierta && !anulada && permisos.registraRecepciones && <Link className="boton" href={`/produccion/recepciones/${r.id}/salida`}>Pesar salida</Link>}
           {permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>

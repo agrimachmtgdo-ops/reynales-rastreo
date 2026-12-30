@@ -234,7 +234,7 @@ export default function CalidadLote({
   /** Parte separada por Calidad: decide con su propio análisis, no con el del lote del que salió. */
   separado?: boolean;
 }) {
-  const { parametros, pruebas, analisis, cambios, requisitos, enlaces, propio } = calidad;
+  const { parametros, pruebas, analisis, cambios, requisitos, enlaces, propio, modulo, informeDeSiempre } = calidad;
   // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
   const origenes = calidad.origenes ?? [];
   const heredado = origenes.length > 0 && !separado;
@@ -297,7 +297,8 @@ export default function CalidadLote({
                 Van {Math.floor(minutos / 60)} h {minutos % 60} min sin prueba (se pide cada {intervaloMin} min).
               </p>
             )}
-            {puedeRegistrar && estado !== 'liberado' && (
+            {puedeRegistrar && estado !== 'liberado' && modulo && <p><Link className="boton secundario" href="/calidad/proceso">Registrar en Control en proceso</Link></p>}
+            {puedeRegistrar && estado !== 'liberado' && !modulo && (
               <details className="registro-calidad" open={!heredado && (pruebas.length === 0 || atrasada)}>
                 <summary>{heredado ? 'Registrar una prueba en los sacos (opcional)' : 'Registrar prueba'}</summary>
                 <FormularioRojoFenol loteId={loteId} registrar={registrarRojoFenol} />
@@ -329,7 +330,8 @@ export default function CalidadLote({
             </div>
             {planta.length === 0 && <p className="detalle">El producto no tiene parámetros de planta. Agréguelos en Plantillas de análisis.</p>}
             {controles.length > 0 && <ListaAnalisis lista={controles} parametros={parametros} enlaces={enlaces} />}
-            {puedeRegistrar && planta.length > 0 && estado !== 'liberado' && (
+            {puedeRegistrar && planta.length > 0 && estado !== 'liberado' && modulo && <p><Link className="boton secundario" href={`/calidad/terminado?lote=${loteId}`}>Registrar en Calidad</Link></p>}
+            {puedeRegistrar && planta.length > 0 && estado !== 'liberado' && !modulo && (
               <details className="registro-calidad" open={!heredado && controles.length === 0}>
                 <summary>{heredado ? 'Registrar un control de los sacos (opcional)' : controles.length ? 'Registrar otro control' : 'Registrar control'}</summary>
                 <FormularioAnalisis loteId={loteId} tipo="planta" parametros={planta} hoy={hoy} claseRegistrada={claseRegistrada} registrar={registrarAnalisis} />
@@ -348,7 +350,8 @@ export default function CalidadLote({
           </div>
           {muestreoEtapas && <MuestrasAflatoxinas certificados={certificados} parametros={parametros} />}
           {certificados.length > 0 && <ListaAnalisis lista={certificados} parametros={parametros} enlaces={enlaces} />}
-          {puedeRegistrar && (
+          {puedeRegistrar && modulo && <p><Link className="boton secundario" href={`/calidad/terminado?lote=${loteId}`}>Cargar o corregir en Calidad</Link></p>}
+          {puedeRegistrar && (!modulo || informeDeSiempre) && (
             <details className="registro-calidad" open={!heredado && certificados.length === 0 && estado !== 'liberado'}>
               <summary>{heredado ? 'Cargar un análisis propio de los sacos (opcional)' : certificados.length ? 'Subir otro certificado' : 'Subir certificado'}</summary>
               <FormularioAnalisis loteId={loteId} tipo="laboratorio" parametros={laboratorio} hoy={hoy} etapas={muestreoEtapas}
