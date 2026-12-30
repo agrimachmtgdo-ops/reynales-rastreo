@@ -5,8 +5,10 @@
 begin;
 insert into public.ubicaciones (nombre, pais, tipo, lat, lon) select v.n, 'PE', v.t::public.tipo_ubicacion, -15.8, -70 from (values ('Puno', 'destino'), ('Fábrica 698', 'fabrica')) v (n, t)
  where not exists (select 1 from public.ubicaciones u where u.nombre = v.n or (v.t = 'fabrica' and u.tipo = 'fabrica'));
--- Otras pruebas dejan lotes con saldo y sin movimientos: se apartan para revisar solo lo que toca esta.
-create temp table descuadre_previo on commit drop as select l.id from public.lotes_producidos l where l.saldo_kg <> coalesce((select sum(kg) from public.movimientos_lote m where m.lote_id = l.id), 0);
+-- Otras pruebas dejan lotes con saldo y sin movimientos. Se anota la diferencia inicial de cada lote (cero si cuadra): al terminar debe ser la misma.
+create temp view descuadre as select l.id, l.saldo_kg - coalesce((select sum(m.kg) from public.movimientos_lote m where m.lote_id = l.id), 0) as kg,
+  coalesce(l.saldo_unidades, 0) - coalesce((select sum(m.unidades) from public.movimientos_lote m where m.lote_id = l.id), 0) as unidades from public.lotes_producidos l;
+create temp table descuadre_previo on commit drop as select * from descuadre;
 \ir apoyo/salidas_calidad_base.sql
 update public.conteos_corte set estado = 'cerrado', cerrado_en = now() where estado = 'abierto';
 create function pg_temp.pide(p_sql text, p_texto text, p_mensaje text) returns void language plpgsql as $$
@@ -159,5 +161,18 @@ select pg_temp.pide('select public.alm_existencias()', 'Solo almacén', 'comerci
 select pg_temp.pide(format('insert into public.alm_ubicaciones (movimiento_id, lote_id, kg) values (%L, %L, 1)', :'mc', :'lib'), '42501', 'nadie escribe directo en las tablas');
 reset role;
 -- Ningún saldo del libro cambió por ubicar: la suma de movimientos sigue siendo el saldo.
-select pg_temp.verificar(not exists (select 1 from public.lotes_producidos l where l.saldo_kg <> coalesce((select sum(kg) from public.movimientos_lote m where m.lote_id = l.id), 0) and l.id not in (select id from descuadre_previo)), 'el saldo de cada lote es la suma de su libro');
+-- Un lote que ya venía descuadrado tampoco puede descuadrarse más: se compara contra su diferencia inicial, en kilos y en unidades.
+create temp view descuadre_nuevo as select d.id from descuadre d left join descuadre_previo p on p.id = d.id
+ where d.kg <> coalesce(p.kg, 0) or d.unidades <> coalesce(p.unidades, 0);
+select pg_temp.verificar(not exists (select 1 from descuadre_nuevo), 'ningún lote ganó diferencia con su libro, ni los que ya venían con una');
+-- La comprobación avisa: un kilo sin movimiento, en un lote cuadrado o en uno que ya venía descuadrado, se detecta.
+savepoint descuadre_a_proposito;
+alter table public.lotes_producidos disable trigger user;
+insert into descuadre_previo select id, 5, 0 from descuadre where id = :'lib' and not exists (select 1 from descuadre_previo p where p.id = :'lib');
+update descuadre_previo set kg = 5 where id = :'lib';
+update public.lotes_producidos set saldo_kg = saldo_kg + 5 where id = :'lib';
+select pg_temp.verificar(not exists (select 1 from descuadre_nuevo where id = :'lib'), 'un descuadre anterior que no cambia no es una falla');
+update public.lotes_producidos set saldo_kg = saldo_kg + 1 where id = :'lib';
+select pg_temp.verificar(exists (select 1 from descuadre_nuevo where id = :'lib'), 'un descuadre anterior que aumenta se detecta');
+rollback to savepoint descuadre_a_proposito;
 rollback;
