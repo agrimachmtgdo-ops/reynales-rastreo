@@ -102,7 +102,7 @@ reset role; rollback to con_lote;
 select pg_temp.como(:'adm'); select public.fijar_control_produccion('calidad_operativa', true, 'Prueba 696') is not null;
 set role authenticated; select pg_temp.como(:'cal');
 select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e1', 'lote_id', :'lg', 'resultado', 'adecuado', 'tomada_en', :'m1')) is not null;
-select pg_temp.verificar(pg_temp.falta(:'lg') like '%falta Extrusora B del %' and pg_temp.falta(:'lg') not like '%Extrusora A del%', 'el dictamen señala la extrusora que quedó sin prueba');
+select pg_temp.verificar(pg_temp.falta(:'lg') like '%cada turno: falta Extrusora B del %', 'el dictamen señala la extrusora que quedó sin prueba');
 select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e2', 'lote_id', :'lg', 'resultado', 'adecuado', 'tomada_en', :'m1')) is not null;
 select pg_temp.como(:'pro');
 select public.registrar_analisis(:'lg', 'laboratorio', jsonb_build_object('valores', jsonb_build_object(:'p_pro', 35, :'p_ure', 0.1))) is not null;
@@ -119,7 +119,15 @@ select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.lab(%L, %L)', :
 select pg_temp.lab(:'lg', jsonb_build_object('corrige_id', :'av', 'valores', jsonb_build_object(:'p_pro', 35.25, :'p_ure', 0.1))) as completo \gset
 select pg_temp.como(:'sup');
 select pg_temp.verificar(pg_temp.falta(:'lg') like '%Revisión pendiente: sin límite aprobado en Proteína 696%' and pg_temp.falta(:'lg') not like '%Informe externo%', 'completo y con respaldo; la proteína sin límite aprobado queda en revisión');
+select pg_temp.verificar(pg_temp.falta(:'lg') like '%Controles de rojo fenol por revisar: Extrusora A del % (3 omitidos); Extrusora B del %', 'los controles que faltaron en cada extrusora se dicen antes del dictamen');
 select public.calidad_lote_ficha(:'lg') ->> 'version' as ver \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_dictaminar(%L, %L, %L, %L)', :'lg', 'liberar', 'Aprobado por revisión', :'ver')) like '%Controles de rojo fenol por revisar%', 'encendido: un motivo no reemplaza la revisión de los controles omitidos');
+select pg_temp.como(:'pro');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_revisar_faltantes(%L, %L)', :'lg', 'Se revisó la bitácora')) like '42501%', 'los revisa Calidad, no quien registra');
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_revisar_faltantes(%L, %L)', :'lg', '')) like '%qué se verificó%', 'y escribe qué verificó');
+select public.calidad_revisar_faltantes(:'lg', 'Temperatura estable en la bitácora; ureasa dentro de límite') > 0;
+select pg_temp.verificar(pg_temp.falta(:'lg') not like '%por revisar%' and (select bool_and(revisado_por = :'sup' and omitidos > 0 and minutos > 120) from public.calidad_faltantes where turno_id = :'turno'), 'una sola nota los da por revisados y el faltante queda escrito');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_dictaminar(%L, %L, null, %L)', :'lg', 'liberar', :'ver')) like '%Revisión pendiente%Escriba el motivo%', 'sin fundamento escrito no hay conformidad automática');
 select pg_temp.como(:'log');
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_dictaminar(%L, %L, %L, %L)', :'lg', 'liberar', 'Aprobado por revisión', :'ver')) like '42501 La liberación la da una persona autorizada para Calidad%', 'sin autorización de Calidad no se libera');
@@ -189,13 +197,149 @@ select pg_temp.proceso(jsonb_build_object('tipo', 'seleccion', 'turno_id', :'tur
 select pg_temp.verificar(exists (select 1 from public.calidad_desviaciones where seleccion_id = :'sel' and descripcion like '%Impurezas 696%') and (select fuera_limite = '{Impurezas 696}' and limites -> 0 ->> 'maximo' = '1' from public.calidad_seleccion where id = :'sel'), 'la selección desviada abre su desviación y guarda el límite con que se evaluó');
 reset role; rollback to base;
 
--- ═════ Con las reglas apagadas, liberar sigue como hoy
+-- ═════ Auditoría 1 · Con el control apagado, ninguna vía anterior da conformidad sin respaldo
+insert into public.productos (nombre, presentacion, producto_base_id, clase_tamano) values ('Harina gruesa 696', 'Sacos', :'har', 'C-1') returning id as har1 \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-A', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000, :'turno') returning id as la \gset
+insert into public.movimientos_lote (lote_id, tipo, kg) values (:'la', 'produccion', 10000);
 insert into public.pruebas_rojo_fenol (lote_id, resultado, fotos) values (:'la', 'adecuado', '{}');
+select pg_temp.verificar(not public.control_activo('calidad_operativa'), 'el control nuevo está apagado en esta parte');
 set role authenticated; select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_analisis(%L, %L, %L)', :'la', 'laboratorio', '{"valores": {}}')) is not null, 'el formulario anterior tampoco guarda un análisis vacío');
 select public.registrar_analisis(:'la', 'laboratorio', jsonb_build_object('valores', jsonb_build_object(:'p_pro', 35, :'p_ure', 0.1))) is not null;
-select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, null)', :'la', 'liberar')) is null, 'apagadas, la liberación de siempre no pide nada nuevo');
-select pg_temp.verificar((select estado = 'liberado' from public.lotes_producidos where id = :'la'), 'apagadas, la liberación de siempre no cambia');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, %L)', :'la', 'liberar', 'Todo conforme')) like '%Para liberar falta%Informe externo con resultados y respaldo%', 'apagado: el dictamen anterior no libera con un informe sin número ni archivo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_dictaminar(%L, %L, %L, %L)', :'la', 'liberar', 'Todo conforme', public.calidad_lote_ficha(:'la') ->> 'version')) like '%Para liberar falta%', 'apagado: el dictamen nuevo tampoco');
+select pg_temp.verificar(pg_temp.error_de(format('select public.reclasificar_lote(%L, %L, %L, true, null)', :'la', :'har1', 'Todo conforme')) like '%Para liberar falta%', 'apagado: reclasificar y liberar en un paso tampoco');
+select pg_temp.verificar(has_function_privilege('authenticated', 'public.cambiar_estado_lote(uuid, text, text, boolean)', 'execute') is false, 'nadie cambia el estado llamando a la pieza interna');
+reset role;
+select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_estado_lote(%L, %L, %L, true)', :'la', 'liberado', 'Paso interno')) like '%El lote no se libera: falta%', 'y ni una función interna lo libera sin respaldo');
+-- Con el respaldo completo, la vía anterior sigue sirviendo; lo que faltó se decide con motivo escrito.
+set role authenticated; select pg_temp.como(:'pro');
+select pg_temp.lab(:'la', jsonb_build_object('valores', jsonb_build_object(:'p_pro', 35, :'p_ure', 0.1))) is not null;
+select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, null)', :'la', 'liberar')) like '%otivo%', 'apagado: sin límite aprobado o con controles omitidos pide el motivo');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, %L)', :'la', 'liberar', 'Revisado con la bitácora del turno')) is null, 'apagado y con respaldo: la liberación de siempre funciona');
+select pg_temp.verificar((select estado = 'liberado' from public.lotes_producidos where id = :'la'), 'y el lote queda liberado');
+-- Un resultado malo posterior le quita la conformidad.
+select pg_temp.como(:'pro');
+select public.registrar_analisis(:'la', 'laboratorio', jsonb_build_object('valores', jsonb_build_object(:'p_pro', 35, :'p_ure', 0.9))) is not null;
+select pg_temp.verificar((select estado <> 'liberado' from public.lotes_producidos where id = :'la'), 'un resultado fuera de límite después de liberar le quita la conformidad');
+reset role; rollback to base;
+
+-- Sacos: heredan del silo solo si su lote de silo tiene respaldo y ningún requisito propio pendiente.
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, kg_producidos) values (:'har', 'P696-G2', current_date - 1, 'granel', 'liberado', 'produccion', 8000) returning id as lh \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, unidades_producidas, kg_producidos, lote_origen_id, nave) values (:'har', 'P696-S2', current_date - 1, 'saco_50', 'en_analisis', 'produccion', 100, 5000, :'lh', 'Nave 1') returning id as ls \gset
+savepoint sacos;
+insert into public.pruebas_rojo_fenol (lote_id, resultado, fotos, registrado_por) values (:'ls', 'revisar', '{}', :'pro');
+select public.sincronizar_sacos_silo(:'ls');
+select pg_temp.verificar((select estado <> 'liberado' from public.lotes_producidos where id = :'ls'), 'los sacos con una desviación propia abierta no se liberan solos');
+rollback to base;
+
+-- ═════ Auditoría 2 · Una prueba «Adecuado» no levanta una retención (control apagado, vía anterior)
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-R', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000, :'turno') returning id as lr \gset
+insert into public.movimientos_lote (lote_id, tipo, kg) values (:'lr', 'produccion', 10000);
+set role authenticated; select pg_temp.como(:'cal');
+select public.registrar_rojo_fenol(:'lr', 'crudo', '{}', null) is not null;
+select public.registrar_rojo_fenol(:'lr', 'adecuado', '{}', null) is not null;
+select pg_temp.verificar((select estado = 'retenido' from public.lotes_producidos where id = :'lr') and pg_temp.falta(:'lr') like '%sin cerrar%', '«Adecuado» queda anotado y el lote sigue retenido');
+select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, %L)', :'lr', 'liberar', 'Ya salió adecuado')) like '42501%', 'apagado: la retención con desviación la resuelve Calidad, no quien liberaba antes');
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, %L)', :'lr', 'liberar', 'Ya salió adecuado')) like '%Para liberar falta%Desviaciones de proceso cerradas por Calidad (1 sin cerrar)%', 'y Calidad tampoco libera sin cerrar antes la desviación');
+select id as dr from public.calidad_desviaciones d where exists (select 1 from public.pruebas_rojo_fenol p where p.id = d.prueba_id and p.lote_id = :'lr') \gset
+select public.calidad_cerrar_desviacion(:'dr', 'retenida', 'Se confirma la retención para reproceso');
+select pg_temp.verificar(pg_temp.falta(:'lr') like '%Calidad confirmó la retención%', 'una retención confirmada solo sale por reproceso o rechazo');
+reset role; rollback to base;
+
+-- ═════ Auditoría 3 · La contramuestra es del mismo lote, equipo, turno y desviación
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-1', current_date - 1, current_date + 60, 'granel', 'en_produccion', 'produccion', 10000, :'turno') returning id as l1 \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-2', current_date - 1, current_date + 60, 'granel', 'en_produccion', 'produccion', 5000, :'turno') returning id as l2 \gset
+insert into public.movimientos_lote (lote_id, tipo, kg) values (:'l1', 'produccion', 10000), (:'l2', 'produccion', 5000);
+select id as dia from public.turnos_plantilla where hora_fin > hora_inicio limit 1 \gset
+insert into public.lineas_planta (codigo, nombre) values ('prueba_otra', 'Otra 696') returning id as lin2 \gset
+insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, hora_inicio, hora_fin, abierto_en) values (:'lin2', (now() at time zone 'America/La_Paz')::date - 2, :'dia', :'j1', '06:00', '14:00', now() - interval '2 days') returning id as otro \gset
+set role authenticated; select pg_temp.como(:'cal');
+select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e1', 'lote_id', :'l1', 'resultado', 'revisar', 'tomada_en', :'m1')) as obs \gset
+select id as d1 from public.calidad_desviaciones where prueba_id = :'obs' \gset
+select jsonb_build_object('resultado', 'adecuado', 'tomada_en', :'m2', 'desviacion_id', :'d1') as contra \gset
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || jsonb_build_object('lote_id', :'l2'))) like '%mismo lote que la prueba observada%', 'no se acepta de otro lote');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || jsonb_build_object('equipo_id', :'e2'))) like '%misma extrusora%', 'ni de otra extrusora');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || jsonb_build_object('turno_id', :'otro'))) like '%turno de la prueba observada%', 'ni anotada en otro turno');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || jsonb_build_object('tomada_en', :'m0'))) like '%después de la prueba observada%', 'ni tomada antes');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || '{"tipo": "seleccion"}')) like '%mismo control%', 'ni de otro control');
+select pg_temp.proceso(:'contra'::jsonb) as c1 \gset
+select pg_temp.verificar((select lote_id = :'l1' and equipo_id = :'e1' and turno_id = :'turno' from public.pruebas_rojo_fenol where id = :'c1'), 'sin elegir nada, toma lote, extrusora y turno de la observada');
+-- Sin lote inicial.
+select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e2', 'resultado', 'crudo', 'tomada_en', :'m1')) as obs2 \gset
+select id as d2 from public.calidad_desviaciones where prueba_id = :'obs2' \gset
+select pg_temp.verificar(pg_temp.falta(:'l1') like '%Desviaciones de proceso cerradas por Calidad (2 sin cerrar)%' and pg_temp.falta(:'l2') like '%(1 sin cerrar)%', 'una observada sin lote frena a todos los lotes de su turno');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', :'contra'::jsonb || jsonb_build_object('desviacion_id', :'d2', 'lote_id', :'l2'))) like '%sin lote y vincúlelas juntas%', 'sin lote inicial, la contramuestra tampoco lo declara por su cuenta');
+select pg_temp.proceso(:'contra'::jsonb || jsonb_build_object('desviacion_id', :'d2')) as c2 \gset
+select public.calidad_seguir_desviacion(:'d2', '{"avisado_a": "Jefa de prueba", "accion": "Se subió la temperatura", "sin_evidencia": "Cámara averiada"}') is not null;
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_cerrar_desviacion(%L, %L, %L)', :'d2', 'corregida', 'Contramuestra conforme')) like '%Vincule primero la muestra observada a su lote%', 'no se cierra mientras no se sepa el lote afectado');
+select pg_temp.como(:'cal');
+select public.calidad_vincular_muestras(:'l2', array[:'c2']::uuid[]) = 2;
+select pg_temp.verificar((select count(*) = 2 from public.pruebas_rojo_fenol where id in (:'obs2', :'c2') and lote_id = :'l2') and (select estado = 'retenido' from public.lotes_producidos where id = :'l2'), 'observada y contramuestra se vinculan juntas y el «Crudo» retiene el lote');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_vincular_muestras(%L, array[%L]::uuid[])', :'l1', :'obs2')) like '%otro lote%', 'y ya no pasan a otro');
+select pg_temp.como(:'sup');
+select public.calidad_cerrar_desviacion(:'d2', 'corregida', 'Contramuestra conforme de la misma extrusora');
+select pg_temp.verificar((select cerrada_en is not null from public.calidad_desviaciones where id = :'d2') and (select estado = 'retenido' from public.lotes_producidos where id = :'l2'), 'la cierra Calidad; el lote espera su dictamen');
+reset role; rollback to base;
+
+-- ═════ Auditoría 5 · Controles omitidos según la marcha declarada de cada extrusora
+create function pg_temp.omitidos(p_turno uuid, p_equipo uuid) returns text language sql as $$ select string_agg(f.tipo || ':' || coalesce(f.minutos::text, '-') || ':' || coalesce(f.omitidos::text, '-'), ' ' order by f.desde) from public.calidad__faltantes_turno(p_turno) f where f.equipo_id = p_equipo $$;
+select marcha_desde as ini, (fecha + 1 + time '06:00') at time zone 'America/La_Paz' as fin from public.turnos_planta where id = :'turno' \gset
+insert into public.pruebas_rojo_fenol (turno_id, equipo_id, tomada_en, resultado, fotos, registrado_por) select :'turno', :'e1', :'ini'::timestamptz + make_interval(mins => m), 'adecuado', '{}', :'pro' from unnest(array[110, 220, 330, 440]) m;
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e1') is null, 'con una prueba dentro de cada 120 minutos no falta nada');
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') = 'omitido:470:3', 'la otra extrusora, sin pruebas en 7 h 50 min de marcha, tiene tres omitidos');
+select id as mot from public.motivos_planta where tipo = 'parada' and nombre !~* 'el[eé]ctric' limit 1 \gset
+savepoint marcha;
+insert into public.eventos_turno (uid, turno_id, tipo, parada_tipo, minutos, motivo_id, parada_inicio, parada_fin, equipo_id) values (gen_random_uuid(), :'turno', 'parada', 'planificada', 300, :'mot', :'ini'::timestamptz + interval '1 hour', :'ini'::timestamptz + interval '6 hours', :'e2');
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') = 'omitido:170:1', 'la parada declarada se descuenta: 470 menos 300 minutos');
+rollback to marcha;
+insert into public.eventos_turno (uid, turno_id, tipo, parada_tipo, minutos, motivo_id) values (gen_random_uuid(), :'turno', 'parada', 'planificada', 300, :'mot');
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') = 'omitido:470:3' and (select max(paradas_sin_hora) = 300 from public.calidad__faltantes_turno(:'turno')), 'una parada sin hora no se supone: se informa aparte');
+rollback to marcha;
+-- Una muestra tardía cubre el hueco, pero no borra que faltó.
+set role authenticated; select pg_temp.como(:'cal');
+select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e2', 'resultado', 'adecuado', 'tomada_en', :'ini'::timestamptz + make_interval(mins => m))) is not null from unnest(array[110, 220, 330, 440]) m;
+reset role;
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') is null and exists (select 1 from public.calidad_faltantes where turno_id = :'turno' and equipo_id = :'e2' and minutos = 470 and cubierto_en is not null and revisado_en is null), 'lo anotado tarde no borra el faltante: queda para revisión');
+rollback to marcha;
+update public.turnos_planta set marcha_desde = null where id = :'turno';
+select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') = 'sin_horario:-:-', 'sin arranque declarado no se inventan minutos: se dice que falta la marcha');
+reset role; rollback to base;
+
+-- ═════ Auditoría 8 · Humedad en planta y soya sin informe, con el control apagado
+insert into public.parametros_analisis (producto_id, momento, nombre, unidad, tipo, obligatorio, retiene, orden) values (:'har', 'planta', 'Humedad', '%', 'numero', true, false, 0) returning id as p_hm \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos) values (:'har', 'P696-V', current_date - 9, current_date + 60, 'granel', 'liberado', 'produccion', 8000) returning id as lv \gset
+insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos, valores) values (:'lv', 'laboratorio', 'Laboratorio 696', 'INF-ANT', '{}', jsonb_build_object(:'p_hm', 6.5, :'p_ure', 0.1));
+select pg_temp.verificar((select momento = 'planta' and valor = '6.5' from public.calidad__evaluacion(:'lv') where parametro_id = :'p_hm') and (select estado = 'liberado' from public.lotes_producidos where id = :'lv'), 'la humedad ya informada por el laboratorio conserva su valor y el lote no cambia');
+select pg_temp.verificar(not exists (select 1 from public.parametros_analisis p join public.productos x on x.id = p.producto_id where x.control_rojo_fenol and p.momento = 'laboratorio' and p.activo and lower(btrim(p.nombre)) = 'humedad'), 'la humedad de harina no se pide al laboratorio');
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos) values (:'har', 'P696-W', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 8000) returning id as lw \gset
+select pg_temp.verificar(pg_temp.falta(:'lw') like '%Control de planta completo: falta Humedad%' and pg_temp.falta(:'lw') like '%Informe externo con resultados y respaldo: falta Proteína 696, Ureasa 696%', 'harina: humedad en planta; proteína y ureasa por el informe externo');
+insert into public.productos (nombre, presentacion, control_fisico) values ('Soya apagada 696', 'Sacos de 50 kg', true) returning id as so2 \gset
+insert into public.parametros_analisis (producto_id, momento, nombre, unidad, tipo, minimo, maximo, obligatorio, retiene, orden) values (:'so2', 'planta', 'Humedad 696', '%', 'numero', 9, 13, true, true, 1), (:'so2', 'laboratorio', 'Grasa 696', '%', 'numero', 16, null, false, false, 2);
+select id as p_h2 from public.parametros_analisis where producto_id = :'so2' and momento = 'planta' \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave) values (:'so2', 'P696-Y', current_date - 1, current_date + 60, 'saco_50', 'en_analisis', 'produccion', 100, 5000, 'Nave 1') returning id as ly \gset
+insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'ly', 'produccion', 100, 5000);
+set role authenticated; select pg_temp.como(:'pro');
+select pg_temp.verificar(pg_temp.falta(:'ly') like '%Control de planta completo: falta Humedad 696%' and pg_temp.falta(:'ly') not like '%nforme%', 'soya: se pide su control de planta y ningún certificado');
+select pg_temp.lab(:'ly', jsonb_build_object('tipo', 'planta', 'laboratorio', null, 'numero_informe', null, 'archivos', '[]'::jsonb, 'valores', jsonb_build_object(:'p_h2', 11))) is not null;
+select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, null)', :'ly', 'liberar')) is null, 'y se libera sin cargar un certificado vacío');
+select pg_temp.verificar((select estado = 'liberado' from public.lotes_producidos where id = :'ly'), 'la soya queda liberada');
+reset role; rollback to base;
+
+-- ═════ Auditoría 6 · Calidad no asigna la nave
+insert into public.productos (nombre, presentacion, control_fisico) values ('Soya nave 696', 'Sacos de 50 kg', true) returning id as so3 \gset
+insert into public.parametros_analisis (producto_id, momento, nombre, unidad, tipo, minimo, maximo, obligatorio, retiene, orden) values (:'so3', 'planta', 'Humedad 696', '%', 'numero', 9, 13, true, true, 1) returning id as p_h3 \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos) values (:'so3', 'P696-N', current_date - 1, current_date + 60, 'saco_50', 'en_analisis', 'produccion', 100, 5000) returning id as ln \gset
+insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'ln', 'produccion', 100, 5000);
+set role authenticated; select pg_temp.como(:'pro');
+select pg_temp.lab(:'ln', jsonb_build_object('tipo', 'planta', 'laboratorio', null, 'numero_informe', null, 'archivos', '[]'::jsonb, 'valores', jsonb_build_object(:'p_h3', 11))) is not null;
+select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, null, %L)', :'ln', 'liberar', 'Nave 7')) like '%Falta la nave del lote: la registra Almacenes%' and (select nave is null and estado = 'en_analisis' from public.lotes_producidos where id = :'ln'), 'aunque un formulario anterior mande una nave, el dictamen no la escribe');
 reset role; rollback to base;
 
 -- ═════ Criterio 2 · Recepción sobre el registro de Báscula
@@ -221,6 +365,24 @@ rollback to antes_decidir;
 select pg_temp.eval(:'rec', '{"olor": "moho", "insectos_vivos": "true", "decision": "rechazar", "motivo": "Insectos vivos y moho", "cambio_motivo": "Nueva revisión"}') is not null;
 select public.registrar_salida_recepcion(:'rec', '{"tara_kg": 14000, "ticket": "T696"}') is not null;
 select pg_temp.verificar((select estado = 'rechazada' and lote_id is null and tara_kg is null and bruto_kg = 38000 from public.recepciones_planta where id = :'rec'), 'rechazado: Báscula ya no puede cerrarlo como descarga ni crea lote, y el peso no cambia');
+reset role; rollback to base;
+
+-- ═════ Auditoría 7 · Una sola evaluación: Báscula pesa y deja la muestra a Calidad
+insert into public.productos (nombre, tipo_material) values ('Grano 696 B', 'materia_prima') returning id as gra \gset
+insert into public.proveedores (codigo, nombre) values ('P696B', 'Proveedor 696 B') returning id as prv \gset
+insert into public.proveedores_tipos (proveedor_id, tipo_id) select :'prv', id from public.tipos_proveedor where activo and recepcion = 'materia_prima' limit 1 on conflict do nothing;
+insert into public.silos (codigo, nombre) values ('P696B', 'Silo 696 B') returning id as sil \gset
+create function pg_temp.eval(p_id uuid, p jsonb) returns uuid language sql as $$ select public.calidad_evaluar_recepcion(p_id, jsonb_build_object('uid', gen_random_uuid(), 'tomada_en', now() - interval '1 minute', 'humedad_pct', 12, 'impurezas_pct', 0.5) || p) $$;
+grant execute on function pg_temp.eval(uuid, jsonb) to authenticated;
+set role authenticated; select pg_temp.como(:'alm');
+select public.registrar_entrada_recepcion(jsonb_build_object('uid', gen_random_uuid(), 'proveedor_id', :'prv', 'producto_id', :'gra', 'silo_id', :'sil', 'placa', '696QWE', 'guia', 'G-696', 'ticket', 'T-696', 'bruto_kg', 38000, 'evalua_calidad', true)) as pend \gset
+select pg_temp.verificar((select evalua_calidad and decision is null and humedad_pct is null and olor is null and bruto_kg = 38000 and estado = 'en_planta' from public.recepciones_planta where id = :'pend') and (select count(*) = 0 from public.recepciones_decisiones where recepcion_id = :'pend'), 'Báscula solo pesa: ni muestra ni decisión supuestas');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_salida_recepcion(%L, %L)', :'pend', '{"tara_kg": 14000, "ticket": "T696B"}')) like '%Falta la evaluación de Calidad%', 'sin la evaluación el camión no cierra su descarga');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.eval(%L, %L)', :'pend', '{"olor": "normal", "insectos_vivos": "false", "decision": "rechazar", "motivo": "Humedad muy alta"}')) like '42501%', 'rechazar sigue siendo de quien lo autoriza');
+select pg_temp.eval(:'pend', '{"olor": "normal", "insectos_vivos": "false", "decision": "aceptar"}') is not null;
+select pg_temp.verificar((select decision = 'aceptada' and decision_momento = 'entrada' and humedad_pct = 12 from public.recepciones_planta where id = :'pend') and (select count(*) = 1 from public.recepciones_decisiones where recepcion_id = :'pend'), 'Calidad evalúa y decide una vez, y Báscula ve esa misma decisión');
+select public.registrar_salida_recepcion(:'pend', '{"tara_kg": 14000, "ticket": "T696B"}') is not null;
+select pg_temp.verificar((select estado = 'cerrada' and lote_id is not null from public.recepciones_planta where id = :'pend') and (select count(*) = 1 from public.recepciones_decisiones where recepcion_id = :'pend'), 'la salida se registra sin volver a decidir');
 reset role; rollback to base;
 
 -- ═════ Criterio 8 · Nada de lo anterior cambió
