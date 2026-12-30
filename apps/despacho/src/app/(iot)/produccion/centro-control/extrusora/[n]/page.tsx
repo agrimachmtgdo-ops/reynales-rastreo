@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { horas, numero, PLACAS, SIN_SENAL_S, totalesPorTurno, vistaEstado } from '@/lib/centroControl';
 import { anchoBarra, estadoTexto, faltanHoras } from '@/lib/mantenimiento';
-import { kgPorHora, puntosMaquina, tramosDelDia } from '@/lib/maquina';
+import { horasDelEsp32, kgPorHora, puntosMaquina, tramosDelDia } from '@/lib/maquina';
 import { leerCentro, leerParadasHoy, leerVistaMaquina } from '../../leer';
 import { LineaTiempo } from '../../LineaTiempo';
 import { VariadorSimulado } from '../../VariadorSimulado';
@@ -79,7 +79,7 @@ export default async function PaginaExtrusora({ params }: { params: Promise<{ n:
           <div className="iot-s">{f ? <DesdeVivo fila={f} leidoMs={leidoMs} /> : 'Todavía no tiene su ESP32 dado de alta.'}</div>
         </div>
         <dl className="iot-e1">
-          <div><dt>Horas del ESP32 desde la instalación<Tag e="E1" /></dt><dd className="iot-n">{f ? horas(f.horasDesdeInstalacion ?? f.horas_total) : '—'}</dd></div>
+          <div><dt>{horasDelEsp32(f).titulo}<Tag e="E1" /></dt><dd className="iot-n">{f && horasDelEsp32(f).valor != null ? horas(horasDelEsp32(f).valor!) : '—'}</dd></div>
           <div><dt>Horas en marcha hoy<Tag e="E1" /></dt><dd className="iot-n">{f ? <MarchaHoy fila={f} leidoMs={leidoMs} /> : '—'}</dd></div>
           <div><dt>Arranques hoy<Tag e="E1" /></dt><dd className="iot-n">{f?.arranquesHoy ?? '—'}</dd></div>
           <div><dt>Última lectura del equipo</dt><dd className="iot-n">{f ? <UltimaLectura fila={f} leidoMs={leidoMs} /> : '—'}</dd></div>

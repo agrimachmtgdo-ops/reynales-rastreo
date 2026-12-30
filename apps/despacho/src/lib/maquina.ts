@@ -147,6 +147,16 @@ function estadoEsp32(f: Pick<FilaCentro, 'edad_s' | 'state'> | null): EstadoDato
 const TEXTO_MARCHA: Record<string, string> = { RUNNING: 'En marcha', STOPPED: 'Detenida', FAULT: 'Falla de motor' };
 
 /**
+ * Horas de la extrusora según el ESP32 (Gerencia, 30-dic-2026): con el dispositivo puesto en servicio cuentan desde la
+ * puesta en servicio (lectura inicial + marcha medida); antes, las del ESP32 desde la instalación, que no son oficiales.
+ */
+export function horasDelEsp32(f: { horas_motor?: number | null; horasDesdeInstalacion?: number | null; horas_total?: number | null } | null):
+  { titulo: string; valor: number | null; oficial: boolean } {
+  if (f?.horas_motor != null) return { titulo: 'Horas desde la puesta en servicio', valor: Number(f.horas_motor), oficial: true };
+  return { titulo: 'Horas del ESP32 desde la instalación', valor: f ? (f.horasDesdeInstalacion ?? f.horas_total ?? null) : null, oficial: false };
+}
+
+/**
  * Los 7 puntos de la foto con lo que hay hoy: marcha y horómetro del ESP32 (contacto auxiliar del contactor, GPIO32),
  * producción de la línea con los sacos contados en el turno y el resto «no disponible» con la entrega que lo trae.
  */
@@ -165,6 +175,7 @@ export function puntosMaquina(
   const estadoMarcha: Medicion = { nombre: 'Estado', valor: f ? marchaTexto : '— sin ESP32', estado: est, origen: origenEsp, actualizado: act };
   const kgh = kgPorHora(prod);
   const horasEsp = f?.horasDesdeInstalacion ?? f?.horas_total ?? null;
+  const h = horasDelEsp32(f);
 
   const electrica: FilaElectrica | null = f
     ? { corriente_a: f.corriente_a ?? null, tension_v: f.tension_v ?? null, potencia_actual_kw: f.potencia_actual_kw ?? null, fp: f.fp ?? null, medidor: f.medidor }
@@ -213,11 +224,12 @@ export function puntosMaquina(
             actualizado: null,
           },
     ]),
-    def('general', f ? horas(horasEsp) : 'Sin ESP32', est, [
+    def('general', f ? horas(h.valor ?? horasEsp) : 'Sin ESP32', est, [
       estadoMarcha,
       {
-        nombre: 'Horas del ESP32 desde la instalación', valor: f ? horas(horasEsp) : '—', estado: est, origen: 'Horómetro retentivo del ESP32 (NVS)', actualizado: act,
-        nota: f?.horasPrevias ? `No cuenta ${numero(f.horasPrevias, 1)} h de pruebas que el ESP32 traía al instalarse.` : undefined,
+        nombre: h.titulo, valor: f && h.valor != null ? horas(h.valor) : '—', estado: est,
+        origen: h.oficial ? 'Lectura inicial de la puesta en servicio + marcha medida por el ESP32' : 'Horómetro retentivo del ESP32 (NVS)', actualizado: act,
+        nota: h.oficial ? undefined : `En pruebas: no son horas oficiales hasta la puesta en servicio.${f?.horasPrevias ? ` No cuenta ${numero(f.horasPrevias, 1)} h de pruebas que el ESP32 traía al instalarse.` : ''}`,
       },
       { nombre: 'Horas en marcha hoy', valor: f?.marchaHoyS != null ? duracion(f.marchaHoyS) : '—', estado: f?.marchaHoyS != null ? est : 'no-disponible', origen: 'Resumen por minuto del ESP32', actualizado: act },
     ]),

@@ -11,7 +11,7 @@ Cuatro vistas en **Calidad y Almacenes → Calidad**. Trabajan sobre los mismos 
 
 ## Base de datos
 
-Migración `20280830000100_calidad_operativa.sql`, con reversión en `supabase/revertir` y pruebas `695` (reglas) y `696` (simultaneidad). **No está aplicada en producción.** Mientras no se aplique, el panel sigue como hoy: las vistas lo dicen y llevan a la pantalla de siempre, y la ficha del lote conserva sus formularios.
+Migración `20280831000100_calidad_operativa.sql`, con reversión en `supabase/revertir` y pruebas `696` (reglas) y `697` (simultaneidad). **No está aplicada en producción.** Mientras no se aplique, el panel sigue como hoy: las vistas lo dicen y llevan a la pantalla de siempre, y la ficha del lote conserva sus formularios.
 
 La reversión quita las columnas y tablas del módulo. Lo que se haya registrado en ellas queda en el esquema `respaldos`; las muestras que nunca se vincularon a un lote solo quedan allí.
 

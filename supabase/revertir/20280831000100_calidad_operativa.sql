@@ -1,4 +1,4 @@
--- Reversión de 20280830000100_calidad_operativa.sql. Copia a «respaldos» lo registrado con el módulo antes de quitarlo.
+-- Reversión de 20280831000100_calidad_operativa.sql. Copia a «respaldos» lo registrado con el módulo antes de quitarlo.
 -- Los lotes, sus estados, las pruebas y los análisis quedan; se pierde del sistema (no de la copia) la hora real, la extrusora, las desviaciones, las correcciones y las versiones del certificado.
 -- Las pruebas que nunca llegaron a tener lote salen de la tabla y quedan solo en la copia. Un avance parcial pasa a leerse como un análisis cualquiera: revise antes si queda alguno.
 begin;
@@ -15,7 +15,7 @@ begin
   execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from (select %s from public.%I where %s) t', p_columnas, p_tabla, p_filtro) into v_n, v_h;
   execute format('select count(*), coalesce(sum(hashtextextended(t::text, 0)), 0) from respaldos.%I t', v_copia) into v_n2, v_h2;
   if v_n <> v_n2 or v_h <> v_h2 then raise exception 'La copia de % no coincide con el original: no se cambió nada.', p_tabla; end if;
-  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280830000100 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
+  execute format('comment on table respaldos.%I is %L', v_copia, format('Reversión 20280831000100 · copia de public.%s · %s filas · condición: %s · %s', p_tabla, v_n, p_filtro, to_char(clock_timestamp() at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI')));
 end $r$;
 do $$ begin
   perform pg_temp.respaldar('calidad_seguimientos');

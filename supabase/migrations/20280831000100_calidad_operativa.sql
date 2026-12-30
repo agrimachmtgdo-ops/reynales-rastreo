@@ -6,7 +6,7 @@
 -- 5. Cada liberación deja una versión del certificado con su respaldo; se anota quién la consultó o emitió.
 -- 6. Las reglas que impiden liberar nacen APAGADAS en el control «calidad_operativa»: solo Gerencia lo enciende.
 -- No cambia lotes, análisis, pruebas, dictámenes, saldos ni permisos existentes.
--- Reversión: supabase/revertir/20280830000100_calidad_operativa.sql
+-- Reversión: supabase/revertir/20280831000100_calidad_operativa.sql
 
 insert into public.controles_produccion (clave, nombre, descripcion, fase, hallazgos, activo, valor, unidad) values
   ('calidad_operativa', 'Reglas del módulo de Calidad',

@@ -1,6 +1,6 @@
 /**
  * Módulo operativo de Calidad (Yacuiba): recepción, control en proceso, producto terminado e historial.
- * Funciones puras; las reglas que valen son las de la base (migración 20280830000100): aquí se repiten para avisar antes de enviar.
+ * Funciones puras; las reglas que valen son las de la base (migración 20280831000100): aquí se repiten para avisar antes de enviar.
  */
 import type { Parametro } from './calidad';
 import { fechaHoraBo } from './fechas.ts';

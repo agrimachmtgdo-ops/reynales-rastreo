@@ -131,8 +131,10 @@ for f in migrations/*.sql; do
   # Evidencias fuera de Finanzas: cambia una regla de lectura; va al final, con su prueba.
   [[ "$f" == *20280828000100_evidencias_fuera_de_finanzas.sql ]] && continue
   [[ "$f" == *20280829000*.sql ]] && continue
+  # INDREY IoT · paso 3 (horas y kWh del ESP32 al turno): redefine el resumen por minuto y la energía del turno; al final.
+  [[ "$f" == *20280830000100_iot_horas_kwh_turno.sql ]] && continue
   # Módulo operativo de Calidad: va al final, con sus pruebas y su reversión.
-  [[ "$f" == *20280830000100_calidad_operativa.sql ]] && continue
+  [[ "$f" == *20280831000100_calidad_operativa.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -3938,17 +3940,27 @@ for f in 20280829000100_conteo_sin_diferencia 20280829000200_produccion_propia_s
 bash tests/693_conteo_sin_diferencia.sh "$DB" > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/694_produccion_propia_sin_vinculo.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
-echo "→ 20280830000100_calidad_operativa (con reversión)"
+echo "→ INDREY IoT · paso 3: horas y kWh del ESP32 al turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.iot_paso3_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280830000100_iot_horas_kwh_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/695_iot_horas_kwh_turno.sql
+# Lo que ya regía de dispositivos en pruebas y en servicio sigue igual con la migración puesta.
+for t in 591_dispositivos_en_servicio; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280830000100_iot_horas_kwh_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.iot_paso3_antes" - || { echo "FALLÓ: la reversión del paso 3 de INDREY IoT no dejó la base como estaba"; exit 1; }
+sed 's/$/\r/' migrations/20280830000100_iot_horas_kwh_turno.sql | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/695_iot_horas_kwh_turno.sql > /dev/null
+echo "→ 20280831000100_calidad_operativa (con reversión)"
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.calidad_op_antes"
-"${PSQL[@]}" -d "$DB" -f migrations/20280830000100_calidad_operativa.sql
-"${PSQL[@]}" -d "$DB" -f tests/695_calidad_operativa.sql
-bash tests/696_calidad_operativa_simultanea.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f migrations/20280831000100_calidad_operativa.sql
+"${PSQL[@]}" -d "$DB" -f tests/696_calidad_operativa.sql
+bash tests/697_calidad_operativa_simultanea.sh "$DB"
 # Con el módulo puesto y sus reglas apagadas, lo que ya regía sigue igual.
 for t in 662_calidad_titular_y_excepciones 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 694_produccion_propia_sin_vinculo; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
-"${PSQL[@]}" -d "$DB" -f revertir/20280830000100_calidad_operativa.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280831000100_calidad_operativa.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.calidad_op_antes" - || { echo "FALLÓ: la reversión del módulo de Calidad no dejó la base como estaba"; exit 1; }
-sed 's/$/\r/' migrations/20280830000100_calidad_operativa.sql | "${PSQL[@]}" -d "$DB"
-"${PSQL[@]}" -d "$DB" -f tests/695_calidad_operativa.sql > /dev/null
+sed 's/$/\r/' migrations/20280831000100_calidad_operativa.sql | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/696_calidad_operativa.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
