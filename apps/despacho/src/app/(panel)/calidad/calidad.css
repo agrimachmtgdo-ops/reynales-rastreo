@@ -90,3 +90,4 @@
 .cal-form .opcion-resultado { align-content: start; }
 .cal-form .opcion-resultado span { font-weight: 400; }
 nav.cal-lista ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.cal-tarjeta .tabla-valores .etiqueta-estado { white-space: normal; }

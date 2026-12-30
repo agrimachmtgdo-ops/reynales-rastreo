@@ -177,3 +177,6 @@ export const valoresParaCampos = (valores: Record<string, unknown>): Record<stri
 
 /** ¿La base todavía no tiene el módulo? (función o tabla inexistente): el panel usa las pantallas de siempre. */
 export const faltaModulo = (error: { code?: string | null } | null | undefined) => !!error && ['PGRST202', 'PGRST205', '42883', '42P01', '42703', 'PGRST204', 'PGRST200'].includes(error.code ?? '');
+
+/** La base llama «Valores dentro de límite» a no tener ninguno fuera, aunque falten datos o límites: en pantalla se dice así. */
+export const textoRequisito = (requisito: string) => requisito === 'Valores dentro de límite' ? 'Ningún valor fuera de límite' : requisito;

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { cargarLoteParaEvaluar, hayModulo, cargarLotesPorDictaminar, contextoCalidad, textoDe, uuidDe, type LoteCalidad } from '@/lib/calidadOperativaServidor';
-import { ordenarLotes, textoFaltante, vigentes } from '@/lib/calidadOperativa';
+import { ordenarLotes, textoFaltante, textoRequisito, vigentes } from '@/lib/calidadOperativa';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { nombrePresentacion } from '@/lib/lotes';
 import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
@@ -110,7 +110,7 @@ export default async function PaginaCalidadTerminado({ searchParams }: { searchP
 
         <section className="cal-tarjeta" aria-label="Dictamen">
           <h2>Dictamen</h2>
-          <ul className="requisitos-liberar">{x.requisitos.map((r) => <li key={r.requisito} className={r.cumple ? 'cumple' : r.exige_motivo ? 'aviso' : 'falta'}><span aria-hidden="true">{r.cumple ? '✓' : r.exige_motivo ? '!' : '○'}</span><div className="texto-requisito">{r.requisito}<span className="solo-lector">{r.cumple ? ' (cumplido)' : ' (pendiente)'}</span>{!r.cumple && r.exige_motivo && <small> Lo decide Calidad y queda escrito.</small>}</div></li>)}</ul>
+          <ul className="requisitos-liberar">{x.requisitos.map((r) => <li key={r.requisito} className={r.cumple ? 'cumple' : r.exige_motivo ? 'aviso' : 'falta'}><span aria-hidden="true">{r.cumple ? '✓' : r.exige_motivo ? '!' : '○'}</span><div className="texto-requisito">{textoRequisito(r.requisito)}<span className="solo-lector">{r.cumple ? ' (cumplido)' : ' (pendiente)'}</span>{!r.cumple && r.exige_motivo && <small> Lo decide Calidad y queda escrito.</small>}</div></li>)}</ul>
           {!permisos.registraLotes ? <p className="mensaje-aviso">Usted puede consultar. El dictamen lo registra el personal autorizado.</p>
             : !enTramite ? <p className="mensaje-aviso">El lote está {nombreEstadoLote(lote.estado).toLowerCase()}. <Link href={`/lotes/${lote.id}`}>Continuar en su ficha ›</Link></p>
             : lote.estado === 'liberado' ? <><p className="mensaje-ok">Lote liberado. <Link href={`/lotes/${lote.id}/coa`}>Ver el certificado ›</Link></p><FormularioDictamen lote={lote.id} version={ficha.version} estado={lote.estado} faltan={1} pideMotivo={false} impedido={null} /></>

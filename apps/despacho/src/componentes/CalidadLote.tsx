@@ -4,6 +4,7 @@ import {
 } from '@/lib/calidad';
 import type { cargarCalidad, AnalisisLote } from '@/lib/calidadServidor';
 import Link from 'next/link';
+import { textoRequisito } from '@/lib/calidadOperativa';
 import { textoPropio } from '@/lib/calidadSalidas';
 import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
 import FormularioAccion from './FormularioAccion';
@@ -75,7 +76,7 @@ function TablaValores({ a, parametros }: { a: AnalisisLote; parametros: Parametr
 function EtiquetaResultado({ a }: { a: AnalisisLote }) {
   const rechazo = (a.fuera_rechazo ?? []).length;
   const evaluacion = a.fuera_limite.length - rechazo;
-  if (!a.fuera_limite.length) return <span className="etiqueta-estado ok">Dentro de límite</span>;
+  if (!a.fuera_limite.length) return <span className="etiqueta-estado ok">Sin valores fuera de límite</span>;
   return (
     <>
       {rechazo > 0 && <span className="etiqueta-estado pendiente">{rechazo} en rechazo</span>}
@@ -378,7 +379,7 @@ export default function CalidadLote({
                 <li key={r.requisito} className={r.cumple ? 'cumple' : r.exige_motivo ? 'aviso' : 'falta'}>
                   <span aria-hidden="true">{r.cumple ? '✓' : r.exige_motivo ? '!' : orden}</span>
                   <div className="texto-requisito">
-                    {r.requisito}
+                    {textoRequisito(r.requisito)}
                     {!r.cumple && r.exige_motivo && <small>Se puede liberar escribiendo el motivo</small>}
                   </div>
                   {ancla && puedeRegistrar && estado !== 'liberado' && <a href={ancla} className="ir-requisito">Registrar ›</a>}

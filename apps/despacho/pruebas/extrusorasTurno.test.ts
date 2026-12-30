@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { marchaParaCierre, pasoExtrusora, type ExtrusoraTurno } from '../src/lib/extrusorasTurno.ts';
-import { situacionEquipo } from '../src/lib/calidadOperativa.ts';
+import { situacionEquipo, textoRequisito } from '../src/lib/calidadOperativa.ts';
 
 const e = (x: Partial<ExtrusoraTurno>): ExtrusoraTurno => ({ id: 'a', nombre: 'Extrusora A', arranque: null, parada: null, sin_trabajo: null, rojo_fenol: false, registros: [], ...x });
 const DIEZ = '2030-01-05T14:10:00Z'; const TARDE = '2030-01-05T22:00:00Z';
@@ -26,4 +26,9 @@ test('el cierre propone lo declarado y no inventa horas', () => {
 test('una extrusora que no trabajó no figura atrasada ni sin arranque', () => {
   const s = situacionEquipo({ id: 'b', nombre: 'B', arranque: null, parado: false, ultima: null, resultado: null, cuenta_desde: null, sin_trabajo: true }, { estado: 'abierto', intervalo: 120 }, Date.now());
   assert.deepEqual([s.tipo, s.texto], ['parado', 'No trabajó en el turno']);
+});
+
+test('sin límites ni datos no se afirma que los valores están dentro de límite', () => {
+  assert.equal(textoRequisito('Valores dentro de límite'), 'Ningún valor fuera de límite');
+  assert.equal(textoRequisito('Control de planta completo'), 'Control de planta completo');
 });
