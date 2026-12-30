@@ -357,3 +357,22 @@ test('línea de tiempo: un hueco corto justo después de medianoche no es «sin 
   const largo = tramosDelDia([m(5)], d, d + 6 * 60_000);
   assert.deepEqual(largo.map((x) => x.tipo), ['sin-senal', 'marcha']);
 });
+
+// INDREY IoT · paso 3 (30-dic-2026): horas desde la puesta en servicio y horas del ESP32 en el cierre del turno.
+import { horasDelEsp32 } from '../src/lib/maquina.ts';
+import { medidoParaCierre } from '../src/lib/medicionTurno.ts';
+
+test('horas del ESP32: desde la puesta en servicio cuando está validado; si no, desde la instalación y no oficiales', () => {
+  assert.deepEqual(horasDelEsp32({ horas_motor: 12.5, horasDesdeInstalacion: 114, horas_total: 120 }), { titulo: 'Horas desde la puesta en servicio', valor: 12.5, oficial: true });
+  assert.deepEqual(horasDelEsp32({ horas_motor: null, horasDesdeInstalacion: 114, horas_total: 120 }), { titulo: 'Horas del ESP32 desde la instalación', valor: 114, oficial: false });
+  assert.equal(horasDelEsp32(null).valor, null);
+});
+
+test('cierre del turno: con medición completa mandan las horas del ESP32; con poca señal, solo el aviso', () => {
+  const base = { equipo_id: 'e1', nombre: 'Extrusora - 1', dispositivo: 'EXT-001', marcha_h: 11.78, senal_pct: 100,
+    arranque: '2026-12-29T11:00:00Z', parada: '2026-12-29T22:47:00Z', kwh: 897.4, completa: true };
+  assert.deepEqual(medidoParaCierre(base), { medido: { horas: 11.78, kwh: 897.4, dispositivo: 'EXT-001' }, horas: 11.78, arranque: '07:00', parada: '18:47' });
+  assert.deepEqual(medidoParaCierre({ ...base, completa: false, senal_pct: 91 }), { senalPct: 91, dispositivo: 'EXT-001' });
+  assert.deepEqual(medidoParaCierre({ ...base, marcha_h: 0, arranque: null, parada: null, kwh: null }), { medido: { horas: 0, kwh: null, dispositivo: 'EXT-001' }, horas: 0 });
+  assert.equal(medidoParaCierre(undefined), null);
+});
