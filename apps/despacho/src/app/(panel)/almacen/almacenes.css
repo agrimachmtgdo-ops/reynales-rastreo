@@ -1,0 +1,59 @@
+/* Almacenes v2.0. Solo lo que no existe ya: el resto usa las piezas comunes (kx-*, pastillas, tabla-tarjetas). */
+.alm-aparte { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--e10, 10px); margin: 0 0 var(--e16, 16px); padding: 0; list-style: none; }
+.alm-aparte li { border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: var(--e10, 10px) var(--e14, 14px); }
+.alm-aparte strong { display: block; color: var(--c-titulo, #2b1d10); }
+.alm-aparte small { color: var(--c-suave, #5c5650); font-size: 13px; }
+.alm-mas { grid-column: 1 / -1; }
+.alm-mas > summary { cursor: pointer; font-weight: 600; color: var(--c-marca, #007a33); min-height: 44px; display: inline-flex; align-items: center; }
+.alm-mas > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--e10, 10px); align-items: end; }
+.tabla-existencias .alm-categoria th { text-align: left; background: var(--c-relleno, #f6f1e9); color: var(--c-titulo, #2b1d10); font-size: var(--t14, 14px); }
+.tabla-existencias .alm-abrir { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--c-marca, #007a33); text-decoration: none; }
+.tabla-existencias .alm-abrir:hover { text-decoration: underline; }
+.tabla-existencias tfoot td { font-weight: 700; border-top: 2px solid var(--borde-fuerte); }
+.alm-detalle > td { background: var(--c-palido, #f4faf6); padding: var(--e12, 12px); }
+.alm-lotes { display: grid; gap: var(--e12, 12px); margin: 0; padding: 0; list-style: none; }
+.alm-lotes > li { background: var(--blanco, #fff); border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: var(--e12, 12px) var(--e14, 14px); }
+.alm-lote-cabeza { display: flex; justify-content: space-between; gap: var(--e12, 12px); flex-wrap: wrap; align-items: baseline; }
+.alm-partes { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.alm-partes li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: var(--e12, 12px); border-top: 1px solid var(--c-linea, #e6e2d8); padding-top: 4px; }
+.alm-datos { display: flex; flex-wrap: wrap; gap: 4px var(--e16, 16px); margin: 8px 0 0; font-size: 13px; color: var(--c-suave, #5c5650); }
+.alm-enlaces { display: flex; flex-wrap: wrap; gap: 0 var(--e16, 16px); }
+.alm-enlaces a { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; color: var(--c-marca, #007a33); }
+.alm-operar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--e20, 20px); align-items: start; }
+.alm-operar form { min-width: 0; }
+.alm-operar input:not([type='radio'], [type='checkbox']), .alm-operar select, .alm-operar textarea { min-height: 44px; width: 100%; }
+.alm-operar label { display: block; margin-bottom: var(--e10, 10px); }
+.alm-operar .pastilla { margin: 0; }
+.alm-operar .campo-grupo { margin: 0 0 var(--e14, 14px); border: 0; padding: 0; min-width: 0; }
+.alm-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 var(--e16, 16px); align-items: start; }
+.alm-resumen { position: sticky; top: 72px; border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: var(--e14, 14px) var(--e16, 16px); background: var(--c-relleno, #faf7f1); }
+.alm-resumen h2 { margin: 0 0 8px; font-size: var(--t16, 16px); }
+.alm-resumen dl { margin: 0 0 var(--e12, 12px); display: grid; gap: 6px; }
+.alm-resumen dt { font-size: 13px; color: var(--c-suave, #5c5650); }
+.alm-resumen dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.alm-resumen .boton { width: 100%; }
+.alm-docs { margin: 0 0 var(--e16, 16px); padding: 0; list-style: none; display: grid; gap: 8px; }
+.alm-docs a { display: flex; justify-content: space-between; gap: var(--e12, 12px); flex-wrap: wrap; min-height: 44px; align-items: center; border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: 8px var(--e14, 14px); color: var(--c-texto, #2b1d10); text-decoration: none; }
+.alm-docs a:hover, .alm-docs a[aria-current] { border-color: var(--c-marca, #007a33); background: var(--c-palido, #f0f8f3); }
+.alm-docs small { display: block; color: var(--c-suave, #5c5650); font-size: 13px; }
+.alm-check { display: flex !important; align-items: center; gap: 8px; min-height: 44px; }
+.alm-conteo { max-width: 960px; margin-bottom: var(--e16, 16px); }
+.alm-conteo label { display: block; margin-bottom: var(--e10, 10px); }
+.alm-conteo input, .alm-conteo select { min-height: 44px; width: 100%; }
+.alm-seccion h3 { font-size: var(--t16, 16px); margin: var(--e16, 16px) 0 8px; }
+.alm-seccion summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--c-marca, #007a33); }
+.alm-seccion { margin-top: var(--e24, 24px); }
+.alm-seccion h2 { font-size: var(--t18, 18px); margin: 0 0 8px; }
+.alm-fila-form form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.alm-fila-form form > .mensaje-error, .alm-fila-form form > .mensaje-ok { flex-basis: 100%; }
+.alm-fila-form label { min-width: 160px; }
+.alm-fila-form input, .alm-fila-form select { min-height: 44px; }
+.kx-subtotal { margin: 0 0 var(--e16, 16px); }
+@media (max-width: 900px) {
+  .alm-operar { grid-template-columns: minmax(0, 1fr); }
+  .alm-resumen { position: static; }
+}
+@media (max-width: 640px) {
+  .alm-partes li { grid-template-columns: minmax(0, 1fr) auto; }
+  .alm-partes li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}

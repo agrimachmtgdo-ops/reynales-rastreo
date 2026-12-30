@@ -36,6 +36,8 @@ type DefGrupo = { titulo: string; icono: Enlace['icono']; aparte?: boolean; enla
 const comercial: Ver = (p) => p.vePrecios;
 const operaDespacho: Ver = (p) => todo(p) || tiene(p, 'logistica');
 const siempre: Ver = () => true;
+/** Almacenes: Producción, Almacén, Gerencia y el administrador. */
+const deAlmacen: Ver = (p) => todo(p) || tiene(p, 'produccion', 'almacen');
 /** Gestión documental: quien vende, quien lleva la contabilidad y la Gerencia. Almacén tiene su propia entrada, sin facturas. */
 const todosLosExpedientes: Ver = (p) => p.esAdmin || ['gerente_general', 'jefe_adm_financiero', 'contadora'].includes(p.cargoErp ?? '');
 const expedientes: Ver = (p) => todosLosExpedientes(p) || tiene(p, 'comercial');
@@ -138,20 +140,32 @@ const DEFINICION: DefGrupo[] = [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepción y báscula', corto: 'Recepción', icono: 'recepciones', claves: 'pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/acopio/calidad', modulo: 'acopio', texto: 'Calidad de acopio', corto: 'Calidad', icono: 'firmas', claves: 'humedad aflatoxina mani', ver: veAcopio },
     { href: '/acopio/microlotes', modulo: 'acopio', texto: 'Microlotes', icono: 'lotes', claves: 'mani liberar retener', ver: veAcopio },
-    { href: '/lotes', texto: 'Lotes y existencias', corto: 'Lotes', icono: 'lotes', claves: 'inventario producto terminado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-    { href: '/lotes/movimientos', texto: 'Movimientos', icono: 'tareas', claves: 'kardex inventario', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-    { href: '/existencias', texto: 'Existencias y reservas', corto: 'Existencias', icono: 'lotes', claves: 'disponible reservado retenido en carga stock saldo devolucion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen'),
+    { href: '/almacen/existencias', texto: 'Existencias', icono: 'lotes', claves: 'inventario stock saldo granel envasado nave sector silo disponible', ver: deAlmacen,
       sub: [
-        { href: '/existencias', texto: 'Por estado', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/existencias/reservas', texto: 'Reservas', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/existencias/regularizar', texto: 'Por regularizar', claves: 'sin reserva faltante por producir por liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/existencias/vinculos', texto: 'Vínculos por revisar', claves: 'sin lote', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/almacen/existencias', texto: 'Por producto', ver: deAlmacen },
+        { href: '/lotes', texto: 'Lista de lotes', claves: 'lotes y existencias inventario producto terminado', ver: deAlmacen },
+        { href: '/existencias', texto: 'Por estado', claves: 'existencias y reservas disponible reservado retenido en carga devolucion', ver: deAlmacen },
+        { href: '/existencias/reservas', texto: 'Reservas', ver: deAlmacen },
+        { href: '/existencias/regularizar', texto: 'Por regularizar', claves: 'sin reserva faltante por producir por liberar', ver: deAlmacen },
+        { href: '/existencias/vinculos', texto: 'Vínculos por revisar', claves: 'sin lote', ver: deAlmacen },
         { href: '/existencias/excepciones', texto: 'Excepciones de Calidad', claves: 'gerencia autorizacion lote sin liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen', 'logistica') },
+        { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', claves: 'rastreo lote origen', ver: deAlmacen },
       ] },
-    { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-    { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
-    { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', corto: 'Expedientes', icono: 'parte', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
-    { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Carga local', icono: 'envasado', claves: 'ventas locales nota de venta sacos lote retiro mostrador', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { href: '/almacen/movimientos', texto: 'Movimientos', icono: 'tareas', claves: 'ingreso transferencia traslado embodegamiento recibir envasado nave sector', ver: deAlmacen },
+    { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: deAlmacen,
+      textoSi: { '/expedientes/movimientos': 'Movimientos de expedientes' },
+      sub: [
+        { href: '/almacen', modulo: 'despacho', texto: 'Exportación', claves: 'camiones mision contenedor', ver: deAlmacen },
+        { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Ventas locales', claves: 'carga local nota de venta sacos lote retiro mostrador', ver: deAlmacen },
+        { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
+      ] },
+    { href: '/almacen/inventario', texto: 'Inventario físico', corto: 'Inventario', icono: 'balance', claves: 'conteo ciego corte diferencias reconteo', ver: deAlmacen },
+    { href: '/lotes/movimientos', texto: 'Kardex', icono: 'parte', claves: 'movimientos entradas salidas saldo inicial final historial', ver: deAlmacen,
+      sub: [
+        { href: '/lotes/movimientos', texto: 'Kardex', ver: deAlmacen },
+        { href: '/lotes/resumen', texto: 'Resumen por producto', ver: deAlmacen },
+        { href: '/lotes/ajustes', texto: 'Ajustes por aprobar', claves: 'solicitud correccion', ver: deAlmacen },
+      ] },
   ] },
   { titulo: 'Logística, Despacho y Rastreo', icono: 'misiones', enlaces: [
     { href: '/programa', modulo: 'despacho', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', claves: 'envios calendario', ver: operaDespacho },
@@ -324,8 +338,8 @@ const BARRA_PERFIL: [Perfil, string[]][] = [
   ['logistica', ['/programa', '/misiones', '/', '/erp/despacho']],
   ['gerencia', ['/pendientes', '/pedidos', '/', '/reportes']],
   ['comercial', ['/comercial/whatsapp', '/pedidos', '/pedidos/cotizaciones', '/comercial/tareas']],
-  ['produccion', ['/produccion/turnos', '/produccion/recepciones', '/lotes', '/produccion/envasado']],
-  ['almacen', ['/almacen', '/produccion/recepciones', '/lotes', '/produccion/silos']],
+  ['produccion', ['/produccion/turnos', '/produccion/recepciones', '/almacen/existencias', '/produccion/envasado']],
+  ['almacen', ['/almacen', '/produccion/recepciones', '/almacen/existencias', '/produccion/silos']],
   ['tesoreria', ['/pendientes', '/pedidos', '/cobranzas', '/tipo-cambio']],
 ];
 /** Lo que ocupa el lugar de un acceso que esa planta o ese usuario no tiene. */

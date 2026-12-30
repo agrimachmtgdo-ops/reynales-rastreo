@@ -22,7 +22,8 @@ export async function cargarResumenProducto(supabase: Cliente, f: FiltrosResumen
   for (let desde = 0; desde < 50000; desde += PAGINA) {
     const r = await supabase.from('movimientos_lote')
       .select('id, lote_id, tipo, kg, unidades, creado_en, lote:lotes_producidos!movimientos_lote_lote_id_fkey!inner(producto_id, presentacion)')
-      .eq('lote.clase', f.clase satisfies ClaseResumen)
+      // Un traslado entre sectores son dos filas que suman cero: no es entrada ni salida del producto.
+      .eq('lote.clase', f.clase satisfies ClaseResumen).neq('tipo', 'traslado')
       .lt('creado_en', finDiaBolivia(f.hasta)).order('creado_en', { ascending: true }).order('id').range(desde, desde + PAGINA - 1);
     if (r.error) { error = detalleError(r.error); break; }
     const filas = (r.data ?? []) as unknown as MovResumen[];

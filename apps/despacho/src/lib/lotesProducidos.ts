@@ -40,6 +40,7 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   rechazo: 'Rechazado',
   separacion: 'Separado por Calidad',
   correccion: 'Corrección',
+  traslado: 'Traslado entre sectores',
 };
 
 /** Días de aviso antes del vencimiento, por defecto. */

@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
-import { cantidadSinSigno, ingresosEgresos, detalleMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
+import { cantidadSinSigno, ingresosEgresos, detalleMovimiento, constanciaMovimiento, recorridoMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
 import { marcaPdf } from './marca';
 
 /** L2 · Kardex de lotes en PDF carta apaisado: filtros, totales, resumen por lote y movimientos. */
@@ -42,19 +42,19 @@ const s = StyleSheet.create({
 const t = (x: string) => x.replace(/−/g, '-');
 const fechaHora = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(iso)).replace(',', '');
 
-export interface EncabezadoKardex { filtros: string; autor: string; emitido: string }
+export interface EncabezadoKardex { parcial?: boolean; filtros: string; autor: string; emitido: string }
 
 type Col = { t: string; w?: number; der?: boolean };
 const est = (c: Col) => [c.w ? { width: c.w } : { flex: 1 }, c.der ? s.der : {}];
 
 export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: TotalesKardex, resumen: ResumenLoteKardex[]): Promise<Buffer> {
   const m = await marcaPdf();
-  const colsMov: Col[] = [{ t: 'Fecha', w: 58 }, { t: 'Lote', w: 66 }, { t: 'Producto / calibre', w: 88 }, { t: 'Movimiento', w: 76 },
+  const colsMov: Col[] = [{ t: 'Registrado', w: 58 }, { t: 'Lote', w: 66 }, { t: 'Producto / calibre', w: 88 }, { t: 'Movimiento', w: 76 }, { t: 'Origen y destino', w: 92 },
     { t: 'Ingreso', w: 56, der: true }, { t: 'Egreso', w: 56, der: true }, { t: 'Saldo del lote', w: 62, der: true }, { t: 'Detalle / motivo' }, { t: 'Registró', w: 64 }];
   const ie = ingresosEgresos(filas.map((x) => x.m));
   const colsRes: Col[] = [{ t: 'Lote', w: 80 }, { t: 'Producto / calibre' }, { t: 'Saldo inicial', w: 70, der: true }, { t: 'Entradas', w: 70, der: true },
     { t: 'Salidas', w: 70, der: true }, { t: 'Ajustes', w: 70, der: true }, { t: 'Saldo final', w: 70, der: true }];
-  const neto = tot.ajustesMasKg - tot.ajustesMenosKg;
+  const b = tot.base;
   return renderToBuffer(
     <Document title="Kardex de lotes" author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" orientation="landscape" style={s.pagina}>
@@ -68,11 +68,13 @@ export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: T
         </View>
         <Text style={s.filtros}>{e.filtros} · Emitido {e.emitido} por {e.autor}</Text>
         <View style={s.cifras}>
-          <View style={s.cifra}><Text style={s.rotulo}>Entradas</Text><Text style={s.valor}>+ {kgTexto(tot.entradasKg)}</Text><Text style={s.pieCifra}>{tot.entradas} movimientos</Text></View>
-          <View style={s.cifra}><Text style={s.rotulo}>Salidas</Text><Text style={s.valor}>- {kgTexto(tot.salidasKg)}</Text><Text style={s.pieCifra}>{tot.salidas} movimientos</Text></View>
-          <View style={[s.cifra, s.cifraAjuste]}><Text style={s.rotulo}>Ajustes</Text><Text style={s.valor}>{tot.ajustes} · neto {neto >= 0 ? '+' : '-'} {kgTexto(Math.abs(neto))}</Text><Text style={s.pieCifra}>+{kgTexto(tot.ajustesMasKg)} / -{kgTexto(tot.ajustesMenosKg)}{tot.ajustesError ? ` · ${tot.ajustesError} corrigen errores` : ''}</Text></View>
-          <View style={s.cifra}><Text style={s.rotulo}>Saldo al cierre</Text><Text style={s.valor}>{kgTexto(tot.saldoCierreKg)}</Text><Text style={s.pieCifra}>{tot.lotesConSaldo} lotes con saldo</Text></View>
+          <View style={s.cifra}><Text style={s.rotulo}>Saldo inicial</Text><Text style={s.valor}>{kgTexto(b.inicialKg)}</Text><Text style={s.pieCifra}>Antes del período</Text></View>
+          <View style={s.cifra}><Text style={s.rotulo}>Entradas</Text><Text style={s.valor}>+ {kgTexto(b.entradasKg)}</Text><Text style={s.pieCifra}>Todo el período</Text></View>
+          <View style={s.cifra}><Text style={s.rotulo}>Salidas</Text><Text style={s.valor}>- {kgTexto(b.salidasKg)}</Text><Text style={s.pieCifra}>Todo el período</Text></View>
+          <View style={[s.cifra, s.cifraAjuste]}><Text style={s.rotulo}>Ajustes</Text><Text style={s.valor}>{b.ajustesKg >= 0 ? '+' : '-'} {kgTexto(Math.abs(b.ajustesKg))}</Text><Text style={s.pieCifra}>Neto del período</Text></View>
+          <View style={s.cifra}><Text style={s.rotulo}>Saldo final</Text><Text style={s.valor}>{kgTexto(b.finalKg)}</Text><Text style={s.pieCifra}>{tot.lotesConSaldo} lotes con saldo</Text></View>
         </View>
+        {e.parcial && <Text style={s.nota}>Solo lo filtrado: entradas {kgTexto(tot.entradasKg)}, salidas {kgTexto(tot.salidasKg)}, {tot.ajustes} ajustes. No es el saldo: el saldo cuenta todos los movimientos del período.</Text>}
 
         <Text style={s.h2}>Resumen por lote</Text>
         <View style={s.tabla}>
@@ -90,34 +92,35 @@ export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: T
         <View style={s.tabla}>
           <View style={s.filaCabeza} fixed>{colsMov.map((c, i) => <Text key={i} style={[s.th, ...est(c)]}>{c.t}</Text>)}</View>
           {filas.map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => {
-            const ajuste = esAjuste(m.tipo);
+            const ajuste = esAjuste(m.tipo), via = recorridoMovimiento(m), c = constanciaMovimiento(m);
             const mov = ajuste ? `Ajuste${m.motivo_tipo ? ` · ${nombreMotivo(m.motivo_tipo)}` : ''}` : m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo;
-            const detalle = [m.motivo ? `«${m.motivo}»` : '', ajuste && esCorreccion(m) ? '(corrige un error)' : '', detalleMovimiento(m)].filter(Boolean).join(' ');
+            const detalle = [m.motivo ? `«${m.motivo}»` : '', ajuste && esCorreccion(m) ? '(corrige un error)' : '', detalleMovimiento(m), c.metodo, c.ocurrido ? `Ocurrió ${fechaHora(c.ocurrido)}${c.tardio ? ' (tardío)' : ''}` : '', c.autorizacion, c.estado].filter(Boolean).join(' · ');
             return (
               <View key={m.id} style={[s.fila, ajuste ? s.filaAjuste : {}]} wrap={false}>
                 <Text style={[s.td, ...est(colsMov[0]!)]}>{fechaHora(m.creado_en)}</Text>
                 <Text style={[s.td, ...est(colsMov[1]!)]}>{m.lote?.codigo ?? ''}</Text>
                 <Text style={[s.td, ...est(colsMov[2]!)]}>{m.lote?.producto?.nombre ?? ''}</Text>
-                <Text style={[s.td, ...est(colsMov[3]!), ajuste ? s.oro : {}]}>{mov}</Text>
-                <Text style={[s.td, ...est(colsMov[4]!)]}>{Number(m.kg) > 0 ? cantidadSinSigno(m) : ''}</Text>
-                <Text style={[s.td, ...est(colsMov[5]!)]}>{Number(m.kg) < 0 ? cantidadSinSigno(m) : ''}</Text>
-                <Text style={[s.td, ...est(colsMov[6]!)]}>{kgTexto(saldoKg)}</Text>
-                <View style={[...est(colsMov[7]!)]}>
+                <Text style={[s.td, ...est(colsMov[3]!), ajuste ? s.oro : {}]}>{mov}{m.salidaDe ? ` ${cantidadSinSigno(m)}` : ''}</Text>
+                <Text style={[s.td, ...est(colsMov[4]!)]}>{t(via.origen)} a {t(via.destino)}</Text>
+                <Text style={[s.td, ...est(colsMov[5]!)]}>{Number(m.kg) > 0 && !m.salidaDe ? cantidadSinSigno(m) : ''}</Text>
+                <Text style={[s.td, ...est(colsMov[6]!)]}>{Number(m.kg) < 0 ? cantidadSinSigno(m) : ''}</Text>
+                <Text style={[s.td, ...est(colsMov[7]!)]}>{kgTexto(saldoKg)}</Text>
+                <View style={[...est(colsMov[8]!)]}>
                   <Text style={s.td}>{t(detalle) || '-'}</Text>
                   {dobleDescuento && <Text style={[s.td, s.rojo]}>Igual a una carga de este lote: posible doble descuento</Text>}
                 </View>
-                <Text style={[s.td, ...est(colsMov[8]!)]}>{m.usuario?.nombre ?? '-'}</Text>
+                <Text style={[s.td, ...est(colsMov[9]!)]}>{m.usuario?.nombre ?? '-'}</Text>
               </View>
             );
           })}
           <View style={[s.fila, s.filaCabeza]} wrap={false}>
-            <Text style={[s.th, { width: 58 + 66 + 88 + 76 }]}>Total del período ({filas.length} movimientos)</Text>
-            <Text style={[s.th, ...est(colsMov[4]!)]}>{kgTexto(ie.ingresoKg)}</Text>
-            <Text style={[s.th, ...est(colsMov[5]!)]}>{kgTexto(ie.egresoKg)}</Text>
+            <Text style={[s.th, { width: 58 + 66 + 88 + 76 + 92 }]}>{e.parcial ? 'Total de lo filtrado' : 'Total del período'} ({filas.length} movimientos)</Text>
+            <Text style={[s.th, ...est(colsMov[5]!)]}>{kgTexto(ie.ingresoKg)}</Text>
+            <Text style={[s.th, ...est(colsMov[6]!)]}>{kgTexto(ie.egresoKg)}</Text>
             <Text style={[s.th, { flex: 1 }]}> </Text>
           </View>
         </View>
-        <Text style={s.nota}>Incluye lotes agotados. El saldo del lote es el que quedó justo después de cada movimiento. Saldo inicial + entradas - salidas +/- ajustes = saldo final.</Text>
+        <Text style={s.nota}>Incluye lotes agotados. El saldo del lote es el que quedó justo después de cada movimiento. Los traslados entre sectores no cambian el saldo. Saldo inicial + entradas - salidas +/- ajustes = saldo final.</Text>
         <View style={s.pie} fixed>
           <Text>Kardex de lotes · {e.emitido}</Text>
           <Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} />

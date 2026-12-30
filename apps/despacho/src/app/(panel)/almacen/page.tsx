@@ -1,3 +1,4 @@
+import PestanasCarga from '@/componentes/PestanasCarga';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import ChipPagoPedido, { leerPagosPedidos } from '@/componentes/ChipPagoPedido';
 import Link from 'next/link';
@@ -170,9 +171,10 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
     <>
     <AvisoLectura />
     <section className="tarjeta pagina-almacen">
+      <PestanasCarga activa="exportacion" />
       <div className="almacen-cabecera">
         <div>
-          <h1>Almacén</h1>
+          <h1>Preparación y carga</h1>
           <p>Camiones de hoy en fábrica. Cada uno pasa por cuatro pasos: inspección, lotes, balanza y precinto.</p>
         </div>
         <div className="acciones-almacen no-imprimir">

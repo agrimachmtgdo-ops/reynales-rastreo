@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { avisoConteoAbierto } from '@/componentes/AccesoPantalla';
 import Link from 'next/link';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -7,6 +8,7 @@ import { formatoHora } from '@/lib/tipos';
 import { nombreMotivo, saldoTexto, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import {
   calcularKardex, cantidadSinSigno, consultaKardex, ingresosEgresos, detalleMovimiento, esAjuste, esCorreccion, kgTexto, leerFiltrosKardex,
+  constanciaMovimiento, esParcial, recorridoMovimiento,
 } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import PestanasLotes from '../PestanasLotes';
@@ -21,6 +23,8 @@ const restarDias = (d: string, n: number) => {
 
 /** L2 · Kardex general: todos los movimientos de todos los lotes, con filtros, totales, Excel y PDF. */
 export default async function PaginaMovimientosLotes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const enConteo = await avisoConteoAbierto('Kardex');
+  if (enConteo) return enConteo;
   const p = await searchParams;
   const hoy = hoyBolivia();
   const f = leerFiltrosKardex(p, hoy);
@@ -42,7 +46,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
     <section className="tarjeta pagina-lotes pagina-kardex">
       <div className="almacen-cabecera">
         <div>
-          <h1>Lotes</h1>
+          <h1>Kardex</h1>
           <p>Todos los movimientos de todos los lotes: entradas, salidas y ajustes, con quién y por qué.</p>
         </div>
         <div className="acciones-lotes no-imprimir">
@@ -71,6 +75,14 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           </select>
         </label>
         <label>Lote<input name="lote" defaultValue={f.lote} placeholder="Ej. SG-0112-01" autoComplete="off" /></label>
+        <label>Lugar
+          <select name="ubicacion" defaultValue={f.ubicacion}>
+            <option value="">Toda la planta</option>
+            {(['Sectores', 'Silos'] as const).map((g) => opciones.lugares.some((x) => x.grupo === g) && (
+              <optgroup key={g} label={g}>{opciones.lugares.filter((x) => x.grupo === g).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</optgroup>))}
+            <option value="sin">Ubicación por confirmar</option>
+          </select>
+        </label>
         <label>Tipo
           <select name="tipo" defaultValue={f.tipo ?? ''}>
             <option value="">Todos</option>
@@ -83,6 +95,9 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
             {opciones.usuarios.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
           </select>
         </label>
+        <label>Referencia<input name="referencia" defaultValue={f.referencia} placeholder="Misión, nota o turno" autoComplete="off" maxLength={60} /></label>
+        <label>Desde la hora<input type="time" name="desde_hora" defaultValue={f.desdeHora} /></label>
+        <label>Hasta la hora<input type="time" name="hasta_hora" defaultValue={f.hastaHora} /></label>
         {f.soloAjustes && <input type="hidden" name="ajustes" value="1" />}
         <button className="boton" type="submit">Filtrar</button>
         <div className="kx-atajos">
@@ -95,16 +110,17 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
 
       {error && <div className="mensaje-error">No se pudieron leer los movimientos: {error}</div>}
 
-      <div className="kx-cifras" aria-label="Totales del período">
-        <div className="kx-cifra entrada"><span>Entradas</span><strong>+ {kgTexto(t.entradasKg)}</strong><small>{t.entradas} {t.entradas === 1 ? 'movimiento' : 'movimientos'} · producción, recepción y devoluciones</small></div>
-        <div className="kx-cifra salida"><span>Salidas</span><strong>− {kgTexto(t.salidasKg)}</strong><small>{t.salidas} {t.salidas === 1 ? 'movimiento' : 'movimientos'} · cargas y consumos</small></div>
-        <div className={`kx-cifra ajuste${t.ajustes > 0 ? ' con-ajustes' : ''}`}>
-          <span>Ajustes</span>
-          <strong>{t.ajustes}{t.ajustes > 0 ? ` · neto ${t.ajustesMasKg - t.ajustesMenosKg >= 0 ? '+' : '−'} ${kgTexto(Math.abs(t.ajustesMasKg - t.ajustesMenosKg))}` : ''}</strong>
-          <small>{t.ajustes > 0 ? `+${kgTexto(t.ajustesMasKg)} / −${kgTexto(t.ajustesMenosKg)}${t.ajustesError > 0 ? ` · ${t.ajustesError} corrigen errores` : ''}` : 'Sin ajustes en el período'}</small>
-        </div>
-        <div className="kx-cifra"><span>Saldo al cierre del período</span><strong>{kgTexto(t.saldoCierreKg)}</strong><small>{t.saldoCierreUnidades > 0 ? `${t.saldoCierreUnidades.toLocaleString('es-BO')} sacos o big bags · ` : ''}{t.lotesConSaldo} {t.lotesConSaldo === 1 ? 'lote' : 'lotes'} con saldo</small></div>
+      <div className="kx-cifras" aria-label="Saldo del período">
+        <div className="kx-cifra"><span>Saldo inicial</span><strong>{kgTexto(t.base.inicialKg)}</strong><small>Antes del período</small></div>
+        <div className="kx-cifra entrada"><span>Entradas</span><strong>+ {kgTexto(t.base.entradasKg)}</strong><small>{f.ubicacion ? 'Incluye traslados que llegaron' : 'Producción, recepción y devoluciones'}</small></div>
+        <div className="kx-cifra salida"><span>Salidas</span><strong>− {kgTexto(t.base.salidasKg)}</strong><small>{f.ubicacion ? 'Incluye traslados que salieron' : 'Cargas y consumos'}</small></div>
+        <div className="kx-cifra"><span>Saldo final</span><strong>{kgTexto(t.base.finalKg)}</strong><small>{t.base.ajustesKg ? `Con ajustes por ${t.base.ajustesKg > 0 ? '+' : '−'} ${kgTexto(Math.abs(t.base.ajustesKg))} · ` : ''}{t.lotesConSaldo} {t.lotesConSaldo === 1 ? 'lote' : 'lotes'} con saldo</small></div>
       </div>
+      {esParcial(f) && (
+        <p className="kx-gris kx-subtotal" role="status">
+          Solo lo filtrado: entradas {kgTexto(t.entradasKg)}, salidas {kgTexto(t.salidasKg)}, {t.ajustes} {t.ajustes === 1 ? 'ajuste' : 'ajustes'} (+{kgTexto(t.ajustesMasKg)} / −{kgTexto(t.ajustesMenosKg)}){t.traslados ? `, ${t.traslados} traslados` : ''}. No es el saldo: el saldo de arriba cuenta todos los movimientos del período.
+        </p>
+      )}
 
       <section className="kx-tabla" aria-label="Movimientos del período">
         <div className="kx-tabla-cabeza">
@@ -122,16 +138,18 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas tabla-pedidos tabla-kardex">
               <thead>
-                <tr><th>Fecha</th><th>Lote · calibre</th><th>Movimiento</th><th className="num">Ingreso</th><th className="num">Egreso</th><th className="num">Saldo del lote</th><th>Detalle / motivo</th><th>Registró</th></tr>
+                <tr><th>Registrado</th><th>Lote · calibre</th><th>Movimiento</th><th>Origen y destino</th><th className="num">Ingreso</th><th className="num">Egreso</th><th className="num">Saldo del lote</th><th>Detalle / motivo</th><th>Registró</th></tr>
               </thead>
               <tbody>
                 {filas.slice(0, MOSTRAR).map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => {
                   const ajuste = esAjuste(m.tipo);
                   const v = Number(m.kg);
                   const detalle = detalleMovimiento(m);
+                  const via = recorridoMovimiento(m);
+                  const c = constanciaMovimiento(m);
                   return (
                     <tr key={m.id} className={ajuste ? 'kx-fila-ajuste' : undefined}>
-                      <td data-etiqueta="Fecha">{formatoHora(m.creado_en)}</td>
+                      <td data-etiqueta="Registrado">{formatoHora(m.creado_en)}{c.ocurrido && <div className="detalle">Ocurrió {formatoHora(c.ocurrido)}{c.tardio && <span className="kx-marca">Tardío</span>}</div>}</td>
                       <td data-etiqueta="Lote">
                         <Link href={`/lotes/${m.lote_id}`} className="kx-lote">{m.lote?.codigo ?? '—'}</Link>
                         <div className="detalle">{m.lote?.producto?.nombre ?? ''}</div>
@@ -139,24 +157,28 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                       <td data-etiqueta="Movimiento">
                         {ajuste ? <strong className="texto-ambar">Ajuste</strong> : (m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo)}
                         {m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}
+                        {m.salidaDe && <div className="detalle">{cantidadSinSigno(m)}{m.lote?.presentacion !== 'granel' ? ` · ${kgTexto(v)}` : ''}</div>}
+                        {c.metodo && !m.salidaDe && <div className="detalle">{c.metodo}</div>}
                       </td>
-                      <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{v > 0 ? cantidadSinSigno(m) : ''}</td>
+                      <td data-etiqueta="Origen y destino">{via.origen}<div className="detalle">a {via.destino}</div></td>
+                      <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{v > 0 && !m.salidaDe ? cantidadSinSigno(m) : ''}</td>
                       <td data-etiqueta="Egreso" className="num kx-nowrap texto-rojo">{v < 0 ? cantidadSinSigno(m) : ''}</td>
                       <td data-etiqueta="Saldo del lote" className="num kx-nowrap">{kgTexto(saldoKg)}{(saldoUnidades ?? 0) > 0 && m.lote?.presentacion && m.lote.presentacion !== 'granel' && <span className="kx-gris"><br />{saldoTexto(m.lote.presentacion, saldoUnidades, saldoKg)}</span>}</td>
                       <td data-etiqueta="Detalle">
                         {m.motivo && <div>«{m.motivo}»{ajuste && esCorreccion(m) ? <span className="kx-marca">corrige un error</span> : null}</div>}
                         {detalle && <div className={m.asignacion?.mision ? 'texto-verde' : 'detalle'}>{detalle}</div>}
                         {dobleDescuento && <div className="texto-rojo kx-aviso">Igual a una carga de este lote ({kgTexto(Math.abs(v))}): ¿doble descuento?</div>}
+                        {c.estado && <div className="detalle">{c.estado}</div>}
                         {!m.motivo && !detalle && !dobleDescuento && '—'}
                       </td>
-                      <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}</td>
+                      <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}{c.autorizacion && <div className="detalle">{c.autorizacion}</div>}</td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
                 <tr className="kx-total">
-                  <td colSpan={3}>Total del período ({filas.length} movimientos)</td>
+                  <td colSpan={4}>{esParcial(f) ? 'Total de lo filtrado' : 'Total del período'} ({filas.length} movimientos)</td>
                   <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{kgTexto(ie.ingresoKg)}</td>
                   <td data-etiqueta="Egreso" className="num kx-nowrap texto-rojo">{kgTexto(ie.egresoKg)}</td>
                   <td colSpan={3} />
@@ -168,7 +190,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
         {filas.length > MOSTRAR && (
           <p className="kx-gris kx-pie">Se muestran {MOSTRAR} de {filas.length}. Acote las fechas o descargue el Excel para verlos todos.</p>
         )}
-        <p className="kx-gris kx-pie">Incluye los lotes agotados. El saldo del lote es el que quedó justo después de cada movimiento.</p>
+        <p className="kx-gris kx-pie">Incluye los lotes agotados. El saldo del lote es el que quedó {f.ubicacion ? 'en ese lugar ' : ''}justo después de cada movimiento. El período se mide por la hora en que entró al libro.</p>
       </section>
     </section>
     </>

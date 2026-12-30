@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
-import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaHoraBo } from '@/lib/fechas';
 import { CASOS, contiene, kgTexto, type Vinculo } from '@/lib/existencias';
@@ -14,6 +14,8 @@ const TITULO = 'Vínculos por revisar';
 export default async function PaginaVinculos({ searchParams }: { searchParams: Promise<{ q?: string; caso?: string }> }) {
   const sinAcceso = await avisoSinAcceso('/existencias/vinculos');
   if (sinAcceso) return sinAcceso;
+  const enConteo = await avisoConteoAbierto(TITULO);
+  if (enConteo) return enConteo;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('exi_vinculos');

@@ -1,3 +1,4 @@
+import { avisoConteoAbierto } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { navesSugeridas } from '@/lib/naves';
@@ -39,6 +40,8 @@ const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.sli
 
 /** Ficha del lote producido: datos, saldo, vencimiento, movimientos, ajustes y corrección. */
 export default async function FichaLote({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> }) {
+  const enConteo = await avisoConteoAbierto('Lote');
+  if (enConteo) return enConteo;
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
-import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaHoraBo } from '@/lib/fechas';
 import { cantidad, contiene, enUnidades, nombreUnidad, type Politica, type Reserva, type RevisionProteccion as Revision } from '@/lib/existencias';
@@ -21,6 +21,8 @@ const ESTADO = { activa: ['espera', 'Activa'], consumida: ['ok', 'Cargada'], lib
 export default async function PaginaReservas({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; ok?: string; error?: string }> }) {
   const sinAcceso = await avisoSinAcceso('/existencias/reservas');
   if (sinAcceso) return sinAcceso;
+  const enConteo = await avisoConteoAbierto(TITULO);
+  if (enConteo) return enConteo;
   const q = await searchParams;
   const ver = VISTAS.some(([v]) => v === q.ver) ? q.ver! : 'activa';
   const supabase = await crearClienteServidor();
