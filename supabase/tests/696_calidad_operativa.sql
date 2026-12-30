@@ -198,7 +198,7 @@ select pg_temp.verificar(exists (select 1 from public.calidad_desviaciones where
 reset role; rollback to base;
 
 -- ═════ Auditoría 1 · Con el control apagado, ninguna vía anterior da conformidad sin respaldo
-insert into public.productos (nombre, presentacion, producto_base_id, clase_tamano) values ('Harina gruesa 696', 'Sacos', :'har', 'C-1') returning id as har1 \gset
+insert into public.productos (nombre, presentacion, producto_base_id, clase_tamano) values ('Harina gruesa 696', 'Sacos de 50 kg', :'har', 'C-1') returning id as har1 \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-A', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000, :'turno') returning id as la \gset
 insert into public.movimientos_lote (lote_id, tipo, kg) values (:'la', 'produccion', 10000);
 insert into public.pruebas_rojo_fenol (lote_id, resultado, fotos) values (:'la', 'adecuado', '{}');
