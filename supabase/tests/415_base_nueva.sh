@@ -78,6 +78,7 @@ TRAS_IA1+=" 20280826000300_conciliacion_peso_venta.sql"
 TRAS_IA1+=" 20280827000100_conteo_tardio_revision_integral.sql"
 TRAS_IA1+=" 20280827000200_pedido_nuevo_desde_cancelado.sql"
 TRAS_IA1+=" 20280828000100_evidencias_fuera_de_finanzas.sql"
+TRAS_IA1+=" 20280901000100_almacenes_v2.sql"
 TRAS_IA1+=" 20280829000100_conteo_sin_diferencia.sql 20280829000200_produccion_propia_sin_vinculo.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se

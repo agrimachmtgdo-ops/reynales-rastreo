@@ -131,6 +131,8 @@ for f in migrations/*.sql; do
   # Evidencias fuera de Finanzas: cambia una regla de lectura; va al final, con su prueba.
   [[ "$f" == *20280828000100_evidencias_fuera_de_finanzas.sql ]] && continue
   [[ "$f" == *20280829000*.sql ]] && continue
+  # Almacenes v2.0: va al final, con sus pruebas y su reversión.
+  [[ "$f" == *20280901000100_almacenes_v2.sql ]] && continue
   # INDREY IoT · paso 3 (horas y kWh del ESP32 al turno): redefine el resumen por minuto y la energía del turno; al final.
   [[ "$f" == *20280830000100_iot_horas_kwh_turno.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
@@ -3948,6 +3950,19 @@ for t in 591_dispositivos_en_servicio; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.iot_paso3_antes" - || { echo "FALLÓ: la reversión del paso 3 de INDREY IoT no dejó la base como estaba"; exit 1; }
 sed 's/$/\r/' migrations/20280830000100_iot_horas_kwh_turno.sql | "${PSQL[@]}" -d "$DB"
 "${PSQL[@]}" -d "$DB" -f tests/695_iot_horas_kwh_turno.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+echo "→ 20280901000100_almacenes_v2 (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.almacenes_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280901000100_almacenes_v2.sql
+"${PSQL[@]}" -d "$DB" -f tests/698_almacenes_v2.sql
+bash tests/699_almacenes_simultaneos.sh "$DB"
+# Con el módulo puesto, cargas, reservas, conteos y salidas siguen igual.
+for t in 663_salidas_irregulares 694_produccion_propia_sin_vinculo; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+bash tests/693_conteo_sin_diferencia.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280901000100_almacenes_v2.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.almacenes_antes" - || { echo "FALLÓ: la reversión de Almacenes no dejó la base como estaba"; exit 1; }
+sed 's/$/\r/' migrations/20280901000100_almacenes_v2.sql | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/698_almacenes_v2.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
