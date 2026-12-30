@@ -8,7 +8,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { CARGOS_CALIDAD, type CargoCalidad } from '@/lib/calidadSalidas';
 import SelectorCalidad from '@/componentes/SelectorCalidad';
 import { candidatosCalidad } from '@/lib/calidadSalidasServidor';
-import { asignarCargo, autorizarCalidad, fijarControl, fijarValorControl } from './acciones';
+import { asignarCargo, autorizarCalidad, autorizarRojoFenol, fijarControl, fijarValorControl } from './acciones';
 
 import './controles.css';
 
@@ -32,7 +32,7 @@ const fecha = (s: string) => fechaHoraBo(s);
  */
 export default async function PaginaControles() {
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { data: prep }, { data: cal }] = await Promise.all([consultarPermisos(supabase), supabase.rpc('controles_produccion_lista'), supabase.rpc('turnos_02b_preparacion'), supabase.rpc('calidad_autorizados_lista')]);
+  const [{ data: permisos }, { data, error }, { data: prep }, { data: cal }, { data: rf }] = await Promise.all([consultarPermisos(supabase), supabase.rpc('controles_produccion_lista'), supabase.rpc('turnos_02b_preparacion'), supabase.rpc('calidad_autorizados_lista'), supabase.rpc('calidad_rojo_fenol_autorizados_lista')]);
   if (!permisos.operaPlanta) redirect('/produccion/turnos');
   const historia = permisos.esAdmin ? await supabase.rpc('calidad_cargos_historia') : null;
   // Sin la migración 20280820000100 no hay cargos y la lista queda como antes.
@@ -42,6 +42,9 @@ export default async function PaginaControles() {
   const esAdmin = permisos.esAdmin;
   // Sin la migración 20280812000100 no vienen y no se muestran.
   const preparacion = (prep ?? {}) as Record<string, Revision[]>;
+  // Permiso exclusivo de rojo fenol: hasta que la base lo tenga, no hay tarjeta.
+  const deRojo = Array.isArray(rf) ? rf as { id: string; nombre: string; desde: string | null; motivo: string | null; ficha: boolean }[] : [];
+  const conRojo = deRojo.filter((p) => p.desde), sinRojo = deRojo.filter((p) => !p.desde);
   const personas = Array.isArray(cal) ? cal as PersonaCalidad[] : [], autorizadas = personas.filter((p) => p.desde), libres = personas.filter((p) => !p.desde);
   return (
     <>
@@ -103,6 +106,20 @@ export default async function PaginaControles() {
                   {h.hasta ? ` · hasta el ${fecha(h.hasta)}${h.retiro ? `, retiró ${h.retiro}` : ''}${h.motivo_retiro ? `: «${h.motivo_retiro}»` : ''}` : ' · vigente'}</p></li>))}</ul></details>}
             </>
           )}
+        </article>
+      )}
+      {esAdmin && deRojo.length > 0 && (
+        <article className="tarjeta" id="rojo-fenol">
+          <h2>Quién anota rojo fenol desde la tableta</h2>
+          <p>Permiso exclusivo para el jefe de turno o el personal que solo usa la tableta: anota pruebas de rojo fenol en su turno y mientras está en curso. No libera lotes, no corrige y no da otro acceso.</p>
+          {conRojo.length === 0 ? <p className="mensaje-aviso">Todavía no hay nadie con este permiso.</p> : <ul className="cp-personas">{conRojo.map((p) => (
+            <li key={p.id}><p><strong>{p.nombre}</strong> <span className="sf-gris">desde el {fecha(p.desde!)}: «{p.motivo}»</span></p>
+              {!p.ficha && <p className="mensaje-aviso">No tiene ficha en Personal: sin ella no se sabe cuál es su turno y no podrá anotar.</p>}
+              <FormularioAccion accion={autorizarRojoFenol.bind(null, false)} boton="Retirar" claseBoton="boton secundario" clase="formulario-linea"><input type="hidden" name="usuario" value={p.id} /><label>Motivo<input name="motivo" required minLength={5} maxLength={300} /></label></FormularioAccion></li>))}</ul>}
+          {sinRojo.length > 0 && <FormularioAccion accion={autorizarRojoFenol.bind(null, true)} boton="Dar permiso" clase="formulario-linea">
+            <label>Persona<select name="usuario" required defaultValue=""><option value="" disabled>— Elija —</option>{sinRojo.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.ficha ? '' : ' (sin ficha en Personal)'}</option>)}</select></label>
+            <label>Motivo<input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Jefe de turno de harina" /></label>
+          </FormularioAccion>}
         </article>
       )}
       {!esAdmin && <p className="sf-gris">Solo el administrador enciende o apaga los controles.</p>}

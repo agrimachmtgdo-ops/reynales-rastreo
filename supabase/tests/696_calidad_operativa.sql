@@ -63,6 +63,91 @@ select pg_temp.como(:'pla');
 select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.proceso(%L)', jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e1', 'resultado', 'adecuado', 'tomada_en', :'m1'))) like '42501%', 'no se ampliaron permisos: la cuenta de tableta sigue sin registrar pruebas');
 reset role; rollback to base;
 
+-- ═════ Permiso exclusivo de rojo fenol · solo su turno, solo mientras dura
+select id as dia from public.turnos_plantilla where hora_fin > hora_inicio order by 1 limit 1 \gset
+-- Turnos de seis horas alrededor de este momento, también si la prueba corre cerca de la medianoche.
+create function pg_temp.turno(p_lin uuid, p_turno uuid, p_jefe uuid, p_ini timestamptz, p_fin timestamptz) returns uuid language sql as $$
+  insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, hora_inicio, hora_fin, abierto_en)
+    values (p_lin, (p_ini at time zone 'America/La_Paz')::date, p_turno, p_jefe, (p_ini at time zone 'America/La_Paz')::time, (p_fin at time zone 'America/La_Paz')::time, p_ini) returning id $$;
+insert into public.lineas_planta (codigo, nombre) values ('prueba_cal_b', 'Harina 696 B') returning id as lin2 \gset
+insert into public.etapas_planta (linea_id, orden, nombre) values (:'lin2', 1, 'Extrusado') returning id as eta2 \gset
+insert into public.equipos_planta (linea_id, etapa_id, nombre) values (:'lin2', :'eta2', 'Extrusora D') returning id as e4 \gset
+insert into public.jefes_turno (nombre, pin_hash) values ('Jefa 696', 'x') returning id as j2 \gset
+update public.turnos_planta set estado = 'cerrado', cerrado_en = now(), jefe_cierre_id = :'j1' where linea_id = :'lin';
+select pg_temp.turno(:'lin', :'dia', :'j2', now() - interval '3 hours', now() + interval '3 hours') as mio \gset
+select pg_temp.turno(:'lin2', :'dia', :'j1', now() - interval '3 hours', now() + interval '3 hours') as ajeno \gset
+update public.trabajadores set jefe_turno_id = :'j2' where id = :'op';
+create function pg_temp.rojo(p_turno uuid, p_equipo uuid, p jsonb default '{}') returns uuid language sql as $$
+  select public.calidad_registrar_proceso(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'rojo_fenol', 'turno_id', p_turno, 'equipo_id', p_equipo, 'resultado', 'adecuado', 'tomada_en', now() - interval '5 minutes') || p) $$;
+grant execute on all functions in schema pg_temp to authenticated;
+select pg_temp.verificar((select count(*) = 0 from public.calidad_rojo_fenol_autorizados), 'el permiso exclusivo nace sin nadie autorizado');
+set role authenticated; select pg_temp.como(:'pla');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L)', :'mio', :'e1')) like '42501%registran pruebas%', 'sin permiso, ni en su propio turno');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_autorizar_rojo_fenol(%L, true, %L)', :'pla', 'Me autorizo')) like '42501%', 'nadie se autoriza a sí mismo');
+select pg_temp.como(:'adm');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_autorizar_rojo_fenol(%L, true, %L)', :'com', 'No opera la planta')) like '%tableta de planta%', 'solo para quien opera la tableta de planta');
+select public.calidad_autorizar_rojo_fenol(:'pla', true, 'Prueba 696') ->> 'estado' = 'ok';
+select pg_temp.verificar((select count(*) = 1 from jsonb_array_elements(public.calidad_rojo_fenol_autorizados_lista()) x where x ->> 'id' = :'pla' and x ->> 'desde' is not null and (x ->> 'ficha')::boolean), 'la lista dice desde cuándo y si tiene ficha');
+select pg_temp.como(:'pla');
+select pg_temp.rojo(:'mio', :'e1') as rp \gset
+select pg_temp.verificar((select t ->> 'registra_rojo' = 'true' from jsonb_array_elements(public.calidad_proceso_estado() -> 'turnos') t where t ->> 'id' = :'mio')
+  and (select t ->> 'registra_rojo' = 'false' from jsonb_array_elements(public.calidad_proceso_estado() -> 'turnos') t where t ->> 'id' = :'ajeno'), 'anota en su turno; la pantalla sabe en cuál puede y en cuál no');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L)', :'ajeno', :'e4')) like '42501%solo en su turno%', 'en un turno ajeno no');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L, %L)', :'mio', :'e1', '{"tipo": "seleccion"}')) like '42501%solo para anotar pruebas de rojo fenol%', 'ni otro control');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L, %L)', :'mio', :'e1', jsonb_build_object('corrige_id', :'rp', 'correccion_motivo', 'Otra lectura'))) like '42501%', 'ni corregir');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L, %L)', :'mio', :'e1', '{"fotos": ["x"]}')) like '42501%', 'ni adjuntar archivos');
+select pg_temp.verificar(not public.puede_registrar_lotes() and not public.es_personal() and (select count(*) = 0 from public.pruebas_rojo_fenol), 'no le da ningún otro acceso');
+select pg_temp.rojo(:'mio', :'e1', '{"resultado": "crudo"}') as rc \gset
+select pg_temp.verificar((select (e -> 'desviacion' ->> 'id') is not null from jsonb_array_elements(public.calidad_proceso_estado() -> 'turnos') t, jsonb_array_elements(t -> 'equipos') e where t ->> 'id' = :'mio' and e ->> 'id' = :'e1'), '«Crudo» abre la desviación como con cualquier persona');
+select e -> 'desviacion' ->> 'id' as dp from jsonb_array_elements(public.calidad_proceso_estado() -> 'turnos') t, jsonb_array_elements(t -> 'equipos') e where t ->> 'id' = :'mio' and e ->> 'id' = :'e1' \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_cerrar_desviacion(%L, %L, %L)', :'dp', 'corregida', 'Proceso corregido')) like '42501%', 'pero no la cierra');
+select pg_temp.rojo(:'mio', :'e1', jsonb_build_object('desviacion_id', :'dp', 'tomada_en', now() - interval '1 minute')) is not null;
+reset role; select pg_temp.verificar((select count(*) = 1 from public.calidad_seguimientos where desviacion_id = :'dp') and (select cerrada_en is null from public.calidad_desviaciones where id = :'dp'), 'su contramuestra queda unida y la desviación sigue abierta');
+savepoint en_turno;
+update public.turnos_planta set fecha = fecha - 1 where id = :'mio'; set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L)', :'mio', :'e1')) like '42501%mientras está en curso%', 'terminado el horario, el permiso ya no rige aunque nadie haya cerrado');
+reset role; rollback to en_turno; select pg_temp.como(:'adm'); update public.trabajadores set jefe_turno_id = null where id = :'op'; set role authenticated; select pg_temp.como(:'pla');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L)', :'mio', :'e1')) like '42501%', 'quien no es jefe ni figura en el personal del turno no anota');
+reset role; insert into public.turno_personal (turno_id, trabajador_id, rol, asistencia, horas) values (:'mio', :'op', 'operador', 'presente', 6); set role authenticated;
+select pg_temp.verificar(pg_temp.rojo(:'mio', :'e1') is not null, 'quien figura en el personal del turno, sí');
+select pg_temp.como(:'adm'); select public.calidad_autorizar_rojo_fenol(:'pla', false, 'Fin de la prueba') is not null; select pg_temp.como(:'pla');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.rojo(%L, %L)', :'mio', :'e1')) like '42501%', 'retirado, deja de regir en el acto');
+reset role; select pg_temp.verificar((select count(*) = 1 from public.calidad_rojo_fenol_autorizados where retirado_en is not null and motivo_retiro is not null) and exists (select 1 from public.pruebas_rojo_fenol where id = :'rp'), 'y queda el historial: quién, desde cuándo, hasta cuándo');
+rollback to en_turno;
+
+-- ═════ Arranque y parada por extrusora · los declara Producción, Calidad los lee
+create function pg_temp.marcar(p_turno uuid, p_equipo uuid, p_accion text, p_en timestamptz default null, p_motivo text default null) returns void language sql as $$
+  select public.turno_extrusora_registrar(p_turno, jsonb_build_object('uid', gen_random_uuid(), 'equipo_id', p_equipo, 'accion', p_accion, 'hora', to_char(p_en at time zone 'America/La_Paz', 'HH24:MI'), 'motivo', p_motivo)) $$;
+create function pg_temp.equipo(p_turno uuid, p_equipo uuid) returns jsonb language sql as $$
+  select e from jsonb_array_elements(public.calidad_proceso_estado() -> 'turnos') t, jsonb_array_elements(t -> 'equipos') e where t ->> 'id' = p_turno::text and e ->> 'id' = p_equipo::text $$;
+grant execute on all functions in schema pg_temp to authenticated;
+select md5(coalesce(jsonb_agg(to_jsonb(h))::text, '')) as horas_antes from public.horas_efectivas_turno h \gset
+set role authenticated; select pg_temp.como(:'com');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, now())', :'mio', :'e2', 'arranque')) like '42501%Producción%', 'lo registra Producción');
+select pg_temp.como(:'pla');
+select pg_temp.verificar(not (public.turno_extrusoras_ver(:'mio') ->> 'obligatorio')::boolean and jsonb_array_length(public.turno_extrusoras_ver(:'mio') -> 'equipos') = 2, 'el turno muestra sus dos extrusoras y la exigencia sigue apagada');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, now())', :'mio', :'e2', 'parada')) like '%primero el arranque%', 'no hay parada sin arranque');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L)', :'mio', :'e4', 'arranque')) like '%extrusora de este turno%', 'ni extrusoras de otra línea');
+select pg_temp.marcar(:'mio', :'e2', 'arranque', now() - interval '170 minutes');
+select pg_temp.verificar(abs(extract(epoch from (pg_temp.equipo(:'mio', :'e2') ->> 'arranque')::timestamptz - (now() - interval '170 minutes'))) < 61 and pg_temp.equipo(:'mio', :'e2') ->> 'omitidos' = '1', 'Calidad cuenta los 120 minutos desde el arranque declarado');
+select pg_temp.verificar(pg_temp.equipo(:'mio', :'e1') ->> 'arranque' is null, 'el arranque de una no vale para la otra');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, now() - interval ''100 minutes'')', :'mio', :'e2', 'arranque')) like '%motivo de la corrección%', 'cambiarlo pide motivo');
+select pg_temp.marcar(:'mio', :'e2', 'arranque', now() - interval '100 minutes', 'Se anotó la hora de la otra');
+select pg_temp.verificar(jsonb_array_length(jsonb_path_query_first(public.turno_extrusoras_ver(:'mio'), '$.equipos[*] ? (@.nombre == "Extrusora B").registros')) = 2 and pg_temp.equipo(:'mio', :'e2') ->> 'omitidos' = '0', 'el anterior se conserva y rige el corregido');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, now() - interval ''110 minutes'')', :'mio', :'e2', 'parada')) like '%posterior a su arranque%', 'la parada va después del arranque');
+select pg_temp.marcar(:'mio', :'e2', 'parada', now() - interval '40 minutes');
+select pg_temp.verificar((pg_temp.equipo(:'mio', :'e2') ->> 'parado')::boolean, 'parada declarada: su reloj deja de contar');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, null, %L)', :'mio', :'e1', 'sin_trabajo', 'Sin materia prima')) like '%sí trabajó%', 'con pruebas tomadas no puede declararse que no trabajó');
+reset role; update public.turnos_planta set estado = 'cerrado', cerrado_en = now(), jefe_cierre_id = :'j2' where id = :'mio'; select pg_temp.turno(:'lin', :'dia', :'j2', now() - interval '30 hours', now() - interval '24 hours') as ant \gset
+update public.turnos_planta set estado = 'cerrado', cerrado_en = now() - interval '24 hours', jefe_cierre_id = :'j2', correccion_hasta = now() + interval '1 hour' where id = :'ant'; set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L)', :'ant', :'e2', 'sin_trabajo')) like '%por qué no trabajó%', '«No trabajó» lleva su motivo');
+select pg_temp.marcar(:'ant', :'e2', 'sin_trabajo', null, 'Sin materia prima');
+reset role; select pg_temp.verificar((select string_agg(f.tipo || ':' || f.equipo_id, ',') = 'sin_horario:' || :'e1' from public.calidad__faltantes_turno(:'ant') f), 'una extrusora que no trabajó no debe controles; la que no declaró nada, sí');
+update public.turnos_planta set correccion_hasta = null where id = :'ant'; set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.marcar(%L, %L, %L, now())', :'ant', :'e2', 'arranque')) like '%ya está cerrado%', 'en un turno cerrado no se toca fuera de corrección');
+reset role; select pg_temp.verificar((select md5(coalesce(jsonb_agg(to_jsonb(h))::text, '')) from public.horas_efectivas_turno h) = :'horas_antes', 'declarar la marcha no cambia horas ni producción');
+rollback to base;
+
 -- ═════ Criterio 4 · Prueba observada, seguimiento y contramuestra
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-G', current_date - 1, current_date + 60, 'granel', 'en_produccion', 'produccion', 10000, :'turno') returning id as lg \gset
 insert into public.movimientos_lote (lote_id, tipo, kg) values (:'lg', 'produccion', 10000);

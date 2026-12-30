@@ -12,6 +12,7 @@ async function llamar(funcion: string, datos: Record<string, unknown>, mensaje: 
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/calidad', 'layout');
   revalidatePath('/lotes', 'layout');
+  revalidatePath('/planta', 'layout');
   return { ok: true, mensaje };
 }
 

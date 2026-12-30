@@ -23,6 +23,8 @@ do $$ begin
   perform pg_temp.respaldar('calidad_desviaciones');
   perform pg_temp.respaldar('calidad_seleccion');
   perform pg_temp.respaldar('calidad_faltantes');
+  perform pg_temp.respaldar('turno_extrusoras');
+  perform pg_temp.respaldar('calidad_rojo_fenol_autorizados');
   perform pg_temp.respaldar('calidad_recepciones');
   perform pg_temp.respaldar('recepciones_planta', 'evalua_calidad', 'id, evalua_calidad, decision');
   perform pg_temp.respaldar('coa_versiones');
@@ -147,11 +149,12 @@ drop trigger cambios_estado_lote_coa_version on public.cambios_estado_lote;
 drop trigger turnos_planta_faltantes on public.turnos_planta;
 drop function public.coa_registrar_consulta(uuid, text), public.calidad_evaluar_recepcion(uuid, jsonb), public.calidad_lote_ficha(uuid), public.calidad_dictaminar(uuid, text, text, text), public.calidad_evaluar_lote(uuid, jsonb),
   public.calidad_revisar_faltantes(uuid, text), public.calidad_proceso_estado(), public.calidad_cerrar_desviacion(uuid, text, text), public.calidad_seguir_desviacion(uuid, jsonb), public.calidad_vincular_muestras(uuid, uuid[]), public.calidad_registrar_proceso(jsonb);
-drop table public.calidad_faltantes, public.calidad_seguimientos, public.calidad_desviaciones, public.calidad_seleccion, public.calidad_recepciones, public.coa_versiones, public.coa_consultas;
+drop function public.turno_extrusoras_ver(uuid), public.turno_extrusora_registrar(uuid, jsonb), public.calidad_rojo_fenol_autorizados_lista(), public.calidad_autorizar_rojo_fenol(uuid, boolean, text);
+drop table public.turno_extrusoras, public.calidad_rojo_fenol_autorizados, public.calidad_faltantes, public.calidad_seguimientos, public.calidad_desviaciones, public.calidad_seleccion, public.calidad_recepciones, public.coa_versiones, public.coa_consultas;
 drop function public.calidad_responsables();
 drop function public.calidad__coa_version(), public.calidad__abrir_desviacion(), public.calidad__requisitos_operativa(uuid), public.calidad__requisitos_integridad(uuid), public.calidad__falta_contramuestra(uuid), public.calidad__turno_cerrado(),
   public.calidad__faltantes_lote(uuid), public.calidad__anotar_faltantes(uuid, boolean), public.calidad__faltantes_turno(uuid), public.calidad__minutos_marcha(tstzmultirange, timestamptz, timestamptz), public.calidad__marcha(uuid, uuid),
-  public.calidad__intervalo(), public.calidad__extrusoras(uuid), public.calidad__retencion_confirmada(uuid), public.calidad__desviaciones_abiertas(uuid), public.calidad__exige_externo(uuid), public.calidad__exige_planta(uuid),
+  public.calidad__intervalo(), public.calidad__rojo_en_turno(uuid), public.turno__extrusora(uuid, uuid), public.calidad__extrusoras(uuid), public.calidad__retencion_confirmada(uuid), public.calidad__desviaciones_abiertas(uuid), public.calidad__exige_externo(uuid), public.calidad__exige_planta(uuid),
   public.calidad__evaluacion(uuid), public.calidad__version_lote(uuid), public.calidad__turnos_lote(uuid), public.calidad__horario_turno(uuid), public.calidad__tardio(timestamptz, text);
 alter table public.recepciones_planta drop column evalua_calidad;
 -- La humedad vuelve a «laboratorio» solo en los parámetros que movió la migración y que nadie cambió después.

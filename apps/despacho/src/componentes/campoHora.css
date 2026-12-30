@@ -1,0 +1,5 @@
+/* Hora de 24 horas: ancho justo, junto a su fecha. */
+.campo-fecha-hora { display: grid; grid-template-columns: minmax(0, 1fr) minmax(78px, 92px); gap: 8px; min-width: 0; }
+.campo-fecha-hora input { width: 100%; min-width: 0; }
+.campo-hora { font-variant-numeric: tabular-nums; }
+.campo-fecha-hora .campo-hora { text-align: left; }

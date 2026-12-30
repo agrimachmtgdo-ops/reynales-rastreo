@@ -310,6 +310,138 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
    where t.id = p_turno
 $$;
 
+-- ── Arranque y parada de cada extrusora ─────────────────────────────────────────────────────────────────────────────
+-- Los declara Producción a mano, en el turno, con la hora real: todavía no hay horómetros. Calidad solo los lee.
+-- No cambia horas, producción ni existencias: al cerrar, el turno propone estas horas y el jefe las confirma. Exigirlos es el control de siempre, «exigir_arranque_parada».
+-- Corregir agrega un registro con su motivo; el anterior queda.
+create table public.turno_extrusoras (
+  id bigint generated always as identity primary key,
+  uid uuid not null unique,
+  turno_id uuid not null references public.turnos_planta (id) on delete cascade,
+  equipo_id uuid not null references public.equipos_planta (id),
+  accion text not null check (accion in ('arranque', 'parada', 'sin_trabajo')),
+  ocurrido_en timestamptz check ((ocurrido_en is null) = (accion = 'sin_trabajo')),
+  motivo text check (length(motivo) between 5 and 300),
+  registrado_en timestamptz not null default now(),
+  registrado_por uuid default auth.uid() references public.usuarios (id) on delete set null,
+  check (accion <> 'sin_trabajo' or motivo is not null)
+);
+create index turno_extrusoras_turno on public.turno_extrusoras (turno_id, equipo_id, id);
+alter table public.turno_extrusoras enable row level security;
+revoke all on public.turno_extrusoras from anon, authenticated;
+
+-- Lo vigente de una extrusora: el último arranque, su parada final o que no trabajó.
+create function public.turno__extrusora(p_turno uuid, p_equipo uuid, out arranque timestamptz, out parada timestamptz, out sin_trabajo text)
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  with r as (select * from public.turno_extrusoras where turno_id = p_turno and equipo_id = p_equipo),
+       n as (select r.id, r.motivo from r where r.accion = 'sin_trabajo' order by r.id desc limit 1),
+       a as (select r.* from r where r.accion = 'arranque' and r.id > coalesce((select id from n), 0) order by r.id desc limit 1)
+  select (select ocurrido_en from a),
+         (select r.ocurrido_en from r where r.accion = 'parada' and r.id > coalesce((select id from n), 0) order by r.id desc limit 1),
+         case when not exists (select 1 from a) then (select motivo from n) end
+$$;
+
+create function public.turno_extrusora_registrar(p_turno uuid, p_datos jsonb) returns void
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare
+  t public.turnos_planta; e record; v record; v_en timestamptz; v_uid uuid := nullif(p_datos ->> 'uid', '')::uuid; v_accion text := p_datos ->> 'accion';
+  v_motivo text := left(nullif(btrim(coalesce(p_datos ->> 'motivo', '')), ''), 300);
+begin
+  if not public.opera_planta() then raise exception 'El arranque y la parada los registra Producción.' using errcode = '42501'; end if;
+  if v_uid is null then raise exception 'Recargue la página e inténtelo de nuevo.'; end if;
+  if v_accion is null or v_accion not in ('arranque', 'parada', 'sin_trabajo') then raise exception 'Elija arranque, parada o «No trabajó».'; end if;
+  select * into t from public.turnos_planta where id = p_turno for update;
+  if t.id is null then raise exception 'El turno no existe.'; end if;
+  if exists (select 1 from public.turno_extrusoras where uid = v_uid) then return; end if;
+  if not public.turno_editable_datos(t) then raise exception 'El turno ya está cerrado: el arranque y la parada se cambian solo en corrección.'; end if;
+  if public.control_activo('operacion_turno_v2') then raise exception 'Con la operación de turno encendida, la marcha se anota en «Máquinas».'; end if;
+  select x.equipo_id, x.nombre into e from public.calidad__extrusoras(p_turno) x where x.equipo_id = nullif(p_datos ->> 'equipo_id', '')::uuid;
+  if e.equipo_id is null then raise exception 'Elija una extrusora de este turno.'; end if;
+  select * into v from public.turno__extrusora(p_turno, e.equipo_id);
+  if v_accion = 'sin_trabajo' then
+    if v_motivo is null or length(v_motivo) < 5 then raise exception 'Escriba por qué no trabajó %.', e.nombre; end if;
+    if exists (select 1 from public.pruebas_rojo_fenol p where p.turno_id = p_turno and p.equipo_id = e.equipo_id) then raise exception '% tiene pruebas de rojo fenol en este turno: sí trabajó.', e.nombre; end if;
+  else
+    v_en := public.op_turno__hora(t, p_datos ->> 'hora', null);
+    -- La primera anotación no pide motivo; cambiarla, sí.
+    if v_motivo is null and (v.sin_trabajo is not null or (v_accion = 'arranque' and v.arranque is not null) or (v_accion = 'parada' and v.parada is not null)) then
+      raise exception 'Escriba el motivo de la corrección: el registro anterior se conserva.';
+    end if;
+    if length(v_motivo) < 5 then raise exception 'El motivo debe tener al menos 5 letras.'; end if;
+    if v_accion = 'parada' and v.arranque is null then raise exception 'Anote primero el arranque de %.', e.nombre; end if;
+    if (v_accion = 'parada' and v_en <= v.arranque) or (v_accion = 'arranque' and v_en >= v.parada) then raise exception 'La parada de % debe ser posterior a su arranque.', e.nombre; end if;
+  end if;
+  insert into public.turno_extrusoras (uid, turno_id, equipo_id, accion, ocurrido_en, motivo) values (v_uid, p_turno, e.equipo_id, v_accion, v_en, v_motivo);
+end $$;
+
+-- Lo que ve el turno: cada extrusora con lo vigente y cuántas veces se corrigió.
+create function public.turno_extrusoras_ver(p_turno uuid) returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  if not public.lee_planta() then raise exception 'Sin permiso.' using errcode = '42501'; end if;
+  return jsonb_build_object('obligatorio', public.control_activo('exigir_arranque_parada'), 'equipos', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x.equipo_id, 'nombre', x.nombre, 'arranque', v.arranque, 'parada', v.parada, 'sin_trabajo', v.sin_trabajo, 'rojo_fenol', exists (select 1 from public.pruebas_rojo_fenol p where p.turno_id = p_turno and p.equipo_id = x.equipo_id),
+      'registros', (select coalesce(jsonb_agg(jsonb_build_object('accion', r.accion, 'ocurrido_en', r.ocurrido_en, 'motivo', r.motivo, 'registrado_en', r.registrado_en, 'por', u.nombre) order by r.id), '[]')
+                      from public.turno_extrusoras r left join public.usuarios u on u.id = r.registrado_por where r.turno_id = p_turno and r.equipo_id = x.equipo_id)) order by x.nombre), '[]')
+      from public.calidad__extrusoras(p_turno) x cross join lateral public.turno__extrusora(p_turno, x.equipo_id) v));
+end $$;
+
+-- ── Permiso exclusivo de rojo fenol ─────────────────────────────────────────────────────────────────────────────────
+-- Para quien solo opera la tableta: anotar rojo fenol de SU turno, mientras dura. Nace sin nadie autorizado. No libera, no corrige, no adjunta, no cierra desviaciones ni da otro acceso.
+create table public.calidad_rojo_fenol_autorizados (
+  id uuid primary key default gen_random_uuid(),
+  usuario_id uuid not null references public.usuarios (id) on delete cascade,
+  motivo text not null check (length(btrim(motivo)) between 5 and 300),
+  autorizado_por uuid default auth.uid() references public.usuarios (id) on delete set null,
+  autorizado_en timestamptz not null default now(),
+  retirado_por uuid references public.usuarios (id) on delete set null,
+  retirado_en timestamptz,
+  motivo_retiro text
+);
+create unique index calidad_rojo_fenol_autorizados_vigente on public.calidad_rojo_fenol_autorizados (usuario_id) where retirado_en is null;
+alter table public.calidad_rojo_fenol_autorizados enable row level security;
+revoke all on public.calidad_rojo_fenol_autorizados from anon, authenticated;
+
+create function public.calidad_autorizar_rojo_fenol(p_usuario uuid, p_autoriza boolean, p_motivo text) returns jsonb
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v_motivo text := left(btrim(coalesce(p_motivo, '')), 300);
+begin
+  if not public.es_administrador() then raise exception 'Solo el administrador autoriza a quien registra rojo fenol.' using errcode = '42501'; end if;
+  if p_autoriza is null then raise exception 'Indique si la autoriza o la retira.'; end if;
+  if length(v_motivo) < 5 then raise exception 'Escriba el motivo (al menos 5 letras).'; end if;
+  if p_autoriza then
+    if not exists (select 1 from public.usuarios where id = p_usuario and activo and 'planta' = any (perfiles)) then raise exception 'Elija una persona activa con el perfil de la tableta de planta.'; end if;
+    insert into public.calidad_rojo_fenol_autorizados (usuario_id, motivo) values (p_usuario, v_motivo) on conflict (usuario_id) where retirado_en is null do nothing;
+  else
+    update public.calidad_rojo_fenol_autorizados set retirado_por = auth.uid(), retirado_en = now(), motivo_retiro = v_motivo where usuario_id = p_usuario and retirado_en is null;
+  end if;
+  return jsonb_build_object('estado', case when found then 'ok' else 'sin_cambio' end);
+end $$;
+
+-- Quienes pueden recibirlo: la tableta de planta sin otro perfil que ya registre. «ficha» dice si hay cómo saber cuál es su turno.
+create function public.calidad_rojo_fenol_autorizados_lista() returns jsonb
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  if not public.es_administrador() then return '[]'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'nombre', u.nombre, 'desde', a.autorizado_en, 'motivo', a.motivo, 'ficha', exists (select 1 from public.trabajadores w where w.usuario_id = u.id and w.activo)) order by a.autorizado_en is null, u.nombre), '[]')
+            from public.usuarios u left join public.calidad_rojo_fenol_autorizados a on a.usuario_id = u.id and a.retirado_en is null
+           where u.activo and (a.id is not null or ('planta' = any (u.perfiles) and not u.perfiles && array['administrador', 'produccion', 'logistica', 'almacen'])));
+end $$;
+
+-- ¿Puede anotar rojo fenol en este turno por el permiso exclusivo? El turno está abierto y en su horario, y la persona es su jefe o figura en su personal.
+create function public.calidad__rojo_en_turno(p_turno uuid) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select exists (
+    select 1 from public.turnos_planta t cross join lateral public.calidad__horario_turno(t.id) h
+      join public.trabajadores w on w.usuario_id = auth.uid() and w.activo
+     where t.id = p_turno and t.estado = 'abierto' and public.tiene_perfil('planta')
+       and exists (select 1 from public.calidad_rojo_fenol_autorizados a where a.usuario_id = auth.uid() and a.retirado_en is null)
+       and now() >= h.desde
+       and now() <= (t.fecha + t.hora_fin + case when t.hora_fin <= t.hora_inicio then interval '1 day' else interval '0' end) at time zone 'America/La_Paz'
+                    + make_interval(mins => coalesce((select valor from public.controles_produccion where clave = 'calidad_operativa'), 30)::int)
+       and (w.jefe_turno_id = t.jefe_apertura_id or exists (select 1 from public.turno_personal p where p.turno_id = t.id and p.trabajador_id = w.id and p.asistencia <> 'falto')))
+$$;
+
 create function public.calidad__intervalo() returns integer
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select coalesce(min(intervalo_rojo_fenol_min), 120)::int from public.productos where activo and control_rojo_fenol
@@ -317,13 +449,20 @@ $$;
 
 -- Tiempo en que la extrusora trabajó según lo declarado: desde su arranque hasta su fin, menos las paradas suyas y las de toda la línea.
 -- Sin fin declarado se cuenta hasta el cierre del turno o el fin de su horario, lo que ocurra primero. No usa horómetros.
-create function public.calidad__marcha(p_turno uuid, p_equipo uuid, out arranque timestamptz, out hasta timestamptz, out marcha tstzmultirange, out sin_hora integer)
+create function public.calidad__marcha(p_turno uuid, p_equipo uuid, out arranque timestamptz, out hasta timestamptz, out marcha tstzmultirange, out sin_hora integer, out sin_trabajo boolean)
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
-declare t public.turnos_planta; h record; x record;
+declare t public.turnos_planta; h record; x record; r record; g public.horas_efectivas_turno; v_parada timestamptz;
 begin
   select * into t from public.turnos_planta where id = p_turno;
   select * into h from public.calidad__horario_turno(p_turno);
-  arranque := coalesce((select min(m.ocurrido_en) from public.turno_marcha m where m.turno_id = p_turno and m.equipo_id = p_equipo and m.anulado_en is null and m.accion in ('inicio', 'continua')), t.marcha_desde);
+  -- Manda la marcha de la operación de turno; sin ella, lo declarado en el turno y, si no, lo anotado al cerrar.
+  select * into r from public.turno__extrusora(p_turno, p_equipo);
+  select * into g from public.horas_efectivas_turno where turno_id = p_turno and equipo_id = p_equipo;
+  arranque := coalesce((select min(m.ocurrido_en) from public.turno_marcha m where m.turno_id = p_turno and m.equipo_id = p_equipo and m.anulado_en is null and m.accion in ('inicio', 'continua')), r.arranque, g.arranque);
+  sin_trabajo := arranque is null and (r.sin_trabajo is not null or coalesce(g.horas = 0, false)) and not exists (select 1 from public.pruebas_rojo_fenol p where p.turno_id = p_turno and p.equipo_id = p_equipo);
+  if sin_trabajo then sin_hora := 0; return; end if;
+  if not exists (select 1 from public.turno_marcha m where m.turno_id = p_turno and m.equipo_id = p_equipo and m.anulado_en is null) then v_parada := case when r.arranque is not null then coalesce(r.parada, g.parada) else g.parada end; end if;
+  arranque := coalesce(arranque, t.marcha_desde);
   sin_hora := coalesce((select sum(v.minutos) from public.eventos_turno v where v.turno_id = p_turno and v.tipo = 'parada' and v.anulado_en is null and v.parada_inicio is null and (v.equipo_id is null or v.equipo_id = p_equipo)), 0);
   if arranque is null then return; end if;
   hasta := least(coalesce(t.cerrado_en, now()), (t.fecha + t.hora_fin + case when t.hora_fin <= t.hora_inicio then interval '1 day' else interval '0' end) at time zone 'America/La_Paz');
@@ -332,6 +471,7 @@ begin
   for x in
     select m.ocurrido_en as ini, (select min(s.ocurrido_en) from public.turno_marcha s where s.turno_id = p_turno and s.equipo_id = p_equipo and s.anulado_en is null and s.accion in ('inicio', 'continua', 'reanudacion') and s.ocurrido_en > m.ocurrido_en) as fin
       from public.turno_marcha m where m.turno_id = p_turno and m.equipo_id = p_equipo and m.anulado_en is null and m.accion in ('parada', 'fin', 'entrega')
+    union all select v_parada, null where v_parada is not null
     union all
     select v.parada_inicio, v.parada_fin from public.eventos_turno v where v.turno_id = p_turno and v.tipo = 'parada' and v.anulado_en is null and v.parada_inicio is not null and (v.equipo_id is null or v.equipo_id = p_equipo)
   loop
@@ -354,6 +494,7 @@ begin
   for e in select * from public.calidad__extrusoras(p_turno) x loop
     select * into m from public.calidad__marcha(p_turno, e.equipo_id);
     equipo_id := e.equipo_id; paradas_sin_hora := m.sin_hora;
+    continue when m.sin_trabajo;
     if m.arranque is null then
       tipo := 'sin_horario'; desde := h.desde; hasta := h.hasta; minutos := null; omitidos := null; return next; continue;
     end if;
@@ -483,7 +624,8 @@ begin
   if (select control_rojo_fenol from public.productos where id = public.producto_plantilla(l.producto_id)) then
     select string_agg(e.nombre || ' del ' || to_char(t.fecha, 'DD/MM/YYYY'), ', ' order by t.fecha, e.nombre) into v_lista
       from public.calidad__turnos_lote(p_lote) x join public.turnos_planta t on t.id = x.turno_id cross join lateral public.calidad__extrusoras(t.id) e
-     where not exists (select 1 from public.pruebas_rojo_fenol p where p.turno_id = t.id and p.equipo_id = e.equipo_id and p.lote_id = p_lote);
+     where not exists (select 1 from public.pruebas_rojo_fenol p where p.turno_id = t.id and p.equipo_id = e.equipo_id and p.lote_id = p_lote)
+       and not coalesce((select m.sin_trabajo from public.calidad__marcha(t.id, e.equipo_id) m), false);
     requisito := 'Rojo fenol de cada extrusora en cada turno' || coalesce(': falta ' || v_lista, ''); cumple := v_lista is null; exige_motivo := true; return next;
   end if;
   select count(*) into v_n from (
@@ -654,7 +796,12 @@ declare
   v_res text := nullif(p_datos ->> 'resultado', ''); v_fotos text[]; v_valores jsonb := '{}'; v_limites jsonb := '[]'; v_fuera text[] := '{}'; p record; v_txt text; v_num numeric;
   v_plantilla uuid; o record; d record; v_eval text := nullif(p_datos ->> 'evaluacion', ''); v_turno uuid := nullif(p_datos ->> 'turno_id', '')::uuid; v_punto text := btrim(coalesce(p_datos ->> 'punto', ''));
 begin
-  if not public.puede_registrar_lotes() then raise exception 'Solo producción, almacén, logística o el administrador registran pruebas.' using errcode = '42501'; end if;
+  -- El permiso exclusivo solo anota rojo fenol nuevo, en su turno y mientras dura: ni selección, ni correcciones, ni archivos.
+  if not public.puede_registrar_lotes() then
+    if not exists (select 1 from public.calidad_rojo_fenol_autorizados where usuario_id = auth.uid() and retirado_en is null) then raise exception 'Solo producción, almacén, logística o el administrador registran pruebas.' using errcode = '42501'; end if;
+    if v_tipo is distinct from 'rojo_fenol' or v_corrige is not null or jsonb_array_length(coalesce(nullif(p_datos -> 'fotos', 'null'), '[]')) > 0 then raise exception 'Su permiso es solo para anotar pruebas de rojo fenol. Lo demás lo registra producción.' using errcode = '42501'; end if;
+    if not public.calidad__rojo_en_turno(v_turno) then raise exception 'Su permiso de rojo fenol rige solo en su turno y mientras está en curso.' using errcode = '42501'; end if;
+  end if;
   if v_uid is null then raise exception 'Vuelva a abrir el formulario: falta su identificador.'; end if;
   if v_tipo is null or v_tipo not in ('rojo_fenol', 'seleccion') then raise exception 'Tipo de control no válido.'; end if;
   perform pg_advisory_xact_lock(hashtext('calidad_proceso:' || v_uid::text));
@@ -887,7 +1034,8 @@ begin
     ), inter as (
       select public.calidad__intervalo() as min
     ), e as (
-      select t.id as turno_id, x.equipo_id as id, x.nombre, m.arranque, u.tomada_en as ultima, u.resultado,
+      select t.id as turno_id, x.equipo_id as id, x.nombre, m.arranque, m.sin_trabajo, u.tomada_en as ultima, u.resultado,
+             (select jsonb_build_object('id', d.id, 'lote', case when l.id is not null then jsonb_build_object('id', l.id, 'codigo', l.codigo) end) from public.calidad_desviaciones d join public.pruebas_rojo_fenol p on p.id = d.prueba_id left join public.lotes_producidos l on l.id = p.lote_id where p.turno_id = t.id and p.equipo_id = x.equipo_id and d.cerrada_en is null order by d.abierta_en desc limit 1) as desviacion,
              m.arranque is not null and not m.marcha @> (m.hasta - interval '1 microsecond') and m.hasta > m.arranque as parado,
              -- Minutos de marcha desde la última prueba (o el arranque), sin contar paradas.
              m.hasta - make_interval(secs => 60 * public.calidad__minutos_marcha(m.marcha, greatest(m.arranque, u.tomada_en), m.hasta)::float8) as cuenta_desde,
@@ -897,11 +1045,11 @@ begin
                             and not exists (select 1 from public.pruebas_rojo_fenol c where c.corrige_id = p.id) order by p.tomada_en desc limit 1) u on true
     )
     select jsonb_agg(jsonb_build_object('id', t.id, 'fecha', t.fecha, 'turno', t.turno, 'linea', t.linea, 'linea_nombre', t.linea_nombre, 'estado', t.estado, 'jefe', t.jefe,
-      'desde', h.desde, 'hasta', h.hasta, 'intervalo', inter.min,
+      'desde', h.desde, 'hasta', h.hasta, 'intervalo', inter.min, 'registra_rojo', public.puede_registrar_lotes() or public.calidad__rojo_en_turno(t.id),
       'lotes', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'codigo', l.codigo, 'estado', l.estado, 'producto_id', l.producto_id) order by l.codigo), '[]') from public.lotes_producidos l
                  where l.clase = 'terminado' and exists (select 1 from public.calidad__turnos_lote(l.id) x where x.turno_id = t.id) and l.fecha_produccion >= t.fecha - 3),
       'equipos', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nombre', e.nombre, 'arranque', e.arranque, 'parado', coalesce(e.parado, false), 'ultima', e.ultima, 'resultado', e.resultado,
-                   'cuenta_desde', e.cuenta_desde, 'omitidos', e.omitidos) order by e.nombre), '[]') from e where e.turno_id = t.id)) order by (t.estado = 'abierto') desc, t.fecha desc, t.hora_inicio desc)
+                   'cuenta_desde', e.cuenta_desde, 'omitidos', e.omitidos, 'sin_trabajo', e.sin_trabajo, 'desviacion', e.desviacion) order by e.nombre), '[]') from e where e.turno_id = t.id)) order by (t.estado = 'abierto') desc, t.fecha desc, t.hora_inicio desc)
       from t cross join inter cross join lateral public.calidad__horario_turno(t.id) h), '[]'));
 end $$;
 
@@ -1129,9 +1277,10 @@ begin
   for f in select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('calidad__tardio', 'calidad__horario_turno', 'calidad__turnos_lote', 'calidad__version_lote', 'calidad__evaluacion',
       'calidad__exige_externo', 'calidad__desviaciones_abiertas', 'calidad__requisitos_operativa', 'calidad__requisitos_integridad', 'calidad__exige_planta', 'calidad__retencion_confirmada', 'calidad__extrusoras', 'calidad__intervalo', 'calidad__marcha', 'calidad__minutos_marcha',
       'calidad__faltantes_turno', 'calidad__anotar_faltantes', 'calidad__faltantes_lote', 'calidad__turno_cerrado', 'calidad__falta_contramuestra', 'calidad_revisar_faltantes', 'calidad__abrir_desviacion', 'calidad__coa_version', 'calidad_registrar_proceso', 'calidad_vincular_muestras', 'calidad_seguir_desviacion',
-      'calidad_cerrar_desviacion', 'calidad_proceso_estado', 'calidad_evaluar_lote', 'calidad_dictaminar', 'calidad_lote_ficha', 'calidad_evaluar_recepcion', 'coa_registrar_consulta', 'calidad_responsables') loop
+      'calidad_cerrar_desviacion', 'calidad_proceso_estado', 'calidad_evaluar_lote', 'calidad_dictaminar', 'calidad_lote_ficha', 'calidad_evaluar_recepcion', 'coa_registrar_consulta', 'calidad_responsables',
+      'turno__extrusora', 'turno_extrusora_registrar', 'turno_extrusoras_ver', 'calidad_autorizar_rojo_fenol', 'calidad_rojo_fenol_autorizados_lista', 'calidad__rojo_en_turno') loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
-    if f !~ 'calidad__' then execute format('grant execute on function %s to authenticated', f); end if;
+    if f !~ '(calidad|turno)__' then execute format('grant execute on function %s to authenticated', f); end if;
   end loop;
 end $permisos$;
 notify pgrst, 'reload schema';

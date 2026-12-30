@@ -99,11 +99,11 @@ export default async function PaginaCalidadProceso({ searchParams }: { searchPar
             <div><dt>Línea</dt><dd>{turno.linea_nombre}</dd></div>
             <div><dt>Jefe de turno</dt><dd>{turno.jefe ?? '—'}</dd></div>
             <div><dt>Lote</dt><dd>{turno.lotes.map((l) => l.codigo).join(', ') || 'Todavía sin lote'}</dd></div>
-            {equipo && <div><dt>Arranque declarado</dt><dd>{equipo.arranque ? fechaHoraBo(equipo.arranque) : 'Sin declarar'}</dd></div>}
+            {equipo && <div><dt>Arranque declarado</dt><dd>{equipo.sin_trabajo ? 'No trabajó en el turno' : equipo.arranque ? fechaHoraBo(equipo.arranque) : 'Sin declarar'}</dd></div>}
             {equipo && <div><dt>Última prueba</dt><dd>{equipo.ultima ? fechaHoraBo(equipo.ultima) : 'Ninguna'} · se pide cada {turno.intervalo} min</dd></div>}
             {equipo && !!equipo.omitidos && <div><dt>Controles omitidos</dt><dd>{equipo.omitidos} según la marcha declarada. Los revisa Calidad antes del dictamen.</dd></div>}
           </dl>
-          {situacion.tipo === 'sin_horario' && <p className="mensaje-aviso">El turno no declaró a qué hora arrancó esta extrusora: no se puede saber si está atrasada. <Link href={`/produccion/turnos/${turno.id}`}>Abrir el turno ›</Link></p>}
+          {situacion.tipo === 'sin_horario' && <p className="mensaje-aviso">Producción todavía no declaró a qué hora arrancó esta extrusora: no se puede saber si está atrasada. <Link href={`/produccion/turnos/${turno.id}`}>Abrir el turno ›</Link></p>}
           {sinLote > 0 && turno.lotes.length > 0 && <p className="mensaje-aviso">{sinLote === 1 ? 'Una muestra sigue' : `${sinLote} muestras siguen`} sin lote. {turno.lotes.map((l) => <Link key={l.id} href={`/calidad/terminado?lote=${l.id}`}>Vincular en {l.codigo} › </Link>)}</p>}
         </section>
         {permisos.registraLotes ? (

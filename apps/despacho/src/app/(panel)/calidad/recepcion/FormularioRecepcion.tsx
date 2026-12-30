@@ -5,7 +5,7 @@ import { ayudaRubro, avisoHumedad, castigoRubro, decisionVigente, errorRubro, es
 import type { FichaRubros } from '@/lib/calidadOperativaServidor';
 import { evaluarRecepcion } from '../acciones';
 import { useAvisoSalida, useBorrador } from '../borrador';
-import { AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, useEnvio, type Momento } from '../piezas';
+import { AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, useEnvio, type Momento, Complementos } from '../piezas';
 
 const num = (t: string | undefined) => { const n = Number((t ?? '').replace(',', '.')); return !(t ?? '').trim() || !Number.isFinite(n) ? null : n; };
 const NOMBRE_OLOR: Record<string, string> = { normal: 'Normal', moho: 'Moho', otro: 'Otro' };
@@ -55,6 +55,16 @@ export default function FormularioRecepcion({ id, usuario, ficha, medidos, olorP
       olor: d.olor, insectos_vivos: String(d.insectos === 'si'), decision, motivo: d.motivo.trim() || null, cambio_motivo: cambio ? d.cambio.trim() : null, medida: d.medida, responsable: d.responsable, seguimiento: d.seguimiento,
     }), () => { limpiar(); setIntento(false); });
   };
+  const campo = (r: (typeof rubros)[number]) => {
+    const v = valor(r.rubro); const e = intento || (d.med[r.rubro] ?? '') ? errorRubro(r, v) : null;
+    const ay = ayudaRubro(castigos.find((c) => c.rubro === r.rubro), v); const tope = sobreTope(r, v);
+    return (
+      <label key={r.rubro}><span className="etiqueta-campo">{r.nombre} ({r.unidad}){r.obligatorio && <Req />}</span>
+        <input inputMode="decimal" value={d.med[r.rubro] ?? ''} aria-invalid={!!e || undefined} onChange={(x) => cambiar({ med: { ...d.med, [r.rubro]: x.target.value } })} placeholder={r.obligatorio ? undefined : 'Sin medir'} />
+        {e ? <span className="cal-error">{e}</span> : (ay || tope) && <span className="ayuda-campo">{tope ?? ay!.texto}</span>}</label>
+    );
+  };
+  const otros = rubros.filter((r) => !r.obligatorio);
 
   return (
     <div className="cal-form">
@@ -64,16 +74,9 @@ export default function FormularioRecepcion({ id, usuario, ficha, medidos, olorP
       <fieldset disabled={ocupado}>
         <legend>Muestra{decisionPrevia !== null && <span className="opcional"> (viene de la entrada; corrija solo lo que volvió a medir)</span>}</legend>
         <div className="cal-campos">
-          {rubros.map((r) => {
-            const v = valor(r.rubro); const e = intento || (d.med[r.rubro] ?? '') ? errorRubro(r, v) : null;
-            const ay = ayudaRubro(castigos.find((c) => c.rubro === r.rubro), v); const tope = sobreTope(r, v);
-            return (
-              <label key={r.rubro}><span className="etiqueta-campo">{r.nombre} ({r.unidad}){r.obligatorio && <Req />}</span>
-                <input inputMode="decimal" value={d.med[r.rubro] ?? ''} aria-invalid={!!e || undefined} onChange={(x) => cambiar({ med: { ...d.med, [r.rubro]: x.target.value } })} placeholder={r.obligatorio ? undefined : 'Sin medir'} />
-                {e ? <span className="cal-error">{e}</span> : (ay || tope) && <span className="ayuda-campo">{tope ?? ay!.texto}</span>}</label>
-            );
-          })}
+          {rubros.filter((r) => r.obligatorio).map(campo)}
         </div>
+        {otros.length > 0 && <Complementos titulo={`Otros rubros de la muestra (${otros.length}), si se midieron`} conDatos={otros.some((r) => (d.med[r.rubro] ?? '') !== '')}><div className="cal-campos">{otros.map(campo)}</div></Complementos>}
       </fieldset>
       <div className="cal-campos">
         <div role="radiogroup" aria-label="Olor" aria-required="true">

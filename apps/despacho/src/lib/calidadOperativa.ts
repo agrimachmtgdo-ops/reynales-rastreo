@@ -18,7 +18,7 @@ export const TOLERANCIA_TARDIA_MIN = 30;
 // ── Fecha y hora reales de la muestra (hora de Bolivia) ─────────────────────────────────────────────────────────────
 
 /** «2026-12-30» y «23:40» → instante con el desfase de Bolivia, o null si falta algo. */
-export const instanteBo = (fecha: string, hora: string) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && /^\d{2}:\d{2}/.test(hora) ? `${fecha}T${hora.slice(0, 5)}:00-04:00` : null);
+export const instanteBo = (fecha: string, hora: string) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && /^([01]\d|2[0-3]):[0-5]\d/.test(hora) ? `${fecha}T${hora.slice(0, 5)}:00-04:00` : null);
 
 /** Fecha y hora de Bolivia de un instante, para los campos del formulario. */
 export function camposBo(iso: string | number | Date): { fecha: string; hora: string } {
@@ -43,10 +43,16 @@ export interface EquipoProceso {
   cuenta_desde: string | null;
   /** Controles que faltaron en el turno según la marcha declarada, sin contar paradas. */
   omitidos?: number;
+  /** Producción declaró que no trabajó en el turno: no debe controles. */
+  sin_trabajo?: boolean;
+  /** Desviación de rojo fenol sin cerrar: la próxima muestra es su contramuestra. */
+  desviacion?: { id: string; lote: { id: string; codigo: string } | null } | null;
 }
 export interface TurnoProceso {
   id: string; fecha: string; turno: string; linea: string; linea_nombre: string; estado: string; jefe: string | null;
   desde: string; hasta: string; intervalo: number;
+  /** Quien mira puede anotar rojo fenol en este turno, por su perfil o por el permiso exclusivo. */
+  registra_rojo?: boolean;
   lotes: { id: string; codigo: string; estado: string; producto_id: string }[];
   equipos: EquipoProceso[];
 }
@@ -59,6 +65,7 @@ const duracion = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min /
 /** Situación de UNA extrusora: el reloj es suyo; otra extrusora no lo adelanta ni lo detiene. */
 export function situacionEquipo(e: EquipoProceso, t: Pick<TurnoProceso, 'estado' | 'intervalo'>, ahora: number): SituacionEquipo {
   if (t.estado !== 'abierto') return { tipo: 'cerrado', texto: e.ultima ? 'Turno cerrado' : 'Turno cerrado sin pruebas', minutos: null };
+  if (e.sin_trabajo) return { tipo: 'parado', texto: 'No trabajó en el turno', minutos: null };
   if (e.parado) return { tipo: 'parado', texto: 'Parada declarada', minutos: null };
   if (!e.cuenta_desde) return { tipo: 'sin_horario', texto: 'Falta declarar el arranque', minutos: null };
   const min = Math.max(0, Math.floor((ahora - Date.parse(e.cuenta_desde)) / 60_000));

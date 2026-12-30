@@ -5,7 +5,7 @@ import type { Desviacion, MuestraRojo, MuestraSeleccion, ProductoSeleccion } fro
 import { camposBo, valoresEscritos, valoresParaCampos } from '@/lib/calidadOperativa';
 import { registrarProceso } from '../acciones';
 import { useAvisoSalida, useBorrador } from '../borrador';
-import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, subirACalidad, useEnvio, type Momento } from '../piezas';
+import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, subirACalidad, useEnvio, type Momento, Complementos } from '../piezas';
 
 export interface TurnoMuestra { id: string; lotes: { id: string; codigo: string }[]; equipo: { id: string; nombre: string } | null }
 type Comun = {
@@ -35,7 +35,7 @@ function LoteFijo({ lote, corrige }: { lote: string | null; corrige: boolean }) 
 type DatosRojo = { momento: Momento; lote: string; resultado: string; temperatura: string; humedad: string; aspecto: string; nota: string; motivo: string };
 
 /** Rojo fenol de UNA extrusora: el equipo ya viene elegido y la hora es la de la muestra, no la del registro. */
-export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, corrige = null }: Comun & { corrige?: MuestraRojo | null }) {
+export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, corrige = null, sinFotos = false }: Comun & { corrige?: MuestraRojo | null; /** El permiso exclusivo de rojo fenol no adjunta archivos. */ sinFotos?: boolean }) {
   const inicial = useMemo<DatosRojo>(() => (corrige
     ? { momento: corrige.tomada_en ? { ...camposBo(corrige.tomada_en), tardio: corrige.tardio_motivo ?? '' } : MOMENTO_VACIO, lote: corrige.lote_id ?? '', resultado: corrige.resultado, temperatura: coma(corrige.temperatura_c), humedad: coma(corrige.humedad_pct), aspecto: corrige.aspecto ?? '', nota: corrige.nota ?? '', motivo: '' }
     : { momento: MOMENTO_VACIO, lote: turno.lotes.length === 1 ? turno.lotes[0]!.id : '', resultado: '', temperatura: '', humedad: '', aspecto: '', nota: '', motivo: '' }), [corrige, turno]);
@@ -76,13 +76,14 @@ export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, 
           ))}
         </div>
       </fieldset>
-      <div className="cal-campos">
+      <Complementos titulo={`Datos complementarios${sinFotos ? '' : ' y foto'}`} conDatos={!!(d.temperatura || d.humedad || d.aspecto || d.nota)}><div className="cal-campos">
         <label><span className="etiqueta-campo">Temperatura (°C) <span className="opcional">(si se midió)</span></span><input inputMode="decimal" value={d.temperatura} disabled={ocupado} aria-invalid={malNumero(d.temperatura, 0, 400) || undefined} onChange={(e) => cambiar({ temperatura: e.target.value })} /></label>
         <label><span className="etiqueta-campo">Humedad (%) <span className="opcional">(si se midió)</span></span><input inputMode="decimal" value={d.humedad} disabled={ocupado} aria-invalid={malNumero(d.humedad, 0, 100) || undefined} onChange={(e) => cambiar({ humedad: e.target.value })} /></label>
         <label><span className="etiqueta-campo">Aspecto y olor <span className="opcional">(opcional)</span></span><input value={d.aspecto} maxLength={200} disabled={ocupado} onChange={(e) => cambiar({ aspecto: e.target.value })} placeholder="Ej. color parejo, olor tostado" /></label>
         <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span><input value={d.nota} maxLength={300} disabled={ocupado} onChange={(e) => cambiar({ nota: e.target.value })} /></label>
       </div>
-      {lote ? <Adjuntos titulo="Foto de la placa" archivos={fotos} cambiar={setFotos} maximo={4} ocupado={ocupado} /> : (fijo === undefined && turno.lotes.length > 0) && <p className="ayuda-campo">La foto se adjunta cuando la muestra tiene lote.</p>}
+      {sinFotos ? null : lote ? <Adjuntos titulo="Foto de la placa" archivos={fotos} cambiar={setFotos} maximo={4} ocupado={ocupado} /> : (fijo === undefined && turno.lotes.length > 0) && <p className="ayuda-campo">La foto se adjunta cuando la muestra tiene lote.</p>}
+      </Complementos>
       {corrige && <label><span className="etiqueta-campo">Motivo de la corrección<Req /></span><input value={d.motivo} maxLength={300} disabled={ocupado} onChange={(e) => cambiar({ motivo: e.target.value })} /></label>}
       <MensajeEnvio estado={estado} />
       <div className="cal-pie"><button type="button" className="boton" disabled={ocupado} onClick={guardar}>{ocupado ? 'Guardando…' : corrige ? 'Guardar corrección' : desviacion ? 'Guardar contramuestra' : 'Guardar control'}</button></div>

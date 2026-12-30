@@ -7,7 +7,7 @@ import type { AnalisisVersion } from '@/lib/calidadOperativaServidor';
 import { camposBo, pasaDeCien, valoresEscritos, valoresParaCampos } from '@/lib/calidadOperativa';
 import { dictaminar, evaluarLote, revisarFaltantes } from '../acciones';
 import { useAvisoSalida, useBorrador } from '../borrador';
-import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, subirACalidad, useEnvio, type Momento } from '../piezas';
+import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, subirACalidad, useEnvio, type Momento, Complementos } from '../piezas';
 
 type Datos = { momento: Momento; cubre: string; nota_cubre: string; valores: Record<string, string>; laboratorio: string; informe: string; nota: string; motivo: string; quitados: string[] };
 type Previa = Pick<AnalisisVersion, 'id' | 'parcial' | 'tomada_en' | 'tardio_motivo' | 'cubre_lote' | 'cobertura_nota' | 'version_lote' | 'valores' | 'laboratorio' | 'numero_informe' | 'nota' | 'archivos'>;
@@ -58,6 +58,7 @@ export default function FormularioEvaluacion({ lote, usuario, tipo, etapa = null
     }), () => { limpiar(); setArchivos([]); });
   };
 
+  const adjuntos = <Adjuntos titulo={lab ? 'Respaldo del informe (foto o PDF)' : 'Foto de la muestra'} archivos={archivos} cambiar={setArchivos} maximo={10 - conservados.length} pdf={lab} obligatorio={lab && !conservados.length} ocupado={ocupado} />;
   return (
     <div className="cal-form">
       {salida}
@@ -78,8 +79,11 @@ export default function FormularioEvaluacion({ lote, usuario, tipo, etapa = null
       <CamposParametros parametros={parametros} valores={d.valores} cambiar={(id, v) => cambiar({ valores: { ...d.valores, [id]: v } })} ocupado={ocupado} claseRegistrada={claseRegistrada} grupo={`${tipo}-${etapa ?? 'u'}`} />
       {fuera.length > 0 && <div className="aviso-fuera" role="status">Fuera de límite: {fuera.map((p) => p.nombre).join(', ')}. {fuera.some((p) => p.retiene) ? 'El lote quedará retenido al guardar.' : 'Para liberar habrá que escribir el motivo.'}</div>}
       {conservados.length > 0 && <div><span className="etiqueta-campo">Archivos ya guardados</span><ul className="cal-linea">{conservados.map((r, i) => <li key={r}><div className="fila-calidad"><span>{lab ? 'Informe' : 'Foto'} {i + 1}</span><button type="button" className="boton secundario boton-chico" disabled={ocupado} onClick={() => cambiar({ quitados: [...d.quitados, r] })}>No usar en esta versión</button></div></li>)}</ul></div>}
-      <Adjuntos titulo={lab ? 'Respaldo del informe (foto o PDF)' : 'Foto de la muestra'} archivos={archivos} cambiar={setArchivos} maximo={10 - conservados.length} pdf={lab} obligatorio={lab && !conservados.length} ocupado={ocupado} />
-      <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span><input value={d.nota} maxLength={500} disabled={ocupado} onChange={(e) => cambiar({ nota: e.target.value })} /></label>
+      {lab && adjuntos}
+      <Complementos titulo={lab ? 'Nota (opcional)' : 'Foto y nota (opcional)'} conDatos={!!d.nota || (!lab && archivos.length > 0)}>
+      {!lab && adjuntos}
+      <label><span className="etiqueta-campo">Nota</span><input value={d.nota} maxLength={500} disabled={ocupado} onChange={(e) => cambiar({ nota: e.target.value })} /></label>
+      </Complementos>
       {corrige && <label><span className="etiqueta-campo">Motivo de la corrección<Req /></span><input value={d.motivo} maxLength={300} disabled={ocupado} onChange={(e) => cambiar({ motivo: e.target.value })} /></label>}
       <MensajeEnvio estado={estado} />
       <div className="cal-pie">

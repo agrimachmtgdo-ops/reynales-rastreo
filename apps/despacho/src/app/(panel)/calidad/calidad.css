@@ -45,6 +45,8 @@
 .cal-form legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .cal-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: start; }
 .cal-momento { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; max-width: 560px; }
+.cal-mas > summary + * { margin-top: 4px; }
+.cal-mas > * + .cal-campos, .cal-mas > .cal-campos + * { margin-top: 12px; }
 .cal-error { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--rojo); }
 .cal-borrador { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--c-relleno, #f6f1e9); }
 .cal-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -85,3 +87,6 @@
   .cal-pagina .opciones-resultado { grid-template-columns: minmax(0, 1fr); }
   .cal-pie .boton { flex: 1 1 100%; }
 }
+.cal-form .opcion-resultado { align-content: start; }
+.cal-form .opcion-resultado span { font-weight: 400; }
+nav.cal-lista ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }

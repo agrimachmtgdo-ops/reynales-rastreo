@@ -180,6 +180,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /planta/[id]/cerrar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/envasar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/registrar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
+/planta/[id]/rojo-fenol;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/transferir;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/envasar-silo;Operación de turnos;Sí;Sí;Sí;Sí;Sí;"Se revisó con el turno abierto y la cuenta de operario; otras cuentas pasan a Turnos o Envasado.";
 /porteria;Portería;Sí;Sí;Sí;Sí;Sí;;

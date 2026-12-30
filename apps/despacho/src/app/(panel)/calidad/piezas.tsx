@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { mensajeFallo, subirConAvance } from '@/lib/subir';
 import { camposBo, instanteBo, situacionHora } from '@/lib/calidadOperativa';
+import CampoHora from '@/componentes/CampoHora';
 import type { ResultadoCalidad } from './acciones';
 
 export const Req = () => <><span className="obligatorio" aria-hidden="true"> *</span><span className="solo-lector"> (obligatorio)</span></>;
@@ -36,7 +37,7 @@ export function CampoMomento({ valor, cambiar, tolerancia, ocupado }: { valor: M
         <label><span className="etiqueta-campo">Fecha de la muestra<Req /></span>
           <input type="date" value={valor.fecha} max={ahora === null ? undefined : camposBo(ahora).fecha} disabled={ocupado} onChange={(e) => cambiar({ ...valor, fecha: e.target.value })} /></label>
         <label><span className="etiqueta-campo">Hora real<Req /></span>
-          <input type="time" value={valor.hora} disabled={ocupado} aria-invalid={s === 'futura' || undefined} onChange={(e) => cambiar({ ...valor, hora: e.target.value })} /></label>
+          <CampoHora value={valor.hora} disabled={ocupado} aria-invalid={s === 'futura'} onChange={(hora) => cambiar({ ...valor, hora })} /></label>
         <button type="button" className="boton secundario" disabled={ocupado} onClick={() => cambiar({ ...valor, ...camposBo(Date.now()) })}>Ahora</button>
       </div>
       {s === 'futura' && <p className="cal-error" role="alert">La hora no puede ser futura.</p>}
@@ -122,4 +123,11 @@ export function MensajeEnvio({ estado }: { estado: ReturnType<typeof useEnvio>['
 
 export function AvisoBorrador({ recuperado, descartar }: { recuperado: boolean; descartar: () => void }) {
   return recuperado && <div className="cal-borrador" role="status">Se recuperó su borrador de esta operación. <button type="button" className="boton secundario boton-chico" onClick={descartar}>Descartar</button></div>;
+}
+
+/** Campos complementarios, plegados. Se abren si traen datos y no se vuelven a cerrar solos al vaciar un campo. */
+export function Complementos({ titulo, conDatos, children }: { titulo: string; conDatos: boolean; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(conDatos);
+  if (conDatos && !abierto) setAbierto(true);
+  return <details className="cal-mas" open={abierto || undefined}><summary>{titulo}</summary>{children}</details>;
 }

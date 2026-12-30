@@ -37,7 +37,7 @@ La base toma de la desviación original el lote, el turno, la extrusora o el pun
 
 ### Controles omitidos
 
-Se cuenta la marcha declarada de cada extrusora (arranque, reanudación y fin), menos sus paradas y las de toda la línea. Un tramo mayor que el intervalo del producto sin prueba de **esa** extrusora queda anotado como faltante. Si después se registra una muestra, se dice cuándo; el faltante no se borra. Sin arranque declarado se informa «sin marcha declarada», y las paradas sin hora se informan aparte: no se supone nada. No se usan horómetros.
+Se cuenta la marcha declarada de cada extrusora (arranque, reanudación y fin, o la declaración del turno), menos sus paradas y las de toda la línea. Un tramo mayor que el intervalo del producto sin prueba de **esa** extrusora queda anotado como faltante. Si después se registra una muestra, se dice cuándo; el faltante no se borra. Sin arranque declarado se informa «sin marcha declarada», y las paradas sin hora se informan aparte: no se supone nada. No se usan horómetros.
 
 ### Recepción y nave
 
@@ -58,4 +58,28 @@ Esto cambia el texto de certificados de lotes ya liberados cuando se vuelven a a
 
 ## Permisos
 
-Son los que ya existían (`registraLotes`, `registraRecepciones`, `autoriza_calidad`) y se comprueban en la base. Las cuentas que solo tienen el perfil «planta» siguen sin registrar rojo fenol, aunque lleven el turno: lo impiden la función, la pantalla y la política de la tabla. Habilitarlas es una decisión de Gerencia y esta migración no la toma. La única lectura nueva es `calidad_responsables()`: el nombre de quienes figuran en registros de Calidad, sin otro dato y sin abrir la lista de usuarios.
+Los permisos generales no cambian: `registraLotes`, `registraRecepciones` y `autoriza_calidad`, comprobados en la base. La lectura nueva es `calidad_responsables()`: el nombre de quienes figuran en registros de Calidad, sin otro dato.
+
+### Permiso exclusivo de rojo fenol
+
+Preparado para que una cuenta con el perfil «planta» anote el rojo fenol de su propio turno. **Nace sin nadie autorizado**: darlo es una decisión de Gerencia, persona por persona.
+
+- Lo da y lo quita un administrador en Producción › Controles, con motivo; queda quién y cuándo.
+- Vale solo mientras el turno está abierto y dentro de su horario, más la misma tolerancia de registro tardío.
+- La persona debe llevar el turno (su ficha es la jefatura del turno) o figurar presente en su personal.
+- Solo agrega pruebas de rojo fenol. No corrige, no adjunta fotos, no registra selección, no cierra desviaciones, no dictamina ni ve otras pantallas de Calidad.
+- La base lo comprueba al guardar; la pantalla `/planta/[id]/rojo-fenol` no es la que protege.
+
+## Arranque y parada por extrusora
+
+Mientras no haya horómetros instalados, el turno declara a mano el arranque, la parada final o «No trabajó» de cada extrusora, desde su pantalla.
+
+- Cada declaración se agrega; corregirla pide motivo y conserva la anterior.
+- Es obligatoria cuando está encendido el control que ya existía, «Exigir arranque y parada» (`exigir_arranque_parada`). Hoy está apagado y esta migración no lo enciende.
+- El cierre del turno propone esas horas, y quien cierra las confirma. Declarar no cambia por sí solo horas, producción ni existencias.
+- Los controles de rojo fenol omitidos se calculan con esa marcha. A una extrusora que no trabajó no se le pide prueba.
+- Con la operación de turno v2 encendida se usa su propio registro de marcha, no este.
+
+## Horas
+
+Las horas se escriben y se muestran en 24 horas, igual en cualquier equipo: el campo del navegador cambia a «p. m.» según el idioma del sistema. La pieza es `componentes/CampoHora.tsx`, compartida e idéntica con el PR 608.

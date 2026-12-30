@@ -45,7 +45,7 @@ export default function CamposParametros({ parametros, valores, cambiar, ocupado
           const malo = fueraDeLimite(p, valorEscrito(p, valores)) === true;
           return (
             <div key={p.id} className={`valor-analisis${malo ? ' fuera' : ''}`}>
-              <span className="etiqueta-campo">{p.nombre}{p.unidad ? ` (${p.unidad})` : ''}{p.obligatorio && <span className="obligatorio" aria-hidden="true"> *</span>}</span>
+              <span className="etiqueta-campo">{p.nombre}{p.unidad && !p.nombre.includes(`(${p.unidad})`) ? ` (${p.unidad})` : ''}{p.obligatorio && <span className="obligatorio" aria-hidden="true"> *</span>}</span>
               {p.tipo === 'si_no' ? (
                 <span className="opciones-punto" role="radiogroup" aria-label={p.nombre}>
                   <label className="opcion-si"><input type="radio" name={`${grupo}-${p.id}`} checked={valores[p.id] === 'si'} disabled={ocupado} onChange={() => cambiar(p.id, 'si')} /> Sí</label>
