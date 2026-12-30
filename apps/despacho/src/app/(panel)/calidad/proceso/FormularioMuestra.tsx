@@ -10,8 +10,8 @@ import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, mome
 export interface TurnoMuestra { id: string; lotes: { id: string; codigo: string }[]; equipo: { id: string; nombre: string } | null }
 type Comun = {
   usuario: string; turno: TurnoMuestra; tolerancia: number;
-  /** Contramuestra de esta desviación. */
-  desviacion?: Pick<Desviacion, 'id'> | null;
+  /** Contramuestra de esta desviación: turno, equipo o punto y lote son los de la prueba observada y no se eligen. */
+  desviacion?: (Pick<Desviacion, 'id'> & { lote: { id: string; codigo: string } | null; seleccion?: { punto: string; producto: string; medir: string[] } }) | null;
 };
 const coma = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n).replace('.', ','));
 const malNumero = (t: string, min: number, max: number) => { const n = leerValor(t); return n !== null && (!Number.isFinite(n) || n < min || n > max); };
@@ -27,6 +27,11 @@ function CampoLote({ lotes, valor, cambiar, ocupado }: { lotes: TurnoMuestra['lo
   );
 }
 
+/** Lote ya decidido por la prueba observada o por la muestra que se corrige: se muestra, no se elige. */
+function LoteFijo({ lote, corrige }: { lote: string | null; corrige: boolean }) {
+  return <p className="ayuda-campo">{lote ? `Lote de la muestra ${corrige ? 'original' : 'observada'}: ${lote}.` : corrige ? 'La muestra original todavía no tiene lote: se vinculan juntas.' : 'La prueba observada todavía no tiene lote: esta contramuestra se vinculará junto con ella.'}</p>;
+}
+
 type DatosRojo = { momento: Momento; lote: string; resultado: string; temperatura: string; humedad: string; aspecto: string; nota: string; motivo: string };
 
 /** Rojo fenol de UNA extrusora: el equipo ya viene elegido y la hora es la de la muestra, no la del registro. */
@@ -39,7 +44,8 @@ export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, 
   const { estado, ocupado, enviar, error } = useEnvio();
   const [fotos, setFotos] = useState<File[]>([]);
   // Un lote del borrador que ya no es del turno no se envía.
-  const lote = turno.lotes.some((l) => l.id === d.lote) ? d.lote : '';
+  const fijo = desviacion ? desviacion.lote : corrige ? (corrige.lote_id ? { id: corrige.lote_id, codigo: corrige.lote?.codigo ?? 'el de la original' } : null) : undefined;
+  const lote = fijo !== undefined ? fijo?.id ?? '' : turno.lotes.some((l) => l.id === d.lote) ? d.lote : '';
   const guardar = () => {
     const m = errorMomento(d.momento, tolerancia);
     if (m) return error(m);
@@ -58,7 +64,7 @@ export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, 
       {salida}
       <AvisoBorrador recuperado={recuperado} descartar={limpiar} />
       <CampoMomento valor={d.momento} cambiar={(momento) => cambiar({ momento })} tolerancia={tolerancia} ocupado={ocupado} />
-      <CampoLote lotes={turno.lotes} valor={lote} cambiar={(v) => cambiar({ lote: v })} ocupado={ocupado} />
+      {fijo !== undefined ? <LoteFijo lote={fijo?.codigo ?? null} corrige={!desviacion} /> : <CampoLote lotes={turno.lotes} valor={lote} cambiar={(v) => cambiar({ lote: v })} ocupado={ocupado} />}
       <fieldset disabled={ocupado}>
         <legend>¿Qué se ve en la placa?<Req /></legend>
         <div className="opciones-resultado" role="radiogroup" aria-label="Resultado de rojo fenol">
@@ -76,7 +82,7 @@ export function FormularioRojo({ usuario, turno, tolerancia, desviacion = null, 
         <label><span className="etiqueta-campo">Aspecto y olor <span className="opcional">(opcional)</span></span><input value={d.aspecto} maxLength={200} disabled={ocupado} onChange={(e) => cambiar({ aspecto: e.target.value })} placeholder="Ej. color parejo, olor tostado" /></label>
         <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span><input value={d.nota} maxLength={300} disabled={ocupado} onChange={(e) => cambiar({ nota: e.target.value })} /></label>
       </div>
-      {lote ? <Adjuntos titulo="Foto de la placa" archivos={fotos} cambiar={setFotos} maximo={4} ocupado={ocupado} /> : turno.lotes.length > 0 && <p className="ayuda-campo">La foto se adjunta cuando la muestra tiene lote.</p>}
+      {lote ? <Adjuntos titulo="Foto de la placa" archivos={fotos} cambiar={setFotos} maximo={4} ocupado={ocupado} /> : (fijo === undefined && turno.lotes.length > 0) && <p className="ayuda-campo">La foto se adjunta cuando la muestra tiene lote.</p>}
       {corrige && <label><span className="etiqueta-campo">Motivo de la corrección<Req /></span><input value={d.motivo} maxLength={300} disabled={ocupado} onChange={(e) => cambiar({ motivo: e.target.value })} /></label>}
       <MensajeEnvio estado={estado} />
       <div className="cal-pie"><button type="button" className="boton" disabled={ocupado} onClick={guardar}>{ocupado ? 'Guardando…' : corrige ? 'Guardar corrección' : desviacion ? 'Guardar contramuestra' : 'Guardar control'}</button></div>
@@ -90,12 +96,13 @@ type DatosSeleccion = { momento: Momento; lote: string; producto: string; punto:
 export function FormularioSeleccion({ usuario, turno, tolerancia, productos, puntos, desviacion = null, corrige = null }: Comun & { productos: ProductoSeleccion[]; puntos: string[]; corrige?: MuestraSeleccion | null }) {
   const inicial = useMemo<DatosSeleccion>(() => (corrige
     ? { momento: { ...camposBo(corrige.tomada_en), tardio: corrige.tardio_motivo ?? '' }, lote: corrige.lote_id ?? '', producto: productos.find((p) => p.parametros.some((x) => corrige.limites.some((l) => l.id === x.id)))?.id ?? '', punto: corrige.punto, valores: valoresParaCampos(corrige.valores), evaluacion: corrige.evaluacion, nota: corrige.nota ?? '', motivo: '' }
-    : { momento: MOMENTO_VACIO, lote: turno.lotes.length === 1 ? turno.lotes[0]!.id : '', producto: productos.length === 1 ? productos[0]!.id : '', punto: '', valores: {}, evaluacion: '', nota: '', motivo: '' }), [corrige, turno, productos]);
+    : { momento: MOMENTO_VACIO, lote: turno.lotes.length === 1 ? turno.lotes[0]!.id : '', producto: desviacion?.seleccion?.producto ?? (productos.length === 1 ? productos[0]!.id : ''), punto: desviacion?.seleccion?.punto ?? '', valores: {}, evaluacion: '', nota: '', motivo: '' }), [corrige, turno, productos, desviacion]);
   const { datos: d, cambiar, limpiar, sucio, recuperado } = useBorrador<DatosSeleccion>(`${usuario}:seleccion:${turno.id}:${corrige?.id ?? desviacion?.id ?? 'nueva'}`, inicial);
   const salida = useAvisoSalida(sucio);
   const { estado, ocupado, enviar, error } = useEnvio();
   const producto = productos.find((p) => p.id === d.producto);
-  const lote = turno.lotes.some((l) => l.id === d.lote) ? d.lote : '';
+  const fijo = desviacion ? desviacion.lote : corrige ? (corrige.lote_id ? { id: corrige.lote_id, codigo: corrige.lote?.codigo ?? 'el de la original' } : null) : undefined;
+  const lote = fijo !== undefined ? fijo?.id ?? '' : turno.lotes.some((l) => l.id === d.lote) ? d.lote : '';
   const fuera = (producto?.parametros ?? []).filter((p) => fueraDeLimite(p, leerValor(d.valores[p.id] ?? '')) === true);
   const guardar = () => {
     const m = errorMomento(d.momento, tolerancia);
@@ -121,11 +128,11 @@ export function FormularioSeleccion({ usuario, turno, tolerancia, productos, pun
       <AvisoBorrador recuperado={recuperado} descartar={limpiar} />
       <CampoMomento valor={d.momento} cambiar={(momento) => cambiar({ momento })} tolerancia={tolerancia} ocupado={ocupado} />
       <div className="cal-campos">
-        {productos.length > 1 && <label><span className="etiqueta-campo">Producto<Req /></span>
+        {productos.length > 1 && !desviacion?.seleccion && <label><span className="etiqueta-campo">Producto<Req /></span>
           <select value={d.producto} disabled={ocupado} onChange={(e) => cambiar({ producto: e.target.value, valores: {} })}><option value="">— Elija —</option>{productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>}
-        <label><span className="etiqueta-campo">Punto de muestreo<Req /></span><input value={d.punto} maxLength={80} list="cal-puntos" disabled={ocupado} onChange={(e) => cambiar({ punto: e.target.value })} placeholder="Ej. salida de la seleccionadora" />
-          <datalist id="cal-puntos">{puntos.map((p) => <option key={p} value={p} />)}</datalist></label>
-        <CampoLote lotes={turno.lotes} valor={lote} cambiar={(v) => cambiar({ lote: v })} ocupado={ocupado} />
+        {desviacion?.seleccion ? <p className="ayuda-campo">Punto de muestreo: {desviacion.seleccion.punto}. Vuelva a medir {desviacion.seleccion.medir.join(', ')}.</p> : <label><span className="etiqueta-campo">Punto de muestreo<Req /></span><input value={d.punto} maxLength={80} list="cal-puntos" disabled={ocupado} onChange={(e) => cambiar({ punto: e.target.value })} placeholder="Ej. salida de la seleccionadora" />
+          <datalist id="cal-puntos">{puntos.map((p) => <option key={p} value={p} />)}</datalist></label>}
+        {fijo !== undefined ? <LoteFijo lote={fijo?.codigo ?? null} corrige={!desviacion} /> : <CampoLote lotes={turno.lotes} valor={lote} cambiar={(v) => cambiar({ lote: v })} ocupado={ocupado} />}
       </div>
       {producto && <div className="valores-analisis">
         {producto.parametros.map((p) => {

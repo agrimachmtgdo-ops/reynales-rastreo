@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { normalizarPerfiles } from '@/lib/perfiles';
-import { armarCastigos, autorizaDecisionRecepcion, esMateriaPrima, armarTabla, espera, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
+import { armarCastigos, autorizaDecisionRecepcion, esMateriaPrima, armarTabla, espera, esperaCalidad, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 import FormularioSalidaRecepcion from '@/componentes/FormularioSalidaRecepcion';
 import CambiarDecisionRecepcion from '@/componentes/CambiarDecisionRecepcion';
@@ -62,6 +62,8 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
       </div>
       {!permisos.registraRecepciones ? (
         <div className="mensaje-error">Las salidas las registran producción, almacén o el administrador.</div>
+      ) : esperaCalidad(r) ? (
+        <div className="mensaje-aviso">Falta la evaluación de Calidad: este camión todavía no puede descargar ni salir. <Link href={`/calidad/recepcion?r=${r.id}`}>Evaluar la muestra ›</Link></div>
       ) : (
         <>
           <section className="rp-tarjeta rp-entrada-resumen" aria-label="Datos de la entrada">

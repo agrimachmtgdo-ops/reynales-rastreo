@@ -306,6 +306,15 @@ select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e
 reset role;
 select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') is null and exists (select 1 from public.calidad_faltantes where turno_id = :'turno' and equipo_id = :'e2' and minutos = 470 and cubierto_en is not null and revisado_en is null), 'lo anotado tarde no borra el faltante: queda para revisión');
 rollback to marcha;
+-- Turno que siguió trabajando después de una muestra tardía: quedan los dos registros y el mismo tramo no se cuenta dos veces.
+set role authenticated; select pg_temp.como(:'cal');
+select pg_temp.proceso(jsonb_build_object('turno_id', :'turno', 'equipo_id', :'e2', 'resultado', 'adecuado', 'tomada_en', :'ini'::timestamptz + interval '110 minutes')) is not null;
+reset role;
+update public.calidad_faltantes set hasta = hasta - interval '1 hour', minutos = 410 where turno_id = :'turno' and equipo_id = :'e2';
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-T', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000, :'turno') returning id as lt \gset
+select pg_temp.verificar((select count(*) = 2 and sum(omitidos) = 5 from public.calidad__faltantes_lote(:'lt') f join public.equipos_planta e on e.nombre = f.equipo where e.id = :'e2')
+  and pg_temp.falta(:'lt') like '%Extrusora B del % (3 omitidos)%', 'tramo que siguió creciendo: dos registros, tres omitidos');
+rollback to marcha;
 update public.turnos_planta set marcha_desde = null where id = :'turno';
 select pg_temp.verificar(pg_temp.omitidos(:'turno', :'e2') = 'sin_horario:-:-', 'sin arranque declarado no se inventan minutos: se dice que falta la marcha');
 reset role; rollback to base;

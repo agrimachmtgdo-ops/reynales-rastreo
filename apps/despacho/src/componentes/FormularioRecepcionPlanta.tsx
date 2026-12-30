@@ -40,7 +40,7 @@ const PESADA_VACIA: FilaPesada = { bruto: '', tara: '', sacos: '' };
  * rechazar) se toma aquí, después de la muestra y antes de elegir el silo. Rechazado: no se pide silo ni se descarga.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, materia = 'soya', productos, proveedores, silos, entregas, codigos, uid, hoy, placasHoy, usados, placasEnPlanta, taras, humedadBase, impurezasBase, autorizan = [],
+  accion, tipo, materia = 'soya', productos, proveedores, silos, entregas, codigos, uid, hoy, placasHoy, usados, placasEnPlanta, taras, humedadBase, impurezasBase, autorizan = [], conCalidad = false,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: TipoRecepcion;
@@ -57,6 +57,8 @@ export default function FormularioRecepcionPlanta({
   humedadBase: number; impurezasBase: number;
   /** Quién puede autorizar «Aceptar con condición» o «Rechazar». */
   autorizan?: Autoriza[];
+  /** La base ya tiene el módulo de Calidad: Báscula puede dejarle la muestra y la decisión, una sola vez. */
+  conCalidad?: boolean;
 }) {
   const soya = esMateriaPrima(tipo);
   const Materia = materia.replace(/^./, (c) => c.toUpperCase());
@@ -76,6 +78,7 @@ export default function FormularioRecepcionPlanta({
   const [olor, setOlor] = useState<'' | 'normal' | 'moho' | 'otro'>('');
   // Sin respuesta puesta: quien toma la muestra dice si hay insectos y cómo es el olor.
   const [insectos, setInsectos] = useState<boolean | null>(null);
+  const [paraCalidad, setParaCalidad] = useState(false);
   const humedad = med.humedad ?? '';
   const impurezas = med.impurezas ?? '';
   const [silo, setSilo] = useState('');
@@ -100,6 +103,8 @@ export default function FormularioRecepcionPlanta({
 
   const pr = productos.find((x) => x.id === producto);
   const plat = !!pr?.plataforma && pesaje === 'plataforma';
+  // Una sola evaluación por camión: la toma Báscula ahora o la deja a Calidad. En plataforma la entrega se cierra en el mismo paso.
+  const evaluaCalidad = soya && !plat && conCalidad && paraCalidad;
   const pesadas = filasPesada.map((x) => ({ bruto: x.bruto.trim() ? leerKg(x.bruto) : null, tara: x.tara.trim() ? leerKg(x.tara) : null,
     sacos: leerSacos(x.sacos) }));
   const totPesadas = totalPesadas(pesadas);
@@ -143,7 +148,7 @@ export default function FormularioRecepcionPlanta({
   const problemas = soya ? [...problemasMuestra(g, insectos, olor), ...problemasRubros(rubrosVista, valorRubro, propios, g?.sobreMaximo ?? [])] : [];
   const avisoH = soya && castigos.length ? avisoHumedad(castigos, h) : null;
   // Si la muestra cambia y aparece un problema, «Aceptar» deja de valer y hay que volver a decidir.
-  const decision = decisionVigente(eleccion, problemas);
+  const decision = evaluaCalidad ? '' : decisionVigente(eleccion, problemas);
   const rechaza = soya && decision === 'rechazar';
   const liq = g && neto != null ? pesoLiquido(neto, g.grado) : null;
   const calc = !castigos.length && neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
@@ -197,14 +202,14 @@ export default function FormularioRecepcionPlanta({
     !plat && !ticket.trim() && 'ticket',
     ticketEn && 'corregir el ticket',
     !plat && (!horaEntrada || errorHora) && 'hora de entrada',
-    ...rubrosVista.filter((r) => r.obligatorio && num(med[r.rubro] ?? '') == null).map((r) => r.nombre.toLowerCase()),
-    soya && !olor && 'olor',
-    soya && insectos === null && 'insectos vivos',
+    ...(evaluaCalidad ? [] : rubrosVista).filter((r) => r.obligatorio && num(med[r.rubro] ?? '') == null).map((r) => r.nombre.toLowerCase()),
+    soya && !evaluaCalidad && !olor && 'olor',
+    soya && !evaluaCalidad && insectos === null && 'insectos vivos',
     !soya && pr && !siloElegido && 'almacén o silo',
     plat && !rechaza && siloElegido && noEntra(siloElegido) && !confirmaSilo && 'confirmar el silo',
   ].filter(Boolean) as string[];
   // Soya: lo que falta para autorizar la descarga (decisión y silo; quién autoriza y motivo si no es «Aceptar»).
-  const faltaDescargar = soya ? faltaParaDescargar({ decision, autoriza, motivo, silo: !!siloElegido }) : [];
+  const faltaDescargar = soya ? faltaParaDescargar({ decision, autoriza, motivo, silo: !!siloElegido, evaluaCalidad }) : [];
   const faltanTodo = [...faltan, ...faltaDescargar];
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
@@ -222,7 +227,7 @@ export default function FormularioRecepcionPlanta({
       <div className="rp-columna">
         {soya && !vacioProductos && (
           <div className={`rp-falta-descargar ${faltaDescargar.length ? '' : 'listo'}`} role="status">
-            <strong>{faltaDescargar.length ? 'Falta para descargar' : rechaza ? 'Listo para registrar el rechazo' : 'Listo para autorizar la descarga'}</strong>
+            <strong>{evaluaCalidad ? (faltaDescargar.length ? 'Falta para guardar' : 'Descarga cuando Calidad lo evalúe') : faltaDescargar.length ? 'Falta para descargar' : rechaza ? 'Listo para registrar el rechazo' : 'Listo para autorizar la descarga'}</strong>
             {faltaDescargar.length > 0 && <span>{faltaDescargar.join(' · ').replace(/^./, (c) => c.toUpperCase())}</span>}
           </div>
         )}
@@ -376,7 +381,17 @@ export default function FormularioRecepcionPlanta({
           <legend className="rp-seccion-titulo"><strong>4 · {soya ? 'Análisis de la muestra' : 'Humedad al recibir'}</strong>
             {soya && <small>{pr ? `Tabla de castigos de ${pr.nombre} · vacío = sin medir` : `Elija el tipo de ${materia} para ver su tabla de castigos`}</small>}</legend>
           <input type="hidden" name="rubros" value={JSON.stringify(rubrosVista)} />
-          {soya ? (
+          {soya && !plat && conCalidad && (
+            <div className="rp-campo" role="radiogroup" aria-label="Quién evalúa la muestra">
+              <span>¿Quién evalúa la muestra?</span>
+              <span className="rp-segmentos">
+                <label className={!evaluaCalidad ? 'activo' : ''}><input type="radio" name="evalua_calidad" value="0" checked={!evaluaCalidad} onChange={() => setParaCalidad(false)} />Báscula, ahora</label>
+                <label className={evaluaCalidad ? 'activo' : ''}><input type="radio" name="evalua_calidad" value="1" checked={evaluaCalidad} onChange={() => setParaCalidad(true)} />Calidad</label>
+              </span>
+              <small className="rp-ayuda">{evaluaCalidad ? 'Calidad registra la muestra y la decisión. El camión no descarga hasta entonces.' : 'Se evalúa una sola vez: Calidad ve este resultado y no lo repite.'}</small>
+            </div>
+          )}
+          {evaluaCalidad ? null : soya ? (
             <div className="rp-muestra">
               <div className="rp-rubros">
                 {rubrosVista.map((rb) => {
@@ -461,7 +476,7 @@ export default function FormularioRecepcionPlanta({
           )}
         </fieldset>
 
-        {soya && (
+        {soya && !evaluaCalidad && (
           <fieldset className="rp-tarjeta rp-seccion" id="rp-decision">
             <legend className="rp-seccion-titulo"><strong>5 · ¿Qué hacemos con este camión?</strong>
               <small>Se decide antes de descargar. Rechazado: no se elige silo ni se descarga.</small></legend>
@@ -473,7 +488,7 @@ export default function FormularioRecepcionPlanta({
         )}
 
         <fieldset className="rp-tarjeta rp-seccion">
-          <legend className="rp-seccion-titulo" id="rp-silo-titulo"><strong>{soya ? '6 · Silo de descarga' : '5 · Almacén o silo'} y observaciones</strong>
+          <legend className="rp-seccion-titulo" id="rp-silo-titulo"><strong>{soya ? `${evaluaCalidad ? 5 : 6} · Silo de descarga` : '5 · Almacén o silo'} y observaciones</strong>
             <small>{!pr ? 'Cada silo guarda un solo tipo' : soya ? `Solo silos libres o de ${pr.nombre}` : 'En cuarentena: silos vacíos o almacenes de sacos'}</small></legend>
           <div className="rp-campo" role="radiogroup" aria-labelledby="rp-silo-titulo">
             {rechaza ? (
@@ -522,11 +537,12 @@ export default function FormularioRecepcionPlanta({
               <div><dt>Peso bruto</dt><dd className={b != null && Number.isFinite(b) ? '' : 'falta'}>{b != null && Number.isFinite(b) ? kg(b) : 'Falta'}</dd></div>
               <div><dt>Neto estimado</dt><dd className={neto == null ? 'falta' : ''}>{neto == null ? 'Al pesar la tara' : `≈ ${kg(neto)}`}</dd></div>
             </>)}
-            {soya && castigos.length > 0 && (
+            {soya && !evaluaCalidad && castigos.length > 0 && (
               <div><dt>Grado estimado</dt><dd className={g ? (problemas.length ? 'rojo' : 'oro') : 'falta'}>{g ? `${textoGrado(g.grado)}${liq ? ` · ≈ ${kg(liq.castigoKg)} de castigo` : ''}` : 'Falta la muestra'}</dd></div>
             )}
             {!soya && <div><dt>Humedad</dt><dd className={h == null ? 'falta' : ''}>{h == null ? 'Falta' : pct(h)}</dd></div>}
-            {soya && <div><dt>Decisión</dt><dd className={decision ? (rechaza ? 'rojo' : decision === 'condicion' ? 'oro' : '') : 'falta'}>
+            {evaluaCalidad && <div><dt>Decisión</dt><dd className="oro">La toma Calidad</dd></div>}
+            {soya && !evaluaCalidad && <div><dt>Decisión</dt><dd className={decision ? (rechaza ? 'rojo' : decision === 'condicion' ? 'oro' : '') : 'falta'}>
               {decision === 'aceptar' ? 'Aceptar' : decision === 'condicion' ? 'Aceptar con condición' : rechaza ? 'Rechazar' : 'Sin elegir'}</dd></div>}
             {!rechaza && <div><dt>Silo</dt><dd className={siloElegido ? '' : 'falta'}>{siloElegido?.codigo ?? 'Sin elegir'}</dd></div>}
             {!rechaza && <div><dt>Al cerrar</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>}
@@ -548,7 +564,7 @@ export default function FormularioRecepcionPlanta({
               {sobreTopeI ? `Impurezas sobre el tope de ${n1(tabla!.impurezasTope!)} %` : ''}: rechazar o negociar con el proveedor.
             </div>
           )}
-          {pr && soya && !castigos.length && (
+          {pr && soya && !evaluaCalidad && !castigos.length && (
             <div className="rp-resumen-descuento">
               <div><span>Descuento estimado</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
               <small>{calc && (calc.pctHumedad != null || calc.pctImpurezas != null) && neto != null
@@ -564,17 +580,17 @@ export default function FormularioRecepcionPlanta({
           )}
           {faltanTodo.length > 0 && (
             <div className="rp-faltan" role="status">
-              <strong>{soya ? (rechaza ? 'Para registrar el rechazo falta:' : 'Para autorizar la descarga falta:') : 'Para guardar falta:'}</strong>
+              <strong>{soya ? (rechaza ? 'Para registrar el rechazo falta:' : evaluaCalidad ? 'Para guardar falta:' : 'Para autorizar la descarga falta:') : 'Para guardar falta:'}</strong>
               <small>{faltanTodo.join(', ').replace(/^./, (c) => c.toUpperCase())}.</small>
             </div>
           )}
           <div className="rp-resumen-botones">
             <button className={`boton ${rechaza ? 'peligro' : ''}`}
               disabled={pendiente || vacioProductos || (!rechaza && !!pr && silosValidos.length === 0) || enPlanta || !!malaPlaca || !!guiaEn || !!ticketEn || !!errorHora || ((soya || plat) && faltanTodo.length > 0)}>
-              {pendiente ? 'Guardando…' : plat && !rechaza ? 'Registrar y cerrar' : !soya ? 'Guardar entrada' : rechaza ? 'Registrar rechazo' : 'Autorizar descarga'}</button>
+              {pendiente ? 'Guardando…' : plat && !rechaza ? 'Registrar y cerrar' : !soya || evaluaCalidad ? 'Guardar entrada' : rechaza ? 'Registrar rechazo' : 'Autorizar descarga'}</button>
             <Link href="/produccion/recepciones" className="boton-cancelar">Cancelar</Link>
             <small className="rp-ayuda rp-centro">{rechaza ? (plat ? 'La entrega no se descarga. No crea lote ni inventario.' : 'El camión sale sin descargar. No crea lote ni inventario.')
-              : plat ? 'Las pesadas ya dan el neto: se crea el lote al registrar.' : 'El camión pasa a «Camiones en planta» para descargar y pesar la tara.'}</small>
+              : plat ? 'Las pesadas ya dan el neto: se crea el lote al registrar.' : evaluaCalidad ? 'El camión queda en planta a la espera de Calidad.' : 'El camión pasa a «Camiones en planta» para descargar y pesar la tara.'}</small>
           </div>
         </div>
         {previas.length > 0 && (

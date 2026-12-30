@@ -41,6 +41,8 @@ export interface EquipoProceso {
   id: string; nombre: string; arranque: string | null; parado: boolean; ultima: string | null; resultado: string | null;
   /** Desde cuándo corre el plazo de la próxima prueba (arranque, reanudación o última muestra válida). */
   cuenta_desde: string | null;
+  /** Controles que faltaron en el turno según la marcha declarada, sin contar paradas. */
+  omitidos?: number;
 }
 export interface TurnoProceso {
   id: string; fecha: string; turno: string; linea: string; linea_nombre: string; estado: string; jefe: string | null;
@@ -90,8 +92,20 @@ export interface FilaEvaluacion {
   parametro_id: string; nombre: string; momento: 'planta' | 'laboratorio'; etapa: string | null; unidad: string | null; minimo: number | null; maximo: number | null; aceptado: boolean | null;
   referencia: string | null; obligatorio: boolean; retiene: boolean; valor: number | boolean | null; dictamen: DictamenParametro; analisis_id: string | null; tomada_en: string | null;
 }
+/** Control de rojo fenol que faltó: un tramo de marcha más largo que el intervalo, o una extrusora sin marcha declarada. */
+export interface Faltante {
+  id: string | null; fecha: string; equipo: string; tipo: 'omitido' | 'sin_horario'; desde: string; hasta: string; minutos: number | null; intervalo: number; omitidos: number | null;
+  paradas_sin_hora: number; cubierto_en: string | null; revisado_en: string | null; nota: string | null;
+}
+/** Un faltante en una línea: cuánto trabajó la extrusora sin control, descontando paradas. */
+export function textoFaltante(f: Pick<Faltante, 'tipo' | 'minutos' | 'intervalo' | 'omitidos' | 'paradas_sin_hora' | 'cubierto_en'>): string {
+  const base = f.tipo === 'sin_horario' ? 'Sin arranque declarado: no se puede comprobar cada cuánto se controló'
+    : `${duracion(f.minutos ?? 0)} de marcha sin control (se pide cada ${duracion(f.intervalo)}): ${f.omitidos === 1 ? '1 omitido' : `${f.omitidos} omitidos`}`;
+  return [base, f.paradas_sin_hora > 0 ? `hay ${duracion(f.paradas_sin_hora)} de paradas sin hora, que no se descontaron` : null, f.cubierto_en ? 'después se anotó una muestra' : null].filter(Boolean).join('; ') + '.';
+}
 export interface FichaLoteCalidad {
   version: string; externo: boolean; impedido: string | null; activo: boolean; autorizado: boolean; hay_autorizados: boolean; abiertas: number;
+  faltantes?: Faltante[];
   evaluacion: FilaEvaluacion[];
   origenes: { id: string; codigo: string; estado: string }[];
   turnos: { id: string; fecha: string; turno: string; linea: string; silos: string[] }[];

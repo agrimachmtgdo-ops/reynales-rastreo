@@ -12,9 +12,9 @@ const rutas = (g: { enlaces: { href: string }[] }[]) => [...new Set(g.flatMap((x
 /** Pantallas nuevas de F1 (el resto de las rutas ya existía). */
 const NUEVAS = ['/erp/cobros/por-facturar', '/erp/cobros/anticipos', '/erp/cobros/credito', '/erp/tesoreria/cobros', '/erp/informes', '/erp/cargos', '/erp/consolidado', '/erp/apertura', '/erp/documento', '/erp/prevision', '/erp/prestamos', '/erp/cuadre'];
 
-test('nueve módulos, en el orden aprobado', () => {
+test('diez módulos: Calidad aparte de Almacenes, en el orden aprobado', () => {
   assert.deepEqual(modulosPara(permisosDe(['administrador'], [], 'gerente_general')).map((g) => g.titulo), ['Inicio', 'Comercial y Ventas', 'Planificación', 'Compras y Acopio',
-    'Planta y Producción', 'Calidad y Almacenes', 'Logística, Despacho y Rastreo', 'Finanzas', 'Informes y Administración']);
+    'Planta y Producción', 'Calidad', 'Almacenes', 'Logística, Despacho y Rastreo', 'Finanzas', 'Informes y Administración']);
 });
 test('Finanzas: nueve entradas, en el orden aprobado', () => {
   const f = modulosPara(permisosDe(['administrador'], [], 'gerente_general')).find((g) => g.titulo === 'Finanzas')!;

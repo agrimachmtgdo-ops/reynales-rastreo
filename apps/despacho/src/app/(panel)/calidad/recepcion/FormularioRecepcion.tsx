@@ -16,7 +16,7 @@ type Datos = { momento: Momento; med: Record<string, string>; olor: string; inse
  * Los rubros llegan con lo que se midió en la entrada; olor e insectos se responden siempre y la decisión no viene puesta.
  */
 export default function FormularioRecepcion({ id, usuario, ficha, medidos, olorPrevio, insectosPrevio, decisionPrevia, tolerancia }: {
-  id: string; usuario: string; ficha: FichaRubros; medidos: Record<string, string>; olorPrevio: string | null; insectosPrevio: boolean | null; decisionPrevia: 'aceptar' | 'condicion' | 'rechazar'; tolerancia: number;
+  id: string; usuario: string; ficha: FichaRubros; medidos: Record<string, string>; olorPrevio: string | null; insectosPrevio: boolean | null; /** null = Báscula lo dejó para Calidad: esta es la primera y única evaluación. */ decisionPrevia: 'aceptar' | 'condicion' | 'rechazar' | null; tolerancia: number;
 }) {
   const inicial = useMemo<Datos>(() => ({ momento: MOMENTO_VACIO, med: medidos, olor: '', insectos: '', decision: '', motivo: '', medida: '', responsable: '', seguimiento: '', cambio: '' }), [medidos]);
   const { datos: d, cambiar, limpiar, sucio, recuperado } = useBorrador<Datos>(`${usuario}:recepcion:${id}`, inicial);
@@ -30,7 +30,7 @@ export default function FormularioRecepcion({ id, usuario, ficha, medidos, olorP
   const g = g0 ? { ...g0, grado: Math.max(Math.round((g0.grado - propios.reduce((s, c) => s + castigoRubro(c.tramos, valor(c.rubro)), 0)) * 100) / 100, 0) } : null;
   const problemas = [...problemasMuestra(g, d.insectos === 'si', d.olor || null), ...problemasRubros(rubros, valor, propios, g?.sobreMaximo ?? [])];
   const decision = decisionVigente(d.decision, problemas);
-  const cambio = rubros.some((r) => valor(r.rubro) !== num(medidos[r.rubro])) || (d.olor !== '' && olorPrevio !== null && d.olor !== olorPrevio) || (d.insectos !== '' && insectosPrevio !== null && (d.insectos === 'si') !== insectosPrevio) || (decision !== '' && decision !== decisionPrevia);
+  const cambio = decisionPrevia !== null && (rubros.some((r) => valor(r.rubro) !== num(medidos[r.rubro])) || (d.olor !== '' && olorPrevio !== null && d.olor !== olorPrevio) || (d.insectos !== '' && insectosPrevio !== null && (d.insectos === 'si') !== insectosPrevio) || (decision !== '' && decision !== decisionPrevia));
   const avisoH = avisoHumedad(castigos, valor('humedad'));
 
   const revisar = (): string | null => {
@@ -62,7 +62,7 @@ export default function FormularioRecepcion({ id, usuario, ficha, medidos, olorP
       <AvisoBorrador recuperado={recuperado} descartar={limpiar} />
       <CampoMomento valor={d.momento} cambiar={(momento) => cambiar({ momento })} tolerancia={tolerancia} ocupado={ocupado} />
       <fieldset disabled={ocupado}>
-        <legend>Muestra <span className="opcional">(viene de la entrada; corrija solo lo que volvió a medir)</span></legend>
+        <legend>Muestra{decisionPrevia !== null && <span className="opcional"> (viene de la entrada; corrija solo lo que volvió a medir)</span>}</legend>
         <div className="cal-campos">
           {rubros.map((r) => {
             const v = valor(r.rubro); const e = intento || (d.med[r.rubro] ?? '') ? errorRubro(r, v) : null;

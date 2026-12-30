@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { cargarLoteParaEvaluar, hayModulo, cargarLotesPorDictaminar, contextoCalidad, textoDe, uuidDe, type LoteCalidad } from '@/lib/calidadOperativaServidor';
-import { ordenarLotes, vigentes } from '@/lib/calidadOperativa';
+import { ordenarLotes, textoFaltante, vigentes } from '@/lib/calidadOperativa';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { nombrePresentacion } from '@/lib/lotes';
 import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
@@ -10,7 +10,7 @@ import MarcoCalidad, { ListaPendientes, SinModulo, type Pendiente } from '../Mar
 import { ListaMuestras } from '../Muestras';
 import TablaEvaluacion from '../TablaEvaluacion';
 import { VincularMuestras } from '../proceso/FormularioDesviacion';
-import FormularioEvaluacion, { FormularioDictamen } from './FormularioEvaluacion';
+import FormularioEvaluacion, { FormularioDictamen, RevisionFaltantes } from './FormularioEvaluacion';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +42,7 @@ export default async function PaginaCalidadTerminado({ searchParams }: { searchP
     const heredado = lote.presentacion !== 'granel' && ficha.origenes.length > 0;
     const vig = vigentes(x.analisis);
     const activos = x.parametros.filter((p) => p.activo); const dePlanta = activos.filter((p) => p.momento === 'planta'); const deLab = activos.filter((p) => p.momento === 'laboratorio');
+    const faltantes = ficha.faltantes ?? []; const porRevisar = faltantes.some((f) => !f.revisado_en);
     const kilos = kg(Number(lote.kg_producidos));
     const formulario = (tipo: 'planta' | 'laboratorio', etapa: 'inicio' | 'medio' | 'final' | null) => {
       const ultimo = vig.find((a) => a.tipo === tipo && a.etapa === etapa) ?? null;
@@ -94,12 +95,18 @@ export default async function PaginaCalidadTerminado({ searchParams }: { searchP
         {!plantilla.control_fisico && dePlanta.length > 0 && seccion('planta', null, 'Control de planta')}
         {!ficha.externo ? (
           <section className="cal-tarjeta" aria-label="Informe externo"><h2>Informe externo</h2><p>La plantilla autorizada de {plantilla.nombre} no exige informe externo.</p>
-            {!ficha.activo && x.requisitos.some((r) => !r.cumple && r.requisito === 'Informe del laboratorio') && <p className="mensaje-aviso">Las reglas nuevas de Calidad siguen apagadas, y la liberación actual pide un informe. Se registra en la <Link href={`/lotes/${lote.id}#certificado`}>ficha del lote</Link>.</p>}
             {deLab.length > 0 && permisos.registraLotes && enTramite && <details open={vig.some((a) => a.tipo === 'laboratorio' && (a.parcial || a.id === corregir))}><summary>Cargar un informe de todos modos</summary>{formulario('laboratorio', null)}</details>}</section>
         ) : plantilla.muestreo_tres_etapas ? ETAPAS.map(([e, n]) => seccion('laboratorio', e, `Informe externo · muestra de ${n.toLowerCase()}`)) : seccion('laboratorio', null, 'Informe externo')}
 
         <section className="cal-tarjeta" aria-label="Evaluación"><h2>Resultados frente a la ficha</h2><TablaEvaluacion filas={ficha.evaluacion} /></section>
         {(plantilla.control_rojo_fenol || x.rojo.length > 0 || x.seleccion.length > 0) && <section className="cal-tarjeta" aria-label="Controles en proceso"><h2>Controles en proceso vinculados</h2><details open={x.rojo.length + x.seleccion.length <= 4}><summary>{x.rojo.length + x.seleccion.length} {x.rojo.length + x.seleccion.length === 1 ? 'muestra' : 'muestras'}</summary><ListaMuestras rojo={x.rojo} seleccion={x.seleccion} enlaces={x.enlaces} /></details></section>}
+
+        {faltantes.length > 0 && <section className="cal-tarjeta" aria-label="Controles omitidos">
+          <div className="cal-encabezado"><h2>Controles de rojo fenol omitidos</h2><span className={`etiqueta-estado ${porRevisar ? 'alerta' : 'gris'}`}>{porRevisar ? 'Por revisar' : 'Revisados'}</span></div>
+          <ul className="cal-linea">{faltantes.map((f) => <li key={`${f.equipo}:${f.fecha}:${f.desde}`}><p><strong>{f.equipo}</strong> · {fechaHoraBo(f.desde)} a {fechaHoraBo(f.hasta)}</p><p className="detalle">{textoFaltante(f)}{f.revisado_en && ` Revisado el ${fechaHoraBo(f.revisado_en)}: ${f.nota}`}</p></li>)}</ul>
+          {porRevisar && lote.estado !== 'liberado' && enTramite && (ficha.autorizado && !ficha.impedido ? <RevisionFaltantes lote={lote.id} />
+            : <p className="ayuda-campo">{ficha.activo ? 'Los revisa una persona autorizada para Calidad antes del dictamen.' : 'Se revisan antes del dictamen: quien libera escribe el fundamento.'}</p>)}
+        </section>}
 
         <section className="cal-tarjeta" aria-label="Dictamen">
           <h2>Dictamen</h2>

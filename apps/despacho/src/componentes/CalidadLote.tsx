@@ -9,7 +9,6 @@ import { claseEstadoLote, nombreEstadoLote } from '@/lib/lotesProducidos';
 import FormularioAccion from './FormularioAccion';
 import FormularioRojoFenol from './FormularioRojoFenol';
 import FormularioAnalisis from './FormularioAnalisis';
-import CampoNave from './CampoNave';
 import { Req } from './Obligatorio';
 import { decidirLote, reclasificarLote, registrarAnalisis, registrarRojoFenol } from '@/app/(panel)/lotes/acciones';
 
@@ -153,7 +152,7 @@ function anclaRequisito(texto: string): string | null {
   if (/silo de origen/i.test(texto)) return '#origen-silo';
   if (/composici[oó]n/i.test(texto)) return '#composicion';
   if (/rojo fenol|crudo/i.test(texto)) return '#rojo-fenol';
-  if (/laboratorio|certificado|aflatoxina/i.test(texto)) return '#certificado';
+  if (/laboratorio|certificado|aflatoxina|informe externo/i.test(texto)) return '#certificado';
   if (/planta|f[ií]sico/i.test(texto)) return '#control-fisico';
   return null;
 }
@@ -205,7 +204,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  */
 export default function CalidadLote({
   loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy,
-  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children, noConforme, separado = false,
+  composicion, claseRegistrada = null, reclasificar = null, faltaNave = false, children, noConforme, separado = false,
 }: {
   loteId: string;
   estado: string;
@@ -224,17 +223,15 @@ export default function CalidadLote({
   claseRegistrada?: string | null;
   /** Fase 2b: la muestra corresponde a otra clase; se ofrece «Reclasificar y liberar». */
   reclasificar?: { productoId: string; clase: string; registrada: string } | null;
-  /** L4: nave actual del lote; se pide al liberar. */
-  nave?: string | null;
-  /** L4: naves sugeridas al liberar; null = no se pide (lote a granel, va en silo). */
-  naves?: string[] | null;
+  /** Lote en sacos sin nave: la registra Almacenes; aquí solo se avisa. */
+  faltaNave?: boolean;
   children?: React.ReactNode;
   /** Rechazo y reproceso; ausente si la base todavía no lo tiene. */
   noConforme?: React.ReactNode;
   /** Parte separada por Calidad: decide con su propio análisis, no con el del lote del que salió. */
   separado?: boolean;
 }) {
-  const { parametros, pruebas, analisis, cambios, requisitos, enlaces, propio, modulo, informeDeSiempre } = calidad;
+  const { parametros, pruebas, analisis, cambios, requisitos, enlaces, propio, modulo, externo } = calidad;
   // Sacos envasados desde silo: la calidad es la de su lote de silo; un análisis propio es opcional.
   const origenes = calidad.origenes ?? [];
   const heredado = origenes.length > 0 && !separado;
@@ -249,6 +246,8 @@ export default function CalidadLote({
   const ver = veredicto(estado, requisitos);
   const certificados = analisis.filter((a) => a.tipo === 'laboratorio');
   const controles = analisis.filter((a) => a.tipo === 'planta');
+  // La harina no lleva control físico, pero su humedad se mide en planta.
+  const conPlanta = controlFisico || (controlRojoFenol && planta.length > 0);
   const ultimoCert = certificados[0];
   const ultimoControl = controles[0];
   const ultimaPrueba = pruebas[0];
@@ -322,10 +321,10 @@ export default function CalidadLote({
           </section>
         )}
 
-        {controlFisico && (
+        {conPlanta && (
           <section id="control-fisico" className={`seccion-calidad seccion-lote borde-${tonoAnalisis(ultimoControl)}`} aria-label="Control en planta">
             <div className="cabeza-seccion-lote">
-              <h3>Control físico en planta</h3>
+              <h3>{controlFisico ? 'Control físico en planta' : 'Control en planta'}</h3>
               {!ultimoControl ? <span className="etiqueta-estado alerta">Pendiente</span> : <span className="etiquetas-calidad"><EtiquetaResultado a={ultimoControl} /></span>}
             </div>
             {planta.length === 0 && <p className="detalle">El producto no tiene parámetros de planta. Agréguelos en Plantillas de análisis.</p>}
@@ -346,19 +345,20 @@ export default function CalidadLote({
         <section id="certificado" className={`seccion-calidad seccion-lote borde-${tonoAnalisis(ultimoCert)}`} aria-label="Laboratorio">
           <div className="cabeza-seccion-lote">
             <h3>Certificado del laboratorio</h3>
-            {!ultimoCert ? <span className="etiqueta-estado alerta">Pendiente</span> : <span className="etiquetas-calidad"><EtiquetaResultado a={ultimoCert} /></span>}
+            {!ultimoCert ? <span className={`etiqueta-estado ${externo ? 'alerta' : 'gris'}`}>{externo ? 'Pendiente' : 'No se exige'}</span> : <span className="etiquetas-calidad"><EtiquetaResultado a={ultimoCert} /></span>}
           </div>
           {muestreoEtapas && <MuestrasAflatoxinas certificados={certificados} parametros={parametros} />}
           {certificados.length > 0 && <ListaAnalisis lista={certificados} parametros={parametros} enlaces={enlaces} />}
           {puedeRegistrar && modulo && <p><Link className="boton secundario" href={`/calidad/terminado?lote=${loteId}`}>Cargar o corregir en Calidad</Link></p>}
-          {puedeRegistrar && (!modulo || informeDeSiempre) && (
+          {puedeRegistrar && !modulo && (
             <details className="registro-calidad" open={!heredado && certificados.length === 0 && estado !== 'liberado'}>
               <summary>{heredado ? 'Cargar un análisis propio de los sacos (opcional)' : certificados.length ? 'Subir otro certificado' : 'Subir certificado'}</summary>
               <FormularioAnalisis loteId={loteId} tipo="laboratorio" parametros={laboratorio} hoy={hoy} etapas={muestreoEtapas}
                 hechas={muestreoEtapas ? ETAPAS.filter((e) => certificados.some((a) => a.etapa === e)) : []} registrar={registrarAnalisis} />
             </details>
           )}
-          {certificados.length === 0 && !puedeRegistrar && <p className="detalle">Todavía no hay certificado.</p>}
+          {!externo && certificados.length === 0 && <p className="detalle">La plantilla autorizada de este producto no exige informe externo: lo respalda su control de planta.</p>}
+          {externo && certificados.length === 0 && !puedeRegistrar && <p className="detalle">Todavía no hay certificado.</p>}
         </section>
 
         {children}
@@ -389,13 +389,13 @@ export default function CalidadLote({
           {puedeRegistrar && estado !== 'rechazado' && estado !== 'en_reproceso' && (
             <div className="botones-decision no-imprimir">
               {estado !== 'liberado' && propio && <p className="mensaje-aviso">{textoPropio(propio)}</p>}
+              {estado !== 'liberado' && faltaNave && <p className="mensaje-aviso">Falta la nave del lote. La registra Almacenes en <a href="#corregir-datos">Corregir datos</a>; mientras tanto no se libera.</p>}
               {estado !== 'liberado' && !propio && puedeLiberar && reclasificar && (
                 <details className="agregar decision-liberar decision-reclasificar" open>
                   <summary>Reclasificar a {reclasificar.clase} y liberar</summary>
                   <p className="detalle">Recomendado: la muestra cumple {reclasificar.clase}. El lote conserva su número.</p>
                   <FormularioAccion accion={reclasificarLote.bind(null, loteId, true)} boton="Reclasificar y liberar" cancelar clase="form-ajuste">
                     <input type="hidden" name="producto_id" value={reclasificar.productoId} />
-                    {naves && <CampoNave naves={naves} actual={nave} />}
                     <label>Motivo {pideOtroMotivo(requisitos) && <Req />}
                       <input name="motivo" maxLength={300} required={pideOtroMotivo(requisitos)} minLength={pideOtroMotivo(requisitos) ? 5 : undefined}
                         placeholder={pideOtroMotivo(requisitos) ? 'Hay otros valores fuera de límite: escriba el motivo' : 'Opcional'} />
@@ -406,8 +406,7 @@ export default function CalidadLote({
               {estado !== 'liberado' && !propio && (puedeLiberar ? (
                 <details className="agregar decision-liberar">
                   <summary>{reclasificar ? `Liberar como ${reclasificar.registrada}` : 'Liberar lote'}</summary>
-                  <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton={naves ? 'Liberar en la nave elegida' : 'Liberar'} cancelar clase="form-ajuste">
-                    {naves && <CampoNave naves={naves} actual={nave} />}
+                  <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton="Liberar" cancelar clase="form-ajuste">
                     <label>Motivo {pideMotivo && <Req />}
                       <input name="motivo" maxLength={300} required={pideMotivo} minLength={pideMotivo ? 5 : undefined}
                         placeholder={pideMotivo ? 'Ej. Cliente acepta humedad 13,4 % (correo del 02/12)' : 'Opcional'} />

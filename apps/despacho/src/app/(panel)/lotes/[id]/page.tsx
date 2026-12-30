@@ -1,6 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
-import { navesSugeridas } from '@/lib/naves';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -42,7 +41,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }, { data: pend }, { data: navesUsadas }] = await Promise.all([
+  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }, { data: pend }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas, clase_tamano), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
@@ -55,8 +54,6 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('ajustes_lote_solicitudes')
       .select('id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, solicitado_en, solicitante:usuarios!ajustes_lote_solicitudes_solicitado_por_fkey(nombre)')
       .eq('lote_id', id).eq('estado', 'pendiente').order('solicitado_en', { ascending: false }),
-    // L4: naves usadas en lotes recientes, para elegir con un toque al liberar.
-    supabase.from('lotes_producidos').select('nave').not('nave', 'is', null).order('creado_en', { ascending: false }).limit(60),
   ]);
   if (!lote) notFound();
   // Etapa 2: datos para el costo (solo administración y gerencia: puede_ver_costo_planta en la base). Solo si el lote salió de turnos de planta.
@@ -162,7 +159,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
                 <p className="ayuda">Más de {formatoKg(limiteKg)} (1.000 kg o el 2 % del lote, lo que sea menor) queda pendiente hasta que lo apruebe gerencia o el administrador.</p>
               </FormularioAccion>
             </details>
-            <details className="agregar agregar-boton menu-accion-lote">
+            <details id="corregir-datos" className="agregar agregar-boton menu-accion-lote">
               <summary>Corregir datos</summary>
               <FormularioAccion accion={corregirLote.bind(null, l.id)} boton="Guardar corrección" cancelar clase="form-ajuste">
                 <label>N.º de lote <input name="codigo" maxLength={40} defaultValue={l.codigo} style={{ textTransform: 'uppercase' }} /></label>
@@ -213,8 +210,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         hoy={hoyBolivia()}
         claseRegistrada={claseLote}
         reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
-        nave={l.nave}
-        naves={granel ? null : navesSugeridas((navesUsadas ?? []).map((r) => r.nave))}
+        faltaNave={!granel && !l.nave?.trim()}
         separado={separadoDe !== null}
         noConforme={noConforme && <NoConformeLote loteId={l.id} estado={l.estado} saldoKg={Number(l.saldo_kg)} saldoUnidades={l.saldo_unidades} granel={granel}
           casos={noConforme.casos} alcance={noConforme.alcance} enlaces={noConforme.enlaces} puedeRegistrar={permisos.registraLotes} />}

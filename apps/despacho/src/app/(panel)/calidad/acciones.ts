@@ -35,6 +35,11 @@ export async function cerrarDesviacion(id: string, resolucion: string, motivo: s
   return llamar('calidad_cerrar_desviacion', { p_id: id, p_resolucion: resolucion, p_motivo: motivo }, 'Desviación cerrada. La prueba observada sigue en el historial.');
 }
 
+/** Calidad deja escrito, con una sola nota, qué verificó de los controles que faltaron. El faltante no se borra. */
+export async function revisarFaltantes(lote: string, nota: string): Promise<ResultadoCalidad> {
+  return llamar('calidad_revisar_faltantes', { p_lote: lote, p_nota: nota.trim() }, 'Controles omitidos revisados. Siguen en el historial del lote.');
+}
+
 export async function evaluarRecepcion(id: string, d: Record<string, unknown>): Promise<ResultadoCalidad> {
   const r = await llamar('calidad_evaluar_recepcion', { p_id: id, p_datos: d }, d.decision === 'rechazar' ? 'Rechazado: el camión no descarga.' : d.decision === 'condicion' ? 'Aceptado con condición. Báscula ya lo ve.' : 'Aceptado. Báscula ya lo ve.');
   if (r.ok) revalidatePath('/produccion/recepciones', 'layout');

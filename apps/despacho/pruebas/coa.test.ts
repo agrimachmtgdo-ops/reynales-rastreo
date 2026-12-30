@@ -109,3 +109,18 @@ test('una versión corregida y un avance parcial no entran al certificado', () =
   assert.equal(coa.planta?.filas[0]?.resultado, '11');
   assert.equal(coa.conforme, true);
 });
+
+test('la humedad que un lote anterior trae solo en el informe del laboratorio sigue bajo ese informe', () => {
+  const parametros = [p({ id: 'hum', nombre: 'Humedad', momento: 'planta', minimo: 5, maximo: 9 }), p({ id: 'olor', nombre: 'Olor ajeno', momento: 'planta', tipo: 'si_no', aceptado: false, unidad: null })];
+  const informe = a({ tipo: 'laboratorio', valores: { hum: 7 }, creado_en: '2026-12-03T09:00:00Z' });
+  const antes = armarCoa({ parametros, muestreoEtapas: false, liberado: true, motivoLiberacion: null,
+    analisis: [a({ tipo: 'planta', valores: { olor: false }, creado_en: '2026-12-02T12:00:00Z' }), informe] });
+  assert.deepEqual(antes.planta!.filas.map((f) => f.parametro), ['Olor ajeno']);
+  assert.deepEqual(antes.laboratorio!.filas.map((f) => [f.parametro, f.resultado]), [['Humedad', '7']]);
+  assert.equal(antes.conforme, true);
+  // Medida en planta: va con el control de planta y no se repite.
+  const ahora = armarCoa({ parametros, muestreoEtapas: false, liberado: true, motivoLiberacion: null,
+    analisis: [a({ tipo: 'planta', valores: { olor: false, hum: 8 }, creado_en: '2026-12-02T12:00:00Z' }), informe] });
+  assert.equal(ahora.planta!.filas.find((f) => f.parametro === 'Humedad')!.resultado, '8');
+  assert.equal(ahora.laboratorio, null);
+});

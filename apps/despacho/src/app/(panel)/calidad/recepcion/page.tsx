@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { cargarRecepciones, contextoCalidad, rubrosDelProducto, textoDe, uuidDe, type RecepcionCalidad } from '@/lib/calidadOperativaServidor';
 import { diferencias } from '@/lib/calidadOperativa';
 import { fechaHoraBo } from '@/lib/fechas';
-import { COLUMNA_RUBRO, esMateriaPrima, esRubroFijo, espera, kg, NOMBRE_DECISION, NOMBRE_RUBRO, placaTexto, textoProblemasGuardados, type Rubro } from '@/lib/recepciones';
+import { COLUMNA_RUBRO, esMateriaPrima, esRubroFijo, espera, esperaCalidad, kg, NOMBRE_DECISION, NOMBRE_RUBRO, placaTexto, textoProblemasGuardados, type Rubro } from '@/lib/recepciones';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import MarcoCalidad, { ListaPendientes, SinModulo, type Pendiente } from '../MarcoCalidad';
 import FormularioRecepcion from './FormularioRecepcion';
@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic';
 const observado = (r: RecepcionCalidad) => r.decision === 'condicion' || r.decision === 'rechazada' || (r.problemas ?? []).length > 0;
 const pendiente = (r: RecepcionCalidad): Pendiente => ({
   id: r.id, href: `/calidad/recepcion?r=${r.id}`, titulo: [r.ticket_entrada && `Ticket ${r.ticket_entrada}`, placaTexto(r.placa)].filter(Boolean).join(' · '), detalle: `${r.producto?.nombre ?? '—'} · ${r.proveedor?.nombre ?? '—'}`,
-  estado: `${r.evaluaciones.length ? 'Evaluado' : 'Sin evaluar'} · ${r.decision ? NOMBRE_DECISION[r.decision] : 'sin decisión'} · ${espera(r.entrada_en ?? r.fecha)}`,
-  tono: r.decision === 'rechazada' ? 'pendiente' : observado(r) ? 'alerta' : r.evaluaciones.length ? 'ok' : 'gris',
+  estado: `${esperaCalidad(r) ? 'Espera su evaluación' : r.decision ? `Evaluado: ${NOMBRE_DECISION[r.decision].toLowerCase()}` : 'Se decide en la salida'} · ${espera(r.entrada_en ?? r.fecha)}`,
+  tono: r.decision === 'rechazada' ? 'pendiente' : esperaCalidad(r) || observado(r) ? 'alerta' : r.decision ? 'ok' : 'gris',
 });
 const NOMBRE_CAMPO: Record<string, string> = { ...Object.fromEntries(Object.entries(COLUMNA_RUBRO).map(([r, c]) => [c, NOMBRE_RUBRO[r as Rubro]])), olor: 'Olor', insectos_vivos: 'Insectos vivos', calidad: 'Otros rubros', decision: 'Decisión' };
 const plano = (o: Record<string, unknown>) => ({ ...o, calidad: o.calidad && typeof o.calidad === 'object' ? Object.entries(o.calidad).map(([k, v]) => `${k.replace(/_/g, ' ')} ${String(v).replace('.', ',')}`) : null, decision: NOMBRE_DECISION[o.decision as keyof typeof NOMBRE_DECISION] ?? o.decision });
@@ -25,17 +25,17 @@ export default async function PaginaCalidadRecepcion({ searchParams }: { searchP
   const { supabase, permisos, planta, funcion, usuario, tolerancia } = await contextoCalidad();
   const { modulo, camiones, aditivos, actual } = await cargarRecepciones(supabase, elegida);
   const n = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const lista = [...camiones].sort((a, b) => Number(observado(b) && !b.evaluaciones.length) - Number(observado(a) && !a.evaluaciones.length) || a.evaluaciones.length - b.evaluaciones.length || (a.entrada_en ?? a.fecha).localeCompare(b.entrada_en ?? b.fecha))
+  const lista = [...camiones].sort((a, b) => Number(esperaCalidad(b)) - Number(esperaCalidad(a)) || Number(observado(b)) - Number(observado(a)) || (a.entrada_en ?? a.fecha).localeCompare(b.entrada_en ?? b.fecha))
     .filter((r) => !q || n(`${r.ticket_entrada ?? ''} ${r.placa ?? ''} ${r.producto?.nombre ?? ''} ${r.proveedor?.nombre ?? ''} ${fechaHoraBo(r.entrada_en ?? r.fecha)}`).includes(n(q)));
   const r = actual ?? (elegida ? null : lista[0] ?? null);
   const ficha = r && modulo ? await rubrosDelProducto(supabase, r.producto_id) : null;
-  const evaluable = !!r && r.estado === 'en_planta' && !r.anulada_en && esMateriaPrima(r.tipo) && !!r.decision;
+  const evaluable = !!r && r.estado === 'en_planta' && !r.anulada_en && esMateriaPrima(r.tipo) && (!!r.decision || !!r.evalua_calidad); const primera = !!r && esperaCalidad(r);
   const fila = r as unknown as Record<string, unknown> | null;
   const medidos = r && ficha ? Object.fromEntries(ficha.rubros.map((x) => [x.rubro, String((esRubroFijo(x.rubro) ? fila![COLUMNA_RUBRO[x.rubro]] : r.calidad?.[x.rubro]) ?? '').replace('.', ',')])) : {};
   return (
     <>
     <AvisoLectura />
-    <MarcoCalidad vista="/calidad/recepcion" planta={planta} funcion={funcion} bajada="Muestra y decisión sobre el camión que Báscula ya registró. Los pesos no se vuelven a escribir."
+    <MarcoCalidad vista="/calidad/recepcion" planta={planta} funcion={funcion} bajada="Cada camión se evalúa una sola vez: en Báscula al entrar, o aquí si Báscula lo dejó para Calidad."
       acciones={permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}>
       {!modulo ? <SinModulo href="/produccion/recepciones" texto="Ir a Recepción y báscula" /> : (
         <div className="cal-cuerpo">
@@ -63,9 +63,10 @@ export default async function PaginaCalidadRecepcion({ searchParams }: { searchP
                 </section>
                 {evaluable && permisos.registraRecepciones && ficha ? (
                   <section className="cal-tarjeta" aria-label="Evaluación de la muestra">
-                    <h2>{r.evaluaciones.length ? 'Evaluar otra muestra' : 'Evaluar la muestra'}</h2>
-                    <FormularioRecepcion key={`${r.id}:${r.evaluaciones.length}`} id={r.id} usuario={usuario} ficha={ficha} medidos={medidos} olorPrevio={r.olor ?? null} insectosPrevio={r.insectos_vivos ?? null}
-                      decisionPrevia={r.decision === 'aceptada' ? 'aceptar' : r.decision === 'condicion' ? 'condicion' : 'rechazar'} tolerancia={tolerancia} />
+                    {primera ? <h2>Evaluar la muestra</h2> : <><h2>Muestra ya evaluada</h2><p>{r.evaluaciones.length ? 'Calidad' : 'Báscula'} registró la muestra y la decisión: {NOMBRE_DECISION[r.decision!].toLowerCase()}. No hay que volver a decidir.</p></>}
+                    <details className="cal-otra-muestra" open={primera}><summary hidden={primera}>Se tomó otra muestra</summary>
+                    <FormularioRecepcion key={`${r.id}:${r.evaluaciones.length}`} id={r.id} usuario={usuario} ficha={ficha} medidos={primera ? {} : medidos} olorPrevio={r.olor ?? null} insectosPrevio={r.insectos_vivos ?? null}
+                      decisionPrevia={!r.decision ? null : r.decision === 'aceptada' ? 'aceptar' : r.decision === 'condicion' ? 'condicion' : 'rechazar'} tolerancia={tolerancia} /></details>
                   </section>
                 ) : (
                   <p className="mensaje-aviso">{!permisos.registraRecepciones ? 'Usted puede consultar. La evaluación la registran producción, almacén o el administrador.' : r.estado === 'en_planta' && !r.decision ? 'Este camión entró sin decisión: se decide al pesar la salida.' : 'Este camión ya salió de planta: su evaluación queda como se registró.'}</p>

@@ -131,17 +131,19 @@ export function armarCoa({ parametros, analisis: todos, muestreoEtapas, liberado
   };
 
   // Control en planta: el último.
-  const deplanta = activos.filter((p) => p.momento === 'planta' && !p.clase_tamano);
   const ultimoPlanta = masReciente(analisis.filter((a) => a.tipo === 'planta'))[0];
+  const lab = masReciente(analisis.filter((a) => a.tipo === 'laboratorio'));
+  // Lo que hoy se mide en planta pero en ese lote solo consta en un informe anterior sigue bajo el informe que lo midió.
+  const soloEnInforme = new Set(activos.filter((p) => p.momento === 'planta' && !p.clase_tamano && valorDe(ultimoPlanta, p) === undefined && lab.some((a) => valorDe(a, p) !== undefined)).map((p) => p.id));
+  const deplanta = activos.filter((p) => p.momento === 'planta' && !p.clase_tamano && !soloEnInforme.has(p.id));
   const planta = deplanta.length && ultimoPlanta
     ? { fecha: ultimoPlanta.fecha_muestra ?? ultimoPlanta.creado_en.slice(0, 10), filas: deplanta.map((p) => fila(p, ultimoPlanta)) }
     : null;
   if (!planta) deplanta.forEach((p) => anotar(p, undefined, 'sin_dato'));
 
   // Laboratorio: por parámetro, el último informe que lo trae.
-  const lab = masReciente(analisis.filter((a) => a.tipo === 'laboratorio'));
   const usados = new Set<AnalisisCoa>();
-  const delLab = activos.filter((p) => p.momento === 'laboratorio' && !(muestreoEtapas && esAflatoxina(p)));
+  const delLab = activos.filter((p) => (p.momento === 'laboratorio' || soloEnInforme.has(p.id)) && !(muestreoEtapas && esAflatoxina(p)));
   const filasLab = delLab.map((p) => {
     const a = lab.find((x) => valorDe(x, p) !== undefined);
     if (a) usados.add(a);

@@ -8,6 +8,7 @@ import { armarCastigos, armarCastigosPropios, armarRubros, armarTabla, type Clas
 import { basesDescuento, silosConSaldo, tarasPorPlaca } from '@/lib/recepcionesServidor';
 import { numerosUsados, placaNormal, type FilaBoleta } from '@/lib/boletaRecepcion';
 import FormularioRecepcionPlanta from '@/componentes/FormularioRecepcionPlanta';
+import { hayModulo } from '@/lib/calidadOperativaServidor';
 import { registrarEntrada } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -128,6 +129,8 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     if ((r.fecha as string).slice(0, 10) >= inicioMes) entregasMes.set(r.proveedor_id as string, (entregasMes.get(r.proveedor_id as string) ?? 0) + 1);
   }
 
+  const conCalidad = soya && await hayModulo();
+
   return (
     <>
     <AvisoLectura />
@@ -154,6 +157,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
         taras={taras}
         humedadBase={bases.humedad}
         impurezasBase={bases.impurezas}
+        conCalidad={conCalidad}
         autorizan={(autorizan ?? []) as { id: string; nombre: string; perfil: string }[]}
       />
     </section>

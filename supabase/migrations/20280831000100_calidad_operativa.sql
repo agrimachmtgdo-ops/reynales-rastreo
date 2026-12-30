@@ -459,7 +459,11 @@ begin
     -- Controles omitidos durante la marcha: siempre se revisan; con el control encendido, los revisa Calidad antes.
     select string_agg(q.texto, '; ' order by q.fecha, q.texto) into v_lista from (
       select f.fecha, f.equipo || ' del ' || to_char(f.fecha, 'DD/MM/YYYY') || case when bool_or(f.tipo = 'sin_horario') then ' sin marcha declarada' else ' (' || sum(f.omitidos) || case when sum(f.omitidos) = 1 then ' omitido)' else ' omitidos)' end end as texto
-        from public.calidad__faltantes_lote(p_lote) f where f.revisado_en is null group by f.fecha, f.turno_id, f.equipo) q;
+        from (select x.* from public.calidad__faltantes_lote(p_lote) x where x.revisado_en is null) f
+       -- Una muestra anotada tarde parte el mismo tramo: se conservan los dos registros y se cuenta el mayor.
+       where f.tipo = 'sin_horario' or not exists (select 1 from public.calidad__faltantes_lote(p_lote) y where y.revisado_en is null and y.tipo = 'omitido' and y.turno_id = f.turno_id and y.equipo = f.equipo
+               and y.desde < f.hasta and y.hasta > f.desde and (y.omitidos, y.minutos) > (f.omitidos, f.minutos))
+       group by f.fecha, f.turno_id, f.equipo) q;
     if v_lista is not null then requisito := 'Controles de rojo fenol por revisar: ' || v_lista; cumple := false; exige_motivo := not v_activo; return next; exige_motivo := false; end if;
   end if;
   v_n := public.calidad__desviaciones_abiertas(p_lote);

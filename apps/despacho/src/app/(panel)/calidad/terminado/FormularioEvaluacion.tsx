@@ -5,7 +5,7 @@ import { fueraDeLimite, type Momento as TipoAnalisis, type Parametro } from '@/l
 import { pct } from '@/lib/composicion';
 import type { AnalisisVersion } from '@/lib/calidadOperativaServidor';
 import { camposBo, pasaDeCien, valoresEscritos, valoresParaCampos } from '@/lib/calidadOperativa';
-import { dictaminar, evaluarLote } from '../acciones';
+import { dictaminar, evaluarLote, revisarFaltantes } from '../acciones';
 import { useAvisoSalida, useBorrador } from '../borrador';
 import { Adjuntos, AvisoBorrador, CampoMomento, errorMomento, MensajeEnvio, momentoBase, MOMENTO_VACIO, Req, subirACalidad, useEnvio, type Momento } from '../piezas';
 
@@ -110,6 +110,21 @@ export function FormularioDictamen({ lote, version, estado: estadoLote, faltan, 
         {estadoLote !== 'retenido' && <button type="button" className="boton peligro" disabled={ocupado} onClick={() => decidir('retener')}>Retener lote</button>}
       </div>
       {faltan > 0 && <p className="ayuda-campo">«Liberar» se habilita cuando se {faltan === 1 ? 'cumpla el requisito que falta' : `cumplan los ${faltan} requisitos que faltan`}. Retener se puede siempre.</p>}
+    </div>
+  );
+}
+
+/** Una sola nota para todos los controles que faltaron en los turnos del lote. */
+export function RevisionFaltantes({ lote }: { lote: string }) {
+  const { estado, ocupado, enviar, error } = useEnvio();
+  const [nota, setNota] = useState('');
+  const salida = useAvisoSalida(nota.trim() !== '' && estado?.tipo !== 'ok');
+  return (
+    <div className="cal-form">
+      {salida}
+      <label><span className="etiqueta-campo">¿Qué se verificó?<Req /></span><input value={nota} maxLength={300} disabled={ocupado} onChange={(e) => setNota(e.target.value)} placeholder="Ej. bitácora de temperatura y ureasa del lote" /></label>
+      <MensajeEnvio estado={estado} />
+      <div className="cal-pie"><button type="button" className="boton secundario" disabled={ocupado} onClick={() => (nota.trim().length < 5 ? error('Escriba qué se verificó.') : void enviar(() => revisarFaltantes(lote, nota), () => setNota('')))}>{ocupado ? 'Guardando…' : 'Dar por revisados'}</button></div>
     </div>
   );
 }

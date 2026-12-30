@@ -42,7 +42,7 @@ export async function retenerParte(f: FormData) {
 }
 export async function liberarParte(f: FormData) {
   const s = await crearClienteServidor();
-  await terminar(f, await s.rpc('exi_liberar_parcial', { p_lote: texto(f, 'id'), p_cantidad: numero(f, 'cantidad'), p_motivo: texto(f, 'motivo'), p_nave: texto(f, 'nave') }), () => 'Parte liberada. El resto sigue retenido.');
+  await terminar(f, await s.rpc('exi_liberar_parcial', { p_lote: texto(f, 'id'), p_cantidad: numero(f, 'cantidad'), p_motivo: texto(f, 'motivo') }), () => 'Parte liberada. El resto sigue retenido.');
 }
 export async function decidirRetencion(f: FormData) {
   const s = await crearClienteServidor();

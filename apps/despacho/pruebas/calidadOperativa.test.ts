@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { camposBo, diferencias, filtrarHistorial, instanteBo, ordenarLotes, puntosProceso, situacionEquipo, situacionHora, valoresEscritos, valoresParaCampos, vigentes, type EquipoProceso, type FilaHistorial, type TurnoProceso } from '../src/lib/calidadOperativa.ts';
+import { camposBo, diferencias, filtrarHistorial, instanteBo, ordenarLotes, puntosProceso, situacionEquipo, situacionHora, textoFaltante, valoresEscritos, valoresParaCampos, vigentes, type EquipoProceso, type FilaHistorial, type TurnoProceso } from '../src/lib/calidadOperativa.ts';
 
 const AHORA = Date.parse('2027-01-10T02:00:00-04:00');
 const equipo = (x: Partial<EquipoProceso>): EquipoProceso => ({ id: 'a', nombre: 'Extrusora A', arranque: null, parado: false, ultima: null, resultado: null, cuenta_desde: null, ...x });
@@ -58,4 +58,11 @@ test('historial: busca sin tildes y filtra por estado y responsable', () => {
   assert.deepEqual(filtrarHistorial(filas, { q: 'analisis', tipo: '', estado: '', responsable: '' }).map((x) => x.clave), ['m']);
   assert.deepEqual(filtrarHistorial(filas, { q: '', tipo: '', estado: 'Vigente', responsable: '' }).map((x) => x.clave), ['k']);
   assert.deepEqual(filtrarHistorial(filas, { q: '', tipo: '', estado: '', responsable: '' }).map((x) => x.clave), ['m', 'k']);
+});
+
+test('un control omitido dice cuánto se trabajó sin prueba y qué no se pudo descontar', () => {
+  const f = { tipo: 'omitido' as const, minutos: 300, intervalo: 120, omitidos: 2, paradas_sin_hora: 0, cubierto_en: null };
+  assert.equal(textoFaltante(f), '5 h de marcha sin control (se pide cada 2 h): 2 omitidos.');
+  assert.match(textoFaltante({ ...f, omitidos: 1, paradas_sin_hora: 40, cubierto_en: '2027-01-10T01:00:00-04:00' }), /1 omitido; hay 40 min de paradas sin hora, que no se descontaron; después se anotó una muestra\.$/);
+  assert.match(textoFaltante({ ...f, tipo: 'sin_horario', minutos: null, omitidos: null }), /^Sin arranque declarado/);
 });

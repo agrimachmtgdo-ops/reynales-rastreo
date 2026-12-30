@@ -52,9 +52,8 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
   const origenes = (origenesDatos ?? []) as OrigenSilo[];
   const codigoDe = new Map(origenes.map((o) => [o.id, o.codigo]));
   const modulo = !ficha.error;
-  // Con las reglas nuevas apagadas, la liberación de siempre pide un informe aunque la plantilla no lo exija: su formulario sigue aquí.
-  const datosFicha = ficha.data as { activo?: boolean; externo?: boolean } | null;
-  const informeDeSiempre = modulo && !datosFicha?.activo && !datosFicha?.externo;
+  // Sin el módulo no se sabe si la plantilla exige informe externo: se muestra como siempre.
+  const externo = (ficha.data as { externo?: boolean } | null)?.externo ?? true;
   const versiones = modulo ? ', corrige_id' : '';
   const ids = [loteId, ...origenes.map((o) => o.id)];
   const [{ data: pruebas }, { data: analisis }] = await Promise.all([
@@ -82,7 +81,7 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
     origenes,
     propio: propios.get(loteId) ?? null,
     modulo,
-    informeDeSiempre,
+    externo,
     enlaces,
   };
 }

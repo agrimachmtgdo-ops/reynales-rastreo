@@ -36,7 +36,7 @@ export default async function PaginaCalidadProceso({ searchParams }: { searchPar
     id: d.id, href: `/calidad/proceso?desviacion=${d.id}`, titulo: d.descripcion, detalle: d.prueba?.lote?.codigo ?? d.seleccion?.lote?.codigo ?? 'Sin lote todavía',
     estado: d.seguimientos.some((x) => x.contramuestra_prueba_id || x.contramuestra_seleccion_id) ? 'Con contramuestra: la cierra Calidad' : d.seguimientos.length ? 'Falta la nueva muestra' : 'Falta el seguimiento', tono: 'pendiente',
   });
-  const lista = puntos.map((p): Pendiente => ({ id: p.clave, href: enlacePunto(p), titulo: p.equipo?.nombre ?? `Selección · ${p.turno.linea_nombre}`, detalle: nombreTurno(p.turno), estado: p.situacion.texto, tono: TONO[p.situacion.tipo] }));
+  const lista = puntos.map((p): Pendiente => ({ id: p.clave, href: enlacePunto(p), titulo: p.equipo?.nombre ?? `Selección · ${p.turno.linea_nombre}`, detalle: nombreTurno(p.turno), estado: [p.situacion.texto, p.equipo?.omitidos ? `${p.equipo.omitidos} ${p.equipo.omitidos === 1 ? 'omitido' : 'omitidos'}` : null].filter(Boolean).join(' · '), tono: TONO[p.situacion.tipo] }));
 
   let detalle: React.ReactNode;
   if (desviacion) {
@@ -44,9 +44,14 @@ export default async function PaginaCalidadProceso({ searchParams }: { searchPar
     const contra = await cargarContramuestras(supabase, desviacion);
     const enlaces = await firmar(supabase, [...desviacion.seguimientos.flatMap((x) => x.evidencias), ...(rojo?.fotos ?? []), ...contra.rojo.flatMap((m) => m.fotos)]);
     const abierta = !desviacion.cerrada_en;
-    // La nueva muestra sale de la misma extrusora: en el turno que hoy la tiene en marcha o, si no hay, en el de la prueba observada.
-    const turno = datos.estado.turnos.find((t) => t.estado === 'abierto' && (rojo ? t.equipos.some((e) => e.id === rojo.equipo_id) : t.linea === 'leche')) ?? datos.estado.turnos.find((t) => t.id === (rojo?.turno_id ?? sel?.turno_id)) ?? null;
-    const equipo = rojo ? turno?.equipos.find((e) => e.id === rojo.equipo_id) ?? null : null;
+    // La contramuestra es del mismo turno, equipo o punto y lote que la observada, con su hora real aunque el turno haya terminado.
+    // Una prueba del formulario anterior no dice de qué extrusora salió: se ofrece cada una de las que trabajaron para su lote.
+    const codigo = rojo?.lote?.codigo ?? sel?.lote?.codigo ?? '';
+    const datosDesviacion = { id: desviacion.id, lote: lote ? { id: lote, codigo } : null };
+    const opciones = rojo ? (rojo.turno_id && rojo.equipo_id ? [{ turno: rojo.turno_id, equipo: { id: rojo.equipo_id, nombre: rojo.equipo?.nombre ?? 'Extrusora' } }]
+      : datos.estado.turnos.filter((t) => lote && t.lotes.some((l) => l.id === lote)).flatMap((t) => t.equipos.map((e) => ({ turno: t.id, equipo: { id: e.id, nombre: `${e.nombre} · ${nombreTurno(t)}` } })))) : [];
+    const productoSel = sel ? datos.productos.find((p) => p.parametros.some((x) => sel.limites.some((l) => l.id === x.id))) : undefined;
+    const conSeguimiento = desviacion.seguimientos.some((x) => x.accion); const sinContra = !contra.rojo.length && !contra.seleccion.length;
     detalle = (
       <>
         <section className="cal-tarjeta" aria-label="Desviación">
@@ -67,12 +72,14 @@ export default async function PaginaCalidadProceso({ searchParams }: { searchPar
         <section className="cal-tarjeta" aria-label="Contramuestra">
           <h2>Contramuestra</h2>
           <ListaMuestras rojo={contra.rojo} seleccion={contra.seleccion} enlaces={enlaces} />
-          {abierta && permisos.registraLotes && (turno && (equipo || sel) ? (
-            <details open={desviacion.seguimientos.some((x) => x.accion) && !contra.rojo.length && !contra.seleccion.length}><summary>Registrar nueva muestra · {equipo?.nombre ?? 'Selección'} · {nombreTurno(turno)}</summary>
-              {equipo ? <FormularioRojo usuario={usuario} turno={{ id: turno.id, lotes: turno.lotes, equipo }} tolerancia={tolerancia} desviacion={{ id: desviacion.id }} />
-                : <FormularioSeleccion usuario={usuario} turno={{ id: turno.id, lotes: turno.lotes, equipo: null }} tolerancia={tolerancia} productos={datos.productos} puntos={[...new Set(datos.seleccion.map((m) => m.punto))]} desviacion={{ id: desviacion.id }} />}
-            </details>
-          ) : <p className="mensaje-aviso">No hay un turno abierto o reciente de ese equipo para vincular la nueva muestra.</p>)}
+          {abierta && permisos.registraLotes && opciones.map((o) => (
+            <details key={`${o.turno}:${o.equipo.id}`} open={conSeguimiento && sinContra && opciones.length === 1}><summary>Registrar nueva muestra · {o.equipo.nombre}</summary>
+              <FormularioRojo usuario={usuario} turno={{ id: o.turno, lotes: [], equipo: o.equipo }} tolerancia={tolerancia} desviacion={datosDesviacion} /></details>))}
+          {abierta && permisos.registraLotes && sel && productoSel && (
+            <details open={conSeguimiento && sinContra}><summary>Registrar nueva muestra · {sel.punto}</summary>
+              <FormularioSeleccion usuario={usuario} turno={{ id: sel.turno_id, lotes: [], equipo: null }} tolerancia={tolerancia} productos={datos.productos} puntos={[]}
+                desviacion={{ ...datosDesviacion, seleccion: { punto: sel.punto, producto: productoSel.id, medir: sel.limites.filter((l) => !sel.fuera_limite.length || sel.fuera_limite.includes(l.nombre)).map((l) => l.nombre) } }} /></details>)}
+          {abierta && permisos.registraLotes && !opciones.length && !productoSel && <p className="mensaje-aviso">No se encontró el turno en que se produjo ese lote. Calidad decide el lote en su ficha.</p>}
         </section>
         {abierta && <section className="cal-tarjeta" aria-label="Cierre de Calidad"><h2>Cierre de Calidad</h2>
           {datos.estado.autorizado ? <FormularioCierre id={desviacion.id} /> : <p className="mensaje-aviso">La cierra una persona autorizada para Calidad que no haya tomado la muestra. Una prueba conforme posterior no la cierra sola.</p>}</section>}
@@ -94,6 +101,7 @@ export default async function PaginaCalidadProceso({ searchParams }: { searchPar
             <div><dt>Lote</dt><dd>{turno.lotes.map((l) => l.codigo).join(', ') || 'Todavía sin lote'}</dd></div>
             {equipo && <div><dt>Arranque declarado</dt><dd>{equipo.arranque ? fechaHoraBo(equipo.arranque) : 'Sin declarar'}</dd></div>}
             {equipo && <div><dt>Última prueba</dt><dd>{equipo.ultima ? fechaHoraBo(equipo.ultima) : 'Ninguna'} · se pide cada {turno.intervalo} min</dd></div>}
+            {equipo && !!equipo.omitidos && <div><dt>Controles omitidos</dt><dd>{equipo.omitidos} según la marcha declarada. Los revisa Calidad antes del dictamen.</dd></div>}
           </dl>
           {situacion.tipo === 'sin_horario' && <p className="mensaje-aviso">El turno no declaró a qué hora arrancó esta extrusora: no se puede saber si está atrasada. <Link href={`/produccion/turnos/${turno.id}`}>Abrir el turno ›</Link></p>}
           {sinLote > 0 && turno.lotes.length > 0 && <p className="mensaje-aviso">{sinLote === 1 ? 'Una muestra sigue' : `${sinLote} muestras siguen`} sin lote. {turno.lotes.map((l) => <Link key={l.id} href={`/calidad/terminado?lote=${l.id}`}>Vincular en {l.codigo} › </Link>)}</p>}
