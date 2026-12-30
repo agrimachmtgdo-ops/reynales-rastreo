@@ -5,6 +5,8 @@
 begin;
 insert into public.ubicaciones (nombre, pais, tipo, lat, lon) select v.n, 'PE', v.t::public.tipo_ubicacion, -15.8, -70 from (values ('Puno', 'destino'), ('Fábrica 698', 'fabrica')) v (n, t)
  where not exists (select 1 from public.ubicaciones u where u.nombre = v.n or (v.t = 'fabrica' and u.tipo = 'fabrica'));
+-- Otras pruebas dejan lotes con saldo y sin movimientos: se apartan para revisar solo lo que toca esta.
+create temp table descuadre_previo on commit drop as select l.id from public.lotes_producidos l where l.saldo_kg <> coalesce((select sum(kg) from public.movimientos_lote m where m.lote_id = l.id), 0);
 \ir apoyo/salidas_calidad_base.sql
 update public.conteos_corte set estado = 'cerrado', cerrado_en = now() where estado = 'abierto';
 create function pg_temp.pide(p_sql text, p_texto text, p_mensaje text) returns void language plpgsql as $$
@@ -157,5 +159,5 @@ select pg_temp.pide('select public.alm_existencias()', 'Solo almacén', 'comerci
 select pg_temp.pide(format('insert into public.alm_ubicaciones (movimiento_id, lote_id, kg) values (%L, %L, 1)', :'mc', :'lib'), '42501', 'nadie escribe directo en las tablas');
 reset role;
 -- Ningún saldo del libro cambió por ubicar: la suma de movimientos sigue siendo el saldo.
-select pg_temp.verificar(not exists (select 1 from public.lotes_producidos l where l.saldo_kg <> coalesce((select sum(kg) from public.movimientos_lote m where m.lote_id = l.id), 0)), 'el saldo de cada lote es la suma de su libro');
+select pg_temp.verificar(not exists (select 1 from public.lotes_producidos l where l.saldo_kg <> coalesce((select sum(kg) from public.movimientos_lote m where m.lote_id = l.id), 0) and l.id not in (select id from descuadre_previo)), 'el saldo de cada lote es la suma de su libro');
 rollback;
