@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { numeroBoleta } from '@/lib/acopio';
 import { ESTADOS_MICROLOTE, kg2Texto, ppbTexto } from '@/lib/acopioCalidad';
@@ -29,13 +30,14 @@ export default async function PaginaMicrolotes({ searchParams }: { searchParams:
   if (!config) return <><AvisoLectura /><section className="rp-pagina">{cabecera}<SinCalidad /></section></>;
   const estado = sp.estado && sp.estado in ESTADOS_MICROLOTE ? sp.estado : sp.estado === 'todos' ? 'todos' : 'abiertos';
   const productor = sp.productor && /^[0-9a-f-]{36}$/i.test(sp.productor) ? sp.productor : null;
-  let consulta = supabase.from('microlotes_acopio')
-    .select('id, codigo, kg, estado, aflatoxina_ppb, requiere_laboratorio, ubicacion, creado_en, clase:clases_producto(codigo), destino:acopio_destinos(nombre), boleta:boletas_acopio(id, numero, fecha), productor:proveedores(id, nombre, codigo)')
-    .order('creado_en', { ascending: false }).limit(2000);
-  if (estado === 'abiertos') consulta = consulta.in('estado', ['pendiente_laboratorio', 'retenido']);
-  else if (estado !== 'todos') consulta = consulta.eq('estado', estado);
-  if (productor) consulta = consulta.eq('proveedor_id', productor);
-  const { data, error } = await consulta;
+  const { data, error } = await completas((d, h) => {
+    let consulta = supabase.from('microlotes_acopio')
+      .select('id, codigo, kg, estado, aflatoxina_ppb, requiere_laboratorio, ubicacion, creado_en, clase:clases_producto(codigo), destino:acopio_destinos(nombre), boleta:boletas_acopio(id, numero, fecha), productor:proveedores(id, nombre, codigo)')
+      .order('creado_en', { ascending: false }).order('id').range(d, h);
+    if (estado === 'abiertos') consulta = consulta.in('estado', ['pendiente_laboratorio', 'retenido']);
+    else if (estado !== 'todos') consulta = consulta.eq('estado', estado);
+    return productor ? consulta.eq('proveedor_id', productor) : consulta;
+  });
   const q = (sp.q ?? '').trim().toLowerCase();
   const filas = ((data ?? []) as unknown as Fila[]).map((m) => ({ ...m, kg: Number(m.kg), aflatoxina_ppb: m.aflatoxina_ppb == null ? null : Number(m.aflatoxina_ppb) }))
     .filter((m) => !q || m.codigo.toLowerCase().includes(q) || (m.productor?.nombre ?? '').toLowerCase().includes(q)

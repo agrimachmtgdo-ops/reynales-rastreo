@@ -3,9 +3,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import FormularioAccion from './FormularioAccion';
 import { Req } from './Obligatorio';
+import UltimoBulto from './UltimoBulto';
+import { nuevoUid } from '@/app/planta/Teclado';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 import { libreEnUnidad, repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
 import { leerKg } from '@/lib/pesos';
+import type { LotePorCargar } from '@/lib/calidadSalidas';
+import AvisoLotes from './AvisoLotes';
 
 export interface LoteDisponible {
   id: string; producto_id: string; producto_nombre: string; codigo: string; fecha_produccion: string; vence: string | null;
@@ -57,13 +61,20 @@ const sugeridoDe = (lotes: LoteDisponible[], hoy: string) =>
  * carga un solo lote. El saldo baja solo.
  */
 export default function CargarDesdeInventario({
-  lotes, delPedido, hoy, bloqueo, cargar,
+  lotes, delPedido, hoy, bloqueo, calidad, excepcion, cargar, ultimos = null,
 }: {
   lotes: LoteDisponible[];
   /** Producto de la misión y sus variantes; vacío si la misión no tiene producto. */
   delPedido: string[];
   hoy: string;
+  /** Solo si no se pudo leer lo que objeta Calidad: con `calidad`, decide su `impide` (que ya cuenta la excepción). */
   bloqueo: boolean;
+  /** Lo que Calidad objeta de cada lote (null si la base aún no lo entrega). */
+  calidad?: LotePorCargar[] | null;
+  /** Dónde se pide la excepción para este camión. */
+  excepcion?: string;
+  /** Peso del último bulto ya declarado de cada lote; null si la base todavía no lo lleva. */
+  ultimos?: Record<string, number> | null;
   cargar: (previo: Resultado | null, f: FormData) => Promise<Resultado>;
 }) {
   const grupos = agrupar(lotes);
@@ -86,6 +97,13 @@ export default function CargarDesdeInventario({
   const [verTodos, setVerTodos] = useState(false);
   const [modo, setModo] = useState<'auto' | 'manual'>('auto');
   const [cantidadTxt, setCantidadTxt] = useState('');
+  // La misma carga enviada dos veces (doble toque, señal mala) lleva el mismo identificador y sube una sola vez.
+  const [uid, setUid] = useState(nuevoUid);
+  const enviar = async (previo: Resultado | null, f: FormData) => {
+    const r = await cargar(previo, f);
+    if (r.ok) setUid(nuevoUid());
+    return r;
+  };
   // Tras cargar, el inventario cambia (bajan saldos): se limpia la cantidad escrita.
   const firma = lotes.map((x) => `${x.id}:${x.saldo_kg}`).join('|');
   const [firmaPrevia, setFirmaPrevia] = useState(firma);
@@ -112,12 +130,16 @@ export default function CargarDesdeInventario({
   const l = grupo?.lotes.find((x) => x.id === id);
   const vencido = Boolean(l?.vence && l.vence < hoy);
   const problema = l && (l.estado !== 'liberado' || vencido);
+  const objecion = calidad?.find((x) => x.lote_id === l?.id);
   const fueraPedido = Boolean(grupo && !sinPedido && !delPedido.includes(grupo.id));
   const listaLotes = grupo ? (verTodos ? grupo.lotes : grupo.lotes.slice(0, VISIBLES)) : [];
   // Si el lote elegido (o uno del reparto) quedó fuera de los visibles, mostrarlo igual.
   for (const x of grupo?.lotes ?? []) {
     if (!listaLotes.includes(x) && ((!auto && x.id === l?.id) || (auto && tomaDe.has(x.id)))) listaLotes.push(x);
   }
+  // Lotes que salen enteros con esta carga: solo en ellos puede ir el último bulto.
+  const completos = (grupo?.lotes ?? []).filter((x) => x.presentacion !== 'granel' && saldoUnidad(x) > 0
+    && (auto ? tomaDe.get(x.id) === saldoUnidad(x) : x.id === id && cantidadNum === saldoUnidad(x)));
   const restantes = grupo ? grupo.lotes.length - listaLotes.length : 0;
 
   const mosaico = (g: GrupoProducto) => (
@@ -130,7 +152,8 @@ export default function CargarDesdeInventario({
   );
 
   return (
-    <FormularioAccion accion={cargar} boton="Cargar al camión" clase="form-carga-inventario">
+    <FormularioAccion accion={enviar} boton="Cargar al camión" clase="form-carga-inventario">
+      <input type="hidden" name="uid" value={uid} />
       <fieldset className="carga-inv-paso">
         <legend>
           <span>A · Producto <Req /></span>
@@ -224,10 +247,13 @@ export default function CargarDesdeInventario({
               Ver {restantes === 1 ? 'el lote restante' : `los ${restantes} lotes restantes`} de {grupo.nombre}
             </button>
           )}
-          {!auto && problema && (
+          {!auto && objecion ? (
+            <AvisoLotes titulo={objecion.impide ? 'No se puede cargar' : objecion.excepcion?.estado === 'otorgada' ? 'Se carga con excepción de Gerencia' : 'Sin liberar por Calidad: consulte antes de cargar'}
+              objeciones={[objecion]} excepcion={excepcion} />
+          ) : !auto && problema && (
             <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
               El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
-              {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
+              {bloqueo ? ' «Calidad obligatoria» está encendida: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
             </p>
           )}
         </fieldset>
@@ -236,10 +262,11 @@ export default function CargarDesdeInventario({
       {grupo && !auto && (
         <label className="carga-inv-cantidad"><span className="etiqueta-campo">C · Cantidad que sube ({l ? unidad(l.presentacion, 2) : 'sacos'}) <Req /></span>
           <input type="hidden" name="modo" value="manual" />
-          <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
+          <input name="cantidad" inputMode="decimal" required autoComplete="off" value={cantidadTxt} onChange={(e) => setCantidadTxt(e.target.value)} placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
           {l && <span className="ayuda-campo">Saldo del lote {l.codigo}: {saldo(l)}.{l.nave ? ` Está en ${l.nave}.` : ''}</span>}
         </label>
       )}
+      {ultimos && completos.map((x) => <UltimoBulto key={x.id} presentacion={x.presentacion} lote={x.codigo} sufijo={`_${x.id}`} declarado={ultimos[x.id] ?? null} />)}
     </FormularioAccion>
   );
 }

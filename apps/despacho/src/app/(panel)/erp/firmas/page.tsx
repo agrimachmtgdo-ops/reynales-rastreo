@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { AVISOS_FIRMA, enlaceAprobacion, leerAprobaciones } from '@/lib/aprobacionesServidor';
@@ -22,7 +23,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
   // en la propuesta semanal, salvo los urgentes.
   // Fase 4: ajustes de cierre (corrigen un mes cerrado) y aviso de posibles duplicados. Sin su migración no aparecen.
   const [filas, { data: f3, error: eF3 }, { data: dups }] = await Promise.all([
-    leerAprobaciones(supabase), supabase.rpc('erp_pagos_fase3'), supabase.rpc('erp_posibles_duplicados'),
+    leerAprobaciones(supabase), completasRpc(supabase, 'erp_pagos_fase3', {}, { orden: [] }), supabase.rpc('erp_posibles_duplicados'),
   ]);
   const parecidos = new Map(((dups ?? []) as { clase: string; id: string; parecido: string }[]).map((d) => [`${d.clase}-${d.id}`, d.parecido]));
   const firmables = new Set(((f3 ?? []) as { id: string; firmable: boolean }[]).filter((x) => x.firmable).map((x) => x.id));
@@ -36,7 +37,7 @@ export default async function PaginaFirmas({ searchParams }: { searchParams: Pro
     <>
       <AvisoLectura />
       <Encabezado titulo="Aprobaciones"
-        ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : nada} />
+        ayuda={mias > 0 ? `${mias} ${mias === 1 ? 'espera' : 'esperan'} su firma${ajenas > 0 ? `; ${ajenas} ${ajenas === 1 ? 'espera' : 'esperan'} la de otra persona` : ''}.` : filas.length > 0 ? nada : 'Lo que registra cada área y necesita una firma.'} />
       <ComoFunciona>
         <p>Nadie aprueba lo que registró. Hasta Bs 20.000 aprueba el Jefe administrativo financiero; desde Bs 20.000, el Gerente General. Lo que registra el Gerente General lo aprueba el Jefe administrativo financiero.</p>
         <p>«Posible duplicado» marca lo que tiene el mismo tercero, monto y número que otro registro: revíselo antes de aprobar. Un ajuste de cierre corrige un mes ya cerrado y lo aprueba el Gerente General.</p>

@@ -1,38 +1,24 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { diaCortoBo } from '@/lib/fechas';
 import { mensajeLectura } from '@/lib/errores';
-import { todasLasFilas } from '@/lib/paginar';
+import { completas } from '@/lib/paginar';
 import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import ChipFaltaCarga from '@/componentes/ChipFaltaCarga';
-import { leerFaltaCarga } from '@/lib/documentosCarga';
 import PestanasPedidos from '@/componentes/PestanasPedidos';
-import { COLUMNAS_DESPACHO, formatoFecha, nombreEstadoPedido, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
-import { tramosPlaneados, ventaLocalReconocida } from '@/lib/tramosPlaneados';
-import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
+import { formatoFecha, nombreEstadoPedido, inicialesCliente, tono, formatoToneladas, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
+import { FILTROS_PEDIDO, leerListaPedidos, pedidoAbierto, totalesPedidos } from '@/lib/pedidosLista';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
 
 export const dynamic = 'force-dynamic';
 
-interface FilaPedido {
-  prioridad?: string | null; prioridad_motivo?: string | null;
-  id: string; codigo: string; orden_compra: string | null; producto: string; incoterm: string; estado: string; cerrado_en?: string | null; creado_en: string;
-  toneladas: number; tolerancia_pct?: number | null; entrega_hasta: string;
-  cliente: { razon_social: string } | null;
-  destino: { nombre: string; pais: string } | null;
-  cliente_id: string;
-  envios: { id: string; numero: number; toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string; estado: string; camiones_necesarios: number | null }[];
-}
-
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 /** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
 const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
-const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['prioridad', 'Prioritarios'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
-const ABIERTOS = ['borrador', 'confirmado', 'en_ejecucion'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Día de la semana de una fecha AAAA-MM-DD («Viernes»). */
 const diaSemana = (f: string) => mayuscula(new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', timeZone: 'UTC' }));
@@ -46,87 +32,30 @@ const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día
 export default async function PaginaPedidos({ searchParams }: { searchParams: Promise<{ estado?: string; cliente?: string; q?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  // Los indicadores cuentan siempre los pedidos abiertos del cliente y la búsqueda elegidos; el estado solo filtra la lista.
-  // Al pedir «Todos» o un estado cerrado se leen también los cerrados.
   const verRiesgo = sp.estado === 'riesgo';
   const verPrioridad = sp.estado === 'prioridad';
-  const soloAbiertos = !sp.estado || verRiesgo || verPrioridad || ABIERTOS.includes(sp.estado);
   const q = sp.q?.trim();
-  const patron = q?.replace(/[%,()*]/g, '');
-  const leerPedidos = (d: number, h: number) => {
-    let consulta = supabase.from('pedidos')
-      .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
-      .order('creado_en', { ascending: false }).order('id').range(d, h);
-    if (soloAbiertos) consulta = consulta.in('estado', ABIERTOS);
-    if (sp.cliente) consulta = consulta.eq('cliente_id', sp.cliente);
-    if (patron) consulta = consulta.or(`codigo.ilike.%${patron}%,orden_compra.ilike.%${patron}%,producto.ilike.%${patron}%`);
-    return consulta;
-  };
+  const fechaHoy = hoy();
 
-  const [{ filas: leidas, error, codigo }, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
-    todasLasFilas(leerPedidos),
-    supabase.from('clientes').select('id, razon_social').order('razon_social'),
+  const [leida, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
+    leerListaPedidos(supabase, sp, fechaHoy),
+    completas((d, h) => supabase.from('clientes').select('id, razon_social').order('razon_social').order('id').range(d, h)),
     permisosPedidos(),
   ]);
-  if (error) {
+  if ('error' in leida) {
     return (
       <>
       <AvisoLectura />
       <section className="tarjeta"><h1>Pedidos</h1>
-        <div className="mensaje-error">{mensajeLectura('la lista de pedidos', { code: codigo, message: error })}</div>
+        <div className="mensaje-error">{mensajeLectura('la lista de pedidos', { code: leida.codigo, message: leida.error })}</div>
       </section>
       </>
     );
   }
-  const filas = leidas as unknown as FilaPedido[];
-  const fechaHoy = hoy();
-
-  // Camiones de todos los tramos de cada envío: lo que salió de fábrica y lo entregado al cliente.
-  const idsEnvio = filas.flatMap((p) => p.envios.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado').map((e) => e.id));
-  const camionesPorEnvio = new Map<string, CamionDespacho[]>();
-  // Si falla, el avance mostraría 0 t sin aviso: se avisa arriba de la lista.
-  let errorAvance = false;
-  for (let i = 0; i < idsEnvio.length; i += 200) {
-    const { filas: cam, error: errCam } = await todasLasFilas((d, h) => supabase.from('asignaciones')
-      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200)).order('id').range(d, h));
-    if (errCam) errorAvance = true;
-    for (const c of cam as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
-      const k = c.mision?.envio_id;
-      if (!k) continue;
-      const { mision: _m, ...camion } = c;
-      camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), camion]);
-    }
-  }
-  // El mismo criterio que la ficha, la cartera y el programa: con transbordo, el tramo 1 no es entrega.
-  const [tramos, locales] = await Promise.all([tramosPlaneados(supabase, idsEnvio), ventaLocalReconocida(supabase, filas.map((p) => p.id))]);
-  const calculos = new Map<string, CalculoPedido>(filas.map((p) => [p.id, calcularPedido({
-    id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
-    toneladas: Number(p.toneladas), tolerancia_pct: p.tolerancia_pct ?? null, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id,
-    cliente: p.cliente?.razon_social ?? '', producto: p.producto, destino: p.destino?.nombre ?? '',
-    envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camionesPorEnvio.get(e.id) ?? [], tramos: tramos.get(e.id) ?? 1 })),
-    venta_local: locales.get(p.id),
-  }, fechaHoy)]));
-  const calc = (p: FilaPedido) => calculos.get(p.id)!;
-  const faltaCarga = await leerFaltaCarga(supabase, filas.filter((p) => ABIERTOS.includes(p.estado) || p.estado === 'borrador').map((p) => p.id));
-  const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
-  // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
-  const prioridadAbierta = (p: FilaPedido) => (ABIERTOS.includes(p.estado) ? p.prioridad : 'normal');
-  const enLista = (p: FilaPedido) => (verRiesgo ? enRiesgo(p) : verPrioridad ? ['urgente', 'alta'].includes(p.prioridad ?? '')
-    : !sp.estado || sp.estado === 'todos' || p.estado === sp.estado);
-  const pedidos = filas.filter(enLista)
-    .map((p, i) => ({ p, i }))
-    .sort(porPrioridad((x) => prioridadAbierta(x.p), (x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i))
-    .map((x) => x.p);
+  const { pedidos, abiertos, calc, enRiesgo, faltaCarga, vinculos, errorAvance } = leida.lista;
 
   const hayFiltros = !!(sp.estado || sp.cliente || q);
-  const abiertos = filas.filter((p) => ABIERTOS.includes(p.estado));
-  const suma = (f: (c: CalculoPedido) => number) => abiertos.reduce((t, p) => t + f(calc(p)), 0);
-  const tnPedidas = suma((c) => c.pedidas);
-  const tnSinProgramar = suma((c) => c.sinProgramar);
-  const tnEnviadas = suma((c) => c.enviadas);
-  const tnEntregadas = suma((c) => c.entregadas);
-  const tnSaldo = suma((c) => c.saldo);
-  const estimadosTotal = suma((c) => c.estimados);
+  const { pedidas: tnPedidas, sinProgramar: tnSinProgramar, enviadas: tnEnviadas, entregadas: tnEntregadas, saldo: tnSaldo, estimados: estimadosTotal } = totalesPedidos(leida.lista, abiertos);
   const nRiesgo = abiertos.filter(enRiesgo).length;
   const pctDespachado = tnPedidas > 0 ? Math.round((tnEnviadas / tnPedidas) * 100) : 0;
 
@@ -149,6 +78,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
     const t = u.toString();
     return t ? `/pedidos?${t}` : '/pedidos';
   };
+  const excel = enlaceEstado(estadoActual).replace('/pedidos', '/pedidos/exportar');
 
   return (
     <>
@@ -159,8 +89,9 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
           <h1>Pedidos</h1>
           <p className="ayuda">Lo que pidió cada cliente, cuánto ya salió de fábrica y el saldo por enviar.</p>
         </div>
-        {puedeCargar && (
-          <div className="botones">
+        <div className="botones">
+          <a className="boton secundario" href={excel}>Excel</a>
+          {puedeCargar && (<>
             <a className="enlace-plantilla" href="/plantilla-pedidos.xlsx" download>
               <Icono d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h6" />Plantilla Excel
             </a>
@@ -168,8 +99,8 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
               <Icono d="M12 15V3M7 8l5-5 5 5M5 21h14" />Importar desde Excel
             </Link>
             <Link className="boton" href="/pedidos/nuevo"><Icono d="M12 5v14M5 12h14" />Nuevo pedido</Link>
-          </div>
-        )}
+          </>)}
+        </div>
       </div>
 
       {vePrecios && <PestanasPedidos activa="pedidos" />}
@@ -220,7 +151,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
           </label>
           {estadoActual && <input type="hidden" name="estado" value={estadoActual} />}
           <nav className="segmento-estado" aria-label="Estado de los pedidos">
-            {ESTADOS_FILTRO.map(([valor, nombre]) => (
+            {FILTROS_PEDIDO.map(([valor, nombre]) => (
               <Link key={valor} href={enlaceEstado(valor)} className={[estadoActual === valor ? 'activo' : '', valor === 'riesgo' && nRiesgo > 0 ? 'con-riesgo' : ''].join(' ').trim() || undefined}
                 aria-current={estadoActual === valor ? 'true' : undefined}>
                 {nombre}{valor === 'riesgo' && nRiesgo > 0 ? ` · ${nRiesgo}` : ''}
@@ -256,7 +187,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                 const pct = pedido > 0 ? Math.min(100, Math.round((c.enviadas / pedido) * 100)) : 0;
                 const pctEntregado = pedido > 0 ? Math.min(100, (c.entregadas / pedido) * 100) : 0;
                 const pctCamino = pedido > 0 ? Math.min(100 - pctEntregado, (c.enCamino / pedido) * 100) : 0;
-                const abierto = ABIERTOS.includes(p.estado);
+                const abierto = pedidoAbierto(p);
                 const riesgo = enRiesgo(p);
                 const plazo = p.entrega_hasta ? diasHasta(p.entrega_hasta, fechaHoy) : null;
                 const nombre = p.cliente?.razon_social ?? '';
@@ -274,6 +205,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                         <span>
                           <strong>{nombre}</strong>{abierto && <> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></>}
                           <span className="sub-celda">{p.codigo}{p.orden_compra ? ` · OC ${p.orden_compra}` : ''}</span>
+                          {vinculos.has(p.id) && <span className="sub-celda">{vinculos.get(p.id)}</span>}
                           <ChipFaltaCarga faltan={faltaCarga.get(p.id)} />
                         </span>
                       </Link>
@@ -326,7 +258,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         {pedidos.length > 0 && (
           <div className="pie-tabla-pedidos">
             <span className="leyenda-pedidos">
-              <span>Mostrando {plural(pedidos.length, 'pedido', 'pedidos')}{pedidos.length === 200 ? ' (los 200 más nuevos)' : ''}</span>
+              <span>Mostrando {plural(pedidos.length, 'pedido', 'pedidos')}</span>
               <span><i className="muestra entregado" aria-hidden="true" />Entregado</span>
               <span><i className="muestra en-camino" aria-hidden="true" />En camino</span>
               <span><i className="muestra por-enviar" aria-hidden="true" />Por enviar</span>

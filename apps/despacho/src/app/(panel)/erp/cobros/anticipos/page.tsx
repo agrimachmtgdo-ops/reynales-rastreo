@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_COBRO, leerYoVentas, num } from '@/lib/erp';
@@ -18,7 +19,7 @@ export default async function PaginaAnticipos() {
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Anticipos de clientes" /></>;
   const yo = leerYoVentas(yoCrudo);
   if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Anticipos de clientes" /></>;
-  const { data } = await supabase.rpc('erp_cobros_lista', { p_tercero: null });
+  const { data } = await completasRpc(supabase, 'erp_cobros_lista', { p_tercero: null }, { orden: ['fecha', 'numero'], primero: ['en_cartera', 'registrado'] });
   const filas = ((data ?? []) as Cobro[]).filter((c) => num(c.disponible) > 0 || (c.tipo === 'anticipo' && ['registrado', 'en_cartera'].includes(c.estado)));
   return (
     <>

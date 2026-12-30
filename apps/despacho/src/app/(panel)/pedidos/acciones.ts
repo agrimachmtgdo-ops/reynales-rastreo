@@ -7,6 +7,7 @@ import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad }
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { esPresentacion, type Plazo, type Presentacion } from '@/lib/nuevoPedido';
 import { mensajeError } from '@/lib/errores';
+import { LARGO_MOTIVO_VINCULO } from '@/lib/pedidoVinculado';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -49,6 +50,22 @@ export async function guardarPedido(id: string | null, datos: DatosPedido, prior
     if (e2) return { ok: true, id: nuevo, aviso: `El pedido se guardó, pero no la prioridad. ${mensajePrioridad(e2.message)}` };
   }
   return { ok: true, id: nuevo };
+}
+
+/**
+ * Pedido nuevo a partir de uno cancelado: se guarda junto con el vínculo, el motivo y las condiciones del anterior. `uid` es de
+ * la solicitud: un reintento o un doble clic devuelve el mismo pedido.
+ */
+export async function crearPedidoVinculado(anterior: string, uid: string, motivo: string, datos: DatosPedido, prioridad: PrioridadNueva, presentacion: Presentacion | null): Promise<ResultadoGuardar> {
+  if (motivo.trim().length < LARGO_MOTIVO_VINCULO) return { ok: false, mensaje: `Escriba por qué se crea el pedido nuevo (al menos ${LARGO_MOTIVO_VINCULO} letras).` };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('crear_pedido_vinculado', {
+    p_anterior: anterior, p_datos: { ...datos, presentacion, prioridad: prioridad.prioridad, prioridad_motivo: prioridad.motivo }, p_motivo: motivo.trim(), p_uid: uid,
+  });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) }; // control-errores: permitido (mensajeAmable termina en mensajeError)
+  revalidatePath('/pedidos');
+  revalidatePath(`/pedidos/${anterior}`);
+  return { ok: true, id: data as string };
 }
 
 /** Cambia la prioridad de despacho de un pedido (queda en su historial). */
@@ -289,6 +306,20 @@ export async function cerrarPedido(id: string, _: Resultado | null, f: FormData)
   revalidatePath('/pedidos');
   revalidatePath('/programa');
   return { ok: true, mensaje: 'Pedido cerrado con lo entregado. Los envíos que no salieron quedaron cancelados.' };
+}
+
+/** GERENCIA O ADMINISTRADOR: reabre un pedido cerrado, con motivo. Sus reservas no reviven. */
+export async function reabrirPedido(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique por qué se reabre (al menos 10 letras).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_pedido', { p_pedido: id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  revalidatePath('/programa');
+  revalidatePath('/existencias', 'layout');
+  return { ok: true, mensaje: 'Pedido reabierto. Sus reservas liberadas se reabren aparte, en Reservas.' };
 }
 
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */

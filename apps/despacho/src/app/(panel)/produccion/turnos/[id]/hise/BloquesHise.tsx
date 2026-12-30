@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
+import { textoPropio, type LotePropio } from '@/lib/calidadSalidas';
 import ConciliacionHis from '@/componentes/ConciliacionHis';
 import LotesHis from '@/componentes/LotesHis';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import DeclaracionHisExt from '@/app/planta/DeclaracionHisExt';
 import { guardarAvance } from '@/app/planta/accionesRevision';
+import RespaldosHisExt from '@/app/planta/RespaldosHisExt';
 import ResolverExcepcion from '@/app/planta/ResolverExcepcion';
 import { anularConstanciaHisExt, dictaminarHisExt, incidenciaHisExt } from '@/app/planta/accionesHisExt';
 import { dictamenHis, sinDictamen } from '@/lib/dictamenHis';
@@ -132,8 +134,11 @@ export function ConsumosHise({ v, turnoId, fecha }: { v: RevisionHise; turnoId: 
   );
 }
 
+/** Lotes de HIS-EXT del turno que puede dictaminar quien está autorizado para Calidad. */
+export const lotesPorDictaminar = (v: RevisionHise) => (v.his_ext?.dictamina ? [...new Map([...(v.his_ext.usado ?? []), ...(v.his_ext.fondo ?? [])].filter((l) => l.lote_id).map((l) => [l.lote_id!, l])).values()] : []);
+
 /** D · Declarar HIS-EXT, o pedir a quien puede el dato exacto que falta. */
-export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; turnoId: string; devolver: { href: string } | null; jefe: string | null }) {
+export function HisExtHise({ v, turnoId, devolver, jefe, propios }: { v: RevisionHise; turnoId: string; devolver: { href: string } | null; jefe: string | null; /** Lotes en los que trabajó quien mira: no los dictamina. */ propios: Map<string, LotePropio> }) {
   const h = v.his_ext;
   if (!v.his_ext_por_registro || !h) return null;
   const pend = pendienteHis(v), registrado = Number(h.registrado_kg ?? 0), silo = h.silo ?? 'HIS-EXT';
@@ -141,7 +146,7 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
   const vigente = v.constancias.find((c) => !c.anulado_en) ?? null, anuladas = v.constancias.filter((c) => c.anulado_en);
   const edita = v.opera && !v.rechaza, sin = v.avances.find((a) => a.clave === 'his_ext' && a.estado === 'sin_respaldo');
   const responde = hisSinRespuesta(v), falta = pend > 0 || responde, x = falta ? h.entrega?.excepcion : null, conIncidencia = !!h.incidencias?.some((i) => i.datos.declara);
-  const porDictaminar = h.dictamina ? [...new Map([...(h.usado ?? []), ...(h.fondo ?? [])].filter((l) => l.lote_id).map((l) => [l.lote_id!, l])).values()] : [];
+  const lotesHis = lotesPorDictaminar(v), porDictaminar = lotesHis.filter((l) => !propios.has(l.lote_id!)), suyos = lotesHis.filter((l) => propios.has(l.lote_id!));
   const estado = pend > 0 ? { texto: hisSinRespaldo(v) ? 'Sin respaldo' : 'Por declarar', clase: 'rojo' } : vigente ? { texto: 'Declarado', clase: 'verde' } : registrado > 0 ? { texto: 'Declarado', clase: 'verde' } : conIncidencia ? { texto: 'Con incidencia', clase: 'ambar' } : responde ? { texto: 'Falta responder', clase: 'rojo' } : { texto: 'Sin saldo por declarar', clase: 'gris' };
   return (
     <section className={`rv-tarjeta hs-his${falta ? ' pendiente' : ''}`} id="his-ext" aria-labelledby="hs-d">
@@ -154,6 +159,7 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
       {(h.usado?.length ?? 0) > 0 && <LotesHis lotes={h.usado!} titulo="Lotes que usó este turno" />}
       {sinDictamen(h.usado).length > 0 && <p className="rv-alerta-linea ambar">{sinDictamen(h.usado).map((l) => l.lote).join(', ')}: {sinDictamen(h.usado).every((l) => l.posterior) ? 'Calidad decidió después de que se usó.' : 'se usó sin que Calidad lo revisara antes.'} Queda a la vista aunque el lote se libere después.</p>}
       {!vigente && registrado > 0 && <p>Declarado hasta ahora: <strong>{kg1(registrado)}</strong>.</p>}
+      <RespaldosHisExt turnoId={turnoId} r={h.respaldo} aviso="rv-alerta-linea ambar" />
       {falta && edita && <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={silo} saldoKg={Number(h.saldo_kg ?? 0)} registradoKg={registrado} avanza={v.avanza} borrador={borradorHis(v)} />}
       {falta && !edita && (
         <div className="hs-pedir">
@@ -183,6 +189,7 @@ export function HisExtHise({ v, turnoId, devolver, jefe }: { v: RevisionHise; tu
             <label>Descripción *<textarea name="nota" rows={2} required minLength={20} maxLength={500} /></label>
           </FormularioAccion></details>
       )}
+      {suyos.map((l) => <p key={l.lote_id} className="rv-alerta-linea ambar no-imprimir"><strong>{l.lote}:</strong> {textoPropio(propios.get(l.lote_id!)!, 'dictaminar')}</p>)}
       {porDictaminar.length > 0 && (
         <details className="rv-ayuda no-imprimir"><summary>Dictamen de Calidad de un lote de HIS-EXT</summary>
           <FormularioAccion accion={dictaminarHisExt.bind(null, turnoId)} boton="Guardar dictamen" claseBoton="boton secundario" clase="hs-form">

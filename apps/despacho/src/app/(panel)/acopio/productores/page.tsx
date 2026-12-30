@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import ImportarProductores from '@/componentes/ImportarProductores';
 import { importarProductores, revisarProductores } from '../acciones';
@@ -32,9 +33,9 @@ export default async function PaginaProductores({ searchParams }: { searchParams
       </>
     );
   }
-  const { data, error } = await supabase.from('proveedores')
+  const { data, error } = await completas((d, h) => supabase.from('proveedores')
     .select('id, codigo, nombre, documento, zona, municipio, telefono, activo, proveedores_tipos!inner(tipo_id)')
-    .eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').limit(5000);
+    .eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').order('id').range(d, h));
   const q = (sp.q ?? '').trim().toLowerCase();
   const todos = (data ?? []) as unknown as Productor[];
   const lista = q ? todos.filter((p) => `${p.codigo} ${p.nombre} ${p.documento ?? ''} ${p.zona ?? ''} ${p.municipio ?? ''}`.toLowerCase().includes(q)) : todos;

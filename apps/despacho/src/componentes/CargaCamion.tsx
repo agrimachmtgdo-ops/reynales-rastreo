@@ -9,6 +9,10 @@ import {
   type LoteCamion,
 } from '@/lib/lotes';
 import { cargarInventario, guardarLote, quitarLote, registrarBalanza } from '@/app/(panel)/misiones/acciones';
+import AvisoContado from './AvisoContado';
+import type { ContadoRechazado } from '@/lib/contadoImpago';
+import AvisoLotes from './AvisoLotes';
+import type { LotePorCargar } from '@/lib/calidadSalidas';
 import CargarDesdeInventario, { type LoteDisponible } from './CargarDesdeInventario';
 
 interface CamionCarga {
@@ -39,7 +43,7 @@ export default function CargaCamion({
   /** Abre el bloque (pantalla de almacén). */
   abierto?: boolean;
   /** B3: lotes con saldo para cargar desde el inventario. */
-  inventario?: { lotes: LoteDisponible[]; bloqueo: boolean; hoy: string; delPedido?: string[] };
+  inventario?: { lotes: LoteDisponible[]; bloqueo: boolean; hoy: string; delPedido?: string[]; calidad?: LotePorCargar[] | null; ultimos?: Record<string, number> | null; contado?: ContadoRechazado };
 }) {
   const comparacion = compararLotesBalanza(camion.kg_lotes, camion.toneladas_cargadas, tolerancia);
   const sinLotes = salioSinLotes(camion);
@@ -111,10 +115,12 @@ export default function CargaCamion({
         </table></div>
       )}
 
+      {inventario?.calidad && <AvisoLotes titulo={inventario.calidad.some((l) => l.cargado && l.impide) ? 'Ya cargado sin liberar por Calidad: así no puede salir' : 'Ya cargado sin liberar por Calidad: consulte antes de dar salida'} objeciones={inventario.calidad.filter((l) => l.cargado)} excepcion={`/existencias/excepciones?camion=${camion.id}`} />}
+      <AvisoContado venta={inventario?.contado} />
       {puedeEditar && inventario && camion.etapa !== 'cancelado' && (
         <details className="agregar agregar-carga no-imprimir" open={lotes.length === 0 && camion.etapa === 'programado'}>
           <summary>Cargar lote del inventario</summary>
-          <CargarDesdeInventario lotes={inventario.lotes} delPedido={inventario.delPedido ?? []} bloqueo={inventario.bloqueo} hoy={inventario.hoy}
+          <CargarDesdeInventario lotes={inventario.lotes} delPedido={inventario.delPedido ?? []} bloqueo={inventario.bloqueo} calidad={inventario.calidad} excepcion={`/existencias/excepciones?camion=${camion.id}`} hoy={inventario.hoy} ultimos={inventario.ultimos ?? null}
             cargar={cargarInventario.bind(null, camion.id, misionId)} />
         </details>
       )}

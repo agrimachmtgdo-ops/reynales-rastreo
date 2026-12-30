@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { estadoCalidad, saldos, tablaSaldos, tablaTerminados, tablaUbicaciones, totalKg, ubicaciones } from '../src/lib/panel/almacen.ts';
 import { alCorte, anotar, abrirConteo, aprobar, brutos, conciliar, dentro, diferencia, discrepan, marcar, neto, practicaNueva, CAUSAS, PREVIOS } from '../src/lib/panel/conteoFisico.ts';
-import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, colaCalidad, cursoInv, dimensiones, horizontes, indicadoresInv, leerAccesoInv, marchaInv, prueba, respuestaCalidad, resumenInv, seccionesInv, seccionesInvTodas, valorizar } from '../src/lib/panel/inventarios.ts';
+import { ACCESOS_INV, PARTES_INV, asuntosInv, capacidadInv, cierresInv, colaCalidad, cursoInv, dimensiones, indicadoresInv, leerAccesoInv, marchaInv, prueba, respuestaCalidad, terminadosPT, resumenInv, seccionesInv, seccionesInvTodas, valorizar } from '../src/lib/panel/inventarios.ts';
 import { llenado, textoLlenado } from '../src/lib/panel/capacidad.ts';
 import { disponibles, escalera } from '../src/lib/panel/inventario.ts';
 import type { Seccion } from '../src/lib/panel/modelo.ts';
+import { TRAMOS_PT, proyectar, topeDe } from '../src/lib/panel/terminadosInv.ts';
 import { almacenFicticio } from './apoyo/almacenFicticio.ts';
 
 const HOY = '2027-03-10', x = almacenFicticio(HOY), d = x.panel(), inv = x.inventario, a = x.almacen, ir = (v: string) => v;
@@ -26,13 +27,13 @@ test('01.03: una carga ya descontada, una reserva anulada y un pedido sin produc
   const anulada = inv.existencias!.map((e) => (e.codigo === 'EJ-S1' ? { ...e, reservado_kg: 0, disponible_kg: 19000 } : e));
   assert.equal(libre(anulada, inv.compromisos!), 9000, 'al anular la reserva sus 4.000 kg vuelven');
   assert.equal(libre(inv.existencias!, inv.compromisos!.slice(0, 2)), 5000, 'un pedido sin producto no resta lo que no existe');
-  const f = horizontes(inv.compromisos!, HOY, inv);
-  assert.deepEqual(f.map((h) => [h.hasta, h.pide, h.liberar, h.producir]), [[7, 14000, 0, 0], [15, 28000, 8000, 0], [30, 48000, 8000, 5000]], 'cada horizonte incluye al anterior');
-  for (const h of f) assert.equal(h.sacos + h.envasar + h.liberar + h.producir, h.pide, 'lo que falta y lo que hay explican lo que piden');
+  const f = terminadosPT(d)!.filas[0]!, h = TRAMOS_PT.map((y) => proyectar(f, { desde: HOY, hasta: topeDe(HOY, y.dias), libera: null, acepta: 0 }));
+  assert.deepEqual(h.map((y) => [y.acumulado, y.espera, y.producir]), [[0, 0, 0], [14000, 0, 0], [20000, 0, 0], [72000, 12000, 8000]], 'cada plazo empieza hoy e incluye a los más cortos');
+  for (const y of h) assert.equal(y.preparado + y.envasar + y.espera + y.producir, y.acumulado, 'lo que falta y lo que hay explican lo que piden');
 });
-test('01.03: un pedido vencido entra en todos los horizontes', () => {
-  const f = horizontes([{ ...inv.compromisos![0]!, fecha: '2027-03-01' }], HOY, inv);
-  assert.deepEqual(f.map((h) => h.pide), [14000, 14000, 14000]);
+test('01.03: un pedido vencido entra en todos los plazos, aparte de lo que vence en ellos', () => {
+  const vence = { ...d, inventario: { ...inv, compromisos: [{ ...inv.compromisos![0]!, fecha: '2027-03-01' }] } } as typeof d, f = terminadosPT(vence)!.filas[0]!;
+  for (const y of TRAMOS_PT) { const p = proyectar(f, { desde: HOY, hasta: topeDe(HOY, y.dias), libera: null, acepta: 0 }); assert.deepEqual([p.anterior, p.tramo, p.acumulado], [14000, 0, 14000]); }
 });
 test('01.03: los silos no compensan un exceso con el espacio de otro, y el llenado neto puede no existir', () => {
   const us = ubicaciones(a, inv), s1 = us.find((u) => u.codigo === 'SILO-1')!, s2 = us.find((u) => u.codigo === 'SILO-2')!, c = capacidadInv({ ...d, planta: null })!;
@@ -147,12 +148,12 @@ test('01.03: el servidor comprueba el conteo antes de leer lotes, y nada de esto
   const lee = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), s = lee('lib/panel/panelServidor.ts'), p = lee('app/(panel)/inicio/page.tsx');
   assert.match(s, /saldosOcultos\(\{ silos: await silos\(\), cuenta: puedeContar\(permisos\) \}\) \? null : leerAlmacen/); assert.match(s, /p\.operaPlanta \|\| p\.registraLotes/);
   assert.match(p, /!saldosOcultos\(d\.inventario\) \? await buscarCadena/);
-  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'lib/panel/terminadosInv.ts', 'app/(panel)/inicio/TerminadosInv.tsx', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
-  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'exi_lote', 'exi_politica_ver', 'exi_reservas_lista', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
+  for (const f of ['lib/panel/inventariosServidor.ts', 'lib/panel/inventarios.ts', 'lib/panel/almacen.ts', 'lib/panel/conteoFisico.ts', 'lib/panel/resumenInv.ts', 'lib/panel/reglasInv.ts', 'lib/panel/terminadosInv.ts', 'lib/panel/repartoPT.ts', 'lib/panel/rotacionPT.ts', 'lib/panel/tablasPT.ts', 'app/(panel)/inicio/excel/terminados/route.ts', 'app/(panel)/inicio/TerminadosInv.tsx', 'app/(panel)/inicio/Inventarios.tsx', 'app/(panel)/inicio/ResumenInv.tsx', 'app/(panel)/inicio/Practica.tsx']) assert.doesNotMatch(lee(f), /\.(insert|update|upsert)\(|\.delete\(\)|'use server'|fetch\(|localStorage|registrar_|_guardar|_abrir|_anotar'|_terminar/, `${f} no debe escribir`);
+  assert.deepEqual([...new Set([...lee('lib/panel/inventariosServidor.ts').matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))].sort(), ['conteo_corte_ver', 'erp_facturacion', 'exi_lote', 'exi_politica_ver', 'exi_reservas_lista', 'exi_retenciones_lista', 'trazabilidad_lote'], 'solo funciones de lectura');
 });
 test('01.03: diez accesos, cada uno lee lo suyo y el informe los lleva sin repetir la búsqueda', () => {
   assert.equal(ACCESOS_INV.length, 10); assert.equal(leerAccesoInv('nada'), 'resumen'); assert.equal(leerAccesoInv('silos'), 'silos');
-  assert.ok(!PARTES_INV.compromisos.includes('almacen') && !PARTES_INV.terminados.includes('valor') && PARTES_INV.resumen.includes('valor'), 'desde la revisión 2 el Resumen muestra el valor parcial');
+  assert.ok(['almacen', 'calidad', 'terminados'].every((q) => PARTES_INV.compromisos.includes(q as never) && PARTES_INV.terminados.includes(q as never)), 'Compromisos y Terminados leen lo mismo'); assert.ok(!PARTES_INV.compromisos.includes('valor') && !PARTES_INV.terminados.includes('valor') && PARTES_INV.resumen.includes('valor'), 'desde la revisión 2 el Resumen muestra el valor parcial');
   const ss = seccionesInvTodas(d); assert.ok(!ss.some((s) => /Trazabilidad/.test(s.titulo) && !/Confianza/.test(s.titulo))); assert.equal(new Set(ss.map((s) => s.titulo)).size, ss.length, 'ningún título se repite');
   for (const y of ACCESOS_INV) for (const s of seccionesInv(y.id, d)) for (const t of s.tablas ?? []) for (const f of t.filas) assert.equal(f.length, t.columnas.length, `${y.id}, ${t.id}: una fila no tiene todas sus columnas`);
   assert.doesNotMatch(JSON.stringify(ACCESOS_INV.map((y) => seccionesInv(y.id, d))), /undefined|NaN|\[object/);

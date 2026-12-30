@@ -1,5 +1,6 @@
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -29,7 +30,7 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
   const mes = sp.mes && rangoMes(sp.mes) ? sp.mes : hoy.slice(0, 7);
   const { desde, hasta } = rangoMes(mes)!;
   const [{ data: lib, error }, { data: pend }, { data: pf }] = await Promise.all([
-    supabase.rpc('libro_ventas', { p_desde: desde, p_hasta: hasta }),
+    completas((d, h) => supabase.rpc('libro_ventas', { p_desde: desde, p_hasta: hasta }).order('fecha').order('tipo').order('numero').order('id').range(d, h)),
     supabase.from('ventas_documentos').select('id').eq('estado', 'por_aprobar').limit(1),
     supabase.rpc('ventas_por_facturar'),
   ]);
@@ -41,7 +42,7 @@ export default async function PaginaLibroVentas({ searchParams }: { searchParams
   // Las notas por aprobar pueden ser de otro mes: se buscan aparte.
   let porAprobar = filas.filter((d) => d.tipo === 'nota_credito' && d.estado === 'por_aprobar');
   if ((pend ?? []).length && !porAprobar.length) {
-    const { data: todas } = await supabase.rpc('libro_ventas', { p_desde: '2000-01-01', p_hasta: hoy });
+    const { data: todas } = await completas((d, h) => supabase.rpc('libro_ventas', { p_desde: '2000-01-01', p_hasta: hoy }).order('fecha').order('tipo').order('numero').order('id').range(d, h));
     porAprobar = leerLibro(todas).filter((d) => d.tipo === 'nota_credito' && d.estado === 'por_aprobar');
   }
   const sinFactura = ((pf ?? []) as PorFacturar[]).map((x) => ({ ...x, por_facturar: Number(x.por_facturar), despachado: Number(x.despachado), toneladas: Number(x.toneladas) }));

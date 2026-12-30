@@ -1,19 +1,24 @@
+import { randomUUID } from 'node:crypto';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import FormularioPedido from '@/componentes/FormularioPedido';
 import { opcionesPedido, permisosPedidos } from '@/lib/pedidosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cotizacionesLibres, type CotizacionAprobada, type PedidoAbierto } from '@/lib/nuevoPedido';
+import { completas, completasDe } from '@/lib/paginar';
+import { leerVinculos } from '@/lib/pedidoVinculado';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PaginaNuevoPedido() {
+export default async function PaginaNuevoPedido({ searchParams }: { searchParams: Promise<{ desde?: string }> }) {
   const { puedeCargar } = await permisosPedidos();
   if (!puedeCargar) {
     return <><AvisoLectura /><section className="tarjeta"><h1>Nuevo pedido</h1><p>Solo el administrador o un comercial cargan pedidos.</p><Link href="/pedidos">Volver a pedidos</Link></section></>;
   }
+  const { desde } = await searchParams;
   const supabase = await crearClienteServidor();
+  if (desde) return <DesdeCancelado id={desde} supabase={supabase} />;
   const [{ clientes, ubicaciones, productos }, { data: recientes }, { data: abiertos }, { data: aprobadas }] = await Promise.all([
     opcionesPedido(),
     // Último pedido de cada cliente: para sugerir producto, destino e Incoterm al elegirlo.
@@ -23,9 +28,9 @@ export default async function PaginaNuevoPedido() {
     supabase.from('pedidos').select('id, codigo, cliente_id, producto, toneladas, envios:programa_envios(toneladas, estado)')
       .in('estado', ['borrador', 'confirmado', 'en_ejecucion']).is('cerrado_en', null).limit(500),
     // Cotizaciones aprobadas (logística no las ve: queda vacío). Se ofrecen las que aún no tienen pedido.
-    supabase.from('cotizaciones')
+    completas((d, h) => supabase.from('cotizaciones')
       .select('id, anio, numero, version, cliente_id, incoterm, lugar_id, despacho_desde, despacho_hasta, pedido_id, lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, ciudad, pais), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, presentacion, pedido_id, producto:productos(nombre))')
-      .eq('estado', 'aprobada').order('anio', { ascending: false }).order('numero', { ascending: false }).limit(200),
+      .eq('estado', 'aprobada').order('anio', { ascending: false }).order('numero', { ascending: false }).order('id').range(d, h)),
   ]);
   type FilaCot = {
     id: string; anio: number | null; numero: number | null; version: number; cliente_id: string; incoterm: string; lugar_id: string | null;
@@ -35,7 +40,7 @@ export default async function PaginaNuevoPedido() {
   };
   const filas = (aprobadas ?? []) as unknown as FilaCot[];
   const idsPedido = [...new Set(filas.flatMap((c) => [c.pedido_id, ...c.lineas.map((l) => l.pedido_id)]).filter((x): x is string => !!x))];
-  const { data: estados } = idsPedido.length ? await supabase.from('pedidos').select('id, estado').in('id', idsPedido) : { data: [] };
+  const { data: estados } = await completasDe(idsPedido, (grupo, d, h) => supabase.from('pedidos').select('id, estado').in('id', grupo).order('id').range(d, h));
   const estadoDe = new Map(((estados ?? []) as { id: string; estado: string }[]).map((x) => [x.id, x.estado]));
   // Un pedido que no se ve (sin permiso) cuenta como vivo: no se ofrece generar otro.
   const est = (idp: string | null) => (idp ? estadoDe.get(idp) ?? 'desconocido' : null);
@@ -64,6 +69,45 @@ export default async function PaginaNuevoPedido() {
       {clientes.length === 0
         ? <section className="tarjeta"><p>No tiene clientes disponibles. Pida al administrador que le asigne clientes en Catálogos → Clientes.</p></section>
         : <FormularioPedido id={null} clientes={clientes} ubicaciones={ubicaciones} productos={productos} ultimos={ultimos} abiertos={(abiertos ?? []) as PedidoAbierto[]} cotizaciones={cotizaciones} />}
+    </div>
+    </>
+  );
+}
+
+/** El mismo formulario, con los datos del pedido cancelado. La fecha y el motivo se piden siempre. */
+async function DesdeCancelado({ id, supabase }: { id: string; supabase: Awaited<ReturnType<typeof crearClienteServidor>> }) {
+  const [{ clientes, ubicaciones, productos }, { data: p }, { data: datos, error }, { data: condiciones }] = await Promise.all([
+    opcionesPedido(),
+    supabase.from('pedidos').select('id, codigo, estado, cliente_id, orden_compra, producto, toneladas, destino_id, incoterm, notas, presentacion, motivo_cancelacion').eq('id', id).maybeSingle(),
+    supabase.rpc('pedido_vinculos', { p_pedido: id }),
+    supabase.from('condiciones_pedido').select('pedido_id').eq('pedido_id', id).maybeSingle(),
+  ]);
+  const v = leerVinculos(datos);
+  if (!p || !v?.puede) {
+    const reemplazo = v?.nuevos.find((n) => n.estado !== 'cancelado');
+    return (
+      <><AvisoLectura /><section className="tarjeta"><h1>Nuevo pedido</h1>
+        <p>{!p ? 'No existe ese pedido o no tiene permiso para verlo.' : error ? 'Esta función todavía no está habilitada. Avise al administrador del sistema.'
+          : p.estado !== 'cancelado' ? `${p.codigo} no está cancelado: siga trabajando en ese pedido.`
+          : reemplazo ? <>{p.codigo} ya tiene un pedido nuevo: <Link href={`/pedidos/${reemplazo.id}`}>{reemplazo.codigo}</Link>.</>
+          : `Solo el administrador o el comercial del cliente crean un pedido a partir de ${p.codigo}.`}</p>
+        <Link href={p ? `/pedidos/${p.id}` : '/pedidos'}>{p ? `Volver a ${p.codigo}` : 'Volver a pedidos'}</Link></section></>
+    );
+  }
+  return (
+    <>
+    <AvisoLectura />
+    <div className="pagina-formulario-pedido">
+      <div className="cabecera-pagina">
+        <div>
+          <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href={`/pedidos/${p.id}`}>{p.codigo}</Link> › Pedido nuevo</p>
+          <h1>Nuevo pedido a partir de {p.codigo}</h1>
+          <p className="ayuda">El pedido cancelado no cambia. El nuevo se guarda como borrador y los dos quedan vinculados.</p>
+        </div>
+      </div>
+      <FormularioPedido id={null} clientes={clientes} ubicaciones={ubicaciones} productos={productos} presentacionInicial={p.presentacion}
+        inicial={{ cliente_id: p.cliente_id, orden_compra: p.orden_compra, producto: p.producto, toneladas: v.pendiente_t || undefined, destino_id: p.destino_id, incoterm: p.incoterm, notas: p.notas }}
+        anterior={{ id: p.id, codigo: p.codigo, toneladas: Number(p.toneladas), pendiente: v.pendiente_t, cancelado: p.motivo_cancelacion, conCondiciones: !!condiciones, uid: randomUUID() }} />
     </div>
     </>
   );

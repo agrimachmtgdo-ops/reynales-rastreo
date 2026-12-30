@@ -27,6 +27,9 @@ import PagosPedido from '@/componentes/PagosPedido';
 import CreditoPedido from '@/componentes/CreditoPedido';
 import RegularizacionPedido from './RegularizacionPedido';
 import SituacionPedido from './SituacionPedido';
+import VinculosDelPedido from './VinculosDelPedido';
+import { leerVinculos } from '@/lib/pedidoVinculado';
+import ReaperturaPedido, { type Reaperturas } from './ReaperturaPedido';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,9 +79,13 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const textoUltimoCambio = ultimoCambio
     ? `Último cambio: ${nombreCorto(ultimoCambio.anterior)} → ${nombreCorto(ultimoCambio.nueva)} · ${ultimoCambio.usuario_nombre ?? 'sin nombre'} · ${formatoHora(ultimoCambio.creado_en)}`
     : 'Sin cambios de prioridad desde que se creó el pedido.';
-  const [{ data: puede }, { data: programa }] = await Promise.all([
+  const [{ data: puede }, { data: programa }, { data: reaperturas }, { data: vinculos }] = await Promise.all([
     supabase.rpc('puede_editar_pedidos', { p_cliente: p.cliente_id }),
     supabase.rpc('puede_programar', { p_cliente: p.cliente_id }),
+    // Una base sin 20280821000100 no la tiene: queda vacío y no se ofrece reabrir.
+    supabase.rpc('pedido_reaperturas', { p_pedido: id }),
+    // Ni una sin 20280827000200: no se ofrece crear uno a partir del cancelado.
+    supabase.rpc('pedido_vinculos', { p_pedido: id }),
   ]);
   const todos = [...((p.envios ?? []) as EnvioPedido[])].sort((a, b) => a.numero - b.numero);
   const planificados = todos.filter((e) => e.estado === 'planificado');
@@ -324,6 +331,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         </p>
         {p.notas && <p><strong>Notas:</strong> {p.notas}</p>}
         {p.estado === 'cancelado' && p.motivo_cancelacion && <div className="mensaje-error">Cancelado: {p.motivo_cancelacion}</div>}
+        <VinculosDelPedido id={id} cancelado={p.estado === 'cancelado'} datos={leerVinculos(vinculos)} />
         {p.cerrado_en && (
           <div className="aviso-cerrado" role="status">
             Cerrado con lo entregado el {formatoHora(p.cerrado_en)} · {nombreCausa(p.cierre_motivo ?? '')}{p.cierre_nota ? ` · ${p.cierre_nota}` : ''}
@@ -579,6 +587,8 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           )}
       </section>
 
+      <ReaperturaPedido id={id} codigo={p.codigo} cerrado={p.estado === 'cumplido' || (!!p.cerrado_en && p.estado !== 'cancelado')} datos={reaperturas as Reaperturas | null} />
+
       {(editable || puedeCerrar) && (p.estado === 'borrador' || abierto) && (
         <section className="tarjeta seccion-cerrar-pedido" aria-labelledby="titulo-cambiar-pedido">
           <h2 id="titulo-cambiar-pedido">Ajustar, cerrar o cancelar el pedido</h2>
@@ -609,7 +619,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                 <>
                   <p className="ayuda">El pedido queda cerrado con {formatoToneladas(enviadas)} despachadas. Los envíos que no salieron se cancelan y el saldo de {formatoToneladas(saldoPedido)} no se despacha.</p>
                   <FormularioAccion accion={cerrarPedido.bind(null, id)} boton="Cerrar pedido" claseBoton="boton peligro"
-                    confirmar={`Se cerrará ${p.codigo} con lo entregado y se cancelarán sus envíos pendientes. No se puede deshacer. ¿Continuar?`}>
+                    confirmar={`Se cerrará ${p.codigo} con lo entregado y se cancelarán sus envíos pendientes. ${reaperturas ? 'Después, solo gerencia o el administrador puede reabrirlo, con motivo.' : 'No se puede deshacer.'} ¿Continuar?`}>
                     <label>Motivo <Req /><select name="motivo" required defaultValue=""><option value="" disabled>Seleccione…</option>
                       {MOTIVOS_CIERRE.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
                     <label>Nota<input name="nota" maxLength={500} placeholder="Ej. el cliente confirmó por correo que no necesita el saldo" /></label>

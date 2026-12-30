@@ -17,10 +17,14 @@ export const etiquetaFaltaCarga = (faltan: FaltaCarga[]): string => `Falta ${fal
 
 /** Lo que le falta a cada pedido; los que no tienen nada pendiente no aparecen. Sin la migración, ninguno. */
 export async function leerFaltaCarga(supabase: Cliente, ids: string[]): Promise<Map<string, FaltaCarga[]>> {
-  if (!ids.length) return new Map();
-  const { data, error } = await supabase.rpc('pedidos_faltan_carga', { p_pedidos: ids });
-  if (error || !Array.isArray(data)) return new Map();
-  return new Map((data as { pedido_id: string; faltan: unknown }[]).map((x) => [x.pedido_id, soloFaltas(x.faltan)]));
+  const r = new Map<string, FaltaCarga[]>();
+  // De a 500: la base entrega hasta 1.000 filas por consulta y cortaría la lista sin avisar.
+  for (let i = 0; i < ids.length; i += 500) {
+    const { data, error } = await supabase.rpc('pedidos_faltan_carga', { p_pedidos: ids.slice(i, i + 500) });
+    if (error || !Array.isArray(data)) return new Map();
+    for (const x of data as { pedido_id: string; faltan: unknown }[]) r.set(x.pedido_id, soloFaltas(x.faltan));
+  }
+  return r;
 }
 
 /** Estado de un camión a partir de lo que devuelve la base (camion_documentos_carga o el control de salida). */

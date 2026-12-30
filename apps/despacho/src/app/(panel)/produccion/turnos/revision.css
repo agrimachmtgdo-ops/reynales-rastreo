@@ -202,12 +202,16 @@
   .rv-pagina .boton, .rv-tabs a, .rv-tabs button, .rv-menu > summary { min-height: var(--a40, 40px); }
   .rv-pagina input, .rv-pagina select, .rv-pagina textarea { min-height: var(--a44, 44px); font-size: var(--t16, 16px); }
   .rv-lista .rp-cabecera h1 { font-size: var(--t18, 18px); line-height: 24px; }
+  /* Cuatro estados no caben en una línea: pasan abajo, para que el elegido siempre se vea. */
+  .rv-lista .t4-pestanas { flex-wrap: wrap; }
 }
 
 /* Lista de turnos en computadora: seis columnas que caben en 1280 px con el menú lateral. */
 .rv-lista .rp-cabecera h1, .t4-pagina .rp-cabecera h1 { font-size: var(--t22, 22px); line-height: 28px; }
 @media (min-width: 1101px) {
-  .rv-lista .t4-fila { grid-template-columns: minmax(170px, 1.6fr) repeat(6, minmax(60px, .7fr)) minmax(150px, 1.2fr); gap: 8px; padding: 8px var(--e12, 12px); }
+  .rv-lista .t4-fila { grid-template-columns: minmax(150px, 1.6fr) repeat(2, minmax(76px, .7fr)) repeat(3, minmax(54px, .7fr)) minmax(118px, .9fr) minmax(150px, 1.2fr); gap: 8px; padding: 8px var(--e12, 12px); }
+  /* La barra de la línea va en el margen de la fila: a 20 px tapaba la primera letra del turno. */
+  .rv-lista .t4-nombre::before { left: 12px; }
   .rv-lista .t4-panel { overflow-x: auto; }
 }
 summary:focus-visible { outline: 3px solid var(--foco, #1d6b3a); outline-offset: 2px; }

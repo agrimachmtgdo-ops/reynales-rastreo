@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -96,9 +97,9 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     // La semana de una tarjeta se recorta al período, igual que la tarjeta.
     const semana = sem ? rangoSemana(sem) : null;
     const rango = semana ? { desde: semana.desde > desde ? semana.desde : desde, hasta: semana.hasta < hasta ? semana.hasta : hasta } : { desde, hasta };
-    const { data } = await supabase.rpc('wa_tablero_casos', {
+    const { data } = await completas((d, h) => supabase.rpc('wa_tablero_casos', {
       p_desde: rango.desde, p_hasta: rango.hasta, p_responsable: persona && persona !== 'sin' ? persona : null, p_cifra: cifra,
-    });
+    }).order('abierta_en', { ascending: false }).order('id').range(d, h));
     // C8: mismos filtros que la cifra del embudo (producto y país, con la misma regla de vacíos).
     casos = filtrarCasos((data ?? []) as Caso[], { persona, producto, pais });
     if (sinRespuesta) casos = casos.filter((c) => !c.primera_respuesta_en);

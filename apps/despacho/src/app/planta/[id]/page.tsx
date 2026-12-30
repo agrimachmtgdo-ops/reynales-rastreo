@@ -2,13 +2,16 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { horarioTurno, kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
+import { enCorreccion, horarioTurno, kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
 import { ASISTENCIA, ROL, hhTexto, type FilaPersonal, type OpcionesPersonal } from '@/lib/personalTurno';
 import CamposPersonal from '../CamposPersonal';
 import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
 import SeccionBorrador from '../SeccionBorrador';
+import TarjetaCancelar, { cargarCancelar } from '../TarjetaCancelar';
+import { ofreceCancelar } from '@/lib/turnoCancelar';
+import { cargarOperacion } from '../operacion/cargar';
 import type { BorradorTurno } from '@/lib/borradorMermas';
 
 export const dynamic = 'force-dynamic';
@@ -20,13 +23,14 @@ type Fila = { etapa_id: string; kg: number };
  * tipos de registro y lo registrado. T0: aviso amarillo desde 15 min después de la hora de fin; vencido a las 2 h.
  * T1b: producto en proceso al abrir (por etapa); si no se anota, vale lo que dejó el turno anterior al cerrar.
  */
-export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; personal?: string }> }) {
+export default async function PaginaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; personal?: string; cancelar?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   const [datos, { data: permisos }] = await Promise.all([cargarTurno(supabase, id), consultarPermisos(supabase)]);
   const t = datos.t;
 
+  const operacion = await cargarOperacion(supabase, id, t.linea_id);
   let extra: React.ReactNode = null;
   // J2a: equipo y horas del turno (se corrige mientras el turno no esté aprobado).
   const [{ data: pt }, { data: op }, { data: bm }] = await Promise.all([
@@ -40,7 +44,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
   const opciones = op as OpcionesPersonal | null;
   const horario = horarioTurno(t);
   const seccionPersonal = personal ? (
-    <details className="pl-apertura" id="equipo" open={!!sp.personal || (personal.filas.length === 0 && !!opciones)}>
+    <details className="pl-apertura" id="equipo" open={!!sp.personal || (!operacion && personal.filas.length === 0 && !!opciones)}>
       <summary>Equipo y horas
         <small>{personal.filas.length
           ? `${personal.equipo?.nombre ?? 'Sin equipo'} · ${personal.personas} ${personal.personas === 1 ? 'persona' : 'personas'} · ${hhTexto(Number(personal.horas_hombre))}`
@@ -50,6 +54,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       {opciones && horario ? (
         <FormularioAccion accion={guardarPersonalTurno.bind(null, id)} boton="Guardar equipo y horas" claseBoton="boton secundario">
           <CamposPersonal opciones={opciones} fijo={horario} iniciales={personal.filas} equipoInicial={personal.equipo?.id ?? null} />
+          {t.estado === 'cerrado' && !enCorreccion(t) && <label>Motivo de la corrección *<input name="motivo_personal" required minLength={10} maxLength={300} autoComplete="off" /><small className="ayuda">El turno ya se entregó con firma: queda el dato anterior, su nombre y este motivo.</small></label>}
         </FormularioAccion>
       ) : (
         <ul className="jt-lista">{personal.filas.map((f) => (
@@ -58,7 +63,8 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       )}
     </details>
   ) : null;
-  if (turnoAdmiteEventos(t)) {
+  // Con la operación de turno encendida, el producto en proceso se declara por etapa en su propia sección.
+  if (!operacion && turnoAdmiteEventos(t)) {
     const [etapas, { data: ape }, { data: prev }] = await Promise.all([
       etapasEnProceso(supabase, t.linea_id),
       supabase.from('en_proceso_turno').select('etapa_id, kg').eq('turno_id', id).eq('momento', 'apertura'),
@@ -89,5 +95,9 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       );
     }
   }
-  return <><AvisoLectura /><MarcoTurno datos={datos} activo="inicio" ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
+  const cv = await cargarCancelar(supabase, id, t.estado, permisos);
+  const cancelar = ofreceCancelar(t.estado, cv) ? {
+    tarjeta: sp.cancelar === '1' ? <TarjetaCancelar turnoId={id} nombre={`${t.linea?.nombre ?? ''} · ${t.turno?.nombre?.split(' - ')[0] ?? ''}`} fecha={t.fecha} v={cv} volver={`/planta/${id}`} registrado={`/planta/${id}#registrado`} abierto={t.estado === 'abierto'} /> : null,
+  } : undefined;
+  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" operacion={operacion} ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
 }

@@ -1,5 +1,9 @@
+import AvisoContado from '@/componentes/AvisoContado';
+import { leerContadoRechazados } from '@/lib/contadoImpagoServidor';
+import AutorizarContado from './AutorizarContado';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_VENTA, FLETES_VENTA, FORMAS_PAGO_VENTA, kilos, leerYoVentas, num, origenFactura } from '@/lib/erp';
@@ -45,8 +49,8 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Ventas y facturas" /></>;
   const yo = leerYoVentas(yoCrudo);
   if (!yo.ve) return <><AvisoLectura /><SinAcceso titulo="Ventas y facturas" /></>;
-  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR, pedidosR, ciclosR] = await Promise.all([
-    supabase.rpc('erp_ventas_lista', { p_estado: null }),
+  const [{ data: vData }, camionesR, facturasR, tercerosR, productosR, porFirmarR, pedidosR, ciclosR, rechazados] = await Promise.all([
+    completasRpc(supabase, 'erp_ventas_lista', { p_estado: null }, { primero: ['registrada', 'aprobada'] }),
     yo.factura ? supabase.rpc('erp_camiones_por_facturar') : Promise.resolve({ data: [] }),
     supabase.rpc('erp_facturas_lista', { p_tercero: null, p_abiertas: false }),
     yo.vende ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
@@ -57,7 +61,9 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
     // F3: pedidos sin venta, para vincularlos (sin la migración falla y no se ofrece).
     yo.vende ? supabase.rpc('erp_pedidos_sin_venta', { p_tercero: null }) : Promise.resolve({ data: [] }),
     supabase.rpc('erp_ciclo_lista'),
+    leerContadoRechazados(supabase),
   ]);
+  const rechazada = new Map(rechazados.map((c) => [c.id, c]));
   const puedoAprobar = new Set(((porFirmarR.data ?? []) as { clase: string; id: string; puedo_aprobar: boolean }[])
     .filter((p) => p.clase === 'venta' && p.puedo_aprobar).map((p) => p.id));
   const todas = (vData ?? []) as Venta[];
@@ -260,6 +266,13 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
+      {ventas.filter((v) => rechazada.has(v.id)).map((v) => (
+        <section key={v.id} className="erp-tarjeta" aria-label={`V-${v.numero}: cobro rechazado`}>
+          <div className="erp-tarjeta-cabeza"><h2>V-{v.numero} · {v.cliente}</h2></div>
+          <AvisoContado venta={rechazada.get(v.id)}><AutorizarContado venta={rechazada.get(v.id)!} volver={RUTA} /></AvisoContado>
+        </section>
+      ))}
+
       <section className="erp-tarjeta erp-tarjeta-tabla">
         {ventas.length === 0 ? <p className="erp-vacio">No hay ventas registradas.</p> : (
           <div className="erp-tabla-envoltura">
@@ -283,7 +296,8 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
                       <td className="num">{num(v.anticipo_saldo) > 0 ? monto(num(v.anticipo_saldo), v.moneda) : '—'}</td>
                       <td><Chip tono={tonoEstado(v.estado)}>{ESTADOS_VENTA[v.estado] ?? v.estado}</Chip>
                         {v.registrado_por ? <span className="erp-secundario">Registró {v.registrado_por}</span> : null}
-                        {v.motivo ? <span className="erp-secundario">{v.motivo}</span> : null}</td>
+                        {v.motivo ? <span className="erp-secundario">{v.motivo}</span> : null}
+                        {rechazada.has(v.id) && <Chip tono={rechazada.get(v.id)!.bloqueada ? 'error' : 'espera'}>Cobro rechazado</Chip>}</td>
                       <td>
                         <div className="erp-acciones-fila">
                           {v.estado === 'registrada' && puedoAprobar.has(v.id) && <Decidir clase="venta" id={v.id} volver={RUTA} que={`la venta V-${v.numero}`} />}

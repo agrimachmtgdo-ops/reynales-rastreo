@@ -115,7 +115,7 @@ export default async function PaginaMateriaPrima() {
                   <p className="ayuda">Primero cree los productos de materia prima o aditivo y los silos en Catálogos.</p>
                 ) : (
                   <FormularioAccion accion={registrarLoteApertura} boton="Registrar apertura" claseBoton="boton secundario" clase="rp-apertura"
-                    confirmar="¿Registrar este lote de apertura? Entra liberado con los kilos anotados.">
+                    confirmar="¿Registrar este lote de apertura? Entra en análisis y se usa cuando una persona autorizada para Calidad lo libere.">
                     <label>Producto <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                       <select name="producto_id" required defaultValue="">
                         <option value="" disabled>Elija…</option>

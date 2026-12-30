@@ -7,6 +7,7 @@ import { navesSugeridas } from '@/lib/naves';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import EnvasadosAbiertos from './EnvasadosAbiertos';
+import { leerUltimosSacos } from '@/lib/ultimoSacoServidor';
 import FormularioEnvasado, { type EnvasadoAbierto, type LoteAbierto, type ProductoHarina, type SiloHarina } from './FormularioEnvasado';
 import { anularEnvasadoSilo } from './acciones';
 import './envasado.css';
@@ -34,7 +35,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, abierto
   const { data: lin, error } = await supabase.from('lineas_planta').select('id, nombre, producto_id').eq('registro_produccion', 'estimado').eq('activo', true).order('orden');
   const lineas = (lin ?? []) as { id: string; nombre: string; producto_id: string | null }[];
   const ids = lineas.map((l) => l.id);
-  const [{ data: sil }, { data: prods }, { data: jefes }, { data: env, error: errEnv }, { data: pt }, { data: recientes }, { data: pts }, { data: abi, error: errAbi }] = await Promise.all([
+  const [{ data: sil }, { data: prods }, { data: jefes }, { data: env, error: errEnv }, { data: pt }, { data: recientes }, { data: pts }, { data: abi, error: errAbi }, ultimos] = await Promise.all([
     supabase.from('silos').select('id, codigo, nombre, linea_id').in('linea_id', ids.length ? ids : NINGUNO).eq('activo', true).order('codigo'),
     supabase.from('productos').select('id, nombre, producto_base_id, tipo_material').eq('activo', true),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
@@ -45,6 +46,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, abierto
     supabase.from('lotes_producidos').select('codigo').like('codigo', 'PT-%').limit(1000),
     supabase.from('envasados_abiertos').select('id, silo_id, producto_id, presentacion, iniciado_en, terminado_en, unidades, usuario:usuarios!creado_por(nombre)')
       .is('envasado_id', null).is('descartado_en', null).order('iniciado_en').limit(20),
+    leerUltimosSacos(supabase),
   ]);
   const silosBase = (sil ?? []) as { id: string; codigo: string; nombre: string | null; linea_id: string }[];
   const [{ data: lot, error: errLotes }, { data: porRevisar }] = await Promise.all([
@@ -93,7 +95,7 @@ export default async function PantallaEnvasado({ silo: siloParam, linea, abierto
           : errEnv ? <div role="alert" className="mensaje-error">Esta función todavía no está habilitada. Avise al administrador del sistema.</div>
             : <>{errAbi && <div role="alert" className="mensaje-error">No se pudo leer si hay un envasado empezado: vuelva a cargar la página antes de envasar.</div>}
               <EnvasadosAbiertos lista={abiertos} codigos={codigoSilo} elegido={abierto?.id} ruta={ruta} />
-              <FormularioEnvasado key={abiertoParam ?? 'nuevo'} abierto={abierto} enCurso={abiertos.find((e) => !e.terminado_en) ?? null} silos={silos} lecturaFallida={!!errLotes} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial}
+              <FormularioEnvasado key={abiertoParam ?? 'nuevo'} conUltimo={ultimos !== null} abierto={abierto} enCurso={abiertos.find((e) => !e.terminado_en) ?? null} silos={silos} lecturaFallida={!!errLotes} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial}
                 naves={navesSugeridas(((recientes ?? []) as { nave: string | null }[]).map((r) => r.nave), 8)}
                 codigoPtActivo={pt === true} codigosPt={((pts ?? []) as { codigo: string }[]).map((x) => x.codigo)} /></>}
 

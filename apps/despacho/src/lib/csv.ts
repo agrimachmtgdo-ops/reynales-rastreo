@@ -1,3 +1,6 @@
+/** ¿Excel leería este texto como fórmula? Empieza con = + - @ y no es un número. */
+export const pareceFormula = (t: string) => /^[=+\-@\t\r]/.test(t) && !/^-?\d+([.,]\d+)?( ?%)?$/.test(t);
+
 /**
  * Celda de un CSV para Excel en español (separador «;»).
  * Un texto que empieza con = + - @ (por ejemplo una factura o una razón social escrita así)
@@ -6,6 +9,6 @@
  */
 export function celdaCsv(v: unknown): string {
   let t = v === null || v === undefined ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+([.,]\d+)?( ?%)?$/.test(t)) t = `'${t}`;
+  if (pareceFormula(t)) t = `'${t}`;
   return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 }

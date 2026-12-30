@@ -135,5 +135,5 @@ select public.vl_nota_anular(:'n2', 'Prueba 609');
 select pg_temp.verificar((select saldo_unidades = 35 from public.lotes_producidos where id = :'l3'), 'anular la nota devuelve los sacos al lote');
 
 -- 5. Los camiones siguen con sus interruptores.
-select pg_temp.verificar(pg_get_functiondef('public.exi__trg_salida'::regproc) like '%exi_calidad_obligatoria() and j ->> ''salida_porteria''%', 'el camión sigue dependiendo de «Calidad obligatoria»');
+select pg_temp.verificar(pg_get_functiondef('public.exi__trg_salida'::regproc) similar to '%(exi_calidad_obligatoria\(\)|calidad\_\_decide\(new.id, null, r.lote_id, r.causa\) d\)) and j ->> ''salida_porteria''%', 'el camión sigue dependiendo de «Calidad obligatoria»');
 rollback;

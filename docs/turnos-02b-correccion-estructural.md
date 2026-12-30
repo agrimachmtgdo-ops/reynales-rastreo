@@ -58,7 +58,7 @@ Con un conteo físico abierto, quien opera la planta no ve los saldos por estas 
 
 ## Compatibilidad
 
-Funciona con y sin la operación de turno (PR 583) y la cancelación de turnos (PR 585): las pruebas se corrieron sobre `main` y sobre `main` con el 583. Si se fusionan, el orden sugerido es 585, 583 y después este. Sin la migración, las pantallas siguen como estaban.
+Funciona con y sin la operación de turno (PR 583) y la cancelación de turnos (PR 585): las pruebas se corrieron sobre `main` y sobre `main` con el 583. Esta migración se aplicó primero: las otras dos van después, renumeradas como 20280813000100 (cancelar), 20280813000200 (operación) y 20280813000300 (lo que las une). Sin la migración, las pantallas siguen como estaban.
 
 ## Prueba y reversión
 

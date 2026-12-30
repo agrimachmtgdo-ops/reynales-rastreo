@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, leerYo, num } from '@/lib/erp';
@@ -25,7 +26,7 @@ export default async function PaginaFletes({ searchParams }: { searchParams: Pro
   if (!yo.fletes) return <><AvisoLectura /><SinAcceso titulo="Liquidación de fletes" /></>;
   const [pend, lista] = await Promise.all([
     yo.fletes ? supabase.rpc('erp_fletes_pendientes') : Promise.resolve({ data: [] }),
-    supabase.rpc('erp_fletes_lista'),
+    completasRpc(supabase, 'erp_fletes_lista'),
   ]);
   const pendientes = (pend.data ?? []) as Pendiente[];
   const liqs = (lista.data ?? []) as Liq[];

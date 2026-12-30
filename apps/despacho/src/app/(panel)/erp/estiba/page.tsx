@@ -3,6 +3,7 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import { mensajeLectura } from '@/lib/errores';
 import { enlaceOrigen, nombreOrigen, seccionDe, valorPendiente, type PendienteLiquidar, type ResumenCuadrilla } from '@/lib/estibaLocal';
 import { PRESENTACIONES } from '@/lib/ventaLocal';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, leerYo, num } from '@/lib/erp';
@@ -34,7 +35,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   if (eYo) return <><AvisoLectura /><FaltaMigracion error={eYo} titulo="Estiba" /></>;
   const yo = leerYo(yoCrudo);
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Estiba" /></>;
-  const [pend, lista, res] = await Promise.all([supabase.rpc('erp_estiba_pendientes'), supabase.rpc('erp_estiba_lista'), supabase.rpc('erp_estiba_resumen')]);
+  const [pend, lista, res] = await Promise.all([supabase.rpc('erp_estiba_pendientes'), completasRpc(supabase, 'erp_estiba_lista'), supabase.rpc('erp_estiba_resumen')]);
   const todos = (pend.data ?? []) as PendienteLiquidar[];
   const pendientes = todos.filter((p) => (!desde || p.fecha >= desde) && (!hasta || p.fecha <= hasta));
   const cuentas = new Map(((res.data ?? []) as ResumenCuadrilla[]).map((r) => [r.cuadrilla_id, { ...r, saldo_anterior: num(r.saldo_anterior), pagado: num(r.pagado), por_aprobar: num(r.por_aprobar), anticipos: num(r.anticipos) }]));

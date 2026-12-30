@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import AvisoPlazo from './AvisoPlazo';
-import { crearPedidoDesdeCotizacion, guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
+import { crearPedidoDesdeCotizacion, crearPedidoVinculado, guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
 import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
+import { LARGO_MOTIVO_VINCULO, type PedidoAnterior } from '@/lib/pedidoVinculado';
 import { leerNumero } from '@/lib/numeros';
 import {
   esPresentacion, NOMBRE_PRESENTACION, nombreCortoLugar, nombreLugar, pedidosParecidos, PRESENTACIONES, presentacionDeTexto, toneladasSinProgramar,
@@ -31,7 +32,7 @@ type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'presen
  * Valida al salir de cada campo y, al guardar, muestra un resumen de errores con enlaces a cada campo.
  */
 export default function FormularioPedido({
-  id, clientes, ubicaciones, productos, inicial, ultimos = {}, abiertos = [], cotizaciones = [], presentacionInicial = null,
+  id, clientes, ubicaciones, productos, inicial, ultimos = {}, abiertos = [], cotizaciones = [], presentacionInicial = null, anterior = null,
 }: {
   id: string | null;
   clientes: OpcionCliente[];
@@ -47,10 +48,15 @@ export default function FormularioPedido({
   cotizaciones?: CotizacionAprobada[];
   /** Presentación guardada del pedido (al editar). */
   presentacionInicial?: string | null;
+  /** Pedido cancelado del que sale este (solo al crear): mismo cliente, con motivo y vínculo. */
+  anterior?: PedidoAnterior | null;
 }) {
   const router = useRouter();
   // Al crear: desde una cotización aprobada (camino normal) o sin cotización (excepción).
   const [origen, setOrigen] = useState<'cotizacion' | 'manual'>(!id && cotizaciones.length > 0 ? 'cotizacion' : 'manual');
+  // Identificador de esta solicitud: se conserva aunque la pantalla se vuelva a leer.
+  const [uid] = useState(anterior?.uid ?? '');
+  const [motivoNuevo, setMotivoNuevo] = useState('');
   const [cotElegida, setCotElegida] = useState('');
   const [datos, setDatos] = useState<Record<Campos, string>>({
     cliente_id: inicial?.cliente_id ?? '',
@@ -93,6 +99,9 @@ export default function FormularioPedido({
     if (!d.incoterm) e.push({ campo: 'incoterm', mensaje: 'Elija el Incoterm.' });
     if (!id && prioridad !== 'normal' && motivoPrioridad.trim().length < 3) {
       e.push({ campo: 'motivo_prioridad', mensaje: 'Escriba el motivo de la prioridad.' });
+    }
+    if (anterior && motivoNuevo.trim().length < LARGO_MOTIVO_VINCULO) {
+      e.push({ campo: 'motivo_nuevo', mensaje: `Escriba por qué se crea el pedido nuevo (al menos ${LARGO_MOTIVO_VINCULO} letras).` });
     }
     return e;
   }
@@ -153,8 +162,10 @@ export default function FormularioPedido({
       notas: datos.notas.trim() || null,
     };
     iniciar(async () => {
-      const r = await guardarPedido(id, enviar, id ? undefined : { prioridad, motivo: motivoPrioridad.trim() || null },
-        esPresentacion(datos.presentacion) ? datos.presentacion : null);
+      const pres = esPresentacion(datos.presentacion) ? datos.presentacion : null;
+      const r = anterior ? await crearPedidoVinculado(anterior.id, uid, motivoNuevo, enviar, { prioridad, motivo: motivoPrioridad.trim() || null }, pres)
+        : await guardarPedido(id, enviar, id ? undefined : { prioridad, motivo: motivoPrioridad.trim() || null },
+        pres);
       if (r.ok && r.aviso) { setMensaje(r.aviso); setTimeout(() => router.push(`/pedidos/${r.id}`), 2500); }
       else if (r.ok) router.push(`/pedidos/${r.id}`);
       else setMensaje(r.mensaje);
@@ -170,7 +181,7 @@ export default function FormularioPedido({
   const cotDelCliente = id || !datos.cliente_id ? [] : cotizaciones.filter((c) => c.cliente_id === datos.cliente_id);
   const usarCotizacion = (c: string) => { setCotElegida(c); setOrigen('cotizacion'); window.scrollTo({ top: 0 }); };
 
-  const tarjetaOrigen = !id && (
+  const tarjetaOrigen = !id && !anterior && (
     <fieldset className="origen-pedido">
       <legend>¿De dónde sale el pedido?</legend>
       <label className={origen === 'cotizacion' ? 'elegida' : undefined}>
@@ -211,6 +222,26 @@ export default function FormularioPedido({
         </div>
       )}
 
+      {anterior && (
+        <fieldset className="seccion-pedido">
+          <legend>
+            <span className="icono-seccion" aria-hidden="true"><Icono d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" /></span>
+            <span><strong>A partir de {anterior.codigo}</strong><small>Cancelado{anterior.cancelado ? `: ${anterior.cancelado}` : ''}</small></span>
+          </legend>
+          <p className="ayuda-campo">
+            De {anterior.toneladas.toLocaleString('es-BO')} t quedaron {anterior.pendiente.toLocaleString('es-BO')} t sin entregar. Revise los datos y elija la fecha.{' '}
+            {anterior.conCondiciones ? 'El precio y las condiciones de pago se copian si no cambia el producto; revíselos en la ficha antes de confirmar. ' : ''}
+            No se copian envíos, cargas, reservas, cobros ni facturas.
+          </p>
+          <label>Por qué se crea el pedido nuevo <Req />
+            <input aria-required="true" id="motivo_nuevo" name="motivo_nuevo" value={motivoNuevo} maxLength={500} placeholder="Ej. el cliente retomó la compra con otra fecha"
+              onChange={(e) => setMotivoNuevo(e.target.value)} onBlur={() => { setTocados((t) => new Set(t).add('motivo_nuevo')); setErrores(validar()); }}
+              aria-invalid={errorDe('motivo_nuevo') ? true : undefined} aria-describedby={errorDe('motivo_nuevo') ? 'error-motivo_nuevo' : undefined} />
+            {aviso('motivo_nuevo') ?? <span className="ayuda-campo">Queda en los dos pedidos.</span>}
+          </label>
+        </fieldset>
+      )}
+
       <fieldset className="seccion-pedido">
         <legend>
           <span className="icono-seccion" aria-hidden="true"><Icono d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></span>
@@ -218,7 +249,7 @@ export default function FormularioPedido({
         </legend>
         <div className="rejilla">
           <label>Cliente <Req />
-            <select aria-required="true" {...props('cliente_id')} onChange={(e) => elegirCliente(e.target.value)}>
+            <select aria-required="true" {...props('cliente_id')} disabled={!!anterior} onChange={(e) => elegirCliente(e.target.value)}>
               <option value="">Seleccione…</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
             </select>
@@ -386,7 +417,7 @@ export default function FormularioPedido({
             <button className="boton" disabled={pendiente}>
               <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar como borrador'}
             </button>
-            <Link href={id ? `/pedidos/${id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
+            <Link href={id ? `/pedidos/${id}` : anterior ? `/pedidos/${anterior.id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
           </div>
         </div>
       </aside>

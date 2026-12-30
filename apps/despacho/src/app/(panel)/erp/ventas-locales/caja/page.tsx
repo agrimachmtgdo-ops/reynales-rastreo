@@ -1,5 +1,6 @@
 import { mensajeLectura } from '@/lib/errores';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta } from '@/lib/tesoreria';
@@ -66,7 +67,8 @@ export default async function PaginaCajaVentaLocal({ searchParams }: { searchPar
   const fin = new Date(new Date(inicio).getTime() + 86400000).toISOString();
   const [cajaR, porCobrarR, cobradasR, cuentasR] = await Promise.all([
     supabase.rpc('vl_caja_dia', { p_unidad: planta.unidad_id, p_fecha: fecha }),
-    supabase.rpc('vl_notas_lista', { p_unidad: planta.unidad_id, p_desde: null, p_hasta: null, p_estado: 'por_cobrar' }),
+    completas((d, h) => supabase.rpc('vl_notas_lista', { p_unidad: planta.unidad_id, p_desde: null, p_hasta: null, p_estado: 'por_cobrar' })
+      .order('fecha', { ascending: false }).order('codigo', { ascending: false }).range(d, h)),
     supabase.from('vl_notas').select('id').eq('unidad_id', planta.unidad_id).gte('cobrado_en', inicio).lt('cobrado_en', fin).order('cobrado_en'),
     yo.cobra ? supabase.rpc('erp_cuentas_propias') : Promise.resolve({ data: [] }),
   ]);

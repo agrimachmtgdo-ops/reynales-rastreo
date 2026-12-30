@@ -9,6 +9,9 @@
 .lh small.rojo { color: var(--rojo); }
 .lh small.verde { color: var(--verde-oscuro); }
 
+.lh-respaldos { margin: var(--e12, 12px) 0; }
+.lh li > details { grid-column: 1 / -1; min-width: 0; }
+
 /* Tope, usado y pendiente del turno frente al saldo compartido. */
 .hx-cuenta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: var(--e10, 10px) 0; }
 .hx-cuenta > div { padding: 8px var(--e10, 10px); border-radius: 8px; background: var(--superficie-suave); }

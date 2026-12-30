@@ -8,6 +8,9 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { nombrePresentacion } from '@/lib/lotes';
 import { agrupar, CAMPOS, cantidad, contiene, enUnidades, kgTexto, nombreUnidad, type Existencia, type Politica, type Retencion } from '@/lib/existencias';
+import SelectorCalidad from '@/componentes/SelectorCalidad';
+import { textoPropio, type Activacion } from '@/lib/calidadSalidas';
+import { candidatosCalidad, lotesPropios } from '@/lib/calidadSalidasServidor';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado } from '../erp/Pestanas';
 import { Chip, Menu } from '../erp/Controles';
 import Confirmar from '../erp/Confirmar';
@@ -22,7 +25,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   if (sinAcceso) return sinAcceso;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, ret, { data: permisos }, pol] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase), supabase.rpc('exi_politica_ver')]);
+  const [{ data, error }, ret, { data: permisos }, pol, act] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase), supabase.rpc('exi_politica_ver'), supabase.rpc('calidad_activacion')]);
   if (error) return <><AvisoLectura /><AvisoSaldoProvisional /><FaltaMigracion error={error} titulo={TITULO} /></>;
   const filas = ((data ?? []) as Existencia[]).filter((f) => contiene(q.q, f.codigo, f.producto, f.nave));
   const grupos = agrupar(filas);
@@ -31,6 +34,14 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
   const decide = permisos.registraLotes;
   const politica = pol.data as Politica | null;
   const obligatoria = politica?.calidad_obligatoria === true;
+  // Solo administrador y Gerencia; sin la migración 20280820000100 no viene y todo queda como antes.
+  const activacion = act.error ? null : act.data as Activacion | null;
+  // Quien trabajó en un lote no lo libera, ni una parte: se dice antes de pulsar.
+  const parcial = (i: string | null) => i === 'Retenido' || i === 'En análisis';
+  const [propios, candidatos] = await Promise.all([
+    decide ? lotesPropios(supabase, [...new Set([...retenciones.filter((r) => r.puede && !r.por_aprobar).map((r) => r.lote_id), ...filas.filter((f) => parcial(f.impedimento)).map((f) => f.lote_id)])]) : new Map<string, never>(),
+    activacion && !activacion.puede_encender ? candidatosCalidad(supabase) : null,
+  ]);
   return (
     <>
       <AvisoLectura /><AvisoSaldoProvisional />
@@ -47,11 +58,29 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
       {politica && (
         <div className="erp-aviso exi-proteccion" role="status">
           <span>{obligatoria ? 'Lo que Calidad no liberó no se carga ni sale de planta.' : 'Lo que Calidad no liberó todavía se puede cargar: el sistema solo deja un aviso.'}</span>
-          {politica.puede ? (
+          {politica.puede && !obligatoria && activacion && !activacion.puede_encender ? <span>Para encender el control faltan el titular o el suplente de Calidad.</span> : politica.puede ? (
             <form action={guardarControl}><input type="hidden" name="control" value="calidad" /><input type="hidden" name="valor" value={obligatoria ? 'no' : 'si'} /><input type="hidden" name="volver" value="/existencias" />
               <Confirmar texto={obligatoria ? 'Quitar el bloqueo' : 'Bloquear lo no liberado'} titulo={obligatoria ? 'Quitar el bloqueo de Calidad' : 'Bloquear lo no liberado por Calidad'} confirmar={obligatoria ? 'Quitar' : 'Bloquear'}
                 detalle={obligatoria ? 'Se podrá cargar producto sin liberar y quedará un aviso.' : 'Los lotes retenidos, en análisis, en producción o vencidos no se cargarán. Si un lote se retiene con el camión cargado, Portería no podrá marcar su salida. Ninguna autorización comercial, financiera o documental lo salta.'} /></form>) : null}
         </div>
+      )}
+      {activacion && (
+        <section className="erp-tarjeta">
+          <div className="erp-tarjeta-cabeza"><h2>{obligatoria ? 'Calidad obligatoria: cómo está hoy' : 'Calidad obligatoria: antes de encender'}</h2>
+            <span className="erp-acciones-fila"><Link href="/existencias/excepciones">Excepciones</Link>{permisos.esAdmin ? <Link href="/produccion/controles#calidad">Titular y suplente</Link> : null}</span></div>
+          <ul className="exi-revisiones">{activacion.revisiones.map((r) => (
+            <li key={r.texto}><Chip tono={r.ok ? 'ok' : r.exige ? 'error' : 'espera'}>{r.ok ? 'Listo' : r.exige ? 'Falta' : 'Revisar'}</Chip> <span>{r.texto}</span></li>))}</ul>
+          {candidatos && (
+            <details className="agregar"><summary>Revisar a una persona antes de designarla</summary>
+              <SelectorCalidad etiqueta="Persona" personas={candidatos.filter((c) => !c.cargo)} candidatos={candidatos} />
+              <p className="ayuda">Solo informa: no designa ni cambia permisos. El titular y el suplente deben ser dos personas distintas.</p></details>
+          )}
+          {activacion.detenidos.length > 0 && (
+            <details className="agregar"><summary>{obligatoria ? 'Camiones detenidos' : 'Camiones que quedarían detenidos'} ({activacion.detenidos.length})</summary>
+              <ul className="erp-lista-simple">{activacion.detenidos.map((d) => (
+                <li key={d.asignacion_id}><Link href={`/almacen/${d.asignacion_id}`}>{d.placa ?? 'Sin placa'} · {d.mision}</Link><span className="ayuda">{d.cerrada ? 'Carga cerrada' : 'En carga'} · {d.lotes.join(' · ')}</span></li>))}</ul></details>
+          )}
+        </section>
       )}
       <form className="erp-filtros-cartera" action="/existencias" role="search">
         <input type="search" name="q" defaultValue={q.q ?? ''} placeholder="Producto, lote o nave" aria-label="Producto, lote o nave" />
@@ -65,11 +94,12 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
             <tbody>{retenciones.map((r) => (
               <tr key={r.id}>
                 <td><Link href={`/lotes/${r.lote_id}`}>{r.lote}</Link><span className="erp-secundario">{r.producto}</span></td>
-                <td>{r.origen === 'devolucion' ? <Chip tono="espera">Devolución</Chip> : null} {r.motivo}<span className="erp-secundario">{fechaHoraBo(r.registrado_en)}{r.registro ? ` · ${r.registro}` : ''}</span></td>
+                <td>{r.origen === 'devolucion' ? <Chip tono="espera">Devolución</Chip> : null} {r.motivo}<span className="erp-secundario">{fechaHoraBo(r.registrado_en)}{r.registro ? ` · ${r.registro}` : ''}</span>
+                  {r.puede && !r.por_aprobar && propios.has(r.lote_id) ? <span className="exi-propio">{textoPropio(propios.get(r.lote_id)!)}</span> : null}</td>
                 <td className="num"><strong>{cantidad(r.presentacion, r.pendiente_kg)}</strong><span className="erp-secundario">{kgTexto(r.pendiente_kg)}</span></td>
                 <td>{r.por_aprobar ? <Link href="/lotes/ajustes">Baja por aprobar</Link> : r.puede ? (
                   <div className="erp-acciones-fila">
-                    {(['liberar', 'baja'] as const).map((d) => (
+                    {(propios.has(r.lote_id) ? ['baja'] as const : ['liberar', 'baja'] as const).map((d) => (
                       <form key={d} action={decidirRetencion}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value={d} /><input type="hidden" name="volver" value={volver} />
                         <Confirmar texto={d === 'liberar' ? 'Liberar' : 'Dar de baja'} peligro={d === 'baja'} motivo titulo={`${d === 'liberar' ? 'Liberar' : 'Dar de baja'} del lote ${r.lote}`} confirmar={d === 'liberar' ? 'Liberar' : 'Dar de baja'}
                           detalle={d === 'liberar' ? 'Vuelve a disponible para la venta.' : 'Sale del saldo del lote como merma.'}>
@@ -100,7 +130,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
                         <form action={retenerParte}><input type="hidden" name="id" value={l.lote_id} /><input type="hidden" name="volver" value={volver} />
                           <Confirmar texto="Retener una parte" motivo titulo={`Retener una parte de ${l.codigo}`} confirmar="Retener" detalle="Deja de ofrecerse hasta que Calidad decida.">
                             <label className="erp-campo">Cantidad ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label></Confirmar></form>) : null}
-                      {decide && (l.impedimento === 'Retenido' || l.impedimento === 'En análisis') ? (
+                      {decide && parcial(l.impedimento) && propios.has(l.lote_id) ? <span className="exi-propio">{textoPropio(propios.get(l.lote_id)!)}</span> : decide && parcial(l.impedimento) ? (
                         <form action={liberarParte}><input type="hidden" name="id" value={l.lote_id} /><input type="hidden" name="volver" value={volver} />
                           <Confirmar texto="Liberar una parte" motivo titulo={`Liberar una parte de ${l.codigo}`} confirmar="Liberar la parte" detalle="Pide los mismos análisis que liberar el lote completo. El resto sigue retenido.">
                             <label className="erp-campo">Cantidad que se libera ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label>

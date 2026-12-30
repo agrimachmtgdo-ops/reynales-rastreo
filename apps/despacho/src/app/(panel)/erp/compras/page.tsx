@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS, FORMAS_PAGO, leerYo, num } from '@/lib/erp';
@@ -34,7 +35,7 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   const yo = leerYo(yoCrudo);
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Compras" /></>;
   const [{ data }, { data: ters }, opc] = await Promise.all([
-    supabase.rpc('erp_compras_lista', { p_estado: estado || null }),
+    completasRpc(supabase, 'erp_compras_lista', { p_estado: estado || null }),
     yo.registra ? supabase.rpc('erp_terceros', { p_buscar: null }) : Promise.resolve({ data: [] }),
     nuevo === '1' ? supabase.rpc('erp_compra_opciones') : Promise.resolve({ data: null }),
   ]);

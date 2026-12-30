@@ -26,8 +26,9 @@ const consultaDespacho: Ver = (p) => operacion(p) || tiene(p, 'comercial', 'alma
 /** Pantallas: se compara la ruta completa, sin los parámetros. */
 const PANTALLAS: [RegExp, Ver][] = [
   [/^\/lotes\/ficha$/, planta],
-  [/^\/existencias(\/(reservas|regularizar|vinculos))?$/, (p) => planta(p) || tiene(p, 'logistica')],
+  [/^\/existencias(\/(reservas|regularizar|vinculos|excepciones))?$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
+  [/^\/almacen\/salidas$/, (p) => p.usaPorteria],
   [/^\/misiones\/nueva$/, operacion],
   [/^\/produccion\/silos\/simulacion$/, (p) => direccion(p) || veSimulacionSilos(p)],
   [/^\/misiones\/[0-9a-f-]{36}$/i, consultaDespacho],
@@ -45,7 +46,9 @@ const DESCARGAS: [RegExp, Ver][] = [
   [/^\/inicio\/(excel|pdf)$/, (p) => direccion(p) || p.vePendientes],
   [/^\/lotes\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf)|resumen\/(exportar|pdf))$/, planta],
   [/^\/misiones\/exportar$/, operacion],
-  [/^\/pedidos\/cotizaciones\/[^/]+\/(contrato\/)?pdf$/, cotizaciones],
+  [/^\/pedidos\/cotizaciones\/([^/]+\/(contrato\/)?pdf|exportar)$/, cotizaciones],
+  // La lista de pedidos la abre todo el personal de oficina; la base entrega a cada uno sus clientes.
+  [/^\/pedidos\/exportar$/, (p) => oficina(p) || direccion(p)],
   [/^\/produccion\/exportar$/, (p) => direccion(p) || tiene(p, 'produccion', 'logistica')],
   [/^\/produccion\/(parte|reportes)\/exportar$/, (p) => direccion(p) || p.veBalance],
   [/^\/produccion\/recepciones\/exportar$/, planta],

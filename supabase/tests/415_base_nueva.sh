@@ -49,6 +49,36 @@ construir() {
 }
 # La corrección estructural de turnos (etapa 02-B) ajusta funciones de todas las anteriores: va al final de la lista.
 TRAS_IA1+=" 20280812000100_turnos_correccion_estructural.sql"
+# Cancelar un turno ajusta funciones de varias de las anteriores: va al final.
+TRAS_IA1+=" 20280813000100_cancelar_turno.sql"
+# La operación de turno usa el conteo detallado, el origen de la soya y las revisiones de turno.
+TRAS_IA1+=" 20280813000200_operacion_turno.sql"
+TRAS_IA1+=" 20280813000300_cancelar_con_operacion.sql"
+# Inventario, una sola vez: ajusta la reserva y el ajuste del conteo ya definidos arriba.
+TRAS_IA1+=" 20280814000100_inventario_una_sola_vez.sql"
+# El aviso de Calidad ajusta las funciones de Portería (F6): va después.
+TRAS_IA1+=" 20280816000100_porteria_aviso_calidad.sql"
+# Finanzas 07 ajusta funciones de tesorería y del consolidado: va al final de la lista.
+TRAS_IA1+=" 20280817000100_finanzas_saldos_al_corte.sql"
+# Portería dice lo que falta de Calidad también con el viaje iniciado.
+TRAS_IA1+=" 20280818000100_porteria_calidad_viaje_iniciado.sql"
+# La carga local se definió después de la 20280519000100, que aquí se aplica al final: se repite para dejar la función vigente que ajusta el último bulto.
+TRAS_IA1+=" 20280531210000_carga_local_disponible.sql"
+TRAS_IA1+=" 20280819000100_turnos_respaldo_y_firma.sql"
+TRAS_IA1+=" 20280820000100_calidad_excepciones_y_salidas.sql"
+TRAS_IA1+=" 20280821000100_reservas_y_pedidos_cerrados.sql"
+TRAS_IA1+=" 20280821000200_ultimo_saco_peso_real.sql"
+TRAS_IA1+=" 20280822000100_cobro_rechazado_periodo_cerrado.sql"
+TRAS_IA1+=" 20280823000100_cotizaciones_vencidas.sql"
+TRAS_IA1+=" 20280824000100_conteo_y_registros_tardios.sql"
+TRAS_IA1+=" 20280825000100_calidad_regla_unica.sql"
+TRAS_IA1+=" 20280826000100_ultimo_saco_igual_o_superior.sql"
+TRAS_IA1+=" 20280826000200_contado_rechazado_impago.sql"
+TRAS_IA1+=" 20280826000300_conciliacion_peso_venta.sql"
+TRAS_IA1+=" 20280827000100_conteo_tardio_revision_integral.sql"
+TRAS_IA1+=" 20280827000200_pedido_nuevo_desde_cancelado.sql"
+TRAS_IA1+=" 20280828000100_evidencias_fuera_de_finanzas.sql"
+TRAS_IA1+=" 20280829000100_conteo_sin_diferencia.sql 20280829000200_produccion_propia_sin_vinculo.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

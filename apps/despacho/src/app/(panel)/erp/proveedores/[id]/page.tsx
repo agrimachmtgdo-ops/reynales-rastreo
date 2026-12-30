@@ -1,6 +1,7 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { estadoPago, MEDIOS, hoyLaPaz, kilos, leerYo, num } from '@/lib/erp';
@@ -29,7 +30,7 @@ export default async function PaginaProveedor({ params, searchParams }: {
   if (!yo.registra) return <><AvisoLectura /><SinAcceso titulo="Proveedor" /></>;
   const [{ filas, saldos, documentos }, pagosR, libroR, tercerosR] = await Promise.all([
     leerCarteraProveedores(supabase, hoyLaPaz()),
-    supabase.rpc('erp_pagos_lista', { p_estado: null }), supabase.rpc('erp_libro_tercero', { p_tercero: id }), supabase.rpc('erp_terceros', { p_buscar: null }),
+    completasRpc(supabase, 'erp_pagos_lista', { p_estado: null }), supabase.rpc('erp_libro_tercero', { p_tercero: id }), supabase.rpc('erp_terceros', { p_buscar: null }),
   ]);
   const tercero = ((tercerosR.data ?? []) as { id: string; nombre: string; documento: string | null }[]).find((t) => t.id === id);
   const saldo = saldos.find((s) => s.tercero_id === id);

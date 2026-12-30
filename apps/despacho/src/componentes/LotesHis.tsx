@@ -12,7 +12,8 @@ export default function LotesHis({ lotes, titulo }: { lotes: LoteHis[]; titulo: 
       <ul>{lotes.map((l) => {
         const d = dictamenHis(l);
         return <li key={l.lote}><span><strong>{l.lote}</strong>{l.silo ? ` · ${l.silo}` : ''}</span><strong className="lh-kg">{(l.kg ?? l.saldo_kg ?? null) == null ? null : kg1(Number(l.kg ?? l.saldo_kg))}</strong>
-          <small className={d.clase}>{d.texto}{(l.dictamen === 'calidad' || l.dictamen === 'persona') && l.en ? `: ${l.por ?? 'Calidad'}, ${fechaHoraBo(l.en)}` : ''}</small></li>;
+          <small className={d.clase}>{d.texto}{(l.dictamen === 'calidad' || l.dictamen === 'persona') && l.en ? `: ${l.por ?? 'Calidad'}, ${fechaHoraBo(l.en)}` : ''}</small>
+          {l.ingreso_en && <small>En el silo desde el {fechaHoraBo(l.ingreso_en)}{l.respaldos?.length ? ', con respaldo' : ''}</small>}</li>;
       })}</ul>
     </div>
   );

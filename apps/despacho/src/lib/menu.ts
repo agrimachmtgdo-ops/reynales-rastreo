@@ -62,6 +62,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/erp/ventas', texto: 'Ventas y facturas', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
         { href: '/erp/ventas/ciclo', modulo: 'erp', texto: 'Pedidos hasta el cobro', claves: 'trazabilidad despacho factura cobro compromiso deuda', ver: (p) => veFinanzasErp(p) || tiene(p, 'comercial') },
         { href: '/erp/ventas/facturacion', modulo: 'erp', texto: 'Control de facturación', claves: 'nacional exportacion notas sin factura registro', ver: veFinanzasErp },
+        { href: '/erp/ventas/conciliacion', modulo: 'erp', texto: 'Conciliación de peso', claves: 'sacos kilos real nominal inventario estibaje comprobante ajuste nota de credito', ver: (p) => veFinanzasErp(p) || veVentaLocal(p) },
       ] },
     { href: '/erp/ventas-locales', modulo: 'erp', texto: 'Ventas locales', corto: 'Locales', icono: 'precios', claves: 'nota de venta mostrador sacos bolivianos', ver: veVentaLocal,
       sub: [
@@ -110,6 +111,8 @@ const DEFINICION: DefGrupo[] = [
       sub: [
         { href: '/produccion/turnos', texto: 'Turnos', ver: siempre },
         { href: '/produccion/parte', texto: 'Parte diario', claves: 'informe diario', ver: (p) => p.veBalance },
+        { href: '/produccion/operacion', texto: 'Operación en curso', claves: 'marcha extrusoras relevo continuidad ratificar supervision', ver: (p) => p.veBalance },
+        { href: '/produccion/operacion/controles', texto: 'Controles técnicos', claves: 'temperatura corriente humedad energia limites frecuencia', ver: (p) => p.veBalance },
       ] },
     { href: '/produccion/por-aprobar', modulo: 'planta', texto: 'Por aprobar', corto: 'Aprobar', icono: 'firmas', claves: 'bandeja aprobacion cierres lotes en analisis atrasados', ver: (p) => p.veBalance || p.apruebaTurnos },
     { href: '/produccion/centro-control', modulo: 'sensores', texto: 'Monitoreo', corto: 'En vivo', icono: 'graficaProduccion', claves: 'centro de control extrusoras iot en vivo motores', ver: (p) => p.veBalance || p.operaPlanta },
@@ -143,6 +146,7 @@ const DEFINICION: DefGrupo[] = [
         { href: '/existencias/reservas', texto: 'Reservas', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
         { href: '/existencias/regularizar', texto: 'Por regularizar', claves: 'sin reserva faltante por producir por liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
         { href: '/existencias/vinculos', texto: 'Vínculos por revisar', claves: 'sin lote', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/existencias/excepciones', texto: 'Excepciones de Calidad', claves: 'gerencia autorizacion lote sin liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen', 'logistica') },
       ] },
     { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', icono: 'trazabilidad', claves: 'rastreo lote origen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
@@ -157,6 +161,7 @@ const DEFINICION: DefGrupo[] = [
     { href: '/erp/despacho', modulo: 'erp', texto: 'Autorización de salida', corto: 'Salida', icono: 'firmas', claves: 'control de despacho camion limite credito', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
     { href: '/erp/despacho/exportaciones', modulo: 'erp', texto: 'Control de exportaciones', corto: 'Exportaciones', icono: 'reportes', claves: 'exportacion contrato anticipo pedido proforma autorizacion excepciones historial', ver: (p) => todo(p) || veFinanzasErp(p) || despachoErp(p) },
     { href: '/porteria', modulo: 'despacho', texto: 'Portería', icono: 'almacen', claves: 'guardia puerta entrada salida placa', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion', 'logistica') },
+    { href: '/almacen/salidas', modulo: 'despacho', texto: 'Salidas por regularizar', corto: 'Regularizar', icono: 'firmas', claves: 'salida irregular sin autorizacion porteria evidencia pendiente', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion', 'logistica') },
     { href: '/erp/fletes', modulo: 'erp', texto: 'Liquidación de fletes', corto: 'Fletes', icono: 'fletes', claves: 'transporte camiones choferes liquidar', ver: (p) => veFinanzasErp(p) || despachoErp(p) },
     { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba semanal', corto: 'Estiba', icono: 'estiba', claves: 'estibadores carguio cuadrilla', ver: operaDespacho },
     { href: '/erp/estiba', modulo: 'erp', texto: 'Liquidación de estiba', corto: 'Liq. estiba', icono: 'estiba', claves: 'estibadores carguio liquidar', ver: veFinanzasErp },

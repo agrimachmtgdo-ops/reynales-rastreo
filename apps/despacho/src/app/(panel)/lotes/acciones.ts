@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { Resultado } from '../misiones/acciones';
 import { mensajeError } from '@/lib/errores';
+import { leerUltimo } from '@/lib/ultimoSaco';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -286,12 +287,29 @@ export async function alternarParametro(parametroId: string, activo: boolean, _?
   return { ok: true, mensaje: activo ? 'Parámetro activado.' : 'Parámetro quitado de la plantilla.' };
 }
 
-/** ADMINISTRADOR: activa o quita el bloqueo de carga de lotes no liberados o vencidos (B3). */
-export async function fijarBloqueoLotes(valor: boolean, _?: Resultado | null, __?: FormData): Promise<Resultado> {
+/** Último bulto con su peso real: declararlo, pedir el ajuste de la diferencia, conciliar o anular la declaración. Las reglas viven en la base. */
+async function sobreUltimoSaco(rpc: 'saco_declarar' | 'saco_pedir_ajuste' | 'saco_conciliar' | 'saco_anular', datos: Record<string, unknown>, ok: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_lotes_bloquear_no_liberado', { p_valor: valor });
+  const { error } = await supabase.rpc(rpc, datos);
+  if (error && (error.code === 'PGRST202' || error.code === '42883')) return { ok: false, mensaje: 'Esta función todavía no está habilitada. Avise al administrador del sistema.' };
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/lotes', 'layout');
-  revalidatePath('/almacen', 'layout');
-  return { ok: true, mensaje: valor ? 'Bloqueo activo: no se cargan lotes no liberados ni vencidos.' : 'Modo alerta: se pueden cargar, con alerta en la misión.' };
+  return { ok: true, mensaje: ok };
+}
+export async function declararUltimoSaco(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const lote = texto(f, 'lote_id');
+  if (!lote) return { ok: false, mensaje: 'Elija el lote.', campo: 'lote_id', errorCampo: 'Dato obligatorio.' };
+  const u = leerUltimo((k) => f.get(k));
+  if (!u.ok) return { ok: false, mensaje: u.error, campo: u.campo, errorCampo: u.error };
+  if (!u.datos) return { ok: false, mensaje: 'Anote el peso real del último bulto y su respaldo.' };
+  return sobreUltimoSaco('saco_declarar', { p_lote: lote, p_datos: u.datos }, 'Peso declarado. El saldo del lote no cambia: si hay diferencia, pida el ajuste abajo.');
+}
+export async function pedirAjusteUltimoSaco(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_pedir_ajuste', { p_id: id }, 'Ajuste pedido. El saldo no cambia hasta que gerencia lo apruebe.');
+}
+export async function conciliarUltimoSaco(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_conciliar', { p_id: id, p_nota: texto(f, 'nota') }, 'Diferencia conciliada. No se movió inventario.');
+}
+export async function anularUltimoSaco(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  return sobreUltimoSaco('saco_anular', { p_id: id, p_motivo: texto(f, 'motivo') }, 'Declaración anulada: el lote vuelve a su peso nominal.');
 }

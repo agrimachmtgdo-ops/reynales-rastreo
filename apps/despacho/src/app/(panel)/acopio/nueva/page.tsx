@@ -1,4 +1,5 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { completas } from '@/lib/paginar';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
@@ -35,8 +36,8 @@ export default async function PaginaNuevaBoleta() {
   }
   const hoy = hoyBolivia();
   const [{ data: provs, error }, { data: productos }] = await Promise.all([
-    supabase.from('proveedores').select('id, codigo, nombre, documento, zona, municipio, proveedores_tipos!inner(tipo_id)')
-      .eq('activo', true).eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').limit(5000),
+    completas((d, h) => supabase.from('proveedores').select('id, codigo, nombre, documento, zona, municipio, proveedores_tipos!inner(tipo_id)')
+      .eq('activo', true).eq('proveedores_tipos.tipo_id', config.tipo_proveedor_id).order('nombre').order('id').range(d, h)),
     supabase.from('productos').select('id, nombre').eq('tipo_material', 'materia_prima').eq('activo', true).order('nombre'),
   ]);
   if (error) {

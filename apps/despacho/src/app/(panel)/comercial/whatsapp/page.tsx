@@ -115,7 +115,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     completas((d, h) => supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).order('id').range(d, h)),
     supabase.rpc('wa_estado_bandeja'),
     supabase.rpc('wa_equipo'),
-    supabase.rpc('wa_esperas'),
+    completas((d, h) => supabase.rpc('wa_esperas').order('conversacion_id').range(d, h)),
     supabase.rpc('wa_resumen_tiempos', { p_desde: hoy, p_hasta: hoy }),
     // P1: próxima apertura (sin la migración falla y no se muestra).
     supabase.rpc('wa_proxima_apertura'),
@@ -289,8 +289,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('clientes').select('id, nombre:razon_social').order('razon_social').limit(1000),
       // W2d: respuestas rápidas, precio de lista vigente y prospecto rápido (sin la migración, fallan y no se muestran).
       supabase.from('wa_respuestas_rapidas').select('id, titulo, texto').eq('activo', true).order('orden').order('titulo'),
-      supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
-        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null),
+      completas((d, h) => supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
+        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null).order('id').range(d, h)),
       supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
       // W3a: el prospecto vive en «prospectos»; sin esa migración se lee el de W2d.
       supabase.from('prospectos').select('id, empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle()

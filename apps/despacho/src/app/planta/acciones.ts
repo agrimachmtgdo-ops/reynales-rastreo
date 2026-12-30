@@ -115,7 +115,11 @@ export async function guardarPersonalTurno(turnoId: string, _: Resultado | null,
   const personal = leerPersonal(f);
   if (!personal || !personal.lista.length) return { ok: false, mensaje: 'Anote al menos una persona en el turno.' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('fijar_personal_turno', { p_turno: turnoId, p_equipo: personal.equipo, p_personal: personal.lista });
+  const datos = { p_turno: turnoId, p_equipo: personal.equipo, p_personal: personal.lista };
+  // Turno ya firmado: va con el motivo de la corrección. Sin la migración 20280819000100, se guarda como antes.
+  const motivo = texto(f, 'motivo_personal');
+  let { data, error } = await supabase.rpc(motivo ? 'corregir_personal_turno' : 'fijar_personal_turno', motivo ? { ...datos, p_motivo: motivo } : datos);
+  if (error?.code === 'PGRST202' && motivo) ({ data, error } = await supabase.rpc('fijar_personal_turno', datos));
   if (error) return errorBase(error);
   const r = data as { personas: number; horas_hombre: number };
   revalidatePath(`/planta/${turnoId}`);
@@ -327,6 +331,18 @@ export async function devolverTurno(turnoId: string, _: Resultado | null, f: For
   return { ok: true, mensaje: `Devuelto al jefe${hasta ? `: tiene hasta las ${new Date(hasta).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })} para corregir` : ''}.` };
 }
 
+/** Cancela un turno abierto por error (administrador o producción). Con registros vigentes la base no lo permite y dice cuáles son. */
+export async function cancelarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Escriba por qué se cancela el turno (al menos 10 letras).', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cancelar_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/planta');
+  redirect('/produccion/turnos?estado=cancelado&hecho=1');
+}
+
 export async function terminarCorreccion(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('terminar_correccion', { p_turno: turnoId });
@@ -360,11 +376,23 @@ export interface EventoNuevo {
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
-export async function registrarEvento(turnoId: string, evento: EventoNuevo, contexto?: { linea?: string | null; punto?: string | null }): Promise<Resultado> {
+export async function registrarEvento(turnoId: string, evento: EventoNuevo, contexto?: { linea?: string | null; punto?: string | null; origen?: { dispositivo: string | null; anotado_en: string; usuario: string | null } }): Promise<Resultado & { retenido?: boolean }> {
   if (!/^[0-9a-f-]{36}$/i.test(evento.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const supabase = await crearClienteServidor();
+  const origen = contexto?.origen;
+  // Etapa 02: un consumo o una merma de antes de un corte de inventario que llega después espera su regularización.
+  if (evento.tipo === 'consumo' || evento.tipo === 'merma') {
+    const { data: ret, error: e } = await supabase.rpc('op_corte_retener', { p_turno: turnoId, p_evento: { ...evento, ...(origen ?? {}) } });
+    if (e && e.code !== 'PGRST202' && e.code !== '42883') return errorBase(e);
+    if ((ret as { retenido?: boolean } | null)?.retenido) {
+      revalidatePath(`/planta/${turnoId}`);
+      return { ok: true, retenido: true, mensaje: 'Recibido. Es de antes del corte del inventario: no cambia las existencias hasta que Producción lo compare con el conteo.' };
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
   if (error) return errorBase(error);
+  // De qué equipo salió y cuándo se anotó. Es información: si no se guarda, el registro vale igual.
+  if (origen?.dispositivo) await supabase.rpc('op_turno_origen_informar', { p_turno: turnoId, p_evento: { uid: evento.uid, ...origen } });
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   // Aviso completo (observación 15): qué, cuánto, motivo, dónde y en qué lote quedó, leído de lo que guardó la base.
@@ -438,6 +466,8 @@ export interface EnvasadoNuevo {
   kg_balanza?: number | null;
   /** E3b: silo de producto del que sale lo envasado (harina integral). */
   silo_id?: string | null;
+  /** Peso real del último bulto, con su respaldo. */
+  kg_ultimo?: number; respaldo_tipo?: string; respaldo?: string; kg_ultimo_confirmado?: true;
   /** E3 (M7): el jefe confirma una cantidad que pasa lo que la línea puede dar en el turno. */
   confirmar_exceso?: boolean;
 }

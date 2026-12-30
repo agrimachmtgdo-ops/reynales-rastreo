@@ -10,6 +10,14 @@ export interface ExcepcionHis {
 export interface ExcepcionPendiente { turno_id: string; fecha: string; linea: string; turno: string | null; estado_turno: string; excepcion: ExcepcionHis; puede: boolean }
 export interface IncidenciaHis { id: string; nota: string; responsable: string | null; por: string | null; en: string; datos: { tipo: string; lote?: string; kg?: number; estado_lote?: string; dictamen?: LoteHis['dictamen']; turno_estado: string; /** Fue la respuesta del turno a si se usó HIS-EXT. */ declara?: boolean } }
 
+/** Ingreso que se guardó después del cierre del turno: no se declara hasta que otra persona respalde a qué hora entró. */
+export interface IngresoTardio { movimiento_id: string; lote: string; silo: string; kg: number | null; guardado_en: string; por: string | null; producido: string }
+export interface RespaldoHis {
+  id: string; lote: string; silo: string; kg: number | null; hora_efectiva: string; guardado_en: string; documento: string; motivo: string; por: string | null; en: string;
+  anulado_en: string | null; anulado_por: string | null; motivo_anulacion: string | null;
+}
+export interface RespaldosHis { aplica: boolean; cierre?: string | null; /** Puede dar el respaldo de este turno. */ puede?: boolean; /** Es de Producción o Gerencia. */ autoriza?: boolean; tardios?: IngresoTardio[]; respaldos?: RespaldoHis[] }
+
 /** HIS-EXT solo por registro (turno_his_ext_ver): lo declarado, lo que falta declarar y la constancia. */
 export interface HisExtTurno {
   aplica: boolean; silo?: string | null; saldo_kg?: number; registrado_kg?: number; pendiente_kg?: number; puede?: boolean;
@@ -17,6 +25,7 @@ export interface HisExtTurno {
   confirmacion?: { nota: string | null; registrado_en: string; registrado_kg: number } | null;
   /** Sin la migración 20280812000100 estos datos no vienen y no se muestran. */
   silos_soya?: string | null; usado?: LoteHis[]; fondo?: LoteHis[]; incidencias?: IncidenciaHis[]; /** Quien mira dictamina en Calidad. */ dictamina?: boolean;
+  /** Sin la migración 20280819000100 no viene. */ respaldo?: RespaldosHis;
   entrega?: { falta: boolean; /** Nadie dijo si se usó, haya o no saldo. */ sin_declarar: boolean; autoriza: boolean; tope_h: number; obligatoria: boolean; excepcion: ExcepcionHis | null };
 }
 
@@ -48,4 +57,10 @@ export function cuentaHisExt(v: HisExtTurno): { etiqueta: string; kg: number; no
     { etiqueta: 'Usado en este turno', kg: Number(v.registrado_kg ?? 0), nota: v.confirmacion ? 'Confirmado' : 'Declarado hasta ahora' },
     { etiqueta: 'Por declarar', kg: Number(v.pendiente_kg ?? 0), nota: 'Hasta esta cantidad' },
   ];
+}
+/** Qué falta para usar lo que se guardó tarde. Null: no hay nada pendiente. */
+export function avisoRespaldo(r: RespaldosHis | null | undefined): string | null {
+  const n = r?.tardios?.length ?? 0;
+  if (!r?.aplica || !n) return null;
+  return `${n === 1 ? 'Un ingreso se guardó' : `${n} ingresos se guardaron`} después del cierre y no se ${n === 1 ? 'puede' : 'pueden'} declarar sin respaldo. ${r.puede ? 'Escriba la hora en que entró al silo, el documento y el motivo.' : r.autoriza ? 'Usted registró este turno: lo da otra persona de Producción o Gerencia.' : 'Lo da una persona de Producción o Gerencia que no haya registrado el turno.'}`;
 }

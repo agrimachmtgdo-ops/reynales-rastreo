@@ -1,5 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { completas } from '@/lib/paginar';
 import { opcionesPedido } from '@/lib/pedidosServidor';
 import type { ContactoCotizable, PrecioReferencia, ProductoCotizable } from '@/componentes/FormularioCotizacion';
 import { direccionConCiudad, hoyLaPaz } from '@/lib/cotizaciones';
@@ -27,8 +28,8 @@ export async function opcionesCotizacion() {
       opcionesPedido(),
       supabase.from('productos').select('id, nombre, codigo, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
       supabase.from('fichas_tecnicas').select('producto_id, version').eq('vigente', true),
-      supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, lugar_id, vigente_desde, vigente_hasta')
-        .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`),
+      completas((d, h) => supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, lugar_id, vigente_desde, vigente_hasta')
+        .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`).order('id').range(d, h)),
       // Valor vigente HOY con el mismo criterio que la base al emitir (la lectura del BCB de la noche ya trae el de mañana).
       tipoCambioParaEmitir(supabase).then((tc) => ({ data: tc })),
       supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),

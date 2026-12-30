@@ -91,6 +91,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280730000100_conteo_registros_tardios.sql ]] && continue
   # Respaldo de ajustes, vaciado y corte: redefine una regla de los registros tardíos; va después, con su prueba.
   [[ "$f" == *20280801000100_respaldo_ajustes_vaciado_corte.sql ]] && continue
+  # Depende del origen de la soya, de los ingredientes y de las revisiones de turno, que se aplican al final.
+  [[ "$f" == *20280813000200_operacion_turno.sql ]] && continue
   # Existencias en silos de harina: consulta que lee los conteos y controles físicos; va después de ellos, con su prueba.
   [[ "$f" == *20280720000100_existencias_silos_harina.sql ]] && continue
   # Envasado con horario real: va después de las existencias, con su prueba.
@@ -99,6 +101,36 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280731000100_silos_espacio_planificacion.sql ]] && continue
   # Corrección estructural de turnos (etapa 02-B): cambia funciones de las revisiones de turno y del origen de la soya; va al final, con su prueba.
   [[ "$f" == *20280812000100_turnos_correccion_estructural.sql ]] && continue
+  [[ "$f" == *20280814000100_inventario_una_sola_vez.sql ]] && continue
+  # Aviso de Calidad en Portería: ajusta funciones de F6; va al final, con su prueba.
+  [[ "$f" == *20280816000100_porteria_aviso_calidad.sql ]] && continue
+  # Finanzas 07 (saldos al corte y cobros simultáneos): cambia funciones de tesorería y del consolidado; va al final, con su prueba.
+  [[ "$f" == *20280817000100_finanzas_saldos_al_corte.sql ]] && continue
+  # Portería con el viaje iniciado se aplica al final: se prueba también su reversión.
+  [[ "$f" == *20280818000100_porteria_calidad_viaje_iniciado.sql ]] && continue
+  [[ "$f" == *20280819000100_turnos_respaldo_y_firma.sql ]] && continue
+  # Excepciones de Calidad y salidas por regularizar: ajusta funciones de Calidad y Portería; va al final, con sus pruebas.
+  [[ "$f" == *20280820000100_calidad_excepciones_y_salidas.sql ]] && continue
+  # Reservas una sola vez y pedidos cerrados (3C), y peso real del último saco: van al final, con sus pruebas y su reversión.
+  [[ "$f" == *20280821000100_reservas_y_pedidos_cerrados.sql ]] && continue
+  [[ "$f" == *20280821000200_ultimo_saco_peso_real.sql ]] && continue
+  # Decisión 7 (cobro rechazado de un período cerrado): continúa Finanzas 07; se aplica después, con su reversión.
+  [[ "$f" == *20280822000100_cobro_rechazado_periodo_cerrado.sql ]] && continue
+  # Cotizaciones · mes de las perdidas y vencidas: se aplica al final, con sus pruebas.
+  [[ "$f" == *20280823000100_cotizaciones_vencidas.sql ]] && continue
+  [[ "$f" == *20280824000100_conteo_y_registros_tardios.sql ]] && continue
+  # Cuarta ronda · Calidad con una sola regla: continúa 20280820000100; se aplica al final, con su reversión.
+  [[ "$f" == *20280825000100_calidad_regla_unica.sql ]] && continue
+  # Cuarta ronda, ventas: último saco igual o superior, contado con cobro rechazado y conciliación por peso; van al final, con sus pruebas y su reversión.
+  [[ "$f" == *20280826000100_ultimo_saco_igual_o_superior.sql ]] && continue
+  [[ "$f" == *20280826000200_contado_rechazado_impago.sql ]] && continue
+  [[ "$f" == *20280826000300_conciliacion_peso_venta.sql ]] && continue
+  # Registros tardíos: compensación integral con revisión independiente; pedidos nuevos a partir de uno cancelado: al final, con sus pruebas.
+  [[ "$f" == *20280827000100_conteo_tardio_revision_integral.sql ]] && continue
+  [[ "$f" == *20280827000200_pedido_nuevo_desde_cancelado.sql ]] && continue
+  # Evidencias fuera de Finanzas: cambia una regla de lectura; va al final, con su prueba.
+  [[ "$f" == *20280828000100_evidencias_fuera_de_finanzas.sql ]] && continue
+  [[ "$f" == *20280829000*.sql ]] && continue
   # Llenado de los silos por rebalse, en simulación: solo consulta; va al final, con su prueba.
   [[ "$f" == *20280721000100_silos_rebalse_simulacion.sql ]] && continue
   # Capacidad medida de los silos: ensayos e historial; va al final, con su prueba.
@@ -107,6 +139,9 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280723000200_harina_no_se_mueve_al_corregir.sql ]] && continue
   # De qué silo sale la soya de un turno: va después de la revisión de turnos de harina, con su prueba.
   [[ "$f" == *20280724000100_origen_soya_turno.sql ]] && continue
+  # Cancelar un turno abierto por error: después de todo lo que define las funciones que ajusta, con su prueba.
+  [[ "$f" == *20280813000100_cancelar_turno.sql ]] && continue
+  [[ "$f" == *20280813000300_cancelar_con_operacion.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
@@ -3630,6 +3665,14 @@ for t in 592_extrusion_continua 594_his_ext_por_registro 596_his_ext_provisional
 "${PSQL[@]}" -d "$DB" -f revertir/20280724000100_origen_soya_turno.sql
 pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.soya_antes" - || { echo "FALLÓ: la reversión del origen de la soya no dejó la base como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280724000100_origen_soya_turno.sql
+# Cotizaciones · cada cerrada cuenta en su propio mes: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280823000100_cotizaciones_vencidas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cotizaciones_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280823000100_cotizaciones_vencidas.sql
+for t in 672_cotizaciones_mes_de_cierre 673_exportar_pedidos_cotizaciones; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280823000100_cotizaciones_vencidas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cotizaciones_antes" - || { echo "FALLÓ: la reversión de Cotizaciones no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280823000100_cotizaciones_vencidas.sql
 echo "→ guardia de seguridad (base de prueba)"
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Corrección estructural de turnos (etapa 02-B): aplica, prueba también dos declaraciones a la vez, revierte (la base queda igual) y vuelve a aplicar.
@@ -3648,6 +3691,250 @@ pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/
   loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
 "${PSQL[@]}" -d "$DB" -f migrations/20280812000100_turnos_correccion_estructural.sql
 bash tests/640_turnos_correccion_estructural.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Cancelar un turno abierto por error y quién cargó cada registro: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280813000100_cancelar_turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cancelar_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000100_cancelar_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/635_cancelar_turno.sql
+bash tests/635_cancelar_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000100_cancelar_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cancelar_antes" - || { echo "FALLÓ: la reversión de cancelar turno no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000100_cancelar_turno.sql
+# Operación de turno (etapa 02): aplica, prueba las dos líneas y la simultaneidad, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280813000200_operacion_turno (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > /tmp/operacion-turno-antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000200_operacion_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/633_operacion_turno.sql
+bash tests/634_turno_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/636_operacion_turno_revision.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000200_operacion_turno.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff /tmp/operacion-turno-antes.sql - || { echo "FALLÓ: la reversión de la operación de turno no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000200_operacion_turno.sql
+# Cancelar con la operación de turno: lo registrado allí también impide cancelar.
+echo "→ 20280813000300_cancelar_con_operacion (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cancelar_op_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000300_cancelar_con_operacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/642_cancelar_con_operacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/635_cancelar_turno.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280813000300_cancelar_con_operacion.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cancelar_op_antes" - || { echo "FALLÓ: la reversión de cancelar con operación no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280813000300_cancelar_con_operacion.sql
+# La corrección estructural y las dos declaraciones a la vez, con todo puesto; y lo que decide si un lote estaba para el turno.
+bash tests/640_turnos_correccion_estructural.sh "$DB"
+bash tests/641_his_ext_simultaneo.sh "$DB"
+bash tests/643_his_ext_mismo_dia.sh "$DB"
+bash tests/644_operacion_horas_origen.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Inventario, una sola vez: aplica, prueba también con dos sesiones, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280814000100_inventario_una_sola_vez (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.inventario_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280814000100_inventario_una_sola_vez.sql
+bash tests/645_existencias_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/646_inventario_una_sola_vez.sql
+bash tests/647_dictamen_his_ext_permisos.sh "$DB"
+for t in 604_silos_harina_conteo_reparto 630_conteo_registros_tardios 632_respaldo_ajustes_vaciado_corte; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280814000100_inventario_una_sola_vez.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.inventario_antes" - || { echo "FALLÓ: la reversión de inventario no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280814000100_inventario_una_sola_vez.sql
+# Aviso de Calidad en Portería y camiones sin marca de puerta: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280816000100_porteria_aviso_calidad (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.porteria_aviso_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280816000100_porteria_aviso_calidad.sql
+for t in 651_porteria_aviso_calidad 652_rastreo_entrega_tras_corte 581_calidad_en_porteria 605b_f01b_porteria_logistica; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280816000100_porteria_aviso_calidad.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_aviso_antes" - || { echo "FALLÓ: la reversión del aviso de Portería no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('porteria_camiones', 'porteria_marcar_salida')
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280816000100_porteria_aviso_calidad.sql
+"${PSQL[@]}" -d "$DB" -f tests/651_porteria_aviso_calidad.sql
+# Finanzas 07: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280817000100_finanzas_saldos_al_corte (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.finanzas_07_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280817000100_finanzas_saldos_al_corte.sql
+"${PSQL[@]}" -d "$DB" -f tests/654_finanzas_saldos_al_corte.sql
+bash tests/655_cobros_simultaneos.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/656_finanzas_perfiles_sin_importes.sql
+for t in 568_f2_apertura_consolidacion 583_f7_prevision_prestamos; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280817000100_finanzas_saldos_al_corte.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.finanzas_07_antes" - || { echo "FALLÓ: la reversión de Finanzas 07 no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('erp__movimientos', 'fin__partidas', 'fin__movimientos_tercero', 'erp__cierre_paquete', 'erp_cobro_rechazar',
+    'erp__aplicar_cobros', 'erp__aplicar_anticipos', 'erp__liberar_exceso', 'fin__aplicaciones') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280817000100_finanzas_saldos_al_corte.sql
+"${PSQL[@]}" -d "$DB" -f tests/654_finanzas_saldos_al_corte.sql > /dev/null
+# Portería con el viaje iniciado y «Calidad obligatoria»: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar.
+echo "→ 20280818000100_porteria_calidad_viaje_iniciado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.porteria_viaje_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+for t in 651_porteria_aviso_calidad 657_calidad_viaje_iniciado 581_calidad_en_porteria; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280818000100_porteria_calidad_viaje_iniciado.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.porteria_viaje_antes" - || { echo "FALLÓ: la reversión de Portería con el viaje iniciado no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280818000100_porteria_calidad_viaje_iniciado.sql
+# HIS-EXT con respaldo y turnos firmados: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280819000100_turnos_respaldo_y_firma (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.turnos_firma_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280819000100_turnos_respaldo_y_firma.sql
+bash tests/659_his_ext_respaldo.sh "$DB"
+bash tests/660_turnos_firmados.sh "$DB"
+bash tests/661_his_ext_respaldo_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280819000100_turnos_respaldo_y_firma.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.turnos_firma_antes" - || { echo "FALLÓ: la reversión de respaldo y firma de turnos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('his_ext__saldo_turno', 'his_ext_disponible_turno', 'his_ext__lote_del_turno', 'registrar_evento_turno_base',
+    'registrar_his_ext_turno', 'his_ext__declarar', 'alertas_rojas_turno_interna', 'turno__his_usado', 'turno_his_ext_ver', 'turno_cancelar_impide', 'fijar_personal_turno', 'guardar_en_proceso') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280819000100_turnos_respaldo_y_firma.sql
+bash tests/659_his_ext_respaldo.sh "$DB"
+# Calidad obligatoria y salidas sin autorización: aplica, prueba (también con dos guardias a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280820000100_calidad_excepciones_y_salidas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.calidad_salidas_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280820000100_calidad_excepciones_y_salidas.sql
+for t in 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local 581_calidad_en_porteria 651_porteria_aviso_calidad 657_calidad_viaje_iniciado; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/664_salidas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280820000100_calidad_excepciones_y_salidas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.calidad_salidas_antes" - || { echo "FALLÓ: la reversión de Calidad y salidas no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('calidad_autorizados_lista', 'exi_politica_guardar', 'exi__trg_antes_carga', 'vl__lotes_nota', 'exi__salida_pendientes', 'exi__trg_salida',
+    'porteria__excepciones', 'porteria__pendientes', 'porteria_marcar_salida', 'despacho_alarmas_fuentes') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280820000100_calidad_excepciones_y_salidas.sql
+for t in 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+# Reservas una sola vez y pedidos cerrados que no reviven reservas: aplica, prueba, revierte (la base queda igual), vuelve a aplicar y comprueba que también entra con saltos de línea de Windows.
+echo "→ 20280821000100_reservas_y_pedidos_cerrados (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.reserva3c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000100_reservas_y_pedidos_cerrados.sql
+"${PSQL[@]}" -d "$DB" -f tests/666_reservas_y_pedidos_cerrados.sql
+bash tests/667_reservas_simultaneas.sh "$DB"
+bash tests/645_existencias_simultaneas.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/646_inventario_una_sola_vez.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280821000100_reservas_y_pedidos_cerrados.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.reserva3c_antes" - || { echo "FALLÓ: la reversión de 20280821000100_reservas_y_pedidos_cerrados no dejó la base como estaba"; exit 1; }
+{ echo "begin;"; echo "do \$\$ declare r record; begin for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('exi_reservar', 'cargar_lote_producido', 'guardar_lote', 'quitar_lote', 'exi__trg_despues_mov', 'recalcular_estado_pedido', 'reg_pedido_anular') and prosrc !~ chr(13) loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$;"
+  grep -v '^\(begin\|commit\);$' migrations/20280821000100_reservas_y_pedidos_cerrados.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" > /dev/null || { echo "FALLÓ: 20280821000100_reservas_y_pedidos_cerrados no entra sobre funciones con saltos de línea de Windows"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000100_reservas_y_pedidos_cerrados.sql
+# Peso real del último saco: aplica, prueba, revierte (la base queda igual), vuelve a aplicar y comprueba que también entra con saltos de línea de Windows.
+echo "→ 20280821000200_ultimo_saco_peso_real (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.saco3c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000200_ultimo_saco_peso_real.sql
+"${PSQL[@]}" -d "$DB" -f tests/668_ultimo_saco_peso_real.sql
+bash tests/669_ultimo_saco_simultaneo.sh "$DB"
+for t in 646_inventario_una_sola_vez 666_reservas_y_pedidos_cerrados; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280821000200_ultimo_saco_peso_real.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.saco3c_antes" - || { echo "FALLÓ: la reversión de 20280821000200_ultimo_saco_peso_real no dejó la base como estaba"; exit 1; }
+{ echo "begin;"; echo "do \$\$ declare r record; begin for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cargar_lotes_camion', 'cargar_lote_producido', 'vl_cargar', 'vl_carga_lotes', 'vl_devolucion_registrar', 'ajustar_lote', 'envasar_desde_silo', 'envasar_turno', 'erp__carga_camion', 'erp_factura_emitir') and prosrc !~ chr(13) loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$;"
+  grep -v '^\(begin\|commit\);$' migrations/20280821000200_ultimo_saco_peso_real.sql; echo "rollback;"; } | "${PSQL[@]}" -d "$DB" > /dev/null || { echo "FALLÓ: 20280821000200_ultimo_saco_peso_real no entra sobre funciones con saltos de línea de Windows"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280821000200_ultimo_saco_peso_real.sql
+# Decisión 7 · cobro rechazado de un período cerrado: aplica, prueba, revierte (la base queda igual) y vuelve a aplicar con las funciones como en producción (CRLF).
+echo "→ 20280822000100_cobro_rechazado_periodo_cerrado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.cobro_cerrado_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280822000100_cobro_rechazado_periodo_cerrado.sql
+for t in 670_cobro_rechazado_periodo_cerrado 654_finanzas_saldos_al_corte 656_finanzas_perfiles_sin_importes; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/671_cobro_rechazado_simultaneo.sh "$DB"
+bash tests/655_cobros_simultaneos.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280822000100_cobro_rechazado_periodo_cerrado.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.cobro_cerrado_antes" - || { echo "FALLÓ: la reversión de cobros rechazados de períodos cerrados no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('erp__bloqueo_mes', 'erp__aplicar', 'erp_cobro_confirmar', 'erp__cierre_paquete', 'erp__movimientos', 'erp_estado_cuenta',
+    'fin_rastro', 'vl__efectivo_dia', 'vl_caja_dia', 'erp_cobro_rechazar', 'erp_dif_cambio', 'fin__aplicaciones', 'erp__cobro_reverso') and prosrc !~ chr(13)
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280822000100_cobro_rechazado_periodo_cerrado.sql
+"${PSQL[@]}" -d "$DB" -f tests/670_cobro_rechazado_periodo_cerrado.sql > /dev/null
+# Conteo y registros tardíos: aplica, prueba (también con dos sesiones a la vez), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280824000100_conteo_y_registros_tardios (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.conteo_tardio_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql
+bash tests/675_conteo_tardio_simultaneo.sh "$DB"
+for t in 604_silos_harina_conteo_reparto 612_cierre_dia_captura 614_existencias_silos_harina 630_conteo_registros_tardios 632_respaldo_ajustes_vaciado_corte 646_inventario_una_sola_vez; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+"${PSQL[@]}" -d "$DB" -f revertir/20280824000100_conteo_y_registros_tardios.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.conteo_tardio_antes" - || { echo "FALLÓ: la reversión del conteo con registros tardíos no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('aprobar_ajuste_silo', 'aprobar_corte_quincena', 'aprobar_ajuste_lote', 'consumo_por_receta', 'soya_asentar_origen', 'registrar_evento_turno_base', 'registrar_his_ext_turno', 'his_ext__declarar', 'registrar_cierre_dia') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280824000100_conteo_y_registros_tardios.sql
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+# La 689 revierte de la 20280824 a la 20280813: va antes de aplicar las de la cuarta ronda.
+echo "→ reversiones con copia previa y con datos (la 691, de archivos, necesita Docker y se corre aparte)"
+node tests/690_reversiones_con_copia.mjs
+bash tests/689_reversion_conserva_historial.sh "$DB"
+# Cuarta ronda · Calidad con una sola regla: aplica, prueba (también con dos sesiones a la vez y con los cuatro estados de los interruptores), revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+# La comparación no mira los fines de línea: los bloques anteriores dejan algunas funciones con los de Windows y la migración las guarda sin ellos.
+echo "→ 20280825000100_calidad_regla_unica (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | tr -d '\r' | sed 's/&#13;//g' | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.calidad_regla_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280825000100_calidad_regla_unica.sql
+for t in 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 662_calidad_titular_y_excepciones 663_salidas_irregulares 665_viajes_sin_marca_y_venta_local 609_calidad_salida_venta_local; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+bash tests/678_calidad_regla_simultanea.sh "$DB"
+bash tests/679_calidad_interruptor_migracion.sh "$DB"
+bash tests/664_salidas_simultaneas.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280825000100_calidad_regla_unica.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | tr -d '\r' | sed 's/&#13;//g' | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.calidad_regla_antes" - || { echo "FALLÓ: la reversión de la regla única de Calidad no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('calidad__causa', 'calidad__excepcion', 'calidad__excepcion_fija', 'calidad__excepcion_json', 'requisitos_liberar', 'requisitos_liberar_base', 'calidad__usar_excepcion', 'calidad_activacion', 'calidad_antes_de_salir', 'calidad_excepcion_decidir', 'calidad_excepcion_pedir', 'calidad_excepciones_lista', 'calidad_lotes_por_cargar', 'cambiar_estado_lote', 'cargar_lote_producido', 'decidir_lote', 'exi__lotes', 'exi__salida_pendientes', 'exi__trg_antes_carga', 'exi__trg_lote_a_mano', 'exi__trg_salida', 'exi_calidad_obligatoria', 'exi_retencion_decidir', 'fijar_lotes_bloquear_no_liberado', 'his_ext_dictaminar', 'lotes_bloquear_no_liberado', 'registrar_lote_producido', 'registrar_rojo_fenol', 'sincronizar_sacos_silo', 'vl__lotes_nota') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280825000100_calidad_regla_unica.sql
+"${PSQL[@]}" -d "$DB" -f tests/676_calidad_regla_unica.sql > /dev/null
+# Cuarta ronda, ventas: aplica las tres, prueba (también con dos sesiones a la vez), revierte en orden inverso (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+R4B="20280826000100_ultimo_saco_igual_o_superior 20280826000200_contado_rechazado_impago 20280826000300_conciliacion_peso_venta"
+echo "→ $R4B (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.r4b_antes"
+for m in $R4B; do "${PSQL[@]}" -d "$DB" -f "migrations/$m.sql"; done
+for t in 680_ultimo_saco_igual_o_superior 682_contado_rechazado_impago 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql"; done
+for t in 681_ultimo_saco_superior_simultaneo 683_contado_y_ajustes_simultaneo 669_ultimo_saco_simultaneo 671_cobro_rechazado_simultaneo 655_cobros_simultaneos; do bash "tests/$t.sh" "$DB"; done
+for t in 646_inventario_una_sola_vez 666_reservas_y_pedidos_cerrados 670_cobro_rechazado_periodo_cerrado; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+for m in $(printf '%s\n' $R4B | tac); do "${PSQL[@]}" -d "$DB" -f "revertir/$m.sql"; done
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.r4b_antes" - || { echo "FALLÓ: la reversión de último saco, contado y conciliación por peso no dejó la base como estaba"; exit 1; }
+for m in $R4B; do sed 's/\r*$/\r/' "migrations/$m.sql" | "${PSQL[@]}" -d "$DB" -f - || { echo "FALLÓ: $m no entra con saltos de línea de Windows"; exit 1; }; done
+for t in 680_ultimo_saco_igual_o_superior 682_contado_rechazado_impago 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+# Registros tardíos (compensación integral, revisión independiente y alertas) y pedidos nuevos a partir de uno cancelado:
+# aplica, prueba, revierte (la base queda igual) y vuelve a aplicar con fines de línea de Windows.
+echo "→ 20280827000100_conteo_tardio_revision_integral y 20280827000200_pedido_nuevo_desde_cancelado (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.4c_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000100_conteo_tardio_revision_integral.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000200_pedido_nuevo_desde_cancelado.sql
+bash tests/685_conteo_tardio_integral.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/674_conteo_y_registros_tardios.sql > /dev/null
+bash tests/675_conteo_tardio_simultaneo.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql
+bash tests/687_turno_cerrado_con_pin.sh "$DB"
+bash tests/688_pedido_vinculado_simultaneo.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f revertir/20280827000200_pedido_nuevo_desde_cancelado.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280827000100_conteo_tardio_revision_integral.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.4c_antes" - || { echo "FALLÓ: la reversión de los registros tardíos y los pedidos vinculados no dejó la base como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "do \$\$ declare r record; begin
+  for r in select oid, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('alarmas_fuentes_base', 'conteo_tardio__reponible', 'conteo_tardio__reponer', 'conteo_tardio__mover', 'conciliacion_conteo_resolver', 'conciliaciones_conteo_lista') and position(chr(13) in prosrc) = 0
+  loop execute replace(pg_get_functiondef(r.oid), r.prosrc, replace(r.prosrc, chr(10), chr(13) || chr(10))); end loop; end \$\$"
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000100_conteo_tardio_revision_integral.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280827000200_pedido_nuevo_desde_cancelado.sql
+bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/686_pedido_vinculado.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+echo "→ 20280828000100_evidencias_fuera_de_finanzas (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.evidencias_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280828000100_evidencias_fuera_de_finanzas.sql
+"${PSQL[@]}" -d "$DB" -f tests/692_evidencias_por_perfil.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280828000100_evidencias_fuera_de_finanzas.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.evidencias_antes" - || { echo "FALLÓ: la reversión de las evidencias fuera de Finanzas no dejó la base como estaba"; exit 1; }
+sed 's/$/\r/' migrations/20280828000100_evidencias_fuera_de_finanzas.sql | "${PSQL[@]}" -d "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/692_evidencias_por_perfil.sql > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+echo "→ 20280829000100_conteo_sin_diferencia y 20280829000200_produccion_propia_sin_vinculo (con reversión)"
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.puntos_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20280829000100_conteo_sin_diferencia.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280829000200_produccion_propia_sin_vinculo.sql
+bash tests/693_conteo_sin_diferencia.sh "$DB"
+"${PSQL[@]}" -d "$DB" -f tests/694_produccion_propia_sin_vinculo.sql
+# Las reglas que ya estaban siguen valiendo con las dos migraciones puestas.
+for t in 614_existencias_silos_harina 674_conteo_y_registros_tardios 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 684_conciliacion_peso_venta; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
+bash tests/685_conteo_tardio_integral.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280829000200_produccion_propia_sin_vinculo.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280829000100_conteo_sin_diferencia.sql
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.puntos_antes" - || { echo "FALLÓ: la reversión de los tres puntos no dejó la base como estaba"; exit 1; }
+for f in 20280829000100_conteo_sin_diferencia 20280829000200_produccion_propia_sin_vinculo; do sed 's/$/\r/' "migrations/$f.sql" | "${PSQL[@]}" -d "$DB"; done
+bash tests/693_conteo_sin_diferencia.sh "$DB" > /dev/null
+"${PSQL[@]}" -d "$DB" -f tests/694_produccion_propia_sin_vinculo.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 # Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
 # por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
@@ -3687,4 +3974,8 @@ for caso in \
     || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
 done
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
+# Listas del ERP en páginas y cobro local con dos sesiones: la segunda confirma filas de ejemplo, por eso va al final.
+"${PSQL[@]}" -d "$DB" -f tests/648_listas_por_paginas.sql
+"${PSQL[@]}" -d "$DB" -f tests/658_transbordo_dos_tramos.sql
+bash tests/649_cobro_local_simultaneo.sh "$DB"
 echo "✔ Todas las pruebas pasaron"

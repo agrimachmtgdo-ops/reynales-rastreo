@@ -43,8 +43,8 @@ function destino(f: FormData) {
   if (/^\/erp\/cierre\?mes=\d{4}-\d{2}-01$/.test(v)) return v;
   if (/^\/erp\/conciliacion\?vista=(por_firmar|firmadas|devueltas)$/.test(v)) return v;
   if (/^\/erp\/compras\/[0-9a-f-]{36}$/i.test(v)) return v;
-  // F4: el lote de soya o la obligación que se estaba viendo.
-  if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba)&id=|compras\/documentos\?doc=)[0-9a-f-]{36}$/i.test(v)) return v;
+  // F4: el lote de soya o la obligación que se estaba viendo; decisión 7: la ficha del cobro.
+  if (/^\/erp\/(soya\?lote=|documento\?tipo=(compra|soya|flete|estiba|cobro)&id=|compras\/documentos\?doc=)[0-9a-f-]{36}$/i.test(v)) return v;
   // F2: el consolidado y la ficha conservan el corte, el control y la pestaña que se estaban viendo.
   if (/^\/erp\/(consolidado|terceros\/[0-9a-f-]{36})\?[a-z]+=[\w-]*(&[a-z]+=[\w-]*)*$/i.test(v)) return v;
   // F7: la previsión, el préstamo y el cuadre conservan lo que se estaba viendo.
@@ -162,6 +162,12 @@ export async function decidir(f: FormData) {
   const d = DECIDIR[clase];
   if (!d || !id) volver(f, { ok: false, texto: 'No se reconoce lo que quiere aprobar.' });
   await llamar(f, d.fn, { [d.arg]: id, p_aprobar: aprobar, p_motivo: texto(f, 'motivo') }, aprobar ? 'Aprobado.' : 'Rechazado.');
+}
+
+/** Decisión 7: rechazar un cobro confirmado con la fecha en que el banco lo devolvió; un mes cerrado no cambia. */
+export async function rechazarCobro(f: FormData) {
+  await llamar(f, 'erp_cobro_revertir', { p_id: uuid(texto(f, 'id')), p_motivo: texto(f, 'motivo'), p_fecha: texto(f, 'fecha'), p_referencia: texto(f, 'referencia') },
+    'Cobro rechazado: la deuda del cliente volvió.');
 }
 
 // Soya -------------------------------------------------------------------------------------------------------------

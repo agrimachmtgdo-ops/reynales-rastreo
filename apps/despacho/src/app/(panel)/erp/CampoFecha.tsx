@@ -14,12 +14,12 @@ function aIso(t: string): string | null {
  * Fecha escrita como DD/MM/AAAA, igual en cualquier navegador: el calendario nativo la muestra en el idioma del equipo.
  * El formulario envía AAAA-MM-DD en el campo `nombre`.
  */
-export default function CampoFecha({ nombre, etiqueta, valor = null, max, obligatorio = true }: { nombre: string; etiqueta: string; valor?: string | null; max?: string; obligatorio?: boolean }) {
+export default function CampoFecha({ nombre, etiqueta, valor = null, min, max, obligatorio = true }: { nombre: string; etiqueta: string; valor?: string | null; min?: string; max?: string; obligatorio?: boolean }) {
   const [texto, setTexto] = useState(valor ? fechaBo(valor) : '');
   const iso = aIso(texto);
   const revisar = (el: HTMLInputElement) => {
     const v = aIso(el.value);
-    el.setCustomValidity(!el.value.trim() ? '' : !v ? 'Escriba la fecha como DD/MM/AAAA.' : max && v > max ? `No puede ser posterior al ${fechaBo(max)}.` : '');
+    el.setCustomValidity(!el.value.trim() ? '' : !v ? 'Escriba la fecha como DD/MM/AAAA.' : max && v > max ? `No puede ser posterior al ${fechaBo(max)}.` : min && v < min ? `No puede ser anterior al ${fechaBo(min)}.` : '');
   };
   return (
     <label className="erp-campo">{etiqueta}

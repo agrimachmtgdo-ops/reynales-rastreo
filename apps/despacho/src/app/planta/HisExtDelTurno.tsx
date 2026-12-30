@@ -9,23 +9,26 @@ import { anularConstanciaHisExt } from './accionesHisExt';
 import '@/componentes/lotesHis.css';
 import DeclaracionHisExt from './DeclaracionHisExt';
 import ExcepcionHisExt from './ExcepcionHisExt';
+import RespaldosHisExt from './RespaldosHisExt';
 
 /** HIS-EXT del turno: el cierre ya no lo descuenta solo. Se registra lo usado o se deja constancia de que no se usó. */
-export default function HisExtDelTurno({ turnoId, v }: { turnoId: string; v: HisExtTurno }) {
+export default function HisExtDelTurno({ turnoId, v, dentro }: { turnoId: string; v: HisExtTurno; /** Dentro de la operación de turno, que ya muestra el estado y el saldo. */ dentro?: { sinSaldo: boolean } }) {
   const e = estadoHisExt(v);
   const registrado = Number(v.registrado_kg ?? 0);
   // Una incidencia ya respondió por el turno; si aparece el dato, todavía se puede declarar.
   const abierto = v.puede && !v.confirmacion;
   return (
     <section className="pt-seccion hx" aria-labelledby="hx-titulo">
-      <h2 id="hx-titulo">HIS-EXT usado en el turno <small className="pl-sub">{v.silo ?? 'HIS-EXT'} · disponible {kgTexto(Number(v.saldo_kg ?? 0))}</small></h2>
-      <p className={`pt-alerta ${e.tono}`} role="status"><strong>{e.texto}</strong></p>
+      {dentro ? <h2 id="hx-titulo" className="solo-lector">Declaración de HIS-EXT</h2> : <>
+        <h2 id="hx-titulo">HIS-EXT usado en el turno <small className="pl-sub">{v.silo ?? 'HIS-EXT'} · disponible {kgTexto(Number(v.saldo_kg ?? 0))}</small></h2>
+        <p className={`pt-alerta ${e.tono}`} role="status"><strong>{e.texto}</strong></p></>}
       {(v.registros ?? []).map((r) => (
         <div key={r.id} className="pl-aditivos-fila"><span>{horaLaPaz(r.registrado_en)}<small> · {r.nota ?? (r.estimada ? 'Estimado' : 'Registrado')}</small></span><strong>{kgTexto(Number(r.kg))}</strong></div>
       ))}
-      {v.confirmacion?.nota && <p className="ayuda">Constancia de las {horaLaPaz(v.confirmacion.registrado_en)}: {v.confirmacion.nota}</p>}
+      {!dentro && v.confirmacion?.nota && <p className="ayuda">Constancia de las {horaLaPaz(v.confirmacion.registrado_en)}: {v.confirmacion.nota}</p>}
+      <RespaldosHisExt turnoId={turnoId} r={v.respaldo} aviso="pt-alerta oro" />
       {abierto && (
-        <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
+        <DeclaracionHisExt turnoId={turnoId} uid={randomUUID()} silo={v.silo ?? 'HIS-EXT'} saldoKg={dentro?.sinSaldo ? null : Number(v.saldo_kg ?? 0)} registradoKg={registrado} />
       )}
       {v.fondo && <dl className="hx-cuenta">{cuentaHisExt(v).map((x) => <div key={x.etiqueta}><dt>{x.etiqueta}</dt><dd>{kgTexto(x.kg)}</dd><dd>{x.nota}</dd></div>)}</dl>}
       {abierto && sinDictamen(v.fondo).length > 0 && <LotesHis lotes={v.fondo!} titulo="Lotes disponibles y quién los liberó" />}

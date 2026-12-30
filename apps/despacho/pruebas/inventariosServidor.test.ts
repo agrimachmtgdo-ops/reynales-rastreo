@@ -36,6 +36,11 @@ test('Terminados lee lo suyo con el mismo permiso y la misma protección del con
   sinSaldos(otro, 'otro perfil'); assert.doesNotMatch(ciego.contenido, /EJ-[A-Z]|"fichas"|"filas"/); assert.ok(!ciego.leidas.includes('lotes_producidos'));
   assert.deepEqual(sin.errores, []); assert.match(sin.contenido, /"validar":true/); assert.match(sin.contenido, /No se pudieron leer los pedidos/, 'sin pedidos nada se da por libre');
 });
+test('El Excel de Terminados pide el mismo permiso y no entrega nada durante el conteo a ciegas', async () => {
+  const caso = { que: 'excel' }, [s, uno, otro, ciego, duda] = await Promise.all([abrir(caso), abrir({ ...caso, con: '?producto=no-existe' }), abrir({ ...caso, perfil: 'comercial', cargo: null }), abrir({ ...caso, conteo: true }), abrir({ ...caso, sinRespuesta: ['existencias_silos_harina'] })]);
+  assert.deepEqual([s.estado, s.contenido, s.cache], [200, 'PK', 'no-store']); assert.equal(uno.estado, 404); assert.equal(otro.estado, 403); sinSaldos(otro, 'otro perfil');
+  for (const x of [ciego, duda]) { assert.equal(x.estado, 403); assert.doesNotMatch(x.contenido, /\d/); assert.ok(!x.leidas.includes('lotes_producidos') && !x.leidas.includes('movimientos_lote')); }
+});
 test('Materiales: el mismo permiso y la misma protección del conteo; una lista que su cargo no ve no se lee como vacía', async () => {
   const caso = { acceso: 'materiales' }, PROPIAS = ['ordenes_compra', 'eventos_turno', 'arribos_mp_programados', 'erp_lotes_soya', 'big_bags_subproducto', 'his_ext_conciliacion'], [s, otro, ciego, duda, sinCargo, v] = await Promise.all([abrir(caso), abrir({ ...caso, perfil: 'almacen', cargo: null }), abrir({ ...caso, conteo: true }), abrir({ ...caso, sinRespuesta: ['existencias_silos_harina'] }), abrir({ ...caso, sinTesoreria: true }), abrir({ ...caso, conteo: true, que: 'vigente' })]);
   assert.deepEqual(s.errores, []); for (const x of ['"asuntos"', '"ventanas"', 'EJ-MP1', 'OC-EJ-9']) assert.ok(s.contenido.includes(x), `falta ${x}`); assert.ok(!s.contenido.includes('"clase":"terminado"')); assert.doesNotMatch(s.contenido, /"sinLeer":\[[^\]]*"Órdenes de compra"/);

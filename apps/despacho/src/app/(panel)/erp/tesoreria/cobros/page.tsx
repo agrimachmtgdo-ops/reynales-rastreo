@@ -1,5 +1,6 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
+import { completasRpc } from '@/lib/paginar';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { monto } from '@/lib/tesoreria';
 import { ESTADOS_COBRO, hoyLaPaz, leerYoVentas, num } from '@/lib/erp';
@@ -26,7 +27,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
 
   if (nuevo === 'cobro' && yo.factura) {
     const [cuentasR, tercerosR, ventasR, carteraR] = await Promise.all([
-      supabase.rpc('erp_cuentas_cobro'), supabase.rpc('erp_terceros', { p_buscar: null }), supabase.rpc('erp_ventas_lista', { p_estado: 'aprobada' }), supabase.rpc('erp_cartera'),
+      supabase.rpc('erp_cuentas_cobro'), supabase.rpc('erp_terceros', { p_buscar: null }), completasRpc(supabase, 'erp_ventas_lista', { p_estado: 'aprobada' }), supabase.rpc('erp_cartera'),
     ]);
     const deuda = ((carteraR.data ?? []) as { tercero_id: string; cliente: string; moneda: 'BOB' | 'USD'; pendiente: number }[]).filter((c) => c.tercero_id === cliente);
     const volver = volverSeguro(pedido, AQUI);
@@ -44,7 +45,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
   }
 
   const [cobrosR, chequesR, difR] = await Promise.all([
-    supabase.rpc('erp_cobros_lista', { p_tercero: null }), supabase.rpc('erp_cheques_cartera'),
+    completasRpc(supabase, 'erp_cobros_lista', { p_tercero: null }, { orden: ['fecha', 'numero'], primero: ['en_cartera', 'registrado'] }), supabase.rpc('erp_cheques_cartera'),
     supabase.rpc('erp_dif_cambio', { p_desde: `${hoy.slice(0, 8)}01`, p_hasta: hoy }),
   ]);
   const todos = (cobrosR.data ?? []) as Cobro[];
@@ -61,6 +62,7 @@ export default async function PaginaTesoreriaCobros({ searchParams }: {
         <p>Un cobro se aplica a las facturas más antiguas del cliente; un anticipo queda a favor y se descuenta en cada factura de su venta. Lo que debe cada cliente se consulta en <Link href="/erp/cobros">Cuentas por cobrar</Link>.</p>
         <p>La comisión del banco es gasto: la factura se da por cobrada en el monto completo.</p>
         <p>El cobro cuenta cuando lo confirma el Gerente General (si él lo registró, lo confirma la Jefa administrativa financiera). Un cheque queda en cartera hasta que se acredita; si lo rechazan, la deuda vuelve.</p>
+        <p>Si el banco devuelve un cobro ya confirmado, se rechaza desde su ficha. Un mes cerrado no cambia: el dinero sale y la deuda vuelve con la fecha del rechazo.</p>
         <p>En dólares, la diferencia entre el tipo de cambio de la factura y el del cobro queda en bolivianos.</p>
       </ComoFunciona>
       <Resultado ok={ok} error={error} />

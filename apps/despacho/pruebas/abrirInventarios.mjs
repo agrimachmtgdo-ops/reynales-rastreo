@@ -1,5 +1,5 @@
 // Arma Inventarios y Calidad como el servidor, con una base inventada, y escribe { estado, errores, contenido, leidas }. Lo llama inventariosServidor.test.ts en un proceso aparte.
-// Entrada (JSON): { perfil, cargo, fuera, conteo, apagado, sinRespuesta: [función o tabla], sinTesoreria, acceso, que: 'pagina' | 'vigente' }
+// Entrada (JSON): { perfil, cargo, fuera, conteo, apagado, sinRespuesta: [función o tabla], sinTesoreria, acceso, que: 'pagina' | 'vigente' | 'excel' }
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
@@ -36,7 +36,10 @@ globalThis.basePrueba = {
   auth: { getUser: async () => ({ data: { user: { id: YO } } }) },
 };
 const dar = (r) => process.stdout.write(JSON.stringify({ leidas, ...r }));
-if (caso.que === 'vigente') {
+if (caso.que === 'excel') {
+  const { GET } = await import(new URL('../src/app/(panel)/inicio/excel/terminados/route.ts', import.meta.url).href), r = await GET(new Request(`https://ejemplo.invalid/inicio/excel/terminados${caso.con ?? ''}`)), b = Buffer.from(await r.arrayBuffer());
+  dar({ estado: r.status, contenido: r.status === 200 ? b.subarray(0, 2).toString() : b.toString(), cache: r.headers.get('cache-control'), errores: [] });
+} else if (caso.que === 'vigente') {
   const { GET } = await import(new URL('../src/app/(panel)/inicio/vigente/route.ts', import.meta.url).href), r = await GET();
   dar({ estado: r.status, contenido: await r.text(), cache: r.headers.get('cache-control') });
 } else {

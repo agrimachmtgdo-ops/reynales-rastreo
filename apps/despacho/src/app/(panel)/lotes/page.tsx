@@ -3,8 +3,6 @@ import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
-import FormularioAccion from '@/componentes/FormularioAccion';
-import { fijarBloqueoLotes } from './acciones';
 import PestanasLotes from './PestanasLotes';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import type { FilaLote } from '@/lib/lotesServidor';
@@ -70,7 +68,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const supabase = await crearClienteServidor();
   const hoy = hoyBolivia();
   const hasta = sumarDiasIso(hoy, 7);
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }, { data: historicos }, { data: movsSemana }, { data: envasados }] = await Promise.all([
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: politica }, { data: familias }, { data: historicos }, { data: movsSemana }, { data: envasados }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, turno_id, silo_id, producto:productos(nombre, clase_tamano), turno:turnos_planta(fecha, estado, turno:turnos_plantilla(nombre), linea:lineas_planta(nombre))').eq('clase', 'terminado')
@@ -83,7 +81,8 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     supabase.from('programa_envios')
       .select('id, toneladas, fecha_carga_planificada, pedido:pedidos!inner(producto_id, entrega_hasta), misiones(etapa, asignaciones(tramo, kg_lotes, etapa))')
       .in('estado', ['pendiente', 'en_curso']).or(`fecha_carga_planificada.lte.${hasta},fecha_carga_planificada.is.null`).limit(500),
-    supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
+    // «Calidad obligatoria»: el único control. Aquí solo se lee; se enciende en Existencias.
+    supabase.rpc('exi_politica_ver'),
     // Plan de producción P0: las variantes (Soya en grano C-1) cuentan para su producto base. Obs. 55-56: plazo de liberación y vida útil.
     supabase.from('productos').select('id, producto_base_id, dias_liberacion, vida_util_dias, tipo_material'),
     // L3: cargas anteriores al módulo, con código escrito a mano y sin lote del inventario.
@@ -125,7 +124,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const cobertura = coberturaPrograma(demanda, (filas ?? []) as unknown as LoteProducido[], hoy, baseDe)
     .filter((c) => !producto || c.producto_id === baseDe(producto));
   const nombreProducto = (id: string) => (productos ?? []).find((p) => p.id === id)?.nombre ?? 'Producto';
-  const bloqueo = (cfgBloqueo as { valor: unknown } | null)?.valor === true;
+  const bloqueo = (politica as { calidad_obligatoria?: boolean } | null)?.calidad_obligatoria === true;
   const conSaldo = todos.filter((l) => Number(l.saldo_kg) > 0);
   const filtro: Record<Vista, (l: LoteProducido) => boolean> = {
     disponibles: (l) => Number(l.saldo_kg) > 0,
@@ -381,12 +380,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
       <div className="modo-lotes no-imprimir" id="modo-lotes">
         <span className={`etiqueta-estado ${bloqueo ? 'pendiente' : 'alerta'}`}>{bloqueo ? 'Bloqueo activo' : 'Modo alerta'}</span>
         <span className="detalle">{bloqueo ? 'Un lote no liberado o vencido no se puede cargar.' : 'Un lote no liberado o vencido se puede cargar, pero deja una alerta en la misión.'}</span>
-        {permisos.esAdmin && (
-          <FormularioAccion accion={fijarBloqueoLotes.bind(null, !bloqueo)} boton={bloqueo ? 'Pasar a modo alerta' : 'Activar el bloqueo'} claseBoton="boton boton-chico secundario"
-            confirmar={bloqueo ? '¿Pasar a modo alerta? Se podrán cargar lotes no liberados, con alerta.' : '¿Activar el bloqueo? Almacén no podrá cargar lotes no liberados ni vencidos.'}>
-            <></>
-          </FormularioAccion>
-        )}
+        <Link href="/existencias">Ver el control en Existencias</Link>
       </div>
 
       {q.length >= 2 && <DestinosLote q={q} filas={destinos.filas} error={destinos.error} por={destinos.por} historicos={(historicos ?? []).map((h) => h.lote as string)} />}

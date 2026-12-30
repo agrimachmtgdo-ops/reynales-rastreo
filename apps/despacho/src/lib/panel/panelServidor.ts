@@ -305,7 +305,7 @@ export async function leerPanel(supabase: Cliente, { permisos }: Acceso, periodo
   };
 
   /** Lotes por ubicación, Calidad y conteo. Primero se comprueba el conteo a ciegas: si lo hay, no se consulta nada de esto. */
-  const almacen = async (): Promise<DatosPanel['almacen']> => (!con('almacen') ? undefined : saldosOcultos({ silos: await silos(), cuenta: puedeContar(permisos) }) ? null : leerAlmacen(supabase, con, leido, finanzas && permisos.veCostoPlanta));
+  const almacen = async (): Promise<DatosPanel['almacen']> => (!con('almacen') ? undefined : saldosOcultos({ silos: await silos(), cuenta: puedeContar(permisos) }) ? null : leerAlmacen(supabase, con, leido, finanzas && permisos.veCostoPlanta, finanzas));
 
   const [pr, si, co, re, ve, di, pe, de, pl, ce, rm, al] = await Promise.all([produccion(), silos(), compromisos(), resto(), ventas(), dinero(), pendientes(), desempeno(), planta(), centro(), reservasMalas(), almacen()]);
   const cuenta = puedeContar(permisos), oculto = saldosOcultos({ silos: si, cuenta });

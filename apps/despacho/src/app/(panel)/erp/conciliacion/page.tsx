@@ -1,6 +1,8 @@
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { completas } from '@/lib/paginar';
+import { mensajeLectura } from '@/lib/errores';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { ESTADOS_CAJA, TIPOS_MOV_BANCO, hoyLaPaz, leerYo, leerYoCaja, nombreCuenta, num, type CuentaPropia, type Moneda } from '@/lib/erp';
 import { ComoFunciona, Encabezado, FaltaMigracion, Resultado, SinAcceso } from '../Pestanas';
@@ -54,10 +56,12 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
     const { data: det } = await supabase.rpc('erp_conciliacion_ver', { p_id: id });
     const k = ((det ?? []) as Detalle[])[0];
     if (!k) return <><AvisoLectura /><Encabezado titulo="Conciliación bancaria" ayuda="No se encontró esa conciliación." /></>;
-    const { data: ms } = await supabase.rpc('erp_movimientos_cuenta', { p_cuenta: k.cuenta_id, p_desde: null, p_hasta: finDeMes(k.mes) });
-    const movs = ((ms ?? []) as Movimiento[]).filter((m) => !m.conciliado || m.conciliacion_mes === k.mes);
+    // En páginas: la base entrega hasta 1.000 filas por consulta y vienen de la más antigua a la más nueva (faltaría justo el mes que se concilia).
+    const { data: ms, error: eMs } = await completas<Movimiento>((d, h) => supabase.rpc('erp_movimientos_cuenta', { p_cuenta: k.cuenta_id, p_desde: null, p_hasta: finDeMes(k.mes) }).range(d, h));
+    const movs = (ms ?? []).filter((m) => !m.conciliado || m.conciliacion_mes === k.mes);
     const abierta = k.estado === 'abierta';
-    const puede = abierta && yo.concilia;
+    // Guardar reemplaza todas las marcas del mes: sin la lista completa no se puede guardar ni cerrar.
+    const puede = abierta && yo.concilia && !eMs;
     const extracto = k.saldo_extracto === null ? null : num(k.saldo_extracto);
     const dif = extracto === null ? null : extracto - num(k.conciliado);
     const suyos = pendientes.filter((p) => p.conciliacion_id === k.id);
@@ -72,7 +76,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
         <Encabezado titulo={`Conciliación · ${k.cuenta}`} ayuda={`Mes de ${nombreMes(k.mes)}, contra el extracto impreso del banco.`}>
           <Link href="/erp/conciliacion" className="boton secundario erp-boton-link">Volver</Link>
         </Encabezado>
-        <Resultado ok={ok} error={error} />
+        <Resultado ok={ok} error={error ?? (eMs ? mensajeLectura('los movimientos de la cuenta', eMs) : undefined)} />
 
         <section className="erp-cifras" aria-label="Resumen">
           <div className="erp-cifra"><span>Saldo del extracto</span><strong>{extracto === null ? '—' : monto(extracto, k.moneda)}</strong><small>Al {fechaCorta(finDeMes(k.mes))}</small></div>
@@ -114,7 +118,7 @@ export default async function PaginaConciliacion({ searchParams }: { searchParam
                 </div>
               )}
             </div>
-            {movs.length === 0 ? <p className="erp-vacio">No hay movimientos por conciliar hasta ese mes.</p> : (
+            {eMs ? <p className="erp-vacio">No se pudieron leer los movimientos. Vuelva a cargar la página antes de marcar.</p> : movs.length === 0 ? <p className="erp-vacio">No hay movimientos por conciliar hasta ese mes.</p> : (
               <div className="erp-tabla-envoltura">
                 <table className="erp-tabla">
                   <thead><tr><th><span className="sr-only">En el extracto</span></th><th>Fecha</th><th>Concepto</th><th className="num">Entrada</th><th className="num">Salida</th></tr></thead>

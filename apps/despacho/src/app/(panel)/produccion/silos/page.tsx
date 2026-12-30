@@ -7,6 +7,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { apruebaConteo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
+import ConciliacionesConteo from '@/componentes/ConciliacionesConteo';
+import { leerConciliaciones } from '@/lib/conciliacionesConteo';
 import { aprobarAjuste, pedirRecontar } from './acciones';
 import TablaConteo, { type EstimadoSilo } from './TablaConteo';
 import type { EstimadoReal } from '@/lib/estimado';
@@ -63,6 +65,8 @@ export default async function PaginaConteoSilos() {
     ]);
     return [id, { ahora: ahora as EstimadoReal | null, cierre: cierre.data as EstimadoReal | null, fechaCierre: ult?.hasta ?? null }] as const;
   })));
+  // A ciegas no se muestran cifras de libros hasta contar; las conciliaciones siguen en Confiabilidad.
+  const tardios = permisos.veBalance && aCiegas.size === 0 ? await leerConciliaciones(supabase) : null;
   const porAprobar = c.silos.filter((s) => s.conteo?.estado === 'por_aprobar');
 
   return (
@@ -102,6 +106,8 @@ export default async function PaginaConteoSilos() {
           })}
         </div>
       )}
+
+      {tardios && <ConciliacionesConteo {...tardios} />}
 
       <TablaConteo silos={c.silos} deProducto={deProducto} estimados={estimados} tolerancia={Number(c.tolerancia_pct)}
         jefes={(jef ?? []) as { id: string; nombre: string }[]} operaPlanta={permisos.operaPlanta} apruebaTurnos={permisos.apruebaTurnos} esAdmin={permisos.esAdmin} />

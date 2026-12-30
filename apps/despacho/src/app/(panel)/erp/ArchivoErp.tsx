@@ -11,7 +11,7 @@ import { subirConAvance } from '@/lib/subir';
  * obligatorio, el formulario no se envía.
  */
 export default function ArchivoErp({ carpeta, nombre, etiqueta, obligatorio = false, ayuda }: {
-  carpeta: 'recepciones' | 'extractos' | 'turnos-excepcion' | 'regularizaciones'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
+  carpeta: 'recepciones' | 'extractos' | 'turnos-excepcion' | 'regularizaciones' | 'salidas' | 'excepciones-calidad'; nombre: string; etiqueta: string; obligatorio?: boolean; ayuda?: string;
 }) {
   const [ruta, setRuta] = useState('');
   const campo = useRef<HTMLInputElement>(null);
@@ -39,8 +39,8 @@ export default function ArchivoErp({ carpeta, nombre, etiqueta, obligatorio = fa
     <label className="erp-campo">
       {etiqueta} {obligatorio ? <span className="erp-obligatorio">obligatorio</span> : <span className="erp-opcional">opcional</span>}
       <input type="file" accept="image/*,application/pdf" multiple onChange={elegir} />
-      {/* El campo con la ruta: obligatorio impide enviar sin archivo o mientras sube. */}
-      <input ref={campo} type="text" name={nombre} value={ruta} readOnly required={obligatorio} tabIndex={-1} aria-hidden className="erp-oculto-validable"
+      {/* El campo con la ruta: obligatorio impide enviar sin archivo; mientras sube no se envía nunca. */}
+      <input ref={campo} type="text" name={nombre} value={ruta} readOnly required={obligatorio || estado.fase === 'subiendo'} tabIndex={-1} aria-hidden className="erp-oculto-validable"
         onInvalid={(e) => (e.currentTarget as HTMLInputElement).setCustomValidity(estado.fase === 'subiendo' ? 'Espere a que termine de subir el archivo.' : 'Adjunte la foto o el PDF.')} />
       {estado.fase === 'subiendo' ? <small>Subiendo… {estado.avance ?? 0} %</small> : null}
       {estado.fase === 'listo' ? <small className="erp-texto-ok">Listo: {estado.texto}</small> : null}

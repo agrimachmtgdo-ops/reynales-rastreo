@@ -104,6 +104,7 @@
 .erp-cifra strong { font-size: 17px; line-height: 1.3; font-variant-numeric: tabular-nums; font-family: var(--fuente-titulo, Montserrat, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .erp-cifra small { color: var(--e-suave); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .erp-cifra.alerta strong { color: var(--e-rojo-700); }
+.erp-cifras.seis .erp-cifra { flex-basis: 128px; }
 
 /* Filtros (segmentado de estado) — arregla el filtro activo que no se veía */
 .erp-filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -431,6 +432,9 @@
 .erp-tabla tr.exi-grupo td { background: var(--e-tenue); }
 .erp-tabla td.exi-lote { padding-left: 24px; }
 .exi-proteccion { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); align-items: center; justify-content: space-between; }
+.exi-revisiones { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; font-size: 13px; }
+.exi-revisiones li { display: flex; gap: 8px; align-items: baseline; }
+.exi-propio { display: block; max-width: 48ch; min-width: 24ch; padding: 4px 0; font-size: 12.5px; line-height: 1.35; white-space: normal; color: var(--aviso-texto); }
 .exi-casos { display: flex; flex-wrap: wrap; gap: var(--e-esp-s); }
 .exi-casos a { padding: 6px 12px; border: 1px solid var(--e-borde, #e2e2e0); border-radius: 999px; font-size: 13px; text-decoration: none; color: inherit; background: #fff; }
 .exi-casos a[aria-current] { border-color: var(--c-marca, #00963f); background: var(--c-palido, #e8f5ec); }

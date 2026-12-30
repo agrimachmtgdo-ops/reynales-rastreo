@@ -19,6 +19,8 @@ export interface ExcepcionSoya {
   impacto: { existencia_kg?: number; queda_kg?: number; consumo_dia_kg?: number; dias_antes?: number | null; dias_despues?: number | null; lineas?: string | null };
 }
 export interface OrigenSoya {
+  /** Hay un conteo físico abierto: los saldos no se muestran. */
+  oculto?: boolean;
   aplica: boolean; activo?: boolean; abierto?: boolean; puede?: boolean; autoriza?: boolean; estado?: string; desde?: string; hasta?: string; huella?: string; ritmo_kg_h?: number | null;
   silo_actual?: string | null; silo_actual_id?: string | null; silo_linea?: string; sugerido_id?: string | null; silos?: SiloSoya[];
   reparto?: { total_kg: number; asignado_kg: number; falta_kg: number; sin_silo_kg: number; tramos: TramoSoya[]; dudas: string[] };
@@ -77,6 +79,12 @@ export function textoAviso(a: NonNullable<OrigenSoya['aviso']>, abierto: boolean
     detalle: `${abierto ? `Para terminar el turno hacen falta cerca de ${kgTexto(Number(a.necesita_kg))}` : `Faltan ${kgTexto(Number(a.necesita_kg))}`}.${p ? ` Reparto posible: ${p}.` : ''}${Number(a.sin_cubrir_kg) > 0 ? ` Quedarían ${kgTexto(Number(a.sin_cubrir_kg))} sin cubrir.` : ''} Solo cuenta si de verdad cambió de silo y lo confirma.`,
   };
 }
+/** Durante un conteo ciego: los mismos silos y tramos, sin saldos, faltantes ni avisos que dejen deducirlos. */
+export const sinSaldos = (v: OrigenSoya): OrigenSoya => ({
+  ...v, oculto: true, aviso: null, incidencias: [],
+  silos: v.silos?.map((s) => ({ ...s, estado: s.estado === 'agotado' ? 'habilitado' as const : s.estado, disponible_kg: 0, saldo_kg: 0, retenido_kg: 0, posterior_kg: 0, lotes: [] })),
+  reparto: v.reparto && { ...v.reparto, falta_kg: 0, dudas: [], tramos: v.reparto.tramos.map((t) => ({ ...t, falta_kg: 0, lotes: [] })) },
+});
 /** Kilos por clase. Lo pendiente se suma aparte: nunca pasa a cero ni a un silo. */
 export function subtotales(filas: FilaAbastecimiento[], v: OrigenSoya | null, pendienteHisKg: number) {
   const s = (c: FilaAbastecimiento['clase']) => Math.round(filas.filter((f) => f.clase === c).reduce((t, f) => t + Number(f.kg), 0) * 10) / 10;

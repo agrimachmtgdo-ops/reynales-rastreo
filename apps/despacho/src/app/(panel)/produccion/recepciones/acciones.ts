@@ -220,7 +220,7 @@ export async function registrarLoteApertura(_: Resultado | null, f: FormData): P
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/materia-prima');
   revalidatePath('/produccion/recepciones');
-  return { ok: true, mensaje: `Lote de apertura registrado con ${cantidad!.toLocaleString('es-BO')} kg.` };
+  return { ok: true, mensaje: `Lote de apertura registrado con ${cantidad!.toLocaleString('es-BO')} kg, en análisis: se usa cuando una persona autorizada para Calidad lo libere.` };
 }
 
 // Compras del ERP que llegan a planta (20280329000100) ------------------------------------------------------------
