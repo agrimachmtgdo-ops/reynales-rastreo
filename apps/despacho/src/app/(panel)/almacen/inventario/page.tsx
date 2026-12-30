@@ -1,3 +1,4 @@
+import { CampoFechaHora } from '@/componentes/CampoHora';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -50,7 +51,7 @@ export default async function PaginaInventarioFisico({ searchParams }: { searchP
       {v && !pen.error && permisos.veBalance && !hayAbierto && (<section className="alm-seccion"><h2>Abrir un conteo</h2>
         {pendientes.length > 0 ? <><p role="status"><strong>{pendientes.length} {pendientes.length === 1 ? 'operación puede cruzar' : 'operaciones pueden cruzar'} la hora de corte.</strong> Termínelas antes o escriba qué se hará con ellas.</p>{enCurso}</> : <p className="kx-gris">No hay operaciones en curso.</p>}
         <div className="alm-conteo"><FormularioAccion accion={abrirInventario} boton="Abrir conteo" confirmar={{ titulo: '¿Abrir el conteo?', texto: 'Hasta que se cierre, Almacén y Logística no ven saldos ni registran movimientos en Almacenes.', accion: 'Sí, abrir' }}><div className="alm-campos">
-          <label>Fecha y hora de corte <Req /><input type="datetime-local" name="corte" required defaultValue={ahora} max={ahora} /></label>
+          <label>Fecha y hora de corte <Req /><CampoFechaHora name="corte" etiqueta="Corte" required defaultValue={ahora} max={ahora} /></label>
           <label>Qué se cuenta <Req /><input name="alcance" required maxLength={80} placeholder="Ej. Toda la planta" autoComplete="off" /></label>
           <label>Quiénes cuentan <Req /><input name="contadores" required maxLength={90} autoComplete="off" /></label>
           {pendientes.length > 0 && <label>Qué se hará con lo que está en curso <Req /><input name="tratamiento" required maxLength={90} placeholder="Ej. Se cuenta aparte" autoComplete="off" /></label>}

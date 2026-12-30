@@ -1,6 +1,6 @@
 # Almacenes v2.0 (Yacuiba)
 
-Cinco accesos en «Calidad y Almacenes»: Existencias, Movimientos, Preparación y carga, Inventario físico y Kardex. Las rutas anteriores siguen abiertas.
+Cinco accesos de Almacenes: Existencias, Movimientos, Preparación y carga, Inventario físico y Kardex. Las rutas anteriores siguen abiertas. El menú los muestra en «Calidad y Almacenes» y, al unirse con el PR 607, en «Almacenes», separado de Calidad.
 
 ## Reglas
 
@@ -42,6 +42,8 @@ Migración `20280901000100_almacenes_v2.sql`, con reversión exacta y pruebas 69
 ## Convivencia con el PR 607 (Calidad)
 
 Archivos en común: `menu.ts`, `accesoPantallas.ts`, `lotes/[id]/page.tsx`, `matriz-visual.csv`, `run-local.sh` y `415_base_nueva.sh`. Se tocan zonas distintas. Se probó la unión en ambos órdenes: sin conflictos de texto, con las dos migraciones aplicadas en los dos órdenes y las pruebas 696 y 698 completas.
+
+`componentes/CampoHora.tsx`, `campoHora.css`, `lib/hora24.ts` y su prueba son idénticos en los dos PR: las horas se escriben en 24 horas en cualquier equipo.
 
 ## Límites
 

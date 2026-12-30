@@ -1,4 +1,5 @@
 'use client';
+import { CampoFechaHora } from '@/componentes/CampoHora';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { nuevoUid } from '@/app/planta/Teclado';
@@ -114,7 +115,7 @@ export function Recibir({ d, sectores, destinos, yo, jefe, ahora, volver }: { d:
       : <label><span className="etiqueta-campo">Camión o nota <Req /></span><select value={salida} onChange={(e) => setSalida(e.target.value)}><option value="">Elija</option>{destinos.map((x) => <option key={x.id} value={x.id}>{x.texto}</option>)}</select></label>}
     <div className="alm-campos">
       {destino === 'sector' && <label><span className="etiqueta-campo">Posición</span><input value={posicion} maxLength={40} onChange={(e) => setPosicion(e.target.value)} placeholder="Opcional" autoComplete="off" /></label>}
-      <label><span className="etiqueta-campo">Fecha y hora de recepción <Req /></span><input type="datetime-local" value={hora} max={ahora} onChange={(e) => setHora(e.target.value)} aria-required="true" /></label>
+      <label><span className="etiqueta-campo">Fecha y hora de recepción <Req /></span><CampoFechaHora etiqueta="Recepción" required defaultValue={ahora} max={ahora} onChange={setHora} /></label>
     </div>
     <label><span className="etiqueta-campo">Observación {dif && <Req />}</span><textarea rows={2} maxLength={300} value={obs} onChange={(e) => setObs(e.target.value)} placeholder={dif ? 'Explique la diferencia' : 'Opcional'} /></label>
     {dialogo}
@@ -163,7 +164,7 @@ export function Transferir({ lotes, sectores, ahora, volver }: { lotes: LoteExis
     </>)}
     <CampoSector sectores={sectores} valor={sector} poner={setSector} menos={o?.p.sector_id ?? undefined} />
     <div className="alm-campos"><label><span className="etiqueta-campo">Posición</span><input value={posicion} maxLength={40} onChange={(e) => setPosicion(e.target.value)} placeholder="Opcional" autoComplete="off" /></label>
-      <label><span className="etiqueta-campo">Fecha y hora del traslado <Req /></span><input type="datetime-local" value={hora} max={ahora} onChange={(e) => setHora(e.target.value)} /></label></div>
+      <label><span className="etiqueta-campo">Fecha y hora del traslado <Req /></span><CampoFechaHora etiqueta="Traslado" required defaultValue={ahora} max={ahora} onChange={setHora} /></label></div>
     <label><span className="etiqueta-campo">Observación</span><textarea rows={2} maxLength={300} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Opcional" /></label>
     {dialogo}</form>
     <Resumen filas={[['Lote', o?.l.codigo ?? 'Por elegir'], ['Sale de', o?.p.lugar ?? 'Por elegir'], ['Llega a', nombreSector(sectores, sector)], ['Cantidad', cantidad]]} aviso={excede ? 'En ese lugar no hay tanto producto.' : null} boton="Confirmar traslado" ocupado={ocupado} /></div>);

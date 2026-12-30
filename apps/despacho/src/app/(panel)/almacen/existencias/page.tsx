@@ -1,3 +1,4 @@
+import { CampoFechaHora } from '@/componentes/CampoHora';
 import { Fragment } from 'react';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
@@ -40,7 +41,7 @@ export default async function PaginaExistenciasAlmacen({ searchParams }: { searc
     <section className="tarjeta pagina-lotes">
       <div className="almacen-cabecera alm-cabecera">
         <div><h1>Existencias</h1><p>{ex ? `${ex.actual ? 'Según los libros, a' : 'Según los libros, a la hora consultada:'} ${fechaHoraBo(ex.corte)}` : 'Producto en silos y naves.'}</p></div>
-        <div className="acciones-lotes no-imprimir"><Link className="boton secundario" href="/existencias">Reservas y estados</Link><Link className="boton secundario" href="/lotes">Lista de lotes</Link><BotonImprimir texto="Imprimir" /></div>
+        <div className="acciones-lotes no-imprimir"><BotonImprimir texto="Imprimir" /></div>
       </div>
       <form className="kx-filtros no-imprimir" method="get" action={RUTA}>
         <label>Producto o lote<input name="q" defaultValue={f.q} maxLength={40} placeholder="Ej. harina" autoComplete="off" /></label>
@@ -50,7 +51,7 @@ export default async function PaginaExistenciasAlmacen({ searchParams }: { searc
         <button className="boton" type="submit">Filtrar</button>
         <details className="alm-mas" open={!!(f.presentacion || f.corte)}><summary>Más filtros</summary><div>
           <label>Presentación<select name="presentacion" defaultValue={f.presentacion}><option value="">Todas</option>{PRESENTACIONES.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
-          <label>A la fecha y hora<input type="datetime-local" name="corte" defaultValue={f.corte} max={`${hoy}T23:59`} /></label>
+          <label>A la fecha y hora<CampoFechaHora name="corte" etiqueta="A la fecha y hora" defaultValue={f.corte} max={hoy} /></label>
         </div></details>
         {(hayFiltro || f.corte) && <div className="kx-atajos"><Link className="kx-atajo" href={RUTA}>Quitar filtros</Link></div>}
       </form>

@@ -1,3 +1,4 @@
+import CampoHora from '@/componentes/CampoHora';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { avisoConteoAbierto } from '@/componentes/AccesoPantalla';
 import Link from 'next/link';
@@ -62,13 +63,6 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
       <form className="kx-filtros no-imprimir" method="get" action="/lotes/movimientos">
         <label>Desde<input type="date" name="desde" defaultValue={f.desde} max={hoy} /></label>
         <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} max={hoy} /></label>
-        <label>Lotes
-          <select name="clase" defaultValue={f.clase}>
-            <option value="terminado">Producto terminado</option>
-            <option value="materia">Materia prima y aditivos</option>
-            <option value="todos">Todos</option>
-          </select>
-        </label>
         <label>Producto o calibre
           <select name="producto" defaultValue={f.producto ?? ''}>
             <option value="">Todos</option>
@@ -76,18 +70,28 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           </select>
         </label>
         <label>Lote<input name="lote" defaultValue={f.lote} placeholder="Ej. SG-0112-01" autoComplete="off" /></label>
+        <label>Tipo
+          <select name="tipo" defaultValue={f.tipo ?? ''}>
+            <option value="">Todos</option>
+            {opciones.tipos.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+          </select>
+        </label>
+        {f.soloAjustes && <input type="hidden" name="ajustes" value="1" />}
+        <button className="boton" type="submit">Filtrar</button>
+        <details className="alm-mas" open={!!(f.clase !== 'terminado' || f.ubicacion || f.usuario || f.referencia || f.desdeHora || f.hastaHora) || undefined}><summary>Más filtros</summary><div>
+        <label>Lotes
+          <select name="clase" defaultValue={f.clase}>
+            <option value="terminado">Producto terminado</option>
+            <option value="materia">Materia prima y aditivos</option>
+            <option value="todos">Todos</option>
+          </select>
+        </label>
         <label>Lugar
           <select name="ubicacion" defaultValue={f.ubicacion}>
             <option value="">Toda la planta</option>
             {(['Sectores', 'Silos'] as const).map((g) => opciones.lugares.some((x) => x.grupo === g) && (
               <optgroup key={g} label={g}>{opciones.lugares.filter((x) => x.grupo === g).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</optgroup>))}
             <option value="sin">Ubicación por confirmar</option>
-          </select>
-        </label>
-        <label>Tipo
-          <select name="tipo" defaultValue={f.tipo ?? ''}>
-            <option value="">Todos</option>
-            {opciones.tipos.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
           </select>
         </label>
         <label>Registró
@@ -97,10 +101,9 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           </select>
         </label>
         <label>Referencia<input name="referencia" defaultValue={f.referencia} placeholder="Misión, nota o turno" autoComplete="off" maxLength={60} /></label>
-        <label>Desde la hora<input type="time" name="desde_hora" defaultValue={f.desdeHora} /></label>
-        <label>Hasta la hora<input type="time" name="hasta_hora" defaultValue={f.hastaHora} /></label>
-        {f.soloAjustes && <input type="hidden" name="ajustes" value="1" />}
-        <button className="boton" type="submit">Filtrar</button>
+        <label>Desde la hora<CampoHora name="desde_hora" defaultValue={f.desdeHora} /></label>
+        <label>Hasta la hora<CampoHora name="hasta_hora" defaultValue={f.hastaHora} /></label>
+        </div></details>
         <div className="kx-atajos">
           {atajos.map((a) => (
             <Link key={a.texto} className={`kx-atajo${a.desde === f.desde && a.hasta === f.hasta ? ' activo' : ''}`}
