@@ -1,4 +1,5 @@
 'use client';
+import CampoHora from '@/componentes/CampoHora';
 import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
@@ -370,7 +371,7 @@ export default function FormularioRecepcionPlanta({
               <label className="rp-campo rp-corto"><span>Fecha de entrada <Req /></span>
                 <input type="date" name="fecha_entrada" required max={hoy} value={fechaEntrada} onChange={(e) => setFechaEntrada(e.target.value)} /></label>
               <label className="rp-campo rp-corto"><span>Hora de entrada <Req /></span>
-                <input type="time" name="hora_entrada" required value={horaEntrada} onChange={(e) => setHoraEntrada(e.target.value)}
+                <CampoHora name="hora_entrada" required value={horaEntrada} onChange={setHoraEntrada}
                   aria-invalid={errorHora ? true : undefined} aria-describedby="rp-hora-aviso" />
                 <small id="rp-hora-aviso" className={`rp-ayuda ${errorHora ? 'rojo' : ''}`} role={errorHora ? 'alert' : undefined}>{errorHora ?? 'La que imprime la boleta'}</small></label>
             </div>

@@ -198,7 +198,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>
                 <label>La línea corrió desde
                   {/* Solo se envía si se cambió: sin cambio, el turno cuenta desde la apertura real. */}
-                  <input name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} type="time" value={marcha} onChange={(e) => setMarcha(e.target.value)} />
+                  <CampoHora name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} value={marcha} onChange={setMarcha} />
                 </label>
                 <small>La producción estimada y el máximo del horómetro cuentan desde esta hora.</small>
               </details>
@@ -242,7 +242,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
               <details className="pt-marcha" open={marcha !== horaLaPaz(datos.desde) || undefined}>
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>
                 <label>La línea corrió desde
-                  <input name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} type="time" value={marcha} onChange={(e) => setMarcha(e.target.value)} />
+                  <CampoHora name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} value={marcha} onChange={setMarcha} />
                 </label>
                 <small>El máximo de horas cuenta desde esta hora.</small>
               </details>
