@@ -38,7 +38,7 @@ export default async function PaginaExistenciasAlmacen({ searchParams }: { searc
 
   return (<><AvisoLectura />
     <section className="tarjeta pagina-lotes">
-      <div className="almacen-cabecera">
+      <div className="almacen-cabecera alm-cabecera">
         <div><h1>Existencias</h1><p>{ex ? `${ex.actual ? 'Según los libros, a' : 'Según los libros, a la hora consultada:'} ${fechaHoraBo(ex.corte)}` : 'Producto en silos y naves.'}</p></div>
         <div className="acciones-lotes no-imprimir"><Link className="boton secundario" href="/existencias">Reservas y estados</Link><Link className="boton secundario" href="/lotes">Lista de lotes</Link><BotonImprimir texto="Imprimir" /></div>
       </div>
@@ -61,7 +61,7 @@ export default async function PaginaExistenciasAlmacen({ searchParams }: { searc
         {!ex.actual && <p className="kx-gris" role="status">Consulta al pasado: muestra libros y sectores de esa hora. Reservas, entregas y camiones en patio solo se conocen en el momento actual.</p>}
         <div className="kx-cifras" aria-label="Subtotal según los filtros">
           <div className="kx-cifra"><span>Total</span><strong>{kg(r.totalKg)}</strong><small>{alcance}</small></div>
-          <div className="kx-cifra"><span>Granel</span><strong>{kg(r.granelKg)}</strong><small>En silos</small></div>
+          <div className="kx-cifra"><span>Granel</span><strong>{kg(r.granelKg)}</strong><small>Sin envasar</small></div>
           <div className="kx-cifra"><span>Envasado</span><strong>{kg(r.envasadoKg)}</strong><small>Sacos y big bags</small></div>
           <div className="kx-cifra"><span>Ubicación por confirmar</span><strong>{kg(r.sinUbicarKg)}</strong><small>{r.verificar ? `${r.verificar} ${r.verificar === 1 ? 'lote' : 'lotes'} por verificar` : 'Incluido en el total'}</small></div>
         </div>
@@ -72,7 +72,7 @@ export default async function PaginaExistenciasAlmacen({ searchParams }: { searc
             {(r.patioKg ?? 0) > 0 && <li><strong>Cargado sin salida: {kg(r.patioKg!)}</strong><small>En camión, dentro de la planta. No está en el total.</small></li>}
           </ul>)}
         {r.filas.length === 0 ? <p className="vacio-kx">No hay existencias con estos filtros.</p> : (
-          <div className="tabla-desplazable"><table className="tabla-tarjetas tabla-pedidos tabla-existencias">
+          <div className="tabla-desplazable"><table className="tabla-tarjetas tabla-pedidos tabla-apilada tabla-existencias">
             <thead><tr><th>Producto</th><th className="num">Granel</th><th className="num">Envasado</th><th className="num">Total</th></tr></thead>
             <tbody>{r.filas.map((x, i) => (<Fragment key={x.id}>
               {(i === 0 || r.filas[i - 1]!.categoria !== x.categoria) && <tr className="alm-categoria"><th colSpan={4} scope="colgroup">{CATEGORIAS.find((c) => c.id === x.categoria)!.nombre}</th></tr>}

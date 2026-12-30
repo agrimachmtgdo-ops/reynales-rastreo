@@ -93,6 +93,7 @@ select public.alm_recibir(pg_temp.d('documento_tipo', 'envasado', 'documento_id'
 select pg_temp.verificar(pg_temp.saldo(pg_temp.lote_de(:'e1')) = '500/10' and pg_temp.en(pg_temp.lote_de(:'e1'), :'sa') = '500/10' and (select count(*) = 1 from public.movimientos_lote where lote_id = pg_temp.lote_de(:'e1')), 'embodegar no crea otro movimiento: el lote sigue en 500 kg');
 select pg_temp.verificar((select entregado_por = :'pro' and recibido_por = :'alm' and modalidad = 'dos' and metodo = 'nominal' and estado = 'confirmada' from public.alm_operaciones where id = :'o1'), 'quedan las dos personas, la hora y el método');
 select pg_temp.pide(format('select public.alm_recibir(%L)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'e1', 'sector_id', :'sa', 'metodo', 'nominal', 'completos', '10', 'modalidad', 'dos')), 'ya quedó ubicado', 'el mismo envasado no se recibe dos veces');
+select pg_temp.verificar(public.alm_firmas() ->> :'pro' = 'Persona Pro66' and public.alm_firmas() ->> :'alm' = 'Persona Alm66' and public.alm_firmas() ->> :'com' is null, 'se leen los nombres de quienes firman operaciones y de nadie más');
 -- Diferencia: 8 completos y un parcial de 20 kg.
 select jsonb_build_object('documento_tipo', 'envasado', 'documento_id', :'e2', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', 8, 'parciales', '[20]'::jsonb, 'modalidad', 'dos') as dif \gset
 select pg_temp.pide(format('select public.alm_recibir(%L)', :'dif'::jsonb || pg_temp.d('uid', '')), 'escriba qué pasó', 'una diferencia exige explicación');

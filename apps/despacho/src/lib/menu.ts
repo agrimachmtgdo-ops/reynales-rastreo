@@ -155,16 +155,16 @@ const DEFINICION: DefGrupo[] = [
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: deAlmacen,
       textoSi: { '/expedientes/movimientos': 'Movimientos de expedientes' },
       sub: [
-        { href: '/almacen', modulo: 'despacho', texto: 'Exportación', claves: 'camiones mision contenedor', ver: deAlmacen },
-        { href: '/erp/ventas-locales/carga', modulo: 'erp', texto: 'Ventas locales', claves: 'carga local nota de venta sacos lote retiro mostrador', ver: deAlmacen },
+        { href: '/almacen', modulo: 'despacho', enPagina: true, texto: 'Exportación', claves: 'camiones mision contenedor', ver: deAlmacen },
+        { href: '/erp/ventas-locales/carga', modulo: 'erp', enPagina: true, texto: 'Ventas locales', claves: 'carga local nota de venta sacos lote retiro mostrador', ver: deAlmacen },
         { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
       ] },
     { href: '/almacen/inventario', texto: 'Inventario físico', corto: 'Inventario', icono: 'balance', claves: 'conteo ciego corte diferencias reconteo', ver: deAlmacen },
     { href: '/lotes/movimientos', texto: 'Kardex', icono: 'parte', claves: 'movimientos entradas salidas saldo inicial final historial', ver: deAlmacen,
       sub: [
-        { href: '/lotes/movimientos', texto: 'Kardex', ver: deAlmacen },
-        { href: '/lotes/resumen', texto: 'Resumen por producto', ver: deAlmacen },
-        { href: '/lotes/ajustes', texto: 'Ajustes por aprobar', claves: 'solicitud correccion', ver: deAlmacen },
+        { href: '/lotes/movimientos', enPagina: true, texto: 'Kardex', ver: deAlmacen },
+        { href: '/lotes/resumen', enPagina: true, texto: 'Resumen por producto', ver: deAlmacen },
+        { href: '/lotes/ajustes', enPagina: true, texto: 'Ajustes por aprobar', claves: 'solicitud correccion', ver: deAlmacen },
       ] },
   ] },
   { titulo: 'Logística, Despacho y Rastreo', icono: 'misiones', enlaces: [

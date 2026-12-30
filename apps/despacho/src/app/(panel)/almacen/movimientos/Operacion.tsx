@@ -154,7 +154,7 @@ export function Transferir({ lotes, sectores, ahora, volver }: { lotes: LoteExis
     <div className="alm-campos">
       <label><span className="etiqueta-campo">Buscar lote o producto</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></label>
       <label><span className="etiqueta-campo">Lote y origen <Req /></span><select value={origen} aria-required="true" onChange={(e) => { setOrigen(e.target.value); setParc([]); setCompletos(''); setKilos(''); if (opciones.find((x) => x.id === e.target.value)?.p.sector_id === sector) setSector(''); }}>
-        <option value="">{visibles.length ? 'Elija' : 'Sin resultados'}</option>{visibles.map((x) => <option key={x.id} value={x.id}>{x.l.codigo} · {x.p.lugar} · {x.p.unidades == null ? kg(x.p.kg) : envases(x.l.presentacion, x.p.unidades)}</option>)}</select></label>
+        <option value="">{visibles.length ? 'Elija' : 'Sin resultados'}</option>{visibles.map((x) => <option key={x.id} value={x.id}>{x.l.codigo} · {x.p.lugar} · {x.p.unidades == null ? kg(x.p.kg) : detalleEnvases(x.l, x.p)}</option>)}</select></label>
     </div>
     {o && <p className="ayuda-campo">{o.l.producto}. En ese lugar: {detalleEnvases(o.l, o.p)}, {kg(o.p.kg)}.</p>}
     {o && (granel ? <label><span className="etiqueta-campo">Kilos <Req /></span><input inputMode="decimal" value={kilos} onChange={(e) => setKilos(e.target.value)} autoComplete="off" /></label> : <>

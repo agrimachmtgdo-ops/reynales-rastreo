@@ -121,9 +121,13 @@ export function SeccionesEntrada({ permisos }: { permisos: Permisos }) {
   if (MENU_ANTERIOR) return null;
   const u = ubicacionDe(ruta, gruposPara(permisos));
   if (!u?.entrada.sub) return null;
+  // Donde la página trae sus pestañas, la barra solo muestra lo que falta.
+  const propias = u.entrada.sub.some((s) => s.enPagina && s.href === u.seccion);
+  const secciones = propias ? u.entrada.sub.filter((s) => !s.enPagina) : u.entrada.sub;
+  if (secciones.length === 0) return null;
   return (
     <nav className={`secciones-entrada${u.entrada.subEnLateral ? ' solo-movil' : ''}`} aria-label={`Secciones de ${u.entrada.texto}`}>
-      {u.entrada.sub.map((s) => <Link key={s.href} href={s.href} aria-current={s.href === u.seccion ? 'page' : undefined}>{s.texto}</Link>)}
+      {secciones.map((s) => <Link key={s.href} href={s.href} aria-current={s.href === u.seccion ? 'page' : undefined}>{s.texto}</Link>)}
     </nav>
   );
 }

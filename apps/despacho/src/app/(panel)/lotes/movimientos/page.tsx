@@ -11,6 +11,7 @@ import {
   constanciaMovimiento, esParcial, recorridoMovimiento,
 } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
+import '../../almacen/almacenes.css';
 import PestanasLotes from '../PestanasLotes';
 
 export const dynamic = 'force-dynamic';
@@ -136,7 +137,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           <p className="vacio-kx">No hay movimientos con estos filtros.</p>
         ) : (
           <div className="tabla-desplazable">
-            <table className="tabla-tarjetas tabla-pedidos tabla-kardex">
+            <table className="tabla-tarjetas tabla-pedidos tabla-apilada tabla-kardex">
               <thead>
                 <tr><th>Registrado</th><th>Lote · calibre</th><th>Movimiento</th><th>Origen y destino</th><th className="num">Ingreso</th><th className="num">Egreso</th><th className="num">Saldo del lote</th><th>Detalle / motivo</th><th>Registró</th></tr>
               </thead>
@@ -149,7 +150,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                   const c = constanciaMovimiento(m);
                   return (
                     <tr key={m.id} className={ajuste ? 'kx-fila-ajuste' : undefined}>
-                      <td data-etiqueta="Registrado">{formatoHora(m.creado_en)}{c.ocurrido && <div className="detalle">Ocurrió {formatoHora(c.ocurrido)}{c.tardio && <span className="kx-marca">Tardío</span>}</div>}</td>
+                      <td data-etiqueta="Registrado">{formatoHora(m.creado_en)}{c.ocurrido && Math.abs(Date.parse(m.creado_en) - Date.parse(c.ocurrido)) >= 60_000 && <div className="detalle">Ocurrió {formatoHora(c.ocurrido)}{c.tardio && <span className="kx-marca">Tardío</span>}</div>}</td>
                       <td data-etiqueta="Lote">
                         <Link href={`/lotes/${m.lote_id}`} className="kx-lote">{m.lote?.codigo ?? '—'}</Link>
                         <div className="detalle">{m.lote?.producto?.nombre ?? ''}</div>
@@ -163,7 +164,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                       <td data-etiqueta="Origen y destino">{via.origen}<div className="detalle">a {via.destino}</div></td>
                       <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{v > 0 && !m.salidaDe ? cantidadSinSigno(m) : ''}</td>
                       <td data-etiqueta="Egreso" className="num kx-nowrap texto-rojo">{v < 0 ? cantidadSinSigno(m) : ''}</td>
-                      <td data-etiqueta="Saldo del lote" className="num kx-nowrap">{kgTexto(saldoKg)}{(saldoUnidades ?? 0) > 0 && m.lote?.presentacion && m.lote.presentacion !== 'granel' && <span className="kx-gris"><br />{saldoTexto(m.lote.presentacion, saldoUnidades, saldoKg)}</span>}</td>
+                      <td data-etiqueta="Saldo del lote" className="num kx-nowrap"><div>{kgTexto(saldoKg)}</div>{(saldoUnidades ?? 0) > 0 && m.lote?.presentacion && m.lote.presentacion !== 'granel' && <div className="kx-gris">{saldoTexto(m.lote.presentacion, saldoUnidades, saldoKg)}</div>}</td>
                       <td data-etiqueta="Detalle">
                         {m.motivo && <div>«{m.motivo}»{ajuste && esCorreccion(m) ? <span className="kx-marca">corrige un error</span> : null}</div>}
                         {detalle && <div className={m.asignacion?.mision ? 'texto-verde' : 'detalle'}>{detalle}</div>}
@@ -171,7 +172,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                         {c.estado && <div className="detalle">{c.estado}</div>}
                         {!m.motivo && !detalle && !dobleDescuento && '—'}
                       </td>
-                      <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}{c.autorizacion && <div className="detalle">{c.autorizacion}</div>}</td>
+                      <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}{c.autorizacion && c.autorizacion !== `Confirmó ${m.usuario?.nombre}` && <div className="detalle">{c.autorizacion}</div>}</td>
                     </tr>
                   );
                 })}

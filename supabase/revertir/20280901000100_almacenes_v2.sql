@@ -34,7 +34,7 @@ delete from public.movimientos_lote where tipo = 'traslado';
 alter table public.movimientos_lote drop constraint movimientos_lote_tipo_check;
 alter table public.movimientos_lote add constraint movimientos_lote_tipo_check check (tipo = any (array['produccion', 'inventario_inicial', 'ajuste', 'carga', 'devolucion', 'recepcion',
   'anulacion', 'consumo', 'anulacion_consumo', 'anulacion_envasado', 'rechazo', 'correccion', 'separacion']));
-drop function if exists public.alm_ve_saldos(), public.alm__exigir(boolean), public.alm__inicio(), public.alm__en_sector(uuid, uuid), public.alm__sin_ubicar(uuid), public.alm__pendientes(uuid), public.alm__origenes_por_confirmar(uuid),
+drop function if exists public.alm_firmas(), public.alm_ve_saldos(), public.alm__exigir(boolean), public.alm__inicio(), public.alm__en_sector(uuid, uuid), public.alm__sin_ubicar(uuid), public.alm__pendientes(uuid), public.alm__origenes_por_confirmar(uuid),
   public.alm__documento(text, uuid), public.alm_existencias(timestamptz), public.alm_pendientes(), public.alm__hora(jsonb), public.alm_calcular(jsonb, numeric), public.alm__sector_destino(text, text), public.alm__refrescar_nave(uuid),
   public.alm_recibir(jsonb), public.alm_transferir(jsonb), public.alm_confirmar_origen(jsonb), public.alm_anular(uuid, text), public.alm__trg_ubicar(), public.alm_guardar_sector(uuid, text, text, boolean),
   public.alm_pendientes_corte(), public.alm_conteo_anotar(uuid, jsonb), public.alm_conteo_ver(uuid);

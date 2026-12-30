@@ -697,9 +697,18 @@ begin
 end $$;
 
 -- ─── Permisos ─────────────────────────────────────────────────────────────────────────────────────────────────────
+-- Los nombres de quienes entregaron, confirmaron o anularon una operación de Almacenes: la tabla de usuarios solo deja leer el propio.
+create function public.alm_firmas() returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform public.alm__exigir(false);
+  return coalesce((select jsonb_object_agg(u.id, u.nombre) from public.usuarios u where exists (
+    select 1 from public.alm_operaciones o where u.id in (o.entregado_por, o.recibido_por, o.anulada_por))), '{}');
+end $$;
+comment on function public.alm_firmas() is 'Nombre de cada persona que figura en una operación de Almacenes, y de nadie más.';
+
 revoke all on function public.alm_ve_saldos(), public.alm__exigir(boolean), public.alm__inicio(), public.alm__en_sector(uuid, uuid), public.alm__sin_ubicar(uuid), public.alm__pendientes(uuid), public.alm__origenes_por_confirmar(uuid),
   public.alm__documento(text, uuid), public.alm_existencias(timestamptz), public.alm_pendientes(), public.alm__hora(jsonb), public.alm_calcular(jsonb, numeric), public.alm__sector_destino(text, text), public.alm__refrescar_nave(uuid),
   public.alm_recibir(jsonb), public.alm_transferir(jsonb), public.alm_confirmar_origen(jsonb), public.alm_anular(uuid, text), public.alm__trg_ubicar(), public.alm_guardar_sector(uuid, text, text, boolean),
-  public.alm_pendientes_corte(), public.alm_conteo_anotar(uuid, jsonb), public.alm_conteo_ver(uuid) from public, anon, authenticated;
+  public.alm_pendientes_corte(), public.alm_conteo_anotar(uuid, jsonb), public.alm_conteo_ver(uuid), public.alm_firmas() from public, anon, authenticated;
 grant execute on function public.alm_ve_saldos(), public.alm_existencias(timestamptz), public.alm_pendientes(), public.alm_recibir(jsonb), public.alm_transferir(jsonb), public.alm_confirmar_origen(jsonb), public.alm_anular(uuid, text),
-  public.alm_guardar_sector(uuid, text, text, boolean), public.alm_pendientes_corte(), public.alm_conteo_anotar(uuid, jsonb), public.alm_conteo_ver(uuid) to authenticated;
+  public.alm_guardar_sector(uuid, text, text, boolean), public.alm_pendientes_corte(), public.alm_conteo_anotar(uuid, jsonb), public.alm_conteo_ver(uuid), public.alm_firmas() to authenticated;

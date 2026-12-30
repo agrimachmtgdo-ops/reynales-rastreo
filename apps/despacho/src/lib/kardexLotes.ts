@@ -128,7 +128,7 @@ const lugarDe = (m: MovimientoKardex): string => {
   const v = [...new Set((m.lugares ?? []).filter((x) => x.lugar && Math.sign(Number(x.kg)) === Math.sign(Number(m.kg))).map((x) => x.lugar!))];
   if (v.length) return v.join(', ');
   if (m.silo) return `Silo ${m.silo}`;
-  return m.lugares?.length ? 'Sin pasar por nave' : m.nave ? `${m.nave}, sector por confirmar` : 'Ubicación por confirmar';
+  return m.lugares?.length && m.tipo !== 'traslado' ? 'Sin pasar por nave' : m.nave ? `${m.nave}, sector por confirmar` : 'Ubicación por confirmar';
 };
 const FUERA: Record<string, string> = { produccion: 'Producción', recepcion: 'Báscula', carga: 'Camión', devolucion: 'Camión', consumo: 'Producción', anulacion_consumo: 'Producción', inventario_inicial: 'Inventario inicial', anulacion_envasado: 'Silo' };
 /** De dónde salió y a dónde fue cada movimiento. */

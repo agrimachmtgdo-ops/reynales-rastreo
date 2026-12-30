@@ -23,7 +23,8 @@ export type NombreIcono =
  */
 export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string; seccion?: string; claves?: string; sub?: SubEnlace[]; subEnLateral?: boolean };
 /** Pantalla dentro de una entrada del menú de F1 (pestañas de la sección). */
-export type SubEnlace = { href: string; texto: string; claves?: string };
+/** enPagina: la pantalla ya trae su propia pestaña hacia esta sección; no se repite en la barra de secciones. */
+export type SubEnlace = { href: string; texto: string; claves?: string; enPagina?: boolean };
 export type Grupo = { titulo: string; enlaces: Enlace[]; icono?: NombreIcono; aparte?: boolean };
 /** modulo: el enlace desaparece si ese módulo está apagado en esta base (configuracion_modulos). */
 type Def = Enlace & { ver: (p: Permisos) => boolean; modulo?: Modulo };

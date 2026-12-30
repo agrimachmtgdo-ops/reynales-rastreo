@@ -59,14 +59,17 @@ export function partesLote(l: LoteExistencia): ParteLote[] {
   return p;
 }
 
+/** ¿Los kilos de esa parte son los de sus envases completos más sus parciales? A granel no hay envases que contrastar. */
+const cuadra = (l: LoteExistencia, p: ParteLote): boolean => l.presentacion === 'granel' || !l.kg_unidad || p.unidades == null
+  || Math.abs((p.unidades - p.parciales.length) * l.kg_unidad + p.parciales.reduce((t, x) => t + Number(x.kg), 0) - p.kg) <= 0.5;
+
 /** Por qué una cifra no se puede dar por cierta. Vacío = nada que verificar. */
 export function porVerificar(l: LoteExistencia): string[] {
   const m: string[] = [];
   if (l.kg < -0.05 || (l.unidades ?? 0) < 0) m.push('Saldo negativo en libros');
-  if (l.presentacion !== 'granel' && l.kg_unidad) {
-    const parc = [...l.lugares.flatMap((x) => x.parciales), ...l.parciales_sin_lugar];
-    const u = l.unidades ?? 0, nominal = (u - parc.length) * l.kg_unidad + parc.reduce((t, x) => t + Number(x.kg), 0);
-    if (Math.abs(nominal - l.kg) > 0.5) m.push(`Conteo pendiente: ${kg(l.kg)} no corresponden a ${envases(l.presentacion, u)}`);
+  const partes = partesLote(l);
+  for (const p of partes.filter((x) => !cuadra(l, x))) {
+    m.push(`Conteo pendiente: ${kg(p.kg)}${partes.length > 1 ? ` en ${p.tipo === 'entrega' ? 'entrega' : p.lugar}` : ''} no corresponden a ${envases(l.presentacion, p.unidades ?? 0)}`);
   }
   if (l.origen_por_confirmar) m.push('Una salida sin sector de origen');
   return m;
@@ -75,7 +78,7 @@ export function porVerificar(l: LoteExistencia): string[] {
 export function detalleEnvases(l: LoteExistencia, p: ParteLote): string {
   if (l.presentacion === 'granel' || p.unidades == null) return 'Granel';
   const np = p.parciales.length, texto = `${envases(l.presentacion, p.unidades - np)}${np ? ` + ${np} ${np === 1 ? 'parcial' : 'parciales'} (${p.parciales.map((x) => kg(x.kg)).join(', ')})` : ''}`;
-  return porVerificar(l).some((x) => x.startsWith('Conteo')) ? `${envases(l.presentacion, p.unidades)} en libros, por contar` : texto;
+  return !cuadra(l, p) ? `${envases(l.presentacion, p.unidades)} en libros, por contar` : texto;
 }
 
 // ─── Filtros y filas por producto ─────────────────────────────────────────────────────────────────────────────────

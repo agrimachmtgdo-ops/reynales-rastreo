@@ -14,3 +14,9 @@ export async function leerSectores(supabase: Cliente): Promise<{ sectores: Secto
   const { data, error } = await supabase.from('alm_sectores').select('id, nave, sector, activo').order('nave').order('sector');
   return { sectores: (data ?? []) as Sector[], error: falta(error) ? null : error };
 }
+
+/** Nombres de quienes entregaron, confirmaron o anularon operaciones. Sin permiso o sin la función, queda vacío: se muestra «sin dato». */
+export async function leerFirmas(supabase: Awaited<ReturnType<typeof crearClienteServidor>>): Promise<Record<string, string>> {
+  const { data } = await supabase.rpc('alm_firmas');
+  return (data as Record<string, string> | null) ?? {};
+}

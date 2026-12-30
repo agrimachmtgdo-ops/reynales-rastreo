@@ -1,4 +1,9 @@
 /* Almacenes v2.0. Solo lo que no existe ya: el resto usa las piezas comunes (kx-*, pastillas, tabla-tarjetas). */
+.alm-cabecera { margin-bottom: var(--e14, 14px); }
+.kx-filtros > label { margin: 0; }
+.kx-filtros > .boton { align-self: end; margin: 0; }
+.tabla-existencias .detalle { margin: 0; font-size: 13px; color: var(--c-suave, #5c5650); }
+.tabla-existencias td .alm-abrir + .detalle { margin-top: -8px; padding-bottom: 4px; }
 .alm-aparte { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--e10, 10px); margin: 0 0 var(--e16, 16px); padding: 0; list-style: none; }
 .alm-aparte li { border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: var(--e10, 10px) var(--e14, 14px); }
 .alm-aparte strong { display: block; color: var(--c-titulo, #2b1d10); }
@@ -24,6 +29,7 @@
 .alm-operar input:not([type='radio'], [type='checkbox']), .alm-operar select, .alm-operar textarea { min-height: 44px; width: 100%; }
 .alm-operar label { display: block; margin-bottom: var(--e10, 10px); }
 .alm-operar .pastilla { margin: 0; }
+.alm-operar .pastillas + .ayuda-campo { display: block; margin-top: 8px; }
 .alm-operar .campo-grupo { margin: 0 0 var(--e14, 14px); border: 0; padding: 0; min-width: 0; }
 .alm-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 var(--e16, 16px); align-items: start; }
 .alm-resumen { position: sticky; top: 72px; border: 1px solid var(--c-linea, #e6e2d8); border-radius: 10px; padding: var(--e14, 14px) var(--e16, 16px); background: var(--c-relleno, #faf7f1); }
@@ -39,17 +45,18 @@
 .alm-check { display: flex !important; align-items: center; gap: 8px; min-height: 44px; }
 .alm-conteo { max-width: 960px; margin-bottom: var(--e16, 16px); }
 .alm-conteo label { display: block; margin-bottom: var(--e10, 10px); }
-.alm-conteo input, .alm-conteo select { min-height: 44px; width: 100%; }
+.alm-seccion input:not([type='radio'], [type='checkbox'], [type='hidden']), .alm-seccion select { min-height: 44px; width: 100%; }
 .alm-seccion h3 { font-size: var(--t16, 16px); margin: var(--e16, 16px) 0 8px; }
 .alm-seccion summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--c-marca, #007a33); }
 .alm-seccion { margin-top: var(--e24, 24px); }
+.alm-seccion .tabla-desplazable { margin-bottom: var(--e14, 14px); }
 .alm-seccion h2 { font-size: var(--t18, 18px); margin: 0 0 8px; }
 .alm-fila-form form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .alm-fila-form form > .mensaje-error, .alm-fila-form form > .mensaje-ok { flex-basis: 100%; }
 .alm-fila-form label { min-width: 160px; }
-.alm-fila-form input, .alm-fila-form select { min-height: 44px; }
 .kx-subtotal { margin: 0 0 var(--e16, 16px); }
 @media (max-width: 900px) {
+  .kx-filtros input, .kx-filtros select, .alm-fila-form .boton { min-height: 44px; }
   .alm-operar { grid-template-columns: minmax(0, 1fr); }
   .alm-resumen { position: static; }
 }
@@ -57,3 +64,12 @@
   .alm-partes li { grid-template-columns: minmax(0, 1fr) auto; }
   .alm-partes li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }
+/* En celular, los renglones de una celda van uno debajo de otro y no lado a lado. */
+@media (max-width: 640px) {
+  .tabla-apilada td[data-etiqueta]:not(:first-child) { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr); gap: 0 var(--e12, 12px); }
+  .tabla-apilada td[data-etiqueta]:not(:first-child)::before { grid-column: 1; grid-row: 1 / span 8; }
+  .tabla-apilada td[data-etiqueta]:not(:first-child) > * { grid-column: 2; justify-self: end; }
+  .tabla-apilada td > br { display: none; }
+}
+/* Pocas columnas: caben en tableta sin desplazarse. El Kardex, con nueve, conserva su desplazamiento. */
+@media (min-width: 641px) { .tabla-apilada:not(.tabla-kardex) { min-width: 0; } .tabla-apilada:not(.tabla-kardex) td { white-space: normal; } .tabla-apilada .kx-nowrap { white-space: nowrap; } }

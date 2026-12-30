@@ -2,6 +2,7 @@ import { detalleError } from '@/lib/errores';
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { hastaKardex, type FiltrosKardex, type MovimientoKardex, type OperacionKardex, type UbicacionKardex } from './kardexLotes';
+import { leerFirmas } from './almacenesServidor';
 import { TIPOS_MOVIMIENTO } from './lotesProducidos';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -24,15 +25,14 @@ export interface OpcionesKardex {
 }
 
 const SELECT_UBI = `movimiento_id, sector_id, kg, unidades, sector:alm_sectores(nave, sector),
-  operacion:alm_operaciones(documento, tipo, metodo, estado, modalidad, posicion, ocurrido_en, anulada_en, motivo_anulacion,
-    entrego:usuarios!alm_operaciones_entregado_por_fkey(nombre), recibio:usuarios!alm_operaciones_recibido_por_fkey(nombre), anulo:usuarios!alm_operaciones_anulada_por_fkey(nombre))`;
+  operacion:alm_operaciones(documento, tipo, metodo, estado, modalidad, posicion, ocurrido_en, anulada_en, motivo_anulacion, entregado_por, recibido_por, anulada_por)`;
 type FilaUbi = Omit<UbicacionKardex, 'lugar' | 'operacion'> & { sector: { nave: string; sector: string } | null;
-  operacion: (Omit<OperacionKardex, 'entrego' | 'recibio' | 'anulo'> & Record<'entrego' | 'recibio' | 'anulo', { nombre: string | null } | null>) | null };
+  operacion: (Omit<OperacionKardex, 'entrego' | 'recibio' | 'anulo'> & Record<'entregado_por' | 'recibido_por' | 'anulada_por', string | null>) | null };
 /** La base todavía no tiene las tablas de Almacenes: el Kardex sigue como antes. */
 const sinTabla = (e: { code?: string | null } | null) => e?.code === 'PGRST205' || e?.code === '42P01' || e?.code === 'PGRST200';
 
 async function cargarUbicaciones(supabase: Cliente, movs: MovimientoKardex[]): Promise<{ message: string } | null> {
-  const porMov = new Map(movs.map((m) => [m.id, m]));
+  const porMov = new Map(movs.map((m) => [m.id, m])), firmas = await leerFirmas(supabase), firma = (id: string | null) => firmas[id ?? ''] ?? null;
   for (let desde = 0; desde < 20000; desde += PAGINA) {
     const { data, error } = await supabase.from('alm_ubicaciones').select(SELECT_UBI).order('id').range(desde, desde + PAGINA - 1);
     if (error) return sinTabla(error) ? null : error;
@@ -40,7 +40,7 @@ async function cargarUbicaciones(supabase: Cliente, movs: MovimientoKardex[]): P
     for (const { sector, operacion: o, ...u } of filas) {
       const m = porMov.get(u.movimiento_id);
       if (m) (m.lugares ??= []).push({ ...u, lugar: sector ? `${sector.nave} · ${sector.sector}` : null,
-        operacion: o ? { ...o, entrego: o.entrego?.nombre ?? null, recibio: o.recibio?.nombre ?? null, anulo: o.anulo?.nombre ?? null } : null });
+        operacion: o ? { ...o, entrego: firma(o.entregado_por), recibio: firma(o.recibido_por), anulo: firma(o.anulada_por) } : null });
     }
     if (filas.length < PAGINA) break;
   }
