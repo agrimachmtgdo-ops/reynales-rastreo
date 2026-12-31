@@ -1,0 +1,263 @@
+-- Almacenes V2.2: el circuito de aceptación en kilos y sus casos críticos. Datos inventados; todo se deshace.
+\set QUIET on
+\pset tuples_only on
+\pset format unaligned
+begin;
+\ir apoyo/almacenes_v22_base.sql
+create temp table antes on commit drop as select id, lote_id, tipo, unidades, kg, creado_en from public.movimientos_lote;
+create function pg_temp.fila(p_j uuid, p_cod text, p_lugar text) returns jsonb language sql as $$ select x from jsonb_array_elements(public.alm_jornada_ver(p_j) -> 'filas') x where x ->> 'codigo' = p_cod and x ->> 'lugar' like '%' || p_lugar $$;
+create function pg_temp.lee(p_fila jsonb, p_met text, p_c numeric, p_par jsonb default '[]', p_kg numeric default null) returns uuid language sql as $$ select public.alm_lectura(jsonb_build_object('uid', gen_random_uuid(), 'fila_id', p_fila ->> 'id', 'metodo', p_met, 'completos', p_c, 'parciales', p_par, 'kg', p_kg, 'respaldo', 'Planilla de prueba')) $$;
+create function pg_temp.lotes(p_prep uuid) returns jsonb language sql as $$ select public.alm_preparacion_ver(p_prep) -> 'lotes' $$;
+create function pg_temp.libre(p_prep uuid) returns numeric language sql as $$ select sum((x ->> 'libre')::numeric) from jsonb_array_elements(public.alm_preparacion_ver(p_prep) -> 'lotes') x $$;
+create function pg_temp.kar(p_prod uuid) returns numeric language sql as $$ select coalesce((select sum((x ->> 'kg')::numeric) from jsonb_array_elements(k -> 'apertura') x), 0) + coalesce((select sum((x ->> 'kg')::numeric) from jsonb_array_elements(k -> 'lineas') x), 0) from (select public.alm_kardex(p_prod, current_date - 5, current_date + 1) as k) z $$;
+grant execute on all functions in schema pg_temp to authenticated;
+
+-- ═════ 0 y 1. Partida y transferencia
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2740', '0. parte de 6.800 kg a granel y 2.740 kg envasados, con 500 kg en entrega fuera del saldo');
+set role authenticated; select pg_temp.como(:'alm') \gset
+select pg_temp.verificar(pg_temp.kar(:'har') = 9540, 'el Kardex empieza con el mismo saldo y sin la entrega pendiente');
+select pg_temp.d('lote_id', :'h2', 'origen_sector_id', :'sa', 'sector_id', :'sb', 'completos', '1') as t1 \gset
+select public.alm_transferir(:'t1') \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2740' and pg_temp.en(:'h2', :'sa') = '920/19' and pg_temp.en(:'h2', :'sb') = '50/1', '1. trasladar un saco cambia el lugar, no el saldo');
+select pg_temp.verificar(public.alm_transferir(:'t1') ->> 'estado' = 'repetida', 'el mismo traslado no se registra dos veces');
+
+-- ═════ C y 2. Recepción con diferencia, devolución, corrección y una sola recepción
+select pg_temp.pide(format('select public.alm_recibir(%L)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '9', 'modalidad', 'dos', 'observacion', 'Falta un saco')), 'no coincide', 'recibir 450 kg de 500 no asienta nada');
+select pg_temp.pide(format('select public.alm_recibir(%L)', jsonb_build_object('uid', gen_random_uuid(), 'documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', 9, 'parciales', '[25, 25]'::jsonb, 'modalidad', 'dos')), 'no coincide', '9 sacos y dos parciales de 25 kg pesan lo mismo, pero la presentación no coincide');
+select pg_temp.pide(format('select public.alm_revisar_entrega(%L, false)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '9')), 'motivo', 'la diferencia exige motivo');
+select public.alm_revisar_entrega(pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '9', 'motivo', 'Falta un saco en la entrega'), true) ->> 'id' as rev \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2740', 'devolver a Producción no mueve existencias');
+select pg_temp.pide(format('select public.alm_recibir(%L)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '10', 'modalidad', 'dos')), 'Producción', 'mientras está devuelta no se recibe');
+select pg_temp.pide(format('select public.alm_corregir_entrega(%L, ''ENV-204-R1'', ''Se agregó el saco'')', :'rev'), 'Producción', 'almacén no corrige por Producción');
+select pg_temp.como(:'pro') \gset
+select public.alm_corregir_entrega(:'rev', 'ENV-204-R1', 'Se agregó el saco que faltaba') \gset
+select pg_temp.como(:'alm') \gset
+select public.alm_recibir(pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '10', 'modalidad', 'dos')) \gset
+select pg_temp.pide(format('select public.alm_recibir(%L)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '10', 'modalidad', 'dos')), 'ya', 'la entrega corregida se recibe una sola vez');
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/3240' and pg_temp.kar(:'har') = 10040, '2. recibir ENV-204 sube a 10.040 kg');
+select pg_temp.verificar((select x ->> 'estado' = 'recibida' and x ->> 'folio' = 'ENV-204-R1' and x #>> '{recibido,completos}' = '9' from jsonb_array_elements(public.alm_operaciones_ver() -> 'revisiones') x where x ->> 'id' = :'rev'), 'la revisión conserva lo contado la primera vez y el folio de la corrección');
+
+-- ═════ D, E y 3. Exportación: apartar, liberar, controles y un solo egreso
+select pg_temp.pide(format('select public.alm_preparar(''exportacion'', %L, gen_random_uuid())', :'e2'), 'contrato', 'sin contrato no se prepara');
+select public.alm_preparar('exportacion', :'e1', gen_random_uuid()) as p1 \gset
+select public.alm_preparar('local', :'v8', gen_random_uuid()) as p8 \gset
+select pg_temp.verificar(public.alm_preparar('exportacion', :'e1', gen_random_uuid()) = :'p1', 'abrir dos veces la misma carga devuelve la misma preparación');
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 2, ''{}'')', :'p1'), 'orden', 'no se saltan pasos');
+select pg_temp.verificar(public.alm_preparacion_paso(:'p1', 0, jsonb_build_object('llegada', now() - interval '2 hours', 'identidad', 'no', 'identidad_nota', 'Otra placa')) ->> 'estado' = 'detenida' and (public.alm_preparacion_ver(:'p1') ->> 'paso')::int = 0, 'identidad distinta detiene la carga');
+select public.alm_preparacion_paso(:'p1', 0, jsonb_build_object('llegada', now() - interval '2 hours', 'identidad', 'coincide')) \gset
+select pg_temp.verificar(public.alm_preparacion_paso(:'p1', 1, '{"puntos": {"limpieza": "observado", "carroceria": "conforme", "contaminantes": "conforme"}, "observacion": "Piso con polvo"}') ->> 'estado' = 'detenida', 'inspección observada detiene la carga');
+reset role; update public.inspecciones_camion set realizada_en = now() - interval '1 minute' where asignacion_id = :'e1'; set role authenticated;
+select public.alm_preparacion_paso(:'p1', 1, '{"puntos": {"limpieza": "conforme", "carroceria": "conforme", "contaminantes": "conforme"}}') \gset
+reset role; update public.exi_politica set calidad_obligatoria = false; set role authenticated;
+select pg_temp.verificar(pg_temp.libre(:'p1') = 64 and (select x ->> 'situacion' is not null from jsonb_array_elements(pg_temp.lotes(:'p1')) x where x ->> 'codigo' = 'HIS-104'), 'con el control de Calidad en advertencia, como hoy, el lote en análisis se ofrece con su aviso');
+reset role; update public.exi_politica set calidad_obligatoria = true; set role authenticated;
+select pg_temp.verificar(pg_temp.libre(:'p1') = 54, 'D. hay 54 sacos completos libres; los parciales, lo retenido y lo que está en análisis no cuentan');
+select jsonb_build_object('inicio', now() - interval '1 hour', 'lineas', jsonb_build_array(jsonb_build_object('lote_id', :'h2', 'sector_id', :'sa', 'cantidad', 8), jsonb_build_object('lote_id', :'h3', 'sector_id', :'sb', 'cantidad', 12))) as lot \gset
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 2, %L)', :'p1', jsonb_set(:'lot', '{lineas,0,cantidad}', '9')), 'cantidad exacta', 'no se aparta de más');
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 2, %L)', :'p1', jsonb_set(:'lot', '{lineas,0,cantidad}', '19')), 'disponibles', 'un parcial no pasa por saco completo');
+select public.alm_preparacion_paso(:'p1', 2, :'lot') \gset
+select pg_temp.verificar(pg_temp.libre(:'p8') = 34 and pg_temp.saldo(:'har') = '6800/3240', 'apartar 20 deja 34 libres (1.700 kg) para otra carga y no descuenta');
+select pg_temp.pide(format('select public.alm_transferir(%L)', pg_temp.d('lote_id', :'h2', 'origen_sector_id', :'sa', 'sector_id', :'sc', 'completos', '15')), 'apartad', 'lo apartado no se traslada');
+select pg_temp.pide(format('select public.alm_preparacion_liberar(%L, ''Cambio de turno'', ''Jefe de nave'', false)', :'p1'), 'vuelta', 'liberar exige comprobar el retorno');
+select public.alm_preparacion_liberar(:'p1', 'Cambio de turno', 'Jefe de nave', true) \gset
+select pg_temp.verificar(pg_temp.libre(:'p8') = 54, 'liberar restaura los 54 sacos');
+select public.alm_preparar('exportacion', :'e1', gen_random_uuid()) as p1 \gset
+select public.alm_preparacion_paso(:'p1', 0, jsonb_build_object('llegada', now() - interval '2 hours', 'identidad', 'coincide')) \gset
+select public.alm_preparacion_paso(:'p1', 1, '{"puntos": {"limpieza": "conforme", "carroceria": "conforme", "contaminantes": "conforme"}}') \gset
+select public.alm_preparacion_paso(:'p1', 2, :'lot') \gset
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 3, %L)', :'p1', jsonb_build_object('fin', now(), 'contados', 19, 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1')))), 'conteo real', 'el conteo debe coincidir');
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 3, %L)', :'p1', jsonb_build_object('fin', now(), 'contados', 20, 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1', 'cantidad', 12), jsonb_build_object('modalidad', 'planta', 'responsable', 'Equipo de planta', 'cantidad', 7)))), 'deben coincidir', 'el estibaje reparte todos los sacos');
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 3, %L)', :'p1', jsonb_build_object('fin', now(), 'contados', 20, 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1', 'cantidad', 12), jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1', 'cantidad', 8)))), 'distinto', 'una cuadrilla no figura dos veces');
+select public.alm_preparacion_paso(:'p1', 3, jsonb_build_object('fin', now(), 'contados', 20, 'extra', 'Etiquetado', 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1', 'cantidad', 12), jsonb_build_object('modalidad', 'planta', 'responsable', 'Equipo de planta', 'cantidad', 8)))) \gset
+select pg_temp.verificar(public.alm_preparacion_paso(:'p1', 4, '{"ticket": "BAL-501", "bruto": 13500, "tara": 12000}') ->> 'estado' = 'peso', 'balanza fuera del margen pide autorización');
+select pg_temp.pide(format('select public.alm_peso_autorizar(%L, ''Tara verificada'', ''GER-01'')', :'p1'), '', 'almacén no autoriza su propia diferencia de peso');
+select public.alm_preparacion_paso(:'p1', 4, '{"ticket": "BAL-501", "bruto": 13002, "tara": 12000}') \gset
+select pg_temp.pide(format('select public.alm_preparacion_cerrar(%L)', :'p1'), 'Complete los pasos', 'sin precintos ni muestra no se cierra');
+select public.alm_preparacion_paso(:'p1', 5, '{"precintos": "PR-501A, PR-501B", "muestra": "MT-501"}') \gset
+select public.alm_preparacion_cerrar(:'p1') ->> 'estado' as c1 \gset
+select pg_temp.verificar(:'c1' = 'ok' and public.alm_preparacion_cerrar(:'p1') ->> 'estado' = 'repetida' and pg_temp.saldo(:'har') = '6800/2240' and pg_temp.kar(:'har') = 9040, '3. cerrar EX-501 baja 1.000 kg una sola vez: 9.040 kg');
+reset role;
+select pg_temp.verificar((select count(*) = 2 and sum(kg) = -1000 from public.movimientos_lote where asignacion_id = :'e1') and pg_temp.en(:'h2', :'sa') = '520/11' and pg_temp.en(:'h3', :'sb') = '1170/24', 'un egreso por lote, cada uno en su lugar');
+select pg_temp.verificar((select count(*) = 1 and min(sacos) = 20 from public.alm_estibaje where asignacion_id = :'e1') and (select string_agg(cuadrilla_id::text || cantidad::int, ',') = :'cu1' || '12' from public.reparto_estiba(:'e1') where cuadrilla_id is not null), 'un solo parte de estibaje; a la cuadrilla se le liquidan sus 12 sacos');
+
+-- ═════ E. Descarga autorizada: revierte una vez y vuelve a cargar
+set role authenticated; select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_descargar(%L, ''GER-02'', ''Cambio de camión'')', :'p1'), 'Gerencia', 'almacén no descarga una carga cerrada');
+select pg_temp.como(:'ger') \gset
+select public.alm_descargar(:'p1', 'GER-02', 'Cambio de camión') \gset
+select pg_temp.pide(format('select public.alm_descargar(%L, ''GER-02'', ''Cambio de camión'')', :'p1'), 'ya se descargó', 'la descarga se hace una vez');
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/3240' and pg_temp.en(:'h2', :'sa') = '920/19' and pg_temp.en(:'h3', :'sb') = '1770/36', 'la descarga devuelve cada saco a su lugar');
+select pg_temp.como(:'alm') \gset
+select public.alm_preparar('exportacion', :'e1', gen_random_uuid()) as p2 \gset
+select public.alm_preparacion_paso(:'p2', 0, jsonb_build_object('llegada', now() - interval '2 hours', 'identidad', 'coincide')) \gset
+select public.alm_preparacion_paso(:'p2', 1, '{"puntos": {"limpieza": "conforme", "carroceria": "conforme", "contaminantes": "conforme"}}') \gset
+select public.alm_preparacion_paso(:'p2', 2, :'lot') \gset
+select public.alm_preparacion_paso(:'p2', 3, jsonb_build_object('fin', now(), 'contados', 20, 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'cuadrilla', 'cuadrilla_id', :'cu1')))) \gset
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 4, ''{"ticket": "bal-501", "bruto": 13002, "tara": 12000}'')', :'p2'), 'ya se usó', 'el ticket descargado no se reutiliza');
+select public.alm_preparacion_paso(:'p2', 4, '{"ticket": "BAL-503", "bruto": 13300, "tara": 12000}') \gset
+select pg_temp.pide(format('select public.alm_preparacion_paso(%L, 5, ''{"precintos": "PR-503", "muestra": "MT-503"}'')', :'p2'), 'orden', 'con el peso fuera de margen no se avanza');
+select pg_temp.como(:'ger') \gset
+select public.alm_peso_autorizar(:'p2', 'Tara verificada en segunda pesada', 'GER-03') \gset
+select pg_temp.como(:'alm') \gset
+select public.alm_preparacion_paso(:'p2', 4, '{"ticket": "BAL-503", "bruto": 13300, "tara": 12000}') \gset
+select public.alm_preparacion_paso(:'p2', 5, '{"precintos": "PR-503", "muestra": "MT-503"}') \gset
+select public.alm_preparacion_cerrar(:'p2') \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2240', 'la segunda carga descuenta otra vez 1.000 kg: queda en 9.040 kg');
+
+-- ═════ 4. Portería: sin segundo egreso
+select pg_temp.como(:'gua') \gset
+select pg_temp.pide(format('select public.alm_salida_fisica(''exportacion'', %L, true, false, now())', :'e1'), 'utoriza', 'Portería verifica identidad y autorización');
+select public.alm_salida_fisica('exportacion', :'e1', true, true, now()) \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2240', '4. la salida física no vuelve a descontar');
+select pg_temp.como(:'ger') \gset
+select pg_temp.pide(format('select public.alm_descargar(%L, ''GER-04'', ''Ya salió'')', :'p2'), 'ya salió', 'lo que salió de planta no se descarga: se devuelve');
+
+-- ═════ 5 y 6. Venta local a pie
+select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_preparar(''local'', %L, gen_random_uuid())', :'v7'), 'cobrada', 'una nota por cobrar no se prepara');
+select public.alm_preparar('local', :'v6', gen_random_uuid()) as p6 \gset
+select x ->> 'linea_id' as li6 from jsonb_array_elements(public.alm_preparacion_ver(:'p6') -> 'lineas') x \gset
+select public.alm_preparacion_paso(:'p6', 0, jsonb_build_object('retiro', 'pie', 'responsable', 'Responsable de retiro', 'identificacion', 'CI-DEMO', 'llegada', now() - interval '30 minutes')) \gset
+select public.alm_preparacion_paso(:'p6', 1, jsonb_build_object('inicio', now() - interval '10 minutes', 'lineas', jsonb_build_array(jsonb_build_object('linea_id', :'li6', 'lote_id', :'h3', 'sector_id', :'sb', 'cantidad', 5)))) \gset
+select public.alm_preparacion_paso(:'p6', 2, jsonb_build_object('fin', now(), 'contados', 5, 'participantes', jsonb_build_array(jsonb_build_object('modalidad', 'comprador', 'responsable', 'Responsable de retiro')))) \gset
+select public.alm_preparacion_cerrar(:'p6') \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/1990' and pg_temp.kar(:'har') = 8790, '5. cerrar VL-306 a pie baja 250 kg: 8.790 kg');
+select public.alm_salida_fisica('local', :'v6', true, true, now()) \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/1990' and (select x ->> 'estado' = 'Salió' and x ->> 'placa' is null from jsonb_array_elements(public.alm_cargas() -> 'cargas') x where x ->> 'ref' = 'VL-306'), '6. la salida local no vuelve a descontar');
+select public.alm_preparacion_liberar(:'p8', 'No llegó el cliente', 'Jefe de nave', true) \gset
+
+-- ═════ F. Conteo: corte, protección y conteo ciego
+reset role;
+update public.movimientos_lote set creado_en = creado_en - interval '3 hours' where creado_en = now(); update public.alm_ubicaciones set registrado_en = registrado_en - interval '3 hours' where registrado_en = now(); update public.alm_operaciones set registrado_en = registrado_en - interval '3 hours', ocurrido_en = ocurrido_en - interval '3 hours' where registrado_en = now();
+set role authenticated; select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_jornada_abrir(%L)', pg_temp.d('tipo', 'general')), 'Producción', 'almacén no abre jornadas');
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('silo_id', :'si1'))))  as j0 \gset
+select pg_temp.como(:'alm') \gset
+select pg_temp.verificar(public.alm_jornada_ver(:'j0')::text !~ '(libros_|diferencia|comparable)', 'quien cuenta no recibe libros ni diferencias');
+select pg_temp.verificar(not exists (select 1 from public.movimientos_lote where lote_id = :'h1') and not exists (select 1 from public.lotes_producidos where id = :'h1') and (public.alm_panorama() ->> 'ocultos')::int = 1 and (public.alm_kardex(:'har', current_date - 5, current_date) ->> 'ocultos')::int = 1, 'el lote en conteo tampoco se ve en consultas, Existencias ni Kardex');
+select public.alm_transferir(pg_temp.d('lote_id', :'h2', 'origen_sector_id', :'sa', 'sector_id', :'sb', 'completos', '1')) ->> 'id' as otra \gset
+select public.alm_anular(:'otra', 'Prueba durante el conteo') \gset
+select pg_temp.verificar(true, 'contar PTHIS-01 permite trasladar de A a B');
+reset role;
+select pg_temp.pide(format('insert into public.movimientos_lote (lote_id, tipo, kg, envasado_silo_id) values (%L, ''consumo'', -10, %L)', :'h1', :'env'), 'conteo físico', 'contar PTHIS-01 impide moverlo');
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.pide(format('select public.alm_jornada_cerrar_conteo(%L)', :'j0'), 'no equivale a cero', 'una casilla vacía no equivale a cero');
+select public.alm_jornada_terminar(:'j0', 'Se abre otra con más lugares') \gset
+
+-- ═════ A. Diferencias opuestas del mismo lote: traslado verificado, no dos ajustes
+reset role; select pg_temp.en(:'h2', :'sa') as enA \gset
+set role authenticated; select pg_temp.como(:'pro') \gset
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('lote_id', :'h2', 'sector_id', :'sa'), jsonb_build_object('lote_id', :'h2', 'sector_id', :'sb'), jsonb_build_object('silo_id', :'si1')))) as j1 \gset
+select pg_temp.pide(format('select public.alm_jornada_abrir(%L)', pg_temp.d('tipo', 'general')), 'sin terminar', 'una jornada por vez');
+select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_transferir(%L)', pg_temp.d('lote_id', :'h2', 'origen_sector_id', :'sa', 'sector_id', :'sc', 'completos', '1')), 'conteo', 'el lugar en conteo no se mueve');
+select pg_temp.pide(format('select pg_temp.lee(pg_temp.fila(%L, ''HIS-102'', ''Sector A''), ''nominal'', null)', :'j1'), 'no equivale a cero', 'el vacío se declara');
+-- En A hay 10 completos y un parcial de 20; se cuenta un saco menos y en B uno más.
+select pg_temp.lee(pg_temp.fila(:'j1', 'HIS-102', 'Sector A'), 'nominal', 9, '[20]') \gset
+select pg_temp.lee(pg_temp.fila(:'j1', 'HIS-102', 'Sector B'), 'nominal', 2) \gset
+select pg_temp.lee(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01'), 'balanza', null, '[]', 6795) \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_cerrar_conteo(:'j1') \gset
+select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-102', 'Sector A') ->> 'estado' = 'Revisar origen' and pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Revisar origen', 'las diferencias opuestas del producto bloquean el ajuste');
+select pg_temp.fila(:'j1', 'HIS-102', 'Sector A') ->> 'id' as fa, pg_temp.fila(:'j1', 'HIS-102', 'Sector B') ->> 'id' as fb, pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'id' as fs \gset
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fa', 'causa', 'Merma documentada', 'respaldo', 'Acta 1', 'revisado', 'true')), 'opuestas', 'A. no se ajusta un lado solo');
+select pg_temp.pide(format('select public.alm_traslado_verificado(%L)', pg_temp.d('fila_a', :'fa', 'fila_b', :'fb', 'justificacion', 'Traslado TR-22 sin registrar')), 'otra persona', 'el traslado exige reconteo independiente');
+select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select pg_temp.lee(pg_temp.fila(%L, ''HIS-102'', ''Sector A''), ''nominal'', 9, ''[20]'')', :'j1'), 'distinta', 'quien contó no recuenta');
+select pg_temp.como(:'al2') \gset
+select pg_temp.lee(pg_temp.fila(:'j1', 'HIS-102', 'Sector A'), 'nominal', 9, '[20]') \gset
+select pg_temp.lee(pg_temp.fila(:'j1', 'HIS-102', 'Sector B'), 'nominal', 2) \gset
+select pg_temp.como(:'pro') \gset
+select pg_temp.pide(format('select public.alm_traslado_verificado(%L)', pg_temp.d('fila_a', :'fa', 'fila_b', :'fs', 'justificacion', 'Traslado TR-22 sin registrar')), 'No se compensan', 'B. lotes distintos no se compensan');
+select pg_temp.d('fila_a', :'fa', 'fila_b', :'fb', 'justificacion', 'Traslado TR-22 sin registrar') as tv \gset
+select public.alm_traslado_verificado(:'tv') as opv \gset
+select pg_temp.verificar(public.alm_traslado_verificado(:'tv') = :'opv' and pg_temp.saldo(:'har') = '6800/1990' and pg_temp.fila(:'j1', 'HIS-102', 'Sector A') ->> 'estado' = 'Aplicado' and pg_temp.kar(:'har') = 8790, 'el traslado verificado corrige los dos lugares y no cambia el consolidado');
+reset role; select pg_temp.verificar(pg_temp.en(:'h2', :'sa') = '470/10' and pg_temp.en(:'h2', :'sb') = '100/2', 'cada lugar queda como se contó'); set role authenticated; select pg_temp.como(:'pro') \gset
+
+-- ═════ F y G. Tardío, posterior, autorización y ajuste único
+select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Investigar', 'resuelto el traslado, el silo se puede investigar');
+select public.alm_ajuste_pedir(pg_temp.d('fila_id', :'fs', 'causa', 'Merma documentada', 'respaldo', 'Acta de limpieza 22', 'revisado', 'true')) as aj \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-05'')', :'aj'), 'Gerencia', 'Producción no aprueba');
+select pg_temp.pide(format('select public.alm_jornada_terminar(%L)', :'j1'), 'pendientes', 'no se archiva con una solicitud pendiente');
+select pg_temp.como(:'ger') \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, '''')', :'aj'), 'referencia', 'sin referencia no se aprueba');
+savepoint cambia; reset role;
+insert into public.movimientos_lote (lote_id, tipo, kg, creado_en) values (:'h1', 'consumo', -100, now() + interval '1 minute');
+set role authenticated; select pg_temp.como(:'ger') \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-05'')', :'aj'), 'Cambió el saldo', 'un movimiento posterior invalida la solicitud');
+select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'posterior_n' = '1', 'el movimiento posterior queda identificado');
+rollback to cambia; set role authenticated; select pg_temp.como(:'ger') \gset
+select public.alm_ajuste_resolver(:'aj', true, 'GER-05') \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-05'')', :'aj'), 'ya se resolvió', 'el doble clic no aplica dos veces');
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6795/1990' and pg_temp.kar(:'har') = 8785, '7. el ajuste aprobado de −5 kg deja 8.785 kg');
+select pg_temp.verificar(public.alm_jornada_terminar(:'j1') = 'cerrada', 'sin pendientes la jornada se cierra');
+reset role; update public.alm_jornadas set corte = corte - interval '1 hour';
+update public.movimientos_lote set creado_en = creado_en - interval '40 minutes' where creado_en = now(); update public.alm_ubicaciones set registrado_en = registrado_en - interval '40 minutes' where registrado_en = now(); update public.alm_operaciones set registrado_en = registrado_en - interval '40 minutes', ocurrido_en = ocurrido_en - interval '40 minutes' where registrado_en = now();
+
+-- Autoaprobación, estimación visual, hallazgo, vacío y tardío.
+set role authenticated; select pg_temp.como(:'ger') \gset
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'ciclico', 'alcance', jsonb_build_array(jsonb_build_object('silo_id', :'si1'), jsonb_build_object('lote_id', :'h3', 'sector_id', :'sb'), jsonb_build_object('silo_id', :'si4'), jsonb_build_object('lote_id', :'g5', 'sector_id', :'sc')))) as j2 \gset
+select pg_temp.como(:'alm') \gset
+select public.alm_hallazgo(:'j2', :'ses', 'Sacos sin etiqueta', 'Pasillo de Nave 2') \gset
+select pg_temp.lee(pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01'), 'balanza', null, '[]', 6700) \gset
+select pg_temp.lee(pg_temp.fila(:'j2', 'HIS-103', 'Sector B'), 'nominal', 16, '[20]') \gset
+select pg_temp.lee(pg_temp.fila(:'j2', 'SI-402', 'SI-04'), 'visual', null, '[]', 9000) \gset
+select pg_temp.lee(pg_temp.fila(:'j2', 'SG-205', 'Sector A'), 'vacio', null) \gset
+select pg_temp.lee(x, 'nominal', 3) from jsonb_array_elements(public.alm_jornada_ver(:'j2') -> 'filas') x where (x ->> 'hallazgo')::boolean \gset
+reset role; update public.alm_jornadas set corte = now() - interval '5 minutes' where id = :'j2';
+set role authenticated; select pg_temp.como(:'ger') \gset
+select public.alm_jornada_cerrar_conteo(:'j2') \gset
+reset role;
+-- Se guarda ahora un envasado del silo que ocurrió antes del corte.
+insert into public.envasados_silo (uid, silo_id, linea_id, producto_id, presentacion, unidades, kg, envasado_en, registrado_por) values (gen_random_uuid(), :'si1', :'lin', :'har', 'saco_50', 2, 95, now() - interval '20 minutes', :'pro') returning id as tar \gset
+insert into public.movimientos_lote (lote_id, tipo, kg, envasado_silo_id) values (:'h1', 'consumo', -95, :'tar');
+set role authenticated; select pg_temp.como(:'ger') \gset
+select pg_temp.verificar(pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Revisar corte' and (pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01') ->> 'diferencia_kg')::numeric = 0 and (pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01') ->> 'libros_kg')::numeric = 6795, 'F. el registro tardío se suma a los libros del corte y la foto original no cambia');
+select public.alm_tardios_reconocer((pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01') ->> 'id')::uuid) \gset
+select pg_temp.verificar(pg_temp.fila(:'j2', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Conforme', 'revisado el tardío, la fila queda conforme');
+select pg_temp.verificar(pg_temp.fila(:'j2', 'SI-402', 'SI-04') ->> 'estado' = 'Verificar' and pg_temp.fila(:'j2', 'SG-205', 'Sector A') ->> 'estado' = 'Restringido', 'la estimación visual y lo restringido no habilitan ajuste');
+select pg_temp.verificar((select count(*) = 1 from jsonb_array_elements(public.alm_jornada_ver(:'j2') -> 'filas') x where x ->> 'estado' = 'Identificar'), 'un hallazgo no genera existencia');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', pg_temp.fila(:'j2', 'SI-402', 'SI-04') ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Foto 1', 'revisado', 'true')), 'Verificar', 'sin medición comprobable no hay solicitud');
+select pg_temp.verificar(pg_temp.fila(:'j2', 'HIS-103', 'Sector B') ->> 'estado' = 'Recontar', 'una diferencia sobre el criterio vigente pide reconteo');
+select pg_temp.como(:'al2') \gset
+select pg_temp.lee(pg_temp.fila(:'j2', 'HIS-103', 'Sector B'), 'nominal', 16, '[20]') \gset
+select pg_temp.como(:'ger') \gset
+select public.alm_ajuste_pedir(pg_temp.d('fila_id', pg_temp.fila(:'j2', 'HIS-103', 'Sector B') ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta de rotura', 'revisado', 'true')) as aj2 \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-06'')', :'aj2'), 'otra persona', 'G. quien solicita no aprueba');
+select pg_temp.como(:'adm') \gset
+select public.alm_ajuste_resolver(:'aj2', false, 'GER-06') \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6700/1990', 'devolver el ajuste no mueve existencias');
+select pg_temp.verificar(public.alm_jornada_terminar(:'j2') = 'archivada', 'archivar con pendientes no los resuelve');
+
+-- ═════ I. Cobertura: salida especial, reenvasado, sin ubicación
+select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_transferir(%L)', pg_temp.d('lote_id', :'g5', 'origen_sector_id', :'sc', 'sector_id', :'sc', 'completos', '1')), 'distinto', 'origen y destino iguales no') ;
+select public.alm_transferir(pg_temp.d('lote_id', :'s7', 'sector_id', :'sc', 'completos', '12')) \gset
+reset role; select pg_temp.verificar(pg_temp.en(:'s7', :'sc') = '600/12', 'un lote sin ubicación se confirma sin cambiar su saldo'); set role authenticated; select pg_temp.como(:'alm') \gset
+select public.alm_salida_pedir(pg_temp.d('lote_id', :'h3', 'tipo', 'muestra', 'cantidad', '1', 'destinatario', 'Laboratorio de prueba', 'motivo', 'Contramuestra del mes')) as sal \gset
+select pg_temp.pide(format('select public.alm_salida_entregar(%L)', pg_temp.d('salida_id', :'sal', 'origen_sector_id', :'sb')), 'no está autorizada', 'sin autorización no se entrega');
+select pg_temp.como(:'ger') \gset
+select public.alm_salida_autorizar(:'sal', 'GER-07') \gset
+select pg_temp.como(:'alm') \gset
+select public.alm_salida_entregar(pg_temp.d('salida_id', :'sal', 'origen_sector_id', :'sb')) \gset
+select pg_temp.verificar(pg_temp.saldo(:'har') = '6700/1940' and pg_temp.kar(:'har') = 8640, 'la salida especial descuenta una vez, al entregarse');
+select public.alm_reenvasar(pg_temp.d('lote_id', :'h3', 'origen_sector_id', :'sb', 'sector_id', :'sc', 'completos', '4', 'presentacion', 'saco_40')) as ree \gset
+select pg_temp.verificar(:'ree'::jsonb ->> 'completos' = '5' and pg_temp.saldo(:'har') = '6700/1940' and pg_temp.kar(:'har') = 8640, 'reenvasar 4 sacos de 50 en 5 de 40 conserva los kilos');
+select pg_temp.verificar((select count(*) = 1 from public.lotes_producidos where codigo = 'HIS-103-R1' and producto_id = :'har' and estado = 'liberado' and vence is not null and saldo_unidades = 5), 'el lote nuevo hereda producto, vencimiento y habilitación');
+select pg_temp.pide(format('select public.alm_reenvasar(%L)', pg_temp.d('lote_id', :'g5', 'origen_sector_id', :'sc', 'sector_id', :'sc', 'completos', '4', 'presentacion', 'saco_40')), 'no se reenvasa', 'lo retenido no se reenvasa');
+
+-- ═════ H y J. Kardex coherente e históricos intactos
+select pg_temp.verificar((select bool_and((k ->> 'libros_kg')::numeric = (k ->> 'movimientos_kg')::numeric and pg_temp.kar(p.id) + (k ->> 'entrega_kg')::numeric = (k ->> 'libros_kg')::numeric) from public.productos p cross join lateral public.alm_kardex(p.id, current_date - 5, current_date + 1) k where p.id in (:'har', :'sc3', :'ind', :'ses', :'gpa')), 'H. en cada producto, apertura más movimientos es igual a libros');
+select pg_temp.verificar((select jsonb_array_length(k -> 'lineas') = 0 and (select sum((x ->> 'kg')::numeric) from jsonb_array_elements(k -> 'apertura') x) is null from (select public.alm_kardex(:'har', current_date - 60, current_date - 50) as k) z), 'un período anterior no trae movimientos');
+reset role;
+select pg_temp.verificar(not exists (select 1 from antes a left join public.movimientos_lote m on m.id = a.id where m.id is null or m.kg <> a.kg or m.unidades is distinct from a.unidades or m.lote_id <> a.lote_id), 'J. ningún movimiento anterior cambió');
+select pg_temp.verificar(not exists (select 1 from public.lotes_producidos l where l.producto_id in (:'har', :'sc3', :'ind', :'ses', :'gpa') and l.saldo_kg <> (select sum(m.kg) from public.movimientos_lote m where m.lote_id = l.id)), 'el saldo de cada lote es la suma de su libro');
+-- Las tablas nuevas no se leen ni se escriben sin sus funciones.
+set role authenticated; select pg_temp.como(:'alm') \gset
+select pg_temp.pide('select 1 from public.' || t, 'permission denied', t || ' no se lee directamente') from unnest(array['alm_preparaciones', 'alm_apartados', 'alm_estibaje', 'alm_revisiones', 'alm_salidas', 'alm_jornadas', 'alm_jornada_filas', 'alm_lecturas', 'alm_ajustes', 'alm_jornada_bitacora', 'alm_v22_previas']) t;
+select pg_temp.como(:'com') \gset
+select pg_temp.pide('select public.alm_operaciones_ver()', '', 'Comercial no entra en Operaciones');
+select pg_temp.pide(format('select public.alm_preparar(''local'', %L, gen_random_uuid())', :'v8'), 'almacén', 'Comercial no prepara cargas');
+reset role;
+rollback;

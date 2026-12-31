@@ -214,9 +214,10 @@ begin
   end if;
 end $$;
 
-/** Conteo a ciegas también en consultas directas: quien puede contar no lee el libro del lote que se está contando. El granel de silos sigue visible para operar la planta. */
+/** Conteo a ciegas también en consultas directas: quien puede contar no lee el libro del lote que se está contando. El silo en conteo sigue visible solo para quien opera la planta. */
 create function public.alm_ve_lote(p_lote uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
-  select not exists (select 1 from public.alm_jornadas j join public.alm_jornada_filas f on f.jornada_id = j.id where j.estado = 'en_conteo' and f.lote_id = p_lote and f.silo_id is null) or public.ve_balance_planta() $$;
+  select not exists (select 1 from public.alm_jornadas j join public.alm_jornada_filas f on f.jornada_id = j.id where j.estado = 'en_conteo' and f.lote_id = p_lote and (f.silo_id is null or not public.opera_planta())
+      union all select 1 from public.alm_jornadas j join public.lotes_producidos l on l.silo_id = any (j.silos) where j.estado = 'en_conteo' and l.id = p_lote and not public.opera_planta()) or public.ve_balance_planta() $$;
 create policy movimientos_lote_ciego on public.movimientos_lote as restrictive for select to authenticated using (public.alm_ve_lote(lote_id));
 create policy lotes_producidos_ciego on public.lotes_producidos as restrictive for select to authenticated using (public.alm_ve_lote(id));
 create policy alm_operaciones_ciego on public.alm_operaciones as restrictive for select to authenticated using (lote_id is null or public.alm_ve_lote(lote_id));
@@ -245,6 +246,11 @@ begin
   if new.tipo in ('carga', 'ajuste', 'separacion', 'traslado') and coalesce(current_setting('alm.lugar', true), '') <> '1'
      and exists (select 1 from public.alm_jornadas j join public.alm_jornada_filas f on f.jornada_id = j.id where j.estado = 'en_conteo' and f.lote_id = new.lote_id and f.silo_id is null) then
     raise exception 'El lote % está en conteo físico: termine o cierre el conteo antes de moverlo.', (select codigo from public.lotes_producidos where id = new.lote_id);
+  end if;
+  -- Lo que la planta produce sigue entrando y se marca como posterior al corte; embolsar o sacar del silo espera a que se cierre el conteo.
+  if (new.tipo in ('carga', 'ajuste', 'separacion', 'traslado') or (new.tipo = 'consumo' and new.envasado_silo_id is not null)) and coalesce(current_setting('alm.lugar', true), '') <> '1'
+     and exists (select 1 from public.alm_jornadas j join public.lotes_producidos x on x.silo_id = any (j.silos) where j.estado = 'en_conteo' and x.id = new.lote_id) then
+    raise exception 'El silo % está en conteo físico: cierre el conteo antes de mover ese producto. Podrá registrarlo con su hora real.', (select s.codigo from public.silos s join public.lotes_producidos x on x.silo_id = s.id where x.id = new.lote_id);
   end if;
   if new.kg >= 0 or new.tipo in ('traslado', 'correccion') then return new; end if;
   select sum(x.kg) as kg, sum(x.unidades) as unidades into a from public.alm_apartados x join public.alm_preparaciones p on p.id = x.preparacion_id and p.estado = 'abierta'
@@ -293,7 +299,7 @@ $a$  v_du := v_u - v_esp_u; v_dkg := v_kg - v_esp_kg;
   if v_clase = 'embodegamiento' then
     -- Peso, envases completos, presentación y parciales se comparan por separado. Con cualquier diferencia no hay recepción.
     if coalesce(v_du, 0) <> 0 or abs(v_dkg) > 0.05
-       or (v_pres <> 'granel' and (select coalesce(array_agg(x order by x), '{}') from unnest(c.parciales) x) <> public.alm__parciales_declarados(v_ids)) then
+       or (v_pres <> 'granel' and (select coalesce(array_agg(y.k order by y.k), '{}') from unnest(c.parciales) y(k)) <> public.alm__parciales_declarados(v_ids)) then
       raise exception 'Lo recibido no coincide con lo que entregó Producción: devuelva el documento con su motivo. No se registró ninguna recepción.' using hint = 'diferencia'; end if;
   end if;$a$,
 $a$  if v_dest = 'sector' then v_sector := public.alm__sector_destino(p_datos ->> 'sector_id');$a$,
@@ -564,12 +570,12 @@ create function public.alm__carga_doc(p_asignacion uuid, p_nota uuid) returns js
 declare a record; n record; d jsonb; v_un numeric; v_t numeric; v_cant numeric; v_bloqueo text; v_lineas jsonb; x record; v_venta uuid;
 begin
   if p_asignacion is not null then
-    select s.*, mi.codigo as mision, mi.producto_id as prod_m, mi.tonelaje_objetivo, e.toneladas as t_envio, e.camiones_necesarios, coalesce(e.presentacion, p.presentacion) as pres, p.producto_id as prod_p, p.codigo as pedido,
+    select s.*, mi.codigo as mision, mi.producto_id as prod_m, mi.tonelaje_objetivo, e.toneladas as t_envio, e.camiones_necesarios, (select count(*) from public.asignaciones y join public.misiones z on z.id = y.mision_id where z.envio_id = e.id and coalesce(y.tramo, 1) = 1 and y.etapa <> 'cancelado') as camiones, coalesce(p.presentacion, (select case when t.x like '%granel%' then 'granel' when t.x ~ '(big|1\.?200)' then 'big_bag_1200' when t.x ~ '\y40\y' then 'saco_40' when t.x ~ '\y50\y' then 'saco_50' end from (select lower(presentacion) as x from public.productos where id = coalesce(p.producto_id, mi.producto_id)) t)) as pres, p.producto_id as prod_p, p.codigo as pedido,
            c.razon_social as cliente, v.placa, k.nombre as conductor, e.fecha_carga_planificada as fecha into a
       from public.asignaciones s join public.misiones mi on mi.id = s.mision_id left join public.programa_envios e on e.id = mi.envio_id left join public.pedidos p on p.id = e.pedido_id
       left join public.clientes c on c.id = mi.cliente_id left join public.vehiculos v on v.id = s.vehiculo_id left join public.conductores k on k.id = s.conductor_id where s.id = p_asignacion;
     if a.id is null then return null; end if;
-    v_t := coalesce(nullif(a.toneladas_declaradas, 0), a.t_envio / greatest(coalesce(a.camiones_necesarios, 1), 1), a.tonelaje_objetivo);
+    v_t := coalesce(nullif(a.toneladas_declaradas, 0), a.t_envio / greatest(coalesce(a.camiones_necesarios, 1), a.camiones, 1), a.tonelaje_objetivo);
     v_un := case when a.pres = 'granel' then 1 else public.kg_por_unidad(a.pres) end;
     v_cant := round(v_t * 1000 / v_un);
     d := public.carga__documentos(a.id);
@@ -907,7 +913,7 @@ begin
   end if;
   perform set_config('alm.lugar', '', true);
   -- Cada egreso queda en el lugar de donde se apartó.
-  for v_m in select m.id, m.lote_id, m.unidades, m.kg from public.movimientos_lote m where m.tipo = 'carga' and m.creado_en = now() and (m.asignacion_id = p.asignacion_id or m.nota_venta_id = p.nota_id) loop
+  for v_m in select m.id, m.lote_id, m.unidades, m.kg from public.movimientos_lote m where m.tipo = 'carga' and m.creado_en = now() and (m.asignacion_id = p.asignacion_id or m.nota_venta_id = p.nota_id) and not exists (select 1 from public.alm_ubicaciones u where u.movimiento_id = m.id) loop
     v_resto_u := v_m.unidades; v_resto_k := v_m.kg; v_k := 0;
     select count(*) into v_n from public.alm_apartados x where x.preparacion_id = p.id and x.lote_id = v_m.lote_id;
     for a in select x.* from public.alm_apartados x where x.preparacion_id = p.id and x.lote_id = v_m.lote_id order by x.id loop
@@ -1032,6 +1038,13 @@ create function public.alm__lugares() returns table (lote_id uuid, sector_id uui
   select case when count(*) = 1 then (array_agg(l.id))[1] end, null, l.silo_id, case when count(distinct l.producto_id) = 1 then (array_agg(l.producto_id))[1] end, 'granel', sum(l.saldo_kg), null, '{}', string_agg(l.codigo, ', ' order by l.codigo)
     from public.lotes_producidos l where l.silo_id is not null and l.saldo_kg > 0 group by l.silo_id $$;
 
+/** Operaciones sin terminar al momento del corte: quedan fuera del conteo y se anotan en el acta. */
+create function public.alm__en_curso() returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('grupo', z.g, 'texto', z.t) order by z.o, z.t), '[]') from (
+    select 1 as o, 'operaciones' as g, case when p.clase = 'embodegamiento' then 'Entrega' else 'Devolución' end || ' de ' || l.codigo || ' por recibir' as t from public.alm__pendientes() p join public.lotes_producidos l on l.id = p.lote_id
+    union all select 2, 'carga', 'Carga ' || (public.alm__carga_doc(q.asignacion_id, q.nota_id) ->> 'ref') || ' en preparación' from public.alm_preparaciones q where q.estado = 'abierta'
+    union all select 3, 'carga', 'Carga ' || (public.alm__carga_doc(q.asignacion_id, q.nota_id) ->> 'ref') || ' en patio' from public.alm_preparaciones q where q.estado = 'cerrada' and q.salida_en is null) z $$;
+
 create function public.alm_jornada_abrir(p_datos jsonb) returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_uid uuid; j public.alm_jornadas; x jsonb; f record; v_sec uuid[] := '{}'; v_sil uuid[] := '{}'; v_tipo text := p_datos ->> 'tipo'; v_n integer := 0; v_todo boolean;
 begin
@@ -1047,7 +1060,7 @@ begin
   if exists (select 1 from public.conteos_corte where estado = 'abierto') then raise exception 'Hay un conteo de corte abierto en Producción › Confiabilidad: ciérrelo primero.'; end if;
   v_todo := v_tipo = 'general';
   insert into public.alm_jornadas (uid, tipo, corte, producto_id, presentacion, en_curso, criterio_pct)
-  values (v_uid, v_tipo, now(), nullif(p_datos ->> 'producto_id', '')::uuid, nullif(p_datos ->> 'presentacion', ''), left(coalesce(nullif(btrim(p_datos ->> 'en_curso'), ''), 'Sin operaciones en curso'), 300), public.criterio_reconteo_pct()) returning * into j;
+  values (v_uid, v_tipo, now(), nullif(p_datos ->> 'producto_id', '')::uuid, nullif(p_datos ->> 'presentacion', ''), coalesce((select left(string_agg(y ->> 'texto', ' · '), 300) from jsonb_array_elements(public.alm__en_curso()) y), 'Sin operaciones en curso'), coalesce((select c.criterio_reconteo_pct from public.conteos_corte c order by c.corte desc limit 1), 2)) returning * into j;
   for f in select * from public.alm__lugares() q where v_todo or exists (select 1 from jsonb_array_elements(coalesce(p_datos -> 'alcance', '[]')) y where
         case when q.silo_id is not null then nullif(y ->> 'silo_id', '')::uuid = q.silo_id else nullif(y ->> 'silo_id', '') is null and (y ->> 'lote_id')::uuid = q.lote_id and nullif(y ->> 'sector_id', '')::uuid is not distinct from q.sector_id end) loop
     insert into public.alm_jornada_filas (jornada_id, lote_id, sector_id, silo_id, producto_id, presentacion, libros_kg, libros_unidades, libros_parciales) values (j.id, f.lote_id, f.sector_id, f.silo_id, f.producto_id, f.presentacion, f.kg, f.unidades, f.parciales);
@@ -1148,26 +1161,26 @@ begin
   select * into j from public.alm_jornadas where id = p_jornada;
   return query
   with b as (
-    select f, r as l, coalesce(n.n, 0)::integer as n, coalesce(n.n > 1 and r.metodo not in ('visual') and r.registrado_por <> n.antes, false) as ind, t.*, f.libros_kg + t.tardio_kg as lib, f.libros_unidades + t.tardio_u as lib_u
+    select f, rr.r as l, coalesce(n.n, 0)::integer as n, coalesce(n.n > 1 and (rr.r).metodo not in ('visual') and (rr.r).registrado_por <> n.antes, false) as ind, t.*, f.libros_kg + t.tardio_kg as lib, f.libros_unidades + t.tardio_u as lib_u
       from public.alm_jornada_filas f
-      left join lateral (select x.* from public.alm_lecturas x where x.fila_id = f.id order by x.vuelta desc limit 1) r on true
+      left join lateral (select x as r from public.alm_lecturas x where x.fila_id = f.id order by x.vuelta desc limit 1) rr on true
       left join lateral (select count(*) as n, (array_agg(x.registrado_por order by x.vuelta desc))[2] as antes from public.alm_lecturas x where x.fila_id = f.id) n on true
       cross join lateral public.alm__posteriores(f.id) t where f.jornada_id = p_jornada
   ), d as (
-    select b.*, case when b.l is not null then (b.l).kg - b.lib end as dk, case when b.l is not null then (b.l).unidades - b.lib_u end as du,
-           (b.f).presentacion <> 'granel' and b.l is not null and ((b.l).unidades is distinct from b.lib_u or (b.l).parciales is distinct from (b.f).libros_parciales) as fo from b
+    select b.*, case when (b.l).id is not null then (b.l).kg - b.lib end as dk, case when (b.l).id is not null then (b.l).unidades - b.lib_u end as du,
+           (b.f).presentacion <> 'granel' and (b.l).id is not null and ((b.l).unidades is distinct from b.lib_u or (b.l).parciales is distinct from (b.f).libros_parciales) as fo from b
   )
   select d.f, d.l, d.n, d.ind, d.lib, d.lib_u, d.dk, d.du, d.fo, d.tardio_kg, d.tardio_n, d.posterior_n,
     case when (d.f).estado in ('aplicada', 'trasladada') then 'Aplicado'
          when (d.f).estado = 'conforme' then 'Conforme'
          when exists (select 1 from public.alm_ajustes a where a.fila_id = (d.f).id and a.estado = 'pendiente') then 'Por aprobar'
-         when d.l is null then 'Sin contar'
+         when (d.l).id is null then 'Sin contar'
          when (d.f).hallazgo is not null then 'Identificar'
          when d.posterior_n > 0 then 'Nuevo corte'
          when abs(d.dk) > 0.05 and ((exists (select 1 from public.alm_sectores where activo) and (d.f).sector_id is null and (d.f).silo_id is null) or exists (select 1 from public.lotes_producidos l where l.id = (d.f).lote_id and l.estado in ('retenido', 'rechazado', 'en_reproceso'))) then 'Restringido'
          when d.tardio_n > 0 and ((d.f).tardios_reconocidos_en is null or (d.f).tardios_reconocidos_en < d.tardio_en) then 'Revisar corte'
          when (d.l).metodo = 'visual' then 'Verificar'
-         when abs(d.dk) > 0.05 and exists (select 1 from d o where (o.f).id <> (d.f).id and (o.f).producto_id = (d.f).producto_id and (o.f).estado = 'abierta' and o.l is not null and abs(o.dk) > 0.05 and sign(o.dk) <> sign(d.dk)) then 'Revisar origen'
+         when abs(d.dk) > 0.05 and exists (select 1 from d o where (o.f).id <> (d.f).id and (o.f).producto_id = (d.f).producto_id and (o.f).estado = 'abierta' and (o.l).id is not null and abs(o.dk) > 0.05 and sign(o.dk) <> sign(d.dk)) then 'Revisar origen'
          when abs(d.dk) <= 0.05 and not d.fo then 'Conforme'
          when abs(d.dk) <= 0.05 then 'Revisar envases'
          when not d.ind and (abs(d.dk) * 100 > j.criterio_pct * greatest(d.lib, 0) or (d.l).metodo = 'volumetrico') then 'Recontar'
@@ -1350,7 +1363,7 @@ begin
   select * into j from public.alm_jornadas where estado in ('en_conteo', 'en_conciliacion') order by creado_en desc limit 1;
   return jsonb_build_object('ve_libros', v_ve, 'aprueba', public.aprueba_ajustes_lote(), 'yo', auth.uid(), 'nombre', (select nombre from public.usuarios where id = auth.uid()), 'actual', j.id,
     'corte_abierto', exists (select 1 from public.conteos_corte where estado = 'abierto'),
-    'en_curso', public.alm_pendientes_corte(),
+    'en_curso', public.alm__en_curso(),
     'lugares', case when v_ve and j.id is null then coalesce((select jsonb_agg(jsonb_build_object('lote_id', q.lote_id, 'sector_id', q.sector_id, 'silo_id', q.silo_id, 'producto_id', q.producto_id, 'producto', coalesce(p.nombre, 'Varios productos'), 'presentacion', q.presentacion, 'codigo', q.lotes,
         'lugar', coalesce(s.nave || ' · ' || s.sector, 'Silo ' || si.codigo, 'Ubicación pendiente')) order by p.nombre, q.lotes, s.nave, s.sector) from public.alm__lugares() q left join public.productos p on p.id = q.producto_id left join public.alm_sectores s on s.id = q.sector_id left join public.silos si on si.id = q.silo_id), '[]') else '[]' end,
     'jornadas', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'codigo', x.codigo, 'tipo', x.tipo, 'estado', x.estado, 'corte', x.corte, 'filas', (select count(*) from public.alm_jornada_filas f where f.jornada_id = x.id)) order by x.creado_en desc) from public.alm_jornadas x), '[]'));
@@ -1417,7 +1430,7 @@ end $$;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as firma, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('alm__en_conteo', 'alm__exigir_libre', 'alm_ve_lote', 'alm__apartado_neto', 'alm__trg_proteger', 'alm__parciales_declarados', 'alm__parte', 'alm__trg_salida_especial', 'alm_panorama',
       'alm_revisar_entrega', 'alm_corregir_entrega', 'alm_reenvasar', 'alm_salida_pedir', 'alm_salida_autorizar', 'alm_salida_entregar', 'alm_operaciones_ver', 'alm__carga_doc', 'alm__libres', 'alm__prep_puede', 'alm__prep_nota', 'alm_carga_lista', 'alm__peso', 'alm_preparacion_ver', 'alm_preparar', 'alm__momento',
-      'alm__participaciones', 'alm_preparacion_paso', 'alm_preparacion_liberar', 'alm_peso_autorizar', 'alm_preparacion_cerrar', 'alm_descargar', 'alm_salida_fisica', 'alm_cargas', 'alm__hora_mov', 'alm__jornada_nota', 'alm__lugares', 'alm_jornada_abrir', 'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__comparar',
+      'alm__participaciones', 'alm_preparacion_paso', 'alm_preparacion_liberar', 'alm_peso_autorizar', 'alm_preparacion_cerrar', 'alm_descargar', 'alm_salida_fisica', 'alm_cargas', 'alm__hora_mov', 'alm__jornada_nota', 'alm__lugares', 'alm__en_curso', 'alm_jornada_abrir', 'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__comparar',
       'alm_jornada_cerrar_conteo', 'alm_jornada_terminar', 'alm_tardios_reconocer', 'alm__asentar_fila', 'alm__fila_impide', 'alm_ajuste_pedir', 'alm_ajuste_resolver', 'alm_traslado_verificado', 'alm_inventario', 'alm_jornada_ver', 'alm_kardex') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.firma);
     if f.proname !~ '^alm__' then execute format('grant execute on function %s to authenticated', f.firma); end if;
