@@ -76,6 +76,7 @@ select pg_temp.muestra(:'d1', '{"referencia": "Conjunto"}') as m2 \gset
 select pg_temp.verificar((select archivada_en is not null from public.ana_muestras where id = :'m1'), 'la muestra anterior queda archivada, no borrada');
 select pg_temp.enviar(:'m2');
 select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.informe(%L, %L)', ' inf1 ', jsonb_build_array(jsonb_build_object('muestra_id', :'m2', 'valores', jsonb_build_object(:'p_ure', 0.1))))) like '%Informe ya registrado%', 'L1: el mismo número escrito distinto es el mismo informe');
+select pg_temp.verificar(pg_temp.error_de(format('select pg_temp.informe(%L, %L)', 'inf-1', jsonb_build_array(jsonb_build_object('muestra_id', :'m2', 'valores', jsonb_build_object(:'p_ure', 0.1))))) like '%ya %', 'L1: el mismo número con otra escritura no se duplica');
 select pg_temp.informe('INF 2', jsonb_build_array(jsonb_build_object('muestra_id', :'m2', 'valores', jsonb_build_object(:'p_ure', 0.1, :'p_pro', 38)))) as i2 \gset
 select public.ana_informe_validar(:'i2', true);
 select pg_temp.verificar(pg_temp.falta(:'d1') is null and pg_temp.estado(:'d1') = 'en_analisis', 'con cobertura completa queda listo y sigue sin liberar');

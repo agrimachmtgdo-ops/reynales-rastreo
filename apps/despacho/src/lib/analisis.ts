@@ -117,6 +117,14 @@ export function puntoDe(requisito: string): Punto {
   if (/cubre la producción|fracciones|Lotes? de silo de origen|posteriores a la última producción/i.test(requisito)) return 'cobertura';
   return 'producto';
 }
+/** Un requisito sin cumplir, dicho como lo que falta: la base los nombra ya cumplidos. */
+const FALTA: Record<string, string> = {
+  'La muestra cubre la producción vigente del lote': 'Falta una muestra que cubra la producción vigente', 'Informe del laboratorio': 'Falta el informe del laboratorio', 'Informe externo con resultados y respaldo': 'Falta el informe externo con resultados y respaldo',
+  'Control físico en planta': 'Falta el control físico en planta', 'Al menos una prueba de rojo fenol': 'Falta una prueba de rojo fenol', 'Ninguna prueba «Crudo» sin resolver': 'Hay una prueba «Crudo» sin resolver', 'Desviaciones de proceso cerradas por Calidad': 'Hay desviaciones de proceso abiertas',
+  'Muestras de sus turnos vinculadas a un lote': 'Hay muestras de sus turnos sin vincular', 'Control de planta completo': 'Falta completar el control de planta',
+  'Ningún valor de rechazo fuera de límite': 'Hay un valor de rechazo fuera de límite', 'Valores dentro de límite': 'Hay valores fuera de límite', 'Valores de evaluación dentro de límite': 'Hay valores por evaluar fuera de límite', 'Análisis del aditivo (laboratorio o planta)': 'Falta el análisis del aditivo',
+};
+export const loQueFalta = (r: string): string => FALTA[r] ?? r.replace(/^Control de planta completo: falta /, 'Falta en el control de planta: ').replace(/^Informe externo con resultados y respaldo: falta /, 'Falta en el informe externo: ');
 /** Lo que falta en un punto; una lista vacía significa que está completo. */
 export const faltaEn = (r: RequisitoLote[], p: Punto) => r.filter((x) => !x.cumple && puntoDe(x.requisito) === p);
 /** Se puede dictaminar: solo quedan puntos que se resuelven con un fundamento escrito. */

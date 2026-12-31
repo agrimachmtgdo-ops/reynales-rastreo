@@ -24,7 +24,7 @@ Migración `20280903000100_analisis_an08.sql`, con reversión en `supabase/rever
 - **Versión y evidencia.** Cada dictamen, fracción y emisión envía la versión del lote, su estado y la huella de la evidencia que se vio. Si algo cambió, se rechaza y se vuelve a revisar. Cada formulario lleva un `uid`: repetir el envío no duplica.
 - **Cobertura.** Una muestra vale para la versión de lote con la que se tomó. Si entra producción, el dictamen y el certificado pierden vigencia y el lote vuelve a análisis.
 - **Fracciones.** Solo físicamente separadas y documentadas. El dictamen parcial no libera el lote ni autoriza su carga completa.
-- **Informe.** Es único por laboratorio y número, sin distinguir mayúsculas, tildes ni espacios. Puede respaldar varias muestras. Corregir crea otra versión y reevalúa solo las muestras de ese documento.
+- **Informe.** Es único por laboratorio y número, sin distinguir mayúsculas, espacios ni separadores. Puede respaldar varias muestras. Corregir crea otra versión y reevalúa solo las muestras de ese documento.
 - **Retención.** Un resultado favorable no la levanta. La resuelve una persona autorizada, con motivo.
 - **Certificado.** Se emite expresamente, con dictamen vigente y sin límites obligatorios pendientes. Sustituir o anular conserva el original.
 - **Fichas.** Quien valida no aprueba. La versión nueva rige para registros nuevos; cada resultado guarda la suya.

@@ -21,7 +21,7 @@ export function CampoToma({ v, poner, tolerancia, refTexto = 'Referencia de mues
   useEffect(() => { const f = () => setAhora(Date.now()); f(); const i = setInterval(f, 30_000); return () => clearInterval(i); }, []);
   const s = ahora === null ? 'falta' : horaToma(v.en, ahora, tolerancia);
   return <>
-    <div className="grid two"><label>Fecha y hora de la muestra *<input type="datetime-local" value={v.en} max={ahora === null ? undefined : ahoraBo()} disabled={ocupado} onChange={(e) => poner({ en: e.target.value })} />{s === 'futura' && <output className="alert">La hora no puede ser futura.</output>}</label>
+    <div className="grid two toma"><label>Fecha y hora de la muestra *<input type="datetime-local" value={v.en} max={ahora === null ? undefined : ahoraBo()} disabled={ocupado} onChange={(e) => poner({ en: e.target.value })} />{s === 'futura' && <output className="alert">La hora no puede ser futura.</output>}</label>
       {!sinRef && <label>{refTexto}<input maxLength={50} value={v.ref} disabled={ocupado} placeholder="Código de la muestra" onChange={(e) => poner({ ref: e.target.value })} /></label>}</div>
     <div className="row" style={{ margin: '6px 0 12px' }}><button type="button" disabled={ocupado} onClick={() => poner({ en: ahoraBo() })}>Usar hora actual</button><small>Hora de Bolivia</small></div>
     {s === 'tardia' && <label style={{ marginBottom: 12 }}>Motivo del registro tardío *<input maxLength={300} value={v.tardio} disabled={ocupado} placeholder="Por qué se registra después" onChange={(e) => poner({ tardio: e.target.value })} /><output>Han pasado más de {tolerancia} minutos. Se guardan la hora de la muestra y la del registro.</output></label>}

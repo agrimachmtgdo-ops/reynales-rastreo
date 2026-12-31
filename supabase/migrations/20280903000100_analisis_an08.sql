@@ -105,7 +105,7 @@ create table public.ana_informes (
   laboratorio text not null check (length(btrim(laboratorio)) between 2 and 80),
   numero text not null check (length(btrim(numero)) between 1 and 40),
   laboratorio_norma text generated always as (lower(regexp_replace(laboratorio, '\s', '', 'g'))) stored,
-  numero_norma text generated always as (upper(regexp_replace(numero, '\s', '', 'g'))) stored,
+  numero_norma text generated always as (upper(regexp_replace(numero, '[^[:alnum:]]', '', 'g'))) stored,
   version integer not null default 1 check (version > 0),
   fecha date not null,
   archivos text[] not null check (cardinality(archivos) between 1 and 10),
@@ -655,7 +655,7 @@ begin
   select coalesce(array_agg(x), '{}') into v_archivos from jsonb_array_elements_text(coalesce(p_datos -> 'archivos', '[]')) x;
   if cardinality(v_archivos) = 0 then raise exception 'Adjunte el respaldo original, en PDF o imagen.'; end if;
   if exists (select 1 from unnest(v_archivos) a where not exists (select 1 from unnest(v_ruta_lotes) q where public.rutas_calidad_validas(q, array[a]))) then raise exception 'El respaldo no corresponde a las muestras del informe.'; end if;
-  if v_corrige is null and exists (select 1 from public.ana_informes where laboratorio_norma = lower(regexp_replace(v_lab, '\s', '', 'g')) and numero_norma = upper(regexp_replace(v_num, '\s', '', 'g')))
+  if v_corrige is null and exists (select 1 from public.ana_informes where laboratorio_norma = lower(regexp_replace(v_lab, '\s', '', 'g')) and numero_norma = upper(regexp_replace(v_num, '[^[:alnum:]]', '', 'g')))
     then raise exception 'Informe ya registrado. Consulte la versión existente.'; end if;
   begin
     insert into public.ana_informes (uid, laboratorio, numero, version, fecha, archivos, corrige_id, correccion_motivo) values (v_uid, v_lab, v_num, coalesce(o.version, 0) + 1, v_fecha, v_archivos, v_corrige, case when v_corrige is not null then left(v_por_que, 300) end) returning id into v_id;

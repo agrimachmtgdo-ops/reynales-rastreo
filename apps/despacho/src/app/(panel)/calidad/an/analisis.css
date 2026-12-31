@@ -512,6 +512,12 @@
 @container an (max-width: 620px) {
   .an.an.an.an nav:not(.modulos) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .an.an.an.an nav:not(.modulos) button { white-space: normal; }
+}
+/* La fecha y hora completas no caben en media pantalla de celular. Los diálogos no están dentro del contenedor: se mide la ventana. */
+@media (max-width: 480px) {
+  .an.an.an.an .grid.two.toma { grid-template-columns: minmax(0, 1fr); }
+}
+@container an (max-width: 620px) {
   .an.an.an.an nav.modulos { padding: 5px 3%; gap: 3px; }
   .an.an.an.an nav.modulos a { font-size: 12px; padding: 3px; }
   .an.an.an.an .herr { margin-left: 0; width: 100%; }

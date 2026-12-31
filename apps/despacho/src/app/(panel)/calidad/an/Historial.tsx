@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { dia, kilos, limite, momento, NOMBRE_DICTAMEN, valorTexto } from '@/lib/analisis';
+import { loQueFalta, dia, kilos, limite, momento, NOMBRE_DICTAMEN, valorTexto } from '@/lib/analisis';
 import type { DatosHistorial, Expediente, Incidencia } from '@/lib/analisisHistorial';
 import Marco, { Dialogo, Hoja, Titulo, useGuardar, useMarca, useMarco } from './Marco';
 import { Etiqueta, Fila, Pie, Respaldos, useIr, useUid } from './piezas';
@@ -40,7 +40,7 @@ function Calidad({ x, n }: P) {
         <p>{[a.laboratorio, `Registró ${a.usuario?.nombre ?? 'sin nombre'} · ${momento(a.creado_en)}`, a.tardio_motivo && `Registro tardío: ${a.tardio_motivo}`, a.correccion_motivo && `Corrige: ${a.correccion_motivo}`, a.nota].filter(Boolean).join(' · ')}</p><Respaldos rutas={a.archivos} /></details>; }) : <Nota tono="warn">Sin análisis registrados.</Nota>}
     {c.muestras.length > 0 && <><Cap>Muestras</Cap>{c.muestras.map((m) => <Fila key={m.id} t={<Link href={`/calidad/laboratorio?muestra=${m.id}`}>{m.codigo}</Link>} h={m.referencia}>{momento(m.tomada_en)}</Fila>)}</>}
     <Cap>AN-03 · Dictamen</Cap>{c.ficha.dictamenes.map((d) => <Fila key={d.id} t={`${NOMBRE_DICTAMEN[d.decision] ?? d.decision}${d.fraccion ? ` · ${d.fraccion}` : ''} · ${n(d.usuario)}`} h={d.motivo}>{momento(d.en)}</Fila>)}{k.cambios.filter((q) => q.tipo !== 'reclasificacion').map((q) => <Fila key={q.id} t={`${ESTADO[q.estado_nuevo] ?? q.estado_nuevo} · ${q.automatico ? 'Cambio automático' : q.usuario?.nombre ?? 'Sin nombre registrado'}`} h={q.motivo}>{momento(q.creado_en)}</Fila>)}{!k.cambios.length && !c.ficha.dictamenes.length && <Nota tono="warn">Sin dictamen registrado.</Nota>}
-    <Cap>Certificado</Cap><Fila t={k.numero ? 'Certificado' : 'Sin certificado'} h={nc.vigente ? 'Vigente' : nc.falta.length ? `Pendiente: ${nc.falta.join('; ')}` : 'Sin emitir'}>{k.numero ?? '—'}</Fila>{k.versiones.map((v) => <Fila key={v.id} t={`Versión ${v.version}`} h={[`Emitió ${v.emitio?.nombre ?? 'sin nombre'}`, v.sustituida_en ? `Sustituida el ${momento(v.sustituida_en)}${v.sustituida_motivo ? `: ${v.sustituida_motivo}` : ''}` : null].filter(Boolean).join(' · ')}>{momento(v.emitido_en)}</Fila>)}
+    <Cap>Certificado</Cap><Fila t={k.numero ? 'Certificado' : 'Sin certificado'} h={nc.vigente ? 'Vigente' : nc.falta.length ? `Pendiente: ${nc.falta.map(loQueFalta).join('; ')}` : 'Sin emitir'}>{k.numero ?? '—'}</Fila>{k.versiones.map((v) => <Fila key={v.id} t={`Versión ${v.version}`} h={[`Emitió ${v.emitio?.nombre ?? 'sin nombre'}`, v.sustituida_en ? `Sustituida el ${momento(v.sustituida_en)}${v.sustituida_motivo ? `: ${v.sustituida_motivo}` : ''}` : null].filter(Boolean).join(' · ')}>{momento(v.emitido_en)}</Fila>)}
     {k.numero && !k.versiones.length && <Nota>Certificado histórico sin versiones. Los límites originales no se sustituyen por los actuales.</Nota>}<Fuente href={`/calidad/terminado?lote=${x.lote.id}`}>Consultar en Producto terminado</Fuente></>;
 }
 function Destinos({ x }: P) {

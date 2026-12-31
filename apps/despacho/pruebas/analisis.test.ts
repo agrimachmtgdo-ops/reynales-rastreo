@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  aIso, cambiosFicha, claseDe, conclusion, estadoMuestra, faltanCriterios, faltaEn, horaToma, kilos, leer, listoParaDictaminar, momento, puntoDe, revisarPesos, simular,
+  aIso, cambiosFicha, claseDe, conclusion, estadoMuestra, faltanCriterios, faltaEn, horaToma, kilos, leer, listoParaDictaminar, loQueFalta, momento, puntoDe, revisarPesos, simular,
   type LimiteMuestra, type MuestraLab, type ParametroFicha,
 } from '../src/lib/analisis.ts';
 
@@ -38,6 +38,7 @@ test('clase de soya y revisión cuando dos clases coinciden', () => {
 test('cada requisito de la base cae en un punto de la revisión', () => {
   assert.equal(puntoDe('Ninguna prueba «Crudo» sin resolver'), 'proceso'); assert.equal(puntoDe('Informe del laboratorio'), 'documento');
   assert.equal(puntoDe('La muestra cubre la producción vigente del lote'), 'cobertura'); assert.equal(puntoDe('Cualquier requisito nuevo'), 'producto');
+  assert.equal(loQueFalta('La muestra cubre la producción vigente del lote'), 'Falta una muestra que cubra la producción vigente'); assert.equal(loQueFalta('Control de planta completo: falta Humedad'), 'Falta en el control de planta: Humedad'); assert.equal(loQueFalta('Requisito nuevo'), 'Requisito nuevo');
   const r = [{ requisito: 'Informe del laboratorio', cumple: false, exige_motivo: false }, { requisito: 'Otro', cumple: true, exige_motivo: false }];
   assert.equal(faltaEn(r, 'documento').length, 1); assert.equal(listoParaDictaminar(r), false); assert.equal(listoParaDictaminar([]), false, 'sin evidencia no hay dictamen');
 });
