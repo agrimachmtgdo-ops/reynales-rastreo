@@ -5,6 +5,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { NOMBRE_MOMENTO, textoLimite, type Momento, type Parametro } from '@/lib/calidad';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
+import { contextoAnalisis } from '@/lib/analisisServidor';
 import { alternarParametro, guardarParametro } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -78,7 +79,9 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
     ? await supabase.from('parametros_analisis').select('*').eq('producto_id', elegido.id).order('orden').order('nombre')
     : { data: [] };
   const parametros = (params ?? []) as Parametro[];
-  const edita = permisos.editaOperacion;
+  // Con las fichas técnicas instaladas los límites se cambian allí, con simulación, validación y aprobación.
+  const { hay: enFichas } = await contextoAnalisis();
+  const edita = permisos.editaOperacion && !enFichas;
   const momentos: Momento[] = elegido?.control_fisico ? ['planta', 'laboratorio'] : ['laboratorio', 'planta'];
 
   return (
@@ -89,7 +92,9 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
       <h1>Plantillas de análisis</h1>
       <p>Lo que se anota de cada producto en el control en planta y en el certificado del laboratorio. Los valores fuera de límite se marcan en rojo.
         Solo productos terminados: los aditivos (expeller de maní, porotos, sésamo) no llevan parámetros; se liberan con su certificado.
-        {!edita && ' Solo logística o el administrador cambian las plantillas.'}</p>
+        {!edita && !enFichas && ' Solo logística o el administrador cambian las plantillas.'}</p>
+
+      {enFichas && <p className="mensaje-aviso">Los límites se cambian en Fichas técnicas, con simulación, validación de Calidad y aprobación de Gerencia. <Link href={`/calidad/fichas${elegido ? `?producto=${elegido.id}` : ''}`}>Abrir la ficha técnica ›</Link></p>}
 
       {principales.length > 1 && (
         <nav className="pastillas" aria-label="Producto">

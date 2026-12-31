@@ -17,10 +17,14 @@ export default async function PaginaCoa({ params }: { params: Promise<{ id: stri
   const datos = await cargarCoa(supabase, id);
   if (!datos) notFound();
   // Módulo de Calidad: queda escrito quién lo abrió. Sin el módulo en la base, no cambia nada.
-  const [, { data: version }] = await Promise.all([
+  const [, { data: version }, { data: emision }] = await Promise.all([
     supabase.rpc('coa_registrar_consulta', { p_lote: id, p_accion: 'consulta' }),
     supabase.from('coa_versiones').select('version').eq('lote_id', id).is('sustituida_en', null).maybeSingle(),
+    supabase.rpc('ana_coa_estado', { p_lote: id }),
   ]);
+  // Con Análisis instalado el certificado se emite aparte del dictamen: sin emisión vigente, la hoja es un borrador sin número.
+  const sinEmitir = emision === 'sin_emitir' || emision === 'anulado';
+  if (sinEmitir) datos.numero = null;
   return (
     <>
     <AvisoLectura />
@@ -29,6 +33,7 @@ export default async function PaginaCoa({ params }: { params: Promise<{ id: stri
         <Link className="volver-empaque" href={`/lotes/${id}`}>‹ Volver al lote {datos.lote.codigo}</Link>
         <div className="acciones-empaque"><Link className="boton secundario" href={`/calidad/historial?lote=${id}`}>{version ? `Versión ${version.version} · historial` : 'Historial de Calidad'}</Link><BotonEmitirCoa lote={id} vigente={!!datos.numero} /></div>
       </div>
+      {sinEmitir && <p className="mensaje-aviso no-imprimir">{emision === 'anulado' ? 'El certificado de este lote fue anulado.' : 'El lote está liberado y su certificado todavía no se emitió.'} Esta hoja es un borrador. <Link href={`/calidad/laboratorio?vista=certificados&lote=${id}`}>Abrir Laboratorio y certificados ›</Link></p>}
       {datos.cambiosPosteriores && (
         <p className="mensaje-aviso no-imprimir">
           Este certificado es el que se emitió{datos.congeladoEn ? ` el ${fechaHoraBo(datos.congeladoEn)}` : ''}.

@@ -65,7 +65,7 @@
 .an.an.an.an footer { padding-bottom:30px; }
 .an.an.an.an .sub button { flex:1; }
 .an.an.an.an .mini { display:none; }
-.an.an.an.an pre { font:inherit; var(--an-c-fff, #fff)-space:pre-wrap; }
+.an.an.an.an pre { font:inherit; white-space:pre-wrap; }
 .an.an.an.an svg { width:19px; height:19px; vertical-align:middle; margin-right:7px; }
 .an.an.an.an #an-view>:first-child { margin-top:15px; }
 @container an (max-width: 730px) {
@@ -188,7 +188,7 @@
 .an.an.an.an:where(.d2) .bar .step { margin-bottom:4px; }
 .an.an.an.an:where(.d2) #an-msg { pointer-events:none; }
 .an.an.an.an:where(.d2) .tick { font-weight:620; }
-.an.an.an.an:where(.d2) nav button { var(--an-c-fff, #fff)-space:normal; }
+.an.an.an.an:where(.d2) nav button { white-space:normal; }
 .an.an.an.an:where(.d2) footer { margin-top:24px; }
 .an.an.an.an:where(.d2) .subtle b { color:var(--an-c-173e36, #173e36); }
 .an.an.an.an:where(.d2) details p { margin:9px 0; }

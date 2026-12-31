@@ -37,10 +37,12 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /almacen/salidas;Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
 /almacen/sectores;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /calidad;Calidad y Almacenes;No aplica;Sí;Sí;Sí;Sí;"Redirección: lleva a /calidad/recepcion.";
-/calidad/historial;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
-/calidad/proceso;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
-/calidad/recepcion;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
-/calidad/terminado;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/calidad/fichas;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
+/calidad/historial;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
+/calidad/laboratorio;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
+/calidad/proceso;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
+/calidad/recepcion;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
+/calidad/terminado;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;"Diseño AN-07 aprobado: hoja propia de Análisis (AN-08).";
 /catalogos;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/alarmas;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/cuentas-bancarias;Finanzas;Sí;Sí;Sí;Sí;Sí;;

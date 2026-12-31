@@ -12,6 +12,8 @@ const PLENA = 'an-plena';
 export interface Pregunta { titulo: string; cuerpo?: ReactNode; boton?: string; /** Un texto = algo falta: el diálogo sigue abierto. */ alAceptar?: () => Promise<string | null | void> | string | null | void }
 interface Marco { avisar: (t: string) => void; preguntar: (p: Pregunta) => void; /** Hay algo escrito sin guardar: no se cambia de módulo. */ ocupar: (si: boolean) => void; verActividad: (lote?: { id: string; codigo: string }) => void; plena: boolean; pantalla: () => void }
 const Contexto = createContext<Marco>({ avisar: () => {}, preguntar: () => {}, ocupar: () => {}, verActividad: () => {}, plena: false, pantalla: () => {} });
+/** Nombre de la empresa para la cabecera y los documentos. */
+export const useMarca = () => useEmpresa().nombre_corto.trim().split(/\s+/).at(-1)!.toUpperCase();
 export const useMarco = () => useContext(Contexto);
 
 /** Escritura única: devuelve el error o null. Al guardar, avisa y refresca lo que se ve. */
@@ -31,7 +33,7 @@ export default function MarcoAnalisis({ vista, pestanas, valor, poner, children 
   vista: 1 | 2 | 3 | 4 | 5 | 6; pestanas?: { id: string; nombre: ReactNode }[]; valor?: string; poner?: (id: string) => void; children: ReactNode;
 }) {
   const [aviso, setAviso] = useState(''), [p, setP] = useState<Pregunta | null>(null), [plena, setPlena] = useState(false), [sucio, setSucio] = useState(false), [act, setAct] = useState<{ id: string; codigo: string } | true | null>(null);
-  const marca = useEmpresa().nombre_corto.trim().split(/\s+/).at(-1)!.toUpperCase();
+  const marca = useMarca();
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
   const avisar = useCallback((t: string) => { setAviso(t); clearTimeout(reloj.current); reloj.current = setTimeout(() => setAviso(''), 6000); }, []);
 

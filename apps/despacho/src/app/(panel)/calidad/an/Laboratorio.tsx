@@ -8,7 +8,7 @@ import type { FilaEvaluacion } from '@/lib/calidadOperativa';
 import { valoresParaCampos } from '@/lib/calidadOperativa';
 import { mensajeFallo } from '@/lib/subir';
 import { llamar } from './accion';
-import Marco, { Dialogo, Titulo, useGuardar, useMarco } from './Marco';
+import Marco, { Dialogo, Titulo, useGuardar, useMarca, useMarco } from './Marco';
 import FormaMuestraLote from './MuestraLote';
 import { Archivos, Etiqueta, Pie, Respaldos, subirRespaldo, useIr, useUid } from './piezas';
 
@@ -151,7 +151,7 @@ function VerInforme({ i, m, c }: { i: Informe; m?: MuestraLab; c: C }) {
 }
 
 function Papel({ num, fecha, lote, producto, kg, r, pie }: { num: string; fecha: string; lote: string; producto: string; kg: number | null | undefined; r: NonNullable<Respaldo['resultados']>; pie: string }) {
-  const marca = 'REYNALES · YACUIBA'; const inf = [...new Set(r.filter((x) => x.informe).map((x) => `${x.laboratorio ?? ''} · ${x.informe}`))];
+  const marca = `${useMarca()} · YACUIBA`; const inf = [...new Set(r.filter((x) => x.informe).map((x) => `${x.laboratorio ?? ''} · ${x.informe}`))];
   return <div className="paper"><b>{marca}</b><h2>Certificado de calidad</h2><p>{num} · {fecha}</p><h3>{producto} · {lote}</h3><Par a="Alcance" b={kilos(kg)} />{inf.length > 0 && <Par a="Informe" b={inf.join(', ')} />}{r.filter((x) => x.valor !== null && x.valor !== undefined).map((x, i) => <Par key={i} a={<>{x.nombre}{x.etapa ? ` · ${x.etapa}` : ''}<small>{limite(x)}</small></>} b={valorTexto(x.valor, x.unidad)} />)}<small>{pie}</small></div>;
 }
 interface VerCert { estado: string; falta: string[]; huella: string; numero: string | null; vigente: string | null; evaluacion: FilaEvaluacion[]; dictamen: { en: string; usuario: string | null; motivo: string | null } | null }
