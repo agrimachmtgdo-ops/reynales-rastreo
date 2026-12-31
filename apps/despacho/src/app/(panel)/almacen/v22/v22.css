@@ -146,6 +146,7 @@
 .v22.v22.v22.v22 .stock small { font-size: 13px; }
 .v22.v22.v22.v22 .grid:has(#v22-q) { grid-template-columns: 1.4fr 1fr 1fr; }
 .v22.v22.v22.v22 .line button, .v22.v22.v22.v22 .line a:where(.bt) { color: var(--v22-titulo, #075442); }
+.v22.v22.v22.v22 .line .main { color: #fff; }
 .v22.v22.v22.v22 #v22-panel>article:has(#v22-q) hr { margin: 12px 0; }
 .v22.v22.v22.v22 #v22-panel>article:has(#v22-q) { margin-top: 12px; }
 .v22.v22.v22.v22 #v22-panel>article:has(#v22-q) summary.stock { padding-block: 10px; }
