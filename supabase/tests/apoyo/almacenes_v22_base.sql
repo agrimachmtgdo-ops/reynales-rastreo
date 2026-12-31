@@ -16,7 +16,7 @@ insert into public.productos (nombre, presentacion) values ('Soya en grano para 
 insert into public.productos (nombre, presentacion, producto_base_id, clase_tamano) values ('Soya en grano para leche C-3', 'Sacos de 50 kg', :'sle', 'C-3') returning id as sc3 \gset
 insert into public.productos (nombre, presentacion) values ('Soya industrial', 'Granel') returning id as ind \gset
 insert into public.productos (nombre, presentacion) values ('Sésamo', 'Sacos de 50 kg') returning id as ses \gset
-insert into public.productos (nombre, presentacion) values ('Grano partido', 'Big bag') returning id as gpa \gset
+insert into public.productos (nombre, presentacion) values ('Grano partido', 'Granel') returning id as gpa \gset
 insert into public.lineas_planta (codigo, nombre, registro_produccion) values ('harina_prueba', 'Harina 22', 'estimado') returning id as lin \gset
 insert into public.silos (codigo, nombre, tipo, linea_id, producto_id) values ('PTHIS-01', 'Silo de harina 1', 'silo', :'lin', :'har') returning id as si1 \gset
 insert into public.silos (codigo, nombre, tipo, producto_id) values ('SI-04', 'Silo de grano 4', 'silo', :'ind') returning id as si4 \gset
