@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 import './v22.css';
 
 const PLENA = 'v22-plena';
@@ -22,7 +23,7 @@ export const nuevoUid = () => crypto.randomUUID();
 
 /** Raíz de las pantallas de Almacenes V2.2: título, pantalla completa, aviso y diálogo. */
 export default function MarcoV22({ children }: { children: ReactNode }) {
-  const [aviso, setAviso] = useState(''), [p, setP] = useState<Pregunta | null>(null), [plena, setPlena] = useState(false), [menu, setMenu] = useState(false), ruta = usePathname();
+  const [aviso, setAviso] = useState(''), [p, setP] = useState<Pregunta | null>(null), [plena, setPlena] = useState(false), [menu, setMenu] = useState(false), ruta = usePathname(), marca = useEmpresa().nombre_corto.trim().split(/\s+/).at(-1)!.toUpperCase();
   useEffect(() => {
     const cambio = () => { const s = !!document.fullscreenElement; document.documentElement.classList.toggle(PLENA, s); setPlena(s); };
     const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement && !document.querySelector('dialog[open]')) { document.documentElement.classList.remove(PLENA); setPlena(false); } };
@@ -47,7 +48,7 @@ export default function MarcoV22({ children }: { children: ReactNode }) {
   return (<Contexto.Provider value={v}><Plena.Provider value={{ plena, pantalla }}>
     <div className="v22">
       {plena && (<>
-        <header><b>REYNALES</b><span className="site">Yacuiba / Almacenes · V2.2</span><div className="grow" /><button type="button" id="v22-fs" aria-label="Salir de pantalla completa" onClick={pantalla}>Salir de pantalla completa</button></header>
+        <header><b>{marca}</b><span className="site">Yacuiba / Almacenes · V2.2</span><div className="grow" /><button type="button" id="v22-fs" aria-label="Salir de pantalla completa" onClick={pantalla}>Salir de pantalla completa</button></header>
         <div className="phoneMenu"><b>Yacuiba · Almacenes</b><button type="button" id="v22-toggleNav" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰ Menú</button></div>
         <nav aria-label="Almacenes" className={menu ? 'expanded' : undefined}>{ACCESOS.map((a) => { const aqui = ruta === a.href || (a.href !== '/almacen' && ruta.startsWith(`${a.href}/`)); return (
           <Link key={a.href} href={a.href} className={`bt${aqui ? ' active' : ''}`} aria-current={aqui ? 'page' : undefined} onClick={() => setMenu(false)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d={a.d} /></svg>{a.texto}</Link>); })}</nav>

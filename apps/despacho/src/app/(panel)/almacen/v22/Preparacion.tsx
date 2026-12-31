@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { kg } from '@/lib/almacenes';
-import { fechaHoraBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { llano } from '@/lib/almacenesV22';
 import { llamar } from './accion';
 import { Titulo, nuevoUid, useMarco } from './Marco';
@@ -124,7 +124,7 @@ function Historial({ x, doc, ir, refrescar, leyendo }: { x: Props; doc: string; 
                 <div className="hint">{fuera ? 'Parte suspendido por descarga · Revisar el trabajo antes de liquidar.' : !ext ? 'Sin cobro automático de cuadrilla externa.' : [`${ext.toLocaleString('es-BO')} sacos externos`, c.externo && (c.externo.sin_tarifa || c.externo.importe == null ? 'Tarifa por definir' : `Bs ${Number(c.externo.importe).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`), c.liquidacion].filter(Boolean).join(' · ')}</div>
                 {(e.extra || e.nota) && <p>{[e.extra && `Extra por revisar · ${e.extra}`, e.nota].filter(Boolean).join(' · ')}</p>}</>}
               <details className="helpL"><summary>Horas y trazabilidad</summary>{c.prep ? <p>Llegada {cuando(d.llegada)} · Inicio {cuando(d.inicio)} · Fin {cuando(d.fin)}</p> : <p>Carga registrada antes de este módulo.</p>}{c.salida_en && <p>Salida física {fechaHoraBo(c.salida_en)}</p>}{c.bitacora.map((b, i) => <p key={i}>{fechaHoraBo(b.en)} · {b.por ? `${b.por} · ` : ''}{b.texto}</p>)}</details>
-              <div className="row endL">{prod && <Link className="bt" href={`/lotes/movimientos?producto=${x.base[prod] ?? prod}&documento=${encodeURIComponent(c.ref)}&doc=${c.documento_id}&de=carga`}>Ver Kardex</Link>}
+              <div className="row endL">{prod && <Link className="bt" href={`/lotes/movimientos?producto=${x.base[prod] ?? prod}&documento=${encodeURIComponent(c.ref)}&desde=${fechaBo(c.cerrado_en).split('/').reverse().join('-')}&de=carga`}>Ver Kardex</Link>}
                 {c.estado === 'En patio' && <button type="button" className="main" onClick={() => ir('porteria')}>Ir a Portería</button>}
                 {c.estado === 'En patio' && h.descarga && c.prep && <button type="button" onClick={() => descargar(c)}>Descarga autorizada</button>}</div>
             </div>

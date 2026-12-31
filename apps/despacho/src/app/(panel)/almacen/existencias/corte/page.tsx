@@ -107,6 +107,6 @@ function Lote({ y: { l, partes, kg: k, verificar }, desde }: { y: LoteFila; desd
       <span>{l.comprobado ? `Comprobado ${fechaHoraBo(l.comprobado.en)}, ${nombreMetodo(l.comprobado.metodo).toLowerCase()}` : 'Sin conteo físico registrado'}</span></div>
     <ul className="alm-partes">{partes.map((q) => <li key={q.clave}><span>{q.lugar}</span><span className="kx-gris">{detalleEnvases(l, q)}</span><span className="num kx-nowrap">{kg(q.kg)}</span></li>)}</ul>
     {verificar.map((v) => <p key={v} className="texto-ambar" style={{ margin: '8px 0 0' }}>Por verificar: {v.charAt(0).toLowerCase() + v.slice(1)}.</p>)}
-    <div className="alm-enlaces no-imprimir"><Link href={`/lotes/movimientos?clase=todos&lote=${encodeURIComponent(l.codigo)}&desde=${desde}`}>Ver Kardex</Link><Link href={`/lotes/${l.lote_id}`}>Ficha del lote</Link></div>
+    <div className="alm-enlaces no-imprimir"><Link href={`/lotes/movimientos/general?clase=todos&lote=${encodeURIComponent(l.codigo)}&desde=${desde}`}>Ver Kardex</Link><Link href={`/lotes/${l.lote_id}`}>Ficha del lote</Link></div>
   </li>);
 }

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { kg } from '@/lib/almacenes';
 import { leerKilos, leerParciales, nombreEnvase } from '@/lib/almacenesV22';
-import { fechaHoraBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { ESTADO_JORNADA, METODO_CONTADO, TIPO_JORNADA, opuestas, porProductoContado, resuelta, signoKg, type FilaJornada, type Jornada, type JornadaResumen, type LugarContable, type PanelInventario } from '@/lib/inventarioV22';
 import { llamar } from '../v22/accion';
 import { Titulo, nuevoUid, useMarco } from '../v22/Marco';
@@ -107,7 +107,7 @@ function Captura({ j, f, nombre, volver, hecho }: { j: Jornada; f: FilaJornada; 
 }
 
 // ─── Conciliación ─────────────────────────────────────────────────────────────────────────────────────────────────
-const enlaceKardex = (f: FilaJornada) => `/lotes/movimientos?${new URLSearchParams({ producto: f.producto_id, ...(f.hallazgo || !f.lote_id ? {} : { lote: f.codigo }), ...(f.silo_id ? { lugar: `silo:${f.silo_id}` } : f.sector_id ? { lugar: `sector:${f.sector_id}` } : {}), ...(f.operacion_id ? { operacion: f.operacion_id } : {}), de: 'inventario' })}`;
+const enlaceKardex = (f: FilaJornada, corte: string) => `/lotes/movimientos?${new URLSearchParams({ producto: f.producto_id, ...(f.hallazgo || !f.lote_id ? {} : { lote: f.codigo }), ...(f.silo_id ? { lugar: `silo:${f.silo_id}` } : f.sector_id ? { lugar: `sector:${f.sector_id}` } : {}), ...(f.operacion_id ? { operacion: f.operacion_id } : {}), desde: fechaBo(corte).split('/').reverse().join('-'), de: 'inventario' })}`;
 function Conciliar({ d, j, ir, refrescar, contar, pedir, foco, preguntar }: Comun & { j: Jornada; preguntar: ReturnType<typeof useMarco>['preguntar'] }) {
   const [modo, setModo] = useState<'todo' | 'granel' | 'envasado'>('todo'), { avisar } = useMarco(), prods = porProductoContado(j.filas, modo), listo = j.filas.every(resuelta);
   const [abiertos, setAbiertos] = useState<string[]>(foco ? [foco] : prods.length === 1 ? [prods[0]!.id] : []);
@@ -144,7 +144,7 @@ function DetalleFila({ f, j, trabado, contar, pedir, refrescar }: { f: FilaJorna
     {f.estado === 'Recontar' && <div className="hint">Reconteo por método o por superar el criterio vigente · {Number(j.criterio_pct).toLocaleString('es-BO')} %</div>}
     {f.ajuste?.estado === 'devuelta' && libre && <div className="hint">Solicitud devuelta · {f.ajuste.referencia}</div>}
     <details className="helpL"><summary>Respaldo y operaciones de origen</summary>{(f.lecturas ?? []).map((l, i) => <p key={i}>{l.por} · {fechaHoraBo(l.en)} · {l.respaldo} · {kg(l.kg)}</p>)}<p>Revise entregas, transferencias, consumos y cargas. El envasado pendiente debe conciliarse con Producción antes de reconocer diferencias.</p><Link className="bt" href="/almacen/movimientos">Operaciones internas</Link> <Link className="bt" href="/almacen">Preparación y carga</Link></details>
-    <div className="row endL">{!f.hallazgo && <Link className="bt" href={enlaceKardex(f)}>Kardex</Link>}
+    <div className="row endL">{!f.hallazgo && <Link className="bt" href={enlaceKardex(f, j.corte)}>Kardex</Link>}
       {libre && !f.hallazgo && !post && !trabado && <button type="button" onClick={() => (f.conte_yo ? avisar('El reconteo lo hace una persona distinta de quien contó. Pídalo a otro equipo: lo registra en Inventario físico con su usuario.') : contar(f))}>Recontar</button>}
       {f.estado === 'Revisar corte' && <button type="button" className="main" disabled={va} onClick={reconocer}>Reconocer tardíos</button>}
       {f.estado === 'Investigar' && !post && <button type="button" className="main" onClick={() => pedir(f)}>Solicitar ajuste</button>}</div></section>);
@@ -163,7 +163,7 @@ function Solicitud({ f, volver, hecho }: { f: FilaJornada; volver: () => void; h
 function Ajustes({ d, j, ir, refrescar }: Comun & { j: Jornada }) {
   const a = j.filas.filter((f) => f.ajuste && f.ajuste.estado !== 'devuelta');
   return (<article><h2>Resolución de ajustes</h2><p>Resuelve Gerencia o el administrador. Quien solicita no aprueba.</p>
-    {a.map((f) => <section className="il" key={f.id}><Rotulo f={f} />{f.ajuste!.estado === 'aprobada' ? <Fila accion={<Link className="bt" href={enlaceKardex(f)}>Ver Kardex</Link>}>{f.ajuste!.referencia} · Aplicado</Fila> : <Resolver f={f} j={j} d={d} ir={ir} refrescar={refrescar} />}</section>)}
+    {a.map((f) => <section className="il" key={f.id}><Rotulo f={f} />{f.ajuste!.estado === 'aprobada' ? <Fila accion={<Link className="bt" href={enlaceKardex(f, j.corte)}>Ver Kardex</Link>}>{f.ajuste!.referencia} · Aplicado</Fila> : <Resolver f={f} j={j} d={d} ir={ir} refrescar={refrescar} />}</section>)}
     {!a.length && <p>Sin solicitudes en esta jornada.</p>}<button type="button" onClick={() => ir('conciliacion')}>Volver a conciliación</button></article>);
 }
 function Resolver({ f, j, d, ir, refrescar }: { f: FilaJornada; j: Jornada; d: PanelInventario; ir: Comun['ir']; refrescar: () => void }) {

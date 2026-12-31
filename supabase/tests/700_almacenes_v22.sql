@@ -248,6 +248,7 @@ select pg_temp.verificar((select count(*) = 1 from public.lotes_producidos where
 select pg_temp.pide(format('select public.alm_reenvasar(%L)', pg_temp.d('lote_id', :'g5', 'origen_sector_id', :'sc', 'sector_id', :'sc', 'completos', '4', 'presentacion', 'saco_40')), 'no se reenvasa', 'lo retenido no se reenvasa');
 
 -- ═════ H y J. Kardex coherente e históricos intactos
+select pg_temp.verificar(public.alm_kardex(null, current_date, current_date) -> 'productos' @> jsonb_build_array(jsonb_build_object('id', :'har')) and jsonb_array_length(public.alm_kardex(:'har', current_date, current_date) -> 'diferencias') = 0, 'Kardex: la lista de productos sale de los lotes y ningún lote difiere de su saldo guardado');
 select pg_temp.verificar((select bool_and((k ->> 'libros_kg')::numeric = (k ->> 'movimientos_kg')::numeric and pg_temp.kar(p.id) + (k ->> 'entrega_kg')::numeric = (k ->> 'libros_kg')::numeric) from public.productos p cross join lateral public.alm_kardex(p.id, current_date - 5, current_date + 1) k where p.id in (:'har', :'sc3', :'ind', :'ses', :'gpa')), 'H. en cada producto, apertura más movimientos es igual a libros');
 select pg_temp.verificar((select jsonb_array_length(k -> 'lineas') = 0 and (select sum((x ->> 'kg')::numeric) from jsonb_array_elements(k -> 'apertura') x) is null from (select public.alm_kardex(:'har', current_date - 60, current_date - 50) as k) z), 'un período anterior no trae movimientos');
 reset role;

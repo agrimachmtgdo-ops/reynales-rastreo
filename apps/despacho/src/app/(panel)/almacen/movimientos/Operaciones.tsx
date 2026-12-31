@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { envases, kg, type DocumentoPendiente, type PendientesAlmacen } from '@/lib/almacenes';
 import { METODO_CORTO, llano, nombreEnvase, renglones, type Panorama, type Renglon } from '@/lib/almacenesV22';
-import { fechaHoraBo } from '@/lib/fechas';
+import { fechaBo, fechaHoraBo } from '@/lib/fechas';
 import { llamar } from '../v22/accion';
 import { Titulo, nuevoUid, useMarco } from '../v22/Marco';
 import { Cifra, Dato, Momento, Numero, Pestanas, aIso, ahoraBo, refOperacion } from '../v22/piezas';
@@ -28,7 +28,7 @@ const n0 = (t: string) => (t.trim() === '' ? 0 : Number(t));
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const NADA = 'Sin cambios hasta confirmar';
 
-export default function Operaciones({ inicial, error, p, pendientes, v, ...r }: { inicial: string; error: string | null; p: Panorama | null; pendientes: PendientesAlmacen | null; v: VistaOperaciones | null } & Omit<Datos, 'p' | 'pendientes' | 'v'>) {
+export default function Operaciones({ inicial, busca, error, p, pendientes, v, ...r }: { inicial: string; busca: string; error: string | null; p: Panorama | null; pendientes: PendientesAlmacen | null; v: VistaOperaciones | null } & Omit<Datos, 'p' | 'pendientes' | 'v'>) {
   const [tarea, setTarea] = useState<Tarea>(TAREAS.find((t) => t === inicial) ?? 'transferencias'), { avisar } = useMarco();
   const ir = (t: string, mensaje = '') => { setTarea(t as Tarea); avisar(mensaje); window.scrollTo(0, 0); try { history.replaceState(null, '', `/almacen/movimientos?op=${t}`); } catch { /* la dirección es solo comodidad */ } };
   const porRecibir = pendientes?.documentos.filter((d) => d.clase === 'embodegamiento').length ?? 0, abiertas = v?.revisiones.filter((x) => x.estado === 'en_revision' || x.estado === 'devuelta').length ?? 0;
@@ -38,7 +38,7 @@ export default function Operaciones({ inicial, error, p, pendientes, v, ...r }: 
     <div id="v22-panel">
       <Pestanas etiqueta="Operación" valor={tarea} poner={(t) => ir(t)} opciones={[{ id: 'transferencias', nombre: 'Transferencias' }, { id: 'devoluciones', nombre: 'Devoluciones' }, { id: 'reenvasado', nombre: 'Reenvasado' }, { id: 'salidas', nombre: 'Salidas especiales' }, { id: 'historial', nombre: 'Historial' }]} />
       {error && <div className="fallo" role="alert">{error}</div>}
-      {d && (tarea === 'historial' ? <Historial d={d} /> : !d.registra && tarea !== 'recibir' ? <article><h2>Consulta</h2><p>Su perfil consulta las operaciones. Las registran Almacén, Producción y Logística.</p><button type="button" onClick={() => ir('historial')}>Abrir historial</button></article>
+      {d && (tarea === 'historial' ? <Historial d={d} busca={busca} /> : !d.registra && tarea !== 'recibir' ? <article><h2>Consulta</h2><p>Su perfil consulta las operaciones. Las registran Almacén, Producción y Logística.</p><button type="button" onClick={() => ir('historial')}>Abrir historial</button></article>
         : !d.p.con_sectores ? <article><h2>Sin naves ni sectores registrados</h2><p>Las operaciones empiezan con el primer sector. Lo registra Producción o Gerencia en «Naves y sectores».</p><div className="row"><Link className="bt" href="/almacen/sectores">Naves y sectores</Link><button type="button" onClick={() => ir('historial')}>Abrir historial</button></div></article>
           : tarea === 'transferencias' ? <Transferir d={d} ir={ir} /> : tarea === 'recibir' ? <Recibir d={d} ir={ir} /> : tarea === 'devoluciones' ? <Devoluciones d={d} ir={ir} /> : tarea === 'reenvasado' ? <Reenvasar d={d} ir={ir} /> : <Salidas d={d} ir={ir} />)}
     </div>
@@ -275,15 +275,15 @@ export function hechos(d: Pick<Datos, 'hechas' | 'v' | 'firmas' | 'registra' | '
     detalle: [METODO_CORTO[x.recibido.metodo ?? ''], x.motivo, x.devuelto_en && `Devuelto por ${x.devolvio ?? 'Almacenes'} el ${fechaHoraBo(x.devuelto_en)}`, x.folio && `Folio vinculado · ${x.folio} · ${x.correccion} · ${x.corrigio ?? 'Producción'} el ${fechaHoraBo(x.corregido_en)}`].filter(Boolean).join(' · '), quien: x.por ?? 'Sin dato' }));
   return [...ops, ...rev].sort((a, b) => b.registro.localeCompare(a.registro));
 }
-function Historial({ d }: { d: Datos }) {
-  const { preguntar, avisar } = useMarco(), router = useRouter(), [q, setQ] = useState(''), [tipo, setTipo] = useState('Todas'), [est, setEst] = useState('Todos'), todos = useMemo(() => hechos(d), [d]);
+function Historial({ d, busca }: { d: Datos; busca: string }) {
+  const { preguntar, avisar } = useMarco(), router = useRouter(), [q, setQ] = useState(busca), [tipo, setTipo] = useState('Todas'), [est, setEst] = useState('Todos'), todos = useMemo(() => hechos(d), [d]);
   const ver = todos.filter((x) => (!q.trim() || llano(`${x.producto} ${x.ref} ${x.lote} ${x.detalle}`).includes(llano(q.trim()))) && (tipo === 'Todas' || x.titulo === tipo) && (est === 'Todos' || x.estado === est));
-  return (<article><div className="row"><h2 className="grow">Historial interno</h2><Link className="bt" href="/lotes/movimientos">Kardex general →</Link></div><p>Solo operaciones internas y entregas de Producción. Báscula y despachos se consultan en el Kardex.</p>
+  return (<article><div className="row"><h2 className="grow">Historial interno</h2><Link className="bt" href="/lotes/movimientos/general">Kardex general →</Link></div><p>Solo operaciones internas y entregas de Producción. Báscula y despachos se consultan en el Kardex.</p>
     <div className="grid"><label>Producto, lote o documento<input type="search" value={q} maxLength={60} placeholder="Ej. TR-3F2A9C" onChange={(e) => setQ(e.target.value)} /></label>
       <label>Operación<select value={tipo} onChange={(e) => setTipo(e.target.value)}>{['Todas', 'Transferencia', 'Confirmar ubicación', 'Devolución', 'Reenvasado', 'Salida especial', 'Recepción de producción'].map((x) => <option key={x}>{x}</option>)}</select></label>
       <label>Estado<select value={est} onChange={(e) => setEst(e.target.value)}>{['Todos', 'Registrado', 'Por conciliar', 'Devuelto'].map((x) => <option key={x}>{x}</option>)}</select></label></div><hr />
     <div>{ver.length === 0 ? <p>Sin operaciones para los filtros seleccionados.</p> : ver.map((x) => (<details className="mvRow" key={x.clave}><summary className="line"><div><b>{x.ref} · {x.titulo}</b><br /><small>{fechaHoraBo(x.cuando)}</small></div><div>{x.producto}<br /><small>{x.lote}</small></div><div><b>{x.nota}</b></div><span className={x.estado === 'Por conciliar' || x.estado === 'Devuelto' ? 'note' : 'tag'}>{x.estado} ⌄</span></summary>
       <div className="mvDoc"><b>{x.ruta}</b><p>{x.efecto}</p><p>{x.detalle}</p><small>Responsable · {x.quien}<br />Hora efectiva · {fechaHoraBo(x.cuando)}　Registro · {fechaHoraBo(x.registro)}</small>
-        <div className="mvExtra row">{x.kardex && <Link className="bt" href={`/lotes/movimientos?${new URLSearchParams({ producto: x.producto_id, operacion: x.kardex, de: 'operaciones' })}`}>Ver en Kardex →</Link>}
+        <div className="mvExtra row">{x.kardex && <Link className="bt" href={`/lotes/movimientos?${new URLSearchParams({ producto: x.producto_id, operacion: x.kardex, desde: fechaBo(x.cuando).split('/').reverse().join('-'), de: 'operaciones' })}`}>Ver en Kardex →</Link>}
           {x.anular && <button type="button" onClick={() => preguntar({ titulo: `Anular ${x.ref}`, boton: 'Anular', cuerpo: <><p>El registro original se conserva y el producto vuelve a su lugar anterior.</p><label>Motivo<input name="motivo" required minLength={5} maxLength={200} /></label></>, alAceptar: async (f) => { const r = await llamar('alm_anular', { p_id: x.anular, p_motivo: String(f.get('motivo') ?? '') }); if (!r.ok) return r.mensaje; avisar('Operación anulada. El registro original se conserva.'); router.refresh(); } })}>Anular</button>}</div></div></details>))}</div></article>);
 }

@@ -1403,9 +1403,14 @@ begin
   if not (public.es_personal() or public.ve_balance_planta()) then raise exception 'Sin permiso.' using errcode = '42501'; end if;
   if p_desde is null or p_hasta is null or p_hasta < p_desde then raise exception 'La fecha «hasta» no puede ser anterior a «desde».'; end if;
   if p_hasta - p_desde > 366 then raise exception 'Consulte hasta un año por vez.'; end if;
+  -- Sin producto: solo la lista para elegir. La soya para leche va por calibre; lo demás, por su producto base.
+  if p_producto is null then
+    return jsonb_build_object('productos', coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'nombre', q.nombre) order by q.n desc, q.nombre) from (select g.id, g.nombre, count(*) as n from public.lotes_producidos l join public.productos pr on pr.id = l.producto_id
+      join public.productos g on g.id = case when pr.clase_tamano is null then coalesce(pr.producto_base_id, pr.id) else pr.id end where public.alm_ve_lote(l.id) group by 1, 2) q), '[]'));
+  end if;
   select nombre into v_nombre from public.productos where id = p_producto;
   if v_nombre is null then raise exception 'Elija el producto.'; end if;
-  return (with lo as materialized (select l.* from public.lotes_producidos l where l.producto_id = p_producto and public.alm_ve_lote(l.id)),
+  return (with lo as materialized (select l.* from public.lotes_producidos l where l.producto_id in (select pr.id from public.productos pr where p_producto in (pr.id, pr.producto_base_id)) and public.alm_ve_lote(l.id)),
   mo as materialized (
     select m.id, m.lote_id, m.tipo, m.motivo_tipo, m.motivo, m.registrado_por, m.aprobado_por, m.creado_en, m.asignacion_id, m.nota_venta_id, m.evento_turno_id, m.envasado_silo_id, m.conteo_silo_id, m.corrige_id, m.kg, m.unidades, l.codigo, l.presentacion, l.silo_id, public.alm__hora_mov(m) as hora
       from public.movimientos_lote m join lo l on l.id = m.lote_id),
@@ -1418,7 +1423,7 @@ begin
     select mo.*, null, mo.kg - coalesce(z.kg, 0) - coalesce(pe.kg, 0), coalesce(mo.unidades, 0) - coalesce(z.unidades, 0) - coalesce(pe.unidades, 0), null, mo.hora from mo
       left join (select movimiento_id, sum(kg) as kg, sum(unidades)::integer as unidades from ub group by 1) z on z.movimiento_id = mo.id left join pe on pe.movimiento_id = mo.id
      where abs(mo.kg - coalesce(z.kg, 0) - coalesce(pe.kg, 0)) > 0.04)
-  select jsonb_build_object('producto_id', p_producto, 'producto', v_nombre, 'desde', p_desde, 'hasta', p_hasta, 'ocultos', (select count(*) from public.lotes_producidos l where l.producto_id = p_producto and not public.alm_ve_lote(l.id)),
+  select jsonb_build_object('producto_id', p_producto, 'producto', v_nombre, 'desde', p_desde, 'hasta', p_hasta, 'ocultos', (select count(*) from public.lotes_producidos l where l.producto_id in (select pr.id from public.productos pr where p_producto in (pr.id, pr.producto_base_id)) and not public.alm_ve_lote(l.id)),
     'entrega_kg', coalesce((select sum(pe.kg) from pe join mo on mo.id = pe.movimiento_id), 0),
     'apertura', coalesce((select jsonb_agg(jsonb_build_object('lote_id', q.lote_id, 'codigo', q.codigo, 'presentacion', q.presentacion, 'sector_id', q.sector_id, 'silo_id', q.silo_id, 'kg', q.kg, 'unidades', q.u)) from (select li.lote_id, li.codigo, li.presentacion, li.sector_id, li.silo_id, sum(li.x_kg) as kg, sum(li.x_u) as u from li where li.en < v_ini group by 1, 2, 3, 4, 5) q), '[]'),
     'lineas', coalesce((select jsonb_agg(jsonb_build_object('id', li.id, 'en', li.en, 'registrado', li.creado_en, 'tipo', li.tipo, 'motivo_tipo', li.motivo_tipo, 'motivo', li.motivo, 'lote_id', li.lote_id, 'codigo', li.codigo, 'presentacion', li.presentacion, 'sector_id', li.sector_id, 'silo_id', li.silo_id, 'kg', li.x_kg, 'unidades', li.x_u,
@@ -1427,8 +1432,10 @@ begin
         'silo_env', (select s.codigo from public.envasados_silo e join public.silos s on s.id = e.silo_id where e.id = li.envasado_silo_id)) order by li.en, li.creado_en, li.kg desc, li.id, li.sector_id)
         from li left join public.alm_operaciones o on o.id = li.op left join public.eventos_turno ev on ev.id = li.evento_turno_id where li.en >= v_ini and li.en < v_fin), '[]'),
     'sectores', coalesce((select jsonb_object_agg(s.id, s.nave || ' · ' || s.sector) from public.alm_sectores s), '{}'), 'silos', coalesce((select jsonb_object_agg(s.id, s.codigo) from public.silos s), '{}'),
+    -- Lote por lote: el saldo que guarda Existencias menos la suma de sus movimientos. Lo que no es cero se muestra como diferencia.
+    'diferencias', coalesce((select jsonb_agg(jsonb_build_object('lote_id', q.id, 'codigo', q.codigo, 'presentacion', q.presentacion, 'kg', q.dif)) from (select lo.id, lo.codigo, lo.presentacion, lo.saldo_kg - coalesce((select sum(mo.kg) from mo where mo.lote_id = lo.id), 0) as dif from lo) q where abs(q.dif) > 0.05), '[]'),
     'libros_kg', (select coalesce(sum(saldo_kg), 0) from lo), 'movimientos_kg', (select coalesce(sum(kg), 0) from mo),
-    'acta', (select jsonb_build_object('id', j.id, 'codigo', j.codigo, 'estado', j.estado, 'corte', j.corte) from public.alm_jornadas j where j.estado in ('en_conciliacion', 'cerrada', 'archivada') and exists (select 1 from public.alm_jornada_filas f where f.jornada_id = j.id and f.producto_id = p_producto) order by j.corte desc limit 1)));
+    'acta', (select jsonb_build_object('id', j.id, 'codigo', j.codigo, 'estado', j.estado, 'corte', j.corte) from public.alm_jornadas j where j.estado in ('en_conciliacion', 'cerrada', 'archivada') and exists (select 1 from public.alm_jornada_filas f where f.jornada_id = j.id and f.producto_id in (select pr.id from public.productos pr where p_producto in (pr.id, pr.producto_base_id))) order by j.corte desc limit 1)));
 end $$;
 
 -- ─── Permisos ─────────────────────────────────────────────────────────────────────────────────────────────────────

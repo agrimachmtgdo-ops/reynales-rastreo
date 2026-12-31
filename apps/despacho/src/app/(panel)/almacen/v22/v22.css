@@ -233,7 +233,6 @@
   .v22.v22.v22.v22 .kb { border: none; padding: 0; }
   .v22.v22.v22.v22 .cuerpo { width: 100%; }
   .v22.v22.v22.v22 .kr { break-inside: avoid; }
-  .v22.v22.v22.v22 .ktitle:before { content: 'REYNALES · Yacuiba · Simulación'; display: block; width: 100%; }
 }
 .v22.v22.v22.v22 .kbase { grid-template-columns: 1.65fr 1fr 1fr 1fr auto; gap: 10px; }
 .v22.v22.v22.v22 .mbar { display: flex; align-items: center; gap: 12px; margin: 14px 0; flex-wrap: wrap; }
@@ -441,6 +440,7 @@ html.v22-plena :is(.barra-lateral, .encabezado-movil, .barra-inferior, .avisos-c
 html.v22-plena .panel-cuerpo { margin: 0 !important; padding: 0 !important; }
 @container v22 (max-width: 730px) {
   .v22.v22.v22.v22 .cuerpo { width: 92%; }
+  .v22.v22.v22.v22 header button#v22-fs { flex: none; width: 52px; }
 }
 @media print {
   .v22.v22.v22.v22, .contenido.contenido:has(> .v22) { background: #fff; }

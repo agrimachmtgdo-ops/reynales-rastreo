@@ -20,6 +20,5 @@ export function Momento({ texto = 'Fecha y hora efectiva · Bolivia', valor, pon
 export function Numero({ texto, valor, poner, paso = 1, max, deshabilitado, req }: { texto: string; valor: string; poner: (v: string) => void; paso?: number; max?: number; deshabilitado?: boolean; req?: boolean }) {
   return <label>{texto}<input type="number" required={req} min={0} max={max} step={paso} inputMode={paso === 1 ? 'numeric' : 'decimal'} value={valor} disabled={deshabilitado} onChange={(e) => poner(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></label>;
 }
-/** «ENV-204» no existe en el ERP: la referencia corta sale de la identidad del registro y es la misma en Operaciones y en el Kardex. */
-const PREFIJO: Record<string, string> = { transferencia: 'TR', embodegamiento: 'RP', ingreso: 'DV', reenvasado: 'RE', salida: 'SE', origen: 'OR' };
-export const refOperacion = (tipo: string, id: string) => `${PREFIJO[tipo] ?? 'OP'}-${id.slice(0, 6).toUpperCase()}`;
+/** La referencia corta sale de la identidad del registro y es la misma en Operaciones y en el Kardex. */
+export { refOperacion } from '@/lib/kardexV22';

@@ -12,6 +12,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import type { UltimoSaco } from '@/lib/ultimoSaco';
 import UltimosBultos from './UltimosBultos';
+import SalidasEspeciales, { type SalidaPedida } from './SalidasEspeciales';
 import { aprobarAjusteLote, rechazarAjusteLote } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
   const { estado: e } = await searchParams;
   const estado: Estado = e === 'aprobada' || e === 'rechazada' ? e : 'pendiente';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { count: nPend }, ultimos, conBultos] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { count: nPend }, ultimos, conBultos, ops, conSaldo] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('ajustes_lote_solicitudes')
       .select(`id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, estado, solicitado_en, resuelto_en, nota,
@@ -54,7 +55,11 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
     // Una base sin 20280821000200 no la tiene: la sección no aparece.
     supabase.rpc('saco_lista'),
     supabase.from('lotes_producidos').select('id, codigo, presentacion, saldo_unidades, producto:productos(nombre)').gt('saldo_unidades', 0).neq('presentacion', 'granel').order('codigo').limit(1000),
+    supabase.rpc('alm_operaciones_ver'),
+    supabase.from('lotes_producidos').select('id, codigo, presentacion, producto:productos(nombre)').gt('saldo_kg', 0).is('silo_id', null).order('codigo').limit(1000),
   ]);
+  // Quien no entra a Operaciones internas no recibe esta sección.
+  const salidas = ops.error ? null : ops.data as { salidas: SalidaPedida[]; autoriza: boolean; yo: string | null } | null;
   const filas = (data ?? []) as unknown as Fila[];
 
   // Ajustes y correcciones de cada lote en los últimos 30 días (contexto para decidir).
@@ -133,7 +138,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
               )}
               {f.estado === 'pendiente' && (
                 <div className="solicitud-acciones no-imprimir">
-                  {l && <Link href={`/lotes/movimientos?lote=${encodeURIComponent(l.codigo)}&desde=${f.solicitado_en.slice(0, 8)}01`}>Ver movimientos del lote</Link>}
+                  {l && <Link href={`/lotes/movimientos/general?lote=${encodeURIComponent(l.codigo)}&desde=${f.solicitado_en.slice(0, 8)}01`}>Ver movimientos del lote</Link>}
                   {permisos.apruebaAjustesLote ? (
                     <div className="solicitud-botones">
                       <details className="agregar agregar-boton">
@@ -154,6 +159,8 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
         })}
       </div>
     </section>
+    {salidas && <div className="tarjeta"><SalidasEspeciales salidas={salidas.salidas} yo={salidas.yo} autoriza={salidas.autoriza} pide={permisos.registraLotes}
+      lotes={((conSaldo.data ?? []) as unknown as { id: string; codigo: string; presentacion: string; producto: { nombre: string } | null }[]).map((l) => ({ id: l.id, codigo: l.codigo, producto: l.producto?.nombre ?? '—', granel: l.presentacion === 'granel' }))} /></div>}
     <UltimosBultos lista={ultimosSacos} lotes={porDeclarar} concilia={permisos.apruebaAjustesLote} pide={permisos.registraLotes} />
     </>
   );

@@ -355,7 +355,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
                       <td className="li-mov" data-etiqueta="Último movimiento">
                         {mov && textoMov ? <span title={mov.neta ? `Incluye ${mov.neta.devoluciones} ${mov.neta.devoluciones === 1 ? 'bajada' : 'bajadas'} del camión` : undefined}>{lineaMovimiento(textoMov, mov.ultimo.creado_en, ahora)}</span>
                           : <span className="li-gris">Sin movimientos</span>}
-                        {mov && mov.ajustesSemana >= 2 && <> · <Link href={`/lotes/movimientos?lote=${encodeURIComponent(l.codigo)}&ajustes=1`} className="li-ajustes">{mov.ajustesSemana} ajustes</Link></>}
+                        {mov && mov.ajustesSemana >= 2 && <> · <Link href={`/lotes/movimientos/general?lote=${encodeURIComponent(l.codigo)}&ajustes=1`} className="li-ajustes">{mov.ajustesSemana} ajustes</Link></>}
                       </td>
                       <td className="num li-saldo" data-etiqueta="Saldo">
                         <strong>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}</strong>
