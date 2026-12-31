@@ -101,3 +101,8 @@ test('celular: hasta cuatro accesos, sin repetir y siempre visibles para ese usu
     for (const h of b) assert.ok(suyas.has(h), `${nombre}: ${h}`);
   }
 });
+test('Calidad: el menú la muestra a quien registra lotes y controles, también a Logística', () => {
+  const de = (perfil: Perfil) => pantallasPara(permisosDe([perfil], [], null)).flatMap((g) => g.enlaces.map((e) => e.href)).filter((h) => h.startsWith('/calidad/'));
+  for (const p of ['logistica', 'almacen', 'produccion'] as const) assert.deepEqual([...new Set(de(p))].sort(), ['/calidad/historial', '/calidad/proceso', '/calidad/recepcion', '/calidad/terminado'], p);
+  for (const p of ['comercial', 'tesoreria'] as const) assert.deepEqual(de(p), [], p);
+});

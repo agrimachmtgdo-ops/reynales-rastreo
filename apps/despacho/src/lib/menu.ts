@@ -38,6 +38,8 @@ const operaDespacho: Ver = (p) => todo(p) || tiene(p, 'logistica');
 const siempre: Ver = () => true;
 /** Almacenes: Producción, Almacén, Gerencia y el administrador. */
 const deAlmacen: Ver = (p) => todo(p) || tiene(p, 'produccion', 'almacen');
+/** Calidad: quienes registran lotes y controles, también Logística. Es el mismo acceso de accesoPantallas. */
+const deCalidad: Ver = (p) => deAlmacen(p) || tiene(p, 'logistica');
 /** Gestión documental: quien vende, quien lleva la contabilidad y la Gerencia. Almacén tiene su propia entrada, sin facturas. */
 const todosLosExpedientes: Ver = (p) => p.esAdmin || ['gerente_general', 'jefe_adm_financiero', 'contadora'].includes(p.cargoErp ?? '');
 const expedientes: Ver = (p) => todosLosExpedientes(p) || tiene(p, 'comercial');
@@ -137,12 +139,12 @@ const DEFINICION: DefGrupo[] = [
     { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', claves: 'maquinas equipos', ver: (p) => p.veBalance },
   ] },
   { titulo: 'Calidad', icono: 'firmas', enlaces: [
-    { href: '/calidad/recepcion', modulo: 'planta', texto: 'Calidad de planta', corto: 'Calidad', icono: 'firmas', claves: 'rojo fenol muestra analisis certificado coa liberar retener desviacion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen'),
+    { href: '/calidad/recepcion', modulo: 'planta', texto: 'Calidad de planta', corto: 'Calidad', icono: 'firmas', claves: 'rojo fenol muestra analisis certificado coa liberar retener desviacion', ver: deCalidad,
       sub: [
-        { href: '/calidad/recepcion', texto: 'Recepción', claves: 'camion muestra olor insectos', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/calidad/proceso', texto: 'Control en proceso', claves: 'rojo fenol extrusora seleccion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/calidad/terminado', texto: 'Producto terminado', claves: 'analisis informe dictamen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
-        { href: '/calidad/historial', texto: 'Historial y certificados', claves: 'coa correcciones', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/recepcion', texto: 'Recepción', claves: 'camion muestra olor insectos', ver: deCalidad },
+        { href: '/calidad/proceso', texto: 'Control en proceso', claves: 'rojo fenol extrusora seleccion', ver: deCalidad },
+        { href: '/calidad/terminado', texto: 'Producto terminado', claves: 'analisis informe dictamen', ver: deCalidad },
+        { href: '/calidad/historial', texto: 'Historial y certificados', claves: 'coa correcciones', ver: deCalidad },
       ] },
     { href: '/acopio/calidad', modulo: 'acopio', texto: 'Calidad de acopio', corto: 'Calidad', icono: 'firmas', claves: 'humedad aflatoxina mani', ver: veAcopio },
   ] },
