@@ -80,7 +80,7 @@ export default async function PaginaConteoSilos() {
             const co = s.conteo!;
             const reparto = repartoAjuste(s.lotes, Number(co.diferencia_kg));
             return (
-              <section key={s.id} className="cn-tarjeta cn-ajuste" aria-label={`Ajuste por aprobar de ${s.codigo}`}>
+              <section key={s.id} id={`ajuste-${s.id}`} className="cn-tarjeta cn-ajuste" aria-label={`Ajuste por aprobar de ${s.codigo}`}>
                 <h2 className="cn-sobretitulo">Ajuste por aprobar · {s.codigo}</h2>
                 <p className="cn-ajuste-cifra"><strong>{kgConSigno(co.diferencia_kg)}</strong> <span>({pctConSigno(co.diferencia_pct)})</span></p>
                 <p className="cn-ayuda">Contó {co.jefe ?? co.contado_por ?? '—'}{co.medido_en ? ` · medido el ${fechaHora(co.medido_en)}` : ''}{co.nota ? ` · ${co.nota}` : ''}. Se reparte del lote más nuevo al más antiguo{reparto.length ? `: ${reparto.map((r) => `${r.codigo} ${kgConSigno(r.kg)}`).join(' · ')}` : ''}.</p>

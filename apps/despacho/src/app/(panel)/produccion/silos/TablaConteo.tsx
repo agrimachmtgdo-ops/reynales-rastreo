@@ -44,6 +44,9 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
   const productos = useMemo(() => new Set(deProducto), [deProducto]);
   const editable = (s: SiloConteo) => operaPlanta && s.conteo?.estado !== 'aprobado';
 
+  // La tabla llega después que la página: quien viene desde Inventario físico con un silo señalado cae en su fila.
+  useEffect(() => { if (location.hash.startsWith('#silo-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' }); }, []);
+
   useEffect(() => {
     if (!estado?.ok) return;
     formulario.current?.reset();
@@ -195,7 +198,7 @@ function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura,
   const e = est?.ahora;
   const detalle = [s.nombre, s.producto].filter(Boolean).join(' · ') || s.tipo;
   return (
-    <tr className={`cn-fila${tono === 'fuera' ? ' cn-fuera' : ''}`}>
+    <tr id={`silo-${s.id}`} className={`cn-fila${tono === 'fuera' ? ' cn-fuera' : ''}`}>
       <td className="cn-silo">
         <strong className="cn-codigo">{s.codigo}</strong>
         <small>{detalle}{s.lotes.length ? ` · ${s.lotes.length} ${s.lotes.length === 1 ? 'lote' : 'lotes'}` : ''}</small>

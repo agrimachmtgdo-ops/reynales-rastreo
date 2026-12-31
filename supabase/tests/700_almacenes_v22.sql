@@ -21,6 +21,65 @@ select public.alm_transferir(:'t1') \gset
 select pg_temp.verificar(pg_temp.saldo(:'har') = '6800/2740' and pg_temp.en(:'h2', :'sa') = '920/19' and pg_temp.en(:'h2', :'sb') = '50/1', '1. trasladar un saco cambia el lugar, no el saldo');
 select pg_temp.verificar(public.alm_transferir(:'t1') ->> 'estado' = 'repetida', 'el mismo traslado no se registra dos veces');
 
+-- ═════ A exacto. HIS-102: en A, libros 920 y físico 915; en B, libros 50 y físico 55. Un saco abierto pasó 5 kg de un parcial a otro. Se deshace al final.
+savepoint a_exacto; reset role;
+create function pg_temp.lugar(p_lote uuid, p_sector uuid) returns text language sql as $$ select pg_temp.en(p_lote, p_sector) || ' [' || coalesce((select string_agg(trim_scale(kg::numeric)::text, ',' order by kg) from public.alm_parciales where lote_id = p_lote and sector_id = p_sector and salida_en is null), '') || ']' $$;
+update public.movimientos_lote set creado_en = creado_en - interval '3 hours' where creado_en = now(); update public.alm_ubicaciones set registrado_en = registrado_en - interval '3 hours' where registrado_en = now(); update public.alm_operaciones set registrado_en = registrado_en - interval '3 hours', ocurrido_en = ocurrido_en - interval '3 hours' where registrado_en = now();
+select pg_temp.verificar(pg_temp.lugar(:'h2', :'sa') = '920/19 [20]' and pg_temp.lugar(:'h2', :'sb') = '50/1 []', 'A exacto. libros: A 920 kg (18 sacos y un parcial de 20) y B 50 kg (1 saco)');
+set role authenticated; select pg_temp.como(:'pro') \gset
+-- Con solo A en el alcance no hay ajuste de un lado: el lote también está en B.
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('lote_id', :'h2', 'sector_id', :'sa')))) as jx \gset
+select pg_temp.como(:'alm') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector A'), 'nominal', 18, '[15]') \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_cerrar_conteo(:'jx') \gset
+select pg_temp.como(:'al2') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector A'), 'nominal', 18, '[15]') \gset
+select pg_temp.como(:'pro') \gset
+select pg_temp.fila(:'jx', 'HIS-102', 'Sector A') as fx \gset
+select pg_temp.verificar(:'fx'::jsonb ->> 'fuera_alcance' = 'Nave 1 · Sector B', 'A exacto. contar solo A avisa que el lote también está en B');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fx'::jsonb ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta 0', 'revisado', 'true')), 'también está en Nave 1 · Sector B', 'A exacto. y no permite ajustar A sin haber contado B');
+select public.alm_jornada_terminar(:'jx') \gset
+reset role; update public.alm_jornadas set corte = corte - interval '1 hour'; set role authenticated;
+-- Los dos lugares.
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('lote_id', :'h2', 'sector_id', :'sa'), jsonb_build_object('lote_id', :'h2', 'sector_id', :'sb')))) as jx \gset
+select pg_temp.como(:'alm') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector A'), 'nominal', 18, '[15]') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector B'), 'nominal', 1, '[5]') \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_cerrar_conteo(:'jx') \gset
+select pg_temp.fila(:'jx', 'HIS-102', 'Sector A') as fx, pg_temp.fila(:'jx', 'HIS-102', 'Sector B') as fy \gset
+select pg_temp.verificar((:'fx'::jsonb ->> 'comparable_kg')::numeric = 920 and (:'fx'::jsonb ->> 'kg')::numeric = 915 and (:'fx'::jsonb ->> 'diferencia_kg')::numeric = -5 and (:'fx'::jsonb ->> 'diferencia_u')::int = 0
+  and (:'fy'::jsonb ->> 'comparable_kg')::numeric = 50 and (:'fy'::jsonb ->> 'kg')::numeric = 55 and (:'fy'::jsonb ->> 'diferencia_kg')::numeric = 5 and (:'fy'::jsonb ->> 'diferencia_u')::int = 1, 'A exacto. A 920 a 915 (−5 kg, 0 envases) y B 50 a 55 (+5 kg, 1 envase)');
+select pg_temp.verificar(:'fx'::jsonb ->> 'estado' = 'Revisar origen' and :'fy'::jsonb ->> 'estado' = 'Revisar origen', 'A exacto. los dos lados quedan en «Revisar origen»');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fx'::jsonb ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta 1', 'revisado', 'true')), 'opuestas', 'A exacto. no se pide la baja de A');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fy'::jsonb ->> 'id', 'causa', 'Sobrante comprobado', 'respaldo', 'Acta 1', 'revisado', 'true')), 'opuestas', 'A exacto. ni el alta de B');
+-- Aunque una solicitud llegara a existir, Gerencia tampoco puede aprobar un solo lado.
+savepoint colada; reset role;
+insert into public.alm_ajustes (uid, fila_id, unidades, kg, causa, respaldo, solicitado_por) values (gen_random_uuid(), (:'fx'::jsonb ->> 'id')::uuid, 0, -5, 'Merma documentada', 'Acta 1', :'pro') returning id as aja \gset
+insert into public.alm_ajustes (uid, fila_id, unidades, kg, causa, respaldo, solicitado_por) values (gen_random_uuid(), (:'fy'::jsonb ->> 'id')::uuid, 1, 5, 'Sobrante comprobado', 'Acta 1', :'pro') returning id as ajb \gset
+set role authenticated; select pg_temp.como(:'ger') \gset
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-01'')', :'aja'), 'opuesta', 'A exacto. Gerencia no puede aprobar solo A');
+select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-01'')', :'ajb'), 'opuesta', 'A exacto. ni solo B');
+rollback to colada; set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.d('fila_a', :'fx'::jsonb ->> 'id', 'fila_b', :'fy'::jsonb ->> 'id', 'justificacion', 'Hoja de traslado TR-05') as tx \gset
+select pg_temp.pide(format('select public.alm_traslado_verificado(%L)', :'tx'), 'otra persona', 'A exacto. el traslado espera el reconteo de otra persona');
+select pg_temp.como(:'al2') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector A'), 'nominal', 18, '[15]') \gset
+select pg_temp.lee(pg_temp.fila(:'jx', 'HIS-102', 'Sector B'), 'nominal', 1, '[5]') \gset
+select pg_temp.como(:'pro') \gset
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fx'::jsonb ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta 1', 'revisado', 'true')), 'opuestas', 'A exacto. el reconteo no habilita el ajuste de un lado');
+select pg_temp.pide(format('select public.alm_traslado_verificado(%L)', :'tx'::jsonb || '{"justificacion": ""}'), 'referencia', 'A exacto. sin documento no hay traslado');
+select public.alm_traslado_verificado(:'tx') as ox \gset
+reset role;
+select pg_temp.verificar(pg_temp.lugar(:'h2', :'sa') = '915/19 [15]' and pg_temp.lugar(:'h2', :'sb') = '55/2 [5]', 'A exacto. A queda en 915 kg (18 sacos y 15 kg) y B en 55 kg (1 saco y 5 kg)');
+select pg_temp.verificar((select saldo_kg = 970 and saldo_unidades = 21 from public.lotes_producidos where id = :'h2') and (select sum(kg) = 0 and count(*) = 2 and bool_and(tipo = 'traslado') from public.movimientos_lote where lote_id = :'h2' and creado_en = now()), 'A exacto. el lote sigue en 970 kg: dos asientos de traslado que suman cero y ningún ajuste');
+select pg_temp.verificar((select ubicado_kg = 5 and origen_sector_id = :'sa' and sector_id = :'sb' and observacion = 'Hoja de traslado TR-05' from public.alm_operaciones where id = :'ox'), 'A exacto. la operación guarda 5 kg de A a B con su documento');
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.kar(:'har') = 9540 and pg_temp.saldo(:'har') = '6800/2740' and public.alm_kardex(:'har', current_date - 5, current_date + 1) -> 'diferencias' = '[]', 'A exacto. el producto sigue en 9.540 kg y el Kardex cuadra');
+select pg_temp.verificar(public.alm_traslado_verificado(:'tx') = :'ox' and public.alm_jornada_terminar(:'jx') = 'cerrada', 'A exacto. no se registra dos veces y la jornada se cierra sin pendientes');
+rollback to a_exacto; set role authenticated; select pg_temp.como(:'alm') \gset
+
 -- ═════ C y 2. Recepción con diferencia, devolución, corrección y una sola recepción
 select pg_temp.pide(format('select public.alm_recibir(%L)', pg_temp.d('documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', '9', 'modalidad', 'dos', 'observacion', 'Falta un saco')), 'no coincide', 'recibir 450 kg de 500 no asienta nada');
 select pg_temp.pide(format('select public.alm_recibir(%L)', jsonb_build_object('uid', gen_random_uuid(), 'documento_tipo', 'envasado', 'documento_id', :'env', 'sector_id', :'sb', 'metodo', 'nominal', 'completos', 9, 'parciales', '[25, 25]'::jsonb, 'modalidad', 'dos')), 'no coincide', '9 sacos y dos parciales de 25 kg pesan lo mismo, pero la presentación no coincide');
@@ -145,6 +204,29 @@ set role authenticated; select pg_temp.como(:'pro') \gset
 select pg_temp.pide(format('select public.alm_jornada_cerrar_conteo(%L)', :'j0'), 'no equivale a cero', 'una casilla vacía no equivale a cero');
 select public.alm_jornada_terminar(:'j0', 'Se abre otra con más lugares') \gset
 
+-- ═════ Criterios de reconteo: nada autorizado al empezar; producto, método, porcentaje y kilos.
+reset role; select pg_temp.verificar((select count(*) = 0 from public.alm_criterios_reconteo), 'la migración no fija ninguna tolerancia'); set role authenticated;
+select pg_temp.pide(format('select public.alm_criterio_autorizar(%L)', pg_temp.d('pct', '1', 'referencia', 'Nota 1')), 'Gerencia', 'Producción no autoriza criterios');
+select pg_temp.verificar((public.alm_criterios_ver() ->> 'autoriza')::boolean = false and public.alm_criterios_ver() -> 'criterios' = '[]', 'Producción los consulta y ve que no hay ninguno');
+savepoint sin_criterio; reset role;
+create function pg_temp.rige(p_prod uuid, p_met text) returns text language sql as $$ select referencia from public.alm__criterio(p_prod, p_met, now()) $$;
+set role authenticated; select pg_temp.como(:'ger') \gset
+select pg_temp.pide(format('select public.alm_criterio_autorizar(%L)', pg_temp.d('referencia', 'Nota 1')), 'porcentaje, los kilos', 'un criterio sin cifra no se guarda');
+select pg_temp.pide(format('select public.alm_criterio_autorizar(%L)', pg_temp.d('pct', '1')), 'referencia', 'ni sin el documento que lo autoriza');
+select pg_temp.pide(format('select public.alm_criterio_autorizar(%L)', pg_temp.d('pct', '1', 'metodo', 'volumetrico', 'referencia', 'Nota 1')), 'siempre se recuentan', 'la medición volumétrica no admite tolerancia');
+select public.alm_criterio_autorizar(pg_temp.d('pct', '2', 'referencia', 'General')) as c1 \gset
+select public.alm_criterio_autorizar(pg_temp.d('metodo', 'balanza', 'kg', '30', 'referencia', 'Balanza')) \gset
+select public.alm_criterio_autorizar(pg_temp.d('producto_id', :'sle', 'pct', '1', 'referencia', 'Soya base')) \gset
+select public.alm_criterio_autorizar(pg_temp.d('producto_id', :'har', 'pct', '1', 'kg', '20', 'referencia', 'Harina')) \gset
+select public.alm_criterio_autorizar(pg_temp.d('producto_id', :'har', 'metodo', 'balanza', 'kg', '10', 'referencia', 'Harina en balanza')) \gset
+reset role;
+select pg_temp.verificar(pg_temp.rige(:'ses', 'nominal') = 'General' and pg_temp.rige(:'ses', 'balanza') = 'Balanza' and pg_temp.rige(:'har', 'nominal') = 'Harina' and pg_temp.rige(:'har', 'balanza') = 'Harina en balanza' and pg_temp.rige(:'sc3', 'balanza') = 'Soya base', 'rige el más específico: producto y método, producto (o su base), método y general');
+set role authenticated; select pg_temp.como(:'ger') \gset
+select public.alm_criterio_autorizar(pg_temp.d('pct', '3', 'referencia', 'General 2')) \gset
+select pg_temp.pide(format('select public.alm_criterio_retirar(%L)', :'c1'), 'ya no está vigente', 'autorizar otro reemplaza al anterior');
+select pg_temp.verificar((select count(*) = 6 and count(*) filter (where x ->> 'retirado_en' is null) = 5 from jsonb_array_elements(public.alm_criterios_ver() -> 'criterios') x), 'y el anterior queda en el historial');
+rollback to sin_criterio; set role authenticated; select pg_temp.como(:'pro') \gset
+
 -- ═════ A. Diferencias opuestas del mismo lote: traslado verificado, no dos ajustes
 reset role; select pg_temp.en(:'h2', :'sa') as enA \gset
 set role authenticated; select pg_temp.como(:'pro') \gset
@@ -176,6 +258,18 @@ select pg_temp.verificar(public.alm_traslado_verificado(:'tv') = :'opv' and pg_t
 reset role; select pg_temp.verificar(pg_temp.en(:'h2', :'sa') = '470/10' and pg_temp.en(:'h2', :'sb') = '100/2', 'cada lugar queda como se contó'); set role authenticated; select pg_temp.como(:'pro') \gset
 
 -- ═════ F y G. Tardío, posterior, autorización y ajuste único
+-- El silo tiene −5 kg sobre 6.800 (0,07 %).
+select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Recontar' and pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'criterio' is null, 'sin criterio autorizado, toda diferencia se recuenta');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fs', 'causa', 'Merma documentada', 'respaldo', 'Acta de limpieza 22', 'revisado', 'true')), 'Recontar', 'y no se pide el ajuste antes del reconteo');
+create function pg_temp.con(p_j uuid, p_ger uuid, p_vuelve uuid, variadic p text[]) returns text language plpgsql as $$ declare v text; begin perform pg_temp.como(p_ger); perform public.alm_criterio_autorizar(pg_temp.d(variadic p || array['referencia', 'Acta 9'])); perform pg_temp.como(p_vuelve); v := pg_temp.fila(p_j, 'HIS-101', 'PTHIS-01') ->> 'estado'; raise exception 'sale:%', v; exception when raise_exception then perform pg_temp.como(p_vuelve); return replace(sqlerrm, 'sale:', ''); end $$;
+select pg_temp.verificar(pg_temp.con(:'j1', :'ger', :'pro', 'pct', '1', 'kg', '4') = 'Recontar' and pg_temp.con(:'j1', :'ger', :'pro', 'pct', '0.05', 'kg', '50') = 'Recontar', 'supera los kilos o el porcentaje: basta uno para recontar');
+select pg_temp.verificar(pg_temp.con(:'j1', :'ger', :'pro', 'pct', '1', 'kg', '5') = 'Investigar' and pg_temp.con(:'j1', :'ger', :'pro', 'metodo', 'balanza', 'kg', '10') = 'Investigar', 'dentro de los dos límites no hace falta recontar');
+select pg_temp.verificar(pg_temp.con(:'j1', :'ger', :'pro', 'metodo', 'nominal', 'kg', '10') = 'Recontar', 'el criterio de otro método no se aplica');
+select pg_temp.como(:'ger') \gset
+select public.alm_criterio_autorizar(pg_temp.d('pct', '2', 'referencia', 'Acta 10 de prueba')) \gset
+reset role; update public.alm_criterios_reconteo set autorizado_en = now() + interval '1 minute'; set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Recontar', 'un criterio autorizado después del corte no alcanza a esa jornada');
+reset role; update public.alm_criterios_reconteo set autorizado_en = now() - interval '5 days'; set role authenticated; select pg_temp.como(:'pro') \gset
 select pg_temp.verificar(pg_temp.fila(:'j1', 'HIS-101', 'PTHIS-01') ->> 'estado' = 'Investigar', 'resuelto el traslado, el silo se puede investigar');
 select public.alm_ajuste_pedir(pg_temp.d('fila_id', :'fs', 'causa', 'Merma documentada', 'respaldo', 'Acta de limpieza 22', 'revisado', 'true')) as aj \gset
 select pg_temp.pide(format('select public.alm_ajuste_resolver(%L, true, ''GER-05'')', :'aj'), 'Gerencia', 'Producción no aprueba');
@@ -229,6 +323,38 @@ select pg_temp.como(:'adm') \gset
 select public.alm_ajuste_resolver(:'aj2', false, 'GER-06') \gset
 select pg_temp.verificar(pg_temp.saldo(:'har') = '6700/1990', 'devolver el ajuste no mueve existencias');
 select pg_temp.verificar(public.alm_jornada_terminar(:'j2') = 'archivada', 'archivar con pendientes no los resuelve');
+
+-- ═════ Silo con varios lotes: el caso se abre desde Inventario, se resuelve en Producción › Silos y la resolución se consulta aquí.
+savepoint silos; reset role;
+insert into public.silos (codigo, nombre, tipo, producto_id) values ('SI-09', 'Silo de grano 9', 'silo', :'ind') returning id as si9 \gset
+select pg_temp.lote('SI-901', :'ind', 'materia_prima', 'granel', 6000, null, null, :'si9') as i9a, pg_temp.lote('SI-902', :'ind', 'materia_prima', 'granel', 4000, null, null, :'si9') as i9b \gset
+set role authenticated; select pg_temp.como(:'adm') \gset
+select public.guardar_jefe_turno(null, 'Jefe Demo', '2700', true) as jefe \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('silo_id', :'si9')))) as j9 \gset
+select pg_temp.como(:'alm') \gset
+select pg_temp.lee(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09'), 'balanza', null, '[]', 9500) \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_cerrar_conteo(:'j9') \gset
+select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
+select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resolver en Silos' and (:'fz'::jsonb ->> 'varios_lotes')::boolean and :'fz'::jsonb ->> 'caso_silo' is null, 'silo con dos lotes y −500 kg: se resuelve en Silos y todavía no tiene caso');
+select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fz'::jsonb ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta 9', 'revisado', 'true')), 'Producción › Silos', 'Almacenes no ajusta un silo con varios lotes');
+select pg_temp.como(:'pla') \gset
+select public.registrar_conteo_silo(:'si9', jsonb_build_object('kg', 9500, 'jefe_id', :'jefe', 'pin', '2700', 'solo_anotar', true)) \gset
+select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'caso_silo' is null, 'un conteo de «solo anotar» no resuelve');
+select pg_temp.como(:'pla') \gset
+select public.registrar_conteo_silo(:'si9', jsonb_build_object('kg', 9500, 'jefe_id', :'jefe', 'pin', '2700')) ->> 'conteo_id' as co9 \gset
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
+select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resolver en Silos' and :'fz'::jsonb #>> '{caso_silo,estado}' = 'por_aprobar' and (:'fz'::jsonb #>> '{caso_silo,diferencia_kg}')::numeric = -500, 'contado en Silos, el caso se ve desde Inventario como por aprobar');
+select public.aprobar_ajuste_silo(:'co9', 'Planilla 12 de medición') \gset
+select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
+select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resuelto en Silos' and :'fz'::jsonb #>> '{caso_silo,aprobo}' = 'Producción Demo' and :'fz'::jsonb #>> '{caso_silo,motivo}' = 'Planilla 12 de medición', 'aprobado en Silos, Inventario muestra quién, cuándo y con qué motivo');
+reset role; select pg_temp.verificar((select sum(saldo_kg) = 9500 from public.lotes_producidos where silo_id = :'si9') and (select count(*) = 0 from public.alm_ajustes a where a.fila_id = (:'fz'::jsonb ->> 'id')::uuid), 'el saldo lo movió Silos una sola vez, sin ajuste de Almacenes');
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(public.alm_jornada_terminar(:'j9') = 'cerrada' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'resultado' = 'en_silos', 'la jornada se cierra sin pendientes y conserva la resolución');
+rollback to silos; set role authenticated;
 
 -- ═════ I. Cobertura: salida especial, reenvasado, sin ubicación
 select pg_temp.como(:'alm') \gset

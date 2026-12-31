@@ -61,6 +61,8 @@ exigir "$(grep -c '^ok$' "$D/2x") $(grep -c '^repetida$' "$D/2y") $(uno "select 
 haz pro "public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('silo_id', :'si1'))))"
 haz alm "public.alm_lectura(jsonb_build_object('uid', gen_random_uuid(), 'fila_id', public.alm_jornada_ver((public.alm_inventario() ->> 'actual')::uuid) #>> '{filas,0,id}', 'metodo', 'balanza', 'kg', 6795, 'respaldo', 'Ticket de prueba'))"
 haz pro "public.alm_jornada_cerrar_conteo((public.alm_inventario() ->> 'actual')::uuid)"
+# Sin criterio autorizado, la diferencia espera el reconteo de otra persona.
+haz al2 "public.alm_lectura(jsonb_build_object('uid', gen_random_uuid(), 'fila_id', public.alm_jornada_ver((public.alm_inventario() ->> 'actual')::uuid) #>> '{filas,0,id}', 'metodo', 'balanza', 'kg', 6795, 'respaldo', 'Ticket de reconteo'))"
 haz pro "public.alm_ajuste_pedir(jsonb_build_object('uid', gen_random_uuid(), 'fila_id', public.alm_jornada_ver((public.alm_inventario() ->> 'actual')::uuid) #>> '{filas,0,id}', 'causa', 'Merma documentada', 'respaldo', 'Acta de prueba', 'revisado', true))"
 uno "update public.prueba_701 set aj = (select id from public.alm_ajustes)"
 A="public.alm_ajuste_resolver(:'aj', true, 'GER-01')"

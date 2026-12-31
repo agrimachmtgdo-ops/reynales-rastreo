@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LoteExistencia } from '../src/lib/almacenes.ts';
 import { disponibilidad, leerKilos, leerParciales, porProducto, renglones, type Panorama } from '../src/lib/almacenesV22.ts';
-import { opuestas, porProductoContado, resuelta, type FilaJornada } from '../src/lib/inventarioV22.ts';
+import { enlaceSilo, filasActa, leerCriterio, opuestas, porProductoContado, razonReconteo, resuelta, textoCasoSilo, type CasoSilo, type FilaJornada, type Jornada } from '../src/lib/inventarioV22.ts';
 import { SIN_FILTROS, armarKardex, consultaK, documentoK, filasK, leerPeticionK, periodoDe, rangoK, type DatosKardex, type LineaKardexV22 } from '../src/lib/kardexV22.ts';
 import { descargaConSaldos } from '../src/lib/conteoCiego.ts';
 
@@ -38,6 +38,29 @@ test('Inventario: una diferencia opuesta del mismo lote es un traslado por verif
   const c = opuestas([a, { ...b, lote_id: U(3), codigo: 'L-3' }]);
   assert.ok(c); assert.ok(!c.traslado);
   assert.equal(opuestas([a, fila({ id: U(2) })]), null);
+});
+test('Inventario: HIS-102, A 920 a 915 y B 50 a 55: con parciales mandan los kilos', () => {
+  const a = fila({ id: U(1), comparable_kg: 920, kg: 915, diferencia_kg: -5, diferencia_u: 0, libros_parciales: [20], estado: 'Revisar origen' }), b = fila({ id: U(2), sector_id: U(6), lugar: 'B', comparable_kg: 50, kg: 55, diferencia_kg: 5, diferencia_u: 1, estado: 'Revisar origen' });
+  assert.deepEqual([opuestas([b, a])?.traslado?.de.id, opuestas([b, a])?.traslado?.a.id], [a.id, b.id]);
+  const g = porProductoContado([a, b], 'todo')[0]!;
+  assert.deepEqual([g.libros, g.fisico, g.diferencia, g.pendientes], [970, 970, 0, 2]);
+  assert.equal(opuestas([{ ...a, libros_parciales: [] }, b])?.traslado, null);
+  assert.equal(opuestas([a, { ...b, diferencia_kg: 4 }])?.traslado, null);
+});
+test('Inventario: el reconteo dice qué criterio se aplicó y no inventa uno', () => {
+  assert.match(razonReconteo(fila({ metodo: 'balanza' })), /no hay criterio de reconteo autorizado/);
+  assert.match(razonReconteo(fila({ metodo: 'volumetrico', criterio: { pct: 1, kg: null, referencia: 'Acta 1' } })), /siempre se recuenta/);
+  assert.match(razonReconteo(fila({ metodo: 'balanza', criterio: { pct: 0.5, kg: 25, referencia: 'Acta 1' } })), /0,5 % o 25 kg · Acta 1/);
+  assert.deepEqual([leerCriterio(''), leerCriterio('0,5'), leerCriterio('x')], [null, 0.5, undefined]);
+});
+test('Inventario: un silo con varios lotes se resuelve en Silos y su resolución queda en el acta', () => {
+  const c: CasoSilo = { estado: 'por_aprobar', semana: '2026-12-28', medido_en: '2026-12-31T12:00:00Z', conto: 'Jefe', aprobo: null, aprobado_en: null, motivo: null, contado_kg: 9500, diferencia_kg: -500 };
+  const f = fila({ silo_id: U(7), lote_id: null, sector_id: null, varios_lotes: true, diferencia_kg: -500, estado: 'Resolver en Silos' });
+  assert.equal(enlaceSilo(f), `/produccion/silos#silo-${U(7)}`); assert.equal(enlaceSilo({ ...f, caso_silo: c }), `/produccion/silos#ajuste-${U(7)}`);
+  assert.equal(resuelta(f), false); assert.match(textoCasoSilo(c), /por aprobar/);
+  const r = { ...f, estado: 'Resuelto en Silos', caso_silo: { ...c, estado: 'aprobado' as const, aprobo: 'Producción', aprobado_en: '2026-12-31T13:00:00Z', motivo: 'Planilla 12' } };
+  assert.equal(resuelta(r), true); assert.equal(opuestas([r, fila({ id: U(2), diferencia_kg: 5 })]), null);
+  assert.match(String(filasActa({ filas: [r] } as unknown as Jornada)[0]![10]), /Planilla 12/);
 });
 test('Inventario: el consolidado suma sin esconder lo pendiente', () => {
   const g = porProductoContado([fila({ diferencia_kg: -5, kg: 95, estado: 'Investigar' }), fila({ id: U(2), presentacion: 'granel' })], 'todo');

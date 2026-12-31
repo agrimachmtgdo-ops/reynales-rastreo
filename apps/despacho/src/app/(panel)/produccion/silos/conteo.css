@@ -38,6 +38,8 @@
 .cn-silo small { overflow: hidden; text-overflow: ellipsis; }
 .cn-harina { color: var(--tinta) !important; }
 .cn-fila.cn-fuera { background: #fffaf9; }
+/* Quien llega desde Inventario físico cae en su silo o en su ajuste. */
+.cn-fila:target, .cn-ajuste:target { outline: 2px solid var(--verde); outline-offset: -2px; scroll-margin-top: 96px; }
 .cn-contado label { display: block; }
 .cn-kg { width: 100%; min-height: 30px; padding: 3px 8px; font: inherit; text-align: right; border: 1px solid var(--borde-control, var(--borde)); border-radius: 6px; background: var(--superficie); }
 .cn-contado .st-medida { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; text-align: left; }

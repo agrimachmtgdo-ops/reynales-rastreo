@@ -20,6 +20,10 @@ Migración `20280902000100_almacenes_v22.sql`, con reversión y pruebas 700 (reg
 - Durante un conteo quien cuenta no recibe saldos: ni en pantalla, ni en enlaces, ni en descargas.
 - Diferencia es físico menos libros al mismo corte, con los registros tardíos reconocidos. Un movimiento posterior al corte exige otro corte.
 - Diferencias opuestas del mismo producto impiden ajustar un solo lado. Un traslado se concilia después del reconteo independiente de ambos lugares. Entre lotes distintos no se compensa.
+- En ese traslado mandan los kilos. Los envases pueden no compensarse solo si hay parciales: pasar 5 kg de un saco abierto suma un envase en el destino y no resta ninguno en el origen. Caso de aceptación en la prueba 700: A 920 a 915 kg, B 50 a 55 kg, lote 970 kg.
+- Un lote repartido en varios lugares no se regulariza si la jornada dejó alguno sin contar.
+- El reconteo se exige al superar el porcentaje o los kilos de `alm_criterios_reconteo`, lo que ocurra primero. Rige el más específico vigente al corte: producto y método, producto (o su base), método, general. Lo autoriza Gerencia o el administrador en `/almacen/sectores`. La tabla empieza vacía: sin criterio, toda diferencia se recuenta. La medición volumétrica se recuenta siempre. El criterio no autoriza mermas.
+- El silo con varios lotes muestra «Resolver en Silos» y lleva a su fila en `/produccion/silos`. Su resolución (`conteos_silo`, primer conteo medido después del corte, que no sea «solo anotar») se consulta en la jornada y queda en el acta.
 - Quien pide un ajuste no lo aprueba. Aprueba Gerencia o el administrador, con referencia.
 - Una estimación visual nunca habilita un ajuste.
 
@@ -34,7 +38,7 @@ Migración `20280902000100_almacenes_v22.sql`, con reversión y pruebas 700 (reg
 
 - Sin naves ni sectores registrados, todo sigue a nivel de lote y las operaciones entre sectores no se habilitan. Los registra Gerencia; no se crean de ejemplo.
 - Una jornada de V2.2 no alimenta el Panel Gerencial.
-- La diferencia de un silo con varios lotes se resuelve en Producción › Silos: el almacén no reparte kilos entre lotes.
+- Almacenes no ajusta un silo con varios lotes ni reparte kilos entre ellos: eso queda en Producción › Silos.
 - El margen de peso es el vigente de báscula más el peso de los sacos vacíos. La «tolerancia de prueba» del prototipo no existe en el ERP.
-- El ERP no lleva existencias de empaque ni de insumos auxiliares: esas categorías aparecen vacías.
+- El ERP no lleva existencias de empaque ni de insumos auxiliares: esas categorías aparecen vacías. Es una ampliación aparte: el libro trabaja en kilos y por lote, y los insumos en unidades.
 - `v22.css` es una hoja propia porque el prototipo aprobado es vinculante. Sus colores usan `var(--v22-…, respaldo)`.

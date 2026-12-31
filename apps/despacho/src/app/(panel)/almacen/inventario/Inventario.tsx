@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useState, useTransition, type FormEve
 import { kg } from '@/lib/almacenes';
 import { leerKilos, leerParciales, nombreEnvase } from '@/lib/almacenesV22';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
-import { ESTADO_JORNADA, METODO_CONTADO, TIPO_JORNADA, opuestas, porProductoContado, resuelta, signoKg, type FilaJornada, type Jornada, type JornadaResumen, type LugarContable, type PanelInventario } from '@/lib/inventarioV22';
+import { ESTADO_JORNADA, METODO_CONTADO, TIPO_JORNADA, enlaceSilo, opuestas, porProductoContado, razonReconteo, resuelta, signoKg, textoCasoSilo, type FilaJornada, type Jornada, type JornadaResumen, type LugarContable, type PanelInventario } from '@/lib/inventarioV22';
 import { llamar } from '../v22/accion';
 import { Titulo, nuevoUid, useMarco } from '../v22/Marco';
 import { Pestanas } from '../v22/piezas';
@@ -131,23 +131,26 @@ function Opuestas({ o, refrescar, ir }: { o: NonNullable<ReturnType<typeof opues
   return <><div className="hint warn"><b>Ajuste individual bloqueado</b><br />Revise el origen de las diferencias opuestas. {t ? `Mismo lote · ${t.de.codigo} · ${kg(Number(t.a.diferencia_kg))} de ${t.de.lugar} a ${t.a.lugar}.` : 'Recuente y corrija el documento de origen. No se compensan lotes distintos.'}</div>{t && <div className="row act22"><button type="button" className="main" onClick={verificar}>Verificar traslado</button></div>}</>;
 }
 function DetalleFila({ f, j, trabado, contar, pedir, refrescar }: { f: FilaJornada; j: Jornada; trabado: boolean; contar: (f: FilaJornada) => void; pedir: (f: FilaJornada) => void; refrescar: () => void }) {
-  const { avisar } = useMarco(), [va, setVa] = useState(false), libre = !resuelta(f) && f.estado !== 'Por aprobar', post = Number(f.posterior_n ?? 0), tarde = Number(f.tardio_n ?? 0), envases = f.presentacion !== 'granel' && f.unidades != null && f.comparable_u != null && Number(f.diferencia_u ?? 0) !== 0;
+  const { avisar } = useMarco(), [va, setVa] = useState(false), libre = !resuelta(f) && f.estado !== 'Por aprobar', post = Number(f.posterior_n ?? 0), tarde = Number(f.tardio_n ?? 0), silos = !!f.varios_lotes && f.estado !== 'Conforme' && Math.abs(Number(f.diferencia_kg ?? 0)) > 0.05, envases = f.presentacion !== 'granel' && f.unidades != null && f.comparable_u != null && Number(f.diferencia_u ?? 0) !== 0;
   const reconocer = async () => { setVa(true); try { const r = await llamar('alm_tardios_reconocer', { p_fila: f.id }); avisar(r.ok ? 'Registros tardíos revisados.' : r.mensaje); if (r.ok) refrescar(); } catch { avisar('No hay conexión. Pulse de nuevo.'); } finally { setVa(false); } };
   return (<section className="il"><Fila accion={<span className="tag">{f.estado}</span>}><b>{f.codigo} · {f.lugar}</b></Fila>
     <p>Libros {kg(Number(f.comparable_kg ?? 0))} · Físico {kg(Number(f.kg ?? 0))} · {signoKg(Number(f.diferencia_kg ?? 0))} · {METODO_CONTADO[f.metodo ?? ''] ?? f.metodo}{envases ? ` · ${f.unidades} envases contados y ${f.comparable_u} en libros` : ''}</p>
     {f.resultado === 'trasladada' && <div className="hint">Traslado registrado sin cambio neto</div>}{f.resultado === 'aplicada' && <div className="hint">{f.ajuste?.referencia ? `${f.ajuste.referencia} · ` : ''}Diferencia aplicada una vez</div>}
     {f.hallazgo && <div className="hint warn">Identificar el lote y regularizar su documento de origen. Este hallazgo no genera stock.</div>}
     {tarde > 0 && <div className="hint">Cierre original {kg(Number(f.libros_kg ?? 0))} · Tardíos {signoKg(Number(f.tardio_kg ?? 0))} en {tarde} {tarde === 1 ? 'registro' : 'registros'}</div>}
-    {post > 0 && libre && <div className="hint warn">Hubo movimientos posteriores al corte. Abra otro corte antes de ajustar.</div>}
+    {post > 0 && libre && !f.varios_lotes && <div className="hint warn">Hubo movimientos posteriores al corte. Abra otro corte antes de ajustar.</div>}
     {f.estado === 'Restringido' && <div className="hint warn">Confirme la ubicación o la habilitación antes de regularizar.</div>}
     {f.estado === 'Verificar' && <div className="hint warn">La estimación visual requiere una medición independiente.</div>}
-    {f.estado === 'Recontar' && <div className="hint">Reconteo por método o por superar el criterio vigente · {Number(j.criterio_pct).toLocaleString('es-BO')} %</div>}
+    {f.estado === 'Recontar' && <div className="hint">{razonReconteo(f)}</div>}
+    {silos && <div className="hint">{textoCasoSilo(f.caso_silo)}</div>}
+    {f.fuera_alcance && libre && <div className="hint warn">El lote también está en {f.fuera_alcance} y no se contó. Cuente todos sus lugares antes de regularizar.</div>}
     {f.ajuste?.estado === 'devuelta' && libre && <div className="hint">Solicitud devuelta · {f.ajuste.referencia}</div>}
     <details className="helpL"><summary>Respaldo y operaciones de origen</summary>{(f.lecturas ?? []).map((l, i) => <p key={i}>{l.por} · {fechaHoraBo(l.en)} · {l.respaldo} · {kg(l.kg)}</p>)}<p>Revise entregas, transferencias, consumos y cargas. El envasado pendiente debe conciliarse con Producción antes de reconocer diferencias.</p><Link className="bt" href="/almacen/movimientos">Operaciones internas</Link> <Link className="bt" href="/almacen">Preparación y carga</Link></details>
     <div className="row endL">{!f.hallazgo && <Link className="bt" href={enlaceKardex(f, j.corte)}>Kardex</Link>}
-      {libre && !f.hallazgo && !post && !trabado && <button type="button" onClick={() => (f.conte_yo ? avisar('El reconteo lo hace una persona distinta de quien contó. Pídalo a otro equipo: lo registra en Inventario físico con su usuario.') : contar(f))}>Recontar</button>}
+      {silos && <a className={libre ? 'bt main' : 'bt'} href={enlaceSilo(f)}>{f.caso_silo ? 'Ver caso en Silos' : 'Resolver en Silos'}</a>}
+      {libre && !f.hallazgo && !post && !trabado && f.estado !== 'Resolver en Silos' && <button type="button" onClick={() => (f.conte_yo ? avisar('El reconteo lo hace una persona distinta de quien contó. Pídalo a otro equipo: lo registra en Inventario físico con su usuario.') : contar(f))}>Recontar</button>}
       {f.estado === 'Revisar corte' && <button type="button" className="main" disabled={va} onClick={reconocer}>Reconocer tardíos</button>}
-      {f.estado === 'Investigar' && !post && <button type="button" className="main" onClick={() => pedir(f)}>Solicitar ajuste</button>}</div></section>);
+      {f.estado === 'Investigar' && !post && !f.fuera_alcance && <button type="button" className="main" onClick={() => pedir(f)}>Solicitar ajuste</button>}</div></section>);
 }
 
 // ─── Ajustes ──────────────────────────────────────────────────────────────────────────────────────────────────────
