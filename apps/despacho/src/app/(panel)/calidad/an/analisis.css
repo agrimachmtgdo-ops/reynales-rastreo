@@ -409,7 +409,7 @@
 .an.an.an.an:where(.d6) .right { margin-left:auto; }
 .an.an.an.an:where(.d6) .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
 .an.an.an.an:where(.d6) .toolbar button { flex:auto; }
-.an.an.an.an:where(.d6) .toolbar button.main { flex:2; }
+.an.an.an.an:where(.d6) .toolbar button.main { flex:2 1 auto; }
 .an.an.an.an:where(.d6) .ticket { line-height:1.5; }
 .an.an.an.an:where(.d6) .ticket small { display:block; }
 .an.an.an.an:where(.d6) .ticket strong { display:block; font-size:15px; }
@@ -510,11 +510,15 @@
   .an.an.an.an nav.modulos a small { display: none; }
 }
 @container an (max-width: 620px) {
+  .an.an.an.an nav:not(.modulos) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .an.an.an.an nav:not(.modulos) button { white-space: normal; }
   .an.an.an.an nav.modulos { padding: 5px 3%; gap: 3px; }
   .an.an.an.an nav.modulos a { font-size: 12px; padding: 3px; }
   .an.an.an.an .herr { margin-left: 0; width: 100%; }
   .an.an.an.an .herr button { flex: auto; }
 }
+/* Los seis módulos ya son la navegación de Análisis: la franja de secciones del ERP repetiría lo mismo. */
+body:has(.an > .modulos) .secciones-entrada { display: none; }
 /* Pantalla completa: el marco del ERP cede su lugar y se sale con Escape. */
 html.an-plena :is(.barra-lateral, .encabezado-movil, .barra-inferior, .avisos-cabecera, .secciones-entrada) { display: none !important; }
 html.an-plena .panel-cuerpo { margin: 0 !important; padding: 0 !important; }

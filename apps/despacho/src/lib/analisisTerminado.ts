@@ -28,7 +28,8 @@ export const SITUACION = ESTADO;
 export async function cargarTerminado(pedido: string | null, vista: string): Promise<DatosTerminado & { vista: string }> {
   const { supabase } = await contextoAnalisis();
   const [r, nombres] = await Promise.all([supabase.rpc('ana_lotes_terminado'), nombresAnalisis()]);
-  const lotes = (r.data ?? []) as LoteLista[];
+  // Un lote agotado no espera trabajo aquí: su pendiente documental sigue en Historial y en el expediente.
+  const lotes = ((r.data ?? []) as LoteLista[]).filter((l) => l.saldo > 0 || l.id === pedido);
   const de = pedido ? lotes.find((l) => l.id === pedido) : undefined;
   const v = de && vista !== 'retenidos' ? de.linea : ['harina', 'leche', 'retenidos', 'historial'].includes(vista) ? vista : 'harina';
   if (v === 'historial' && !pedido) return { lotes, detalle: null, historial: await cargarDictamenes(), nombres, noExiste: false, vista: v };
