@@ -25,6 +25,8 @@ export async function registrarConteos(_: Resultado | null, f: FormData): Promis
   const medido = leerMedidoEn(texto(f, 'medido_en'));
   if (medido === 'mal') return { ok: false, mensaje: 'Revise la hora en que se midió.', campo: 'medido_en', errorCampo: 'Fecha y hora no válidas.' };
   const silos = f.getAll('silo').filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x));
+  // El conteo que atiende una diferencia de Inventario físico lo dice de forma expresa; sin caso es el conteo semanal.
+  const casoDe = (s: string) => { const v = texto(f, `caso_${s}`); return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null; };
   const datos: { silo: string; p: Record<string, unknown> }[] = [];
   for (const s of silos) {
     // E2: con altura, los kg salen de la tabla del silo (la base interpola); la altura manda sobre los kg.
@@ -49,7 +51,8 @@ export async function registrarConteos(_: Resultado | null, f: FormData): Promis
   const porAprobar: string[] = [];
   let turno: TurnoPendiente | null = null;
   for (const d of datos) {
-    const { data, error } = await supabase.rpc('registrar_conteo_silo', { p_silo: d.silo, p_datos: { ...d.p, jefe_id: jefe, pin, nota, ...(medido ? { medido_en: medido } : {}) } });
+    const p = { p_silo: d.silo, p_datos: { ...d.p, jefe_id: jefe, pin, nota, ...(medido ? { medido_en: medido } : {}) } }, caso = casoDe(d.silo);
+    const { data, error } = caso ? await supabase.rpc('alm_caso_silo_contar', { p_fila: caso, ...p }) : await supabase.rpc('registrar_conteo_silo', p);
     if (error) {
       if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: FALTA_MIGRACION };
       revalidatePath('/produccion/silos');
@@ -65,6 +68,7 @@ export async function registrarConteos(_: Resultado | null, f: FormData): Promis
   }
   revalidatePath('/produccion/silos');
   revalidatePath('/produccion/turnos');
+  revalidatePath('/almacen/inventario');
   const partes = [alDia ? `${alDia === 1 ? '1 silo al día' : `${alDia} silos al día`}` : '',
     anotados.length ? `${anotados.join(', ')} anotado por altura (aproximado, sin ajuste; se corrige en el cierre de lote)` : '',
     porAprobar.length ? `${porAprobar.join(', ')} fuera de su margen: queda por aprobar` : '',

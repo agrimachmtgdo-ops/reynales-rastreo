@@ -7,7 +7,7 @@ import { useErrorCampo, type ResultadoFormulario as Resultado } from '@/componen
 import { leerKg } from '@/lib/pesos';
 import {
   alturaTexto, diferenciaPct, ESTADO_CONTEO, estadoSilo, grupoSilo, GRUPOS_SILO, kgConSigno, pctConSigno, puedeCerrarLote,
-  resumenConteo, semaforoConteo, type SiloConteo,
+  casosPorContar, casoVinculado, resumenConteo, semaforoConteo, type CasoInventario, type SiloConteo,
 } from '@/lib/conteoSilos';
 import type { EstimadoReal } from '@/lib/estimado';
 import { anularCierreLote, registrarCierreLote, registrarConteos } from './acciones';
@@ -24,8 +24,8 @@ const fechaCorta = (f: string) => new Date(f).toLocaleDateString('es-BO', { day:
  * galpones y descarte, otros) con la diferencia y el semáforo mientras se escribe; a la derecha el resultado y la firma.
  * Los silos de harina muestran estimado y envasado en su fila; el cierre de lote sale del menú ⋮ de un silo contado en 0.
  */
-export default function TablaConteo({ silos, deProducto, estimados, tolerancia, jefes, operaPlanta, apruebaTurnos, esAdmin }: {
-  silos: SiloConteo[]; deProducto: string[]; estimados: Record<string, EstimadoSilo>; tolerancia: number;
+export default function TablaConteo({ casos, casoPedido, silos, deProducto, estimados, tolerancia, jefes, operaPlanta, apruebaTurnos, esAdmin }: {
+  casos: CasoInventario[]; casoPedido: string | null; silos: SiloConteo[]; deProducto: string[]; estimados: Record<string, EstimadoSilo>; tolerancia: number;
   jefes: { id: string; nombre: string }[]; operaPlanta: boolean; apruebaTurnos: boolean; esAdmin: boolean;
 }) {
   const accionSegura = useCallback(async (previo: Resultado | null, datos: FormData): Promise<Resultado> => {
@@ -97,7 +97,7 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
                 <tbody key={g.id}>
                   <tr className="cn-grupo"><th colSpan={6} scope="colgroup">{g.texto}<span>{contadosG} de {delGrupo.length}</span></th></tr>
                   {visibles.map((f) => (
-                    <FilaSilo key={`${f.s.id}-${vuelta}`} f={f} est={estimados[f.s.id]} tolerancia={Number(f.s.tolerancia_pct ?? tolerancia)} editable={editable(f.s)}
+                    <FilaSilo key={`${f.s.id}-${vuelta}`} casos={casosPorContar(casos, f.s.id)} casoPedido={casoPedido} vinculado={casoVinculado(casos, f.s.conteo?.id)} f={f} est={estimados[f.s.id]} tolerancia={Number(f.s.tolerancia_pct ?? tolerancia)} editable={editable(f.s)}
                       escrito={escrito[f.s.id] ?? ''} onEscribir={(t) => setEscrito((x) => ({ ...x, [f.s.id]: t }))} onAltura={fijarAltura}
                       operaPlanta={operaPlanta} apruebaTurnos={apruebaTurnos} esAdmin={esAdmin} deProducto={productos.has(f.s.id)}
                       onCerrar={() => setModal({ tipo: 'cierre', silo: f.s })} onAnular={() => setModal({ tipo: 'anular', silo: f.s })} />
@@ -179,7 +179,8 @@ export default function TablaConteo({ silos, deProducto, estimados, tolerancia, 
   );
 }
 
-function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura, operaPlanta, apruebaTurnos, esAdmin, deProducto, onCerrar, onAnular }: {
+function FilaSilo({ casos, casoPedido, vinculado, f, est, tolerancia, editable, escrito, onEscribir, onAltura, operaPlanta, apruebaTurnos, esAdmin, deProducto, onCerrar, onAnular }: {
+  casos: CasoInventario[]; casoPedido: string | null; vinculado: CasoInventario | null;
   f: { s: SiloConteo; sistema: number; ahora: number | null; semaforo: 'dentro' | 'fuera' | null; estado: ReturnType<typeof estadoSilo> };
   est?: EstimadoSilo; tolerancia: number; editable: boolean; escrito: string; onEscribir: (t: string) => void;
   onAltura: (id: string, kg: number | null) => void; operaPlanta: boolean; apruebaTurnos: boolean; esAdmin: boolean; deProducto: boolean;
@@ -205,6 +206,14 @@ function FilaSilo({ f, est, tolerancia, editable, escrito, onEscribir, onAltura,
         {e && <small className="cn-harina">Estimado {kg(Number(e.estimado_kg))} · Envasado {kg(Number(e.real_kg))}
           {est?.cierre ? ` · Último cierre ${kg(Number(est.cierre.estimado_kg))} → ${kg(Number(est.cierre.real_kg))}` : ''}</small>}
         {!e && s.ultimo_cierre && <small>Último cierre de lote {fechaCorta(s.ultimo_cierre.hasta)} · {kgConSigno(s.ultimo_cierre.diferencia_kg)}</small>}
+        {vinculado && <small>El conteo guardado atiende la diferencia de {vinculado.jornada}</small>}
+        {casos.length > 0 && (editable
+          ? <label className="cn-caso">Este conteo es para
+            <select name={`caso_${s.id}`} defaultValue={casos.some((x) => x.fila_id === casoPedido) ? casoPedido! : ''}>
+              <option value="">Conteo semanal del silo</option>
+              {casos.map((x) => <option key={x.fila_id} value={x.fila_id}>{x.jornada} · diferencia de inventario</option>)}
+            </select></label>
+          : operaPlanta && <small>Diferencia de {casos.map((x) => x.jornada).join(', ')} sin resolver: el conteo de esta semana ya se aprobó. Cuéntela la próxima semana.</small>)}
       </td>
       <td className="num" data-etiqueta="Sistema">{ciego ? <small>Se muestra después de contar</small> : kg(f.sistema)}{!ciego && co && Number(co.kg_sistema) !== Number(s.saldo_kg) ? <small>Hoy {kg(Number(s.saldo_kg))}</small> : null}</td>
       <td className="num cn-contado" data-etiqueta="Contado">

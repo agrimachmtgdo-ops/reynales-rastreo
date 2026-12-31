@@ -32,6 +32,7 @@ do $$ begin
   perform pg_temp.respaldar('alm_ajustes');
   perform pg_temp.respaldar('alm_jornada_bitacora');
   perform pg_temp.respaldar('alm_criterios_reconteo');
+  perform pg_temp.respaldar('alm_casos_silo');
   perform pg_temp.respaldar('alm_operaciones', 'tipo in (''reenvasado'', ''salida'') or detalle ? ''conteo''');
 end $$;
 update public.alm_operaciones set estado = 'anulada', anulada_en = now(), motivo_anulacion = 'Se revirtió Almacenes V2.2: los movimientos siguen vigentes en el libro.',
@@ -42,6 +43,7 @@ alter table public.alm_operaciones add constraint alm_operaciones_tipo_check che
 alter table public.alm_operaciones drop constraint alm_operaciones_documento_tipo_check;
 alter table public.alm_operaciones add constraint alm_operaciones_documento_tipo_check check (documento_tipo in ('envasado', 'evento', 'movimiento', 'traslado'));
 drop trigger movimientos_lote_a_proteger on public.movimientos_lote;
+drop trigger conteos_silo_z_caso on public.conteos_silo;
 drop trigger ajustes_lote_a_salida on public.ajustes_lote_solicitudes;
 drop policy movimientos_lote_ciego on public.movimientos_lote;
 drop policy lotes_producidos_ciego on public.lotes_producidos;
@@ -55,10 +57,10 @@ do $$ declare f record; begin
     'alm_revisar_entrega', 'alm_corregir_entrega', 'alm_reenvasar', 'alm_salida_pedir', 'alm_salida_autorizar', 'alm_salida_entregar', 'alm_operaciones_ver', 'alm__carga_doc', 'alm__libres',
     'alm__prep_puede', 'alm__prep_nota', 'alm_carga_lista', 'alm__peso', 'alm_preparacion_ver', 'alm_preparar', 'alm__momento', 'alm__participaciones', 'alm_preparacion_paso', 'alm_preparacion_liberar',
     'alm_peso_autorizar', 'alm_preparacion_cerrar', 'alm_descargar', 'alm_salida_fisica', 'alm_cargas', 'alm__hora_mov', 'alm__jornada_nota', 'alm__lugares', 'alm__en_curso', 'alm_jornada_abrir',
-    'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__comparar', 'alm__criterio', 'alm_criterios_ver', 'alm_criterio_autorizar', 'alm_criterio_retirar', 'alm__caso_silo', 'alm__fuera_alcance', 'alm_jornada_cerrar_conteo', 'alm_jornada_terminar', 'alm_tardios_reconocer', 'alm__asentar_fila', 'alm__fila_impide',
+    'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__comparar', 'alm__criterio', 'alm_criterios_ver', 'alm_criterio_autorizar', 'alm_criterio_retirar', 'alm__caso_silo', 'alm__trg_caso_silo', 'alm_casos_silo_ver', 'alm_caso_silo_contar', 'alm__fuera_alcance', 'alm_jornada_cerrar_conteo', 'alm_jornada_terminar', 'alm_tardios_reconocer', 'alm__asentar_fila', 'alm__fila_impide',
     'alm_ajuste_pedir', 'alm_ajuste_resolver', 'alm_traslado_verificado', 'alm_inventario', 'alm_jornada_ver', 'alm_kardex'
   ) order by p.proname = 'alm__comparar' desc loop execute format('drop function %s', f.firma); end loop;
 end $$;
-drop table public.alm_criterios_reconteo, public.alm_jornada_bitacora, public.alm_ajustes, public.alm_lecturas, public.alm_jornada_filas, public.alm_jornadas, public.alm_salidas, public.alm_revisiones, public.alm_estibaje, public.alm_apartados, public.alm_preparaciones, public.alm_v22_previas;
+drop table public.alm_casos_silo, public.alm_criterios_reconteo, public.alm_jornada_bitacora, public.alm_ajustes, public.alm_lecturas, public.alm_jornada_filas, public.alm_jornadas, public.alm_salidas, public.alm_revisiones, public.alm_estibaje, public.alm_apartados, public.alm_preparaciones, public.alm_v22_previas;
 drop sequence public.alm_jornadas_numero;
 commit;

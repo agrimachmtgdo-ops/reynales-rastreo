@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { apruebaConteo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
+import { apruebaConteo, casoVinculado, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type CasoInventario, type ConteoSemana } from '@/lib/conteoSilos';
 import ConciliacionesConteo from '@/componentes/ConciliacionesConteo';
 import { leerConciliaciones } from '@/lib/conciliacionesConteo';
 import { aprobarAjuste, pedirRecontar } from './acciones';
@@ -25,13 +25,16 @@ const fechaHora = (f: string) => new Date(f).toLocaleString('es-BO', { day: '2-d
  * Fuera de ±0,5 % (±5 % en los silos de harina) producción aprueba el ajuste con motivo (en harina, gerencia); se reparte del lote más nuevo al más antiguo.
  * El envasado ya no sale de aquí: Producción › Envasado o el menú ⋮ de la fila del silo.
  */
-export default async function PaginaConteoSilos() {
+export default async function PaginaConteoSilos({ searchParams }: { searchParams: Promise<{ caso?: string | string[] }> }) {
+  const { caso } = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { data: jef }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { data: jef }, { data: cas }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.rpc('conteo_silos', {}),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.rpc('alm_casos_silo_ver', {}),
   ]);
+  const casos = (cas ?? []) as CasoInventario[];
   if (!permisos.operaPlanta && !permisos.veBalance) redirect('/produccion');
   const cabecera = (c?: ConteoSemana) => {
     const pct = c && c.total ? Math.round((c.contados / c.total) * 100) : 0;
@@ -78,12 +81,14 @@ export default async function PaginaConteoSilos() {
         <div className="cn-ajustes">
           {porAprobar.map((s) => {
             const co = s.conteo!;
+            const caso = casoVinculado(casos, co.id);
             const reparto = repartoAjuste(s.lotes, Number(co.diferencia_kg));
             return (
               <section key={s.id} id={`ajuste-${s.id}`} className="cn-tarjeta cn-ajuste" aria-label={`Ajuste por aprobar de ${s.codigo}`}>
                 <h2 className="cn-sobretitulo">Ajuste por aprobar · {s.codigo}</h2>
                 <p className="cn-ajuste-cifra"><strong>{kgConSigno(co.diferencia_kg)}</strong> <span>({pctConSigno(co.diferencia_pct)})</span></p>
                 <p className="cn-ayuda">Contó {co.jefe ?? co.contado_por ?? '—'}{co.medido_en ? ` · medido el ${fechaHora(co.medido_en)}` : ''}{co.nota ? ` · ${co.nota}` : ''}. Se reparte del lote más nuevo al más antiguo{reparto.length ? `: ${reparto.map((r) => `${r.codigo} ${kgConSigno(r.kg)}`).join(' · ')}` : ''}.</p>
+                {caso && <p className="cn-ayuda"><strong>Atiende la diferencia de {caso.jornada}</strong> (Inventario físico).</p>}
                 {!reparto.length && <p className="cn-ayuda oro">El silo no tiene lotes con saldo: {Number(co.diferencia_kg) > 0 ? 'registre la entrada como recepción o pida recontar.' : 'pida recontar.'}</p>}
                 {co.turno_pendiente && <p className="cn-ayuda oro">{co.turno_pendiente.abierto ? `Se aprueba cuando se cierre: ${co.turno_pendiente.texto}.` : `Antes de aprobar: ${co.turno_pendiente.texto}.`}</p>}
                 {apruebaConteo(s, permisos) || (s.es_harina && permisos.apruebaTurnos) ? (
@@ -109,7 +114,7 @@ export default async function PaginaConteoSilos() {
 
       {tardios && <ConciliacionesConteo {...tardios} />}
 
-      <TablaConteo silos={c.silos} deProducto={deProducto} estimados={estimados} tolerancia={Number(c.tolerancia_pct)}
+      <TablaConteo casos={casos} casoPedido={typeof caso === 'string' ? caso : null} silos={c.silos} deProducto={deProducto} estimados={estimados} tolerancia={Number(c.tolerancia_pct)}
         jefes={(jef ?? []) as { id: string; nombre: string }[]} operaPlanta={permisos.operaPlanta} apruebaTurnos={permisos.apruebaTurnos} esAdmin={permisos.esAdmin} />
 
       <section className="cn-tarjeta cn-balance" aria-labelledby="cn-bal">

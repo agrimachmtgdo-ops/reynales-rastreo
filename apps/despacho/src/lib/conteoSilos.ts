@@ -227,3 +227,9 @@ export function leerMedidoEn(texto: string | null | undefined): string | null | 
   if (!v) return null;
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}:00-04:00`)) ? `${v}:00-04:00` : 'mal';
 }
+
+/** Diferencia de Inventario físico que espera su conteo en Silos: la fila y la jornada que la originaron. Sin cifras. */
+export interface CasoInventario { fila_id: string; silo_id: string; jornada: string; corte: string; estado: string | null; conteo_id: string | null }
+/** Los que todavía admiten un conteo. Lo que quedó dentro de la tolerancia o aprobado ya está resuelto. */
+export const casosPorContar = (casos: CasoInventario[], silo: string) => casos.filter((c) => c.silo_id === silo && c.estado !== 'ok' && c.estado !== 'aprobado');
+export const casoVinculado = (casos: CasoInventario[], conteo: string | null | undefined) => (conteo ? casos.find((c) => c.conteo_id === conteo) ?? null : null);

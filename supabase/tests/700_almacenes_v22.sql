@@ -339,21 +339,72 @@ select public.alm_jornada_cerrar_conteo(:'j9') \gset
 select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
 select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resolver en Silos' and (:'fz'::jsonb ->> 'varios_lotes')::boolean and :'fz'::jsonb ->> 'caso_silo' is null, 'silo con dos lotes y −500 kg: se resuelve en Silos y todavía no tiene caso');
 select pg_temp.pide(format('select public.alm_ajuste_pedir(%L)', pg_temp.d('fila_id', :'fz'::jsonb ->> 'id', 'causa', 'Merma documentada', 'respaldo', 'Acta 9', 'revisado', 'true')), 'Producción › Silos', 'Almacenes no ajusta un silo con varios lotes');
-select pg_temp.como(:'pla') \gset
-select public.registrar_conteo_silo(:'si9', jsonb_build_object('kg', 9500, 'jefe_id', :'jefe', 'pin', '2700', 'solo_anotar', true)) \gset
+-- El vínculo es explícito: un conteo del mismo silo registrado para otra cosa no resuelve, ni siquiera aprobado.
+reset role;
+create function pg_temp.antes() returns void language plpgsql as $$ begin -- Simula que lo de Silos pasó hace un rato: toda la prueba corre a la misma hora.
+  set local session_replication_role = replica; update public.conteos_silo set contado_en = contado_en - interval '1 minute', aprobado_en = aprobado_en - interval '1 minute' where silo_id in (select id from public.silos where codigo = 'SI-09');
+  update public.alm_casos_silo set contado_en = contado_en - interval '1 minute', aprobado_en = aprobado_en - interval '1 minute'; update public.movimientos_lote set creado_en = creado_en - interval '1 minute' where conteo_silo_id is not null; set local session_replication_role = origin; end $$;
+set role authenticated; select pg_temp.como(:'pla') \gset
+select jsonb_build_object('kg', 9500, 'jefe_id', :'jefe', 'pin', '2700') as kg9 \gset
+select pg_temp.verificar((select count(*) = 1 and bool_and(x ->> 'jornada' is not null and x ->> 'silo_id' = :'si9' and x ->> 'conteo_id' is null and x::text !~ 'kg') from jsonb_array_elements(public.alm_casos_silo_ver()) x), 'Silos ve el caso pendiente con su jornada, sin cifras');
+savepoint ajeno;
+select public.registrar_conteo_silo(:'si9', :'kg9') ->> 'conteo_id' as co8 \gset
 select pg_temp.como(:'pro') \gset
-select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'caso_silo' is null, 'un conteo de «solo anotar» no resuelve');
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resolver en Silos' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'caso_silo' is null, 'el conteo semanal del mismo silo, sin indicar el caso, no se vincula');
+select public.aprobar_ajuste_silo(:'co8', 'Planilla 11 semanal') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resolver en Silos' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'caso_silo' is null, 'aprobado, tampoco resuelve la diferencia anterior');
+select pg_temp.verificar(public.alm_jornada_terminar(:'j9') = 'archivada' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'resultado' = 'abierta', 'y la jornada queda archivada con ese pendiente');
+rollback to ajeno; set role authenticated; select pg_temp.como(:'pla') \gset
+select pg_temp.pide(format('select public.alm_caso_silo_contar(%L, %L, %L)', :'fz'::jsonb ->> 'id', :'si4', :'kg9'), 'otro silo', 'el caso no se atiende con el conteo de otro silo');
+select pg_temp.pide(format('select public.alm_caso_silo_contar(%L, %L, %L)', :'fz'::jsonb ->> 'id', :'si9', :'kg9'::jsonb || '{"solo_anotar": true}'), 'solo anotar', 'una medida de «solo anotar» no resuelve');
+select pg_temp.verificar(public.alm_caso_silo_contar((:'fz'::jsonb ->> 'id')::uuid, :'si9', :'kg9'::jsonb || '{"pin": "0000"}') ->> 'estado' = 'pin_incorrecto' and jsonb_array_length(public.alm_casos_silo_ver()) = 1 and public.alm_casos_silo_ver() #>> '{0,estado}' is null, 'con el PIN equivocado no queda conteo ni vínculo');
+select pg_temp.como(:'alm') \gset
+select pg_temp.pide(format('select public.alm_caso_silo_contar(%L, %L, %L)', :'fz'::jsonb ->> 'id', :'si9', :'kg9'), 'Solo la tableta', 'los permisos de Silos no cambian');
 select pg_temp.como(:'pla') \gset
-select public.registrar_conteo_silo(:'si9', jsonb_build_object('kg', 9500, 'jefe_id', :'jefe', 'pin', '2700')) ->> 'conteo_id' as co9 \gset
-set role authenticated; select pg_temp.como(:'pro') \gset
+select public.alm_caso_silo_contar((:'fz'::jsonb ->> 'id')::uuid, :'si9', :'kg9') ->> 'conteo_id' as co9 \gset
+select pg_temp.como(:'pro') \gset
 select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
-select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resolver en Silos' and :'fz'::jsonb #>> '{caso_silo,estado}' = 'por_aprobar' and (:'fz'::jsonb #>> '{caso_silo,diferencia_kg}')::numeric = -500, 'contado en Silos, el caso se ve desde Inventario como por aprobar');
+select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resolver en Silos' and :'fz'::jsonb #>> '{caso_silo,estado}' = 'por_aprobar' and (:'fz'::jsonb #>> '{caso_silo,diferencia_kg}')::numeric = -500 and public.alm_casos_silo_ver() #>> '{0,conteo_id}' = :'co9', 'contado para el caso, queda vinculado a su jornada y su fila, por aprobar');
+reset role; select pg_temp.antes(); set role authenticated; select pg_temp.como(:'pla') \gset
+savepoint encima;
+select public.registrar_conteo_silo(:'si9', :'kg9') \gset
+select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,estado}' = 'reemplazado', 'otro conteo encima, sin indicar el caso, corta el vínculo');
+select public.aprobar_ajuste_silo(:'co9', 'Planilla 13 de otra operación') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resolver en Silos' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,estado}' = 'reemplazado', 'y su aprobación no resuelve el caso anterior');
+rollback to encima; reset role;
+update public.conteos_silo set estado = 'aprobado', aprobado_en = now(), aprobado_por = :'pro', motivo = 'Resuelto por el corte quincenal de prueba' where id = :'co9';
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resolver en Silos' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,estado}' = 'otra_operacion', 'cerrado por el corte quincenal, sin ajuste propio, tampoco resuelve');
+rollback to encima; reset role;
+update public.conteos_silo set estado = 'ok' where id = :'co9'; update public.conteos_silo set contado_en = now(), kg_contado = 9000, estado = 'por_aprobar' where id = :'co9';
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resuelto en Silos' and (pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,contado_kg}')::numeric = 9500, 'lo resuelto dentro de la tolerancia tampoco se reabre por un conteo posterior');
+rollback to encima; set role authenticated; select pg_temp.como(:'pro') \gset
+select public.pedir_recontar_silo(:'co9', 'Medir otra vez') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,estado}' = 'recontar', 'si Silos pide recontar, el caso lo muestra');
+select pg_temp.como(:'pla') \gset
+select public.alm_caso_silo_contar((:'fz'::jsonb ->> 'id')::uuid, :'si9', :'kg9') \gset
+select pg_temp.como(:'pro') \gset
 select public.aprobar_ajuste_silo(:'co9', 'Planilla 12 de medición') \gset
 select pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') as fz \gset
-select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resuelto en Silos' and :'fz'::jsonb #>> '{caso_silo,aprobo}' = 'Producción Demo' and :'fz'::jsonb #>> '{caso_silo,motivo}' = 'Planilla 12 de medición', 'aprobado en Silos, Inventario muestra quién, cuándo y con qué motivo');
+select pg_temp.verificar(:'fz'::jsonb ->> 'estado' = 'Resuelto en Silos' and :'fz'::jsonb #>> '{caso_silo,aprobo}' = 'Producción Demo' and :'fz'::jsonb #>> '{caso_silo,motivo}' = 'Planilla 12 de medición', 'aprobado el conteo del caso, Inventario muestra quién, cuándo y con qué motivo');
+select pg_temp.pide(format('select public.alm_caso_silo_contar(%L, %L, %L)', :'fz'::jsonb ->> 'id', :'si9', :'kg9'), 'por resolver', 'un caso resuelto no se atiende otra vez');
 reset role; select pg_temp.verificar((select sum(saldo_kg) = 9500 from public.lotes_producidos where silo_id = :'si9') and (select count(*) = 0 from public.alm_ajustes a where a.fila_id = (:'fz'::jsonb ->> 'id')::uuid), 'el saldo lo movió Silos una sola vez, sin ajuste de Almacenes');
+select pg_temp.verificar((select count(*) = 1 and bool_and(m.conteo_silo_id = :'co9') from public.movimientos_lote m join public.alm_casos_silo c on c.conteo_silo_id = m.conteo_silo_id and c.aprobado_en = m.creado_en where c.fila_id = (:'fz'::jsonb ->> 'id')::uuid), 'del movimiento se llega al conteo, a la fila y a la jornada');
 set role authenticated; select pg_temp.como(:'pro') \gset
 select pg_temp.verificar(public.alm_jornada_terminar(:'j9') = 'cerrada' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'resultado' = 'en_silos', 'la jornada se cierra sin pendientes y conserva la resolución');
+-- Después: otro conteo del silo no cambia el acta, y el conteo de este caso no resuelve la jornada siguiente.
+reset role; select pg_temp.antes();
+update public.conteos_silo set contado_en = now(), kg_contado = 9000, estado = 'por_aprobar', aprobado_en = null, aprobado_por = null, motivo = null where id = :'co9';
+set role authenticated; select pg_temp.como(:'pro') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resuelto en Silos' and (pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,contado_kg}')::numeric = 9500 and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') #>> '{caso_silo,motivo}' = 'Planilla 12 de medición', 'un conteo posterior del silo no altera la resolución guardada');
+select public.alm_jornada_abrir(jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parcial', 'alcance', jsonb_build_array(jsonb_build_object('silo_id', :'si9')))) as j9 \gset
+select pg_temp.como(:'alm') \gset
+select pg_temp.lee(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09'), 'balanza', null, '[]', 9400) \gset
+select pg_temp.como(:'pro') \gset
+select public.alm_jornada_cerrar_conteo(:'j9') \gset
+select pg_temp.verificar(pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'estado' = 'Resolver en Silos' and pg_temp.fila(:'j9', 'Varios lotes', 'SI-09') ->> 'caso_silo' is null, 'el conteo de un caso no resuelve la jornada siguiente del mismo silo');
 rollback to silos; set role authenticated;
 
 -- ═════ I. Cobertura: salida especial, reenvasado, sin ubicación

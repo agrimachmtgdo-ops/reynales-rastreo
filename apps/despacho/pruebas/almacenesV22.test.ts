@@ -1,3 +1,4 @@
+import { casosPorContar, casoVinculado } from '../src/lib/conteoSilos.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LoteExistencia } from '../src/lib/almacenes.ts';
@@ -56,8 +57,12 @@ test('Inventario: el reconteo dice qué criterio se aplicó y no inventa uno', (
 test('Inventario: un silo con varios lotes se resuelve en Silos y su resolución queda en el acta', () => {
   const c: CasoSilo = { estado: 'por_aprobar', semana: '2026-12-28', medido_en: '2026-12-31T12:00:00Z', conto: 'Jefe', aprobo: null, aprobado_en: null, motivo: null, contado_kg: 9500, diferencia_kg: -500 };
   const f = fila({ silo_id: U(7), lote_id: null, sector_id: null, varios_lotes: true, diferencia_kg: -500, estado: 'Resolver en Silos' });
-  assert.equal(enlaceSilo(f), `/produccion/silos#silo-${U(7)}`); assert.equal(enlaceSilo({ ...f, caso_silo: c }), `/produccion/silos#ajuste-${U(7)}`);
+  assert.equal(enlaceSilo(f), `/produccion/silos?caso=${f.id}#silo-${U(7)}`); assert.equal(enlaceSilo({ ...f, caso_silo: c }), `/produccion/silos?caso=${f.id}#ajuste-${U(7)}`);
   assert.equal(resuelta(f), false); assert.match(textoCasoSilo(c), /por aprobar/);
+  assert.match(textoCasoSilo({ ...c, estado: 'reemplazado' }), /no corresponde a esta diferencia/); assert.match(textoCasoSilo({ ...c, estado: 'otra_operacion' }), /otra operación/);
+  const k = (estado: string | null, conteo_id: string | null, silo_id = U(7)) => ({ fila_id: U(1), silo_id, jornada: 'JIF-0001', corte: c.medido_en, estado, conteo_id });
+  assert.equal(casosPorContar([k(null, null), k('ok', U(3)), k('aprobado', U(3)), k('reemplazado', null), k('recontar', U(3)), k(null, null, U(8))], U(7)).length, 3);
+  assert.equal(casoVinculado([k('reemplazado', null)], U(3)), null); assert.equal(casoVinculado([k('por_aprobar', U(3))], U(3))?.jornada, 'JIF-0001');
   const r = { ...f, estado: 'Resuelto en Silos', caso_silo: { ...c, estado: 'aprobado' as const, aprobo: 'Producción', aprobado_en: '2026-12-31T13:00:00Z', motivo: 'Planilla 12' } };
   assert.equal(resuelta(r), true); assert.equal(opuestas([r, fila({ id: U(2), diferencia_kg: 5 })]), null);
   assert.match(String(filasActa({ filas: [r] } as unknown as Jornada)[0]![10]), /Planilla 12/);

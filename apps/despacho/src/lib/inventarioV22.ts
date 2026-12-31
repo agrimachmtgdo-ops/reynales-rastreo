@@ -11,7 +11,7 @@ export interface LecturaConteo { por: string; en: string; metodo: string; respal
 export interface AjusteFisico { id: string; kg: number; unidades: number | null; causa: string; respaldo: string; estado: 'pendiente' | 'aprobada' | 'devuelta'; solicitado_por: string; pidio: string | null; resolvio: string | null; referencia: string | null; solicitado_en: string }
 export interface CriterioFila { pct: number | null; kg: number | null; referencia: string }
 /** El conteo de Producción › Silos que atiende la diferencia de un silo con varios lotes. */
-export interface CasoSilo { estado: 'ok' | 'por_aprobar' | 'recontar' | 'aprobado'; semana: string; medido_en: string; conto: string | null; aprobo: string | null; aprobado_en: string | null; motivo: string | null; sistema_kg?: number; contado_kg?: number; diferencia_kg?: number }
+export interface CasoSilo { estado: 'ok' | 'por_aprobar' | 'recontar' | 'aprobado' | 'reemplazado' | 'otra_operacion'; semana: string; medido_en: string; conto: string | null; aprobo: string | null; aprobado_en: string | null; motivo: string | null; sistema_kg?: number; contado_kg?: number; diferencia_kg?: number }
 export interface FilaJornada { id: string; lote_id: string | null; sector_id: string | null; silo_id: string | null; producto_id: string; producto: string; presentacion: string; codigo: string; lugar: string; hallazgo: boolean; vueltas: number; contado: boolean; conte_yo: boolean;
   mia: { metodo: string; completos: number | null; parciales: number[] | null; kg: number; respaldo: string } | null;
   libros_kg?: number; libros_unidades?: number | null; comparable_kg?: number; comparable_u?: number | null; kg?: number | null; unidades?: number | null; metodo?: string | null; diferencia_kg?: number | null; diferencia_u?: number | null; tardio_kg?: number; tardio_n?: number; posterior_n?: number; estado?: string; independiente?: boolean; fuera_alcance?: string | null; criterio?: CriterioFila | null; varios_lotes?: boolean; caso_silo?: CasoSilo | null; libros_parciales?: number[]; resultado?: string; operacion_id?: string | null; lecturas?: LecturaConteo[] | null; ajuste?: AjusteFisico | null }
@@ -48,9 +48,10 @@ export function textoCasoSilo(c: CasoSilo | null | undefined): string {
   if (!c) return 'El silo tiene varios lotes: cuéntelo y regularice la diferencia en Producción › Silos. La resolución se consulta aquí.';
   const cifra = c.contado_kg != null ? ` · Contado ${kg(Number(c.contado_kg))} · ${signoKg(Number(c.diferencia_kg ?? 0))}` : '', base = `Silos · ${fechaHoraBo(c.medido_en)}${c.conto ? ` · Contó ${c.conto}` : ''}`;
   if (c.estado === 'aprobado') return `${base}${cifra} · Aprobó ${c.aprobo ?? 'Producción'}${c.aprobado_en ? ` el ${fechaHoraBo(c.aprobado_en)}` : ''}${c.motivo ? ` · ${c.motivo}` : ''}`;
-  return `${base}${cifra} · ${{ ok: 'Dentro de la tolerancia de Silos, sin ajuste', por_aprobar: 'Ajuste por aprobar en Silos', recontar: 'Silos pidió recontar' }[c.estado]}`;
+  return `${base}${cifra} · ${{ ok: 'Dentro de la tolerancia de Silos, sin ajuste', por_aprobar: 'Ajuste por aprobar en Silos', recontar: 'Silos pidió recontar', reemplazado: 'Otro conteo del silo reemplazó a este y no corresponde a esta diferencia: cuente de nuevo para este caso', otra_operacion: 'Lo cerró otra operación de Silos y no resuelve esta diferencia: cuente de nuevo para este caso' }[c.estado]}`;
 }
-export const enlaceSilo = (f: FilaJornada) => `/produccion/silos#${f.caso_silo?.estado === 'por_aprobar' ? 'ajuste' : 'silo'}-${f.silo_id}`;
+/** Lleva la fila que originó el caso: el conteo que se registre desde ahí queda vinculado a ella. */
+export const enlaceSilo = (f: FilaJornada) => `/produccion/silos?caso=${f.id}#${f.caso_silo?.estado === 'por_aprobar' ? 'ajuste' : 'silo'}-${f.silo_id}`;
 /** Diferencias opuestas del mismo producto: traban el ajuste individual. Solo se ofrece el traslado si es el mismo lote, entre dos sectores, por la misma cantidad. */
 export function opuestas(filas: FilaJornada[]): { traslado: { de: FilaJornada; a: FilaJornada } | null } | null {
   const d = filas.filter((f) => !f.hallazgo && f.resultado === 'abierta' && !resuelta(f) && Math.abs(Number(f.diferencia_kg ?? 0)) > 0.05);

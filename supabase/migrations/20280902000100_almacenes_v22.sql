@@ -138,7 +138,6 @@ create table public.alm_jornada_filas (
   libros_kg numeric(12,1) not null default 0, libros_unidades integer, libros_parciales numeric[] not null default '{}',
   hallazgo text check (length(btrim(hallazgo)) between 3 and 160),
   estado text not null default 'abierta' check (estado in ('abierta', 'conforme', 'aplicada', 'trasladada', 'en_silos')),
-  conteo_silo_id uuid references public.conteos_silo(id) on delete set null,
   resuelto_en timestamptz, movimiento_id uuid references public.movimientos_lote(id) on delete restrict, operacion_id uuid references public.alm_operaciones(id) on delete restrict,
   tardios_reconocidos_en timestamptz, tardios_reconocidos_por uuid references public.usuarios(id) on delete set null,
   check (hallazgo is not null or lote_id is not null or silo_id is not null)
@@ -181,6 +180,22 @@ create table public.alm_jornada_bitacora (
   en timestamptz not null default clock_timestamp(), por uuid default auth.uid() references public.usuarios(id) on delete set null, texto text not null
 );
 create index alm_jornada_bitacora_j on public.alm_jornada_bitacora (jornada_id, id);
+
+create table public.alm_casos_silo (
+  id bigint generated always as identity primary key,
+  fila_id uuid not null references public.alm_jornada_filas(id) on delete restrict,
+  conteo_silo_id uuid not null references public.conteos_silo(id) on delete restrict, contado_en timestamptz not null,
+  medido_en timestamptz not null, semana date not null, jefe_id uuid references public.jefes_turno(id) on delete set null, contado_por uuid references public.usuarios(id) on delete set null,
+  kg_sistema numeric(12,1) not null, kg_contado numeric(12,1) not null, diferencia_kg numeric(12,1) generated always as (kg_contado - kg_sistema) stored,
+  estado text not null check (estado in ('ok', 'por_aprobar', 'recontar', 'aprobado', 'reemplazado', 'otra_operacion')),
+  aprobado_por uuid references public.usuarios(id) on delete set null, aprobado_en timestamptz, motivo text,
+  vinculado_por uuid not null default auth.uid() references public.usuarios(id) on delete restrict, vinculado_en timestamptz not null default now()
+);
+create index alm_casos_silo_fila on public.alm_casos_silo (fila_id, id);
+create index alm_casos_silo_conteo on public.alm_casos_silo (conteo_silo_id, contado_en);
+comment on table public.alm_casos_silo is 'Qué conteo de Silos atiende qué fila de qué jornada. El vínculo es explícito y guarda su copia: un conteo posterior del mismo silo no lo cambia.';
+alter table public.alm_casos_silo enable row level security;
+revoke all on public.alm_casos_silo from public, anon, authenticated;
 
 create table public.alm_criterios_reconteo (
   id uuid primary key default gen_random_uuid(),
@@ -1214,9 +1229,58 @@ begin
   if not found then raise exception 'Ese criterio ya no está vigente.'; end if;
 end $$;
 
-/** El primer conteo de Producción › Silos medido después del corte: ahí se resuelve la diferencia de un silo con varios lotes. «Solo anotar» no resuelve. */
-create function public.alm__caso_silo(p_silo uuid, p_corte timestamptz) returns public.conteos_silo language sql stable security definer set search_path = public, pg_temp as $$
-  select c from public.conteos_silo c where c.silo_id = p_silo and not c.solo_anotar and coalesce(c.medido_en, c.contado_en) >= p_corte order by coalesce(c.medido_en, c.contado_en) limit 1 $$;
+/** El conteo de Silos vinculado a una fila. Solo vale el que se registró para ese caso: ningún otro conteo del silo lo reemplaza. Si Silos lo dio por aprobado sin un ajuste propio (corte quincenal, vaciado), lo cerró otra operación y no resuelve. */
+create function public.alm__caso_silo(p_fila uuid) returns public.alm_casos_silo language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v public.alm_casos_silo;
+begin
+  select * into v from public.alm_casos_silo where fila_id = p_fila order by id desc limit 1;
+  if v.estado = 'aprobado' and not exists (select 1 from public.movimientos_lote m where m.conteo_silo_id = v.conteo_silo_id and m.creado_en = v.aprobado_en) then v.estado := 'otra_operacion'; end if;
+  return v;
+end $$;
+
+/** El caso guarda su propia copia del conteo y la sigue solo mientras sea la misma medición. Si Silos registra otra encima sin indicar el caso, el vínculo queda «reemplazado» y la diferencia sigue abierta. Lo ya resuelto y lo cerrado en el acta no cambian. */
+create function public.alm__trg_caso_silo() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.contado_en is distinct from old.contado_en then
+    update public.alm_casos_silo c set estado = 'reemplazado' where c.conteo_silo_id = new.id and c.contado_en = old.contado_en and c.estado in ('por_aprobar', 'recontar') and exists (select 1 from public.alm_jornada_filas f where f.id = c.fila_id and f.estado = 'abierta');
+  else
+    update public.alm_casos_silo c set estado = new.estado, kg_sistema = new.kg_sistema, kg_contado = new.kg_contado, medido_en = coalesce(new.medido_en, new.contado_en), aprobado_por = new.aprobado_por, aprobado_en = new.aprobado_en, motivo = new.motivo
+     where c.conteo_silo_id = new.id and c.contado_en = new.contado_en and c.estado not in ('reemplazado', 'aprobado') and exists (select 1 from public.alm_jornada_filas f where f.id = c.fila_id and f.estado = 'abierta');
+  end if;
+  return null;
+end $$;
+create trigger conteos_silo_z_caso after update on public.conteos_silo for each row execute function public.alm__trg_caso_silo();
+
+/** Casos de inventario que esperan su conteo en Silos o su aprobación. Sin cifras: quien cuenta no ve libros. */
+create function public.alm_casos_silo_ver() returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not (public.opera_planta() or public.ve_balance_planta()) then raise exception 'Sin permiso.' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('fila_id', (c.fila).id, 'silo_id', (c.fila).silo_id, 'jornada', j.codigo, 'corte', j.corte, 'estado', (c.caso).estado, 'conteo_id', case when (c.caso).estado in ('ok', 'por_aprobar', 'recontar', 'aprobado') then (c.caso).conteo_silo_id end)) from public.alm_jornadas j cross join lateral public.alm__comparar(j.id) c
+    where j.estado = 'en_conciliacion' and (c.fila).silo_id is not null and (c.fila).lote_id is null and (c.fila).estado = 'abierta' and abs(c.diferencia_kg) > 0.05), '[]');
+end $$;
+
+/** Registra el conteo del silo para una fila concreta de una jornada: el conteo y su vínculo se guardan juntos o no se guarda ninguno. Los permisos y la firma son los de Silos. */
+create function public.alm_caso_silo_contar(p_fila uuid, p_silo uuid, p_datos jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare f public.alm_jornada_filas; j public.alm_jornadas; c record; r jsonb; k public.conteos_silo;
+begin
+  if not public.opera_planta() then raise exception 'Solo la tableta de planta, producción o el administrador registran el conteo.' using errcode = '42501'; end if;
+  select * into f from public.alm_jornada_filas where id = p_fila;
+  select * into j from public.alm_jornadas where id = f.jornada_id for update;
+  select * into f from public.alm_jornada_filas where id = p_fila for update;
+  if j.estado is distinct from 'en_conciliacion' or f.estado <> 'abierta' then raise exception 'El caso ya no está abierto: la jornada terminó o la diferencia se resolvió. Registre el conteo sin indicar el caso.'; end if;
+  if f.silo_id is distinct from p_silo or f.lote_id is not null then raise exception 'El caso corresponde a otro silo.'; end if;
+  select x.* into c from public.alm__comparar(j.id) x where (x.fila).id = f.id;
+  if coalesce(abs(c.diferencia_kg), 0) <= 0.05 or c.estado = 'Resuelto en Silos' then raise exception 'Ese caso no tiene una diferencia por resolver.'; end if;
+  if coalesce((p_datos ->> 'solo_anotar')::boolean, false) then raise exception 'Una medida de «solo anotar» no resuelve el caso: quite esa marca o registre el conteo sin indicar el caso.'; end if;
+  r := public.registrar_conteo_silo(p_silo, p_datos);
+  if r ->> 'conteo_id' is null then return r; end if;
+  select * into k from public.conteos_silo where id = (r ->> 'conteo_id')::uuid;
+  if coalesce(k.medido_en, k.contado_en) < j.corte then raise exception 'La medición es anterior al corte de la jornada %: mida el silo otra vez.', j.codigo; end if;
+  insert into public.alm_casos_silo (fila_id, conteo_silo_id, contado_en, medido_en, semana, jefe_id, contado_por, kg_sistema, kg_contado, estado)
+  values (f.id, k.id, k.contado_en, coalesce(k.medido_en, k.contado_en), k.semana, k.jefe_id, k.contado_por, k.kg_sistema, k.kg_contado, k.estado);
+  perform public.alm__jornada_nota(j.id, format('Conteo de Silos vinculado al caso · %s', (select codigo from public.silos where id = p_silo)));
+  return r || jsonb_build_object('jornada', j.codigo);
+end $$;
 
 /** Otros lugares donde está el mismo lote y que la jornada no contó: con un solo lado a la vista no se ajusta. */
 create function public.alm__fuera_alcance(p_fila uuid) returns text language sql stable security definer set search_path = public, pg_temp as $$
@@ -1224,7 +1288,7 @@ create function public.alm__fuera_alcance(p_fila uuid) returns text language sql
    where f.id = p_fila and f.silo_id is null and not exists (select 1 from public.alm_jornada_filas x where x.jornada_id = f.jornada_id and x.lote_id = q.lote_id and x.sector_id is not distinct from q.sector_id) $$;
 
 /** Comparación de cada fila. Los libros salen solo con el conteo cerrado y para quien puede verlos. */
-create function public.alm__comparar(p_jornada uuid) returns table (fila public.alm_jornada_filas, lectura public.alm_lecturas, vueltas integer, independiente boolean, libros_kg numeric, libros_u integer, diferencia_kg numeric, diferencia_u integer, forma boolean, tardio_kg numeric, tardio_n integer, posterior_n integer, estado text, criterio public.alm_criterios_reconteo, caso public.conteos_silo)
+create function public.alm__comparar(p_jornada uuid) returns table (fila public.alm_jornada_filas, lectura public.alm_lecturas, vueltas integer, independiente boolean, libros_kg numeric, libros_u integer, diferencia_kg numeric, diferencia_u integer, forma boolean, tardio_kg numeric, tardio_n integer, posterior_n integer, estado text, criterio public.alm_criterios_reconteo, caso public.alm_casos_silo)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare j public.alm_jornadas;
 begin
@@ -1239,7 +1303,7 @@ begin
   ), y as (
     select b.*, case when (b.l).id is not null then (b.l).kg - b.lib end as dk, case when (b.l).id is not null then (b.l).unidades - b.lib_u end as du,
            (b.f).presentacion <> 'granel' and (b.l).id is not null and ((b.l).unidades is distinct from b.lib_u or (b.l).parciales is distinct from (b.f).libros_parciales) as fo,
-           public.alm__criterio((b.f).producto_id, (b.l).metodo, j.corte) as cri, case when (b.f).silo_id is not null and (b.f).lote_id is null then public.alm__caso_silo((b.f).silo_id, j.corte) end as cs from b
+           public.alm__criterio((b.f).producto_id, (b.l).metodo, j.corte) as cri, case when (b.f).silo_id is not null and (b.f).lote_id is null then public.alm__caso_silo((b.f).id) end as cs from b
   ), d as (
     select y.*, (y.f).estado = 'en_silos' or coalesce(abs(y.dk) > 0.05 and (y.cs).estado in ('aprobado', 'ok') and coalesce((y.cs).aprobado_en, (y.cs).contado_en) <= coalesce(j.terminado_en, 'infinity'), false) as en_silos from y
   )
@@ -1293,7 +1357,7 @@ begin
     v_est := 'anulada';
   elsif j.estado = 'en_conciliacion' then
     if exists (select 1 from public.alm_ajustes a join public.alm_jornada_filas f on f.id = a.fila_id where f.jornada_id = j.id and a.estado = 'pendiente') then raise exception 'Resuelva las solicitudes pendientes antes de archivar.'; end if;
-    update public.alm_jornada_filas f set estado = 'en_silos', conteo_silo_id = (x.caso).id, resuelto_en = coalesce((x.caso).aprobado_en, (x.caso).contado_en) from public.alm__comparar(j.id) x where x.estado = 'Resuelto en Silos' and f.id = (x.fila).id and f.estado = 'abierta';
+    update public.alm_jornada_filas f set estado = 'en_silos', resuelto_en = coalesce((x.caso).aprobado_en, (x.caso).contado_en) from public.alm__comparar(j.id) x where x.estado = 'Resuelto en Silos' and f.id = (x.fila).id and f.estado = 'abierta';
     select count(*) into v_pend from public.alm__comparar(j.id) x where x.estado not in ('Aplicado', 'Conforme', 'Resuelto en Silos');
     v_est := case when v_pend = 0 then 'cerrada' else 'archivada' end;
   else raise exception 'La jornada ya terminó.'; end if;
@@ -1467,8 +1531,8 @@ begin
       || case when v_ve and j.estado <> 'en_conteo' then jsonb_build_object('libros_kg', (c.fila).libros_kg, 'libros_unidades', (c.fila).libros_unidades, 'libros_parciales', to_jsonb((c.fila).libros_parciales), 'comparable_kg', c.libros_kg, 'comparable_u', c.libros_u, 'kg', (c.lectura).kg, 'unidades', (c.lectura).unidades, 'metodo', (c.lectura).metodo, 'diferencia_kg', c.diferencia_kg, 'diferencia_u', c.diferencia_u,
         'tardio_kg', c.tardio_kg, 'tardio_n', c.tardio_n, 'posterior_n', c.posterior_n, 'estado', c.estado, 'independiente', c.independiente, 'fuera_alcance', case when (c.fila).estado = 'abierta' and abs(c.diferencia_kg) > 0.05 then public.alm__fuera_alcance((c.fila).id) end,
         'criterio', case when (c.criterio).id is not null then jsonb_build_object('pct', (c.criterio).pct, 'kg', (c.criterio).kg, 'referencia', (c.criterio).referencia) end, 'varios_lotes', (c.fila).silo_id is not null and (c.fila).lote_id is null,
-        'caso_silo', case when (c.caso).id is not null then jsonb_build_object('estado', (c.caso).estado, 'semana', (c.caso).semana, 'medido_en', coalesce((c.caso).medido_en, (c.caso).contado_en), 'conto', coalesce((select nombre from public.jefes_turno where id = (c.caso).jefe_id), (select nombre from public.usuarios where id = (c.caso).contado_por)),
-          'aprobo', (select nombre from public.usuarios where id = (c.caso).aprobado_por), 'aprobado_en', (c.caso).aprobado_en, 'motivo', (c.caso).motivo) || case when (c.caso).estado <> 'recontar' then jsonb_build_object('sistema_kg', (c.caso).kg_sistema, 'contado_kg', (c.caso).kg_contado, 'diferencia_kg', (c.caso).diferencia_kg) else '{}' end end, 'resultado', (c.fila).estado, 'operacion_id', (c.fila).operacion_id,
+        'caso_silo', case when (c.caso).id is not null then jsonb_build_object('estado', (c.caso).estado, 'semana', (c.caso).semana, 'medido_en', (c.caso).medido_en, 'conto', coalesce((select nombre from public.jefes_turno where id = (c.caso).jefe_id), (select nombre from public.usuarios where id = (c.caso).contado_por)),
+          'aprobo', (select nombre from public.usuarios where id = (c.caso).aprobado_por), 'aprobado_en', (c.caso).aprobado_en, 'motivo', (c.caso).motivo) || case when (c.caso).estado not in ('recontar', 'reemplazado') then jsonb_build_object('sistema_kg', (c.caso).kg_sistema, 'contado_kg', (c.caso).kg_contado, 'diferencia_kg', (c.caso).diferencia_kg) else '{}' end end, 'resultado', (c.fila).estado, 'operacion_id', (c.fila).operacion_id,
         'lecturas', (select jsonb_agg(jsonb_build_object('por', u.nombre, 'en', y.contado_en, 'metodo', y.metodo, 'respaldo', y.respaldo, 'kg', y.kg, 'completos', y.completos, 'parciales', to_jsonb(y.parciales)) order by y.vuelta) from public.alm_lecturas y join public.usuarios u on u.id = y.registrado_por where y.fila_id = (c.fila).id),
         'ajuste', (select to_jsonb(a) - 'uid' || jsonb_build_object('pidio', (select nombre from public.usuarios where id = a.solicitado_por), 'resolvio', (select nombre from public.usuarios where id = a.resuelto_por)) from public.alm_ajustes a where a.fila_id = (c.fila).id order by a.solicitado_en desc limit 1)) else '{}' end
       order by p.nombre, l.codigo, s.nave, s.sector) from public.alm__comparar(j.id) c left join public.productos p on p.id = (c.fila).producto_id left join public.lotes_producidos l on l.id = (c.fila).lote_id left join public.alm_sectores s on s.id = (c.fila).sector_id left join public.silos si on si.id = (c.fila).silo_id), '[]'),
@@ -1524,7 +1588,7 @@ end $$;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as firma, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('alm__en_conteo', 'alm__exigir_libre', 'alm_ve_lote', 'alm__apartado_neto', 'alm__trg_proteger', 'alm__parciales_declarados', 'alm__parte', 'alm__trg_salida_especial', 'alm_panorama',
       'alm_revisar_entrega', 'alm_corregir_entrega', 'alm_reenvasar', 'alm_salida_pedir', 'alm_salida_autorizar', 'alm_salida_entregar', 'alm_operaciones_ver', 'alm__carga_doc', 'alm__libres', 'alm__prep_puede', 'alm__prep_nota', 'alm_carga_lista', 'alm__peso', 'alm_preparacion_ver', 'alm_preparar', 'alm__momento',
-      'alm__participaciones', 'alm_preparacion_paso', 'alm_preparacion_liberar', 'alm_peso_autorizar', 'alm_preparacion_cerrar', 'alm_descargar', 'alm_salida_fisica', 'alm_cargas', 'alm__hora_mov', 'alm__jornada_nota', 'alm__lugares', 'alm__en_curso', 'alm_jornada_abrir', 'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__criterio', 'alm_criterios_ver', 'alm_criterio_autorizar', 'alm_criterio_retirar', 'alm__caso_silo', 'alm__fuera_alcance', 'alm__comparar',
+      'alm__participaciones', 'alm_preparacion_paso', 'alm_preparacion_liberar', 'alm_peso_autorizar', 'alm_preparacion_cerrar', 'alm_descargar', 'alm_salida_fisica', 'alm_cargas', 'alm__hora_mov', 'alm__jornada_nota', 'alm__lugares', 'alm__en_curso', 'alm_jornada_abrir', 'alm__posteriores', 'alm_lectura', 'alm_hallazgo', 'alm__criterio', 'alm_criterios_ver', 'alm_criterio_autorizar', 'alm_criterio_retirar', 'alm__caso_silo', 'alm__trg_caso_silo', 'alm_casos_silo_ver', 'alm_caso_silo_contar', 'alm__fuera_alcance', 'alm__comparar',
       'alm_jornada_cerrar_conteo', 'alm_jornada_terminar', 'alm_tardios_reconocer', 'alm__asentar_fila', 'alm__fila_impide', 'alm_ajuste_pedir', 'alm_ajuste_resolver', 'alm_traslado_verificado', 'alm_inventario', 'alm_jornada_ver', 'alm_kardex') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.firma);
     if f.proname !~ '^alm__' then execute format('grant execute on function %s to authenticated', f.firma); end if;
