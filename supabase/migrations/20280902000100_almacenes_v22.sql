@@ -343,6 +343,11 @@ begin
     'lotes', coalesce((select jsonb_agg(x) from jsonb_array_elements(j -> 'lotes') x where public.alm_ve_lote((x ->> 'lote_id')::uuid)), '[]'),
     'ocultos', (select count(*) from jsonb_array_elements(j -> 'lotes') x where not public.alm_ve_lote((x ->> 'lote_id')::uuid)),
     'con_sectores', exists (select 1 from public.alm_sectores where activo),
+    'metodos', coalesce((select jsonb_agg(to_jsonb(z)) from (
+        select distinct on (u.lote_id, u.sector_id) u.lote_id, u.sector_id, o.metodo from public.alm_ubicaciones u join public.alm_operaciones o on o.id = u.operacion_id
+          where u.sector_id is not null and o.sector_id = u.sector_id and o.anulada_en is null and public.alm_ve_lote(u.lote_id) order by u.lote_id, u.sector_id, u.registrado_en desc) z), '[]')
+      || coalesce((select jsonb_agg(jsonb_build_object('lote_id', x ->> 'lote_id', 'sector_id', null, 'metodo', 'estimado')) from jsonb_array_elements(j -> 'lotes') x
+          join public.silos s on s.id = (x ->> 'silo_id')::uuid join public.lineas_planta n on n.id = s.linea_id and n.registro_produccion = 'estimado'), '[]'),
     'conteo', (select jsonb_build_object('id', c.id, 'codigo', c.codigo, 'sectores', to_jsonb(c.sectores), 'silos', to_jsonb(c.silos),
         'sin_lugar', (select coalesce(jsonb_agg(f.lote_id), '[]') from public.alm_jornada_filas f where f.jornada_id = c.id and f.sector_id is null and f.silo_id is null and f.lote_id is not null)) from public.alm_jornadas c where c.estado = 'en_conteo'),
     'entregas', coalesce((select jsonb_agg(to_jsonb(z)) from (select p.lote_id, sum(p.kg) as kg, sum(p.unidades)::integer as unidades, min(p.clase) as clase from public.alm__pendientes() p group by 1) z), '[]'),
