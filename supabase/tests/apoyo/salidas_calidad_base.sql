@@ -15,6 +15,15 @@ create function pg_temp.como(usuario uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated')::text, false)
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
+-- Respaldo suficiente: informe con número y archivo que cubre toda la producción del lote. Vale antes y después del módulo de Calidad.
+create function pg_temp.respaldar(p_lote uuid) returns void language plpgsql as $$
+declare v uuid;
+begin
+  insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (p_lote, 'laboratorio', 'Laboratorio de prueba 66', 'INF-66', array['calidad/' || p_lote || '/informe.pdf']) returning id into v;
+  if to_regprocedure('public.calidad__version_lote(uuid)') is not null then
+    execute 'update public.analisis_lote set cubre_lote = true, version_lote = public.calidad__version_lote(lote_id) where id = $1' using v;
+  end if;
+end $$;
 begin;
 create function pg_temp.persona(p_nombre text, p_perfiles text[]) returns uuid language plpgsql as $$
 declare v uuid;
@@ -62,11 +71,11 @@ begin
 end $$;
 select pg_temp.lote('P66-LIB', :'prod') as lib, pg_temp.lote('P66-ANA', :'prod', 'en_analisis') as ana, pg_temp.lote('P66-RET', :'prod', 'retenido') as ret, pg_temp.lote('P66-REC', :'prod', 'rechazado') as rec, pg_temp.lote('P66-VEN', :'prod', 'liberado', 'saco_50', -1) as ven \gset
 -- Con sus requisitos sanitarios cumplidos: a los lotes sin liberar solo les falta el dictamen.
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) select id, 'laboratorio', 'Laboratorio de prueba 66', 'INF-66', '{}' from public.lotes_producidos where codigo like 'P66-%';
+select count(pg_temp.respaldar(id)::text) as respaldados from public.lotes_producidos where codigo like 'P66-%' \gset
 -- Venta local pagada, lista para cargar.
 insert into public.productos (nombre, presentacion) values ('Harina local 66', 'Sacos de 40 kg') returning id as ploc \gset
 select pg_temp.lote('P66-LOC', :'ploc', 'liberado', 'saco_40') as loc \gset
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'loc', 'laboratorio', 'Laboratorio de prueba 66', 'INF-66', '{}');
+select pg_temp.respaldar(:'loc');
 insert into public.terceros (nombre, documento) values ('Comprador de prueba 66', '6600066') returning id as ter \gset
 select id as uni from public.unidades_negocio where nombre = 'Yacuiba' \gset
 create function pg_temp.nota(p_codigo text, p_uni uuid, p_ter uuid, p_prod uuid) returns uuid language plpgsql as $$

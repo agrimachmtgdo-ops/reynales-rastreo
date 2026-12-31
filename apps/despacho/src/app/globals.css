@@ -7450,6 +7450,7 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .rp-segmentos input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .rp-segmentos label.activo { background: #fff; color: var(--c-oscuro, #00632a); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
 .rp-segmentos label.activo.rojo { color: #a3261b; }
+.rp-campo > .rp-segmentos { align-self: flex-start; }
 .rp-segmentos label:focus-within { outline: 2px solid var(--foco); outline-offset: 1px; }
 .rp-grado { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; padding: var(--e10, 10px) var(--e14, 14px); border-radius: 8px; background: #fdf6e0; color: #8a5a00; }
 .rp-grado small { font-size: 12.5px; }
@@ -8139,7 +8140,6 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .grupo-destino li { padding: 2px 0; }
 .historico-sin-lote { display: flex; gap: var(--e10, 10px); align-items: center; flex-wrap: wrap; font-size: var(--t14, 14px); color: var(--gris);
   border: 1px dashed var(--borde-fuerte); border-radius: 10px; padding: 8px var(--e12, 12px); }
-.campo-nave .ayuda-campo { font-size: 13px; color: var(--gris); }
 .wa-transcripcion { margin: 6px 0 2px; padding: 6px 8px; border-radius: 6px; background: rgba(0, 150, 63, .07); font-size: 13px; color: var(--tinta); }
 .wa-transcripcion span { display: block; font-size: 11px; font-weight: 700; color: var(--verde-oscuro); text-transform: uppercase; letter-spacing: .02em; }
 .wa-estado-analisis { padding: 2px var(--e10, 10px); border-radius: 999px; background: #f1f1f1; color: var(--gris); font-size: 13px; font-weight: 700; }

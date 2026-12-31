@@ -28,6 +28,8 @@ export interface AnalisisCoa {
   fecha_muestra: string | null;
   valores: Record<string, number | boolean>;
   creado_en: string;
+  /** Módulo de Calidad: un avance sin terminar y una versión ya corregida no entran al certificado. */
+  id?: string; corrige_id?: string | null; parcial?: boolean | null;
 }
 
 export type Dictamen = 'conforme' | 'aceptado' | 'fuera' | 'rechazo' | 'sin_dato' | 'informativo';
@@ -45,8 +47,12 @@ export interface Coa {
   observaciones: string[];
   /** Fase 2b: % de grano C-1, C-2, C-3 del control en planta y la clase que cumplen. */
   composicion: ComposicionCoa | null;
-  /** Ningún valor fuera de límite sin aceptar. */
+  /** Hay resultados conformes, ninguno fuera de límite sin aceptar y nada obligatorio pendiente. */
   conforme: boolean;
+  /** Parámetros obligatorios sin resultado o sin límite aprobado: no hay conformidad automática. Falta en certificados guardados antes. */
+  pendientes?: string[];
+  /** La plantilla autorizada no pide informe externo y no hay ninguno con resultados. */
+  externoNoExigido?: boolean;
 }
 
 const cifra = (n: number) => Number(n).toLocaleString('es-BO', { maximumFractionDigits: 3 });
@@ -91,7 +97,7 @@ const masReciente = (lista: AnalisisCoa[]) => [...lista].sort((a, b) => b.creado
  * Arma el certificado. Vale el último control en planta y, del laboratorio, el último informe
  * que trae cada parámetro (las aflatoxinas, por etapa si el producto lleva 3 muestras).
  */
-export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motivoLiberacion, composicion = null }: {
+export function armarCoa({ parametros, analisis: todos, muestreoEtapas, liberado, motivoLiberacion, composicion = null }: {
   parametros: Parametro[];
   analisis: AnalisisCoa[];
   muestreoEtapas: boolean;
@@ -101,10 +107,17 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
   composicion?: ComposicionCoa | null;
 }): Coa {
   const activos = parametros.filter((p) => p.activo).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+  const corregidos = new Set(todos.map((a) => a.corrige_id).filter(Boolean));
+  const analisis = todos.filter((a) => !a.parcial && !(a.id && corregidos.has(a.id)));
   const observaciones: string[] = [];
-  let conforme = true;
+  const pendientes: string[] = [];
+  let malo = false;
+  let resultados = 0;
   const anotar = (p: Parametro, v: unknown, d: Dictamen): number | null => {
-    if (d === 'rechazo' || d === 'fuera') conforme = false;
+    if (d === 'rechazo' || d === 'fuera') malo = true;
+    if (d === 'conforme' || d === 'aceptado') resultados += 1;
+    if (p.obligatorio && d === 'sin_dato') pendientes.push(`${p.nombre}: sin resultado`);
+    if (p.obligatorio && d === 'informativo') pendientes.push(`${p.nombre}: sin límite aprobado`);
     if (d !== 'aceptado') return null;
     const unidad = p.unidad ? ` ${p.unidad}` : '';
     const limite = p.tipo === 'si_no' ? `debe ser ${especificacionParametro(p)}` : `${especificacionParametro(p)}${unidad}`;
@@ -118,23 +131,28 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
   };
 
   // Control en planta: el último.
-  const deplanta = activos.filter((p) => p.momento === 'planta' && !p.clase_tamano);
   const ultimoPlanta = masReciente(analisis.filter((a) => a.tipo === 'planta'))[0];
+  const lab = masReciente(analisis.filter((a) => a.tipo === 'laboratorio'));
+  // Lo que hoy se mide en planta pero en ese lote solo consta en un informe anterior sigue bajo el informe que lo midió.
+  const soloEnInforme = new Set(activos.filter((p) => p.momento === 'planta' && !p.clase_tamano && valorDe(ultimoPlanta, p) === undefined && lab.some((a) => valorDe(a, p) !== undefined)).map((p) => p.id));
+  const deplanta = activos.filter((p) => p.momento === 'planta' && !p.clase_tamano && !soloEnInforme.has(p.id));
   const planta = deplanta.length && ultimoPlanta
     ? { fecha: ultimoPlanta.fecha_muestra ?? ultimoPlanta.creado_en.slice(0, 10), filas: deplanta.map((p) => fila(p, ultimoPlanta)) }
     : null;
+  if (!planta) deplanta.forEach((p) => anotar(p, undefined, 'sin_dato'));
 
   // Laboratorio: por parámetro, el último informe que lo trae.
-  const lab = masReciente(analisis.filter((a) => a.tipo === 'laboratorio'));
   const usados = new Set<AnalisisCoa>();
-  const delLab = activos.filter((p) => p.momento === 'laboratorio' && !(muestreoEtapas && esAflatoxina(p)));
+  const delLab = activos.filter((p) => (p.momento === 'laboratorio' || soloEnInforme.has(p.id)) && !(muestreoEtapas && esAflatoxina(p)));
   const filasLab = delLab.map((p) => {
     const a = lab.find((x) => valorDe(x, p) !== undefined);
     if (a) usados.add(a);
     return fila(p, a);
   });
   const fuentes = [...usados].map((a) => [a.laboratorio, a.numero_informe ? `informe ${a.numero_informe}` : null].filter(Boolean).join(' · ')).filter(Boolean);
-  const laboratorio = filasLab.length && lab.length ? { fuente: [...new Set(fuentes)].join('; '), filas: filasLab } : null;
+  // Un informe sin resultados no es un informe: si la plantilla no lo exige, no se muestra una tabla vacía como respaldo.
+  const externoExigido = muestreoEtapas || activos.some((p) => p.momento === 'laboratorio' && p.obligatorio);
+  const laboratorio = filasLab.length && (usados.size > 0 || (externoExigido && lab.length > 0)) ? { fuente: [...new Set(fuentes)].join('; '), filas: filasLab } : null;
 
   // Aflatoxinas en 3 muestras: la última de cada etapa.
   let aflatoxinas: Coa['aflatoxinas'] = null;
@@ -158,11 +176,11 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
     if (liberado) {
       observaciones.push(`Composición por tamaño ${composicion.clases.length ? `cumple ${composicion.clases.join(', ')}` : 'fuera de las presentaciones de la ficha'}; liberado como ${composicion.clase}${motivoLiberacion ? ` («${motivoLiberacion}»)` : ''}.`);
     } else {
-      conforme = false;
+      malo = true;
     }
   }
 
-  return { planta, laboratorio, aflatoxinas, composicion, observaciones, conforme };
+  return { planta, laboratorio, aflatoxinas, composicion, observaciones, pendientes, conforme: !malo && pendientes.length === 0 && resultados > 0, externoNoExigido: !externoExigido && !laboratorio };
 }
 
 /** Lo que necesita la hoja impresa del COA (panel y cliente). */

@@ -29,7 +29,7 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
 
   const [{ data: parametros }, { data: analisis }, { data: cambios }, { data: numero }, { data: fichas }, { data: exportador }] = await Promise.all([
     supabase.from('parametros_analisis').select('*').eq('producto_id', plantillaId),
-    supabase.from('analisis_lote').select('tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, creado_en').eq('lote_id', loteId),
+    supabase.from('analisis_lote').select('*').eq('lote_id', loteId),
     supabase.from('cambios_estado_lote').select('creado_en, motivo, estado_nuevo, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre)')
       .eq('lote_id', loteId).eq('estado_nuevo', 'liberado').order('creado_en', { ascending: false }).limit(1),
     supabase.from('coa_lotes').select('numero, emitido_en').eq('lote_id', loteId).maybeSingle(),
@@ -43,7 +43,7 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
     const ids = ((origenes ?? []) as { id: string }[]).map((o) => o.id);
     if (ids.length) {
       const { data: delSilo } = await supabase.from('analisis_lote')
-        .select('tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, creado_en').in('lote_id', ids);
+        .select('*').in('lote_id', ids);
       listaAnalisis = (delSilo ?? []) as AnalisisCoa[];
     }
   }
@@ -84,6 +84,13 @@ function estable(x: unknown): unknown {
 }
 const igual = (a: unknown, b: unknown) => JSON.stringify(estable(JSON.parse(JSON.stringify(a)))) === JSON.stringify(estable(JSON.parse(JSON.stringify(b))));
 
+/** Un certificado guardado antes del módulo de Calidad no trae lo pendiente: no cuenta como un cambio de los análisis. */
+function comoGuardado(datos: DatosHojaCoa, guardado: DatosHojaCoa): DatosHojaCoa {
+  if (guardado.coa.pendientes) return datos;
+  const { pendientes: _p, externoNoExigido: _e, ...coa } = datos.coa;
+  return { ...datos, coa: { ...coa, conforme: guardado.coa.conforme, laboratorio: coa.laboratorio ?? guardado.coa.laboratorio } };
+}
+
 /**
  * Producción fase 3 (control «Certificado congelado»): el certificado de un lote liberado queda guardado tal como se
  * emitió la primera vez que se abre. Si después cambian los análisis, se muestra lo guardado y la página lo avisa.
@@ -95,5 +102,5 @@ async function congelar(supabase: Cliente, loteId: string, datos: DatosHojaCoa):
   if (error) return datos;
   const r = data as { estado?: string; contenido?: DatosHojaCoa; congelado_en?: string } | null;
   if (r?.estado !== 'congelado' || !r.contenido) return datos;
-  return { ...r.contenido, congeladoEn: r.congelado_en ?? null, cambiosPosteriores: !igual(r.contenido, datos) };
+  return { ...r.contenido, congeladoEn: r.congelado_en ?? null, cambiosPosteriores: !igual(r.contenido, comoGuardado(datos, r.contenido)) };
 }

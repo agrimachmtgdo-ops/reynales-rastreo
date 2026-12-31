@@ -1,6 +1,7 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import type { Parametro } from '@/lib/calidad';
+import { vigentes } from '@/lib/calidadOperativa';
 import { lotesPropios } from '@/lib/calidadSalidasServidor';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -36,7 +37,7 @@ export interface Requisito { requisito: string; cumple: boolean; exige_motivo: b
 export async function cargarCalidad(supabase: Cliente, loteId: string, productoId: string) {
   const selPruebas = 'id, lote_id, resultado, fotos, nota, creado_en, usuario:usuarios!pruebas_rojo_fenol_registrado_por_fkey(nombre)';
   const selAnalisis = 'id, lote_id, tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, fuera_limite, fuera_rechazo, archivos, nota, creado_en, usuario:usuarios!analisis_lote_registrado_por_fkey(nombre)';
-  const [{ data: parametros }, { data: cambios }, { data: requisitos }, { data: origenesDatos }, propios] = await Promise.all([
+  const [{ data: parametros }, { data: cambios }, { data: requisitos }, { data: origenesDatos }, propios, ficha] = await Promise.all([
     supabase.from('parametros_analisis').select('*').eq('producto_id', productoId).order('orden').order('nombre'),
     supabase.from('cambios_estado_lote').select('id, estado_anterior, estado_nuevo, motivo, automatico, creado_en, tipo, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre), producto_anterior:productos!cambios_estado_lote_producto_anterior_id_fkey(nombre), producto_nuevo:productos!cambios_estado_lote_producto_nuevo_id_fkey(nombre)')
       .eq('lote_id', loteId).order('creado_en', { ascending: false }),
@@ -45,20 +46,26 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
     supabase.rpc('origenes_silo_lote', { p_lote: loteId }),
     // Si quien mira trabajó en este lote, no lo libera: se avisa antes de pulsar.
     lotesPropios(supabase, [loteId]),
+    // Con el módulo de Calidad en la base, los registros se cargan allí y las versiones corregidas no se muestran aquí.
+    supabase.rpc('calidad_lote_ficha', { p_lote: loteId }),
   ]);
   const origenes = (origenesDatos ?? []) as OrigenSilo[];
   const codigoDe = new Map(origenes.map((o) => [o.id, o.codigo]));
+  const modulo = !ficha.error;
+  // Sin el módulo no se sabe si la plantilla exige informe externo: se muestra como siempre.
+  const externo = (ficha.data as { externo?: boolean } | null)?.externo ?? true;
+  const versiones = modulo ? ', corrige_id' : '';
   const ids = [loteId, ...origenes.map((o) => o.id)];
   const [{ data: pruebas }, { data: analisis }] = await Promise.all([
-    supabase.from('pruebas_rojo_fenol').select(selPruebas).in('lote_id', ids).order('creado_en', { ascending: false }),
-    supabase.from('analisis_lote').select(selAnalisis).in('lote_id', ids).order('creado_en', { ascending: false }),
+    supabase.from('pruebas_rojo_fenol').select(`${selPruebas}${versiones}`).in('lote_id', ids).order('creado_en', { ascending: false }),
+    supabase.from('analisis_lote').select(`${selAnalisis}${versiones}${modulo ? ', parcial' : ''}`).in('lote_id', ids).order('creado_en', { ascending: false }),
   ]);
   const marcar = <T extends { lote_id?: string; origen?: string }>(x: T): T => {
     const origen = x.lote_id && x.lote_id !== loteId ? codigoDe.get(x.lote_id) : undefined;
     return origen ? { ...x, origen } : x;
   };
-  const listaPruebas = ((pruebas ?? []) as unknown as (PruebaRojoFenol & { lote_id: string })[]).map(marcar);
-  const listaAnalisis = ((analisis ?? []) as unknown as (AnalisisLote & { lote_id: string })[]).map(marcar);
+  const listaPruebas = vigentes((pruebas ?? []) as unknown as (PruebaRojoFenol & { lote_id: string; corrige_id?: string | null })[]).map(marcar);
+  const listaAnalisis = vigentes((analisis ?? []) as unknown as (AnalisisLote & { lote_id: string; corrige_id?: string | null; parcial?: boolean })[]).filter((a) => !a.parcial).map(marcar);
   const rutas = [...listaPruebas.flatMap((p) => p.fotos), ...listaAnalisis.flatMap((a) => a.archivos)];
   const enlaces = new Map<string, string>();
   if (rutas.length) {
@@ -73,6 +80,8 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
     requisitos: (requisitos ?? []) as Requisito[],
     origenes,
     propio: propios.get(loteId) ?? null,
+    modulo,
+    externo,
     enlaces,
   };
 }

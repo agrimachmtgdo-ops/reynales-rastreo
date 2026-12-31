@@ -135,8 +135,7 @@ export default async function PaginaExistencias({ searchParams }: { searchParams
                       {decide && parcial(l.impedimento) && propios.has(l.lote_id) ? <span className="exi-propio">{textoPropio(propios.get(l.lote_id)!)}</span> : decide && parcial(l.impedimento) ? (
                         <form action={liberarParte}><input type="hidden" name="id" value={l.lote_id} /><input type="hidden" name="volver" value={volver} />
                           <Confirmar texto="Liberar una parte" motivo titulo={`Liberar una parte de ${l.codigo}`} confirmar="Liberar la parte" detalle="Pide los mismos análisis que liberar el lote completo. El resto sigue retenido.">
-                            <label className="erp-campo">Cantidad que se libera ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label>
-                            {l.presentacion === 'granel' ? null : <label className="erp-campo">Nave<input name="nave" required maxLength={40} defaultValue={l.nave ?? ''} /></label>}</Confirmar></form>) : null}
+                            <label className="erp-campo">Cantidad que se libera ({nombreUnidad(l.presentacion)})<input name="cantidad" inputMode="decimal" required /></label></Confirmar></form>) : null}
                     </Menu></div></td>
                   </tr>
                 ))}

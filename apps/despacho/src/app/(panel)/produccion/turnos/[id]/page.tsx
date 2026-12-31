@@ -489,6 +489,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
         <div className="rv-acciones no-imprimir">
           <BotonImprimir texto="Imprimir parte" />
+          <Link href={`/calidad/proceso?turno=${t.id}`} className="boton secundario">Calidad</Link>
           {operacion === true && <Link href={`/produccion/operacion/${t.id}`} className="boton secundario">Ver operación</Link>}
           {correccion && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar corrección</Link>}
           {correccion && <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>}

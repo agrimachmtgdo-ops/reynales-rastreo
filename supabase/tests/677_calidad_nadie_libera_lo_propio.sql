@@ -27,7 +27,7 @@ begin
   insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave, turno_id, registrado_por)
     values (p_prod, p_codigo, public.erp__hoy() - 1, public.erp__hoy() + 60, 'saco_50', 'en_analisis', 'produccion', 100, 5000, 'Nave 1', p_turno, p_quien) returning id into v;
   insert into public.movimientos_lote (lote_id, tipo, unidades, kg, registrado_por) values (v, 'produccion', 100, 5000, p_quien);
-  insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (v, 'laboratorio', 'Laboratorio 677', 'INF-677', '{}');
+  perform pg_temp.respaldar(v);
   return v;
 end $$;
 select public.erp__hoy() - 1 as ayer \gset
@@ -58,10 +58,10 @@ reset role; rollback to base;
 
 -- b) Quien firmó o registró el envasado que alimenta el lote.
 insert into public.silos (codigo, nombre) values ('S677', 'Silo 677') returning id as silo \gset
-insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, registrado_por) values (:'prod', 'P677-E', public.erp__hoy(), public.erp__hoy() + 60, 'saco_50', 'en_analisis', 'produccion', 10, 500, :'gua') returning id as le \gset
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'le', 'laboratorio', 'Laboratorio 677', 'INF-677', '{}');
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave, registrado_por) values (:'prod', 'P677-E', public.erp__hoy(), public.erp__hoy() + 60, 'saco_50', 'en_analisis', 'produccion', 10, 500, 'Nave 1', :'gua') returning id as le \gset
 insert into public.envasados_silo (uid, silo_id, linea_id, producto_id, presentacion, unidades, kg, envasado_en, jefe_id, registrado_por) values (gen_random_uuid(), :'silo', :'linea', :'prod', 'saco_50', 10, 500, now(), :'j3', :'alm') returning id as env1 \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg, envasado_silo_id, registrado_por) values (:'le', 'produccion', 10, 500, :'env1', :'gua');
+select pg_temp.respaldar(:'le');
 select format('select public.decidir_lote(%L, %L, null, %L)', :'le', 'liberar', 'Todo conforme') as liberar_e \gset
 set role authenticated; select pg_temp.como(:'log');
 select pg_temp.verificar(pg_temp.error_de(:'liberar_e') like '42501 Usted firmó su producción o envasado%', 'quien firmó el envasado con su PIN no lo libera');
@@ -115,7 +115,8 @@ set role authenticated; select pg_temp.como(:'pro');
 select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_lote_producido(%L)', jsonb_build_object('producto_id', :'prod', 'codigo', 'P677-I', 'fecha_produccion', :'ayer'::date, 'presentacion', 'saco_50', 'unidades', 10, 'inicial', true, 'nave', 'Nave 1'))) like '42501 Usted trabajó en la producción de ese producto%', 'no se da de alta como inventario inicial la producción propia');
 reset role; rollback to base;
 
--- f) Prueba de rojo fenol de quien produjo: levanta la retención, no libera.
+-- f) Prueba de rojo fenol de quien produjo: levanta la retención, no libera. Con el módulo de Calidad ninguna prueba levanta la retención: la resuelve Calidad.
+select to_regclass('public.calidad_desviaciones') is null as sin_modulo \gset
 update public.productos set control_rojo_fenol = true where id = :'prod';
 update public.lotes_producidos set estado = 'liberado' where id = :'lt';
 create function pg_temp.fenol(p_lote uuid, p_quien uuid, p_cruda uuid) returns text language plpgsql as $$
@@ -127,16 +128,16 @@ begin
   return (select estado from public.lotes_producidos where id = p_lote);
 end $$;
 savepoint fenol;
-select pg_temp.verificar(pg_temp.fenol(:'lt', :'pro', :'sup') = 'en_analisis', 'su prueba «Adecuado» deja el lote en análisis, no liberado');
+select pg_temp.verificar(pg_temp.fenol(:'lt', :'pro', :'sup') = case when :'sin_modulo' = 't' then 'en_analisis' else 'retenido' end, 'su prueba «Adecuado» no libera el lote');
 rollback to fenol;
-select pg_temp.verificar(pg_temp.fenol(:'lt', :'sup', :'pro') = 'liberado', 'la de otra persona lo devuelve a como estaba');
+select pg_temp.verificar(pg_temp.fenol(:'lt', :'sup', :'pro') = case when :'sin_modulo' = 't' then 'liberado' else 'retenido' end, 'la de otra persona lo devuelve a como estaba solo sin el módulo de Calidad');
 rollback to base;
 
 -- Los sacos heredan el dictamen del silo, salvo que lo haya dado quien los envasó.
 insert into public.silos (codigo, nombre) values ('S677', 'Silo 677') returning id as silo \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, silo_id, registrado_por) values (:'prod', 'P677-SILO', public.erp__hoy(), public.erp__hoy() + 60, 'granel', 'en_analisis', 'produccion', 5000, :'silo', :'pro') returning id as ls \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave, registrado_por) values (:'prod', 'P677-SACOS', public.erp__hoy(), public.erp__hoy() + 60, 'saco_50', 'en_analisis', 'produccion', 10, 500, 'Nave 1', :'alm') returning id as lsa \gset
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'ls', 'laboratorio', 'Laboratorio 677', 'INF-677', '{}');
+select pg_temp.respaldar(:'ls');
 insert into public.envasados_silo (uid, silo_id, linea_id, producto_id, presentacion, unidades, kg, envasado_en, registrado_por, detalle) values (gen_random_uuid(), :'silo', :'linea', :'prod', 'saco_50', 10, 500, now(), :'alm', jsonb_build_object('partes', jsonb_build_array(jsonb_build_object('lote_id', :'lsa', 'origen_id', :'ls')))) returning id as env1 \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg, envasado_silo_id, registrado_por) values (:'lsa', 'produccion', 10, 500, :'env1', :'alm');
 savepoint silo;
@@ -153,7 +154,7 @@ reset role; rollback to base;
 insert into public.silos (codigo, nombre) values ('H677', 'Silo HIS 677') returning id as sh \gset
 insert into public.motivos_planta (tipo, nombre, destino, silo_id, producto_id) values ('merma', 'Rechazo 677', 'his_ext', :'sh', :'prod');
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, silo_id, clase, turno_id) values (:'prod', 'P677-HIS', public.erp__hoy() - 1, public.erp__hoy() + 60, 'granel', 'en_analisis', 'produccion', 500, :'sh', 'subproducto', :'turno') returning id as lh \gset
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'lh', 'laboratorio', 'Laboratorio 677', 'INF-677', '{}');
+select pg_temp.respaldar(:'lh');
 set role authenticated; select pg_temp.como(:'cal');
 select pg_temp.verificar(pg_temp.error_de(format('select public.his_ext_dictaminar(%L, gen_random_uuid(), %L, %L)', :'lh', 'apto', 'Revisado y conforme')) like '42501 Usted fue jefe%nadie dictamina su propia producción%Persona Sup66%', 'el titular que fue jefe del turno no dictamina su HIS-EXT');
 select pg_temp.como(:'sup');

@@ -8,7 +8,10 @@ import CamposPersonal from '../CamposPersonal';
 import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura, guardarPersonalTurno } from '../acciones';
+import ExtrusorasTurno from '../ExtrusorasTurno';
+import { cargarExtrusoras, rojoFenolDelTurno } from '../extrusoras';
 import SeccionBorrador from '../SeccionBorrador';
+import Link from 'next/link';
 import TarjetaCancelar, { cargarCancelar } from '../TarjetaCancelar';
 import { ofreceCancelar } from '@/lib/turnoCancelar';
 import { cargarOperacion } from '../operacion/cargar';
@@ -95,9 +98,11 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
       );
     }
   }
+  // Arranque y parada de cada extrusora, a mano: con la operación de turno encendida se anotan en «Máquinas».
+  const [marcha, rojo] = await Promise.all([operacion ? null : cargarExtrusoras(supabase, id), permisos.registraLotes || t.estado !== 'abierto' ? null : rojoFenolDelTurno(supabase, id)]);
   const cv = await cargarCancelar(supabase, id, t.estado, permisos);
   const cancelar = ofreceCancelar(t.estado, cv) ? {
     tarjeta: sp.cancelar === '1' ? <TarjetaCancelar turnoId={id} nombre={`${t.linea?.nombre ?? ''} · ${t.turno?.nombre?.split(' - ')[0] ?? ''}`} fecha={t.fecha} v={cv} volver={`/planta/${id}`} registrado={`/planta/${id}#registrado`} abierto={t.estado === 'abierto'} /> : null,
   } : undefined;
-  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" operacion={operacion} ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
+  return <><AvisoLectura /><MarcoTurno datos={datos} cancelar={cancelar} activo="inicio" operacion={operacion} ok={sp.ok} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance} extra={<>{permisos.registraLotes && <p><Link className="boton secundario" href={`/calidad/proceso?turno=${id}`}>Registrar rojo fenol y controles</Link></p>}{rojo && <p><Link className="boton secundario" href={`/planta/${id}/rojo-fenol`}>Registrar rojo fenol</Link></p>}{marcha && <ExtrusorasTurno turnoId={id} v={marcha} edita={t.estado === 'abierto' || enCorreccion(t)} />}{seccionPersonal}{borrador?.aplica && <SeccionBorrador turnoId={id} b={borrador} abierta={t.estado !== 'abierto' && !borrador.guardado_en} />}{extra}</>} /></>;
 }

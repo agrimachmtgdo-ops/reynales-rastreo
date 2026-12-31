@@ -59,7 +59,7 @@ rollback to reglas;
 -- d) Ninguna excepción sustituye un requisito sanitario.
 select pg_temp.lote('P676-SIN', :'prod', 'en_analisis') as sin \gset
 set role authenticated; select pg_temp.como(:'alm');
-select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_pedir(%L, null, %L, %L)', :'a1', :'sin', 'Cliente esperando el camión')) like '%requisito sanitario obligatorio (Informe del laboratorio)%solo cubre la falta de dictamen%', 'sin informe del laboratorio no hay excepción');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_pedir(%L, null, %L, %L)', :'a1', :'sin', 'Cliente esperando el camión')) like '%requisito sanitario obligatorio (Informe %)%solo cubre la falta de dictamen%', 'sin informe del laboratorio no hay excepción');
 select pg_temp.verificar((select not admite_excepcion from public.calidad_lotes_por_cargar(:'a1') where lote_id = :'sin') and (select admite_excepcion from public.calidad_lotes_por_cargar(:'a1') where lote_id = :'ana'), 'la pantalla no la ofrece');
 select public.calidad_excepcion_pedir(:'a1', null, :'ana', 'Falta solo la firma del dictamen') as x1 \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_pedir(null, %L, %L, %L)', :'n1', :'loc', 'Cliente esperando en la puerta')) like '%está liberado%', 'un lote liberado no la necesita');
@@ -68,7 +68,7 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcio
 reset role; savepoint pedida;
 insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos, fuera_limite, creado_en) values (:'ana', 'laboratorio', 'Laboratorio 676', 'INF-676', '{}', '{Humedad}', clock_timestamp());
 set role authenticated; select pg_temp.como(:'ger');
-select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'dia')) like '%requisito sanitario obligatorio (Valores dentro de límite)%', 'con un valor fuera de límite Gerencia no la otorga');
+select pg_temp.verificar(pg_temp.error_de(format('select public.calidad_excepcion_decidir(%L, true, %L)', :'x1', :'dia')) like '%requisito sanitario obligatorio (Valores dentro de límite%', 'con un valor fuera de límite Gerencia no la otorga');
 select public.calidad_excepcion_decidir(:'x1', false, '{"motivo": "Un valor quedó fuera de límite"}');
 reset role; rollback to pedida;
 

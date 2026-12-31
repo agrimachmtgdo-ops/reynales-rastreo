@@ -1,4 +1,5 @@
 'use client';
+import CampoHora from '@/componentes/CampoHora';
 import { useEffect, useMemo, useState } from 'react';
 import { numeroHorometro } from '@/lib/turnos';
 import { horasEntre } from '@/lib/origenProduccion';
@@ -197,7 +198,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>
                 <label>La línea corrió desde
                   {/* Solo se envía si se cambió: sin cambio, el turno cuenta desde la apertura real. */}
-                  <input name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} type="time" value={marcha} onChange={(e) => setMarcha(e.target.value)} />
+                  <CampoHora name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} value={marcha} onChange={setMarcha} />
                 </label>
                 <small>La producción estimada y el máximo del horómetro cuentan desde esta hora.</small>
               </details>
@@ -217,8 +218,8 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
                 <div role="row" key={e.id} className={`pt-fila${mal ? ' mal' : ''}`}>
                   <strong role="cell">{e.nombre}</strong>
                   <span role="cell" data-etiqueta="Arranque y parada" className="pt-arranque">
-                    <label>Arranque <input name={`arranque_${e.id}`} type="time" aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} readOnly={!!e.medido} value={arranque[e.id] ?? ''} onChange={(ev) => setArranque({ ...arranque, [e.id]: ev.target.value })} /></label>
-                    <label>Parada <input name={`parada_${e.id}`} type="time" aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} readOnly={!!e.medido} value={parada[e.id] ?? ''} onChange={(ev) => setParada({ ...parada, [e.id]: ev.target.value })} /></label>
+                    <label>Arranque <CampoHora name={`arranque_${e.id}`} aria-label={`${e.nombre}: hora de arranque`} required={!!parada[e.id]} readOnly={!!e.medido} value={arranque[e.id] ?? ''} onChange={(h) => setArranque({ ...arranque, [e.id]: h })} /></label>
+                    <label>Parada <CampoHora name={`parada_${e.id}`} aria-label={`${e.nombre}: hora de parada`} required={!!arranque[e.id]} readOnly={!!e.medido} value={parada[e.id] ?? ''} onChange={(h) => setParada({ ...parada, [e.id]: h })} /></label>
                     {entre != null && <small>Entre ambas: {horasT(entre)} h</small>}
                   </span>
                   <span role="cell" data-etiqueta="Horas efectivas">
@@ -241,7 +242,7 @@ export default function CierreVivo({ datos, onBloqueo, aditivos, enProceso, nove
               <details className="pt-marcha" open={marcha !== horaLaPaz(datos.desde) || undefined}>
                 <summary>¿La línea arrancó a otra hora que las {horaLaPaz(datos.desde)}?</summary>
                 <label>La línea corrió desde
-                  <input name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} type="time" value={marcha} onChange={(e) => setMarcha(e.target.value)} />
+                  <CampoHora name={marcha !== horaLaPaz(datos.desde) ? 'marcha_desde' : undefined} value={marcha} onChange={setMarcha} />
                 </label>
                 <small>El máximo de horas cuenta desde esta hora.</small>
               </details>

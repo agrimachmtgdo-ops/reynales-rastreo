@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SELECT_RECEPCION, esMateriaPrima, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, placaTexto, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, esMateriaPrima, espera, esperaCalidad, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, placaTexto, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { faltaFotoBoleta } from '@/lib/boletaRecepcion';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 import ComprasErp, { PestanasRecepciones, contarPorLlegar } from './ComprasErp';
@@ -119,7 +119,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
       )}
       {porLlegar !== null && <div className="erp erp-incrustado"><PestanasRecepciones vista="soya" porLlegar={porLlegar} /></div>}
 
-      {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {placaTexto(nueva.placa)} quedó en planta con {kg(nueva.bruto_kg)}. Cuando salga vacío, use «Pesar salida».</div>}
+      {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {placaTexto(nueva.placa)} quedó en planta con {kg(nueva.bruto_kg)}. {esperaCalidad(nueva) ? 'Falta la evaluación de Calidad antes de descargar.' : 'Cuando salga vacío, use «Pesar salida».'}</div>}
       {enPlanta.length > 0 && (
         <section className="rp-cola" aria-labelledby="rp-cola-titulo">
           <h2 id="rp-cola-titulo">Camiones en planta · falta la tara <span className="rp-pildora oro">{enPlanta.length}</span></h2>
@@ -128,12 +128,13 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               const entrada = r.entrada_en ?? r.fecha;
               return (
                 <li key={r.id}>
-                  <div><strong>{placaTexto(r.placa)}</strong><small>{origenRecepcion(r)}</small></div>
-                  <div><small>Entró {fechaHora(entrada).slice(6)}</small><span>{kg(r.bruto_kg)} bruto · {r.silo?.codigo}</span></div>
+                  <div><strong>{placaTexto(r.placa)}</strong><small>{origenRecepcion(r)}{esperaCalidad(r) ? ' · Falta Calidad: no descarga' : ''}</small></div>
+                  <div><small>Entró {fechaHora(entrada)}</small><span>{kg(r.bruto_kg)} bruto · {r.silo?.codigo}</span></div>
                   <div className="rp-cola-espera"><small>En planta</small><strong>{espera(entrada)}</strong></div>
                   <div className="rp-cola-acciones">
                     <Link href={`/produccion/recepciones/${r.id}`} className="boton secundario boton-chico">Ver</Link>
-                    {permisos.registraRecepciones && <Link href={`/produccion/recepciones/${r.id}/salida`} className="boton boton-chico">Pesar salida</Link>}
+                    {esMateriaPrima(r.tipo) && <Link href={`/calidad/recepcion?r=${r.id}`} className={`boton boton-chico${esperaCalidad(r) ? '' : ' secundario'}`}>{esperaCalidad(r) ? 'Evaluar' : 'Calidad'}</Link>}
+                    {permisos.registraRecepciones && !esperaCalidad(r) && <Link href={`/produccion/recepciones/${r.id}/salida`} className="boton boton-chico">Pesar salida</Link>}
                   </div>
                 </li>
               );

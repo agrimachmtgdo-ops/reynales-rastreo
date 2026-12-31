@@ -1,0 +1,15 @@
+/* Arranque y parada de las extrusoras: solo disposición y tamaño táctil. */
+.ex { display: grid; gap: 10px; min-width: 0; }
+.ex h2 { margin: 0; font-size: 16px; }
+.ex .ayuda { margin: 0; }
+.ex > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ex > ul > li { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--c-linea, #e6dccb); border-radius: 8px; }
+.ex-cabeza { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.ex-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 0; }
+.ex-form label { flex: 1 1 140px; min-width: 0; margin: 0; }
+.ex :is(.ex-form input:not([type="hidden"]), .boton) { width: 100%; min-height: 44px; }
+.ex .boton { width: auto; }
+.ex details > * + * { margin-top: 10px; }
+.ex details { margin: 0; padding: 0; }
+.ex summary { display: flex; align-items: center; min-height: 44px; margin: 0; font-weight: 600; color: var(--c-oscuro, #006b2d); cursor: pointer; }
+.ex ol { margin: 0; padding-left: 20px; font-size: 13.5px; color: var(--c-suave, #6b5a4a); }

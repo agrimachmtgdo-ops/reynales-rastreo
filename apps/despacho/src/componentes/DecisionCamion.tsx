@@ -10,11 +10,13 @@ const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
  * camiones que entraron sin decisión, en la salida.
  */
 export default function DecisionCamion({
-  decision, onDecision, problemas, autorizan, autoriza, onAutoriza, motivo, onMotivo, textoAceptar, textoRechazar,
+  decision, onDecision, problemas, autorizan, autoriza, onAutoriza, motivo, onMotivo, textoAceptar, textoRechazar, sinAutoriza = false,
 }: {
   decision: Decision; onDecision: (d: Decision) => void; problemas: string[]; autorizan: Autoriza[];
   autoriza: string; onAutoriza: (v: string) => void; motivo: string; onMotivo: (v: string) => void;
   textoAceptar: string; textoRechazar: string;
+  /** En la vista de Calidad decide quien está conectado: no se elige a otra persona. */
+  sinAutoriza?: boolean;
 }) {
   const rechaza = decision === 'rechazar';
   return (
@@ -35,11 +37,11 @@ export default function DecisionCamion({
       </div>
       {(decision === 'condicion' || rechaza) && (
         <div className="rp-fila rp-condicion">
-          <label className="rp-campo"><span>Autoriza <Req /></span>
+          {!sinAutoriza && <label className="rp-campo"><span>Autoriza <Req /></span>
             <select name="autoriza" required aria-required="true" value={autoriza} onChange={(e) => onAutoriza(e.target.value)}>
               <option value="">— Elija —</option>
               {autorizan.map((u) => <option key={u.id} value={u.id}>{u.nombre} · {u.perfil}</option>)}
-            </select></label>
+            </select></label>}
           <label className="rp-campo rp-crece"><span>Motivo o acuerdo con el proveedor <Req /></span>
             <input name="motivo" required minLength={5} maxLength={500} value={motivo} onChange={(e) => onMotivo(e.target.value)}
               placeholder={rechaza ? 'Ej. Gorgojo vivo en la muestra' : 'Ej. Dañado 27 % (máx. 25): se acepta para industria con castigo pactado'} /></label>

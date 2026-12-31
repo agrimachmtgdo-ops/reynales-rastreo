@@ -1,6 +1,6 @@
 /**
  * Menú del ERP por módulos (F1, arquitectura aprobada como base de diseño el 2026-12-22; diseño Subframe «F1 · 01 a 12»).
- * Nueve módulos: Inicio, Comercial y Ventas, Planificación, Compras y Acopio, Planta y Producción, Calidad y Almacenes,
+ * Diez módulos: Inicio, Comercial y Ventas, Planificación, Compras y Acopio, Planta y Producción, Calidad, Almacenes,
  * Logística, Despacho y Rastreo, Finanzas e Informes y Administración.
  *
  * Reglas:
@@ -136,9 +136,18 @@ const DEFINICION: DefGrupo[] = [
     { href: '/produccion/balance', modulo: 'planta', texto: 'Balance', icono: 'balance', claves: 'balance oficial merma rendimiento', ver: todo },
     { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', claves: 'maquinas equipos', ver: (p) => p.veBalance },
   ] },
-  { titulo: 'Calidad y Almacenes', icono: 'almacen', enlaces: [
-    { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepción y báscula', corto: 'Recepción', icono: 'recepciones', claves: 'pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+  { titulo: 'Calidad', icono: 'firmas', enlaces: [
+    { href: '/calidad/recepcion', modulo: 'planta', texto: 'Calidad de planta', corto: 'Calidad', icono: 'firmas', claves: 'rojo fenol muestra analisis certificado coa liberar retener desviacion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen'),
+      sub: [
+        { href: '/calidad/recepcion', texto: 'Recepción', claves: 'camion muestra olor insectos', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/proceso', texto: 'Control en proceso', claves: 'rojo fenol extrusora seleccion', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/terminado', texto: 'Producto terminado', claves: 'analisis informe dictamen', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+        { href: '/calidad/historial', texto: 'Historial y certificados', claves: 'coa correcciones', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen') },
+      ] },
     { href: '/acopio/calidad', modulo: 'acopio', texto: 'Calidad de acopio', corto: 'Calidad', icono: 'firmas', claves: 'humedad aflatoxina mani', ver: veAcopio },
+  ] },
+  { titulo: 'Almacenes', icono: 'almacen', enlaces: [
+    { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepción y báscula', corto: 'Recepción', icono: 'recepciones', claves: 'pesaje soya materia prima entrada', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     { href: '/acopio/microlotes', modulo: 'acopio', texto: 'Microlotes', icono: 'lotes', claves: 'mani liberar retener', ver: veAcopio },
     { href: '/almacen/existencias', texto: 'Existencias', icono: 'lotes', claves: 'inventario stock saldo granel envasado nave sector silo disponible', ver: deAlmacen,
       sub: [

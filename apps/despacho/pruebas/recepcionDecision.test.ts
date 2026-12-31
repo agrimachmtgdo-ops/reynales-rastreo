@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionVigente, faltaParaDescargar } from '../src/lib/recepciones.ts';
+import { decisionVigente, esperaCalidad, faltaParaDescargar } from '../src/lib/recepciones.ts';
 import { autorizaDecisionRecepcion, textoProblemasGuardados, textoRechazo } from '../src/lib/recepciones.ts';
 
 test('sin decisión ni silo: falta todo para descargar', () => {
@@ -38,4 +38,13 @@ test('ficha: el rechazo dice cuándo se decidió', () => {
   assert.equal(textoRechazo('cambio', true), 'Rechazado al cambiar la decisión, con el camión ya en el silo');
   assert.equal(textoRechazo('salida', true), 'Rechazado en la salida');
   assert.deepEqual(textoProblemasGuardados([{ tipo: 'insectos' }, { tipo: 'olor', olor: 'moho' }]), ['insectos vivos', 'olor a moho']);
+});
+
+test('una sola evaluación: si queda para Calidad, Báscula no decide y el camión espera', () => {
+  assert.deepEqual(faltaParaDescargar({ decision: '', autoriza: '', motivo: '', silo: true, evaluaCalidad: true }), []);
+  assert.deepEqual(faltaParaDescargar({ decision: '', autoriza: '', motivo: '', silo: false, evaluaCalidad: true }), ['silo']);
+  assert.equal(esperaCalidad({ evalua_calidad: true, decision: null, estado: 'en_planta' }), true);
+  assert.equal(esperaCalidad({ evalua_calidad: true, decision: 'aceptada', estado: 'en_planta' }), false);
+  // Camiones de antes y los que evaluó Báscula: siguen su camino de siempre.
+  assert.equal(esperaCalidad({ decision: null, estado: 'en_planta' }), false);
 });

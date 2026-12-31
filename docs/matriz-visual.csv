@@ -31,6 +31,11 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /almacen/movimientos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /almacen/precintos;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /almacen/salidas;Logística, Despacho y Rastreo;Sí;Sí;Sí;Sí;Sí;;
+/calidad;Calidad y Almacenes;No aplica;Sí;Sí;Sí;Sí;"Redirección: lleva a /calidad/recepcion.";
+/calidad/historial;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/calidad/proceso;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/calidad/recepcion;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
+/calidad/terminado;Calidad y Almacenes;Sí;Sí;Sí;Sí;Sí;;
 /catalogos;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/alarmas;Administración;Sí;Sí;Sí;Sí;Sí;;
 /catalogos/cuentas-bancarias;Finanzas;Sí;Sí;Sí;Sí;Sí;;
@@ -178,6 +183,7 @@ Ruta;Módulo;Identidad aplicada;1366 px;1024 px;768 px;390 px;Excepción;Pendien
 /planta/[id]/cerrar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/envasar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/registrar;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
+/planta/[id]/rojo-fenol;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/[id]/transferir;Operación de turnos;Sí;Sí;Sí;Sí;Sí;;
 /planta/envasar-silo;Operación de turnos;Sí;Sí;Sí;Sí;Sí;"Se revisó con el turno abierto y la cuenta de operario; otras cuentas pasan a Turnos o Envasado.";
 /porteria;Portería;Sí;Sí;Sí;Sí;Sí;;

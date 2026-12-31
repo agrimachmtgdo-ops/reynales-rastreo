@@ -28,7 +28,7 @@ set local session_replication_role = replica; update public.turnos_planta set je
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos, nave, turno_id)
   values (:'prod', 'P694-T', public.erp__hoy() - 1, public.erp__hoy() + 60, 'saco_50', 'en_analisis', 'produccion', 100, 5000, 'Nave 1', :'turno') returning id as lt \gset
 insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'lt', 'produccion', 100, 5000);
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'lt', 'laboratorio', 'Laboratorio 694', 'INF-694', '{}');
+select pg_temp.respaldar(:'lt');
 select format('select public.decidir_lote(%L, %L, null, %L)', :'lt', 'liberar', 'Todo conforme') as liberar \gset
 select pg_temp.como(null);
 savepoint base;
@@ -105,7 +105,7 @@ insert into public.calidad_autorizados (usuario_id, cargo, motivo) values (:'sup
 set role authenticated; select pg_temp.como(:'pro');
 select public.registrar_lote_producido(jsonb_build_object('producto_id', :'prod', 'codigo', 'P694-I', 'fecha_produccion', :'antes'::date, 'presentacion', 'saco_50', 'unidades', 10, 'inicial', true, 'nave', 'Nave 1')) as li \gset
 reset role;
-insert into public.analisis_lote (lote_id, tipo, laboratorio, numero_informe, archivos) values (:'li', 'laboratorio', 'Laboratorio 694', 'INF-694-I', '{}');
+select pg_temp.respaldar(:'li');
 select format('select public.decidir_lote(%L, %L, null, %L)', :'li', 'liberar', 'Informe conforme') as liberar_i \gset
 select pg_temp.verificar((select estado = 'en_analisis' and saldo_kg = 500 from public.lotes_producidos where id = :'li'), 'el inventario inicial entra con su saldo y en análisis');
 set role authenticated;

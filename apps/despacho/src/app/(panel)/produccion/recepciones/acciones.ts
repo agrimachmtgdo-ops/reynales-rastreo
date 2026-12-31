@@ -40,6 +40,8 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   const mp = esMateriaPrima(tipo);
   const plataforma = texto(f, 'pesaje') === 'plataforma';
   const bruto = leerKg(texto(f, 'bruto_kg') ?? '');
+  // Báscula solo pesa y deja la muestra y la decisión para Calidad: es la única evaluación de ese camión.
+  const paraCalidad = mp && !plataforma && texto(f, 'evalua_calidad') === '1';
   const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
   if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el tipo de producto.');
   if (!texto(f, 'proveedor_id')) return falta('proveedor_id', 'Elija el proveedor.');
@@ -78,7 +80,7 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   }
   const fijos: Record<string, number | null> = {};
   const calidad: Record<string, number> = {};
-  for (const r of rubros) {
+  for (const r of paraCalidad ? [] : rubros) {
     const campo = esRubroFijo(r.rubro) ? `${r.rubro}_pct` : `calidad_${r.rubro}`;
     const v = decimal(f, campo);
     const e = errorRubro(r, v);
@@ -88,9 +90,12 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   }
   const olor = texto(f, 'olor');
   const insectos = texto(f, 'insectos_vivos');
+  // Ninguna respuesta se da por hecha: «normal» y «sin insectos» los dice quien tomó la muestra.
+  if (mp && !paraCalidad && !['normal', 'moho', 'otro'].includes(olor ?? '')) return falta('olor', 'Responda cómo es el olor de la muestra.');
+  if (mp && !paraCalidad && !['true', 'false'].includes(insectos ?? '')) return falta('insectos_vivos', 'Responda si hay insectos vivos.');
   // C2 · Materia prima: la decisión se toma antes de descargar. Rechazado: no se pide silo.
-  const decision = mp ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
-  if (mp && !decision) return falta('decision', plataforma ? 'Elija qué hacer con la entrega: aceptar, aceptar con condición o rechazar.' : 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
+  const decision = mp && !paraCalidad ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
+  if (mp && !paraCalidad && !decision) return falta('decision', plataforma ? 'Elija qué hacer con la entrega: aceptar, aceptar con condición o rechazar.' : 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
   if (decision === 'condicion' || decision === 'rechazar') {
     if (!texto(f, 'autoriza')) return falta('autoriza', 'Elija quién autoriza.');
     const m = texto(f, 'motivo');
@@ -114,7 +119,7 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
       ...(texto(f, 'clase_id') ? { clase_id: texto(f, 'clase_id') } : {}),
       ...(Object.keys(calidad).length ? { calidad } : {}),
       ...(decision ? { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') } : {}),
-      ...(mp ? { olor: olor ?? 'normal', insectos_vivos: insectos === 'true' } : {}),
+      ...(paraCalidad ? { evalua_calidad: true } : mp ? { olor, insectos_vivos: insectos === 'true' } : {}),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };

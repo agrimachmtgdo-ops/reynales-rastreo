@@ -65,6 +65,8 @@ export interface Recepcion {
   castigos?: Partial<Record<string, number>> | null;
   problemas?: { tipo: string; rubro?: string; olor?: string }[] | null;
   decision?: 'aceptada' | 'condicion' | 'rechazada' | null;
+  /** Báscula dejó la muestra y la decisión para Calidad: sin ella el camión no descarga ni sale. */
+  evalua_calidad?: boolean;
   decision_motivo?: string | null;
   decision_autoriza?: string | null;
   /** C2 · Cuándo y dónde se tomó la decisión: «entrada» (antes de descargar) o «salida» (camiones antiguos). */
@@ -490,8 +492,12 @@ export function decisionVigente(decision: DecisionCamion, problemas: string[]): 
   return decision === 'aceptar' && problemas.length > 0 ? '' : decision;
 }
 
+/** Camión que espera la única evaluación, la de Calidad. */
+export const esperaCalidad = (r: Pick<Recepcion, 'evalua_calidad' | 'decision' | 'estado'>) => !!r.evalua_calidad && !r.decision && r.estado === 'en_planta';
+
 /** Lo que falta para autorizar la descarga (o para registrar el rechazo), en el orden de la pantalla. */
-export function faltaParaDescargar(d: { decision: DecisionCamion; autoriza: string; motivo: string; silo: boolean }): string[] {
+export function faltaParaDescargar(d: { decision: DecisionCamion; autoriza: string; motivo: string; silo: boolean; evaluaCalidad?: boolean }): string[] {
+  if (d.evaluaCalidad) return d.silo ? [] : ['silo'];
   const out: string[] = [];
   if (d.decision === '') out.push('decisión');
   if (d.decision === 'condicion' || d.decision === 'rechazar') {

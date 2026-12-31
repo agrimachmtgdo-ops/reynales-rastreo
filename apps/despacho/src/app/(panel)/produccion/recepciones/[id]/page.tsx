@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { autorizaDecisionRecepcion, COLUMNA_RUBRO, esMateriaPrima, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, placaTexto, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
+import { autorizaDecisionRecepcion, COLUMNA_RUBRO, esMateriaPrima, esperaCalidad, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, placaTexto, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { anularRecepcion, cambiarDecision, guardarFotoBoleta, rechazarAditivo } from '../acciones';
@@ -82,12 +82,14 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <p className="rp-bajada">{r.producto?.nombre} · {r.proveedor?.nombre} · {formatoHora(r.fecha)}</p>
         </div>
         <div className="rp-acciones no-imprimir">
-          {abierta && !anulada && permisos.registraRecepciones && <Link className="boton" href={`/produccion/recepciones/${r.id}/salida`}>Pesar salida</Link>}
+          {!aditivo && !anulada && <Link className="boton secundario" href={`/calidad/recepcion?r=${r.id}`}>Calidad</Link>}
+          {abierta && !anulada && !esperaCalidad(r) && permisos.registraRecepciones && <Link className="boton" href={`/produccion/recepciones/${r.id}/salida`}>Pesar salida</Link>}
           {permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>
       </div>
       {abierta && !anulada && <div role="status" className="rp-aviso">En planta desde hace {espera(entrada)}: falta pesar la tara. El lote se crea al cerrar la salida.
-        {r.decision ? ` Decisión antes de descargar: ${NOMBRE_DECISION[r.decision]}.` : esMateriaPrima(r.tipo) ? ' Entró sin decisión: se decide en la salida.' : ''}</div>}
+        {r.decision ? ` Decisión antes de descargar: ${NOMBRE_DECISION[r.decision]}.` : esMateriaPrima(r.tipo) && !r.evalua_calidad ? ' Entró sin decisión: se decide en la salida.' : ''}</div>}
+      {!anulada && esperaCalidad(r) && <div role="status" className="rp-aviso">Falta la evaluación de Calidad: el camión todavía no puede descargar ni salir. <Link href={`/calidad/recepcion?r=${r.id}`}>Evaluar la muestra ›</Link></div>}
       {nueva && !anulada && !abierta && <div role="status" className="mensaje-ok">Recepción cerrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}{aditivo ? ' en cuarentena. Registre su análisis para liberarlo.' : '.'}</div>}
       {rechazada && <div className="mensaje-error">{textoRechazo(r.decision_momento, !!r.silo_id)}{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.{r.decision_momento === 'cambio' && r.silo_id ? ' Si el camión ya descargó, debe volver a cargar el grano antes de salir.' : ''}</div>}
       {abierta && !anulada && esMateriaPrima(r.tipo) && r.decision && autorizaDecisionRecepcion(normalizarPerfiles(perfiles)) && (

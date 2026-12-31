@@ -1,3 +1,5 @@
+import { cargarExtrusoras } from '../../extrusoras';
+import { marchaParaCierre } from '@/lib/extrusorasTurno';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -102,8 +104,9 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const manual = harina && faltantes?.aplica === true;
   const anotadas = new Map(((hAnot ?? []) as { equipo_id: string; horas: number }[]).map((x) => [x.equipo_id, Number(x.horas)]));
   const medicion = new Map(((med ?? []) as MedicionTurno[]).map((m) => [m.equipo_id, m]));
+  const marcha = manual && !operacion ? await cargarExtrusoras(supabase, id) : null;
   const equiposHoras = manual ? ((equC ?? []) as { id: string; nombre: string; capacidad_kg_h: number | null; potencia_kw: number | null }[]).map((e) => ({
-    id: e.id, nombre: e.nombre, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null, horas: anotadas.get(e.id) ?? null, ...(operacion && !anotadas.has(e.id) ? relojParaCierre(operacion.marcha, e.id, ahora) : null),
+    id: e.id, nombre: e.nombre, capacidad_kg_h: Number(e.capacidad_kg_h ?? 0), potencia_kw: e.potencia_kw != null ? Number(e.potencia_kw) : null, horas: anotadas.get(e.id) ?? null, ...(operacion && !anotadas.has(e.id) ? relojParaCierre(operacion.marcha, e.id, ahora) : null), ...(anotadas.has(e.id) ? null : marchaParaCierre(marcha, e.id)),
     ...medidoParaCierre(medicion.get(e.id)),
   })) : [];
   const faltanAditivos = manual ? (faltantes?.aditivos ?? []).map((a) => (linea ? a.producto : `${a.producto} (${a.codigo})`)) : [];
