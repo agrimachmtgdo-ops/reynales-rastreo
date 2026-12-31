@@ -14,7 +14,7 @@ export default async function PestanasLotes({ activa }: { activa: Pestana }) {
     <nav className="pestanas pestanas-lotes no-imprimir" aria-label="Secciones de Lotes">
       {pestana('inventario', '/lotes', 'Inventario')}
       {pestana('resumen', '/lotes/resumen', 'Resumen por producto')}
-      {pestana('movimientos', '/lotes/movimientos', 'Kardex')}
+      {pestana('movimientos', '/lotes/movimientos/general', 'Kardex')}
       {pestana('ajustes', '/lotes/ajustes', `Por aprobar${count ? ` (${count})` : ''}`)}
       <Link href="/lotes/plantillas">Plantillas de análisis</Link>
     </nav>

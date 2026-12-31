@@ -183,6 +183,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const paso = (id: IdPaso) => pasosF.find((p) => p.id === id)!;
   const { pct, actual: pasoActual } = avancePasos(pasosF);
   const cerrada = Boolean(cierre?.fin_carga);
+  // Un camión sin empezar se carga en Preparación y carga; el que ya tiene lotes o balanza se termina aquí.
+  const porPreparar = (c.tramo ?? 1) === 1 && enFabrica && !cerrada && lotes.length === 0 && !c.ticket_balanza;
   const unidades = unidadesEstiba(estiba.lotes, c.sacos_contados);
   // Relevo: cada cuadrilla con su parte según la base (la de planta no cobra).
   const repartoBase = (repartoData ?? []) as { cuadrilla_id: string; presentacion: keyof Unidades; cantidad: number }[];
@@ -334,8 +336,9 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
                 netoKg != null ? `${kg(netoKg)} neto` : null,
               ].filter(Boolean).join(' · ')}
               accion={editable ? 'Corregir' : 'Ver'}>
+              {porPreparar && <p className="nota-estimado">Los lotes, el estibaje y la balanza de este camión se registran en <Link href="/almacen">Preparación y carga</Link>, con el lugar de donde sale cada saco.</p>}
               <CargaCamion camion={{ ...c, tramo: c.tramo ?? 1 }} misionId={c.mision_id} lotes={lotes} productos={productos}
-                productoMision={c.mision?.producto_id ?? null} puedeEditar={puedeCargar} tolerancia={tolerancia} abierto inventario={inventario} />
+                productoMision={c.mision?.producto_id ?? null} puedeEditar={puedeCargar && !porPreparar} tolerancia={tolerancia} abierto inventario={inventario} />
               {peso.datos.length > 0 && <p className="detalle control-peso">{peso.datos.join(' · ')}</p>}
               {!c.vehiculo?.peso_bruto_max_kg && enFabrica && (
                 <p className="nota-estimado">Este camión no tiene peso bruto máximo: cárguelo en Catálogos → Vehículos{c.vehiculo?.configuracion ? ` (${textoConfiguracion(c.vehiculo.configuracion)})` : ''} para que la balanza avise el sobrepeso.</p>

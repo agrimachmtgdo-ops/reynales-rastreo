@@ -1,7 +1,9 @@
 import { mensajeLectura } from '@/lib/errores';
 import PestanasCarga from '@/componentes/PestanasCarga';
 import AvisoLectura from '@/componentes/AvisoLectura';
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
+import { consultarPermisos } from '@/lib/permisosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { num } from '@/lib/erp';
 import type { LineaCarga, LoteCarga } from '@/lib/cargaLocal';
@@ -10,6 +12,7 @@ import { leerYoVl, MODALIDADES, unidadVenta } from '@/lib/ventaLocal';
 import { ComoFunciona, Encabezado, Resultado, SinAcceso } from '../../Pestanas';
 import { Chip } from '../../Controles';
 import { leerUltimosSacos } from '@/lib/ultimoSacoServidor';
+import { plantaYacuiba } from '../../../almacen/v22/PaginaCarga';
 import FormularioCarga from './FormularioCarga';
 import AvisoContado from '@/componentes/AvisoContado';
 import AvisoLotes from '@/componentes/AvisoLotes';
@@ -55,7 +58,9 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   if (!yo.carga && !yo.ve && !yo.porteria) return <><AvisoLectura /><SinAcceso titulo="Carga de ventas locales" /></>;
   const { data: pData } = await supabase.rpc('vl_plantas_lista');
   const plantas = ((pData ?? []) as Planta[]).filter((p) => p.activa);
-  const planta = plantas.find((p) => p.unidad_id === elegida) ?? plantas[0];
+  const yacuiba = plantaYacuiba(plantas), planta = plantas.find((p) => p.unidad_id === elegida) ?? yacuiba ?? plantas[0];
+  // Yacuiba usa Preparación y carga V2.2; otra planta conserva esta pantalla.
+  if (planta && planta === yacuiba && !ok && !error) { const { data: permisos } = await consultarPermisos(supabase); if (permisos.registraCarga || permisos.veBalance) redirect('/almacen?ver=local'); }
   if (!planta) {
     return (
       <>

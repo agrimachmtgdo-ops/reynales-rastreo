@@ -16,4 +16,4 @@ export function leerSaldosAlmacen(r: { data: unknown; error: { code?: string | n
 }
 
 /** Descargas que traen saldos por lote. */
-export const descargaConSaldos = (camino: string) => /^\/(lotes|almacen)\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf)|resumen\/(exportar|pdf)|existencias\/(exportar|pdf))$/.test(camino);
+export const descargaConSaldos = (camino: string) => /^\/(lotes|almacen)\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf|producto)|resumen\/(exportar|pdf)|existencias\/(exportar|pdf))$/.test(camino);

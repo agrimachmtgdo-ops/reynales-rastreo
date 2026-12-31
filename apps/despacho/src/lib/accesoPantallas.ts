@@ -31,8 +31,8 @@ const PANTALLAS: [RegExp, Ver][] = [
   [/^\/existencias(\/(reservas|regularizar|vinculos|excepciones))?$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
   // Almacenes v2.0: logística registra lotes, igual que en la base. El conteo lo anota también quien opera planta.
-  [/^\/almacen\/(existencias|movimientos)$/, (p) => planta(p) || tiene(p, 'logistica')],
-  [/^\/almacen\/inventario$/, (p) => planta(p) || tiene(p, 'logistica') || p.operaPlanta],
+  [/^\/almacen\/(existencias(\/(corte|harina))?|movimientos|sectores)$/, (p) => planta(p) || tiene(p, 'logistica')],
+  [/^\/almacen\/inventario(\/corte)?$/, (p) => planta(p) || tiene(p, 'logistica') || p.operaPlanta],
   [/^\/almacen\/salidas$/, (p) => p.usaPorteria],
   [/^\/misiones\/nueva$/, operacion],
   [/^\/produccion\/silos\/simulacion$/, (p) => direccion(p) || veSimulacionSilos(p)],
@@ -49,7 +49,9 @@ const PANTALLAS: [RegExp, Ver][] = [
 /** Descargas: el mismo permiso que su pantalla. */
 const DESCARGAS: [RegExp, Ver][] = [
   [/^\/inicio\/(excel|pdf)$/, (p) => direccion(p) || p.vePendientes],
-  [/^\/lotes\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf)|resumen\/(exportar|pdf))$/, planta],
+  [/^\/lotes\/(exportar|inventario\/exportar|movimientos\/(exportar|pdf|producto)|resumen\/(exportar|pdf))$/, planta],
+  // El acta de inventario la abre quien ve el conteo; la base solo entrega libros a quien puede verlos.
+  [/^\/almacen\/inventario\/acta$/, (p) => planta(p) || tiene(p, 'logistica')],
   [/^\/misiones\/exportar$/, operacion],
   [/^\/pedidos\/cotizaciones\/([^/]+\/(contrato\/)?pdf|exportar)$/, cotizaciones],
   // La lista de pedidos la abre todo el personal de oficina; la base entrega a cada uno sus clientes.

@@ -9,7 +9,7 @@ import { leerPesos } from '@/lib/almacenes';
 
 const texto = (f: FormData, c: string) => String(f.get(c) ?? '').trim();
 const falla = (e: { code?: string; message: string }): Resultado => ({ ok: false, mensaje: e.code === 'PGRST202' || e.code === '42883' ? NO_HABILITADA : mensajeError(e) });
-const refrescar = () => { for (const r of ['/almacen/inventario', '/almacen/existencias', '/almacen/movimientos', '/produccion/confiabilidad/conteo', '/lotes', '/existencias']) revalidatePath(r); };
+const refrescar = () => { for (const r of ['/almacen/inventario', '/almacen/inventario/corte', '/almacen/existencias', '/almacen/movimientos', '/produccion/confiabilidad/conteo', '/lotes', '/existencias']) revalidatePath(r); };
 
 export async function abrirInventario(_: Resultado | null, f: FormData): Promise<Resultado> {
   const corte = leerCorte(texto(f, 'corte'));

@@ -22,7 +22,7 @@ export default function VistaResumenProducto({ f, r, comparado, error, hoy, pest
   const url = (cambios: Partial<FiltrosResumen>) => { const q = consultaResumen(f, cambios); return q ? `/lotes/resumen?${q}` : '/lotes/resumen'; };
   const q = consultaResumen(f);
   const kardex = (producto: string) =>
-    `/lotes/movimientos?desde=${f.desde}&hasta=${f.hasta}${f.clase === 'subproducto' ? '&clase=materia' : ''}&producto=${producto}`;
+    `/lotes/movimientos/general?desde=${f.desde}&hasta=${f.hasta}${f.clase === 'subproducto' ? '&clase=materia' : ''}&producto=${producto}`;
   const descuadres = r.grupos.flatMap((g): CifrasResumen[] => (g.filas.length ? g.filas : [g])).filter((x) => x.diferenciaKg);
   const lotesTexto = (n: number) => `${n} ${n === 1 ? 'lote' : 'lotes'}`;
   const otrasSalidasCifra = t.otrasSalidasKg > 0 ? ` · otras salidas ${tResumen(t.otrasSalidasKg)}` : '';
