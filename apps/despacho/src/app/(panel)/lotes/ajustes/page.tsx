@@ -1,3 +1,4 @@
+import { avisoConteoAbierto } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { detalleError } from '@/lib/errores';
 import Link from 'next/link';
@@ -35,6 +36,8 @@ const signo = (presentacion: string, unidades: number | null, kg: number) =>
 
 /** L1: ajustes y correcciones de lotes sobre el límite (1.000 kg o 2 %). Aprueban gerencia o el administrador. */
 export default async function AjustesPorAprobar({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
+  const enConteo = await avisoConteoAbierto('Ajustes por aprobar');
+  if (enConteo) return enConteo;
   const { estado: e } = await searchParams;
   const estado: Estado = e === 'aprobada' || e === 'rechazada' ? e : 'pendiente';
   const supabase = await crearClienteServidor();

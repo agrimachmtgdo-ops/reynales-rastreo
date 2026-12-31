@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { puedeAbrir } from '@/lib/accesoPantallas';
 import { misPermisos } from '@/lib/permisosServidor';
-import { hayLecturasFallidas } from '@/lib/supabase/server';
+import { crearClienteServidor, hayLecturasFallidas } from '@/lib/supabase/server';
+import { aplicaConteoCiego, leerSaldosAlmacen } from '@/lib/conteoCiego';
 import AvisoLectura from '@/componentes/AvisoLectura';
 
 /**
@@ -18,6 +19,23 @@ export async function avisoSinAcceso(ruta: string) {
       <h1>No tiene acceso a esta pantalla</h1>
       <p>Su perfil no la incluye. Si la necesita para su trabajo, pida al administrador que revise sus permisos.</p>
       <p><Link className="boton" href="/pendientes">Ir a Mi trabajo de hoy</Link></p>
+    </section>
+  );
+}
+
+/** Con un conteo físico abierto, quien puede contar no ve saldos: devuelve el aviso que va en lugar de la pantalla. */
+export async function avisoConteoAbierto(titulo: string) {
+  const { data: permisos } = await misPermisos();
+  if (!aplicaConteoCiego(permisos)) return null;
+  const estado = leerSaldosAlmacen(await (await crearClienteServidor()).rpc('alm_ve_saldos'));
+  if (estado === 'visibles') return null;
+  return (
+    <section className="tarjeta">
+      <h1>{titulo}</h1>
+      {estado === 'en_conteo'
+        ? <><p role="status">Hay un conteo físico abierto. Los saldos no se muestran a quien cuenta hasta que se cierre.</p>
+          <p><Link className="boton" href="/almacen/inventario">Ir al conteo</Link></p></>
+        : <><AvisoLectura /><p role="alert">No se pudo comprobar si hay un conteo abierto. Vuelva a cargar la página.</p></>}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 import { useId } from 'react';
+import { CampoFechaHora } from './CampoHora';
 import IconoTrazo from './IconoTrazo';
 import { cuantos } from '@/lib/cargaLocal';
 import { bs } from '@/lib/estiba';
@@ -154,7 +155,7 @@ export default function EstibajeCarga({ valor, poner, revision, grupos, opciones
 
       <div className="estibaje-campos">
         <label>Fecha y hora del trabajo
-          <input type="datetime-local" value={valor.efectiva} onChange={(e) => poner((v) => ({ ...v, efectiva: e.target.value }))} />
+          <CampoFechaHora etiqueta="Trabajo" defaultValue={valor.efectiva} parcial onChange={(efectiva) => poner((v) => ({ ...v, efectiva }))} />
           <small>{ayudaObservaciones ? 'Vacía: la hora en que se registró la carga.' : 'Vacía: la hora en que lo registre.'}</small>
         </label>
         <label className="estibaje-ancho">Observaciones{ayudaObservaciones ? ' *' : ''}

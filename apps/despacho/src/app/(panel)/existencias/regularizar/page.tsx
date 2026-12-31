@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
-import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaBo } from '@/lib/fechas';
 import { hoyLaPaz } from '@/lib/erp';
@@ -17,6 +17,8 @@ const URGE: CasoBandeja[] = ['insuficiente', 'por_producir', 'vencida', 'cerrada
 export default async function PaginaRegularizar({ searchParams }: { searchParams: Promise<{ q?: string; caso?: string }> }) {
   const sinAcceso = await avisoSinAcceso('/existencias/regularizar');
   if (sinAcceso) return sinAcceso;
+  const enConteo = await avisoConteoAbierto(TITULO);
+  if (enConteo) return enConteo;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
   const [com, res] = await Promise.all([supabase.rpc('exi_compromisos'), supabase.rpc('exi_reservas_lista', { p_estado: 'activa' })]);

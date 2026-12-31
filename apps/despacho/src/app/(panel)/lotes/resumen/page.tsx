@@ -1,3 +1,4 @@
+import { avisoConteoAbierto } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic';
 
 /** Lotes → Resumen por producto: saldo inicial, ingresos, ajustes, salidas y saldo final de cada producto y calibre. */
 export default async function PaginaResumenProducto({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const enConteo = await avisoConteoAbierto('Resumen por producto');
+  if (enConteo) return enConteo;
   const hoy = hoyBolivia();
   const f = leerFiltrosResumen(await searchParams, hoy);
   const supabase = await crearClienteServidor();

@@ -1,4 +1,5 @@
 import { mensajeLectura } from '@/lib/errores';
+import PestanasCarga from '@/componentes/PestanasCarga';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -59,6 +60,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
     return (
       <>
       <AvisoLectura />
+        <PestanasCarga activa="local" />
         <Encabezado titulo="Carga de ventas locales" />
         <section className="erp-tarjeta"><p className="erp-vacio">Ninguna planta está habilitada para venta local.</p></section>
       </>
@@ -90,6 +92,7 @@ export default async function PaginaCargaVentaLocal({ searchParams }: { searchPa
   return (
     <>
       <AvisoLectura />
+      <PestanasCarga activa="local" />
       <Encabezado titulo="Carga de ventas locales" ayuda={`${planta.planta} · ${listas} ${listas === 1 ? 'nota lista' : 'notas listas'} para cargar`}>
         <Link className="boton secundario" href="/porteria">Portería</Link>
       </Encabezado>

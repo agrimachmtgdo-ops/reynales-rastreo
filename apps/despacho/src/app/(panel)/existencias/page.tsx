@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
-import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaBo, fechaHoraBo } from '@/lib/fechas';
@@ -23,6 +23,8 @@ const TITULO = 'Existencias por estado';
 export default async function PaginaExistencias({ searchParams }: { searchParams: Promise<{ q?: string; ok?: string; error?: string }> }) {
   const sinAcceso = await avisoSinAcceso('/existencias');
   if (sinAcceso) return sinAcceso;
+  const enConteo = await avisoConteoAbierto(TITULO);
+  if (enConteo) return enConteo;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data, error }, ret, { data: permisos }, pol, act] = await Promise.all([supabase.rpc('exi_existencias'), supabase.rpc('exi_retenciones_lista'), consultarPermisos(supabase), supabase.rpc('exi_politica_ver'), supabase.rpc('calidad_activacion')]);

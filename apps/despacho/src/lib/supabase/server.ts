@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { descargaControlada, puedeAbrir } from '@/lib/accesoPantallas';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { aplicaConteoCiego, descargaConSaldos, leerSaldosAlmacen } from '@/lib/conteoCiego';
 import { nuevasLecturas, vigilarLecturas, type Lecturas } from '@/lib/lecturas';
 
 /** Lecturas fallidas de la página que se está armando (una por petición). La lee componentes/AvisoLectura. */
@@ -35,7 +36,11 @@ async function sinPermiso(peticion: unknown): Promise<Response | null> {
   const ruta = peticion instanceof Request ? new URL(peticion.url).pathname : '';
   if (!descargaControlada(ruta)) return null;
   const { data: permisos } = await consultarPermisosYModulos();
-  if (puedeAbrir(ruta, permisos)) return null;
+  if (puedeAbrir(ruta, permisos)) {
+    if (!descargaConSaldos(ruta) || !aplicaConteoCiego(permisos)) return null;
+    if (leerSaldosAlmacen(await (await crearClienteServidor()).rpc('alm_ve_saldos')) === 'visibles') return null;
+    return new Response('Hay un conteo físico abierto: los saldos no se descargan hasta que se cierre.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
   return new Response('No tiene permiso para descargar este archivo.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 

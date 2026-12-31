@@ -1,7 +1,7 @@
 import { crearClienteServidor, descarga } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
-import { calcularKardex, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
+import { calcularKardex, esParcial, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import { nombreUsuario } from '@/lib/recepcionesReportesServidor';
 import { pdfKardex, respuestaPdfKardex } from '@/lib/pdf/KardexPdf';
@@ -17,7 +17,7 @@ async function generar(peticion: Request) {
   const [{ movs, opciones, error }, autor] = await Promise.all([cargarKardex(supabase, f), nombreUsuario(supabase)]);
   if (error) return new Response(`No se pudo generar el PDF: ${error}`, { status: 500 });
   const { filas, totales } = calcularKardex(movs, f);
-  const pdf = await pdfKardex({ filtros: textoFiltrosKardex(f, opciones), autor, emitido: formatoHora(new Date().toISOString()) }, filas, totales, resumenPorLote(movs, f));
+  const pdf = await pdfKardex({ parcial: esParcial(f), filtros: textoFiltrosKardex(f, opciones), autor, emitido: formatoHora(new Date().toISOString()) }, filas, totales, resumenPorLote(movs, f));
   return respuestaPdfKardex(pdf, `kardex-lotes-${f.desde}-al-${f.hasta}.pdf`, sp.has('descargar'));
 }
 

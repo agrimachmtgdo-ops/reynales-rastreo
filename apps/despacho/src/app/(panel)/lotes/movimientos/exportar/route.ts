@@ -3,7 +3,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
 import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
-import { calcularKardex, detalleMovimiento, esCorreccion, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
+import { calcularKardex, constanciaMovimiento, esParcial, recorridoMovimiento, detalleMovimiento, esCorreccion, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import { nombreUsuario } from '@/lib/recepcionesReportesServidor';
 import { empresaPublica } from '@/lib/empresa';
@@ -18,23 +18,25 @@ async function generar(peticion: Request) {
   const supabase = await crearClienteServidor();
   const [{ movs, opciones, error }, autor] = await Promise.all([cargarKardex(supabase, f), nombreUsuario(supabase)]);
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
-  const { filas } = calcularKardex(movs, f);
-  const titulo = [`${(await empresaPublica()).nombre_corto} · Kardex de lotes`, textoFiltrosKardex(f, opciones), `Emitido ${formatoHora(new Date().toISOString())} por ${autor} · cifras en kg`];
+  const { filas, totales: t } = calcularKardex(movs, f);
+  const b = t.base;
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Kardex de lotes`, textoFiltrosKardex(f, opciones), `Emitido ${formatoHora(new Date().toISOString())} por ${autor} · cifras en kg`,
+    `Saldo inicial ${b.inicialKg} + entradas ${b.entradasKg} − salidas ${b.salidasKg} ${b.ajustesKg < 0 ? '−' : '+'} ajustes ${Math.abs(b.ajustesKg)} = saldo final ${b.finalKg} kg${esParcial(f) ? ` · Solo lo filtrado: entradas ${t.entradasKg}, salidas ${t.salidasKg} kg` : ''}`];
   const libro = libroXlsx([
     {
       nombre: 'Movimientos',
       titulo,
-      encabezado: ['Fecha', 'Lote', 'Producto / calibre', 'Movimiento', 'Tipo de ajuste', 'Ingreso (unidades)', 'Ingreso (kg)', 'Egreso (unidades)', 'Egreso (kg)', 'Saldo del lote (kg)', 'Saldo (unidades)', 'Motivo', 'Corrige un error', 'Posible doble descuento', 'Misión o turno', 'Registró'],
-      anchos: [18, 16, 24, 20, 20, 11, 12, 11, 12, 14, 12, 40, 10, 12, 26, 18],
-      filas: filas.map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => [
-        formatoHora(m.creado_en), m.lote?.codigo, m.lote?.producto?.nombre,
+      encabezado: ['Registrado', 'Ocurrió', 'Lote', 'Producto / calibre', 'Movimiento', 'Tipo de ajuste', 'Origen', 'Destino', 'Trasladado (kg)', 'Ingreso (unidades)', 'Ingreso (kg)', 'Egreso (unidades)', 'Egreso (kg)', 'Saldo del lote (kg)', 'Saldo (unidades)', 'Motivo', 'Corrige un error', 'Posible doble descuento', 'Misión, nota o turno', 'Método', 'Confirmó', 'Estado', 'Registró'],
+      anchos: [18, 18, 16, 24, 20, 20, 24, 24, 12, 11, 12, 11, 12, 14, 12, 40, 10, 12, 26, 18, 28, 28, 18],
+      filas: filas.map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => { const via = recorridoMovimiento(m), c = constanciaMovimiento(m), entero = !m.salidaDe; return [
+        formatoHora(m.creado_en), c.ocurrido ? formatoHora(c.ocurrido) : '', m.lote?.codigo, m.lote?.producto?.nombre,
         m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo,
-        nombreMotivo(m.motivo_tipo),
-        Number(m.kg) > 0 ? m.unidades : null, Number(m.kg) > 0 ? Number(m.kg) : null,
+        nombreMotivo(m.motivo_tipo), via.origen, via.destino, entero ? null : Number(m.kg),
+        entero && Number(m.kg) > 0 ? m.unidades : null, entero && Number(m.kg) > 0 ? Number(m.kg) : null,
         Number(m.kg) < 0 && m.unidades != null ? Math.abs(m.unidades) : null, Number(m.kg) < 0 ? -Number(m.kg) : null,
         saldoKg, saldoUnidades, m.motivo,
-        esCorreccion(m) ? 'Sí' : '', dobleDescuento ? 'Sí' : '', detalleMovimiento(m), m.usuario?.nombre,
-      ]),
+        esCorreccion(m) ? 'Sí' : '', dobleDescuento ? 'Sí' : '', detalleMovimiento(m), c.metodo, c.autorizacion, c.estado, m.usuario?.nombre,
+      ]; }),
     },
     {
       nombre: 'Resumen por lote',

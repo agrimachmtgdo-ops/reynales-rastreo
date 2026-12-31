@@ -80,6 +80,7 @@ export function revisarEstibaje(e: Estibaje, grupos: GrupoCarga[], op: OpcionesE
   let estimado = 0;
   const datos: DatosEstibaje = { efectiva: e.efectiva ? `${e.efectiva}:00-04:00` : null, observaciones: e.observaciones.trim() || null, participaciones: [], trabajos: [] };
 
+  if (e.efectiva && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.efectiva)) decir('Complete la fecha y la hora del trabajo, o deje las dos vacías.');
   if (exige && !e.modalidad) decir('Elija quién hizo la carga.');
   const vistos = new Set<string>();
   for (const p of e.modalidad ? e.participantes : []) {

@@ -1,4 +1,4 @@
-import { EnlacePantalla } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, EnlacePantalla } from '@/componentes/AccesoPantalla';
 import AvisoLectura from '@/componentes/AvisoLectura';
 import AvisoSaldoProvisional from '@/componentes/AvisoSaldoProvisional';
 import Link from 'next/link';
@@ -62,6 +62,8 @@ interface EnvasadoFila { id: string; detalle: { partes?: { origen_id?: string | 
  * el análisis atrasado y el último movimiento en una línea. Búsqueda de a dónde fue un lote.
  */
 export default async function PaginaLotes({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; producto?: string }> }) {
+  const enConteo = await avisoConteoAbierto('Lotes');
+  if (enConteo) return enConteo;
   const { q: qTexto = '', ver: verTexto, producto } = await searchParams;
   const q = qTexto.trim();
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';

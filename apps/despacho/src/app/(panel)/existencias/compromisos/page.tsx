@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import AvisoLectura from '@/componentes/AvisoLectura';
-import { avisoSinAcceso } from '@/componentes/AccesoPantalla';
+import { avisoConteoAbierto, avisoSinAcceso } from '@/componentes/AccesoPantalla';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { fechaBo } from '@/lib/fechas';
 import { hoyLaPaz } from '@/lib/erp';
@@ -19,6 +19,8 @@ const TITULO = 'Compromisos por fecha';
 export default async function PaginaCompromisos({ searchParams }: { searchParams: Promise<{ q?: string; ok?: string; error?: string }> }) {
   const sinAcceso = await avisoSinAcceso('/existencias/compromisos');
   if (sinAcceso) return sinAcceso;
+  const enConteo = await avisoConteoAbierto(TITULO);
+  if (enConteo) return enConteo;
   const q = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data, error }, exi, { data: productos }, { data: unidades }] = await Promise.all([
