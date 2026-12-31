@@ -63,7 +63,7 @@
 .v22.v22.v22.v22 .sub { margin: 16px 0; }
 .v22.v22.v22.v22 .sub button, .v22.v22.v22.v22 .sub a:where(.bt) { flex: 1; }
 .v22.v22.v22.v22 .mini { display: none; }
-.v22.v22.v22.v22 pre { font: inherit; #fff-space: pre-wrap; }
+.v22.v22.v22.v22 pre { font: inherit; white-space: pre-wrap; }
 .v22.v22.v22.v22 svg { width: 19px; height: 19px; vertical-align: middle; margin-right: 7px; }
 .v22.v22.v22.v22 #v22-vista>:first-child { margin-top: 15px; }
 @container v22 (max-width: 730px) {
@@ -88,7 +88,7 @@
 }
 .v22.v22.v22.v22 nav button, .v22.v22.v22.v22 nav a:where(.bt) { flex: auto; }
 .v22.v22.v22.v22 .progress { display: flex; gap: 4px; margin: 15px 0; flex-wrap: wrap; }
-.v22.v22.v22.v22 .progress span { padding: 9px; flex: 1; #fff-space: nowrap; border-bottom: 3px solid var(--v22-linea, #dfe7e3); font-size: 14px; }
+.v22.v22.v22.v22 .progress span { padding: 9px; flex: 1; white-space: nowrap; border-bottom: 3px solid var(--v22-linea, #dfe7e3); font-size: 14px; }
 .v22.v22.v22.v22 .progress .active { border-color: var(--v22-accion, #076551); }
 .v22.v22.v22.v22 .shipping { max-width: 940px; margin: auto; }
 .v22.v22.v22.v22 .shipping label { margin: 6px 0; }
@@ -107,7 +107,7 @@
 .v22.v22.v22.v22 .review summary:before, .v22.v22.v22.v22 #v22-aparte summary:before { content: "＋ "; color: var(--v22-dorado-signo, #987319); }
 .v22.v22.v22.v22 .review details[open]>summary:before, .v22.v22.v22.v22 #v22-aparte details[open]>summary:before { content: "− "; }
 .v22.v22.v22.v22 .review .line { align-items: center; }
-.v22.v22.v22.v22 .review strong { #fff-space: nowrap; }
+.v22.v22.v22.v22 .review strong { white-space: nowrap; }
 .v22.v22.v22.v22 .review p { max-width: 75ch; }
 .v22.v22.v22.v22 .review h2 { margin-top: 8px; }
 .v22.v22.v22.v22 .review .line small { display: block; }
