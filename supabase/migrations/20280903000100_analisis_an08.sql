@@ -1269,6 +1269,18 @@ begin
     'por_certificar', (select coalesce(jsonb_agg(l.id order by l.fecha_produccion desc), '[]') from (select id, fecha_produccion from public.lotes_producidos l where l.clase = 'terminado' and ((l.estado = 'liberado' and public.ana_coa_estado(l.id) in ('sin_emitir', 'anulado')) or l.estado in ('en_analisis', 'retenido')) order by fecha_produccion desc limit 200) l));
 end $$;
 
+-- Marcha declarada por Producción de cada extrusora de los turnos en curso y recientes: tramos sin paradas y minutos desde la última muestra. No usa horómetros.
+create function public.ana_marcha() returns jsonb language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  if not public.lee_planta() then raise exception 'Sin permiso.' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('turno_id', t.id, 'equipo_id', x.equipo_id, 'sin_hora', m.sin_hora, 'hasta', m.hasta,
+      'tramos', (select coalesce(jsonb_agg(jsonb_build_object('desde', lower(r), 'hasta', upper(r)) order by lower(r)), '[]') from unnest(m.marcha) r),
+      'minutos', case when m.arranque is not null then floor(public.calidad__minutos_marcha(m.marcha, m.arranque, m.hasta)) end,
+      'silo', (select s.codigo from public.turno_silos_destino d join public.silos s on s.id = d.silo_id where d.turno_id = t.id order by d.hasta nulls first, d.desde desc limit 1)))
+    from public.turnos_planta t cross join lateral public.calidad__extrusoras(t.id) x cross join lateral public.calidad__marcha(t.id, x.equipo_id) m
+   where t.estado = 'abierto' or (t.estado in ('cerrado', 'aprobado') and t.fecha >= public.erp__hoy() - 2)), '[]');
+end $$;
+
 -- Qué hay detrás de una muestra: el certificado se revisa con su propia lista de faltantes.
 create function public.ana_certificado_ver(p_lote uuid) returns jsonb language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
 begin

@@ -10,7 +10,6 @@ import MarcoCalidad, { SinModulo } from '../MarcoCalidad';
 import { Archivos, ListaMuestras } from '../Muestras';
 import TablaEvaluacion from '../TablaEvaluacion';
 
-export const dynamic = 'force-dynamic';
 
 const TIPOS = [['Recepción', 'Recepciones'], ['Rojo fenol', 'Rojo fenol'], ['Selección', 'Selección'], ['Análisis de planta', 'Análisis de planta'], ['Informe externo', 'Informes externos'], ['Certificado', 'Certificados']] as const;
 const ESTADOS = ['Vigente', 'Corregida', 'Avance', 'Histórica'];
