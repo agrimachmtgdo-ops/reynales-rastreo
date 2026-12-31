@@ -445,3 +445,4 @@ html.v22-plena .panel-cuerpo { margin: 0 !important; padding: 0 !important; }
 @media print {
   .v22.v22.v22.v22, .contenido.contenido:has(> .v22) { background: #fff; }
 }
+.v22.v22.v22.v22 .helpL > summary { min-height: 44px; padding: 11px 0; }

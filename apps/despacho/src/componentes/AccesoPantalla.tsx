@@ -34,7 +34,7 @@ export async function avisoConteoAbierto(titulo: string) {
       <h1>{titulo}</h1>
       {estado === 'en_conteo'
         ? <><p role="status">Hay un conteo físico abierto. Los saldos no se muestran a quien cuenta hasta que se cierre.</p>
-          <p><Link className="boton" href="/almacen/inventario">Ir al conteo</Link></p></>
+          <p><Link className="boton" href="/almacen/inventario/corte">Ir al conteo</Link></p></>
         : <><AvisoLectura /><p role="alert">No se pudo comprobar si hay un conteo abierto. Vuelva a cargar la página.</p></>}
     </section>
   );

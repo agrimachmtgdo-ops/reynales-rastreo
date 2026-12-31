@@ -32,7 +32,7 @@ const PANTALLAS: [RegExp, Ver][] = [
   [/^\/existencias\/compromisos$/, (p) => planta(p) || tiene(p, 'logistica', 'comercial')],
   // Almacenes v2.0: logística registra lotes, igual que en la base. El conteo lo anota también quien opera planta.
   [/^\/almacen\/(existencias(\/(corte|harina))?|movimientos|sectores)$/, (p) => planta(p) || tiene(p, 'logistica')],
-  [/^\/almacen\/inventario$/, (p) => planta(p) || tiene(p, 'logistica') || p.operaPlanta],
+  [/^\/almacen\/inventario(\/corte)?$/, (p) => planta(p) || tiene(p, 'logistica') || p.operaPlanta],
   [/^\/almacen\/salidas$/, (p) => p.usaPorteria],
   [/^\/misiones\/nueva$/, operacion],
   [/^\/produccion\/silos\/simulacion$/, (p) => direccion(p) || veSimulacionSilos(p)],

@@ -154,6 +154,7 @@ const DEFINICION: DefGrupo[] = [
     { href: '/almacen/existencias', texto: 'Existencias', icono: 'lotes', claves: 'inventario stock saldo granel envasado nave sector silo disponible', ver: deAlmacen,
       sub: [
         { href: '/almacen/existencias', texto: 'Por producto', ver: deAlmacen },
+        { href: '/almacen/existencias/corte', texto: 'A una fecha', claves: 'existencias corte historico', ver: deAlmacen },
         { href: '/lotes', texto: 'Lista de lotes', claves: 'lotes y existencias inventario producto terminado', ver: deAlmacen },
         { href: '/existencias', texto: 'Por estado', claves: 'existencias y reservas disponible reservado retenido en carga devolucion', ver: deAlmacen },
         { href: '/existencias/reservas', texto: 'Reservas', ver: deAlmacen },
@@ -162,11 +163,16 @@ const DEFINICION: DefGrupo[] = [
         { href: '/existencias/excepciones', texto: 'Excepciones de Calidad', claves: 'gerencia autorizacion lote sin liberar', ver: (p) => todo(p) || tiene(p, 'produccion', 'almacen', 'logistica') },
         { href: '/produccion/trazabilidad', modulo: 'planta', texto: 'Trazabilidad', claves: 'rastreo lote origen', ver: deAlmacen },
       ] },
-    { href: '/almacen/movimientos', texto: 'Movimientos', icono: 'tareas', claves: 'ingreso transferencia traslado embodegamiento recibir envasado nave sector', ver: deAlmacen },
+    { href: '/almacen/movimientos', texto: 'Operaciones internas', corto: 'Operaciones', icono: 'tareas', claves: 'movimientos ingreso transferencia traslado embodegamiento recibir devolucion reenvasado salida especial nave sector', ver: deAlmacen,
+      sub: [
+        { href: '/almacen/movimientos', enPagina: true, texto: 'Operaciones internas', ver: deAlmacen },
+        { href: '/almacen/sectores', texto: 'Naves y sectores', claves: 'ubicaciones registrar sector', ver: deAlmacen },
+      ] },
     { href: '/almacen', modulo: 'despacho', texto: 'Preparación y carga', corto: 'Carga', icono: 'almacen', claves: 'almacen salida inspeccion precinto balanza', ver: deAlmacen,
       textoSi: { '/expedientes/movimientos': 'Movimientos de expedientes' },
       sub: [
         { href: '/almacen', modulo: 'despacho', enPagina: true, texto: 'Exportación', claves: 'camiones mision contenedor', ver: deAlmacen },
+        { href: '/almacen/camiones', modulo: 'despacho', texto: 'Camiones en fábrica', claves: 'llegada patio espera inspeccion semaforo bloqueo salieron hoy', ver: deAlmacen },
         { href: '/erp/ventas-locales/carga', modulo: 'erp', enPagina: true, texto: 'Ventas locales', claves: 'carga local nota de venta sacos lote retiro mostrador', ver: deAlmacen },
         { href: '/expedientes/movimientos', modulo: 'gestion_documental', texto: 'Movimientos de expedientes', claves: 'carga salida diferencia', ver: (p) => tiene(p, 'almacen') && !todosLosExpedientes(p) },
       ] },

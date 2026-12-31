@@ -32,7 +32,7 @@ export default function MarcoV22({ children }: { children: ReactNode }) {
     return () => {
       document.removeEventListener('fullscreenchange', cambio); document.removeEventListener('keydown', tecla);
       // Fuera de Almacenes no queda el marco oculto.
-      setTimeout(() => { if (!document.querySelector('.v22')) document.documentElement.classList.remove(PLENA); }, 1500);
+      setTimeout(() => { if (!/^\/(almacen(\/(existencias|movimientos|inventario).*)?|lotes\/movimientos)$/.test(location.pathname)) document.documentElement.classList.remove(PLENA); }, 300);
     };
   }, []);
   const pantalla = useCallback(async () => {
