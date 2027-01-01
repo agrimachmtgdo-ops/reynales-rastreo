@@ -32,7 +32,7 @@ begin
 end $$;
 select public.erp__hoy() - 1 as ayer \gset
 select pg_temp.producido('P677-T', :'prod', :'turno', :'pro') as lt \gset
-select format('select public.decidir_lote(%L, %L, null, %L)', :'lt', 'liberar', 'Todo conforme') as liberar \gset
+select format('select public.decidir_lote(%L, %L, %L)', :'lt', 'liberar', 'Todo conforme') as liberar \gset
 insert into public.calidad_autorizados (usuario_id, cargo, motivo) values (:'cal', 'titular', 'Prueba 677'), (:'sup', 'suplente', 'Prueba 677');
 select pg_temp.como(null);
 savepoint base;

@@ -860,10 +860,11 @@ set role authenticated;
 select public.erp_cierre_firmar_gg(:'mp', null);
 select public.erp_cierre_ver(:'mp') as cv \gset
 select pg_temp.verificar(:'cv'::jsonb ->> 'estado' = 'cerrado', 'con las dos firmas el mes queda cerrado');
+-- N-1001 se emitió hace 6 días: del 1 al 6 de cada mes también pertenece al mes que se cierra.
 select pg_temp.verificar((select fin = 249975 from jsonb_to_recordset(:'cv'::jsonb -> 'paquete' -> 'cuentas') x(nombre text, fin numeric) where nombre = 'BNB Bs · 4521')
                          and (select fin = 8550 from jsonb_to_recordset(:'cv'::jsonb -> 'paquete' -> 'cuentas') x(nombre text, fin numeric) where nombre = 'Caja chica Yacuiba')
                          and (select count(*) = 1 and sum(total) = 8500 from jsonb_to_recordset(:'cv'::jsonb -> 'paquete' -> 'compras') x(total numeric))
-                         and (select sum(total_bs) = 104400 + 126000 from jsonb_to_recordset(:'cv'::jsonb -> 'paquete' -> 'ventas') x(total_bs numeric)),
+                         and (select sum(total_bs) = 104400 + 126000 + case when current_date - 6 < :'mh'::date then 126000 else 0 end from jsonb_to_recordset(:'cv'::jsonb -> 'paquete' -> 'ventas') x(total_bs numeric)),
                          'paquete para la contadora: saldos al último día, la OC de Bs 8.500, ventas E-001 (Bs 104.400) y N-0999 (Bs 126.000)');
 select pg_temp.requisito(jsonb_array_length(:'cv'::jsonb -> 'paquete' -> 'arqueos') > 0,
                          'el paquete del mes muestra el arqueo que la lista de control aceptó para ese mes');
