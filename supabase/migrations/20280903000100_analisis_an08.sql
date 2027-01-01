@@ -7,8 +7,9 @@ begin;
 set local lock_timeout = '15s';
 
 -- ═════ Tablas ═════
-create table public.ana_instalacion (unica boolean primary key default true check (unica), instalado_en timestamptz not null default now());
-insert into public.ana_instalacion default values;
+create table public.ana_instalacion (unica boolean primary key default true check (unica), instalado_en timestamptz not null default now(), evaluacion_anterior text not null);
+-- La reversión repone la función tal como estaba en esta base, con sus mismos finales de línea.
+insert into public.ana_instalacion (evaluacion_anterior) values (pg_get_functiondef('public.calidad__evaluacion(uuid)'::regprocedure));
 comment on table public.ana_instalacion is 'Desde cuándo rige la emisión expresa del certificado: lo liberado antes conserva el suyo.';
 
 create table public.ana_fichas (

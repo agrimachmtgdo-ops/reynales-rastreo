@@ -52,34 +52,7 @@ begin
     execute replace(d, r.despues, r.antes);
   end loop;
 end $parche$;
-CREATE OR REPLACE FUNCTION public.calidad__evaluacion(p_lote uuid)
- RETURNS TABLE(parametro_id uuid, nombre text, momento text, etapa text, unidad text, minimo numeric, maximo numeric, aceptado boolean, referencia text, obligatorio boolean, retiene boolean, valor jsonb, dictamen text, analisis_id uuid, tomada_en timestamp with time zone)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  with l as (
-    select x.id, public.producto_plantilla(x.producto_id) as plantilla from public.lotes_producidos x where x.id = p_lote
-  ), a as (
-    select a.* from public.analisis_lote a where a.lote_id = p_lote and not exists (select 1 from public.analisis_lote c where c.corrige_id = a.id)
-  ), p as (
-    select p.*, e.etapa from l join public.parametros_analisis p on p.producto_id = l.plantilla and p.activo
-      join public.productos pr on pr.id = l.plantilla
-      cross join lateral unnest(case when pr.muestreo_tres_etapas and p.momento = 'laboratorio' and p.nombre ~* 'aflatoxina' then array['inicio', 'medio', 'final'] else array[null::text] end) e (etapa)
-  )
-  select p.id, p.nombre, p.momento, p.etapa, p.unidad, p.minimo, p.maximo, p.aceptado, p.referencia, p.obligatorio, p.retiene, v.valor,
-         case when v.valor is null then 'sin_dato'
-              when (p.tipo = 'numero' and p.minimo is null and p.maximo is null) or (p.tipo = 'si_no' and p.aceptado is null) then case when p.obligatorio and p.clase_tamano is null then 'sin_limite' else 'informativo' end
-              when (p.tipo = 'numero' and (v.valor #>> '{}')::numeric between coalesce(p.minimo, '-infinity') and coalesce(p.maximo, 'infinity'))
-                or (p.tipo = 'si_no' and (v.valor #>> '{}')::boolean = p.aceptado) then 'conforme'
-              when p.retiene then 'rechazo' else 'evaluacion' end,
-         v.id, v.en
-    from p left join lateral (
-      select a.id, coalesce(a.valores -> p.id::text, a.valores -> p.nombre) as valor, coalesce(a.tomada_en, a.fecha_muestra::timestamp at time zone 'America/La_Paz', a.creado_en) as en
-        from a where (a.tipo = p.momento or a.valores ? p.id::text) and (p.etapa is null or a.etapa = p.etapa) and coalesce(a.valores -> p.id::text, a.valores -> p.nombre) is not null
-       order by a.creado_en desc limit 1) v on true
-   order by p.momento desc, p.orden, p.nombre, p.etapa
-$function$;
+do $previa$ begin execute (select evaluacion_anterior from public.ana_instalacion); end $previa$;
 
 drop trigger ana_parametro_versionado on public.parametros_analisis;
 drop trigger ana_parametro_por_ficha on public.parametros_analisis;
