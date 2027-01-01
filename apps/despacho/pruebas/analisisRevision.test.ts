@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { balanceJornada, clase, conclusion, efectoFicha, revisionPosible, textoIncidencias, tresDelCertificado, type ParametroFicha } from '../src/lib/analisis.ts';
+import { balanceJornada, clase, conclusion, efectoFicha, faltaEn, revisionPosible, textoIncidencias, tresDelCertificado, type ParametroFicha } from '../src/lib/analisis.ts';
 import { mismaPlaca } from '../src/lib/porteria.ts';
 
 const par = (x: Partial<ParametroFicha>): ParametroFicha => ({ clave: 'h', etapa: 'planta', nombre: 'Humedad', unidad: '%', tipo: 'numero', minimo: null, maximo: null, aceptado: null, exigencia: 'obligatorio', accion: 'retener', frecuencia: 'Por lote', intervalo: null, en_certificado: true, ...x } as ParametroFicha);
@@ -57,4 +57,9 @@ test('13: la ruta de AN-05 acepta todos los filtros de Calidad que ofrece la pan
   const pantalla = readFileSync('src/app/(panel)/calidad/an/Historial.tsx', 'utf8'); const ruta = readFileSync('src/app/(panel)/calidad/historial/page.tsx', 'utf8');
   const lista = pantalla.slice(pantalla.indexOf('value={f.calidad}')); const ofrece = [...lista.slice(0, lista.indexOf('</select>')).matchAll(/<option value="(\w+)"/g)].map((m) => m[1]!);
   assert.ok(ofrece.length >= 6); for (const o of ofrece) assert.ok(ruta.includes(`'${o}'`), o);
+});
+
+test('rojo fenol sin marcha declarada: punto de proceso pendiente, con fundamento escrito', () => {
+  const r = [{ requisito: 'Rojo fenol por revisar: la muestra no tiene marcha declarada que la respalde', cumple: false, exige_motivo: true }];
+  assert.equal(faltaEn(r, 'proceso').length, 1); assert.equal(faltaEn(r, 'producto').length, 0);
 });

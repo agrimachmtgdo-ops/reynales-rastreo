@@ -35,6 +35,8 @@ begin
     ('calidad_antes_de_salir(uuid[], uuid[])', 'e.exc, d.impide', 'e.exc, d.impide or public.ana__despacho_general(v.asig, v.nota, o.lote_id) is not null'),
     ('registrar_rojo_fenol(uuid, text, text[], text)', 'if p_resultado is null or p_resultado not in (''adecuado'', ''revisar'', ''crudo'') then', 'if exists (select 1 from public.calidad__turnos_lote(p_lote) t cross join lateral public.calidad__extrusoras(t.turno_id)) then raise exception ''La prueba se anota en Calidad › Control en proceso, con su turno, su extrusora y la hora real de la muestra.''; end if; if p_resultado is null or p_resultado not in (''adecuado'', ''revisar'', ''crudo'') then'),
     ('calidad_registrar_proceso(jsonb)', 'if v_res is null or v_res not in (''adecuado'', ''revisar'', ''crudo'') then', 'if v_desv is null and v_corrige is null and public.ana__fuera_de_marcha(t.id, v_equipo, v_en) is not null then raise exception ''%'', public.ana__fuera_de_marcha(t.id, v_equipo, v_en); end if; if v_res is null or v_res not in (''adecuado'', ''revisar'', ''crudo'') then'),
+    ('calidad__requisitos_base(uuid)', 'cumple := exists (select 1 from public.pruebas_rojo_fenol where lote_id = p_lote); exige_motivo := false; return next;', 'cumple := exists (select 1 from public.pruebas_rojo_fenol where lote_id = p_lote); exige_motivo := false; if cumple and public.ana__rojo_por_revisar(p_lote) then requisito := ''Rojo fenol por revisar: la muestra no tiene marcha declarada que la respalde''; cumple := false; exige_motivo := true; end if; return next;'),
+    ('sincronizar_sacos_silo(uuid)', 'if not public.sacos_sin_reparos(p_lote) then return null; end if;', 'if not public.sacos_sin_reparos(p_lote) or exists (select 1 from unnest(v_origenes) o cross join lateral public.ana__revision(o) r where r.motivo like ''Rojo fenol por revisar%'') then return null; end if;'),
     ('ana_lotes_terminado()', 'e.situacion, e.faltan, public.calidad__desviaciones_abiertas(l.id) as abiertas,', 'e.situacion, e.faltan, public.calidad__desviaciones_abiertas(l.id) as abiertas, case when e.situacion = ''Documental histórico'' then (select count(*) from jsonb_array_elements(public.ana__incidencias(l.id)) i where i ->> ''categoria'' = ''operativa'') else 0 end as operativas,'),
     ('ana_lotes_terminado()', 'case when l.estado in (''retenido'', ''rechazado'') then 0', 'case when e.situacion = ''Documental histórico'' then 3 when l.estado in (''retenido'', ''rechazado'') then 0'),
     ('ana_lote(uuid)', '''situacion'', (select situacion from public.ana__situacion(p_lote)),', '''situacion'', (select situacion from public.ana__situacion(p_lote)), ''revision'', (select coalesce(jsonb_agg(to_jsonb(r)), ''[]'') from public.ana__revision(p_lote) r), ''liberacion'', public.ana__liberacion(p_lote), ''revision_impide'', public.control_activo(''revision_despacho''),'),
@@ -137,10 +139,12 @@ alter table public.ana_dictamenes drop constraint ana_dictamenes_decision_check;
 alter table public.ana_dictamenes add constraint ana_dictamenes_decision_check check (decision in ('liberado', 'restringido', 'contramuestra', 'reproceso', 'rechazado', 'retenido', 'evaluacion'));
 delete from public.controles_produccion where clave = 'revision_despacho';
 
+drop function public.ana__rojo_por_revisar(uuid);
 drop function public.ana__fuera_de_marcha(uuid, uuid, timestamptz);
 drop function public.ana__informe_falta(uuid);
 drop function public.ana__antecedentes(uuid);
 drop function public.ana__despachos(uuid);
+drop function public.ana__evidencia_salida(uuid, uuid);
 drop function public.ana__estado_en(uuid, timestamptz);
 drop function public.ana__envasados_cruce(uuid);
 drop function public.ana__jornadas(uuid);

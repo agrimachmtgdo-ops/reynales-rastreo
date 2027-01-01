@@ -84,17 +84,17 @@ export function TresRespuestas({ x, n }: P) {
 export const horasMuestra = (r: { tomada_en: string | null; creado_en: string; tardio_motivo?: string | null; usuario: { nombre: string } | null }) => [r.tomada_en ? `Toma ${momento(r.tomada_en)}` : 'Hora de toma sin registrar', `Registro ${momento(r.creado_en)}`, r.usuario?.nombre ?? 'Sin nombre registrado', r.tardio_motivo && `Tardío: ${r.tardio_motivo}`].filter(Boolean).join(' · ');
 
 // ── Destinos ──
-const estadoDestino = (d: Destino) => (d.efectiva ? (d.estado_al_salir === 'liberado' ? 'Salida registrada' : 'Salió sin liberar') : d.viaje ? 'Puerta sin marcar' : d.nota_venta_id ? 'Salida sin marcar' : 'En planta');
+const estadoDestino = (d: Destino) => (d.efectiva ? (d.estado_al_salir === 'liberado' ? 'Salida registrada' : 'Salió sin liberar') : d.pendiente === 'puerta' ? 'Puerta sin marcar' : d.pendiente === 'nota' ? 'Salida sin marcar' : d.pendiente === 'anterior' ? 'Anterior a Portería' : 'En planta');
 /** Cada hecho con su hora y su registro. Solo la carga descuenta existencias. */
 function DestinoDetalle({ d }: { d: Destino }) {
   return <details><summary>{d.cliente ?? 'Destino reservado'} · {d.placa ?? 'Sin placa'} · {kilos(d.kg)} <Etiqueta t={estadoDestino(d)} /></summary>
     <Fila t="Carga y descuento en Kardex" h={[momento(d.primera), d.documento, d.unidades && plural(d.unidades, 'unidad', 'unidades'), `Lote ${de(d.estado_al_cargar)} al cargar`].filter(Boolean).join(' · ')}>−{kilos(d.cargado_kg)}</Fila>{d.devuelto_kg > 0 && <Fila t="Devuelto de este despacho" h="Compensa solo su propia carga">+{kilos(d.devuelto_kg)}</Fila>}
     <Fila t="Cierre de carga">{d.cierre_carga ? momento(d.cierre_carga) : 'Sin registro'}</Fila>{!d.nota_venta_id && <Fila t="Viaje iniciado" h="Lo avisa la aplicación. No es la salida de Portería.">{d.viaje_desde ? momento(d.viaje_desde) : d.viaje ? 'Sin hora' : 'Sin registro'}</Fila>}
-    <Fila t="Salida de Portería" h={[!d.efectiva && 'No cuenta como salida hasta confirmarla', d.irregular && `Regularización N.º ${d.irregular}, ${d.irregular_estado === 'regularizado' ? 'cerrada' : 'abierta'}`, d.estado_al_salir && `Lote ${de(d.estado_al_salir)} al salir`, d.liberado_despues && `Liberado después, ${momento(d.liberado_despues)}`].filter(Boolean).join(' · ')}>{d.efectiva ? momento(d.efectiva) : 'Sin confirmar'}</Fila>
+    <Fila t="Salida de Portería" h={[d.pendiente === 'anterior' ? 'Se entregó antes de que Portería marcara salidas: la hora no consta' : !d.efectiva && 'No cuenta como salida hasta confirmarla', d.efectiva && !d.irregular && d.fuente, d.irregular && `Regularización N.º ${d.irregular}, ${d.irregular_estado === 'regularizado' ? 'cerrada' : 'abierta'}`, d.estado_al_salir && `Lote ${de(d.estado_al_salir)} al salir`, d.liberado_despues && `Liberado después, ${momento(d.liberado_despues)}`].filter(Boolean).join(' · ')}>{d.efectiva ? momento(d.efectiva) : 'Sin confirmar'}</Fila>
     <Fila t="Entrega al cliente">{d.entregado ? momento(d.entregado) : 'Sin evidencia'}</Fila></details>;
 }
 export function Destinos({ x }: P) {
-  const dev = suma(x.destinos.map((d) => d.devuelto_kg)); const sin = suma(x.destinos.filter((d) => !d.efectiva).map((d) => d.kg));
+  const dev = suma(x.destinos.map((d) => d.devuelto_kg)); const sin = suma(x.destinos.filter((d) => !d.efectiva && d.pendiente !== 'anterior').map((d) => d.kg));
   if (!x.destinos.length) return <Nota>Sin cargas ni ventas registradas para este lote.</Nota>;
   return <>{x.destinos.map((d) => <DestinoDetalle key={d.clave} d={d} />)}
     {dev > 0 && <><Fila t="Cargas brutas">{kilos(suma(x.destinos.map((d) => d.cargado_kg)))}</Fila><Fila t="Devoluciones">{kilos(dev)}</Fila></>}<Fila t="Descuento neto">{kilos(suma(x.destinos.map((d) => d.kg)))}</Fila>{sin > 0 && <Nota tono="warn">{kilos(sin)} están descontados sin salida confirmada en Portería.</Nota>}<Fuente href={`/lotes/${x.lote.id}`}>Consultar los movimientos del lote</Fuente></>;

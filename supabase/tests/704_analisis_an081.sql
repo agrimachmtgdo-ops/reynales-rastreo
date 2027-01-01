@@ -211,6 +211,81 @@ select pg_temp.pro(jsonb_build_object('uid', :'u', 'turno_id', :'tur', 'equipo_i
 select pg_temp.verificar(pg_temp.pro(jsonb_build_object('uid', :'u', 'turno_id', :'tur', 'equipo_id', :'e1')) = :'p1'::uuid, 'un reintento devuelve la misma muestra');
 select pg_temp.verificar((select tomada_en = now() - interval '5 minutes' and creado_en > tomada_en and registrado_por = :'pro' from public.pruebas_rojo_fenol where id = :'p1'), 'guarda por separado la toma, el registro y el responsable');
 select pg_temp.verificar(pg_temp.pro(jsonb_build_object('turno_id', :'tur', 'equipo_id', :'e2')) is not null, 'sin marcha declarada la prueba se admite y la falta queda señalada');
+
+-- ═════ Rojo fenol sin marcha declarada: se conserva y queda por revisar; no da conformidad ni libera
+reset role;
+insert into public.trabajadores (nombre, usuario_id, jefe_turno_id, categoria, area) values ('Ficha Jefe 704', :'cal', :'j1', 'supervisor', 'planta');
+insert into public.productos (nombre, presentacion, control_rojo_fenol, intervalo_rojo_fenol_min) values ('Harina 704', 'Granel', true, 120) returning id as har \gset
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, clase, kg_producidos, turno_id) values (:'har', 'RF-SILO', current_date, 'granel', 'en_analisis', 'produccion', 'terminado', 5000, :'tur') returning id as rs \gset
+insert into public.movimientos_lote (lote_id, tipo, kg) values (:'rs', 'produccion', 5000);
+select pg_temp.lote('RF-SACO', :'har', 'en_analisis') as rk \gset
+update public.lotes_producidos set lote_origen_id = :'rs' where id = :'rk'; select pg_temp.respaldar(:'rs') \g /dev/null
+create function pg_temp.rojo(p_lote uuid) returns text language sql as $$ select string_agg(requisito || '=' || cumple || '/' || exige_motivo, ' | ') from public.requisitos_liberar(p_lote) where requisito ~ '^(Al menos una prueba de rojo|Rojo fenol por revisar)' $$;
+grant execute on all functions in schema pg_temp to authenticated; set role authenticated; select pg_temp.como(:'pro');
+select pg_temp.verificar(pg_temp.rojo(:'rs') = 'Al menos una prueba de rojo fenol=false/false', 'sin muestra falta la prueba');
+select pg_temp.pro(jsonb_build_object('turno_id', :'tur', 'equipo_id', :'e2', 'lote_id', :'rs')) as p2 \gset
+select pg_temp.verificar((select lote_id = :'rs' and resultado = 'adecuado' from public.pruebas_rojo_fenol where id = :'p2') and pg_temp.rojo(:'rs') = 'Rojo fenol por revisar: la muestra no tiene marcha declarada que la respalde=false/true', 'la muestra se conserva con su resultado y no cumple por sí sola');
+select pg_temp.verificar(pg_temp.sit(:'rs') = 'Por revisar' and pg_temp.estado(:'rs') = 'en_analisis', 'el lote queda por revisar, no listo para dictaminar');
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.error_de(format('select public.decidir_lote(%L, %L, null)', :'rs', 'liberar')) like '%Rojo fenol por revisar%', 'no hay conformidad sin una revisión escrita');
+savepoint sin_marcha; reset role;
+insert into public.turno_marcha (uid, turno_id, equipo_id, accion, ocurrido_en) values (gen_random_uuid(), :'tur', :'e2', 'inicio', now() - interval '1 hour');
+select pg_temp.verificar(pg_temp.rojo(:'rs') = 'Al menos una prueba de rojo fenol=true/false', 'con la marcha declarada por Producción la misma muestra ya cuenta');
+rollback to sin_marcha; set role authenticated; select pg_temp.como(:'sup');
+select public.calidad_revisar_faltantes(:'rs', 'Se contrastó la bitácora del turno') > 0 \g /dev/null
+select pg_temp.verificar(pg_temp.rojo(:'rs') = 'Al menos una prueba de rojo fenol=true/false', 'o cuando Calidad revisó esa falta');
+rollback to sin_marcha; reset role;
+-- Un silo liberado antes de esta regla: la liberación se conserva y sus sacos no heredan solos.
+alter table public.lotes_producidos disable trigger user; update public.lotes_producidos set estado = 'liberado' where id = :'rs'; alter table public.lotes_producidos enable trigger user;
+select pg_temp.verificar(pg_temp.sit(:'rs') = 'Revisión requerida' and pg_temp.estado(:'rs') = 'liberado' and pg_temp.motivo(:'rs') like '%Rojo fenol por revisar%=revision%', 'lo ya liberado no cambia de estado y pide revisión');
+select pg_temp.verificar(public.sincronizar_sacos_silo(:'rk') is null and pg_temp.estado(:'rk') = 'en_analisis', 'los sacos no se liberan solos con esa muestra');
+set role authenticated; select pg_temp.como(:'sup');
+select pg_temp.revisar(:'rs') is not null \g /dev/null
+select pg_temp.verificar(public.ana_lote(:'rs') -> 'revision' = '[]' and pg_temp.estado(:'rk') = 'liberado', 'revisado por Calidad, los sacos siguen su regla de siempre');
+reset role; rollback to base;
+
+-- ═════ Una sola evidencia de salida: AN-05, Portería y ventas locales
+create function pg_temp.destino(p_lote uuid) returns jsonb language sql as $$ select public.ana_expediente(p_lote) -> 'destinos' -> 0 $$;
+create function pg_temp.puerta(p_lote uuid) returns text language sql as $$ select string_agg(i ->> 'titulo' || '/' || (i ->> 'categoria'), ' | ') from jsonb_array_elements(public.ana_expediente(p_lote) -> 'incidencias') i where i ->> 'tipo' = 'puerta' $$;
+create function pg_temp.antes(p_lote uuid) returns text language sql as $$ select string_agg(a ->> 'detalle', ' | ') from jsonb_array_elements(public.ana_expediente(p_lote) -> 'antecedentes') a where a ->> 'titulo' = 'Salida confirmada' $$;
+create function pg_temp.marca(p_id uuid) returns text language sql security definer as $$ select coalesce((select estado || coalesce(' ' || salida_en, '') from public.vl_notas where id = p_id), (select etapa || coalesce(' ' || salida_porteria, '') from public.asignaciones where id = p_id)) $$;
+create function pg_temp.por_marcar(p_asig uuid) returns boolean language sql as $$ select exists (select 1 from public.salidas_irregulares_lista('pendientes') where asignacion_id = p_asig and salida_efectiva is null) $$;
+grant execute on all functions in schema pg_temp to authenticated;
+select pg_temp.nota('E-NOTA', :'uni', :'ter', :'ploc') as nt \gset
+select id as nl from public.vl_lineas where nota_id = :'nt' \gset
+set role authenticated; select pg_temp.como(:'log');
+select public.vl_cargar(:'nt', jsonb_build_array(jsonb_build_object('linea_id', :'nl', 'lote_id', :'loc', 'sacos', 10))) \g /dev/null
+select pg_temp.cargar(:'a1', :'lib') is null, pg_temp.cargar(:'a2', :'lib') is null \g /dev/null
+reset role; set constraints all immediate; set constraints all deferred; set session_replication_role = replica;
+update public.movimientos_lote set creado_en = now() - interval '30 hours' where nota_venta_id = :'nt' or asignacion_id = :'a1'; delete from public.movimientos_lote where asignacion_id = :'a2';
+update public.vl_notas set cargada_en = now() - interval '30 hours' where id = :'nt';
+update public.asignaciones set etapa = 'en_ruta', fin_carga = now() - interval '29 hours' where id = :'a1';
+insert into public.eventos (asignacion_id, tipo, etapa_nueva, origen, ocurrido_en) values (:'a1', 'cambio_etapa', 'en_ruta', 'chofer', now() - interval '28 hours');
+set session_replication_role = origin;
+select saldo_kg as s0 from public.lotes_producidos where id = :'loc' \gset
+select count(*) || '/' || sum(kg) as m0 from public.movimientos_lote \gset
+savepoint cargado; set role authenticated; select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.destino(:'loc') ->> 'pendiente' = 'nota' and pg_temp.puerta(:'loc') = 'Venta local sin salida marcada/operativa' and pg_temp.antes(:'loc') is null and pg_temp.marca(:'nt') = 'cargada', 'venta local cargada y sin marca: pendiente en los dos lados');
+select pg_temp.como(:'gua'); select public.vl_salida(:'nt', '066VLO', 'Retira 66') \g /dev/null
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.destino(:'loc') ->> 'pendiente' is null and pg_temp.puerta(:'loc') is null and 'salio ' || (pg_temp.destino(:'loc') ->> 'efectiva')::timestamptz = pg_temp.marca(:'nt'), 'marcada por Portería deja de estar pendiente, con la misma hora de la nota');
+select pg_temp.verificar(pg_temp.antes(:'loc') like '066VLO · E-NOTA · 400 kg · cargada % · salió % · Portería', 'y conserva el antecedente');
+rollback to cargado; set role authenticated; select pg_temp.como(:'gua');
+select public.salida_irregular_registrar(jsonb_build_object('nota_id', :'nt', 'salida_efectiva', now() - interval '20 hours', 'motivo', 'Salió sin marcar en su momento', 'responsable', 'Guardia 704')) ->> 'id' is not null \g /dev/null
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.puerta(:'loc') is null and (pg_temp.destino(:'loc') ->> 'efectiva')::timestamptz = now() - interval '20 hours' and pg_temp.marca(:'nt') = 'salio ' || (now() - interval '20 hours') and pg_temp.antes(:'loc') like '%· Regularización N.º %', 'registrada después, vale la hora real en la nota y en AN-05');
+reset role; select pg_temp.verificar((select saldo_kg = :'s0'::numeric from public.lotes_producidos where id = :'loc') and (select count(*) || '/' || sum(kg) = :'m0' from public.movimientos_lote), 'confirmar la salida no mueve existencias');
+set role authenticated; select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.destino(:'lib') ->> 'pendiente' = 'puerta' and pg_temp.puerta(:'lib') = 'Viaje con puerta sin marcar/operativa' and pg_temp.por_marcar(:'a1'), 'camión en viaje sin marca: pendiente en AN-05 y en Portería');
+select pg_temp.como(:'gua');
+select public.salida_irregular_registrar(jsonb_build_object('asignacion_id', :'a1', 'salida_efectiva', now() - interval '28 hours', 'motivo', 'Salió sin marcar en su momento', 'responsable', 'Guardia 704')) ->> 'id' is not null \g /dev/null
+select pg_temp.verificar(not pg_temp.por_marcar(:'a1'), 'registrada, Portería ya no la pide');
+select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.puerta(:'lib') is null and 'en_ruta ' || (pg_temp.destino(:'lib') ->> 'efectiva')::timestamptz = pg_temp.marca(:'a1') and pg_temp.antes(:'lib') like '066AAA · % · Regularización N.º %', 'y AN-05 tampoco, con la misma hora y su antecedente');
+reset role; rollback to cargado; reset role; set session_replication_role = replica;
+update public.asignaciones set etapa = 'entregado' where id = :'a1'; update public.asignaciones set salida_porteria = now() - interval '1 hour', salida_porteria_autorizada = true where id = :'a3'; update public.asignaciones set salida_porteria = null where salida_porteria < now() - interval '2 hours';
+set session_replication_role = origin; set role authenticated; select pg_temp.como(:'sup');
+select pg_temp.verificar(pg_temp.destino(:'lib') ->> 'pendiente' = 'anterior' and pg_temp.puerta(:'lib') = 'Viaje anterior al registro de Portería/documental' and not pg_temp.por_marcar(:'a1'), 'entregado antes de que Portería marcara salidas: antecedente documental, no pendiente, en los dos lados');
 reset role; rollback to base;
 
 -- ═════ Envasado: coincidencia de horarios y partidas de varios silos

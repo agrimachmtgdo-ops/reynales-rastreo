@@ -77,6 +77,8 @@ begin
   if v_falta is not null then raise exception 'Una revisión no reemplaza la evidencia. Falta: %.', v_falta; end if;
   if not exists (select 1 from public.ana__revision(p_lote)) then raise exception 'La liberación de este lote no tiene nada por revisar.'; end if;
   insert into public.ana_dictamenes (uid, lote_id, decision, motivo, version_lote, kg, saldo_kg, evidencia) values (v_uid, p_lote, 'revisado', left(v_motivo, 280), public.calidad__version_lote(p_lote), l.kg_producidos, l.saldo_kg, public.ana__evidencia(p_lote)) returning id into v_id;
+  -- Los sacos que esperaban esta revisión siguen su regla de siempre.
+  perform public.sincronizar_sacos_silo(x.id) from public.lotes_producidos x where x.clase = 'terminado' and x.presentacion <> 'granel' and x.estado = 'en_analisis' and p_lote = any (public.origenes_silo_ids(x.id));
   return v_id;
 end $$;
 
@@ -241,6 +243,18 @@ $$;
 create function public.ana__estado_en(p_lote uuid, p_en timestamptz) returns text language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select coalesce((select c.estado_nuevo from public.cambios_estado_lote c where c.lote_id = p_lote and c.creado_en <= p_en and coalesce(c.tipo, 'estado') = 'estado' order by c.creado_en desc limit 1), 'en_analisis')
 $$;
+-- Evidencia única de la salida de un camión o de una venta local. La escriben Portería, la venta local y la regularización; AN-05 lee esa misma marca y no guarda otra.
+-- Pendiente: «puerta» y «nota» son las que Portería tiene por marcar. «anterior»: el viaje terminó antes de que Portería empezara a marcar salidas, igual que en Salidas por regularizar.
+create function public.ana__evidencia_salida(p_asignacion uuid, p_nota uuid) returns table (confirmada_en timestamptz, fuente text, registrada_en timestamptz, registrada_por uuid, numero bigint, expediente text, pendiente text) language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce(i.salida_efectiva, p.salida_en, q.marca), case when q.marca is null then null when i.id is not null then 'Regularización N.º ' || i.numero else 'Portería' end, coalesce(i.registrada_en, q.marca), coalesce(i.registrada_por, q.por), i.numero, i.estado,
+         case when q.marca is not null or i.id is not null then null when q.nota is not null then case when q.cargada then 'nota' end when not q.viaje then null when q.anterior then 'anterior' else 'puerta' end
+    from (select a.id as asig, null::uuid as nota, a.salida_porteria as marca, a.salida_porteria_por as por, false as cargada, a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado') as viaje,
+                 a.etapa = 'entregado' and not coalesce(greatest(coalesce(public.porteria__viaje_desde(a.id), a.fin_carga, a.creado_en), (select max(e.ocurrido_en) from public.eventos e where e.asignacion_id = a.id and e.etapa_nueva = 'entregado')) >= (select min(z.salida_porteria) from public.asignaciones z), false) as anterior
+            from public.asignaciones a where a.id = p_asignacion
+          union all select null, n.id, n.salida_en, n.salida_por, n.estado = 'cargada', false, false from public.vl_notas n where n.id = p_nota) q
+    left join public.salidas_irregulares i on i.asignacion_id = q.asig or i.nota_id = q.nota
+    left join lateral (select max(x.salida_en) as salida_en from public.alm_preparaciones x where q.marca is not null and x.estado = 'cerrada' and (x.asignacion_id = q.asig or x.nota_id = q.nota)) p on true
+$$;
 -- Cada hecho con su hora y su registro: descuento en Kardex, cierre de carga, puerta, viaje y entrega. Ninguno se deduce de otro. Solo el movimiento descuenta existencias.
 create function public.ana__despachos(p_lote uuid) returns jsonb language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   with m as (
@@ -248,10 +262,10 @@ create function public.ana__despachos(p_lote uuid) returns jsonb language sql st
       from public.movimientos_lote where lote_id = p_lote and (asignacion_id is not null or nota_venta_id is not null) group by 1, 2 having sum(kg) <> 0
   ), d as (
     select coalesce('camion:' || m.asignacion_id, 'nota:' || m.nota_venta_id) as clave, m.*, case when public.solo_clientes_propios() then null else coalesce(c.razon_social, t.nombre, case when n.id is not null then 'Venta ocasional' end) end as cliente, coalesce(v.placa, n.placa) as placa, coalesce(mi.codigo, n.codigo) as documento,
-           coalesce(a.fin_carga, n.cargada_en) as cierre_carga, coalesce(a.salida_porteria, n.salida_en) as salida, a.salida_porteria_autorizada as autorizada, i.numero as irregular, i.estado as irregular_estado, coalesce(i.salida_efectiva, a.salida_porteria, n.salida_en) as efectiva,
+           coalesce(a.fin_carga, n.cargada_en) as cierre_carga, coalesce(a.salida_porteria, n.salida_en) as salida, a.salida_porteria_autorizada as autorizada, s.numero as irregular, s.expediente as irregular_estado, s.confirmada_en as efectiva, s.fuente, s.registrada_en, s.registrada_por, s.pendiente,
            coalesce(a.etapa in ('en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado'), false) as viaje, case when a.id is not null then public.porteria__viaje_desde(a.id) end as viaje_desde, (select min(ev.ocurrido_en) from public.eventos ev where ev.asignacion_id = a.id and ev.etapa_nueva = 'entregado') as entregado
       from m left join public.asignaciones a on a.id = m.asignacion_id left join public.misiones mi on mi.id = a.mision_id left join public.clientes c on c.id = mi.cliente_id left join public.vehiculos v on v.id = a.vehiculo_id
-      left join public.vl_notas n on n.id = m.nota_venta_id left join public.terceros t on t.id = n.tercero_id left join public.salidas_irregulares i on i.asignacion_id = a.id or i.nota_id = n.id
+      left join public.vl_notas n on n.id = m.nota_venta_id left join public.terceros t on t.id = n.tercero_id left join lateral public.ana__evidencia_salida(m.asignacion_id, m.nota_venta_id) s on true
   )
   select coalesce(jsonb_agg(to_jsonb(d) || jsonb_build_object('estado_al_cargar', public.ana__estado_en(p_lote, d.primera), 'estado_al_salir', case when d.efectiva is not null then public.ana__estado_en(p_lote, d.efectiva) end,
       'liberado_despues', case when d.efectiva is not null and public.ana__estado_en(p_lote, d.efectiva) <> 'liberado' then (select min(x.creado_en) from public.cambios_estado_lote x where x.lote_id = p_lote and x.estado_nuevo = 'liberado' and x.creado_en > d.efectiva) end) order by d.primera), '[]') from d
@@ -267,10 +281,12 @@ begin
   for d in select * from jsonb_array_elements(public.ana__despachos(p_lote)) loop
     if d ->> 'efectiva' is not null and d ->> 'estado_al_salir' <> 'liberado' then
       r := r || jsonb_build_object('clave', 'salida:' || (d ->> 'clave'), 'categoria', 'operativa', 'titulo', 'Salida anterior al dictamen', 'area', 'Calidad y Gerencia', 'bloque', 3, 'placa', d ->> 'placa', 'kg', (d ->> 'kg')::numeric, 'en', d ->> 'efectiva', 'despues', d ->> 'liberado_despues', 'tipo', 'salida', 'accion', 'Revisar autorización, evidencia y destino. Se conserva el estado que tenía al salir, aunque después se haya liberado o certificado.');
-    elsif d ->> 'efectiva' is null and (d ->> 'viaje')::boolean then
+    elsif d ->> 'pendiente' = 'puerta' then
       r := r || jsonb_build_object('clave', 'puerta:' || (d ->> 'clave'), 'categoria', 'operativa', 'titulo', 'Viaje con puerta sin marcar', 'area', 'Portería', 'bloque', 3, 'placa', d ->> 'placa', 'kg', (d ->> 'kg')::numeric, 'en', d ->> 'primera', 'tipo', 'puerta', 'accion', 'Contrastar el registro físico y documentar la hora real en Salidas por regularizar. No cuenta como salida hasta entonces.');
-    elsif d ->> 'efectiva' is null and d ->> 'nota_venta_id' is not null and (d ->> 'primera')::timestamptz < now() - interval '12 hours' then
+    elsif d ->> 'pendiente' = 'nota' and (d ->> 'primera')::timestamptz < now() - interval '12 hours' then
       r := r || jsonb_build_object('clave', 'nota:' || (d ->> 'clave'), 'categoria', 'operativa', 'titulo', 'Venta local sin salida marcada', 'area', 'Portería', 'bloque', 3, 'placa', d ->> 'placa', 'kg', (d ->> 'kg')::numeric, 'en', d ->> 'primera', 'tipo', 'puerta', 'accion', 'Está descontada de existencias y Portería no registró su salida. Confirmarla con su hora real.');
+    elsif d ->> 'pendiente' = 'anterior' then
+      r := r || jsonb_build_object('clave', 'puerta:' || (d ->> 'clave'), 'categoria', 'documental', 'titulo', 'Viaje anterior al registro de Portería', 'area', 'Portería', 'bloque', 3, 'placa', d ->> 'placa', 'kg', (d ->> 'kg')::numeric, 'en', d ->> 'primera', 'tipo', 'puerta', 'accion', 'Se entregó antes de que Portería empezara a marcar salidas. No está pendiente de marcar; la hora de salida no consta y no se completa.');
     end if;
   end loop;
   for x in select v.id, v.descripcion, v.abierta_en from public.calidad_desviaciones v left join public.pruebas_rojo_fenol p on p.id = v.prueba_id left join public.calidad_seleccion s on s.id = v.seleccion_id where coalesce(p.lote_id, s.lote_id) = p_lote and v.cerrada_en is null order by v.abierta_en loop
@@ -308,6 +324,10 @@ create function public.ana__antecedentes(p_lote uuid) returns jsonb language sql
     select 'Desviación de proceso cerrada' as titulo, v.descripcion as detalle, v.cerrada_en as en, v.cerrada_por as usuario from public.calidad_desviaciones v left join public.pruebas_rojo_fenol p on p.id = v.prueba_id left join public.calidad_seleccion s on s.id = v.seleccion_id where coalesce(p.lote_id, s.lote_id) = p_lote and v.cerrada_en is not null
     union all select 'Control omitido, revisado', f.equipo || coalesce(' · ' || f.nota, ''), f.revisado_en, f.revisado_por from public.calidad__faltantes_lote(p_lote) f where f.revisado_en is not null
     union all select 'Salida regularizada', 'Expediente ' || i.numero || ' · ' || coalesce(i.nota_cierre, i.motivo), i.cerrada_en, i.cerrada_por from public.salidas_irregulares i where i.estado = 'regularizado' and exists (select 1 from public.movimientos_lote m where m.lote_id = p_lote and (m.asignacion_id = i.asignacion_id or m.nota_venta_id = i.nota_id))
+    -- Una salida que se confirmó después deja de estar pendiente y conserva qué pasó, a qué hora y con qué registro.
+    union all select 'Salida confirmada', concat_ws(' · ', coalesce(d ->> 'placa', 'Sin placa'), d ->> 'documento', replace(trim(to_char((d ->> 'kg')::numeric, 'FM999G999G990')), ',', '.') || ' kg', 'cargada ' || to_char((d ->> 'primera')::timestamptz at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI'), 'salió ' || to_char((d ->> 'efectiva')::timestamptz at time zone 'America/La_Paz', 'DD/MM/YYYY HH24:MI'), d ->> 'fuente'), (d ->> 'registrada_en')::timestamptz, (d ->> 'registrada_por')::uuid
+      from jsonb_array_elements(public.ana__despachos(p_lote)) d where d ->> 'efectiva' is not null and (d ->> 'irregular' is not null or (d ->> 'viaje_desde')::timestamptz < (d ->> 'registrada_en')::timestamptz - interval '1 minute'
+        or ((d ->> 'registrada_en')::timestamptz at time zone 'America/La_Paz')::date > (coalesce(d ->> 'cierre_carga', d ->> 'primera')::timestamptz at time zone 'America/La_Paz')::date)
     union all select 'Liberación revisada', d.motivo, d.creado_en, d.registrado_por from public.ana_dictamenes d where d.lote_id = p_lote and d.decision = 'revisado') q
 $$;
 
@@ -333,6 +353,13 @@ begin
   if p_en > m.arranque and p_en < upper(m.marcha) and not exists (select 1 from unnest(m.marcha) t where p_en between lower(t) and upper(t)) then return 'A las ' || v_hora || ' la extrusora figura parada. Revise la hora de la muestra o la parada declarada.'; end if;
   return null;
 end $$;
+-- Una muestra real sin marcha declarada se conserva, pero no da por sí sola la conformidad. Cuenta la que tiene turno, extrusora, hora y arranque declarado, o la falta de marcha ya revisada por Calidad.
+create function public.ana__rojo_por_revisar(p_lote uuid) returns boolean language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select not exists (select 1 from public.pruebas_rojo_fenol p cross join lateral public.calidad__marcha(p.turno_id, p.equipo_id) m
+    where p.lote_id = p_lote and p.tomada_en is not null and not exists (select 1 from public.pruebas_rojo_fenol c where c.corrige_id = p.id)
+      and p.creado_en > coalesce((select g.desde from public.lote_agregado_tras_liberar(p_lote) g where g.kg > 0), '-infinity')
+      and (m.arranque is not null or exists (select 1 from public.calidad_faltantes f where f.turno_id = p.turno_id and f.equipo_id = p.equipo_id and f.tipo = 'sin_horario' and f.revisado_en is not null)))
+$$;
 
 -- ═════ Situación del lote: la misma en Producto terminado, Laboratorio, Historial y despacho ═════
 create or replace function public.ana__situacion(p_lote uuid) returns table (situacion text, faltan text[]) language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
@@ -359,7 +386,7 @@ begin
   end if;
   if exists (select 1 from public.ana_fracciones where lote_id = p_lote and retirada_en is null) then situacion := 'Parcial'; return next; return; end if;
   v_medido := exists (select 1 from public.analisis_lote where lote_id = p_lote) or exists (select 1 from public.ana_muestras m where m.lote_id = p_lote and m.archivada_en is null);
-  situacion := case when cardinality(faltan) = 0 or not exists (select 1 from public.calidad__requisitos(p_lote) q where not q.cumple and not q.exige_motivo) then 'Por dictaminar' when v_medido then 'Por revisar' else 'Por analizar' end;
+  situacion := case when cardinality(faltan) = 0 or not exists (select 1 from public.calidad__requisitos(p_lote) q where not q.cumple and (not q.exige_motivo or q.requisito like 'Rojo fenol por revisar%')) then 'Por dictaminar' when v_medido then 'Por revisar' else 'Por analizar' end;
   return next;
 end $$;
 
@@ -376,6 +403,8 @@ begin
     ('calidad_antes_de_salir(uuid[], uuid[])', 'e.exc, d.impide', 'e.exc, d.impide or public.ana__despacho_general(v.asig, v.nota, o.lote_id) is not null'),
     ('registrar_rojo_fenol(uuid, text, text[], text)', 'if p_resultado is null or p_resultado not in (''adecuado'', ''revisar'', ''crudo'') then', 'if exists (select 1 from public.calidad__turnos_lote(p_lote) t cross join lateral public.calidad__extrusoras(t.turno_id)) then raise exception ''La prueba se anota en Calidad › Control en proceso, con su turno, su extrusora y la hora real de la muestra.''; end if; if p_resultado is null or p_resultado not in (''adecuado'', ''revisar'', ''crudo'') then'),
     ('calidad_registrar_proceso(jsonb)', 'if v_res is null or v_res not in (''adecuado'', ''revisar'', ''crudo'') then', 'if v_desv is null and v_corrige is null and public.ana__fuera_de_marcha(t.id, v_equipo, v_en) is not null then raise exception ''%'', public.ana__fuera_de_marcha(t.id, v_equipo, v_en); end if; if v_res is null or v_res not in (''adecuado'', ''revisar'', ''crudo'') then'),
+    ('calidad__requisitos_base(uuid)', 'cumple := exists (select 1 from public.pruebas_rojo_fenol where lote_id = p_lote); exige_motivo := false; return next;', 'cumple := exists (select 1 from public.pruebas_rojo_fenol where lote_id = p_lote); exige_motivo := false; if cumple and public.ana__rojo_por_revisar(p_lote) then requisito := ''Rojo fenol por revisar: la muestra no tiene marcha declarada que la respalde''; cumple := false; exige_motivo := true; end if; return next;'),
+    ('sincronizar_sacos_silo(uuid)', 'if not public.sacos_sin_reparos(p_lote) then return null; end if;', 'if not public.sacos_sin_reparos(p_lote) or exists (select 1 from unnest(v_origenes) o cross join lateral public.ana__revision(o) r where r.motivo like ''Rojo fenol por revisar%'') then return null; end if;'),
     ('ana_lotes_terminado()', 'e.situacion, e.faltan, public.calidad__desviaciones_abiertas(l.id) as abiertas,', 'e.situacion, e.faltan, public.calidad__desviaciones_abiertas(l.id) as abiertas, case when e.situacion = ''Documental histórico'' then (select count(*) from jsonb_array_elements(public.ana__incidencias(l.id)) i where i ->> ''categoria'' = ''operativa'') else 0 end as operativas,'),
     ('ana_lotes_terminado()', 'case when l.estado in (''retenido'', ''rechazado'') then 0', 'case when e.situacion = ''Documental histórico'' then 3 when l.estado in (''retenido'', ''rechazado'') then 0'),
     ('ana_lote(uuid)', '''situacion'', (select situacion from public.ana__situacion(p_lote)),', '''situacion'', (select situacion from public.ana__situacion(p_lote)), ''revision'', (select coalesce(jsonb_agg(to_jsonb(r)), ''[]'') from public.ana__revision(p_lote) r), ''liberacion'', public.ana__liberacion(p_lote), ''revision_impide'', public.control_activo(''revision_despacho''),'),
@@ -408,7 +437,7 @@ do $permisos$
 declare r record;
 begin
   for r in select p.oid::regprocedure as f, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('ana__cobertura_sin_declarar', 'ana__revision', 'ana__revision_texto', 'ana__liberacion', 'ana_revisar_liberacion', 'ana__despacho_general', 'ana__despacho_falta', 'ana__salida_objeta', 'ana__salida_pendientes', 'ana__antes_de_salir',
-      'ana__ingreso', 'ana_ingresos', 'ana__origen', 'ana__jornadas', 'ana__envasados_cruce', 'ana__estado_en', 'ana__despachos', 'ana__antecedentes', 'ana__informe_falta', 'ana__fuera_de_marcha') loop
+      'ana__ingreso', 'ana_ingresos', 'ana__origen', 'ana__jornadas', 'ana__envasados_cruce', 'ana__estado_en', 'ana__despachos', 'ana__antecedentes', 'ana__informe_falta', 'ana__fuera_de_marcha', 'ana__rojo_por_revisar', 'ana__evidencia_salida') loop
     execute format('revoke all on function %s from public, anon, authenticated', r.f);
     if r.proname not like 'ana\_\_%' then execute format('grant execute on function %s to authenticated', r.f); end if;
   end loop;
