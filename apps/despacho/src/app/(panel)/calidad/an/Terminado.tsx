@@ -70,6 +70,7 @@ function Panel({ d, p }: { d: DetalleLote; p: Permisos }) {
     {p.puede && f.impedido && activo && f.estado !== 'liberado' && <small className="k">Usted {f.impedido}. El dictamen lo da otra persona autorizada.</small>}
   </article>
   <article><details><summary>Ficha técnica y antecedentes · {l.base}{d.ficha ? ` · ${d.ficha}` : ''}</summary><p>{d.presentacion === 'granel' ? 'Granel' : 'Envasado'} · {d.ficha ? 'La versión aplicada queda guardada en cada resultado.' : 'Sin ficha registrada en Análisis.'}</p>
+    {f.aptitud.length > 0 && <><h3>Requisitos de pedidos</h3>{f.aptitud.map((x) => <Ln key={`${x.ref_id}:${x.etapa}:${x.clave}`} a={`${x.tipo} · ${x.quien}`} b={x.falta ?? `${x.nombre} · Cumple`} />)}<small>No cambian la liberación general. El lote se carga para los pedidos cuyos requisitos cumple.</small></>}
     {f.dictamenes.length ? f.dictamenes.map((x) => <Hecho key={x.id} f={{ id: x.id, loteId: l.id, codigo: l.codigo, linea: '', titulo: NOMBRE_DICTAMEN[x.decision] ?? x.decision, motivo: x.motivo, en: x.en, usuario: x.usuario, automatico: false, kg: x.kg, saldo: x.saldo_kg, version: x.version, fraccion: x.fraccion, evidencia: x.evidencia, historico: false }} nombres={p.nombres} />) : <p>Sin decisiones registradas en este módulo. Las anteriores están en Actividad del lote.</p>}</details></article>
   {ab === 'proceso' && <DialogoProceso d={d} p={p} cerrar={cerrar} />}
   {ab === 'resultados' && <DialogoResultados d={d} p={p} cerrar={cerrar} ir={setAb} />}

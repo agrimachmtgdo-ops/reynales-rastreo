@@ -358,7 +358,7 @@ end $$;
 
 -- Guarda el borrador completo. «p_revision» es la que vio quien edita: si otra persona guardó antes, no se pisa.
 create function public.ana_ficha_guardar(p_ficha uuid, p_revision integer, p_definicion jsonb, p_detalle text) returns integer language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
-declare f public.ana_fichas; e jsonb; b jsonb; v_pars jsonb := '[]'; v_cond jsonb := '[]'; v_etapa text; v_tipo text; v_exi text; v_acc text; v_min numeric; v_max numeric; v_nom text; v_uni text; v_sin boolean; v_int integer; v_dec integer; v_materia boolean;
+declare f public.ana_fichas; e jsonb; b jsonb; v_pars jsonb := '[]'; v_cond jsonb := '[]'; v_etapa text; v_tipo text; v_exi text; v_acc text; v_min numeric; v_max numeric; v_nom text; v_uni text; v_sin boolean; v_int integer; v_dec integer; v_materia boolean; q record;
 begin
   perform public.ana__exigir_ficha_borrador();
   select * into f from public.ana_fichas where id = p_ficha for update;
@@ -410,12 +410,13 @@ begin
     begin v_min := (e ->> 'minimo')::numeric; v_max := (e ->> 'maximo')::numeric; exception when others then raise exception 'Revise los números de la condición.'; end;
     if coalesce(e ->> 'tipo', '') not in ('Cliente', 'Contrato', 'Destino') or length(btrim(coalesce(e ->> 'quien', ''))) not between 2 and 80 or length(btrim(coalesce(e ->> 'respaldo', ''))) not between 2 and 120 or (v_min is null and v_max is null)
       then raise exception 'Complete la condición y su respaldo.'; end if;
-    if exists (select 1 from jsonb_array_elements(v_cond) x where x ->> 'tipo' = e ->> 'tipo' and lower(x ->> 'quien') = lower(btrim(e ->> 'quien')) and x ->> 'clave' = e ->> 'clave' and x ->> 'etapa' = e ->> 'etapa') then raise exception 'Ya existe esa condición para %.', btrim(e ->> 'quien'); end if;
+    select * into q from public.ana__condicion_ref(e ->> 'tipo', e ->> 'quien', nullif(e ->> 'ref_id', '')::uuid);
+    if exists (select 1 from jsonb_array_elements(v_cond) x where x ->> 'ref_id' = q.ref_id::text and x ->> 'clave' = e ->> 'clave' and x ->> 'etapa' = e ->> 'etapa') then raise exception 'Ya existe esa condición para %.', q.quien; end if;
     select x into b from jsonb_array_elements(v_pars) x where x ->> 'clave' = e ->> 'clave' and x ->> 'etapa' = e ->> 'etapa' and x ->> 'tipo' = 'numero';
-    if b is null then raise exception 'La condición de % pide un parámetro que no está en la ficha.', btrim(e ->> 'quien'); end if;
+    if b is null then raise exception 'La condición de % pide un parámetro que no está en la ficha.', q.quien; end if;
     if v_min < 0 or v_max < 0 or (b ->> 'unidad' = '%' and (v_min > 100 or v_max > 100)) or greatest(coalesce(v_min, '-infinity'), coalesce((b ->> 'minimo')::numeric, '-infinity')) > least(coalesce(v_max, 'infinity'), coalesce((b ->> 'maximo')::numeric, 'infinity'))
-      then raise exception 'La condición de % es incompatible con la ficha.', btrim(e ->> 'quien'); end if;
-    v_cond := v_cond || jsonb_build_object('tipo', e ->> 'tipo', 'quien', btrim(e ->> 'quien'), 'clave', e ->> 'clave', 'etapa', e ->> 'etapa', 'nombre', b ->> 'nombre', 'unidad', b ->> 'unidad', 'minimo', v_min, 'maximo', v_max, 'respaldo', btrim(e ->> 'respaldo'));
+      then raise exception 'La condición de % es incompatible con la ficha.', q.quien; end if;
+    v_cond := v_cond || jsonb_build_object('tipo', e ->> 'tipo', 'quien', q.quien, 'ref_tipo', q.ref_tipo, 'ref_id', q.ref_id, 'clave', e ->> 'clave', 'etapa', e ->> 'etapa', 'nombre', b ->> 'nombre', 'unidad', b ->> 'unidad', 'minimo', v_min, 'maximo', v_max, 'respaldo', btrim(e ->> 'respaldo'));
   end loop;
   update public.ana_fichas set definicion = jsonb_build_object('parametros', v_pars, 'condiciones', v_cond), revision = revision + 1 where id = p_ficha returning revision into v_int;
   insert into public.ana_fichas_eventos (ficha_id, accion, detalle) values (p_ficha, 'Modificación', left(nullif(btrim(coalesce(p_detalle, '')), ''), 200));
@@ -812,6 +813,8 @@ begin
     ('calidad__requisitos(uuid)', 'return query select * from public.calidad__requisitos_integridad(p_lote);', 'return query select * from public.calidad__requisitos_integridad(p_lote); return query select * from public.ana__requisitos(p_lote);'),
     ('calidad__requisitos(uuid)', 'requisito := ''Análisis del aditivo (laboratorio o planta)'';', 'return query select * from public.ana__requisitos(p_lote); requisito := ''Análisis del aditivo (laboratorio o planta)'';'),
     ('decidir_lote(uuid, text, text, text)', 'if l.estado = ''liberado'' then raise exception ''El lote ya está liberado.''; end if;', 'if l.estado = ''liberado'' then raise exception ''El lote ya está liberado.''; end if; if l.clase = ''terminado'' and l.estado = ''retenido'' then if not public.autoriza_calidad() then raise exception ''La retención la levanta una persona autorizada para Calidad.'' using errcode = ''42501''; end if; if v_motivo is null or length(v_motivo) < 5 then raise exception ''El lote está retenido: un resultado favorable no lo levanta solo. Escriba el fundamento.''; end if; end if;'),
+    ('exi_reservar(jsonb)', 'where e.disponible_kg > 0 order by', 'where e.disponible_kg > 0 and (v_lote is not null or public.ana__pedido_falta(null, v_pedido, li.nota_id, e.lote_id) is null) order by'),
+    ('alm__libres(uuid)', 'if libre > 0 or propio > 0 then return next; end if;', 'if (libre > 0 or propio > 0) and public.ana__pedido_falta(p.asignacion_id, null, p.nota_id, l.id) is not null then situacion := ''No apto para este pedido: '' || public.ana__pedido_falta(p.asignacion_id, null, p.nota_id, l.id); libre := 0; lote_libre := 0; return next; elsif libre > 0 or propio > 0 then return next; end if;'),
     ('seguimiento_documentos_publico(text, text)', 'where lp.estado = ''liberado''', 'where lp.estado = ''liberado'' and public.ana__coa_entregable(lp.id)')
   ) x (f, antes, despues) loop
     d := pg_get_functiondef(('public.' || r.f)::regprocedure);
@@ -1221,6 +1224,7 @@ begin
   return b || jsonb_build_object('huella', public.ana__huella(p_lote), 'estado', l.estado, 'saldo_kg', l.saldo_kg,
     'situacion', (select situacion from public.ana__situacion(p_lote)),
     'requisitos', (select coalesce(jsonb_agg(to_jsonb(q)), '[]') from public.requisitos_liberar(p_lote) q),
+    'aptitud', (select coalesce(jsonb_agg(c || jsonb_build_object('falta', public.ana__condicion_falta(p_lote, c)) order by c ->> 'quien', c ->> 'nombre'), '[]') from public.ana_fichas f cross join lateral jsonb_array_elements(f.definicion -> 'condiciones') c where f.producto_id = public.producto_plantilla(l.producto_id) and f.estado = 'vigente'),
     'retencion', case when l.estado = 'retenido' then (select jsonb_build_object('motivo', c.motivo, 'en', c.creado_en, 'usuario', c.registrado_por, 'automatico', c.automatico) from public.cambios_estado_lote c where c.lote_id = p_lote and c.estado_nuevo = 'retenido' order by c.creado_en desc limit 1) end,
     'muestras', (select coalesce(jsonb_agg(public.ana__muestra(m.id) order by m.creado_en desc), '[]') from public.ana_muestras m where m.lote_id = p_lote),
     'fracciones', (select coalesce(jsonb_agg(to_jsonb(f) || jsonb_build_object('falta', public.ana__fraccion_falta(f.id), 'dictamen', (select jsonb_build_object('decision', d.decision, 'motivo', d.motivo, 'usuario', d.registrado_por, 'en', d.creado_en) from public.ana_dictamenes d where d.fraccion_id = f.id order by d.creado_en desc limit 1)) order by f.nombre), '[]')
@@ -1400,6 +1404,103 @@ begin
       union all select d.salida, null, 'Salida de ' || coalesce(d.placa, d.documento), d.documento || case when d.estado_al_salir <> 'liberado' then ' · salió sin liberar' else '' end, p_lote, null, 3, -d.kg from public.ana__destinos(p_lote) d where p_lote is not null and d.salida is not null
     ) t order by t.en desc limit least(greatest(coalesce(p_limite, 200), 1), 500)) q left join public.lotes_producidos l on l.id = q.lote_id), '[]');
 end $$;
+
+-- ═════ Aptitud para un pedido ═════
+-- El dictamen libera el lote en general. Aparte, un cliente, contrato, pedido o destino puede pedir más que la ficha: eso se mide contra el pedido
+-- al reservar, preparar, cargar, cerrar y salir. El lote sigue disponible para los demás.
+-- La condición se guarda con el identificador del registro comercial, nunca solo con su nombre.
+create function public.ana__condicion_ref(p_tipo text, p_quien text, p_ref uuid, out ref_tipo text, out ref_id uuid, out quien text) language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare v_q text := public.ana__llano(btrim(coalesce(p_quien, ''))); v_n integer; v_otros text;
+begin
+  with c as (
+    select 'cliente' as t, x.id, x.razon_social as n, array[x.razon_social, x.nit_ruc] as k from public.clientes x where p_tipo = 'Cliente'
+    union all select 'destino', x.id, x.nombre, array[x.nombre] from public.ubicaciones x where p_tipo = 'Destino' and (x.activo or x.id = p_ref)
+    union all select 'pedido', x.id, x.codigo, array[x.codigo] from public.pedidos x where p_tipo = 'Contrato'
+    union all select 'cotizacion', x.cotizacion_id, x.numero, array[x.numero, x.codigo] from public.contratos x where p_tipo = 'Contrato' and x.anulado_en is null
+  ), s as (select c.* from c where case when p_ref is not null then c.id = p_ref else exists (select 1 from unnest(c.k) y where public.ana__llano(btrim(y)) = v_q) end)
+  select count(*), min(s.t), min(s.id::text)::uuid, min(s.n), string_agg(s.n, ', ' order by s.n) into v_n, ref_tipo, ref_id, quien, v_otros from s;
+  if v_n = 1 then return; end if;
+  if v_n > 1 then raise exception 'Hay % registros con «%». Escriba %.', v_n, btrim(p_quien), case p_tipo when 'Cliente' then 'su NIT o RUC' when 'Contrato' then 'el código del pedido' else 'el nombre completo del destino' end; end if;
+  raise exception 'No existe %. Escriba %.', case p_tipo when 'Cliente' then 'el cliente' when 'Contrato' then 'el contrato o pedido' else 'el destino' end || ' «' || btrim(coalesce(p_quien, '')) || '» en el ERP',
+    case p_tipo when 'Cliente' then 'la razón social o el NIT tal como figura en Clientes' when 'Contrato' then 'el número del contrato o el código del pedido' else 'el nombre tal como figura en Ubicaciones' end;
+end $$;
+
+-- Las condiciones de la ficha vigente que rigen para ese viaje, pedido o nota.
+create function public.ana__condiciones_de(p_asignacion uuid, p_pedido uuid, p_nota uuid, p_producto uuid) returns setof jsonb language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  with v as (
+    select m.cliente_id, m.destino_id, coalesce(p_pedido, e.pedido_id) as pedido_id from (select 1) u
+      left join public.asignaciones a on a.id = p_asignacion left join public.misiones m on m.id = a.mision_id left join public.programa_envios e on e.id = m.envio_id
+  ), d as (
+    select array[v.cliente_id, p.cliente_id] || array(select c.id from public.vl_notas n join public.clientes c on c.tercero_id = n.tercero_id where n.id = p_nota) as clientes, array[v.destino_id, p.destino_id] as destinos, v.pedido_id,
+           array[p.cotizacion_id] || array(select q.id from public.cotizaciones q where q.pedido_id = v.pedido_id) || array(select q.cotizacion_id from public.cotizacion_lineas q where q.pedido_id = v.pedido_id) as cotizaciones
+      from v left join public.pedidos p on p.id = v.pedido_id)
+  select x from d, public.ana_fichas f cross join lateral jsonb_array_elements(f.definicion -> 'condiciones') x
+   where f.producto_id = public.producto_plantilla(p_producto) and f.estado = 'vigente'
+     and case x ->> 'ref_tipo' when 'cliente' then (x ->> 'ref_id')::uuid = any (d.clientes) when 'destino' then (x ->> 'ref_id')::uuid = any (d.destinos)
+           when 'pedido' then (x ->> 'ref_id')::uuid = d.pedido_id when 'cotizacion' then (x ->> 'ref_id')::uuid = any (d.cotizaciones) else false end
+$$;
+
+-- Qué le falta al lote para una condición. Nulo: la cumple con resultado vigente y respaldado. Los sacos de silo se miden por sus lotes de origen.
+create function public.ana__condicion_falta(p_lote uuid, c jsonb) returns text language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare l public.lotes_producidos; v_ids uuid[]; v_id uuid; e record; a public.analisis_lote; v_hay boolean; v_val numeric; v_min numeric := (c ->> 'minimo')::numeric; v_max numeric := (c ->> 'maximo')::numeric; v_sin text := (c ->> 'nombre') || ' sin resultado';
+begin
+  select * into l from public.lotes_producidos where id = p_lote; v_ids := array[p_lote];
+  if l.presentacion <> 'granel' and cardinality(public.origenes_silo_ids(p_lote)) > 0
+     and not exists (select 1 from public.calidad__evaluacion(p_lote) x where x.parametro_id::text = c ->> 'clave' and x.valor is not null) then v_ids := public.origenes_silo_ids(p_lote); end if;
+  foreach v_id in array v_ids loop
+    v_hay := false;
+    for e in select x.* from public.calidad__evaluacion(v_id) x where x.parametro_id::text = c ->> 'clave' loop
+      v_hay := true; if e.valor is null then return v_sin; end if;
+      v_val := (e.valor #>> '{}')::numeric;
+      if v_val < v_min or v_val > v_max then
+        return format('%s %s, se pide %s', c ->> 'nombre', public.ana__cifra(v_val, c ->> 'unidad'), concat_ws(' y ', 'mínimo ' || public.ana__cifra(v_min, c ->> 'unidad'), 'máximo ' || public.ana__cifra(v_max, c ->> 'unidad'))); end if;
+      select * into a from public.analisis_lote where id = e.analisis_id;
+      if e.momento = 'laboratorio' and (a.numero_informe is null or a.laboratorio is null or cardinality(a.archivos) = 0) then return (c ->> 'nombre') || ' sin informe de laboratorio completo'; end if;
+      if a.version_lote is distinct from public.calidad__version_lote(v_id) or not coalesce((select z.cubre_lote from public.analisis_lote z where z.lote_id = v_id and z.tipo = a.tipo
+           and not exists (select 1 from public.analisis_lote k where k.corrige_id = z.id) order by z.creado_en desc limit 1), false) then return (c ->> 'nombre') || ': la muestra no cubre la producción vigente'; end if;
+    end loop;
+    if not v_hay then return v_sin; end if;
+  end loop;
+  return null;
+end $$;
+create function public.ana__cifra(p numeric, p_unidad text) returns text language sql immutable set search_path to 'public', 'pg_temp' as $$ select replace(trim_scale(p)::text, '.', ',') || coalesce(' ' || nullif(p_unidad, ''), '') $$;
+
+create function public.ana__pedido_falta(p_asignacion uuid, p_pedido uuid, p_nota uuid, p_lote uuid) returns text language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select string_agg(distinct f || ' (' || lower(c ->> 'tipo') || ' ' || (c ->> 'quien') || ')', '; ') from public.lotes_producidos l cross join lateral public.ana__condiciones_de(p_asignacion, p_pedido, p_nota, l.producto_id) c
+    cross join lateral public.ana__condicion_falta(l.id, c) f where l.id = p_lote and f is not null
+$$;
+
+-- Un solo control para todas las vías: reserva, preparación, carga, cierre y salida. El transbordo no vuelve a autorizar lo que ya salió de planta.
+create function public.ana__trg_pedido_apto() returns trigger language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare j jsonb := to_jsonb(new); v_a uuid; v_n uuid; v_p uuid; v_lotes uuid[]; v_libres text; v_falta text; v_doc text;
+begin
+  case tg_table_name
+    when 'exi_reservas' then v_p := (j ->> 'pedido_id')::uuid; v_n := (j ->> 'nota_id')::uuid; v_lotes := array[(j ->> 'lote_id')::uuid];
+    when 'alm_apartados' then select x.asignacion_id, x.nota_id into v_a, v_n from public.alm_preparaciones x where x.id = (j ->> 'preparacion_id')::uuid; v_lotes := array[(j ->> 'lote_id')::uuid];
+    when 'movimientos_lote' then v_a := (j ->> 'asignacion_id')::uuid; v_n := (j ->> 'nota_venta_id')::uuid; v_lotes := array[(j ->> 'lote_id')::uuid];
+    when 'cargas_lote' then v_a := (j ->> 'asignacion_id')::uuid; v_lotes := array_remove(array[(j ->> 'lote_producido_id')::uuid], null);
+      if v_lotes = '{}' and exists (select 1 from public.ana__condiciones_de(v_a, null, null, (j ->> 'producto_id')::uuid)) then v_libres := j ->> 'lote'; end if;
+    when 'asignaciones' then v_a := new.id; select array_agg(distinct x.lote_producido_id) filter (where x.lote_producido_id is not null),
+        string_agg(distinct x.lote, ', ') filter (where x.lote_producido_id is null and exists (select 1 from public.ana__condiciones_de(v_a, null, null, x.producto_id))) into v_lotes, v_libres from public.cargas_lote x where x.asignacion_id = new.id;
+    when 'vl_notas' then v_n := new.id; select array_agg(distinct x.lote_id) into v_lotes from public.vl_cargas x where x.nota_id = new.id and not x.devuelta;
+      -- Una salida que ya ocurrió se registra como irregular: no se autoriza ni se esconde.
+      if exists (select 1 from public.salidas_irregulares where nota_id = new.id) then return new; end if;
+  end case;
+  if v_a is not null and exists (select 1 from public.asignaciones x where x.id = v_a and x.tramo > 1) then return new; end if;
+  select string_agg('el lote ' || l.codigo || ': ' || q.f, '; ' order by l.codigo) into v_falta from unnest(v_lotes) i join public.lotes_producidos l on l.id = i cross join lateral (select public.ana__pedido_falta(v_a, v_p, v_n, i) as f) q where q.f is not null;
+  v_falta := concat_ws('; ', v_falta, 'el lote ' || v_libres || ' no está en inventario y no se puede comprobar');
+  if v_falta = '' then return new; end if;
+  select coalesce((select 'el pedido ' || codigo from public.pedidos where id = coalesce(v_p, public.exi__pedido_de_asignacion(v_a))), (select 'la nota ' || codigo from public.vl_notas where id = v_n), 'este viaje') into v_doc;
+  raise exception 'No apto para %: %. Elija otro lote o pida a Calidad el respaldo; el lote sigue disponible para otros pedidos.', v_doc, v_falta;
+end $$;
+create trigger ana_pedido_apto before insert on public.exi_reservas for each row execute function public.ana__trg_pedido_apto();
+create trigger ana_pedido_apto before insert on public.alm_apartados for each row execute function public.ana__trg_pedido_apto();
+create trigger ana_pedido_apto before insert or update of lote_producido_id, asignacion_id, producto_id, lote on public.cargas_lote for each row execute function public.ana__trg_pedido_apto();
+-- Después de «movimientos_lote_exi_antes», que bloquea el lote: así se mide con lo último registrado.
+create trigger movimientos_lote_pedido_apto before insert on public.movimientos_lote for each row when (new.tipo = 'carga' and new.kg < 0) execute function public.ana__trg_pedido_apto();
+create trigger ana_pedido_apto before update of fin_carga, salida_porteria on public.asignaciones for each row
+  when ((old.fin_carga is null and new.fin_carga is not null) or (old.salida_porteria is null and new.salida_porteria is not null and new.salida_porteria_autorizada is not false)) execute function public.ana__trg_pedido_apto();
+create trigger ana_pedido_apto before update of estado on public.vl_notas for each row when (new.estado = 'salio' and old.estado is distinct from 'salio') execute function public.ana__trg_pedido_apto();
 
 -- ═════ Permisos ═════
 do $permisos$

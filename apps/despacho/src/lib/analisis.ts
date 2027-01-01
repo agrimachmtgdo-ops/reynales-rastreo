@@ -160,7 +160,9 @@ export interface ParametroFicha {
   clave: string; etapa: EtapaFicha; nombre: string; unidad: string | null; tipo: 'numero' | 'si_no' | 'proceso'; minimo: number | null; maximo: number | null; aceptado: boolean | null; exigencia: 'obligatorio' | 'opcional' | 'condicional'; accion: 'retener' | 'evaluar' | 'informativo';
   frecuencia: string; intervalo: number | null; en_certificado: boolean; metodo: string | null; base: string; muestra: string | null; decimales: number | null; fuente: string | null; clase_tamano: string | null;
 }
-export interface CondicionFicha { tipo: 'Cliente' | 'Contrato' | 'Destino'; quien: string; clave: string; etapa: EtapaFicha; nombre?: string; unidad?: string | null; minimo: number | null; maximo: number | null; respaldo: string }
+export interface CondicionFicha { tipo: 'Cliente' | 'Contrato' | 'Destino'; quien: string; clave: string; etapa: EtapaFicha; nombre?: string; unidad?: string | null; minimo: number | null; maximo: number | null; respaldo: string; ref_tipo?: 'cliente' | 'pedido' | 'cotizacion' | 'destino'; ref_id?: string }
+/** Lo que pide un cliente, contrato o destino por encima de la ficha, medido en un lote. `falta` nulo: lo cumple con respaldo. */
+export type AptitudPedido = CondicionFicha & { falta: string | null };
 export interface DefinicionFicha { parametros: ParametroFicha[]; condiciones: CondicionFicha[] }
 
 export const criterio = (p: Pick<ParametroFicha, 'tipo' | 'minimo' | 'maximo' | 'aceptado' | 'unidad' | 'intervalo'>): string => (p.tipo === 'proceso' ? (p.intervalo ? `${p.intervalo} min` : 'Por definir') : p.aceptado === null && p.minimo === null && p.maximo === null ? 'Sin límite' : limite(p));

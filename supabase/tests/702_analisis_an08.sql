@@ -273,6 +273,86 @@ select pg_temp.verificar((select estado = 'vigente' from public.ana_fichas where
 select pg_temp.verificar((select ana_ficha_id is not null and ana_ficha_id <> :'f2'::uuid from public.analisis_lote where id = :'viejo'), 'y su versión de ficha');
 rollback to base;
 
+-- ═════ E2 · La liberación general y la aptitud para un pedido son cosas distintas
+reset role;
+insert into public.parametros_analisis (producto_id, momento, nombre, unidad, tipo, minimo, maximo, obligatorio, retiene, orden) values (:'prod', 'planta', 'Humedad E2', '%', 'numero', null, 13, true, false, 1) returning id as p_e2 \gset
+set constraints all immediate; set constraints all deferred;
+create function pg_temp.medir(p_lote uuid, p_valor numeric) returns void language sql as $$
+  insert into public.analisis_lote (lote_id, tipo, valores, archivos, cubre_lote, version_lote, creado_en) values (p_lote, 'planta', jsonb_build_object((select id::text from public.parametros_analisis where nombre = 'Humedad E2'), p_valor), '{}', true, public.calidad__version_lote(p_lote), clock_timestamp()) $$;
+select pg_temp.lote('E2-125', :'prod') as e125, pg_temp.lote('E2-110', :'prod') as e110, pg_temp.lote('E2-NADA', :'prod') as enada, pg_temp.lote('E2-LOCAL', :'ploc', 'liberado', 'saco_40') as eloc \gset
+select pg_temp.medir(:'e125', 12.5); select pg_temp.medir(:'e110', 11);
+insert into public.clientes (razon_social, pais) values ('Otro cliente 66', 'PE') returning id as cli2 \gset
+update public.pedidos set producto_id = :'prod', presentacion = 'saco_50' where id = :'ped';
+insert into public.pedidos (cliente_id, producto, producto_id, presentacion, destino_id, incoterm, estado, toneladas, entrega_hasta) values (:'cli2', 'Harina de prueba 66', :'prod', 'saco_50', :'dest', 'CPT', 'confirmado', 29, current_date + 30) returning id as ped2, codigo as cod2 \gset
+insert into public.programa_envios (pedido_id, numero, toneladas, fecha_carga_planificada, entrega_vigente) values (:'ped2', 1, 29, current_date, current_date + 3) returning id as env2 \gset
+insert into public.misiones (cliente_id, origen_id, destino_id, producto_id, factura, envio_id) values (:'cli2', :'fab', :'dest', :'prod', 'F-67', :'env2') returning id as m2 \gset
+insert into public.solicitudes_camiones (envio_id, transportista_id, camiones_pedidos, presentacion, tarifa, tarifa_tipo, estado, creado_por, creado_en, respondido_en)
+  values (:'env2', :'t1', 1, now() - interval '5 hours', 48, 'bolsa', 'confirmado', :'log', now() - interval '4 hours', now() - interval '3 hours') returning id as s2 \gset
+select pg_temp.camion('066DDD', :'m2', (select transportista_id from public.conductores where nombre = 'Chofer 66'), (select id from public.conductores where nombre = 'Chofer 66'), :'s2') as b1 \gset
+create function pg_temp.cargar(p_camion uuid, p_lote uuid) returns text language sql as $$ select pg_temp.error_de(format('select public.cargar_lote_producido(%L, %L, 10)', p_camion, p_lote)) $$;
+create function pg_temp.reservar(p_pedido uuid, p_lote uuid default null) returns text language sql as $$ select pg_temp.error_de(format('select public.exi_reservar(%L)', jsonb_build_object('uid', gen_random_uuid(), 'pedido_id', p_pedido, 'lote_id', p_lote, 'cantidad', 20))) $$;
+create function pg_temp.condicion(p_tipo text, p_quien text) returns text language sql as $$
+  select pg_temp.error_de(format('select public.ana_ficha_guardar(%L, %s, %L, null)', f.id, f.revision, f.definicion || jsonb_build_object('condiciones', jsonb_build_array(jsonb_build_object('tipo', p_tipo, 'quien', p_quien, 'clave', p.id, 'etapa', 'planta', 'maximo', 12, 'respaldo', 'Anexo técnico E2')))))
+    from public.ana_fichas f join public.parametros_analisis p on p.producto_id = f.producto_id and p.nombre = 'Humedad E2' where f.estado = 'borrador' $$;
+grant execute on all functions in schema pg_temp to authenticated;
+savepoint e2;
+set role authenticated; select pg_temp.como(:'sup');
+select public.ana_ficha_borrador(:'prod') as fe2 \gset
+select pg_temp.verificar(pg_temp.condicion('Cliente', 'Cliente que no existe') like '%No existe el cliente%', 'E2: la condición se vincula a un cliente real, no a un texto');
+select pg_temp.verificar(pg_temp.condicion('Cliente', ' cliente de PRUEBA 66 ') is null, 'E2: la condición se guarda');
+select pg_temp.verificar((select definicion -> 'condiciones' -> 0 ->> 'ref_id' = :'cli' and definicion -> 'condiciones' -> 0 ->> 'quien' = 'Cliente de prueba 66' from public.ana_fichas where id = :'fe2'), 'E2: guarda el identificador del cliente y su nombre registrado');
+select pg_temp.como(:'log');
+select pg_temp.verificar(public.ana_lote(:'e125') -> 'aptitud' = '[]' and pg_temp.reservar(:'ped', :'e125') is null, 'E2: un borrador todavía no exige nada');
+reset role; rollback to e2;
+set role authenticated; select pg_temp.como(:'sup');
+select public.ana_ficha_borrador(:'prod') as fe2 \gset
+select pg_temp.condicion('Cliente', 'Cliente de prueba 66') as nada \gset
+select revision as rev from public.ana_fichas where id = :'fe2' \gset
+select count(*) as nada from public.ana_ficha_simular(:'fe2', :rev, jsonb_build_object('planta:' || :'p_e2', '11')) \gset
+select public.ana_ficha_validar(:'fe2', :rev, 'Anexo técnico E2', 'Requisito del cliente');
+select pg_temp.como(:'ger'); select public.ana_ficha_decidir(:'fe2', :rev, 'aprobar', null);
+select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.estado(:'e125') = 'liberado' and (public.ana_lote(:'e125') -> 'aptitud' -> 0 ->> 'falta') like '%12,5 %, se pide máximo 12 %' and public.ana_lote(:'e110') -> 'aptitud' -> 0 ->> 'falta' is null and (public.ana_lote(:'enada') -> 'aptitud' -> 0 ->> 'falta') like '%sin resultado', 'E2: el lote sigue liberado y dice para quién no sirve');
+select pg_temp.verificar(pg_temp.cargar(:'a1', :'e125') like '%No apto para el pedido%E2-125%12,5 %Cliente de prueba 66%', 'E2: no se carga para el pedido cuyo requisito incumple');
+select pg_temp.verificar(pg_temp.cargar(:'a1', :'enada') like '%No apto%sin resultado%', 'E2: ni sin el respaldo requerido');
+select pg_temp.verificar(pg_temp.reservar(:'ped', :'e125') like '%No apto%', 'E2: tampoco se reserva para ese pedido');
+select pg_temp.verificar(pg_temp.reservar(:'ped') is null, 'E2: la reserva automática funciona');
+reset role;
+select pg_temp.verificar((select count(*) > 0 and bool_and(lote_id = :'e110') from public.exi_reservas where pedido_id = :'ped'), 'E2: la reserva automática toma solo el lote apto');
+set role authenticated;
+select pg_temp.verificar(pg_temp.cargar(:'b1', :'e125') is null and pg_temp.cargar(:'b1', :'enada') is null, 'E2: los mismos lotes se cargan para otro pedido');
+select pg_temp.verificar(pg_temp.cargar(:'a1', :'e110') is null, 'E2: el lote que cumple se carga para el pedido especial');
+reset role; savepoint e2b;
+-- Las demás vías.
+select pg_temp.verificar(pg_temp.error_de(format('insert into public.movimientos_lote (lote_id, tipo, unidades, kg, asignacion_id) values (%L, ''carga'', -1, -50, %L)', :'e125', :'a1')) like '%No apto%', 'E2: el libro no admite esa carga por otra vía');
+insert into public.alm_preparaciones (uid, asignacion_id) values (gen_random_uuid(), :'a1') returning id as pre \gset
+select pg_temp.verificar((select bool_and(case when codigo = 'E2-110' then situacion is null and libre > 0 when codigo in ('E2-125', 'E2-NADA') then situacion like 'No apto para este pedido: %' and libre = 0 else true end) and count(*) filter (where codigo like 'E2-1%') = 2 from public.alm__libres(:'pre')), 'E2: Preparación y carga muestra el lote no apto con su motivo y sin sacos para tomar');
+select pg_temp.verificar(pg_temp.error_de(format('insert into public.alm_apartados (preparacion_id, lote_id, unidades, kg) values (%L, %L, 1, 50)', :'pre', :'e125')) like '%No apto%', 'E2: no se aparta al preparar la carga');
+-- El resultado se corrige con el lote ya en el camión.
+select pg_temp.medir(:'e110', 12.8);
+select pg_temp.verificar(pg_temp.error_de(format('update public.asignaciones set fin_carga = now() where id = %L', :'a1')) like '%No apto%' and pg_temp.error_de(format('update public.asignaciones set salida_porteria = now(), salida_porteria_autorizada = true where id = %L', :'a1')) like '%No apto%', 'E2: con un resultado nuevo que incumple no se autoriza el cierre ni la salida');
+rollback to e2b;
+insert into public.movimientos_lote (lote_id, tipo, unidades, kg) values (:'e110', 'produccion', 10, 500);
+select pg_temp.verificar(public.ana__pedido_falta(:'a1', null, null, :'e110') like '%no cubre la producción vigente%', 'E2: con producción nueva el respaldo anterior no alcanza');
+rollback to e2b;
+-- Por contrato o pedido, por destino y por el cliente de una nota local.
+create function pg_temp.regla(p_producto uuid, p_tipo text, p_quien text) returns void language sql as $$
+  update public.ana_fichas f set definicion = f.definicion || jsonb_build_object('condiciones', jsonb_build_array(jsonb_build_object('tipo', p_tipo, 'quien', r.quien, 'ref_tipo', r.ref_tipo, 'ref_id', r.ref_id, 'clave', p.id, 'etapa', 'planta', 'nombre', 'Humedad E2', 'unidad', '%', 'maximo', 12)))
+    from public.ana__condicion_ref(p_tipo, p_quien, null) r, public.parametros_analisis p where p.nombre = 'Humedad E2' and f.producto_id = p_producto and f.estado = 'vigente' $$;
+select pg_temp.regla(:'prod', 'Contrato', :'cod2');
+select pg_temp.verificar(public.ana__pedido_falta(:'b1', null, null, :'e125') like '%contrato%' and public.ana__pedido_falta(:'a1', null, null, :'e125') is null, 'E2: el requisito de un pedido no alcanza a otro');
+select pg_temp.regla(:'prod', 'Destino', 'Puno');
+select pg_temp.verificar(public.ana__pedido_falta(:'b1', null, null, :'e125') like '%destino Puno%' and public.ana__pedido_falta(:'a1', null, null, :'e125') is not null, 'E2: el requisito de un destino alcanza a todos sus pedidos');
+insert into public.parametros_analisis (producto_id, momento, nombre, unidad, tipo, maximo, obligatorio, retiene, orden) values (:'ploc', 'planta', 'Humedad local', '%', 'numero', 13, true, false, 1);
+set constraints all immediate; set constraints all deferred;
+update public.clientes set tercero_id = :'ter' where id = :'cli';
+select pg_temp.regla(:'ploc', 'Cliente', 'Cliente de prueba 66');
+select pg_temp.nota('E2-NOTA', :'uni', :'ter', :'ploc') as nt \gset
+select id as nl from public.vl_lineas where nota_id = :'nt' \gset
+set role authenticated; select pg_temp.como(:'log');
+select pg_temp.verificar(pg_temp.error_de(format('select public.vl_cargar(%L, %L)', :'nt', jsonb_build_array(jsonb_build_object('linea_id', :'nl', 'lote_id', :'eloc', 'sacos', 10)))) like '%No apto para la nota E2-NOTA%', 'E2: la venta local sigue la misma regla por su cliente');
+reset role; rollback to base;
+
 -- ═════ H2/T · Historial, notas y permisos
 set role authenticated; select pg_temp.como(:'pro');
 select public.ana_nota_agregar(jsonb_build_object('uid', gen_random_uuid(), 'objeto', 'lote', 'objeto_id', :'d1', 'texto', 'Se pidió el informe')) is not null;

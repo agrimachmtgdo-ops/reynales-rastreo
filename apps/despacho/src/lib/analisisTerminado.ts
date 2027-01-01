@@ -1,5 +1,5 @@
 import 'server-only';
-import type { LimiteMuestra, MuestraLab, RequisitoLote } from '@/lib/analisis';
+import type { AptitudPedido, LimiteMuestra, MuestraLab, RequisitoLote } from '@/lib/analisis';
 import { contextoAnalisis, nombresAnalisis } from '@/lib/analisisServidor';
 import type { FichaLoteCalidad } from '@/lib/calidadOperativa';
 import { cargarLoteParaEvaluar, type AnalisisVersion } from '@/lib/calidadOperativaServidor';
@@ -12,7 +12,7 @@ export interface Evidencia { ficha: string | null; resultados: { nombre: string;
 export interface Dictamen { id: string; decision: string; motivo: string; version: string; kg: number; saldo_kg: number; usuario: string | null; en: string; fraccion: string | null; evidencia: Evidencia }
 export interface Medicion { analisis_id: string | null; seleccion_id: string | null; referencia: string; temperatura_c: number | null; pesos: Record<string, number> | null; clase_declarada: string | null; clase_calculada: string | null; fundamento: string | null }
 export interface FichaLote extends FichaLoteCalidad {
-  huella: string; estado: string; saldo_kg: number; situacion: string; requisitos: RequisitoLote[]; planta: boolean; retencion: { motivo: string | null; en: string; usuario: string | null; automatico: boolean } | null; muestras: MuestraLab[]; fracciones: Fraccion[]; dictamenes: Dictamen[]; mediciones: Medicion[];
+  huella: string; estado: string; saldo_kg: number; situacion: string; requisitos: RequisitoLote[]; aptitud: AptitudPedido[]; planta: boolean; retencion: { motivo: string | null; en: string; usuario: string | null; automatico: boolean } | null; muestras: MuestraLab[]; fracciones: Fraccion[]; dictamenes: Dictamen[]; mediciones: Medicion[];
   certificado: { estado: string; falta: string[]; numero: string | null; vigente: string | null };
 }
 export interface Origen { id: string; codigo: string; clase: string; estado: string; producto: string; kg: number; recepcion_id: string | null; ticket: string | null; proveedor: string | null }

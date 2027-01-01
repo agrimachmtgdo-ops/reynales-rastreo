@@ -45,6 +45,8 @@ begin
     ('calidad__requisitos(uuid)', 'return query select * from public.calidad__requisitos_integridad(p_lote);', 'return query select * from public.calidad__requisitos_integridad(p_lote); return query select * from public.ana__requisitos(p_lote);'),
     ('calidad__requisitos(uuid)', 'requisito := ''Análisis del aditivo (laboratorio o planta)'';', 'return query select * from public.ana__requisitos(p_lote); requisito := ''Análisis del aditivo (laboratorio o planta)'';'),
     ('decidir_lote(uuid, text, text, text)', 'if l.estado = ''liberado'' then raise exception ''El lote ya está liberado.''; end if;', 'if l.estado = ''liberado'' then raise exception ''El lote ya está liberado.''; end if; if l.clase = ''terminado'' and l.estado = ''retenido'' then if not public.autoriza_calidad() then raise exception ''La retención la levanta una persona autorizada para Calidad.'' using errcode = ''42501''; end if; if v_motivo is null or length(v_motivo) < 5 then raise exception ''El lote está retenido: un resultado favorable no lo levanta solo. Escriba el fundamento.''; end if; end if;'),
+    ('exi_reservar(jsonb)', 'where e.disponible_kg > 0 order by', 'where e.disponible_kg > 0 and (v_lote is not null or public.ana__pedido_falta(null, v_pedido, li.nota_id, e.lote_id) is null) order by'),
+    ('alm__libres(uuid)', 'if libre > 0 or propio > 0 then return next; end if;', 'if (libre > 0 or propio > 0) and public.ana__pedido_falta(p.asignacion_id, null, p.nota_id, l.id) is not null then situacion := ''No apto para este pedido: '' || public.ana__pedido_falta(p.asignacion_id, null, p.nota_id, l.id); libre := 0; lote_libre := 0; return next; elsif libre > 0 or propio > 0 then return next; end if;'),
     ('seguimiento_documentos_publico(text, text)', 'where lp.estado = ''liberado''', 'where lp.estado = ''liberado'' and public.ana__coa_entregable(lp.id)')
   ) x (f, antes, despues) loop
     d := pg_get_functiondef(('public.' || r.f)::regprocedure);
@@ -61,6 +63,12 @@ drop trigger ana_produccion_nueva on public.movimientos_lote;
 drop trigger ana_ficha_aplicada on public.analisis_lote;
 drop trigger ana_ficha_aplicada on public.pruebas_rojo_fenol;
 drop trigger ana_ficha_aplicada on public.calidad_seleccion;
+drop trigger ana_pedido_apto on public.exi_reservas;
+drop trigger ana_pedido_apto on public.alm_apartados;
+drop trigger ana_pedido_apto on public.cargas_lote;
+drop trigger ana_pedido_apto on public.asignaciones;
+drop trigger ana_pedido_apto on public.vl_notas;
+drop trigger movimientos_lote_pedido_apto on public.movimientos_lote;
 alter table public.analisis_lote drop column ana_ficha_id;
 alter table public.pruebas_rojo_fenol drop column ana_ficha_id;
 alter table public.calidad_seleccion drop column ana_ficha_id;
