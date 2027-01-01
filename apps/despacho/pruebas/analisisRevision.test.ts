@@ -63,3 +63,7 @@ test('rojo fenol sin marcha declarada: punto de proceso pendiente, con fundament
   const r = [{ requisito: 'Rojo fenol por revisar: la muestra no tiene marcha declarada que la respalde', cumple: false, exige_motivo: true }];
   assert.equal(faltaEn(r, 'proceso').length, 1); assert.equal(faltaEn(r, 'producto').length, 0);
 });
+
+test('una salida confirmada no lleva el color de un pendiente', () => {
+  assert.equal(clase('Salida registrada'), 'tag'); assert.equal(clase('Anterior a Portería'), 'tag light'); for (const t of ['Salida sin marcar', 'Puerta sin marcar', 'Salió sin liberar']) assert.equal(clase(t), 'note');
+});

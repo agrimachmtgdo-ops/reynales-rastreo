@@ -99,8 +99,8 @@ export const valorTexto = (v: unknown, unidad?: string | null) => (v === null ||
 export function clase(estado: string): string {
   if (/^Liberado histórico/.test(estado)) return 'tag light';
   if (/^(Retenido|Rechazado|Rechazada|Fuera de límite|Anulado|Vencida|Retenida|Crudo|Desviada|Retener)/.test(estado)) return 'tag bad';
-  if (/^(Liberado$|Liberado vigente|Liberada|Aceptado$|Conforme|Vigente|Emitido|Adecuado|Validado|Sin observaciones|Al día|Completo)/.test(estado)) return 'tag';
-  if (/^(Histórico|Histórica|Sustituido|Documental|Control interno|Parada|Cerrado|Sin exigir|Informativo|No exigido|Archivada)/.test(estado)) return 'tag light';
+  if (/^(Liberado$|Liberado vigente|Liberada|Aceptado$|Conforme|Vigente|Emitido|Adecuado|Validado|Sin observaciones|Al día|Completo|Salida registrada)/.test(estado)) return 'tag';
+  if (/^(Histórico|Histórica|Sustituido|Documental|Control interno|Parada|Cerrado|Sin exigir|Informativo|No exigido|Archivada|Anterior a Portería)/.test(estado)) return 'tag light';
   return 'note';
 }
 
