@@ -14,15 +14,15 @@ const camion = (asignacion_id: string, placa: string, o = {}) => ({
 });
 const aviso = (asignacion_id: string, o = {}) => ({ asignacion_id, calidad: [], carga: hace(2), puerta: null, viaje: null, viaje_sin_puerta: false, ...o });
 
-function abrir(funciones: Record<string, unknown>) {
+function abrir(funciones: Record<string, unknown>, parametros: Record<string, string> = {}) {
   const r = spawnSync(process.execPath, ['--conditions=react-server', '--no-warnings', fileURLToPath(new URL('./abrirPagina.mjs', import.meta.url))], {
     encoding: 'utf8', timeout: 60_000, maxBuffer: 20_000_000,
     input: JSON.stringify({
-      pagina: 'porteria/page.tsx', parametros: {}, tablas: [],
+      pagina: 'porteria/page.tsx', parametros, tablas: [],
       funciones: {
         porteria_camiones: [camion(LISTO, 'AAA111'), camion(AVISADO, 'BBB222'), camion(VIAJANDO, 'CCC333')],
         porteria_avisos: [aviso(LISTO), aviso(AVISADO, { calidad: ['lote PRUEBA-1 en análisis'] }), aviso(VIAJANDO, { viaje: hace(1), viaje_sin_puerta: true })],
-        porteria_excepciones: [], porteria_irregulares: [], vl_plantas_lista: [], ...funciones,
+        porteria_excepciones: [], porteria_irregulares: [], salidas_irregulares_lista: [], vl_plantas_lista: [], ...funciones,
       },
     }),
   });
@@ -39,7 +39,8 @@ test('un lote sin liberar se advierte antes de la salida, sin quitar el botón',
   assert.deepEqual(luz, { AAA111: 'verde', BBB222: 'ambar', CCC333: 'verde' });
   assert.equal(texto.split('"children":"Lote sin liberar por Calidad: consulte antes de dar salida"').length - 1, 1);
   assert.match(texto, /lote PRUEBA-1 en análisis/);
-  assert.equal(texto.split('"boton":"Marcar salida"').length - 1 >= 3, true, 'los tres camiones conservan su botón');
+  assert.equal(texto.split('"boton":"Marcar salida"').length - 1, 2, 'los dos camiones sin viaje iniciado conservan su botón');
+  assert.match(texto, /El viaje ya inició: no se marca otra salida/);
   assert.match(texto, /Viaje iniciado, puerta sin marcar/);
 });
 
@@ -59,4 +60,14 @@ test('T04 · una planta que falla se nombra y la otra sigue a la vista', () => {
   assert.match(texto, /Consulta fallida/);
   assert.match(texto, /NV-PRUEBA/);
   assert.match(texto, /BBB222/);
+});
+
+test('20.19 · por placa se encuentra el pendiente de hace semanas, aunque se escriba distinto, sin ofrecer otra salida', () => {
+  const pendiente = { id: null, numero: null, asignacion_id: uuid(8), nota_id: null, calculada: true, origen: 'viaje_sin_marca', estado: 'abierto', placa: '1234-XYZ', conductor: null, documento_viaje: 'M-8', viaje: hace(24 * 20), salida_efectiva: null, registrada_en: null,
+    registro: null, responsable_salida: null, motivo: null, condiciones: [], evidencias: [], responsable: null, plazo: null, fuera_de_plazo: false, dias: 20, documento: null, referencia: null, nota_cierre: null, cerro: null, cerrada_en: null, desde: null, hasta: null, puede_tomar: false, puede_cerrar: false };
+  const { texto } = abrir({ porteria_camiones: [], porteria_avisos: [], salidas_irregulares_lista: [pendiente] }, { placa: '1234 xyz' });
+  assert.match(texto, /Búsqueda reciente/); assert.match(texto, /sin límite de fecha/); assert.match(texto, /hace 20 días/);
+  assert.doesNotMatch(texto, /"boton":"Marcar salida"/);
+  assert.doesNotMatch(texto, /id":"pt-pendientes"/, 'no se repite en la lista de abajo');
+  assert.doesNotMatch(abrir({ salidas_irregulares_lista: [pendiente] }, { placa: '9999' }).texto, /sin límite de fecha/);
 });

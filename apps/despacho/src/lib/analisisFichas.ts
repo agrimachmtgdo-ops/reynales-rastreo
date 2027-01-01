@@ -1,10 +1,10 @@
 import 'server-only';
-import type { DefinicionFicha } from '@/lib/analisis';
+import { faltanCriterios, type DefinicionFicha } from '@/lib/analisis';
 import { contextoAnalisis, nombresAnalisis } from '@/lib/analisisServidor';
 
 export interface VersionFicha { id: string; version: number; estado: 'borrador' | 'en_revision' | 'vigente' | 'historica'; origen: string; definicion: DefinicionFicha; revision: number; simulada_revision: number | null; simulacion: { en: string; resultado: { resultado: string }[] } | null; fuente: string | null; motivo: string | null; validada_por: string | null; validada_en: string | null; aprobada_por: string | null; aprobada_en: string | null; vigente_desde: string | null; vigente_hasta: string | null; creada_en: string }
 export interface EventoFicha { ficha_id: string; accion: string; detalle: string | null; usuario_id: string | null; creado_en: string }
-export interface ProductoFicha { id: string; nombre: string; codigo: string | null; terminado: boolean; clases: boolean; estado: string }
+export interface ProductoFicha { id: string; nombre: string; codigo: string | null; terminado: boolean; clases: boolean; estado: string; /** Criterios que le faltan a la versión vigente. */ falta: number }
 export interface Referencia { id: string; codigo: string; fecha: string; estado: string; valores: Record<string, number | boolean> }
 export interface DatosFichas { productos: ProductoFicha[]; producto: ProductoFicha | null; versiones: VersionFicha[]; eventos: EventoFicha[]; referencia: Referencia | null; nombres: Record<string, string> }
 
@@ -13,11 +13,11 @@ export async function cargarFichas(pedido: string | null): Promise<DatosFichas> 
   const { supabase } = await contextoAnalisis();
   const [pr, fi, cl, nombres] = await Promise.all([
     supabase.from('productos').select('id, nombre, codigo, tipo_material').eq('activo', true).is('producto_base_id', null).in('tipo_material', ['terminado', 'materia_prima', 'aditivo']).order('nombre'),
-    supabase.from('ana_fichas').select('producto_id, version, estado').in('estado', ['vigente', 'borrador', 'en_revision']), supabase.from('parametros_analisis').select('producto_id').eq('activo', true).not('clase_tamano', 'is', null), nombresAnalisis(),
+    supabase.from('ana_fichas').select('producto_id, version, estado, definicion').in('estado', ['vigente', 'borrador', 'en_revision']), supabase.from('parametros_analisis').select('producto_id').eq('activo', true).not('clase_tamano', 'is', null), nombresAnalisis(),
   ]);
-  const fichas = (fi.data ?? []) as { producto_id: string; version: number; estado: string }[]; const clases = new Set(((cl.data ?? []) as { producto_id: string }[]).map((x) => x.producto_id));
+  const fichas = (fi.data ?? []) as { producto_id: string; version: number; estado: string; definicion: DefinicionFicha }[]; const clases = new Set(((cl.data ?? []) as { producto_id: string }[]).map((x) => x.producto_id));
   const productos = ((pr.data ?? []) as { id: string; nombre: string; codigo: string | null; tipo_material: string }[]).map((p): ProductoFicha => { const f = fichas.filter((x) => x.producto_id === p.id); const b = f.find((x) => x.estado !== 'vigente'); const v = f.find((x) => x.estado === 'vigente');
-    return { id: p.id, nombre: p.nombre, codigo: p.codigo, terminado: p.tipo_material === 'terminado', clases: clases.has(p.id), estado: b ? (b.estado === 'borrador' ? 'Borrador' : 'En revisión') : v ? `v${v.version}` : 'Sin ficha' }; })
+    return { id: p.id, nombre: p.nombre, codigo: p.codigo, terminado: p.tipo_material === 'terminado', clases: clases.has(p.id), estado: b ? (b.estado === 'borrador' ? 'Borrador' : 'En revisión') : v ? `v${v.version}` : 'Sin ficha', falta: v ? faltanCriterios(v.definicion).length : 0 }; })
     // Un terminado sin parámetros ni ficha no tiene nada que controlar todavía: queda al final.
     .sort((a, b) => Number(b.terminado) - Number(a.terminado) || Number(a.estado === 'Sin ficha') - Number(b.estado === 'Sin ficha'));
   const producto = productos.find((p) => p.id === pedido) ?? productos[0] ?? null;

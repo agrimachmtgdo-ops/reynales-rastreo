@@ -83,6 +83,7 @@ TRAS_IA1+=" 20280829000100_conteo_sin_diferencia.sql 20280829000200_produccion_p
 TRAS_IA1+=" 20280831000100_calidad_operativa.sql"
 TRAS_IA1+=" 20280902000100_almacenes_v22.sql"
 TRAS_IA1+=" 20280903000100_analisis_an08.sql"
+TRAS_IA1+=" 20280904000100_analisis_an081.sql"
 
 # Aplica en la base $1 la migración $MIA y las que vengan después, salvo las de $2 (separadas por espacios) si se
 # indican; imprime lo que dijeron.

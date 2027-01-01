@@ -8,6 +8,8 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
 export interface PruebaRojoFenol {
   id: string; resultado: string; fotos: string[]; nota: string | null; creado_en: string; usuario: { nombre: string } | null;
+  /** Hora real de la toma; null si nadie la anotó. Ausente en una base sin el módulo. */
+  tomada_en?: string | null; equipo?: { nombre: string } | null;
   /** Código del lote de silo del que viene la prueba (sacos envasados desde silo); ausente si es del propio lote. */
   origen?: string;
 }
@@ -54,10 +56,13 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
   const modulo = !ficha.error;
   // Sin el módulo no se sabe si la plantilla exige informe externo: se muestra como siempre.
   const externo = (ficha.data as { externo?: boolean } | null)?.externo ?? true;
+  // La liberación se conserva; lo que pide revisión antes de un nuevo despacho va aparte.
+  const f = ficha.data as { revision?: string | null; revision_impide?: boolean } | null;
+  const revision = f?.revision ? { texto: f.revision, impide: !!f.revision_impide } : null;
   const versiones = modulo ? ', corrige_id' : '';
   const ids = [loteId, ...origenes.map((o) => o.id)];
   const [{ data: pruebas }, { data: analisis }] = await Promise.all([
-    supabase.from('pruebas_rojo_fenol').select(`${selPruebas}${versiones}`).in('lote_id', ids).order('creado_en', { ascending: false }),
+    supabase.from('pruebas_rojo_fenol').select(`${selPruebas}${versiones}${modulo ? ', tomada_en, equipo:equipos_planta(nombre)' : ''}`).in('lote_id', ids).order('creado_en', { ascending: false }),
     supabase.from('analisis_lote').select(`${selAnalisis}${versiones}${modulo ? ', parcial' : ''}`).in('lote_id', ids).order('creado_en', { ascending: false }),
   ]);
   const marcar = <T extends { lote_id?: string; origen?: string }>(x: T): T => {
@@ -82,6 +87,7 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
     propio: propios.get(loteId) ?? null,
     modulo,
     externo,
+    revision,
     enlaces,
   };
 }
