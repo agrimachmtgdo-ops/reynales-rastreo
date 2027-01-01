@@ -4007,13 +4007,14 @@ sed 's/$/\r/' migrations/20280903000100_analisis_an08.sql | "${PSQL[@]}" -d "$DB
 "${PSQL[@]}" -d "$DB" -f tests/702_analisis_an08.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
 echo "→ 20280904000100_analisis_an081 (con reversión)"
-pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' > "/tmp/$DB.analisis081_antes"
+# AN-08 acaba de quedar instalado con saltos CRLF y la reversión repone funciones enteras con LF: se compara el texto, sin el salto.
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | tr -d '\r' > "/tmp/$DB.analisis081_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20280904000100_analisis_an081.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/704_analisis_an081.sql
 # Con la revisión puesta y apagada, el dictamen, las cargas, las reservas y las salidas siguen igual.
 for t in 662_calidad_titular_y_excepciones 663_salidas_irregulares 676_calidad_regla_unica 677_calidad_nadie_libera_lo_propio 694_produccion_propia_sin_vinculo 696_calidad_operativa 700_almacenes_v22 702_analisis_an08; do "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" > /dev/null; done
 "${PSQL[@]}" -d "$DB" -f revertir/20280904000100_analisis_an081.sql > /dev/null
-pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | diff "/tmp/$DB.analisis081_antes" - || { echo "FALLÓ: la reversión de AN-08.1 no dejó la base como estaba"; exit 1; }
+pg_dump -s -O -x -N respaldos -d "$DB" | grep -v '^\\\(un\)\?restrict' | tr -d '\r' | diff "/tmp/$DB.analisis081_antes" - || { echo "FALLÓ: la reversión de AN-08.1 no dejó la base como estaba"; exit 1; }
 sed 's/$/\r/' migrations/20280904000100_analisis_an081.sql | "${PSQL[@]}" -d "$DB" > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/704_analisis_an081.sql > /dev/null
 "${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
