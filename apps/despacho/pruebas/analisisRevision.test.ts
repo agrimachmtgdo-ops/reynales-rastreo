@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { balanceJornada, clase, conclusion, efectoFicha, revisionPosible, textoIncidencias, tresDelCertificado, type ParametroFicha } from '../src/lib/analisis.ts';
 import { mismaPlaca } from '../src/lib/porteria.ts';
 
@@ -50,4 +51,10 @@ test('ficha vigente incompleta: un límite detiene el certificado; una frecuenci
 
 test('la placa se encuentra aunque se escriba con guion, espacio o minúsculas', () => {
   assert.equal(mismaPlaca('1234-XYZ', '1234 xyz'), true); assert.equal(mismaPlaca('1234XYZ', '999'), false); assert.equal(mismaPlaca(null, '1'), false); assert.equal(mismaPlaca('1234XYZ', ' - '), false);
+});
+
+test('13: la ruta de AN-05 acepta todos los filtros de Calidad que ofrece la pantalla', () => {
+  const pantalla = readFileSync('src/app/(panel)/calidad/an/Historial.tsx', 'utf8'); const ruta = readFileSync('src/app/(panel)/calidad/historial/page.tsx', 'utf8');
+  const lista = pantalla.slice(pantalla.indexOf('value={f.calidad}')); const ofrece = [...lista.slice(0, lista.indexOf('</select>')).matchAll(/<option value="(\w+)"/g)].map((m) => m[1]!);
+  assert.ok(ofrece.length >= 6); for (const o of ofrece) assert.ok(ruta.includes(`'${o}'`), o);
 });

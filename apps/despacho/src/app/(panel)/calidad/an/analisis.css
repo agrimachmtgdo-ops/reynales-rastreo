@@ -389,6 +389,7 @@
   .an.an.an.an:where(.d5) .bar button { flex:1; }
   .an.an.an.an:where(.d5) .ticket { padding:8px 11px; }
   .an.an.an.an:where(.d5) .ticket small { display:inline; }
+  .an.an.an.an:where(.d5) .ticket small:before { content:" · "; }
   .an.an.an.an:where(.d5) .ticket .row { margin:0; }
   .an.an.an.an:where(.d5) nav button { font-size:14px; }
   .an.an.an.an:where(.d5) input[type=date] { min-width:0; }

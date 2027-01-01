@@ -13,6 +13,6 @@ export default async function PaginaHistorial({ searchParams }: { searchParams: 
   const c = await contextoAnalisis();
   if (!c.hay) return <Anterior searchParams={searchParams} />;
   const s = await searchParams; const de = (v: string, a: string[]) => (a.includes(v) ? v : '');
-  const d = await cargarHistorialAnalisis(uuidDe(s.lote), { q: textoDe(s.q).slice(0, 80), producto: uuidDe(s.producto) ?? '', saldo: de(textoDe(s.saldo), ['con', 'agotado']), calidad: de(textoDe(s.calidad), ['liberado', 'pendiente', 'retenido', 'salida']), desde: fecha(textoDe(s.desde)), hasta: fecha(textoDe(s.hasta)) });
+  const d = await cargarHistorialAnalisis(uuidDe(s.lote), { q: textoDe(s.q).slice(0, 80), producto: uuidDe(s.producto) ?? '', saldo: de(textoDe(s.saldo), ['con', 'agotado']), calidad: de(textoDe(s.calidad), ['liberado', 'pendiente', 'retenido', 'salida', 'revision', 'documental']), desde: fecha(textoDe(s.desde)), hasta: fecha(textoDe(s.hasta)) });
   return <><AvisoLectura /><Historial {...d} vista={textoDe(s.vista)} pedido={uuidDe(s.lote)} puede={c.p.registra} /></>;
 }
