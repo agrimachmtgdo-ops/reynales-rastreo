@@ -50,12 +50,13 @@ select pg_temp.lote(:'soya', 'SJ-674-1', 9, 60000, :'s1', 'materia_prima') as l1
 select pg_temp.lote(:'soya', 'SJ-674-2', 5, 40000, :'s1', 'materia_prima') as l2 \gset
 select pg_temp.lote(:'hi', 'HJ-674-1', 4, 20000, :'e1', 'terminado') as g1 \gset
 -- Un turno ya cerrado que empezó hace 10 horas y trabajó 10 (10.000 kg de harina con 10.000 de soya).
+-- Cada turno va un día antes que el más antiguo de la línea: así no se repite la fecha, sea cual sea la hora en que corra la prueba.
 create function pg_temp.turno(p_lin uuid, p_tp uuid, p_jefe uuid, p_eq uuid, p_desde interval, p_hasta interval) returns uuid language plpgsql as $$
 declare v uuid;
 begin
   perform set_config('session_replication_role', 'replica', true);
   insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, cerrado_en, jefe_cierre_id, hora_inicio, hora_fin, registro_tardio, duracion_unica, factor_capacidad)
-  values (p_lin, ((now() - p_desde) at time zone 'America/La_Paz')::date - (select count(*) from public.turnos_planta where linea_id = p_lin)::int, p_tp, p_jefe, now() - p_desde, 'cerrado', now() - p_hasta, p_jefe, ((now() - p_desde) at time zone 'America/La_Paz')::time, ((now() + interval '2 hours') at time zone 'America/La_Paz')::time, false, true, 1.00) returning id into v;
+  values (p_lin, least(((now() - p_desde) at time zone 'America/La_Paz')::date, (select min(fecha) - 1 from public.turnos_planta where linea_id = p_lin)), p_tp, p_jefe, now() - p_desde, 'cerrado', now() - p_hasta, p_jefe, ((now() - p_desde) at time zone 'America/La_Paz')::time, ((now() + interval '2 hours') at time zone 'America/La_Paz')::time, false, true, 1.00) returning id into v;
   insert into public.horas_efectivas_turno (turno_id, equipo_id, horas, origen) values (v, p_eq, extract(epoch from p_desde - p_hasta) / 3600, 'manual');
   perform set_config('session_replication_role', 'origin', true);
   return v;

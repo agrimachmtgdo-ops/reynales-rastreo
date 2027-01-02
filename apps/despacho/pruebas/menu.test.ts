@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { barraPara, gruposBuscador, gruposPara, modulosPara, pantallasPara, ubicacionDe } from '../src/lib/menu.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { barraPara, buscarEnlaces, gruposBuscador, gruposPara, modulosPara, pantallasPara, ubicacionDe } from '../src/lib/menu.ts';
 import * as anterior from '../src/lib/menuAnterior.ts';
 import { permisosDe, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
 
@@ -105,4 +105,21 @@ test('Calidad: el menú la muestra a quien registra lotes y controles, también 
   const de = (perfil: Perfil) => pantallasPara(permisosDe([perfil], [], null)).flatMap((g) => g.enlaces.map((e) => e.href)).filter((h) => h.startsWith('/calidad/'));
   for (const p of ['logistica', 'almacen', 'produccion'] as const) assert.deepEqual([...new Set(de(p))].sort(), ['/calidad/fichas', '/calidad/historial', '/calidad/laboratorio', '/calidad/proceso', '/calidad/recepcion', '/calidad/terminado'], p);
   for (const p of ['comercial', 'tesoreria'] as const) assert.deepEqual(de(p), [], p);
+});
+test('Controles de producción: última entrada de Planta y Producción, con el permiso de su pantalla', () => {
+  const planta = (p: ReturnType<typeof permisosDe>) => modulosPara(p).find((g) => g.titulo === 'Planta y Producción')?.enlaces ?? [];
+  assert.deepEqual(planta(permisosDe(['administrador'])).map((e) => e.texto), ['Operación de turno', 'Turnos', 'Por aprobar', 'Monitoreo', 'Fórmulas e ingredientes',
+    'Silos', 'Confiabilidad', 'Envasado', 'Balance', 'Mantenimiento', 'Controles de producción']);
+  // La página devuelve a Turnos a quien no opera la planta: si cambia esa regla, el menú debe cambiar con ella.
+  assert.match(readFileSync(new URL('../src/app/(panel)/produccion/controles/page.tsx', import.meta.url), 'utf8'), /if \(!permisos\.operaPlanta\) redirect\(/);
+  for (const { nombre, permisos } of casos) assert.equal(rutas(gruposBuscador(permisos)).includes('/produccion/controles'), permisos.operaPlanta, nombre);
+  const ve = PERFILES.filter((x) => planta(permisosDe([x])).some((e) => e.href === '/produccion/controles'));
+  assert.deepEqual(ve, ['administrador', 'produccion']);
+  assert.ok(!planta(permisosDe(['administrador'], ['planta'])).some((e) => e.href === '/produccion/controles'), 'sin el módulo de planta no se muestra');
+});
+test('Controles de producción: se encuentra con Ctrl K y queda marcada solo ella', () => {
+  const p = permisosDe(['produccion']);
+  for (const q of ['controles', 'configuración', 'producción', 'calidad', 'rojo fenol', 'extrusoras', 'permisos']) assert.ok(buscarEnlaces(gruposBuscador(p), q).some((e) => e.href === '/produccion/controles'), q);
+  assert.equal(ubicacionDe('/produccion/controles', modulosPara(p))?.entrada.texto, 'Controles de producción');
+  assert.equal(ubicacionDe('/produccion/operacion/controles', modulosPara(p))?.entrada.texto, 'Turnos');
 });

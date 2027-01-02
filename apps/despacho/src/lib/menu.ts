@@ -137,6 +137,8 @@ const DEFINICION: DefGrupo[] = [
     { href: '/produccion/envasado', modulo: 'planta', texto: 'Envasado', icono: 'envasado', claves: 'embolsado silo sacos', ver: (p) => p.operaPlanta },
     { href: '/produccion/balance', modulo: 'planta', texto: 'Balance', icono: 'balance', claves: 'balance oficial merma rendimiento', ver: todo },
     { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', claves: 'maquinas equipos', ver: (p) => p.veBalance },
+    // Quién enciende cada control lo decide la pantalla: aquí rige el mismo permiso con que se abre.
+    { href: '/produccion/controles', modulo: 'planta', texto: 'Controles de producción', corto: 'Controles', icono: 'ajustes', claves: 'controles configuracion produccion calidad rojo fenol extrusoras permisos', ver: (p) => p.operaPlanta },
   ] },
   { titulo: 'Calidad', icono: 'firmas', enlaces: [
     { href: '/calidad/recepcion', modulo: 'planta', texto: 'Calidad de planta', corto: 'Calidad', icono: 'firmas', claves: 'rojo fenol muestra analisis certificado coa liberar retener desviacion', ver: deCalidad,
