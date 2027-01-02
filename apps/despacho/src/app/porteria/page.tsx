@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { faltaMigracion, mensajeLectura } from '@/lib/errores';
 import { horaLaPaz } from '@/lib/alarmas';
-import { aQuienLlamar, AVISO_CALIDAD, estadoFuente, luzPorteria, puertaVencida, seLeyo, situacionSalida, textoExcepcion, textoFuente, textoLotes, type AvisosCamion, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
+import { aQuienLlamar, AVISO_CALIDAD, estadoFuente, luzPorteria, mismaPlaca, puertaVencida, seLeyo, situacionSalida, textoExcepcion, textoFuente, textoLotes, type AvisosCamion, type EstadoFuente, type FilaRecordada } from '@/lib/porteria';
 import { marcarEntrada, marcarSalida, salidaVentaLocal } from './acciones';
 import UltimaLista from './UltimaLista';
 import AvisoContado from '@/componentes/AvisoContado';
@@ -81,7 +81,10 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
   const excepcionesDe = new Map(((exc.data ?? []) as { asignacion_id: string; excepciones: string[] }[]).map((e) => [e.asignacion_id, e.excepciones]));
   const avisosDe = new Map(((avi.data ?? []) as AvisosCamion[]).map((a) => [a.asignacion_id, a]));
   const registra = !pen.error && Array.isArray(pen.data);
-  const pendientes = registra ? pen.data as SalidaPorRegularizar[] : [];
+  const todas = registra ? pen.data as SalidaPorRegularizar[] : [];
+  // Por placa se buscan todas las pendientes, sin límite de días: no se repiten abajo.
+  const historicas = placa ? todas.filter((s) => mismaPlaca(s.placa, placa)) : [];
+  const pendientes = todas.filter((s) => !historicas.includes(s));
   for (const c of [...camiones, ...encontrados]) {
     c.excepciones = excepcionesDe.get(c.asignacion_id) ?? [];
     c.avisos = avisosDe.get(c.asignacion_id) ?? null;
@@ -92,11 +95,11 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
     if (c.contado?.bloqueada) { c.puede_salir = false; c.faltantes = [...(c.faltantes ?? []), 'Cobro rechazado e impago']; }
   }
   // Lo que ya está entre los pendientes no se repite en la lista de la alarma.
-  const irregulares = ((irr.data ?? []) as Irregular[]).filter((i) => !pendientes.some((p) => p.asignacion_id === i.asignacion_id));
+  const irregulares = ((irr.data ?? []) as Irregular[]).filter((i) => !todas.some((p) => p.asignacion_id === i.asignacion_id));
   // Venta local: cada planta se lee aparte; si una falla, las demás se siguen viendo.
   const lecturaPlantas = await supabase.rpc('vl_plantas_lista');
   const plantas = ((lecturaPlantas.data ?? []) as { unidad_id: string; planta: string; activa: boolean }[]).filter((p) => p.activa);
-  const coincide = (n: NotaVl) => !placa || (n.placa ?? '').toUpperCase().includes(placa.toUpperCase()) || n.codigo.toUpperCase().includes(placa.toUpperCase());
+  const coincide = (n: NotaVl) => !placa || mismaPlaca(n.placa, placa) || n.codigo.toUpperCase().includes(placa.toUpperCase());
   const cargasPlanta = await Promise.all(plantas.map(async (p) => {
     const { data, error } = await supabase.rpc('vl_carga_dia', { p_unidad: p.unidad_id });
     const notas = (data ?? []) as NotaVl[];
@@ -134,8 +137,10 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
           {buscados.error ? (
             <Falla texto={`No se pudo buscar la placa «${placa}». ${mensajeLectura('los camiones', buscados.error)} No significa que el camión no esté registrado: llame a logística antes de dejarlo entrar o salir.`} reintentar={reintentar} />
           ) : encontrados.length === 0
-            ? <p className="pt-vacio">No hay ningún camión con la placa «{placa}» en los últimos 3 días. Llame a logística antes de dejarlo entrar o salir.</p>
+            ? <p className="pt-vacio">Búsqueda reciente: ningún camión con la placa «{placa}» en los últimos 3 días.{historicas.length ? ' Tiene salidas anteriores por regularizar, que se ven abajo.' : ' Llame a logística antes de dejarlo entrar o salir.'}</p>
             : encontrados.map((c) => <Tarjeta key={c.asignacion_id} c={c} />)}
+          {pen.error && !faltaMigracion(pen.error) ? <Falla texto={`${mensajeLectura('las salidas por regularizar', pen.error)} Puede haber un pendiente anterior de esta placa.`} reintentar={reintentar} />
+            : historicas.length > 0 && <><h3>Pendientes de regularización de esta placa, sin límite de fecha ({historicas.length})</h3>{historicas.map((s) => <Pendiente key={s.id ?? s.asignacion_id} s={s} abierta={historicas.length === 1} />)}<p className="pt-vacio">Ya salieron o su viaje ya inició: aquí no se marca otra salida.</p></>}
         </section>
       )}
 
@@ -178,13 +183,7 @@ export default async function PaginaPorteria({ searchParams }: { searchParams: P
         <section aria-labelledby="pt-pendientes" className="pt-hoy">
           <h2 id="pt-pendientes">Salidas por regularizar{pendientes.length ? ` (${pendientes.length})` : ''}</h2>
           {pen.error && <Falla texto={mensajeLectura('las salidas por regularizar', pen.error)} reintentar={reintentar} />}
-          {pendientes.slice(0, VISIBLES).map((s) => (
-            <details key={s.id ?? s.asignacion_id} className="pt-irregular">
-              <summary><strong>{s.placa ?? 'Sin placa'}</strong> · {s.calculada ? 'Sin registro' : ESTADO_SALIDA[s.estado]} · {antiguedad(s.dias)}{!s.calculada && s.evidencias.length === 0 ? ' · falta evidencia' : ''}</summary>
-              <ExpedienteSalida s={s} />
-              {s.id ? <FormularioEvidencia id={s.id} /> : s.asignacion_id ? <FormularioSalida asignacion={s.asignacion_id} desde={s.desde} hasta={s.hasta} anterior={s.origen === 'anterior'} /> : null}
-            </details>
-          ))}
+          {pendientes.slice(0, VISIBLES).map((s) => <Pendiente key={s.id ?? s.asignacion_id} s={s} />)}
           {pendientes.length > VISIBLES && <p className="pt-vacio">Se muestran {VISIBLES} de {pendientes.length}. Las demás están en el panel, en «Salidas por regularizar».</p>}
         </section>
       )}
@@ -220,6 +219,17 @@ const recordarCamion = (c: CamionPorteria): FilaRecordada => ({
 });
 const recordarNota = (n: NotaVl): FilaRecordada => ({ titulo: n.placa ?? n.cliente, texto: `${n.codigo}${n.salida_en ? ` · salió ${cuando(n.salida_en)}` : ''}` });
 
+/** Una salida pendiente: su expediente y el formulario que ya existe para regularizarla. */
+function Pendiente({ s, abierta }: { s: SalidaPorRegularizar; abierta?: boolean }) {
+  return (
+    <details className="pt-irregular" open={abierta || undefined}>
+      <summary><strong>{s.placa ?? 'Sin placa'}</strong> · {s.calculada ? 'Sin registro' : ESTADO_SALIDA[s.estado]} · {antiguedad(s.dias)}{!s.calculada && s.evidencias.length === 0 ? ' · falta evidencia' : ''}</summary>
+      <ExpedienteSalida s={s} />
+      {s.id ? <FormularioEvidencia id={s.id} /> : s.asignacion_id ? <FormularioSalida asignacion={s.asignacion_id} desde={s.desde} hasta={s.hasta} anterior={s.origen === 'anterior'} /> : null}
+    </details>
+  );
+}
+
 function Estado({ estado, hora }: { estado: EstadoFuente; hora: string }) {
   return <span className={`pt-estado${seLeyo(estado) ? '' : ' falla'}`}>{textoFuente(estado, hora)}</span>;
 }
@@ -239,6 +249,8 @@ function Acciones({ c }: { c: CamionPorteria }) {
   const cargaCerrada = !c.faltantes.includes('Cierre de carga');
   if (c.salida) return null;
   if (c.avisos?.viaje_sin_puerta && puertaVencida(c.avisos.viaje)) return <p className="pt-registros">Ya no se marca aquí: {c.registra ? 'regístrela con su hora real en «Salidas por regularizar».' : 'avise a Logística para que confirme la hora real de salida.'}</p>;
+  // El viaje ya inició: la salida se registra con su hora y su evidencia, no se marca una segunda.
+  if (c.avisos?.viaje_sin_puerta && c.registra) return <div className="pt-acciones"><p className="pt-registros">El viaje ya inició: no se marca otra salida. Registre la hora real en que cruzó la puerta.</p><details className="pt-ya-salio"><summary>Registrar la salida con su hora</summary><FormularioSalida asignacion={c.asignacion_id} desde={c.avisos.carga ?? c.llegada} /></details></div>;
   return (
     <div className="pt-acciones">
       {!c.llegada && !c.avisos?.viaje_sin_puerta && (

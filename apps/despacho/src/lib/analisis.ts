@@ -97,16 +97,41 @@ export const valorTexto = (v: unknown, unidad?: string | null) => (v === null ||
 
 /** Color de la etiqueta por estado: el rojo es solo para lo retenido, rechazado o fuera de límite. */
 export function clase(estado: string): string {
+  if (/^Liberado histórico/.test(estado)) return 'tag light';
   if (/^(Retenido|Rechazado|Rechazada|Fuera de límite|Anulado|Vencida|Retenida|Crudo|Desviada|Retener)/.test(estado)) return 'tag bad';
-  if (/^(Liberado|Liberada|Aceptado$|Conforme|Vigente|Emitido|Adecuado|Validado|Sin observaciones|Al día)/.test(estado)) return 'tag';
-  if (/^(Histórico|Histórica|Sustituido|Documental|Control interno|Parada|Cerrado|Sin exigir|Informativo|No exigido|Archivada)/.test(estado)) return 'tag light';
+  if (/^(Liberado$|Liberado vigente|Liberada|Aceptado$|Conforme|Vigente|Emitido|Adecuado|Validado|Sin observaciones|Al día|Completo|Salida registrada)/.test(estado)) return 'tag';
+  if (/^(Histórico|Histórica|Sustituido|Documental|Control interno|Parada|Cerrado|Sin exigir|Informativo|No exigido|Archivada|Anterior a Portería)/.test(estado)) return 'tag light';
   return 'note';
 }
 
 export const sinTilde = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const coincide = (q: string, ...partes: (string | null | undefined)[]) => { const x = sinTilde(q.trim()); return !x || sinTilde(partes.filter(Boolean).join(' ')).includes(x); };
 
-export const NOMBRE_DICTAMEN: Record<string, string> = { liberado: 'Liberado', restringido: 'Restringido', contramuestra: 'Contramuestra solicitada', reproceso: 'Reproceso', rechazado: 'Rechazado', retenido: 'Retenido', evaluacion: 'Vuelve a evaluación' };
+export const NOMBRE_DICTAMEN: Record<string, string> = { liberado: 'Liberado', restringido: 'Restringido', contramuestra: 'Contramuestra solicitada', reproceso: 'Reproceso', rechazado: 'Rechazado', retenido: 'Retenido', evaluacion: 'Vuelve a evaluación', revisado: 'Liberación revisada' };
+
+// ── Situación e incidencias (AN-08.1) ───────────────────────────────────────────────────────────────────────────────
+/** Por qué un lote liberado pide revisión. «revision» la resuelve Calidad por escrito; «evidencia» exige el dato que falta. Puede venir de su lote de silo. */
+export interface MotivoRevision { motivo: string; resuelve: 'revision' | 'evidencia'; lote_id: string; lote: string }
+export interface Liberacion { en: string | null; usuario: string | null; motivo: string | null; automatico: boolean; historica: boolean; revisada: { en: string; usuario: string | null; motivo: string } | null }
+/** Hay evidencia propia que falta, viene del silo o basta con la revisión escrita. */
+export function revisionPosible(r: MotivoRevision[], lote: string): { puede: boolean; porque: string | null; silo: MotivoRevision | null } {
+  const silo = r.find((x) => x.lote_id !== lote) ?? null;
+  if (r.some((x) => x.lote_id === lote && x.resuelve === 'evidencia')) return { puede: false, porque: 'Falta evidencia. Una confirmación no la reemplaza.', silo };
+  if (silo) return { puede: false, porque: `Primero se resuelve en su lote de silo ${silo.lote}.`, silo };
+  return { puede: r.length > 0, porque: null, silo };
+}
+export type CategoriaIncidencia = 'operativa' | 'documental' | 'cobertura';
+export const CATEGORIAS: [CategoriaIncidencia, string, string][] = [['operativa', 'Operativas', 'Hechos que se contrastan o resuelven en planta.'], ['documental', 'Documentación', 'Falta respaldo o un dato del registro.'], ['cobertura', 'Cobertura', 'El análisis no cubre lo que hay en existencia.']];
+export const categoriaDe = (i: { categoria?: CategoriaIncidencia }): CategoriaIncidencia => i.categoria ?? 'operativa';
+/** «0 operativas · 2 de documentación · 1 de cobertura». El cero operativo se dice si hay otros requisitos pendientes. */
+export function textoIncidencias(i: { categoria?: CategoriaIncidencia }[]): string {
+  if (!i.length) return 'Sin incidencias abiertas';
+  const n = (c: CategoriaIncidencia) => i.filter((x) => categoriaDe(x) === c).length; const o = n('operativa');
+  return [`${o} ${o === 1 ? 'operativa' : 'operativas'}`, n('documental') ? `${n('documental')} de documentación` : null, n('cobertura') ? `${n('cobertura')} de cobertura` : null].filter(Boolean).join(' · ');
+}
+export const METODO_CONSUMO = { pesado: 'Pesado', contado: 'Contado', declarado: 'Declarado', estimado: 'Estimado', sin_respaldo: 'Sin respaldo' } as const;
+/** Diferencia entre lo consumido y lo que los registros explican. Nunca se llama merma. */
+export function balanceJornada(j: { consumo_kg: number; producto_kg: number; subproducto_kg: number }): number { return Math.round((Number(j.consumo_kg) - Number(j.producto_kg) - Number(j.subproducto_kg)) * 1000) / 1000; }
 
 /** Los cuatro puntos de «Revisión para dictamen». Cada requisito de la base cae en uno y solo uno. */
 export type Punto = 'proceso' | 'producto' | 'documento' | 'cobertura';
@@ -139,9 +164,10 @@ export interface MuestraLab {
 export interface LimiteMuestra { id: string; nombre: string; unidad: string | null; minimo: number | null; maximo: number | null; aceptado: boolean | null; obligatorio: boolean; retiene?: boolean; referencia?: string | null }
 
 /** Conclusión de una muestra frente a los límites con que se registró. Sin límite aprobado no hay conformidad automática. */
-export function conclusion(limites: LimiteMuestra[], valores: Record<string, number | boolean>): 'Documental' | 'Sin límite aprobado' | 'Fuera de límite' | 'Incompleto' | 'Conforme' {
+export function conclusion(limites: LimiteMuestra[], valores: Record<string, number | boolean>): 'Documental' | 'Sin límite aprobado' | 'Fuera de límite' | 'Incompleto' | 'Conforme' | 'Límites no conservados' {
   const v = (l: LimiteMuestra) => valores[l.id] ?? null;
   if (!Object.keys(valores).length) return 'Documental';
+  if (!limites.length) return 'Límites no conservados';
   if (limites.some((l) => fueraDe(l, v(l)))) return 'Fuera de límite';
   if (limites.some((l) => l.obligatorio && v(l) === null)) return 'Incompleto';
   if (limites.some((l) => l.obligatorio && l.minimo == null && l.maximo == null && l.aceptado == null)) return 'Sin límite aprobado';
@@ -152,6 +178,13 @@ export function estadoMuestra(m: MuestraLab, hoy: string): string {
   if (m.informe) { const c = conclusion(m.informe.limites, m.informe.valores); return c === 'Conforme' && (!m.vigente || (!m.cubre_lote && !m.fraccion_id)) ? 'Revisar alcance' : c; }
   if (!m.envio) return 'Por enviar';
   return m.envio.entrega_prevista && m.envio.entrega_prevista < hoy ? 'Vencida' : 'En laboratorio';
+}
+
+/** Tres preguntas distintas de un certificado: qué dio el análisis, si su respaldo está completo y si se puede emitir. Un buen resultado no responde las otras dos. */
+export function tresDelCertificado(e: { obligatorio: boolean; valor: unknown; dictamen: string }[], falta: string[], faltaInforme: string[]): { resultado: string; respaldo: string; aptitud: string } {
+  const malo = e.some((x) => x.dictamen === 'evaluacion' || x.dictamen === 'rechazo'); const sin = e.some((x) => x.obligatorio && (x.valor === null || x.valor === undefined));
+  return { resultado: !e.some((x) => x.valor !== null && x.valor !== undefined) ? 'Sin resultados' : malo ? 'Fuera de límite' : sin ? 'Incompleto' : e.some((x) => x.dictamen === 'sin_limite') ? 'Sin límite aprobado' : 'Conforme',
+    respaldo: faltaInforme.length || falta.some((x) => /informe|muestra/i.test(x)) ? 'Incompleto' : 'Completo', aptitud: falta.length ? 'Pendiente' : 'Completo' };
 }
 
 // ── Fichas técnicas ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,6 +202,12 @@ export const criterio = (p: Pick<ParametroFicha, 'tipo' | 'minimo' | 'maximo' | 
 export const sinLimite = (p: ParametroFicha) => p.tipo !== 'proceso' && !p.clase_tamano && p.minimo === null && p.maximo === null && p.aceptado === null;
 /** Parámetros obligatorios que todavía no tienen criterio aprobado: con ellos no hay conformidad automática. */
 export const faltanCriterios = (d: DefinicionFicha) => d.parametros.filter((p) => p.exigencia === 'obligatorio' && (sinLimite(p) || (p.tipo === 'proceso' && !p.intervalo)));
+/** Qué impide cada criterio que falta en una ficha vigente: un límite detiene la conformidad y el certificado; una frecuencia, solo la comprobación de los controles. */
+export function efectoFicha(d: DefinicionFicha): { falta: string; efecto: string }[] {
+  const lista = (x: ParametroFicha[]) => x.map((p) => p.nombre).join(', ').replace(/, ([^,]*)$/, ' y $1'); const f = faltanCriterios(d); const lim = f.filter(sinLimite), fre = f.filter((p) => !sinLimite(p));
+  return [...(lim.length ? [{ falta: `${lista(lim)}: sin límite aprobado`, efecto: 'La simulación no puede dar conformidad, el certificado no se emite y los lotes liberados piden revisión antes de un nuevo despacho.' }] : []),
+    ...(fre.length ? [{ falta: `${lista(fre)}: sin frecuencia aprobada`, efecto: 'No se puede comprobar si se omitió algún control. No impide simular ni emitir.' }] : [])];
+}
 /** Qué diría la ficha de un valor. No crea resultados ni dictámenes. */
 export function simular(p: ParametroFicha, v: number | boolean | null): string {
   if (v === null) return p.exigencia === 'obligatorio' ? 'Falta resultado' : 'No exigido';

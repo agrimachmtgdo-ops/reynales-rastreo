@@ -162,10 +162,12 @@ function anclaRequisito(texto: string): string | null {
 const pideOtroMotivo = (requisitos: Requisito[]) =>
   requisitos.some((r) => !r.cumple && r.exige_motivo && !r.requisito.startsWith('Composición por tamaño'));
 
+type Revision = { texto: string; impide: boolean } | null;
 /** Veredicto de «¿Se puede cargar?»: tono y texto. */
-function veredicto(estado: string, requisitos: Requisito[]): { tono: 'ok' | 'aviso' | 'malo'; texto: string } {
+function veredicto(estado: string, requisitos: Requisito[], revision: Revision): { tono: 'ok' | 'aviso' | 'malo'; texto: string } {
   const faltan = requisitos.filter((r) => !r.cumple && !r.exige_motivo).length;
   const conMotivo = requisitos.some((r) => !r.cumple && r.exige_motivo);
+  if (estado === 'liberado' && revision) return { tono: revision.impide ? 'malo' : 'aviso', texto: `${revision.impide ? 'No hasta que Calidad lo revise' : 'Revisión requerida antes de un nuevo despacho'}. ${revision.texto}. La liberación registrada se conserva.` };
   if (estado === 'liberado') return { tono: 'ok', texto: 'Sí. El lote está liberado y se puede cargar.' };
   if (estado === 'retenido') return { tono: 'malo', texto: 'No. El lote está retenido.' };
   if (estado === 'rechazado') return { tono: 'malo', texto: 'No. El lote está rechazado.' };
@@ -176,20 +178,20 @@ function veredicto(estado: string, requisitos: Requisito[]): { tono: 'ok' | 'avi
 }
 
 /** Tarjeta «Calidad» del resumen del lote: requisitos cumplidos y lo que falta. */
-export function ResumenCalidad({ estado, requisitos }: { estado: string; requisitos: Requisito[] }) {
+export function ResumenCalidad({ estado, requisitos, revision = null }: { estado: string; requisitos: Requisito[]; revision?: Revision }) {
   const total = requisitos.length;
   const listos = requisitos.filter((r) => r.cumple).length;
   const pendientes = requisitos.filter((r) => !r.cumple);
   const pct = total > 0 ? Math.round((listos / total) * 100) : 0;
   const malo = estado === 'retenido' || estado === 'rechazado' || estado === 'en_reproceso';
-  const tono = malo ? 'rojo' : estado === 'liberado' || pendientes.length === 0 ? 'verde' : 'dorado';
+  const tono = malo ? 'rojo' : revision ? 'dorado' : estado === 'liberado' || pendientes.length === 0 ? 'verde' : 'dorado';
   return (
     <div className={`tarjeta-resumen-lote borde-${tono}`}>
       <span className="etiqueta-tarjeta-lote">Calidad</span>
-      <strong>{estado === 'liberado' ? 'Liberado' : malo ? nombreEstadoLote(estado) : total ? `${listos} de ${total} listos` : 'Sin requisitos'}</strong>
+      <strong>{estado === 'liberado' ? (revision ? 'Revisión requerida' : 'Liberado') : malo ? nombreEstadoLote(estado) : total ? `${listos} de ${total} listos` : 'Sin requisitos'}</strong>
       {total > 0 && <span className={`barra-lote${tono === 'dorado' ? ' barra-ambar' : tono === 'rojo' ? ' barra-roja' : ''}`} aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>}
       <span className={`nota-tarjeta-lote${pendientes.length && estado !== 'liberado' ? ' nota-aviso' : ''}`}>
-        {estado === 'liberado' ? 'Se puede cargar'
+        {estado === 'liberado' ? (revision ? `Estado registrado: liberado. ${revision.texto}` : 'Se puede cargar')
           : estado === 'rechazado' || estado === 'en_reproceso' ? 'No se puede cargar ni consumir'
           : pendientes.length ? `Falta: ${pendientes.map((r) => r.requisito.charAt(0).toLowerCase() + r.requisito.slice(1)).join('; ')}`
           : 'Todos los requisitos cumplidos'}
@@ -244,7 +246,7 @@ export default function CalidadLote({
   const faltan = requisitos.filter((r) => !r.cumple && !r.exige_motivo);
   const pideMotivo = requisitos.some((r) => !r.cumple && r.exige_motivo);
   const puedeLiberar = estado !== 'liberado' && faltan.length === 0;
-  const ver = veredicto(estado, requisitos);
+  const ver = veredicto(estado, requisitos, calidad.revision ?? null);
   const certificados = analisis.filter((a) => a.tipo === 'laboratorio');
   const controles = analisis.filter((a) => a.tipo === 'planta');
   // La harina no lleva control físico, pero su humedad se mide en planta.
@@ -311,7 +313,7 @@ export default function CalidadLote({
                     <div className="fila-calidad">
                       <span className={`etiqueta-estado ${claseRojoFenol(p.resultado)}`}>{nombreRojoFenol(p.resultado)}</span>
                       {p.origen && <span className="etiqueta-estado gris">Del lote de silo {p.origen}</span>}
-                      <span className="detalle">{formatoHora(p.creado_en)} · {p.usuario?.nombre ?? '—'}</span>
+                      <span className="detalle">{p.tomada_en === undefined ? formatoHora(p.creado_en) : `${p.tomada_en ? `Tomada ${formatoHora(p.tomada_en)}` : 'Hora de toma sin registrar'} · Registrada ${formatoHora(p.creado_en)} · ${p.equipo?.nombre ?? 'Extrusora sin anotar'}`} · {p.usuario?.nombre ?? '—'}</span>
                     </div>
                     <Archivos rutas={p.fotos} enlaces={enlaces} texto="Placa" />
                     {p.nota && <p className="detalle">{p.nota}</p>}

@@ -52,6 +52,10 @@ export function luzPorteria(c: { salida: string | null; salida_autorizada: boole
 /** La hora de la puerta es la de ahora: pasadas 12 horas del inicio del viaje ya no se marca aquí, se regulariza con Logística. */
 export const puertaVencida = (viaje: string | null, ahora = Date.now()) => !!viaje && ahora - Date.parse(viaje) > 12 * 3_600_000;
 
+/** La placa sin espacios, guiones ni minúsculas: «1234-abc» y «1234 ABC» son el mismo camión. */
+export const placaPura = (t: string | null | undefined) => (t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const mismaPlaca = (placa: string | null | undefined, buscada: string) => { const b = placaPura(buscada); return !!b && placaPura(placa).includes(b); };
+
 /** Fila mínima que se recuerda para consultar durante un corte (sin botones: no autoriza ninguna salida). */
 export interface FilaRecordada { titulo: string; texto: string }
 

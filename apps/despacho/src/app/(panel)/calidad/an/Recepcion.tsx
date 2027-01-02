@@ -50,7 +50,7 @@ function Lista({ tab, lista, abierta, ir, ...p }: Props & { tab: Tab; lista: Ent
       <details><summary>Entrada y antecedentes · {momento(r.entrada)}</summary><Bitacora l={r.bitacora} />
         <div className="row" style={{ marginBottom: 10 }}><Link className="bt" href={`/produccion/recepciones/${r.id}`}>Ver en Báscula</Link>{r.loteId && <Link className="bt" href={`/lotes/${r.loteId}`}>Ver lote</Link>}</div></details>
       {r.hecha ? <><h3 style={{ marginTop: 18 }}>Decisión registrada</h3><Bitacora l={(r.bitacora.filter((x) => /^(Calidad|Báscula|Decisión)/.test(x.quien) && !/^Entrada registrada/.test(x.texto)).slice(0, 1).length ? r.bitacora.filter((x) => /^(Calidad|Báscula|Decisión)/.test(x.quien) && !/^Entrada registrada/.test(x.texto)) : r.bitacora).slice(0, 1)} />
-        <p className="hint">Solo consulta. {r.decididaPor ? `La recepción ya fue evaluada por ${r.decididaPor}.` : 'Esta entrada ya no admite evaluación.'}</p></>
+        {r.ingreso?.revisar && <div className="hint warn"><b>{r.ingreso.revisar}</b>{r.ingreso.evidencias.map((t) => <div key={t}>{t}</div>)}{r.loteId && <Link href={`/lotes/${r.loteId}`}>Revisar el lote ›</Link>}</div>}<p className="hint">Solo consulta. {r.ingreso?.linea ? `Decisión: ${r.estado.toLowerCase()} · ${r.ingreso.linea}.` : r.decididaPor ? `La recepción ya fue evaluada por ${r.decididaPor}.` : 'Esta entrada ya no admite evaluación.'}</p></>
         : r.nota ? <p className="hint">{r.nota}</p>
         : !p.puede ? <p className="hint">Usted puede consultar. La evaluación la registran Producción, Almacén o el administrador.</p>
         : r.ingrediente ? <FormaIngrediente key={r.id} {...p} r={r} alBorrador={revisar} />

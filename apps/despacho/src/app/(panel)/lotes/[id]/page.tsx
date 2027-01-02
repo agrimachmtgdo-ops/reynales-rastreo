@@ -197,7 +197,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
             {v && vida > 0 && ` · vida útil ${vida} días`}
           </span>
         </div>
-        <ResumenCalidad estado={l.estado} requisitos={calidad.requisitos} />
+        <ResumenCalidad estado={l.estado} requisitos={calidad.requisitos} revision={calidad.revision} />
       </div>
 
       <CalidadLote

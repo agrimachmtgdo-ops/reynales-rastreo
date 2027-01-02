@@ -319,8 +319,8 @@ select public.sincronizar_sacos_silo(:'ls');
 select pg_temp.verificar((select estado <> 'liberado' from public.lotes_producidos where id = :'ls'), 'los sacos con una desviación propia abierta no se liberan solos');
 rollback to base;
 
--- ═════ Auditoría 2 · Una prueba «Adecuado» no levanta una retención (control apagado, vía anterior)
-insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos, turno_id) values (:'har', 'P696-R', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000, :'turno') returning id as lr \gset
+-- ═════ Auditoría 2 · Una prueba «Adecuado» no levanta una retención (control apagado, vía anterior: solo para un lote sin turno con extrusoras)
+insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos) values (:'har', 'P696-R', current_date - 1, current_date + 60, 'granel', 'en_analisis', 'produccion', 10000) returning id as lr \gset
 insert into public.movimientos_lote (lote_id, tipo, kg) values (:'lr', 'produccion', 10000);
 set role authenticated; select pg_temp.como(:'cal');
 select public.registrar_rojo_fenol(:'lr', 'crudo', '{}', null) is not null;

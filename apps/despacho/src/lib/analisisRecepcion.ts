@@ -2,12 +2,15 @@ import 'server-only';
 import { contextoAnalisis, nombresAnalisis, quien } from '@/lib/analisisServidor';
 import { rubrosDelProducto, type FichaRubros } from '@/lib/calidadOperativaServidor';
 import { kilos, momento, numero } from '@/lib/analisis';
+import type { Ingreso } from '@/lib/analisisHistorial';
 import { COLUMNA_RUBRO, esMateriaPrima, NOMBRE_DECISION, placaTexto, textoProblemasGuardados, type Recepcion, type Rubro } from '@/lib/recepciones';
 
 export interface Entrada {
   id: string; ingrediente: boolean; hecha: boolean; estado: string; producto: string; lote: string | null; loteId: string | null; ticket: string; placa: string; proveedor: string; peso: string; entrada: string;
   /** La decide Báscula al pesar la salida, o ya no admite evaluación aquí. */
   nota: string | null; bitacora: { en: string; quien: string; texto: string }[]; retencion: { en: string; quien: string; motivo: string } | null; decididaPor: string | null;
+  /** La decisión registrada, con su fuente, fecha y responsable. Si dos registros se contradicen, las evidencias de ambos. */
+  ingreso: { linea: string | null; revisar: string | null; evidencias: string[] } | null;
 }
 export interface DatosRecepcion { entradas: Entrada[]; ficha: FichaRubros | null; fichaVersion: number | null; elegida: string | null }
 
@@ -31,11 +34,13 @@ export async function cargarRecepcionAnalisis(pedida: string | null): Promise<Da
   const mapa = new Map<string, Fila>();
   for (const r of [...(camiones.data ?? []), ...(ing.data ?? []), ...(una.data ? [una.data] : []), ...(recientes.data ?? [])] as unknown as Fila[]) mapa.set(r.id, r);
   const filas = [...mapa.values()]; const ids = filas.map((r) => r.id); const lids = filas.map((r) => r.lote?.id).filter((x): x is string => !!x);
-  const [ev, an, ce] = await Promise.all([
+  const [ev, an, ce, ig] = await Promise.all([
     ids.length ? supabase.from('calidad_recepciones').select('*').in('recepcion_id', ids).order('creado_en', { ascending: false }) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('ana_recepciones').select('*').in('recepcion_id', ids).order('creado_en', { ascending: false }) : Promise.resolve({ data: [] }),
     lids.length ? supabase.from('cambios_estado_lote').select('lote_id, estado_nuevo, motivo, creado_en, registrado_por, tipo').in('lote_id', lids).order('creado_en', { ascending: false }).limit(1000) : Promise.resolve({ data: [] }),
+    ids.length ? supabase.rpc('ana_ingresos', { p_recepciones: ids }) : Promise.resolve({ data: {} }),
   ]);
+  const ingresos = (ig.data ?? {}) as Record<string, Ingreso | null>; const evidencia = (e: { fuente: string | null; en: string | null; usuario: string | null }) => [e.fuente, e.en && momento(e.en), quien(nombres, e.usuario)].filter(Boolean).join(' · ');
   type R = Record<string, unknown>;
   const entradas = filas.map((r): Entrada => {
     const mp = esMateriaPrima(r.tipo); const suyas = ((an.data ?? []) as R[]).filter((x) => x.recepcion_id === r.id); const evs = ((ev.data ?? []) as R[]).filter((x) => x.recepcion_id === r.id);
@@ -52,13 +57,15 @@ export async function cargarRecepcionAnalisis(pedida: string | null): Promise<Da
     const cuarentenaLote = r.lote?.estado === 'en_analisis' || r.lote?.estado === 'retenido';
     const pend = mp ? !r.decision && r.estado === 'en_planta' : r.lote?.clase === 'aditivo' && cuarentenaLote;
     const ult = suyas[0]?.decision as string | undefined;
-    const estado = mp ? (r.decision ? (r.decision === 'aceptada' ? 'Aceptado' : r.decision === 'condicion' ? 'Aceptado con condición' : 'Rechazado') : ult === 'retenido' ? 'Retenido' : r.evalua_calidad ? 'Por evaluar' : 'En Báscula')
+    // La misma lectura que el expediente (AN-05). El cálculo de abajo solo queda por si la base todavía no la ofrece.
+    const g = ingresos[r.id];
+    const estado = g ? g.texto : mp ? (r.decision ? (r.decision === 'aceptada' ? 'Aceptado' : r.decision === 'condicion' ? 'Aceptado con condición' : 'Rechazado') : ult === 'retenido' ? 'Retenido' : r.evalua_calidad ? 'Por evaluar' : 'En Báscula')
       : r.lote?.estado === 'retenido' ? (ult === 'rechazado' ? 'Rechazado' : 'Retenido') : r.lote?.estado === 'en_analisis' ? 'Cuarentena' : r.lote?.estado === 'liberado' ? (ult === 'condicion' ? 'Aceptado con condición' : 'Aceptado') : r.lote?.estado === 'rechazado' ? 'Rechazado' : 'Sin lote';
     const ret = !mp && r.lote?.estado === 'retenido' ? cambios.find((x) => x.estado_nuevo === 'retenido') : undefined;
     return { id: r.id, ingrediente: !mp, hecha: !pend, estado, producto: r.producto?.nombre ?? 'Sin producto', lote: r.lote?.codigo ?? null, loteId: r.lote?.id ?? null, ticket: r.ticket_entrada ?? r.ticket_salida ?? 'Sin ticket', placa: placaTexto(r.placa), proveedor: r.proveedor?.nombre ?? 'Sin proveedor',
       peso: r.neto_kg != null ? `${kilos(r.neto_kg)} neto` : `${kilos(r.bruto_kg)} bruto`, entrada: r.entrada_en ?? r.fecha,
       nota: mp && pend && !r.evalua_calidad ? 'Báscula no dejó esta entrada para Calidad: la muestra y la decisión se registran al pesar la salida.' : null,
-      bitacora, retencion: ret ? { en: String(ret.creado_en), quien: quien(nombres, ret.registrado_por, 'Automático'), motivo: String(ret.motivo ?? '') } : null, decididaPor: r.decision ? (evs.length || suyas.length ? 'Calidad' : 'Báscula') : suyas.length ? 'Calidad' : null };
+      bitacora, retencion: ret ? { en: String(ret.creado_en), quien: quien(nombres, ret.registrado_por, 'Automático'), motivo: String(ret.motivo ?? '') } : null, ingreso: g ? { linea: g.fuente ? evidencia(g) : null, revisar: g.revisar, evidencias: g.evidencias.map((e) => `${e.texto} · ${evidencia(e)}${e.motivo ? ` · ${e.motivo}` : ''}`) } : null, decididaPor: r.decision ? (evs.length || suyas.length ? 'Calidad' : 'Báscula') : suyas.length ? 'Calidad' : null };
   });
   const elegida = pedida && mapa.has(pedida) ? pedida : null;
   const abierta = entradas.find((e) => e.id === elegida) ?? null;
